@@ -2,8 +2,17 @@ import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf } from "./pdf-text.ts";
-import { newCustomer, newQuote, openQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import {
+  customerQuote,
+  newQuote,
+  openConvert,
+  openQuote,
+  quantities,
+  quoteCopy,
+  retirePriceBook,
+  testCode,
+} from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
@@ -75,12 +84,7 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   rpc,
 }) => {
   const mill = await newMill(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
-    title: "ZZ heavy box",
-  });
+  const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ heavy box" });
   await openQuote(page, quote);
 
   // An edit nobody has saved yet stays where it is.
@@ -92,8 +96,7 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   const ect = oddEct();
   await fillBoard(page, { ect, mill: mill.code, price: "238", goodUntil: daysFromToday(30) });
   await expect(dialog.getByRole("radio", { name: "Use it on this quote only" })).toBeChecked();
-  await press(dialog, "Use this board");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Use this board");
 
   await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
   await says(
@@ -115,8 +118,7 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 
   // The customer's copy names the board, never its supplier or what it costs.
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = (await downloadPdf(page)).text;
+  const copy = await quoteCopy(page, quote);
   expect(copy).toContain(`${ect} ECT`);
   expect(copy).not.toContain(mill.name);
   expect(copy).not.toContain("238.00");
@@ -193,8 +195,7 @@ test("a board added for everyone is listed on the next quote", async ({ page, rp
   await dialog.getByRole("radio", { name: "Also add it to the board list for everyone" }).click();
   await press(dialog, "Use this board");
   await expect(dialog.getByRole("alert")).toContainText("already lists this board");
-  await press(dialog, "Pick the listed board");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Pick the listed board");
   await expect(page.getByRole("combobox", { name: "Grade", exact: true })).toHaveValue(`ECT${ect}`);
   await expect(page.getByRole("status").filter({ hasText: "$240.00/MSF" })).toBeVisible();
 });
@@ -204,10 +205,7 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   rpc,
 }) => {
   const mill = await newMill(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
+  const { customer, quote } = await customerQuote(rpc, "slotted", {
     title: "ZZ convert a typed board",
   });
   const ect = oddEct();
@@ -229,16 +227,12 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
       },
       machines: { gluing: true },
       freight: { truck: 0, perPallet: 250, orderQty: null },
-      columns: { mode: "qty", values: [1000] },
+      columns: quantities(1000),
     },
   });
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await expect(dialog.getByText(/No RL One board matches it/)).toBeVisible();
   await expect(dialog).toContainText(`It was typed on the quote: ${mill.name} at $238.00/MSF.`);
   await press(dialog, "Add it to the board list");
@@ -251,15 +245,13 @@ test("converting a quote on a typed board puts it on the board list to buy", asy
   await expect(add.getByRole("combobox", { name: "Liner" })).toHaveValue("white");
   await expect(add.getByRole("combobox", { name: "Supplier" })).toHaveValue(mill.code);
   await expect(add.getByRole("textbox", { name: "Price per MSF" })).toHaveValue("238");
-  await press(add, "Add to the board list");
-  await expect(add).toHaveCount(0);
+  await closeWith(add, "Add to the board list");
 
   await says(dialog.getByRole("combobox", { name: "Board" }), `ECT ${ect} BC White · ${mill.name}`);
   await expect(dialog.getByText(/Bought for the job on Board to order/)).toBeVisible();
   await press(dialog, "Change", { exact: true });
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).uncheck();
-  await press(dialog, "Create item");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Create item");
   await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+\.?/)).toBeVisible();
 
   const [made] = await rpc.listSpecs({ customerCode: customer.code });

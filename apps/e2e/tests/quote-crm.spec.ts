@@ -1,37 +1,29 @@
 import { signIn, TEST_EMAIL } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import {
+  customerQuote,
+  markSent,
   newCustomer,
   newQuote,
   openQuote,
   pickStatus,
-  sendButton,
   testCode,
 } from "./quotes-helpers.ts";
-import { addCode } from "./records.ts";
+import { addCode, closeWith } from "./records.ts";
 import { choose, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
 test("a sent quote raises a follow-up, carries a win chance and is reported by lost reason", async ({
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ CRM",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ CRM" });
   await openQuote(page, quote);
 
   // The win chance is set on its own, before or after sending.
   await choose(page, "Win chance", "75%", { exact: true });
   await expect(page.getByRole("combobox", { name: "Win chance" })).toContainText("75%");
 
-  await sendButton(page).click();
-  const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
-  await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-  await press(send, "Mark sent");
-  await expect(send).toHaveCount(0);
+  await markSent(page, quote, "zz.buyer@example.com");
   await expect(page.getByText(/Follow-up due .* for /)).toBeVisible();
 
   // The follow-up is on the author's CRM list, linked to the quote, with the rating.
@@ -54,8 +46,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   await pickStatus(page, quote.reference, "Lost");
   const lost = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
   await choose(lost, "Why did we lose it?", "Lead time", { exact: true });
-  await press(lost, "Mark lost");
-  await expect(lost).toHaveCount(0);
+  await closeWith(lost, "Mark lost");
   await expect(page.getByText(/This quote is lost \(Lead time\)/)).toBeVisible();
   await expect(page.getByText(/Follow-up due/)).toHaveCount(0);
 
@@ -92,8 +83,7 @@ test("completing a quote's follow-up says what came of the quote", async ({ page
 
   const losing = await complete(lost.reference, /^Mark the quote lost/);
   await choose(losing, "Lost reason", "Lead time");
-  await press(losing, "Complete task");
-  await expect(losing).toHaveCount(0);
+  await closeWith(losing, "Complete task");
   await openQuote(page, lost);
   await expect(page.getByText(/This quote is lost \(Lead time/)).toBeVisible();
 
@@ -121,8 +111,7 @@ test("a new rep is offered the account's open follow-ups", async ({ page, browse
     accessHours: null,
   });
 
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { customer, quote } = await customerQuote(rpc, "partition");
   await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
 
   await page.goto(`/customers/${customer.code}`);

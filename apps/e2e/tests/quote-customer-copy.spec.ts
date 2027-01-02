@@ -1,6 +1,15 @@
 import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf as customerCopy } from "./pdf-text.ts";
-import { newCustomer, newQuote, openMore, openQuote, sendTick, typeIn } from "./quotes-helpers.ts";
+import {
+  customerQuote,
+  newCustomer,
+  newQuote,
+  openMore,
+  openQuote,
+  sendTick,
+  typeIn,
+} from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { choose, contains, press, says } from "./screen.ts";
 
 /** A price row of the copy's table: the quantity, then its price. */
@@ -96,8 +105,7 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "partition");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const link = page.getByRole("link", { name: "Download PDF" });
   await expect(link).toBeVisible();
@@ -108,8 +116,7 @@ test("downloading a draft asks if it went to the customer, and marks it sent", a
   // Handed over: a name will do, no email address.
   await choose(ask, "How", "In person");
   await ask.getByRole("textbox", { name: /^Sent to/ }).fill("ZZ Pat Buyer");
-  await press(ask, "Mark sent");
-  await expect(ask).toHaveCount(0);
+  await closeWith(ask, "Mark sent");
   await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
 
   await page.goto(`/quotes/${quote.quoteNo}?tab=history`);
@@ -136,8 +143,7 @@ test("the copy's Printed column agrees with the description, and the size prints
 });
 
 test("the copy prints our company details under the logo", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "slotted");
   const company = await rpc.getCompanySettings();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
   const { text } = await customerCopy(page);

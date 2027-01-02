@@ -247,6 +247,8 @@ export const test = base.extend<{
   newBook: (book: Parameters<typeof priceBook>[1]) => ReturnType<typeof priceBook>;
   /** Takes a price book made on screen, or by another helper, out of the picker when the test ends. */
   retireLater: (code: string) => void;
+  /** Takes a part out of use when the test ends. */
+  retirePartLater: (partId: number) => void;
   /** Raises a customer's prices by `pct` from today, until the test ends. */
   raisePrices: (
     customerCode: string,
@@ -272,6 +274,11 @@ export const test = base.extend<{
       retireLater(made.code);
       return made;
     }),
+  retirePartLater: async ({ rpc }, use) => {
+    const ids: Array<number> = [];
+    await use((id) => ids.push(id));
+    for (const id of ids) await rpc.updatePart({ id, active: false });
+  },
   undoLater: async ({ rpc }, use) => {
     const ids: Array<number> = [];
     await use((id) => ids.push(id));
@@ -522,6 +529,26 @@ export async function holds(
   for (const [name, value] of Object.entries(boxes)) {
     await expect(scope.getByRole("textbox", { name, exact })).toHaveValue(value);
   }
+}
+
+type Role = Parameters<Page["getByRole"]>[0];
+
+/** What `scope` has of a kind (`role`): each of these can be seen. */
+export async function sees(
+  scope: Page | Locator,
+  role: Role,
+  ...names: ReadonlyArray<string | RegExp>
+) {
+  for (const name of names) await expect(scope.getByRole(role, { name })).toBeVisible();
+}
+
+/** What `scope` has none of: no `role` with any of these names. */
+export async function hasNo(
+  scope: Page | Locator,
+  role: Role,
+  ...names: ReadonlyArray<string | RegExp>
+) {
+  for (const name of names) await expect(scope.getByRole(role, { name })).toHaveCount(0);
 }
 
 /** The choice that is picked in a row of buttons. */

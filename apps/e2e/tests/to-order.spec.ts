@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
+import { hasNo } from "./quotes-helpers.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -78,8 +79,7 @@ test("one To order page: a tab with a count for each screen, and old addresses o
     "data-active",
     "true",
   );
-  await expect(nav.getByRole("link", { name: "Ink to order" })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Board to order" })).toHaveCount(0);
+  await hasNo(nav, "link", "Ink to order", "Board to order");
 
   // Each tab is the screen it was, at its own address.
   await tabs(page)

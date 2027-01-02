@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
+import { sees, testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed } from "./records.ts";
 import { openDialog, openPage, panelNamed, press, rowWith } from "./screen.ts";
 
@@ -62,8 +62,7 @@ test('die types: the die form offers 66" Rotary and Pioneer, and a type added, r
   const form = await openDialog(page, "New die", "New die");
   await form.getByLabel("Die type").click();
   await expect(page.getByRole("option", { name: '66" Rotary' })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Pioneer" })).toBeVisible();
-  await expect(page.getByRole("option", { name: renamed })).toBeVisible();
+  await sees(page, "option", "Pioneer", renamed);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 

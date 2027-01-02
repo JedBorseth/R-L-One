@@ -1,19 +1,21 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
+  boardOf,
   boardOnFile,
-  newCustomer,
-  newQuote,
+  customerQuote,
+  openConvert,
   openQuote,
   openQuoteTab,
   type QuoteRef,
+  quantities,
+  quoteCopy,
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
-import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
+import { fillIn, panelNamed, press, rowWith, says } from "./screen.ts";
 
 /**
  * Which ink colours a quote prints (docs/quoting.md, "Ink colours"): named one by one on the
@@ -39,27 +41,15 @@ test("colours are named on the quote, and print on the customer's copy and the i
   const inkCode = testCode(12);
   await addCode(rpc, "ink", inkCode, ink);
   try {
-    const customer = await newCustomer(rpc);
-    const quote = await newQuote(rpc, {
-      quoteType: "slotted",
-      customerCode: customer.code,
-      title: "ZZ named colours",
-    });
+    const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ named colours" });
     await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {
-        board: {
-          wall: "SW",
-          flute: "C",
-          grade,
-          liner: "kraft",
-          upgrades: {},
-          supplier: book,
-        },
+        board: boardOf(grade, book),
         machines: { gluing: true, jumboprint: true },
         // As every quote saved before colours had names: only how many.
         print: { colours: 2, coverage: 25, plateCost: 0 },
-        columns: { mode: "qty", values: [1000, 2500] },
+        columns: quantities(1000, 2500),
       },
     });
 
@@ -106,8 +96,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
     await expect(page.getByLabel("Colour 3", { exact: true })).toHaveValue(ink);
 
     const named = `3 colours: Black, PMS 186 red, ${ink}`;
-    await page.goto(`/quotes/${quote.quoteNo}/print`);
-    const { text } = await downloadPdf(page);
+    const text = await quoteCopy(page, quote);
     expect(text).toContain(`Printed ${named} (25% coverage)`);
     // Once in the description and once in the Printed column.
     expect(text.split(named)).toHaveLength(3);
@@ -115,11 +104,7 @@ test("colours are named on the quote, and print on the customer's copy and the i
     expect(text).not.toMatch(/\bcustom\b/i);
 
     await openQuote(page, quote);
-    const dialog = await openDialog(
-      page,
-      "Convert to order",
-      `Convert quote ${quote.reference} to an order`,
-    );
+    const dialog = await openConvert(page, quote);
     await press(dialog, "Change", { exact: true });
     await expect(dialog.getByText(`Printed ${named}.`)).toBeVisible();
     await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-INK");
@@ -146,22 +131,14 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
   const { grade, book } = await boardOnFile(rpc);
   const setup = await rpc.getQuotingSetup();
   try {
-    const customer = await newCustomer(rpc);
-    const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+    const { quote } = await customerQuote(rpc, "slotted");
     await rpc.saveQuote({
       quoteNo: quote.quoteNo,
       inputs: {
-        board: {
-          wall: "SW",
-          flute: "C",
-          grade,
-          liner: "kraft",
-          upgrades: {},
-          supplier: book,
-        },
+        board: boardOf(grade, book),
         machines: { jumboprint: true },
         print: { colours: 1, coverage: 25, plateCost: 0 },
-        columns: { mode: "qty", values: [1000] },
+        columns: quantities(1000),
       },
     });
     await openQuote(page, quote);

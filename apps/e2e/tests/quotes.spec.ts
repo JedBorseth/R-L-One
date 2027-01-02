@@ -21,6 +21,7 @@ import {
   test,
   testCode,
 } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
 
 test("lists quotes by tab and search", async ({ page, rpc }) => {
@@ -169,8 +170,7 @@ test("a pad quote starts on a custom sheet, and switches to its custom sheet alt
   const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
   await expect(cutFrom.getByRole("button")).toHaveText(["Custom sheet", "Stock sheet", "By hand"]);
   const dialog = await openDialog(cutFrom, "Stock sheet", "Choose a stock sheet");
-  await press(dialog, "Type a size instead");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Type a size instead");
   await isPressed(cutFrom, "Stock sheet");
   const alternative = page.getByRole("listitem").filter({ hasText: /no trim/ });
   await expect(alternative).toBeVisible();

@@ -3,10 +3,12 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
+  customerQuote,
   newCustomer,
   newQuote,
   openQuote,
   priceRow,
+  quantities,
   testCode,
 } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
@@ -47,14 +49,13 @@ test.afterEach(async ({ rpc }) => {
 
 /** A quote with a $400 die billed once, at a typed $90 each for 500, sent to the customer. */
 async function sentWithDie(rpc: Rpc, title: string) {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "custom", customerCode: customer.code, title });
+  const { quote } = await customerQuote(rpc, "custom", { title });
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
       ...inputs,
-      columns: { mode: "qty", values: [500] },
+      columns: quantities(500),
       board: inputs.board.map((line: object) => ({ ...line, costPerSheet: 1 })),
       tooling: [{ desc: "Cutting die", cost: 400, billing: "separate" }],
     },
@@ -209,7 +210,6 @@ test("a price cut on an order gives its reason, and waits for approval under the
   await page.reload();
   const asked = page.getByTestId("price-change-notice");
   await expect(asked).toContainText("ZZ one-off clearance");
-  await press(asked, "Approve price");
-  await expect(asked).toHaveCount(0);
+  await closeWith(asked, "Approve price");
   expect(await priceNow()).toEqual([1.1]);
 });

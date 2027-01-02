@@ -3,10 +3,11 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
   acquireQuotingSettingsLock,
-  newCustomer,
-  newQuote,
+  boardOf,
+  customerQuote,
   openQuote,
   priceOf,
+  quantities,
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
@@ -76,10 +77,7 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
       setup: [],
     },
   });
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "slotted", {
     title: `ZZ US board ${testCode()}`,
   });
   const started = await rpc.getQuote({ quoteNo: quote.quoteNo });
@@ -87,15 +85,8 @@ test("a quote prices at its own exchange rates and keeps them when Setup's chang
     quoteNo: quote.quoteNo,
     inputs: {
       ...started.inputs,
-      board: {
-        wall: "SW",
-        flute: "C",
-        grade: `ECT${ect}`,
-        liner: "kraft",
-        upgrades: {},
-        supplier: "auto",
-      },
-      columns: { mode: "qty", values: [1000] },
+      board: boardOf(`ECT${ect}`),
+      columns: quantities(1000),
     },
   });
   const atSetup = await rpc.getQuote({ quoteNo: quote.quoteNo });

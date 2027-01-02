@@ -1,6 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newStyle } from "./print-helpers.ts";
-import { newQuote, openQuote, typeIn } from "./quotes-helpers.ts";
+import { newQuote, openQuote, sees, typeIn } from "./quotes-helpers.ts";
 import { customerNamed } from "./records.ts";
 import { choose, linksTo, openPage, rowWith, says, shows } from "./screen.ts";
 
@@ -130,9 +130,7 @@ test("lists an item's alternate reference, stock and date, and finds quotes not 
   const items = page.getByRole("region", { name: "Items", exact: true });
   const itemRow = rowWith(items, item.specNo);
   await expect(itemRow).toBeVisible();
-  await expect(items.getByRole("columnheader", { name: "Alt ref" })).toBeVisible();
-  await expect(items.getByRole("columnheader", { name: "Stock" })).toBeVisible();
-  await expect(items.getByRole("columnheader", { name: "Created" })).toBeVisible();
+  await sees(items, "columnheader", "Alt ref", "Stock", "Created");
   await expect(itemRow).toContainText(`ZZ-ALT-${code}`);
 
   // The quotes, closest first, each a link to its quote.

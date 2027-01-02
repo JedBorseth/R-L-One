@@ -1,20 +1,24 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import {
-  acquireQuotingSettingsLock,
   boardOnFile,
+  converted,
+  customerQuote,
   holds,
   isPressed,
-  newCustomer,
-  newQuote,
+  openConvert,
   openMore,
   openQuote,
   openQuoteTab,
   priceOf,
+  quantities,
+  quoteCopy,
+  saveInputs,
   saveQuote,
+  test,
   typeIn,
 } from "./quotes-helpers.ts";
-import { choose, contains, openDialog, press, says } from "./screen.ts";
+import { choose, contains, press, says } from "./screen.ts";
 
 /**
  * Partition quotes (Trello cards 54, 56 and 58): the Partition line, whole partitions on one
@@ -24,35 +28,19 @@ import { choose, contains, openDialog, press, says } from "./screen.ts";
  */
 test.describe.configure({ mode: "serial" });
 
-const ratesOf = async (rpc: Rpc, key: string) =>
-  (await rpc.getQuotingSetup()).rates[key] as Record<string, unknown> | undefined;
-
-let releaseLock: (() => void) | undefined;
-const restore: Array<{ readonly key: string; readonly value: unknown }> = [];
-
-test.afterEach(async ({ rpc }) => {
-  try {
-    for (const r of restore.splice(0)) {
-      await rpc.setQuotingRates({ ratesKey: r.key, value: r.value ?? {} });
-    }
-  } finally {
-    releaseLock?.();
-    releaseLock = undefined;
-  }
-});
-
-test("lays whole partitions on one sheet and bundles them on a pallet", async ({ page, rpc }) => {
+test("lays whole partitions on one sheet and bundles them on a pallet", async ({
+  page,
+  rpc,
+  quotingSetup,
+}) => {
   test.setTimeout(90_000);
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const boxes = await ratesOf(rpc, "boxes");
-  const partition = await ratesOf(rpc, "partition");
-  restore.push({ key: "boxes", value: boxes }, { key: "partition", value: partition });
-  const allow = (boxes?.allow ?? {}) as Record<string, unknown>;
+  // biome-ignore lint/suspicious/noExplicitAny: the rate tables are kept as they were typed
+  const { boxes, partition } = quotingSetup.rates as Record<string, any>;
   await rpc.setQuotingRates({
     ratesKey: "boxes",
     value: {
       ...boxes,
-      allow: { ...allow, C: { l: 0.1875, w: 0.1875, d: 0.375, cal: 0.15625 } },
+      allow: { ...boxes?.allow, C: { l: 0.1875, w: 0.1875, d: 0.375, cal: 0.15625 } },
       palletWidthIn: 40,
       palletLengthIn: 48,
       palletOverhangIn: 2,
@@ -66,32 +54,23 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
 
   // The cards' example: 12 × 10 × 10, 12 cell (2 long and 3 short pieces, 10 high), on a custom
   // corrugated sheet no bigger than 48 × 80.
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: "ZZ partition sheet and pallet",
   });
-  const stored = (await rpc.getQuote({ quoteNo: quote.quoteNo })) as {
-    inputs: { sheet: Record<string, unknown> };
-  };
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...stored.inputs,
-      cellType: "12 cell - 3 x 4",
-      L: 12,
-      W: 10,
-      H: 10,
-      material: "board",
-      board: { wall: "SW", flute: "C", grade: "ECT32", liner: "kraft", upgrades: {} },
-      slotter: true,
-      sheeter: false,
-      sheet: { ...stored.inputs.sheet, mode: "custom", stockW: 48, stockL: 80, layout: "sets" },
-      // Card 121: slotted together, so no trim.
-      cutting: { method: "slotted", together: true, dieTrim: 0.5, dies: {}, die2Cost: 0 },
-      columns: { mode: "qty", values: [1000] },
-    },
+  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
+  await saveInputs(rpc, quote, {
+    cellType: "12 cell - 3 x 4",
+    L: 12,
+    W: 10,
+    H: 10,
+    material: "board",
+    board: { wall: "SW", flute: "C", grade: "ECT32", liner: "kraft", upgrades: {} },
+    slotter: true,
+    sheeter: false,
+    sheet: { ...inputs.sheet, mode: "custom", stockW: 48, stockL: 80, layout: "sets" },
+    // Card 121: slotted together, so no trim.
+    cutting: { method: "slotted", together: true, dieTrim: 0.5, dies: {}, die2Cost: 0 },
+    columns: quantities(1000),
   });
 
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -110,13 +89,12 @@ test("lays whole partitions on one sheet and bundles them on a pallet", async ({
   expect(Math.abs((metric?.y ?? 0) - cells)).toBeLessThan(24);
 
   // Ticking Metric converts the sizes, and unticking brings the same inches back.
-  const sizes = async (length: string, width: string, height: string) => {
-    await holds(page, {
+  const sizes = (length: string, width: string, height: string) =>
+    holds(page, {
       "Box inside length": length,
       "Box inside width": width,
       "Partition height": height,
     });
-  };
   await page.getByRole("checkbox", { name: "Metric (mm)" }).check();
   await sizes("304.8", "254", "254");
   await page.getByRole("checkbox", { name: "Metric (mm)" }).uncheck();
@@ -195,25 +173,18 @@ test("asks before it keeps more partitions a sheet than the layout fits, and aga
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: "ZZ too many a sheet",
   });
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   // 12 × 10 × 10 chipboard, 12 cells: three whole ones off 41 in of a 48 in roll.
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: {
-      ...inputs,
-      L: 12,
-      W: 10,
-      H: 10,
-      cutting: { method: "slotted", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
-      sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets: 0 },
-      columns: { mode: "qty", values: [1000] },
-    },
+  await saveInputs(rpc, quote, {
+    L: 12,
+    W: 10,
+    H: 10,
+    cutting: { method: "slotted", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
+    sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets: 0 },
+    columns: quantities(1000),
   });
   await openQuote(page, quote);
 
@@ -237,22 +208,15 @@ test("asks before it keeps more partitions a sheet than the layout fits, and aga
   await press(question, "Yes, save it");
   await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeDisabled();
 
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Create order");
   await expect(question).toContainText("40 whole partitions a sheet");
   await press(question, "Yes, save it");
-  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  await converted(page);
 });
 
 test("records what a partition is printed in", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: "ZZ printed partition",
   });
   await openQuote(page, quote);
@@ -265,12 +229,7 @@ test("records what a partition is printed in", async ({ page, rpc }) => {
 });
 
 test("prices a partition both ways, with air cells and a die on file", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ air cells",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ air cells" });
   await openQuote(page, quote);
   await page.getByRole("checkbox", { name: "Air cells at the ends" }).check();
   await expect(page.getByRole("textbox", { name: "Air cell width" }).first()).toBeVisible();
@@ -281,8 +240,7 @@ test("prices a partition both ways, with air cells and a die on file", async ({ 
     .selectOption("On file");
   await saveQuote(page);
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
+  const text = await quoteCopy(page, quote);
   expect(text).toMatch(/air cells .* at the ends/);
   contains(text, "Assembled", "Shipped unassembled", "(on file)", "No charge");
 });
@@ -291,23 +249,15 @@ test("sells a partition at its second price, on the copy and when converted", as
   page,
   rpc,
 }) => {
-  const { grade, book } = await boardOnFile(rpc);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { board } = await boardOnFile(rpc);
+  const { quote } = await customerQuote(rpc, "partition", {
     title: "ZZ either way",
-  });
-  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
     inputs: {
-      ...inputs,
       material: "board",
-      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+      board,
       assembly: true,
       bothWays: true,
-      columns: { mode: "qty", values: [1000] },
+      columns: quantities(1000),
     },
   });
   await openQuote(page, quote);
@@ -322,17 +272,12 @@ test("sells a partition at its second price, on the copy and when converted", as
   await choose(copy, "Prices on the copy", "Shipped unassembled only");
   await saveQuote(page);
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
+  const text = await quoteCopy(page, quote);
   contains(text, "knocked down", second);
   expect(text).not.toContain("Shipped unassembled");
 
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await says(
     dialog.getByRole("combobox", { name: "Which price the customer took" }),
     "Shipped unassembled",
@@ -344,17 +289,9 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: "ZZ metric partition",
-  });
-  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
     inputs: {
-      ...inputs,
       material: "chip",
       metric: true,
       mmL: 400,
@@ -363,19 +300,17 @@ test("a metric partition's millimetres, hand holes and outside work reach the co
       priceExtras: [
         { kind: "outside", label: "ZZ wax coating", cost: 0.1, per: "piece", markup: true },
       ],
-      columns: { mode: "qty", values: [1000] },
+      columns: quantities(1000),
     },
   });
   await openQuote(page, quote);
   await page.getByRole("checkbox", { name: /^Handholes/ }).check();
   await saveQuote(page);
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const copy = await downloadPdf(page);
-  contains(copy.text, "400 × 300.5 × 250 mm", "15.75 × 11.83 × 9.84 in");
+  contains(await quoteCopy(page, quote), "400 × 300.5 × 250 mm", "15.75 × 11.83 × 9.84 in");
 
-  const converted = await rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
-  const order = await rpc.getSalesOrder({ orderNo: converted.salesOrderNo });
+  const won = await rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
+  const order = await rpc.getSalesOrder({ orderNo: won.salesOrderNo });
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
   const sheet = await downloadPdf(page);
   contains(sheet.text, "Hand holes", "Full cut", "400 × 300.5 × 250 mm", "Outwork: ZZ wax coating");

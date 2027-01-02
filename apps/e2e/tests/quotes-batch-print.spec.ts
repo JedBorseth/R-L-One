@@ -1,16 +1,13 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newCustomer, newQuote } from "./quotes-helpers.ts";
+import { customerQuote, newQuote } from "./quotes-helpers.ts";
 import { choose, openDialog, press } from "./screen.ts";
 
 test("prints several of a customer's quotes on one copy and marks them sent together", async ({
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const first = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { customer, quote: first } = await customerQuote(rpc, "partition", {
     title: "ZZ batch one",
   });
   const second = await newQuote(rpc, {

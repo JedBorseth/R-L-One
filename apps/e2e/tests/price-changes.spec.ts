@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { quantities } from "./quotes-helpers.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -56,7 +57,7 @@ test("recosts the items on a machine and lists the recost", async ({ page, rpc }
   await rpc.costSpec({
     specNo: spec.specNo,
     quoteType: seeded.quoteType,
-    inputs: { ...seeded.inputs, msfOverride: 100, columns: { mode: "qty", values: [1000] } },
+    inputs: { ...seeded.inputs, msfOverride: 100, columns: quantities(1000) },
   });
 
   await page.goto(`/specs/recost?machine=${machine}`);

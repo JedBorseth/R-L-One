@@ -1,5 +1,13 @@
 import { expect, test } from "./fixtures.ts";
-import { newCustomer, newQuote, openQuote, openQuoteTab, sendButton } from "./quotes-helpers.ts";
+import {
+  newCustomer,
+  newQuote,
+  openQuote,
+  openQuoteTab,
+  openSend,
+  sendButton,
+} from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { press, says } from "./screen.ts";
 
 // The browser tests run without the mail keys (docs/email.md), as `alchemy dev` does: the email
@@ -10,18 +18,14 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
 }) => {
   const customer = await newCustomer(rpc);
   await rpc.updateCustomer({ code: customer.code, email: "zz.office@example.com" });
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
-  const { inputs } = await rpc.getQuote({
-    quoteNo: quote.quoteNo,
-  });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { ...inputs, oneTimeCharges: [{ label: "ZZ cutting die", amount: 450 }] },
+  const quote = await newQuote(rpc, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    inputs: { oneTimeCharges: [{ label: "ZZ cutting die", amount: 450 }] },
   });
   await openQuote(page, quote);
 
-  await sendButton(page).click();
-  const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+  const send = await openSend(page, quote);
   // Recording a send you made yourself stays the first choice, with Copy quote text.
   await expect(send.getByRole("tab", { name: "I sent it myself" })).toHaveAttribute(
     "aria-selected",
@@ -53,8 +57,7 @@ test("emails a quote from orders@, and says so when email isn't set up here", as
   // The browser makes the PDF first; the server takes it (a PDF, under the cap) and then sends.
   const notSent = send.getByRole("alert");
   await says(notSent, "Not sent: email isn't set up here", "Nothing was recorded on the quote");
-  await press(send, "Cancel");
-  await expect(send).toHaveCount(0);
+  await closeWith(send, "Cancel");
 
   // Still a draft, still to send; the attempt is in the sent log.
   await expect(sendButton(page)).toBeVisible();

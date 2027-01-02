@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { newCustomer, newQuote, openQuote, testCode } from "./quotes-helpers.ts";
+import { customerQuote, openQuote, testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
 import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
 
@@ -157,10 +157,7 @@ test("a combination typed with a board that isn't listed stays on the quote", as
 }) => {
   const mill = testCode(10);
   await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "slotted", {
     title: "ZZ special board box",
   });
   await openQuote(page, quote);
@@ -188,8 +185,7 @@ test("a combination typed with a board that isn't listed stays on the quote", as
   await combo.getByLabel("Outside liner weight").fill("56");
   await combo.getByLabel("Outside liner paper").selectOption("Mottled white");
   await combo.getByLabel("Combination notes").fill("ZZ wax both sides");
-  await press(dialog, "Use this board");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Use this board");
 
   const shown = page.getByTestId("quote-board-combination").first();
   await says(shown, "56 lb mottled white", "ZZ wax both sides");

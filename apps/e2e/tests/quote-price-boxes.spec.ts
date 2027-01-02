@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import {
+  customerQuote,
   newCustomer,
   newQuote,
   openQuote,
@@ -143,8 +144,7 @@ test("says when nothing says what the die costs, and when there is no delivery a
   rpc,
 }) => {
   const unsaid = /^Die cut, and nothing says what the die costs/;
-  const customer = await newCustomer(rpc);
-  const box = await newQuote(rpc, { quoteType: "diecut", customerCode: customer.code });
+  const { customer, quote: box } = await customerQuote(rpc, "diecut");
   await openQuote(page, box);
   await expect(pricePanel(page).getByText(unsaid)).toBeVisible();
   const shipTo = page.getByRole("combobox", { name: "Ship to" });
@@ -169,8 +169,7 @@ test("says when nothing says what the die costs, and when there is no delivery a
 });
 
 test("a bought-in part added to a kit is typed straight away", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "kitting", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "kitting");
   await openQuote(page, quote);
   await press(page, "+ Add bought-in part");
   const search = page.getByPlaceholder("Search part no. or description…");

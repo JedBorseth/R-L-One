@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import {
-  newCustomer,
-  newQuote,
+  customerQuote,
+  hasNo,
   openQuote,
   openQuoteTab,
   pricePanel,
@@ -14,10 +14,7 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
   rpc,
   pageAs,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: `ZZ access ${testCode()}`,
   });
 
@@ -33,10 +30,7 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
 
   await openQuote(page, quote);
   await expect(page.getByText("Prices are not shown for your role")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Print" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Send \d+ price/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
+  await hasNo(page, "button", /^Save/, "Print", /^Send \d+ price/, "More actions");
   await expect(page.getByRole("textbox", { name: /^Price each/ })).toHaveCount(0);
 
   await page.goto("/quotes/new");
@@ -44,10 +38,7 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
 });
 
 test("sales price quotes by their margins, without seeing costs", async ({ rpc, pageAs }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
+  const { quote } = await customerQuote(rpc, "partition", {
     title: `ZZ sales ${testCode()}`,
   });
 
@@ -78,8 +69,7 @@ test("read-only staff see setup screens without edit buttons, rates or costs", a
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(await drawnRow(page, code)).toContainText("ZZ access gluer");
-  await expect(page.getByRole("button", { name: "New machine" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `Edit ${code}` })).toHaveCount(0);
+  await hasNo(page, "button", "New machine", `Edit ${code}`);
   await expect(page.getByRole("columnheader", { name: "Labour /h" })).toHaveCount(0);
 
   await page.goto("/setup/calendar");
@@ -99,8 +89,7 @@ test("buyers see board prices but can't change them; quoting keeps them", async 
 
   await openPage(page, "/setup/board-prices", "Board prices");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New book" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Paste new prices" })).toHaveCount(0);
+  await hasNo(page, "button", "New book", "Paste new prices");
 
   const quoting = await pageAs(["estimating"]);
 

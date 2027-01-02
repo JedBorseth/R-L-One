@@ -18,7 +18,7 @@ async function newItem(rpc: Rpc) {
     marginFromPct: 20,
     marginToPct: 30,
   });
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ RSC ${code}`,
     ...CARTON,
@@ -26,13 +26,13 @@ async function newItem(rpc: Rpc) {
     blankLength16ths: 1022,
   });
   await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
+    specNo,
     breaks: [
       { quantity: 500, priceEach: 2 },
       { quantity: 1000, priceEach: 1.5 },
     ],
   });
-  return { code, specNo: spec.specNo, classification };
+  return { code, specNo, classification };
 }
 
 async function choose(page: Page, label: string, option: string | RegExp) {

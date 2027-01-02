@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { acquireQuotingSettingsLock, newCustomer, newQuote, testCode } from "./quotes-helpers.ts";
+import {
+  acquireQuotingSettingsLock,
+  customerQuote,
+  newCustomer,
+  newQuote,
+  testCode,
+} from "./quotes-helpers.ts";
 import { contains, press } from "./screen.ts";
 
 /** Two quotes for one made-up customer and one for another, their titles sharing `tag`. */
@@ -109,12 +115,7 @@ test.describe("quote terms", () => {
     release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     const setup = await rpc.getQuotingSetup();
     restore = { terms: setup.settings.terms, closing: setup.settings.closing };
-    const customer = await newCustomer(rpc);
-    const quote = await newQuote(rpc, {
-      quoteType: "partition",
-      customerCode: customer.code,
-      title: "ZZ terms",
-    });
+    const { quote } = await customerQuote(rpc, "partition", { title: "ZZ terms" });
 
     // From the copy, "Edit terms and closing" opens the editor at the terms.
     await page.goto(`/quotes/${quote.quoteNo}/print`);

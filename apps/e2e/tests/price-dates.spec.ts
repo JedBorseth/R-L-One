@@ -1,6 +1,12 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { boardOnFile, newCustomer, newQuote, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import {
+  boardOnFile,
+  customerQuote,
+  newCustomer,
+  retirePriceBook,
+  testCode,
+} from "./quotes-helpers.ts";
 import { closeWith, priceAndApprove } from "./records.ts";
 import { fillIn, openDialog, openPage, panelNamed, press, rowWith, says } from "./screen.ts";
 
@@ -21,8 +27,7 @@ test("new board prices wait for their date, and show whose margin they take down
   const { grade, book } = await boardOnFile(rpc);
   booksToRetire.push(book);
   const starts = businessDaysFromToday(30);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const { customer, quote } = await customerQuote(rpc, "slotted");
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
@@ -87,8 +92,7 @@ test("a supplier price change dated ahead waits, and can be cancelled", async ({
     `ZZ Board Mill ${code}`,
   );
   await expect(change).toContainText("(waiting)");
-  await press(change, "Cancel");
-  await expect(change).toHaveCount(0);
+  await closeWith(change, "Cancel");
 });
 
 test("a customer increase leaves out the items picked", async ({ page, rpc }) => {

@@ -1,11 +1,11 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
   acquireQuotingSettingsLock,
-  newCustomer,
-  newQuote,
+  customerQuote,
   openMore,
   openQuote,
   openQuoteTab,
+  quantities,
 } from "./quotes-helpers.ts";
 import { press, says } from "./screen.ts";
 
@@ -61,12 +61,7 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   // A glued RSC on C flute with a 22 × 43 15/32 blank: knocked down it is 22 × 21, two
   // calipers (5/16 in) thick. 2 × 2 a layer (turned: 42 × 44, 1 in over each side), ⌊48 ÷ 5/16⌋
   // = 153 layers: 612 a pallet. Loaded pallets 42 × 48: 2 across × 15 = 30 a truck, 18,360 boxes.
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "slotted",
-    customerCode: customer.code,
-    title: "ZZ pallet box",
-  });
+  const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ pallet box" });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
     inputs: {
@@ -78,7 +73,7 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
       board: { wall: "SW", flute: "C", grade: "ECT32", liner: "kraft", upgrades: {} },
       machines: { gluing: true },
       freight: { truck: 0, perPallet: 0, orderQty: null },
-      columns: { mode: "qty", values: [1000, 5000] },
+      columns: quantities(1000, 5000),
     },
   });
 

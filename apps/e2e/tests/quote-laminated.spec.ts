@@ -1,6 +1,14 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { holds, openMore, priceOf, pricePanel, saveQuote, typeIn } from "./quotes-helpers.ts";
+import {
+  holds,
+  openMore,
+  priceOf,
+  pricePanel,
+  saveQuote,
+  startQuote,
+  typeIn,
+} from "./quotes-helpers.ts";
 import { pickAction, press, shows } from "./screen.ts";
 
 /**
@@ -9,23 +17,26 @@ import { pickAction, press, shows } from "./screen.ts";
  * layers as the job needs. Boards are priced with a typed $/MSF, so no price book is needed.
  */
 
-async function save(page: Page) {
-  await saveQuote(page);
-}
-
-test("a laminated quote is priced by its blank size", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
-
-  // The outer has its own inside size, always shown.
-  await expect(page.getByText("the box inside until you type the outer's size")).toBeVisible();
+/** Starts a laminated quote, the outer's board at $500/MSF and the inner's at $400; its price at 1,000. */
+async function startLaminated(page: Page) {
+  await startQuote(page, /^Laminated/);
   const msf = page.getByRole("textbox", { name: "Your $/MSF" });
   await expect(msf).toHaveCount(2);
   await msf.nth(0).fill("500");
   await msf.nth(1).fill("400");
   const selling = priceOf(page, "1,000");
   await expect(selling).toHaveValue(/^\$\d/);
+  return selling;
+}
+
+/** What a price box holds, as a number. */
+const amountIn = (price: Locator) => async () =>
+  Number((await price.inputValue()).replace(/[$,]/g, ""));
+
+test("a laminated quote is priced by its blank size", async ({ page }) => {
+  const selling = await startLaminated(page);
+  // The outer has its own inside size, always shown.
+  await expect(page.getByText("the box inside until you type the outer's size")).toBeVisible();
   const byInside = await selling.inputValue();
 
   // Quoting by the blank starts from the blank the outer's style and size lay out.
@@ -51,7 +62,7 @@ test("a laminated quote is priced by its blank size", async ({ page }) => {
   await expect(inner.getByTestId("inner-sheet")).toContainText("Sheet 38 × 48 in");
   await expect(outer.getByTestId("outer-sheet")).toContainText("Sheet 40 × 48 in");
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await expect(byBlank).toBeChecked();
   await expect(width).toHaveValue("40");
@@ -60,15 +71,7 @@ test("a laminated quote is priced by its blank size", async ({ page }) => {
 });
 
 test("a laminated quote's inner piece has its own size and sheet", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
-
-  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
-  await msf.nth(0).fill("500");
-  await msf.nth(1).fill("400");
-  const selling = priceOf(page, "1,000");
-  await expect(selling).toHaveValue(/^\$\d/);
+  const selling = await startLaminated(page);
   const same = await selling.inputValue();
 
   // Two sections, each with its own size and sheet: the inner starts at the outer's size.
@@ -92,7 +95,7 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
   await expect(outerSheet).toHaveText(outerBefore);
   await expect(selling).not.toHaveValue(same);
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await holds(inner, { "Inside length": "11", "Inside depth": "7" });
   await expect(innerSheet).toContainText("Sheet 7 × ");
@@ -105,15 +108,8 @@ test("a laminated quote's inner piece has its own size and sheet", async ({ page
 });
 
 test("a laminated quote is die cut, with outside work and parts in its price", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
-  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
-  await msf.nth(0).fill("500");
-  await msf.nth(1).fill("400");
-  const selling = priceOf(page, "1,000");
-  await expect(selling).toHaveValue(/^\$\d/);
-  const each = async () => Number((await selling.inputValue()).replace(/[$,]/g, ""));
+  const selling = await startLaminated(page);
+  const each = amountIn(selling);
   const uncut = await each();
 
   const cutting = page.getByRole("region", { name: "Die cutting" });
@@ -133,7 +129,7 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
   await press(extras.getByRole("group", { name: "ZZ handle is priced" }), "At cost");
   await expect.poll(each).toBeCloseTo(cut + 0.25, 2);
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await holds(cutting, { "New die (one-time)": "350", "Number out on the die": "2" });
   await expect(extras.getByRole("textbox", { name: "Extra 1" })).toHaveValue("ZZ handle");
@@ -142,9 +138,7 @@ test("a laminated quote is die cut, with outside work and parts in its price", a
 test("a laminated quote has hand holes, and its pallets counted for a price each", async ({
   page,
 }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await startQuote(page, /^Laminated/);
   const handHoles = page.getByRole("checkbox", { name: "Handholes" });
   await handHoles.check();
 
@@ -157,7 +151,7 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
   await panel.getByRole("textbox", { name: "Custom pallet price" }).fill("10");
   await expect(panel).toContainText("1,000: 4 pallets $40.00");
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await expect(handHoles).toBeChecked();
 
@@ -169,15 +163,8 @@ test("a laminated quote has hand holes, and its pallets counted for a price each
 test("a laminated quote is joined from two sheets, glued, cut two ways and priced by MSF", async ({
   page,
 }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
-  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
-  await msf.nth(0).fill("500");
-  await msf.nth(1).fill("400");
-  const selling = priceOf(page, "1,000");
-  await expect(selling).toHaveValue(/^\$\d/);
-  const each = async () => Number((await selling.inputValue()).replace(/[$,]/g, ""));
+  const selling = await startLaminated(page);
+  const each = amountIn(selling);
   // A new laminated box is priced glued; unglued, the quote says the joint is left out.
   const joint = page
     .getByRole("region", { name: "Gluing the joint" })
@@ -218,7 +205,7 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
   await press(pricePanel(page), "Sq ft");
   await expect(priceOf(page, "100,000")).toHaveValue(/^\$\d/);
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await expect(outer.getByRole("checkbox", two)).toBeChecked();
   await expect(inner.getByRole("checkbox", two)).toBeChecked();
@@ -229,9 +216,7 @@ test("a laminated quote is joined from two sheets, glued, cut two ways and price
 });
 
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Custom laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await startQuote(page, /^Custom laminated/);
 
   const layers = page.getByRole("region", { name: "Layers" });
   const msf = layers.getByRole("textbox", { name: "Your $/MSF" });
@@ -264,7 +249,7 @@ test("a custom laminated quote takes as many layers as the job needs", async ({ 
   await expect(msf).toHaveCount(3);
   await expect(selling).toHaveValue(three);
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await expect(msf).toHaveCount(3);
 });
@@ -272,12 +257,7 @@ test("a custom laminated quote takes as many layers as the job needs", async ({ 
 test("a laminated quote die cut 4 out shows its finished size, trim and sheet size", async ({
   page,
 }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Laminated/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
-  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
-  await msf.nth(0).fill("500");
-  await msf.nth(1).fill("400");
+  await startLaminated(page);
   await page.getByRole("checkbox", { name: "Quote by the blank size" }).check();
   const outer = page.getByRole("region", { name: "Outer piece" });
   await typeIn(outer, { "Blank width": "12", "Blank length": "20" });
@@ -291,7 +271,7 @@ test("a laminated quote die cut 4 out shows its finished size, trim and sheet si
   await expect(page.getByTestId("outer-sheet")).toContainText("Sheet 25 × 41 in, 4 up");
   await expect(page.getByTestId("inner-sheet")).toContainText("Sheet 25 × 41 in, 4 up");
 
-  await save(page);
+  await saveQuote(page);
   await page.reload();
   await expect(cutting.getByRole("textbox", { name: "Sheet width" })).toHaveValue("25");
 });

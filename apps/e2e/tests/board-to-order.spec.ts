@@ -3,7 +3,7 @@ import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newStyle } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
+import { sees, testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { choose, openDialog, openPage, pickAction, press, rowWith, says, shows } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
@@ -229,10 +229,12 @@ test("starts with the grade's preferred supplier instead of the item's own", asy
   const supplier = proposal(page, woNo).getByRole("combobox", { name: `Supplier for job ${woNo}` });
   await expect(supplier).toHaveText(millB.name);
   await supplier.click();
-  await expect(
-    page.getByRole("option", { name: `${millB.name} (preferred supplier)` }),
-  ).toBeVisible();
-  await expect(page.getByRole("option", { name: `${millA.name} (item's supplier)` })).toBeVisible();
+  await sees(
+    page,
+    "option",
+    `${millB.name} (preferred supplier)`,
+    `${millA.name} (item's supplier)`,
+  );
 });
 
 test("holds free sheets of a job's own size for it instead of buying them again", async ({

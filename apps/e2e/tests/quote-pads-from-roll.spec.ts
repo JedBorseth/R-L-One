@@ -1,6 +1,13 @@
 import { expect, test } from "./fixtures.ts";
-import { newCustomer, newQuote, openQuote, openQuoteTab, testCode } from "./quotes-helpers.ts";
-import { openDialog, press } from "./screen.ts";
+import {
+  newCustomer,
+  newQuote,
+  openConvert,
+  openQuote,
+  openQuoteTab,
+  testCode,
+} from "./quotes-helpers.ts";
+import { press } from "./screen.ts";
 
 /**
  * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): the roll width and trim worked out,
@@ -55,11 +62,7 @@ test("quotes a pad off a roll, sheeted then die cut, and converts it onto its ro
   await press(page, "Save");
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const dialog = await openConvert(page, quote);
   await press(dialog, "Change", { exact: true });
   await expect(dialog.getByText(`Roll grade ${grade} is not on the board list yet`)).toBeVisible();
   await press(dialog, "Create order");

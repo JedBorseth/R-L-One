@@ -385,8 +385,7 @@ test("shows stock sheets promised to another job, and orders the second componen
     ordered.getByTestId(`decision-${orderJob}`),
     "its other components' board is ordered too",
   );
-  await press(ordered, "Raise board PO");
-  await expect(ordered).toHaveCount(0);
+  await closeWith(ordered, "Raise board PO");
   await page.goto(`/production/${orderJob}`);
   await says(
     decisionOnJob(page, orderJob).getByRole("list", {
@@ -417,8 +416,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   await expect(card.getByTestId(`job-sheet-${orderJob}`)).toContainText("Not printed yet");
   const docket = await openDialog(card, "View job sheet", `Job sheet ${orderJob}`);
   await expect(docket).toContainText("Sheets needed");
-  await press(docket, "Close");
-  await expect(docket).toHaveCount(0);
+  await closeWith(docket, "Close");
 
   // Send back needs the question.
   await pickAction(card, `More for job ${orderJob}`, "Send back");

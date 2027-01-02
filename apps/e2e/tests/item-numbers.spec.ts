@@ -1,6 +1,14 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseCustomer } from "./pickers.ts";
-import { newCustomer, newQuote, openQuote, saveQuote } from "./quotes-helpers.ts";
+import {
+  customerQuote,
+  newCustomer,
+  newQuote,
+  openConvert,
+  openQuote,
+  saveQuote,
+} from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -41,8 +49,7 @@ test("a customer's letters start its quote and item numbers", async ({ page, rpc
   await expect(sheet.getByText("XXX is kept for quotes with no customer")).toBeVisible();
   await field.fill(code.toLowerCase());
   await expect(field).toHaveValue(code);
-  await press(sheet, "Save");
-  await expect(sheet).toHaveCount(0);
+  await closeWith(sheet, "Save");
   await expect(page.getByText("Customer saved")).toBeVisible();
 
   // Its first quote is the letters + 1000, whatever other customers are up to.
@@ -72,23 +79,13 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: customer.code,
-    title: "ZZ numbered item",
-  });
+  const { quote } = await customerQuote(rpc, "partition", { title: "ZZ numbered item" });
   // A divider pad is one piece, so it converts to one item (a partition of long and short
   // pieces becomes a kit with an item per piece).
   await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
   await openQuote(page, quote);
-  const dialog = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
-  await press(dialog, "Create order");
-  await expect(dialog).toHaveCount(0);
+  const dialog = await openConvert(page, quote);
+  await closeWith(dialog, "Create order");
 
   // The item is the quote's number, at its own address.
   const item = page

@@ -17,6 +17,7 @@ import {
   quantities,
   randomGrade,
   saveQuote,
+  sees,
   sendButton,
   sendTick,
   test,
@@ -136,8 +137,7 @@ test("only the quantities ticked are sent; converting still offers them all", as
   const convert = await openConvert(page, quote);
   await expect(convert.getByRole("button", { name: /^10,000 @/ })).toBeVisible();
   await press(convert, "Change", { exact: true });
-  await expect(convert.getByRole("checkbox", { name: /^1,000 @/ })).toBeVisible();
-  await expect(convert.getByRole("checkbox", { name: /^10,000 @/ })).toBeVisible();
+  await sees(convert, "checkbox", /^1,000 @/, /^10,000 @/);
 });
 
 test("moving between tabs keeps unsaved changes, and leaving still asks", async ({ page, rpc }) => {

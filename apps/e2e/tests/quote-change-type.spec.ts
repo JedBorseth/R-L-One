@@ -5,6 +5,7 @@ import {
   openQuote,
   openQuoteTab,
   priceOf,
+  quantities,
   testCode,
 } from "./quotes-helpers.ts";
 import { openDialog, pickAction, press, says } from "./screen.ts";
@@ -19,7 +20,7 @@ async function customTray(rpc: Rpc, customerCode: string, title: string) {
     inputs: {
       style: "Tray",
       dims: { L: 16, W: 12, D: 3 },
-      columns: { mode: "qty", values: [500, 1000] },
+      columns: quantities(500, 1000),
       board: [{ desc: "ZZ DW kraft" }],
       ops: [{}, {}],
       tooling: [{ desc: "ZZ jig", cost: 60, billing: "absorb" }],

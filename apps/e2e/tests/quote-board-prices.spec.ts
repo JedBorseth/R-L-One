@@ -10,6 +10,7 @@ import {
   quantities,
   saveInputs,
   saveQuote,
+  sees,
   test,
   testCode,
 } from "./quotes-helpers.ts";
@@ -248,8 +249,7 @@ test("lists every supplier's upgrade options, and Add puts one on the quote", as
   await openQuote(page, quote);
   await openQuoteTab(page, "Board and costing");
   const upgrades = panel(page).getByRole("region", { name: "Upgrades by supplier", exact: true });
-  await expect(upgrades.getByRole("columnheader", { name: a.name })).toBeVisible();
-  await expect(upgrades.getByRole("columnheader", { name: b.name })).toBeVisible();
+  await sees(upgrades, "columnheader", a.name, b.name);
   const row = (text: string) => rowWith(upgrades, text);
   await says(row("Plain board"), "$200.00", "US$250.00");
   // White top at both: +$10.00 at the CAD book, US$8.00 (and its CAD figure) at the USD one.

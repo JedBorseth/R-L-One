@@ -19,6 +19,7 @@ import {
   quoteCopy,
   saveInputs,
   saveQuote,
+  sees,
   sellsAt,
   test,
   testCode,
@@ -391,8 +392,7 @@ test("a partition cut separately converts to one item, its pieces underneath (ca
   // The item page lists the pieces and each piece's sheet: the long pieces on 25 × 31 (a die 6
   // out and 0.5" round it), the short pieces on 21 × 41.
   const pieces = page.getByTestId("partition-pieces");
-  await expect(pieces.getByRole("row", { name: /^Long pieces 2 / })).toBeVisible();
-  await expect(pieces.getByRole("row", { name: /^Short pieces 3 / })).toBeVisible();
+  await sees(pieces, "row", /^Long pieces 2 /, /^Short pieces 3 /);
   await says(pieces, "25 × 31″", "21 × 41″");
 });
 

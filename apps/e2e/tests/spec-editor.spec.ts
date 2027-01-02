@@ -1,32 +1,10 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { expect, test } from "./fixtures.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { newCustomer } from "./quotes-helpers.ts";
+import { approvedItem, closeWith, customerNamed, millGrade, orderItem } from "./records.ts";
 import { fillIn, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
-
-async function newCustomer(rpc: Rpc) {
-  const code = testCode();
-  const name = `ZZ Item editor ${code}`;
-  await rpc.createCustomer({ code, name });
-  return { code, name };
-}
-
-/** A mill grade on Setup › Board grades, and a machine on Setup › Machines. */
-async function setupData(rpc: Rpc) {
-  const mill = testCode(10);
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
-  const grade = `ZZ ${testCode(8)} C`;
-  const material = await rpc.createMaterial({ grade, description: "ZZ item editor board" });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: material.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const machine = `ZZ${testCode(6).slice(-4)}`;
-  await rpc.createMachine({ code: machine, description: "ZZ item editor press" });
-  return { grade, supplierMaterialId: price.id, machine };
-}
 
 const specNoOf = (page: Page) => /\/specs\/([A-Z0-9.-]+)/.exec(page.url())?.[1] ?? "";
 
@@ -69,8 +47,9 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
   pageAs,
 }) => {
   test.setTimeout(120_000);
-  const { code, name } = await newCustomer(rpc);
-  const { grade, supplierMaterialId, machine } = await setupData(rpc);
+  const { code, name } = await newCustomer(rpc, "ZZ Item editor");
+  const { grade, supplierMaterialId } = await millGrade(rpc);
+  const machine = await createTestMachine(rpc, { description: "ZZ item editor press" });
   const description = `ZZ editor carton ${code}`;
 
   await page.goto("/specs");
@@ -161,13 +140,10 @@ test("creates an item on screen, completes and approves it, and orders it", asyn
 
 test("raises a new version of an approved item and changes it", async ({ page, rpc }) => {
   test.setTimeout(60_000);
-  const { code } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ versioned carton ${code}`,
-    ...CARTON,
+  const code = await customerNamed(rpc, "ZZ Item editor");
+  const specNo = await approvedItem(rpc, code, `ZZ versioned carton ${code}`, {
+    breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
 
   await page.goto(`/specs/${specNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Approved");
@@ -202,16 +178,12 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const { code } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ carton in place ${code}`,
-    ...CARTON,
+  const code = await customerNamed(rpc, "ZZ Item editor");
+  const specNo = await approvedItem(rpc, code, `ZZ carton in place ${code}`, {
     palletQty: 250,
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
   });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
-  const { line } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
-  const woNo = line.worksOrderNo;
+  const { woNo } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
 
   // The pallet quantity changes from the Design panel with nothing more asked.
   await page.goto(`/specs/${specNo}`);
@@ -240,8 +212,7 @@ test("edits an ordered item in place: packing at once, a new size with a reason"
   // The prices were worked out for the old size, until someone says they still hold.
   const costing = page.getByRole("status", { name: "Costing out of date" });
   await expect(costing).toContainText("size changed since the costing");
-  await press(costing, "Still right");
-  await expect(costing).toHaveCount(0);
+  await closeWith(costing, "Still right");
 
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await says(page.getByRole("list", { name: "Item history" }), "size: ZZ deeper contents");
@@ -253,7 +224,7 @@ test("an item made on the customer's page cannot be approved without prices", as
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Item editor");
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: "Items" }).click();
   await press(page, "New item");

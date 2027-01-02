@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { sees } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { openDialog, openPage, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
@@ -22,8 +23,7 @@ test("shows the stock overview", async ({ page }) => {
   for (const label of ["Stock value", "Pallets on hand", "Free stock"]) {
     await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
   }
-  await expect(page.getByRole("heading", { name: "Below minimum" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Top parts by value" })).toBeVisible();
+  await sees(page, "heading", "Below minimum", "Top parts by value");
   await expect(page.getByRole("button", { name: "Filter by Type" })).toBeVisible();
 });
 

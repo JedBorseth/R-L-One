@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
 import { addDays, businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
+import { sees, testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, newTaxCode } from "./records.ts";
 import { choose, contains, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
@@ -541,8 +541,7 @@ test("leaves out a retired tax code the supplier still has, and says so", async 
   const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
   await expect(tick).toBeVisible();
   // What the bill is matched by stays on a laptop's screen.
-  await expect(page.getByRole("columnheader", { name: "Part" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Description" })).toBeVisible();
+  await sees(page, "columnheader", "Part", "Description");
 
   await expect(page.getByRole("note").filter({ hasText: `tax code ${old}` })).toBeVisible();
   await fillIn(page, { "Supplier invoice no.": invoiceNo, "Invoice date": await openDate(rpc) });

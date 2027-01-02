@@ -1,15 +1,18 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { downloadPdf } from "./pdf-text.ts";
 import {
   newCustomer,
   newQuote,
+  openConvert,
   openMore,
   openQuote,
   openQuoteTab,
   pickStatus,
   type QuoteRef,
+  quantities,
+  quoteCopy,
   typeIn,
 } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
@@ -26,13 +29,13 @@ async function pricedQuote(
   title: string,
   price: number,
 ): Promise<QuoteRef> {
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode, title });
-  const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
-    inputs: { ...inputs, columns: { mode: "qty", values: [500] } },
-    priceOverrides: { "500": price },
+  const quote = await newQuote(rpc, {
+    quoteType: "partition",
+    customerCode,
+    title,
+    inputs: { columns: quantities(500) },
   });
+  await rpc.saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "500": price } });
   return quote;
 }
 
@@ -49,31 +52,24 @@ test("a quote marked won waits to be converted, with the sample asked for before
   const won = page.getByRole("dialog", { name: `Mark quote ${quote.reference} won` });
   await fillIn(won, { Quantity: "500", "Their PO": "ZZ-PO-77" });
   await won.getByLabel(/What they said yes to/).fill("ZZ 500 by the end of the month");
-  await press(won, "Mark won");
-  await expect(won).toHaveCount(0);
+  await closeWith(won, "Mark won");
   await expect(page.getByText(/waiting to be converted to an item and order/)).toBeVisible();
   await expect(page.getByText("ZZ 500 by the end of the month").first()).toBeVisible();
 
   // Whoever makes the order starts from what they said.
-  const convert = await openDialog(
-    page,
-    "Convert to order",
-    `Convert quote ${quote.reference} to an order`,
-  );
+  const convert = await openConvert(page, quote);
   await says(
     convert.getByRole("note", { name: "What they said yes to" }),
     "ZZ 500 by the end of the month",
   );
   await expect(convert.getByRole("textbox", { name: "Customer PO" })).toHaveValue("ZZ-PO-77");
-  await press(convert, "Cancel");
-  await expect(convert).toHaveCount(0);
+  await closeWith(convert, "Cancel");
 
   const samples = await openQuoteTab(page, "Samples");
   const ask = await openDialog(samples, "Ask for a sample", "New sample request");
   await expect(ask).toContainText(`A sample of quote ${quote.reference}`);
   await ask.getByLabel("Quantity").fill("3");
-  await press(ask, "Request sample");
-  await expect(ask).toHaveCount(0);
+  await closeWith(ask, "Request sample");
   await expect(rowWith(samples, "Pending")).toHaveCount(1);
 
   const row = rowWith(page, quote.reference);
@@ -103,8 +99,7 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
   await says(prices, "500 sets", "$2.50");
 
   // Both are on the copy of either, and going out takes both.
-  await page.goto(`/quotes/${lid.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
+  const text = await quoteCopy(page, lid);
   contains(text, "ZZ box", "ZZ lid", "500 sets");
   await rpc.sendQuote({ quoteNo: box.quoteNo, method: "phone", recipients: [] });
   await openQuote(page, lid);
@@ -170,8 +165,7 @@ test("a quote keeps terms of its own, and says the item's minimum and lead time"
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
   await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
 
-  await page.goto(`/quotes/${quote.quoteNo}/print`);
-  const { text } = await downloadPdf(page);
+  const text = await quoteCopy(page, quote);
   contains(
     text,
     "ZZ made-up terms for one quote.",

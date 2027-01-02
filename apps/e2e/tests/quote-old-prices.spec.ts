@@ -1,16 +1,18 @@
 import { expect, test } from "./fixtures.ts";
 import {
+  customerQuote,
   marginOf,
-  newCustomer,
   newQuote,
   openQuote,
   openQuoteTab,
+  openSend,
   priceOf,
   pricePanel,
   priceRow,
   saveQuote,
-  sendButton,
+  startQuote,
 } from "./quotes-helpers.ts";
+import { closeWith } from "./records.ts";
 import { press, says } from "./screen.ts";
 
 /** A typed price never changes by itself, so the quote says when it is older than the job. */
@@ -18,8 +20,7 @@ test("says a typed price is old once the size changes, and recalculates it when 
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "partition");
   await openQuote(page, quote);
   const price = priceOf(page, "1,000");
   const row = priceRow(page, "1,000");
@@ -42,8 +43,7 @@ test("says a typed price is old once the size changes, and recalculates it when 
   await saveQuote(page);
   await page.reload();
   await expect(check).toContainText("still the old one");
-  await sendButton(page).click();
-  const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+  const send = await openSend(page, quote);
   await says(send.getByRole("note", { name: "Check the prices" }), "still the old one");
   await page.keyboard.press("Escape");
   await expect(send).toHaveCount(0);
@@ -59,9 +59,7 @@ test("says a typed price is old once the size changes, and recalculates it when 
 });
 
 test("says no cost, and a bigger quantity that costs more each", async ({ page }) => {
-  await page.goto("/quotes/new");
-  await press(page, /^Custom \(free-form\)/);
-  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+  await startQuote(page, /^Custom \(free-form\)/);
   const check = pricePanel(page).getByRole("note", { name: "Check the prices" });
 
   // Nothing is on it yet: its price is the order minimum, with no cost behind it.
@@ -115,8 +113,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "partition");
   await openQuote(page, quote);
   const panel = pricePanel(page);
   const margin = marginOf(page, "1,000");
@@ -172,8 +169,7 @@ test("counts a box that can't be read as unsaved, and keeps it until it is put r
   const leave = page.getByRole("dialog", { name: "Leave without saving?" });
   await expect(leave).toContainText("can't be used");
   await expect(leave.getByRole("button", { name: "Save and leave" })).toHaveCount(0);
-  await press(leave, "Stay");
-  await expect(leave).toHaveCount(0);
+  await closeWith(leave, "Stay");
 
   await margin.fill("35");
   await save.click();
@@ -201,8 +197,7 @@ test("refuses a number a box can't have, and leaves the prices as they were", as
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const { quote } = await customerQuote(rpc, "partition");
   await openQuote(page, quote);
   const save = page.getByRole("button", { name: /^Save\b/ });
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
