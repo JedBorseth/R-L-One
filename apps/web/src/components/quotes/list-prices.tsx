@@ -34,14 +34,14 @@ export const noPriceRead = (q: Pick<QuoteSummary, "aiUnreviewed" | "breaks">): b
 const listed = (q: QuoteSummary): ReadonlyArray<ListedBreak> => {
   const breaks = breaksByQuantity(q.breaks);
   return noPriceRead(q)
-    ? breaks.map((b) => ({
-        seq: b.seq,
-        quantity: b.quantity,
-        unitCost: b.unitCost,
+    ? breaks.map(({ seq, quantity, unitCost, unitPrice }) => ({
+        seq,
+        quantity,
+        unitCost,
         unitPrice: null,
         marginPct: null,
         total: null,
-        ...(b.unitPrice === null ? {} : { notRead: b.unitPrice }),
+        ...(unitPrice === null ? {} : { notRead: unitPrice }),
       }))
     : breaks;
 };

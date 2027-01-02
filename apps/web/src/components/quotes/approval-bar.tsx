@@ -16,13 +16,21 @@ import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { cellWithNote } from "@/components/data-table/condensed";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { dateTime, formatCadIn, formatInteger, formatMoney } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
-import { decideQuoteAtom, quotingSetupAtom, withdrawQuoteAtom } from "@/rpc/quote-workflow";
+import {
+  decideQuoteAtom,
+  quoteWorkflowKeys,
+  quotingSetupAtom,
+  withdrawQuoteAtom,
+} from "@/rpc/quote-workflow";
 import { AlsoBilled } from "./also-billed";
 import {
   eitherOf,
@@ -39,7 +47,7 @@ import { approvalKey } from "./editor/badges";
 import { Warnings } from "./editor/result-panels";
 import { useMinMarginPct } from "./list-prices";
 import { NotesEditor, notesFilled } from "./notes-editor";
-import { BreakTable, Callout, Hint, NoteField, Num, Tick } from "./parts";
+import { BreakTable, Callout, Hint, NoteField, Num } from "./parts";
 import {
   type PriceAnswers,
   PriceAnswersTable,
@@ -47,9 +55,8 @@ import {
   priceDecisions,
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
-import { savedWarnings } from "./quote-copy";
+import { noted, savedWarnings } from "./quote-copy";
 import { TakeBackDialog } from "./take-back-dialog";
-import { noted, useQuoteSave } from "./use-quote-save";
 import { useQuotingContext } from "./use-quoting";
 
 const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
@@ -379,7 +386,11 @@ function WithdrawButton({
   readonly quote: Quote;
   readonly onChanged: (quote: Quote) => void;
 }) {
-  const withdraw = useQuoteSave(withdrawQuoteAtom, quote.quoteNo, "Couldn't withdraw the quote");
+  const withdraw = useSave(
+    withdrawQuoteAtom,
+    quoteWorkflowKeys(quote.quoteNo),
+    inToast("Couldn't withdraw the quote"),
+  );
   const go = async () => {
     const saved = await withdraw.run({ quoteNo: quote.quoteNo });
     if (!saved) return;
@@ -451,7 +462,11 @@ function ApproverPanel({
   /** Whether the approver may see costs and margins (the margin table). */
   readonly seeMargins: boolean;
 }) {
-  const decide = useQuoteSave(decideQuoteAtom, quote.quoteNo, "Couldn't record the decision");
+  const decide = useSave(
+    decideQuoteAtom,
+    quoteWorkflowKeys(quote.quoteNo),
+    inToast("Couldn't record the decision"),
+  );
   const [comment, setComment] = useState("");
   const [answers, setAnswers] = useState<PriceAnswers>({});
   const [pending, setPending] = useState<Decision | null>(null);
@@ -526,20 +541,19 @@ function ApproverPanel({
               below are short of it. Price the board and save, or send it back.
             </span>
           </p>
-          <Tick
+          <TickBox
             ref={acceptBox}
             className="items-start gap-2"
-            boxClass="bg-background mt-0.5"
-            labelClass="font-medium"
+            boxClassName="bg-background mt-0.5"
+            labelClassName="font-medium"
             checked={acceptNoCost}
             aria-invalid={unticked || undefined}
             onChange={(on) => {
               setAcceptNoCost(on);
               setUnticked(false);
             }}
-          >
-            Approve it anyway: I know its margin isn't known
-          </Tick>
+            label="Approve it anyway: I know its margin isn't known"
+          />
           {unticked && <p className="text-xs">Tick this to approve the quote without that cost.</p>}
         </Callout>
       )}

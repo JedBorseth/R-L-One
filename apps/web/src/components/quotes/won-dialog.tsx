@@ -3,11 +3,12 @@ import { wonNote } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, submits } from "@/components/dialog-parts";
+import { inToast } from "@/lib/in-toast";
 import { parseWholeQuantity, quantityProblem } from "@/lib/quantity";
-import { setQuoteStatusAtom } from "@/rpc/quote-workflow";
+import { useSave } from "@/lib/use-save";
+import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { Aside, FormDialog, LineField, NoteField, type QuoteDialogProps } from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
-import { useQuoteSave } from "./use-quote-save";
 
 /** Mark a quote won before anybody converts it: it waits in To convert. */
 export function WonQuoteDialog({ quote, onDone, ...dialog }: QuoteDialogProps) {
@@ -36,7 +37,11 @@ function WonForm({
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
-  const win = useQuoteSave(setQuoteStatusAtom, quote.quoteNo, "Couldn't mark the quote won");
+  const win = useSave(
+    setQuoteStatusAtom,
+    quoteWorkflowKeys(quote.quoteNo),
+    inToast("Couldn't mark the quote won"),
+  );
   const [note, setNote] = useState("");
   const [quantity, setQuantity] = useState("");
   const [customerPo, setCustomerPo] = useState("");

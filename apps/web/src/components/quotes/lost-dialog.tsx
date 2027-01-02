@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { lostReasonsAtom, quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
-import { noted } from "./use-quote-save";
+import { noted } from "./quote-copy";
 
 /** Mark a quote lost with a reason. OWNER: quote workflow web agent. */
 export function LostQuoteDialog({ quote, onDone, ...dialog }: QuoteDialogProps) {

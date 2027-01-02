@@ -21,6 +21,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { formatCadIn, formatInteger } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
@@ -28,7 +30,7 @@ import { Aside, FormDialog, Hint, LineField, NoteField, type QuoteDialogProps } 
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
 import { QuotePriceCautions } from "./price-cautions";
-import { cadTotal, cadUnit, copyBreaks } from "./quote-copy";
+import { cadTotal, cadUnit, copyBreaks, noted } from "./quote-copy";
 import { quotesText } from "./quote-text";
 import {
   LoadQuoteContact,
@@ -40,7 +42,6 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
-import { noted, useQuoteSave } from "./use-quote-save";
 import { LoadQuotes, useQuotingContext } from "./workflow/print-page";
 import { quoteFileName, useCanPrintQuotes } from "./workflow/print-rules";
 
@@ -108,8 +109,8 @@ function SendForm({
   const setProblem =
     quote.set === null ? null : setPriceProblem({ priceBy: quote.set.priceBy, parts });
   const keys = [quote, ...parts].flatMap((q) => quoteKeys(q.quoteNo));
-  const send = useQuoteSave(sendQuoteMutation, quote.quoteNo, "Couldn't record the send", keys);
-  const mail = useQuoteSave(emailQuoteMutation, quote.quoteNo, "Couldn't send the quote", keys);
+  const send = useSave(sendQuoteMutation, keys, inToast("Couldn't record the send"));
+  const mail = useSave(emailQuoteMutation, keys, inToast("Couldn't send the quote"));
   /** The message as staff changed it; null while it is still the quote text. */
   const [typed, setTyped] = useState<string | null>(null);
   const [notSent, setNotSent] = useState<QuoteEmail | null>(null);

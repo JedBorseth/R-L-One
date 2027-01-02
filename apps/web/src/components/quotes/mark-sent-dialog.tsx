@@ -9,6 +9,7 @@ import { describeExit } from "@/lib/errors";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { Aside, NoteField } from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
+import { noted } from "./quote-copy";
 import {
   LoadQuoteContact,
   NO_CONTACT,
@@ -18,7 +19,6 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
-import { noted } from "./use-quote-save";
 
 const named = (quotes: ReadonlyArray<Quote>) =>
   quotes.length === 1 ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`;

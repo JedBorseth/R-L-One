@@ -4,47 +4,12 @@ import { type ComponentProps, type ReactNode, useId } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 /** What the quote page's dialogs and bars share. */
-
-/** A box to tick with its words beside it, which tick it too; the other props go to the box. */
-export function Tick({
-  checked,
-  onChange,
-  className = "gap-3",
-  labelClass = "cursor-pointer",
-  boxClass,
-  children,
-  ...box
-}: {
-  readonly checked: boolean;
-  readonly onChange: (on: boolean) => void;
-  readonly labelClass?: string;
-  readonly boxClass?: string;
-  readonly children: ReactNode;
-} & Omit<ComponentProps<typeof Checkbox>, "checked" | "onChange">) {
-  const id = useId();
-  return (
-    <div className={cn("flex items-center", className)}>
-      <Checkbox
-        id={id}
-        className={boxClass}
-        checked={checked}
-        onCheckedChange={(v) => onChange(v === true)}
-        {...box}
-      />
-      <Label htmlFor={id} className={labelClass}>
-        {children}
-      </Label>
-    </div>
-  );
-}
 
 const tones = {
   info: "bg-info-soft text-info-ink",

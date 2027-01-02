@@ -5,12 +5,14 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
+import { TickBox } from "@/components/tick-box";
 import { formatDate, formatInteger } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
-import { requoteQuoteMutation } from "@/rpc/quotes";
-import { Aside, FormDialog, NoteField, type QuoteDialogProps, Tick } from "./parts";
+import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
+import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
 import { defaultRequoteReason, increasePctText } from "./requote-reason";
-import { useQuoteSave } from "./use-quote-save";
 
 export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
   { value: "pricing", label: "Pricing missed the mark" },
@@ -72,7 +74,11 @@ function RequoteForm({
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
-  const requote = useQuoteSave(requoteQuoteMutation, quote.quoteNo, "Couldn't requote");
+  const requote = useSave(
+    requoteQuoteMutation,
+    quoteKeys(quote.quoteNo),
+    inToast("Couldn't requote"),
+  );
   const increase = quote.priceIncreaseSince;
   const typed = quote.breaks.filter((b) => b.priceOverride);
   const [reason, setReason] = useState<RequoteReason>(() =>
@@ -149,19 +155,22 @@ function RequoteForm({
         />
       </fieldset>
       {rates !== null && (
-        <Tick
+        <TickBox
           checked={keepRates}
           onChange={setKeepRates}
           className="items-start gap-2"
-          boxClass="mt-0.5"
-          labelClass="grid gap-0.5 font-normal"
-        >
-          <span className="font-medium">Keep this quote's exchange rates</span>
-          <span className="text-muted-foreground text-xs">
-            US$ buying rate {rates.fxUSDCAD}, selling divisor {rates.usdSell}. Unticked, the new
-            version takes Setup's current rates.
-          </span>
-        </Tick>
+          boxClassName="mt-0.5"
+          labelClassName="grid gap-0.5 font-normal"
+          label={
+            <>
+              <span className="font-medium">Keep this quote's exchange rates</span>
+              <span className="text-muted-foreground text-xs">
+                US$ buying rate {rates.fxUSDCAD}, selling divisor {rates.usdSell}. Unticked, the new
+                version takes Setup's current rates.
+              </span>
+            </>
+          }
+        />
       )}
       <NoteField
         label={<Aside label="Detail" />}

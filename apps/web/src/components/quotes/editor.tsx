@@ -1568,7 +1568,7 @@ export function QuoteEditor({
         quote={saved}
         open={dialog === "submit"}
         onOpenChange={(o) => setDialog(o ? "submit" : null)}
-        onChanged={accept}
+        onDone={accept}
         beforeSubmit={ensureSaved}
       />
       <RequoteDialog
@@ -1583,7 +1583,7 @@ export function QuoteEditor({
         quote={saved}
         open={dialog === "takeBack"}
         onOpenChange={(o) => setDialog(o ? "takeBack" : null)}
-        onChanged={(q) => accept(q)}
+        onDone={(q) => accept(q)}
       />
       <ConvertQuoteDialog
         quote={saved}

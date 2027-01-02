@@ -1,12 +1,11 @@
 import type { ItemRebuildPreview } from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
-import { useId } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { belowCostText } from "@/components/specs/spec-readiness";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { TickBox } from "@/components/tick-box";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Callout, Num } from "./parts";
 
 type Breaks = ItemRebuildPreview["breaks"];
 
@@ -29,7 +28,6 @@ export function PricesAgainstCost({
   readonly accepted: boolean;
   readonly onAccept: (accepted: boolean) => void;
 }) {
-  const id = useId();
   return (
     <div className="grid gap-2">
       <div className="overflow-x-auto rounded-md border">
@@ -56,17 +54,12 @@ export function PricesAgainstCost({
                   : (1 - cost / b.priceEach) * 100;
               return (
                 <tr key={b.quantity} className="border-t">
-                  <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                  <td className="px-3 py-1.5 text-right">{shown(cost)}</td>
-                  <td className="px-3 py-1.5 text-right">{shown(b.priceEach)}</td>
-                  <td
-                    className={cn(
-                      "px-3 py-1.5 text-right font-medium",
-                      below.includes(b) && "text-critical-ink",
-                    )}
-                  >
+                  <Num>{formatInteger(b.quantity)}</Num>
+                  <Num>{shown(cost)}</Num>
+                  <Num>{shown(b.priceEach)}</Num>
+                  <Num className={cn("font-medium", below.includes(b) && "text-critical-ink")}>
                     {margin === null ? "—" : `${margin.toFixed(1)}%`}
-                  </td>
+                  </Num>
                 </tr>
               );
             })}
@@ -74,26 +67,18 @@ export function PricesAgainstCost({
         </table>
       </div>
       {below.length > 0 && (
-        <div
-          role="note"
-          aria-label="Below cost"
-          className="bg-critical-soft text-critical-ink grid gap-2 rounded-md px-3 py-2 text-sm"
-        >
+        <Callout as="div" tone="critical" note="Below cost" className="grid gap-2">
           <p>
             <b>Below cost:</b> {belowCostText(below)}
           </p>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={id}
-              className="bg-background"
-              checked={accepted}
-              onCheckedChange={(v) => onAccept(v === true)}
-            />
-            <Label htmlFor={id} className="font-medium">
-              Apply it at these prices anyway
-            </Label>
-          </div>
-        </div>
+          <TickBox
+            boxClassName="bg-background"
+            checked={accepted}
+            onChange={onAccept}
+            labelClassName="font-medium"
+            label="Apply it at these prices anyway"
+          />
+        </Callout>
       )}
     </div>
   );

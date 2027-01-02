@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, submits } from "@/components/dialog-parts";
-import { takeBackQuoteApprovalAtom } from "@/rpc/quote-workflow";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
+import { quoteWorkflowKeys, takeBackQuoteApprovalAtom } from "@/rpc/quote-workflow";
 import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
-import { noted, useQuoteSave } from "./use-quote-save";
+import { noted } from "./quote-copy";
 
 /** Takes an approval back, with why; the quote waits for approval again. */
 export function TakeBackDialog({ quote, open, onOpenChange, onDone }: QuoteDialogProps) {
-  const takeBack = useQuoteSave(
+  const takeBack = useSave(
     takeBackQuoteApprovalAtom,
-    quote.quoteNo,
-    "Couldn't take the approval back",
+    quoteWorkflowKeys(quote.quoteNo),
+    inToast("Couldn't take the approval back"),
   );
   const [note, setNote] = useState("");
   const go = async () => {

@@ -45,6 +45,7 @@ import {
 import { PriceInput } from "@/components/price-input";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Refusal } from "@/components/refusal";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -110,7 +111,7 @@ import {
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
 import { unfinishedSave } from "./lost-answer";
-import { Callout, Hint, Tick, ToItem, ToQuote } from "./parts";
+import { Callout, Hint, ToItem, ToQuote } from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
 import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
@@ -969,9 +970,13 @@ function ConvertForm({
             </ToQuote>
             , or convert it as it is.
           </p>
-          <Tick checked={acceptNoCost} onChange={setAcceptNoCost}>
-            Convert at the {quote.approvedWithoutCost ? "approved" : "typed"} prices
-          </Tick>
+          <TickBox
+            checked={acceptNoCost}
+            onChange={setAcceptNoCost}
+            labelClassName="cursor-pointer font-medium"
+            className="gap-3"
+            label={<>Convert at the {quote.approvedWithoutCost ? "approved" : "typed"} prices</>}
+          />
         </Callout>
       )}
 
@@ -987,9 +992,13 @@ function ConvertForm({
               .join("; ")}
             . The quote's prices are from before it.
           </p>
-          <Tick checked={withIncrease} onChange={setWithIncrease}>
-            Convert with the increase ({increasePctText(increase.pct)})
-          </Tick>
+          <TickBox
+            checked={withIncrease}
+            onChange={setWithIncrease}
+            labelClassName="cursor-pointer font-medium"
+            className="gap-3"
+            label={<>Convert with the increase ({increasePctText(increase.pct)})</>}
+          />
         </Callout>
       )}
 
@@ -1100,15 +1109,18 @@ function ConvertForm({
           )}
           {askAddress && <div className="sm:col-span-2">{addressField}</div>}
           {freightEach > 0 && (
-            <Tick
+            <TickBox
               checked={chargeFreight}
               onChange={setFreight}
               className="gap-3 sm:col-span-2"
-              labelClass="cursor-pointer font-normal"
-            >
-              Charge the quote's truck freight: {formatCadIn(qty * freightEach, currency)} (
-              {shownPrice(freightEach)} each, not in the price)
-            </Tick>
+              labelClassName="cursor-pointer font-normal"
+              label={
+                <>
+                  Charge the quote's truck freight: {formatCadIn(qty * freightEach, currency)} (
+                  {shownPrice(freightEach)} each, not in the price)
+                </>
+              }
+            />
           )}
           <RequiredPoWarning customer={customer} customerPo={poRef} className="sm:col-span-2" />
           <DuplicatePoWarning
@@ -1380,42 +1392,30 @@ function ConvertForm({
                 <fieldset className="grid gap-2 sm:col-span-2">
                   <legend className="mb-1.5 text-sm font-medium">Tooling to order</legend>
                   {(preview.dieCut || newDie || preview.chargedTooling.die) && (
-                    <Tick
-                      checked={newDie}
-                      onChange={setNewDie}
-                      className="gap-2"
-                      labelClass="font-normal"
-                    >
-                      New die
-                    </Tick>
+                    <TickBox checked={newDie} onChange={setNewDie} label="New die" />
                   )}
-                  <Tick
-                    checked={newPlates}
-                    onChange={setNewPlates}
-                    className="gap-2"
-                    labelClass="font-normal"
-                  >
-                    New print plates
-                  </Tick>
+                  <TickBox checked={newPlates} onChange={setNewPlates} label="New print plates" />
                 </fieldset>
               )}
             </div>
             {!asked.pieces && piecesField}
             {!askAddress && addressField}
             {canOrder && (
-              <Tick checked={withOrder} disabled={onStop} onChange={setWithOrder}>
-                Also raise a sales order
-              </Tick>
+              <TickBox
+                checked={withOrder}
+                disabled={onStop}
+                onChange={setWithOrder}
+                labelClassName="cursor-pointer font-medium"
+                className="gap-3"
+                label="Also raise a sales order"
+              />
             )}
             {withOrder && making && (
-              <Tick
+              <TickBox
                 checked={boardDecision}
                 onChange={setBoardDecision}
-                className="gap-2"
-                labelClass="font-normal"
-              >
-                Send for a board decision: stock sheets or an order, and from which supplier
-              </Tick>
+                label="Send for a board decision: stock sheets or an order, and from which supplier"
+              />
             )}
           </div>
         )}

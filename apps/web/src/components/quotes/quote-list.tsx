@@ -19,7 +19,6 @@ import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   type SubRow,
@@ -29,6 +28,7 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { DateInput } from "@/components/date-input";
 import { ItemFlags } from "@/components/item-flags";
 import { OneLine } from "@/components/one-line";
@@ -39,6 +39,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { given } from "@/lib/given";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { openedLater } from "@/lib/preloadable";
 import { useRememberRecordList } from "@/lib/record-list";
@@ -197,7 +198,7 @@ const columns = columnHelper.columns([
     meta: { priority: 3, label: "Print together", cellClassName: "w-10 pr-0" },
   }),
   columnHelper.accessor("reference", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
+    ...titled("Quote"),
     cell: (info) => {
       const q = info.row.original;
       return (
@@ -225,11 +226,10 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: "Quote" },
   }),
   columnHelper.accessor((q) => q.customerName ?? q.customerCode ?? "No customer", {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    ...titled("Customer", { facet: {} }),
     cell: (info) =>
       info.row.original.customerCode ? (
         <NameAndCode
@@ -240,66 +240,57 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground">No customer</span>
       ),
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
   }),
   columnHelper.accessor((q) => q.repCode ?? "", {
     id: "rep",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+    ...titled("Rep", { priority: 3, facet: {} }),
     cell: (info) => <RepLabel code={info.getValue() || null} />,
     filterFn: "oneOf",
-    meta: { priority: 3, label: "Rep", facet: {} },
   }),
   columnHelper.accessor(
     (q) => `${q.title} ${q.yourRef} ${q.description} ${quoteTypeTitle(q.quoteType)}`,
     {
       id: "title",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
+      ...titled("Title", { cellClassName: "compact:w-full" }),
       cell: (info) => <TitleCell quote={info.row.original} />,
-      meta: { label: "Title", cellClassName: "compact:w-full" },
     },
   ),
   columnHelper.accessor("yourRef", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    ...titled("Customer ref", { priority: 3 }),
     cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
-    meta: { priority: 3, label: "Customer ref" },
   }),
   columnHelper.accessor("quoteType", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { priority: 2, facet: { options: quoteTypeOptions } }),
     cell: (info) => (
       <span className="text-muted-foreground whitespace-nowrap">
         {quoteTypeTitle(info.getValue())}
       </span>
     ),
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Type", facet: { options: quoteTypeOptions } },
   }),
   // The price at the smallest quantity: one price, read across. The others are under it.
   columnHelper.accessor((q) => minBreak(q)?.quantity ?? 0, {
     id: "minQty",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
+    ...titled("Min qty", { priority: "phone", align: "right" }),
     cell: (info) => priceCells.quantity(minBreak(info.row.original)),
-    meta: { priority: "phone", label: "Min qty", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
+    ...titled("Unit price", { priority: "phone", align: "right" }),
     cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
-    meta: { priority: "phone", label: "Unit price", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
     id: "margin",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
+    ...titled("Margin", { priority: "phone", align: "right" }),
     cell: (info) => <MinMarginCell quote={info.row.original} />,
-    meta: { priority: "phone", label: "Margin", align: "right" },
   }),
   columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
     id: "total",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    ...titled("Total", { priority: "phone", align: "right" }),
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { priority: "phone", label: "Total", align: "right" },
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status", { facet: { options: quoteStatusOptions } }),
     cell: (info) => {
       const q = info.row.original;
       return (
@@ -322,17 +313,15 @@ const columns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: quoteStatusOptions } },
   }),
   columnHelper.accessor((q) => approvalKey(q) ?? "none", {
     id: "approval",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
+    ...titled("Approval", { priority: 2, facet: { options: approvalOptions } }),
     cell: (info) => <ApprovalBadge quote={info.row.original} />,
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Approval", facet: { options: approvalOptions } },
   }),
   columnHelper.accessor("quoteDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    ...titled("Date", { priority: 1 }),
     cell: (info) => {
       const q = info.row.original;
       const expired = isExpired(q);
@@ -356,26 +345,23 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { priority: 1, label: "Date" },
   }),
   columnHelper.accessor((q) => q.winRatingPct ?? -1, {
     id: "winRating",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Win" />,
+    ...titled("Win", { priority: 3, label: "Win chance", align: "right" }),
     cell: (info) => {
       const q = info.row.original;
       if (q.status !== "draft" && q.status !== "sent") return muted;
       return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
     },
-    meta: { priority: 3, label: "Win chance", align: "right" },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
     id: "author",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Author" />,
+    ...titled("Author", { priority: 3, facet: {} }),
     cell: (info) => (
       <span className="text-muted-foreground block max-w-[140px] truncate">{info.getValue()}</span>
     ),
     filterFn: "oneOf",
-    meta: { priority: 3, label: "Author", facet: {} },
   }),
 ]);
 
@@ -466,20 +452,22 @@ export function QuoteList({
     const { status, approval, quoteType, customer, rep, author } = query.filters;
     return {
       ...tabFilter[tab],
-      ...(mine ? { mine: true } : {}),
-      ...(expired ? { expired: true } : {}),
-      ...(from ? { from: from as IsoDate } : {}),
-      ...(to ? { to: to as IsoDate } : {}),
-      ...(wonFrom ? { wonFrom: wonFrom as IsoDate } : {}),
-      ...(wonTo ? { wonTo: wonTo as IsoDate } : {}),
-      ...(tab === "lost" && lostReason ? { lostReasonCode: lostReason } : {}),
-      ...(query.search ? { search: query.search } : {}),
-      ...(status ? { statuses: status as ReadonlyArray<QuoteStatus> } : {}),
-      ...(approval ? { approvals: approval as ReadonlyArray<QuoteApprovalState> } : {}),
-      ...(quoteType ? { quoteTypes: quoteType as ReadonlyArray<QuoteTypeId> } : {}),
-      ...(customer ? { customerCodes: customer } : {}),
-      ...(rep ? { repCodes: rep } : {}),
-      ...(author ? { authors: author } : {}),
+      ...given({
+        mine: mine || undefined,
+        expired: expired || undefined,
+        from: (from as IsoDate) || undefined,
+        to: (to as IsoDate) || undefined,
+        wonFrom: (wonFrom as IsoDate) || undefined,
+        wonTo: (wonTo as IsoDate) || undefined,
+        lostReasonCode: (tab === "lost" && lostReason) || undefined,
+        search: query.search || undefined,
+        statuses: status as ReadonlyArray<QuoteStatus> | undefined,
+        approvals: approval as ReadonlyArray<QuoteApprovalState> | undefined,
+        quoteTypes: quoteType as ReadonlyArray<QuoteTypeId> | undefined,
+        customerCodes: customer,
+        repCodes: rep,
+        authors: author,
+      }),
       ...(query.sort && (sorts as ReadonlyArray<string>).includes(query.sort.by)
         ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
         : tab === "approval"
@@ -492,22 +480,16 @@ export function QuoteList({
   const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
   const { result, rows } = list;
   const filtered =
-    query.search !== undefined ||
     Object.keys(query.filters).length > 0 ||
     mine ||
     expired ||
-    from !== undefined ||
-    to !== undefined ||
-    wonFrom !== undefined ||
-    wonTo !== undefined;
+    [query.search, from, to, wonFrom, wonTo].some((one) => one !== undefined);
   // The counts on the tabs come from the totals over every quote, not from the rows loaded.
   const totals = useAtomValue(quoteSummaryQuery(ALL));
-  const awaitingCount = AsyncResult.isSuccess(totals)
-    ? totals.value.awaitingMyApprovalCount
-    : undefined;
+  const counts = AsyncResult.isSuccess(totals) ? totals.value : undefined;
   // The AI tab shows while quotes converted by AI wait for a check (or while it is open).
-  const uncheckedCount = AsyncResult.isSuccess(totals) ? totals.value.aiUnreviewedCount : 0;
-  const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount > 0 || tab === "ai");
+  const uncheckedCount = counts?.aiUnreviewedCount || undefined;
+  const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount || tab === "ai");
   const options = useAtomValue(quoteFilterOptionsAtom);
   const facets = AsyncResult.isSuccess(options) ? options.value : undefined;
   const columnsShown = useMemo(
@@ -593,28 +575,31 @@ export function QuoteList({
             <Tabs className="min-w-0" value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
               <div className="-mx-1 overflow-x-auto px-1">
                 <TabsList className="h-8">
-                  {tabs.map((t) => (
-                    <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
-                      {tabLabel[t]}
-                      {t === "ai" && uncheckedCount > 0 && (
-                        <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
-                          {uncheckedCount}
-                        </span>
-                      )}
-                      {t === "approval" && awaitingCount !== undefined && (
-                        <span
-                          className={cn(
-                            "ml-1 rounded-full px-1.5 text-[11px] tabular",
-                            awaitingCount > 0
-                              ? "bg-warning-soft text-warning-ink"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {awaitingCount}
-                        </span>
-                      )}
-                    </TabsTrigger>
-                  ))}
+                  {tabs.map((t) => {
+                    const count =
+                      t === "ai"
+                        ? uncheckedCount
+                        : t === "approval"
+                          ? counts?.awaitingMyApprovalCount
+                          : undefined;
+                    return (
+                      <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
+                        {tabLabel[t]}
+                        {count !== undefined && (
+                          <span
+                            className={cn(
+                              "ml-1 rounded-full px-1.5 text-[11px] tabular",
+                              count > 0
+                                ? "bg-warning-soft text-warning-ink"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </TabsTrigger>
+                    );
+                  })}
                 </TabsList>
               </div>
             </Tabs>
@@ -650,9 +635,7 @@ export function QuoteList({
               </Button>
             </p>
           )}
-          {tab === "lost" && (
-            <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
-          )}
+          {tab === "lost" && <LostReasons selected={lostReason} onSelect={onLostReasonChange} />}
           <DataTableToolbar
             table={table}
             searchPlaceholder="Search quotes, customers, refs, dies, notes…"
@@ -730,11 +713,8 @@ function QuoteDates({
   readonly to: string | undefined;
   readonly onChange: (dates: { from?: string; to?: string }) => void;
 }) {
-  const set = (next: { from: string | undefined; to: string | undefined }) =>
-    onChange({
-      ...(next.from ? { from: next.from } : {}),
-      ...(next.to ? { to: next.to } : {}),
-    });
+  const set = (first: string | undefined, last: string | undefined) =>
+    onChange(given({ from: first || undefined, to: last || undefined }));
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-sm">
       <span className="text-muted-foreground">Dated</span>
@@ -743,7 +723,7 @@ function QuoteDates({
         className="h-8 w-36"
         max={to}
         value={from}
-        onChange={(day) => set({ from: day, to })}
+        onChange={(day) => set(day, to)}
       />
       <span className="text-muted-foreground">to</span>
       <DateInput
@@ -751,7 +731,7 @@ function QuoteDates({
         className="h-8 w-36"
         min={from}
         value={to}
-        onChange={(day) => set({ from, to: day })}
+        onChange={(day) => set(from, day)}
       />
       <PeriodFilter
         compact
@@ -825,12 +805,13 @@ function PickedBar({
       <p className="text-muted-foreground flex items-center gap-2 text-xs">
         <FilesIcon className="size-3.5 shrink-0" />
         {[
-          ...(canPrint
-            ? ["Tick quotes for one customer to print them together or save them as one PDF."]
-            : []),
-          ...(canLose ? [`Tick ${canPrint ? "any " : ""}quotes to mark them lost together.`] : []),
-          ...(canMove ? ["Tick Custom drafts to move them to the type they really are."] : []),
-        ].join(" ")}
+          canPrint &&
+            "Tick quotes for one customer to print them together or save them as one PDF.",
+          canLose && `Tick ${canPrint ? "any " : ""}quotes to mark them lost together.`,
+          canMove && "Tick Custom drafts to move them to the type they really are.",
+        ]
+          .filter(Boolean)
+          .join(" ")}
       </p>
     );
   }
@@ -912,44 +893,39 @@ function LostReasons({
   onSelect,
 }: {
   readonly selected: string | undefined;
-  readonly onSelect: (code: string | undefined) => void;
+  readonly onSelect: ((code: string | undefined) => void) | undefined;
 }) {
   const summary = useAtomValue(quoteSummaryQuery(LOST));
   if (!AsyncResult.isSuccess(summary) || summary.value.lostCount === 0) return null;
   const { lostByReason, lostCount } = summary.value;
-  const chip = (key: string, label: string, count: number, active: boolean, code?: string) => (
-    <button
-      key={key}
-      type="button"
-      aria-pressed={active}
-      onClick={() => onSelect(code)}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
-        active
-          ? "border-primary bg-primary text-primary-foreground"
-          : "hover:bg-muted text-foreground",
-      )}
-    >
-      {label}
-      <span className={cn("tabular", active ? "opacity-80" : "text-muted-foreground")}>
-        {count}
-      </span>
-    </button>
-  );
+  const chip = (code: string | undefined, label: string, count: number) => {
+    const active = selected === code;
+    return (
+      <button
+        key={code ?? "all"}
+        type="button"
+        aria-pressed={active}
+        onClick={() => onSelect?.(code)}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+          active
+            ? "border-primary bg-primary text-primary-foreground"
+            : "hover:bg-muted text-foreground",
+        )}
+      >
+        {label}
+        <span className={cn("tabular", active ? "opacity-80" : "text-muted-foreground")}>
+          {count}
+        </span>
+      </button>
+    );
+  };
   return (
     <nav aria-label="Lost by reason" className="flex flex-wrap items-center gap-1.5">
       <span className="text-muted-foreground mr-1 text-xs font-medium">Lost by reason</span>
-      {chip("all", "All reasons", lostCount, selected === undefined)}
-      {lostByReason.map((r) =>
-        r.lostReasonCode === null
-          ? null
-          : chip(
-              r.lostReasonCode,
-              r.description,
-              r.count,
-              selected === r.lostReasonCode,
-              r.lostReasonCode,
-            ),
+      {chip(undefined, "All reasons", lostCount)}
+      {lostByReason.map(
+        (r) => r.lostReasonCode !== null && chip(r.lostReasonCode, r.description, r.count),
       )}
     </nav>
   );

@@ -9,8 +9,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatDate } from "@/lib/format";
-import { rateQuoteMutation } from "@/rpc/quotes";
-import { useQuoteSave } from "./use-quote-save";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
+import { quoteKeys, rateQuoteMutation } from "@/rpc/quotes";
 
 const NOT_RATED = "none";
 
@@ -28,7 +29,11 @@ export function WinRatingSelect({
   readonly quote: Quote;
   readonly onRated: (quote: Quote) => void;
 }) {
-  const rate = useQuoteSave(rateQuoteMutation, quote.quoteNo, "Couldn't save the win chance");
+  const rate = useSave(
+    rateQuoteMutation,
+    quoteKeys(quote.quoteNo),
+    inToast("Couldn't save the win chance"),
+  );
   const change = async (value: string) => {
     const winRatingPct = value === NOT_RATED ? null : (Number(value) as WinRatingPct);
     const saved = await rate.run({ quoteNo: quote.quoteNo, winRatingPct });

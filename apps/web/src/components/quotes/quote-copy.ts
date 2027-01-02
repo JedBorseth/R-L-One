@@ -241,3 +241,6 @@ export const termsHeading = (text: string): { readonly heading: string; readonly
     !/[.;]$/.test(first);
   return own ? { heading: first, body: rest.join("\n\n") } : { heading: "Terms", body: text };
 };
+
+/** A note as it is sent: trimmed, and left out when nothing is written. */
+export const noted = (text: string) => (text.trim() === "" ? {} : { note: text.trim() });

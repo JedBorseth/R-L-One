@@ -18,6 +18,7 @@ import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,7 +54,7 @@ import {
 } from "./convert-board";
 import { BoardField, boardKey, choiceOf, StylePicker } from "./convert-pickers";
 import { unfinishedSave } from "./lost-answer";
-import { Callout, Hint, Tick, ToItem } from "./parts";
+import { Callout, Hint, ToItem } from "./parts";
 import { PricesAgainstCost } from "./prices-against-cost";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
@@ -353,9 +354,13 @@ function ApplyForm({
       </fieldset>
 
       {mayApprove && (
-        <Tick checked={approve} onChange={setApprove}>
-          Approve the new version, so new orders use it
-        </Tick>
+        <TickBox
+          checked={approve}
+          onChange={setApprove}
+          labelClassName="cursor-pointer font-medium"
+          className="gap-3"
+          label="Approve the new version, so new orders use it"
+        />
       )}
 
       {asksStock && preview !== null && (
@@ -535,14 +540,12 @@ function OldAgainstNew({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-medium">Old against new</h3>
         {same > 0 && (
-          <Tick
+          <TickBox
             checked={all}
             onChange={setAll}
-            className="gap-2"
-            labelClass="text-muted-foreground cursor-pointer font-normal"
-          >
-            Show the {same} that stay the same
-          </Tick>
+            labelClassName="text-muted-foreground cursor-pointer font-normal"
+            label={<>Show the {same} that stay the same</>}
+          />
         )}
       </div>
       {lost.length > 0 && (

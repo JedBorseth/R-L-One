@@ -7,11 +7,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { requoteQuoteMutation, saveQuoteMutation } from "@/rpc/quotes";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
+import { quoteKeys, requoteQuoteMutation, saveQuoteMutation } from "@/rpc/quotes";
 import { isExpired } from "./editor/badges";
 import { Callout } from "./parts";
 import { increasePctText } from "./requote-reason";
-import { useQuoteSave } from "./use-quote-save";
 
 /** Each break's price raised by the customer's increases, as typed prices (as a requote does). */
 const raisedPrices = (quote: Quote, factor: number) =>
@@ -43,8 +44,8 @@ export function ExpiredNotice({
   readonly onRequoted?: (quote: Quote) => void;
 }) {
   const couldNot = "Couldn't date the quote today";
-  const save = useQuoteSave(saveQuoteMutation, quote.quoteNo, couldNot);
-  const requote = useQuoteSave(requoteQuoteMutation, quote.quoteNo, couldNot);
+  const save = useSave(saveQuoteMutation, quoteKeys(quote.quoteNo), inToast(couldNot));
+  const requote = useSave(requoteQuoteMutation, quoteKeys(quote.quoteNo), inToast(couldNot));
   const navigate = useNavigate();
   const access = useAccess();
   // Until the new version is open too, so it isn't made twice.

@@ -7,15 +7,17 @@ import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { formatCadIn, formatInteger } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
-import { submitQuoteAtom } from "@/rpc/quote-workflow";
+import { quoteWorkflowKeys, submitQuoteAtom } from "@/rpc/quote-workflow";
 import { eitherOf, lastApprovalEvent, NO_APPROVER, Note, useWhoApproves, who } from "./approval";
 import { useMinMarginPct } from "./list-prices";
 import { notesFilled } from "./notes-editor";
 import { BreakTable, Callout, FormDialog, NoteField, Num, type QuoteDialogProps } from "./parts";
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { marginTone } from "./price-table";
-import { noted, useQuoteSave } from "./use-quote-save";
+import { noted } from "./quote-copy";
 
 interface SubmitProps {
   readonly quote: Quote;
@@ -53,7 +55,11 @@ function SubmitForm({
   onDone,
   beforeSubmit,
 }: SubmitProps & { readonly onClose: () => void }) {
-  const submit = useQuoteSave(submitQuoteAtom, quote.quoteNo, "Couldn't submit the quote");
+  const submit = useSave(
+    submitQuoteAtom,
+    quoteWorkflowKeys(quote.quoteNo),
+    inToast("Couldn't submit the quote"),
+  );
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const pending = saving || submit.busy;
