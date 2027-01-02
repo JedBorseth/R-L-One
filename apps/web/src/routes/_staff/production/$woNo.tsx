@@ -1096,7 +1096,7 @@ function Figure({
   className,
   ...figure
 }: {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly total?: boolean;
   readonly ruled?: boolean;
 } & ComponentProps<"dd">) {
@@ -1189,7 +1189,7 @@ function MarginPanel({
           const profit = cost === null ? null : sales - cost;
           return (
             <Fragment key={label}>
-              <Figure label={`${label} cost`} ruled>
+              <Figure label={<>{label} cost</>} ruled>
                 {cost === null ? (
                   <span className="text-muted-foreground">{missing}</span>
                 ) : (
@@ -1198,7 +1198,7 @@ function MarginPanel({
               </Figure>
               {profit !== null && (
                 <Figure
-                  label={`${label} margin`}
+                  label={<>{label} margin</>}
                   className={cn("font-medium", profit < 0 && "text-critical-ink")}
                 >
                   {formatMoney(profit)}
