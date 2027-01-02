@@ -1,7 +1,6 @@
 import {
   ATTACHMENT_KINDS,
   type AttachmentKind,
-  ChangeAction,
   ChangeHistoryEntry,
   ChangeHistoryPage,
   canViewAttachments,
@@ -26,7 +25,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { hiddenAttributes } from "../reference/redact.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { mayRead, mayReadLabel } from "./fields.ts";
 import { quoteInputsChange } from "./quoteInputs.ts";
 
@@ -53,21 +52,13 @@ const NUMBERED: ReadonlySet<HistoryKind> = new Set([
   "priceIncrease",
 ]);
 
-const Row = Schema.Struct({
-  id: Schema.Number,
-  at: Schema.Date,
-  action: ChangeAction,
-  table: Schema.String,
-  recordId: Schema.String,
-  label: Schema.NullOr(Schema.String),
+const { fields: _fields, ...entryFields } = ChangeHistoryEntry.fields;
+const readRows = rowsOf({
+  ...entryFields,
   labelColumn: Schema.NullOr(Schema.String),
-  actorId: Schema.NullOr(Schema.String),
-  actorName: Schema.NullOr(Schema.String),
-  viaAi: Schema.Boolean,
   changes: Schema.Record(Schema.String, Schema.Tuple([Schema.Unknown, Schema.Unknown])),
   reason: Schema.NullOr(Schema.String),
 });
-const readRows = rowsAs(Row);
 
 const isOmitted = (value: unknown): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "omitted" in value;
@@ -87,12 +78,7 @@ const SETTINGS_FIELDS: ReadonlySet<string> = new Set([
 const settingsText = (value: object): string =>
   Object.entries(value)
     .map(([key, v]) => {
-      const text =
-        typeof v !== "object" || v === null
-          ? formatHistoryValue("", v)
-          : Array.isArray(v)
-            ? v.map((e) => settingText(e)).join(", ")
-            : settingText(v);
+      const text = Array.isArray(v) ? v.map(settingText).join(", ") : settingText(v);
       const name = key.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ");
       return `${/^[A-Z]/.test(key) ? name : name.toLowerCase()}: ${text || "none"}`;
     })
@@ -132,25 +118,16 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
     const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
     return items.length === 0 ? null : items.join(", ");
   }
-  if (
-    field === "pallet_groups" &&
-    typeof value === "object" &&
-    "pallets" in value &&
-    "quantity" in value
-  ) {
-    return `${value.pallets} ${value.pallets === 1 ? "pallet" : "pallets"} of ${value.quantity}`;
+  const kept = value as Record<string, unknown>;
+  if (field === "pallet_groups" && "pallets" in kept && "quantity" in kept) {
+    return `${kept.pallets} ${kept.pallets === 1 ? "pallet" : "pallets"} of ${kept.quantity}`;
   }
   // The wording is on the quote itself: which one it went with, as the quote says it.
-  if (
-    field === "sent_terms" &&
-    typeof value === "object" &&
-    "version" in value &&
-    "versionDate" in value
-  ) {
-    const changed = "changed" in value && value.changed ? ", changed for this quote" : "";
-    return `Version ${value.version} of Setup's terms (${dateText(String(value.versionDate))})${changed}`;
+  if (field === "sent_terms" && "version" in kept && "versionDate" in kept) {
+    const changed = kept.changed ? ", changed for this quote" : "";
+    return `Version ${kept.version} of Setup's terms (${dateText(String(kept.versionDate))})${changed}`;
   }
-  if (SETTINGS_FIELDS.has(field)) return settingsText(value) || null;
+  if (SETTINGS_FIELDS.has(field)) return settingsText(kept) || null;
   return JSON.stringify(value);
 };
 
@@ -173,7 +150,6 @@ const NAMED_IDS = [
 ] as const;
 /** Columns saying who did something: most hold a staff member's id, some a name as typed. */
 const NAMES_STAFF = /_(by|user_id)$/;
-const namedIds = (field: string) => NAMED_IDS.find((n) => n.field.test(field));
 
 /** A row's name as its table keeps it: a quantity of "6000.00" is 6,000. */
 const labelText = (label: unknown): unknown =>
@@ -200,9 +176,9 @@ export class ChangeHistoryRepo extends Context.Service<ChangeHistoryRepo>()(
         if (NUMBERED.has(kind)) {
           if (!/^\d{1,9}$/.test(key)) return null;
           const no = Number(key);
-          if (kind === "quote") return sql`(SELECT id::text FROM quotes WHERE quote_no = ${no})`;
-          if (kind === "invoice")
-            return sql`(SELECT id::text FROM invoices WHERE invoice_no = ${no})`;
+          if (kind === "quote" || kind === "invoice") {
+            return sql`(SELECT id::text FROM ${sql(`${kind}s`)} WHERE ${sql(`${kind}_no`)} = ${no})`;
+          }
           return sql`${String(no)}`;
         }
         if (kind === "spec")
@@ -258,39 +234,37 @@ export class ChangeHistoryRepo extends Context.Service<ChangeHistoryRepo>()(
           LIMIT ${limit + 1}
         `.pipe(readRows);
         const page = rows.slice(0, limit);
+        /** The ids kept in this page's columns whose name `pattern` matches. */
+        const idsIn = (pattern: RegExp, type: "number" | "string") => [
+          ...new Set(
+            page.flatMap((row) =>
+              Object.entries(row.changes).flatMap(([field, values]) =>
+                pattern.test(field) ? values.flat().filter((value) => typeof value === type) : [],
+              ),
+            ),
+          ),
+        ];
         // Items are kept by id: show their numbers, so a switch reads "ZZ100 → ZZ100.1".
         const names = new Map<string, string>();
-        for (const { field: pattern, table, name } of NAMED_IDS) {
-          const ids = new Set<number>();
-          for (const row of page) {
-            for (const [field, values] of Object.entries(row.changes)) {
-              if (!pattern.test(field)) continue;
-              for (const value of values.flat()) if (typeof value === "number") ids.add(value);
-            }
-          }
-          if (ids.size === 0) continue;
+        for (const { field, table, name } of NAMED_IDS) {
+          const ids = idsIn(field, "number");
+          if (ids.length === 0) continue;
           const found = yield* sql<{ id: number; name: string | null }>`
-            SELECT id, ${sql(name)} AS name FROM ${sql(table)} WHERE ${sql.in("id", [...ids])}
+            SELECT id, ${sql(name)} AS name FROM ${sql(table)} WHERE ${sql.in("id", ids)}
           `.pipe(Effect.orDie);
           for (const row of found) if (row.name) names.set(`${table}/${row.id}`, row.name);
         }
         // Who printed, sent or approved it is kept by id: show their name, as beside the entry.
-        const staffIds = new Set<string>();
-        for (const row of page) {
-          for (const [field, values] of Object.entries(row.changes)) {
-            if (!NAMES_STAFF.test(field)) continue;
-            for (const value of values) if (typeof value === "string") staffIds.add(value);
-          }
-        }
-        const staff = new Map<string, string>();
-        if (staffIds.size > 0) {
-          const found = yield* sql<{ id: string; name: string }>`
-            SELECT id, name FROM auth_user WHERE ${sql.in("id", [...staffIds])}
-          `.pipe(Effect.orDie);
-          for (const row of found) staff.set(row.id, row.name);
-        }
+        const staffIds = idsIn(NAMES_STAFF, "string");
+        const staffRows =
+          staffIds.length === 0
+            ? []
+            : yield* sql<{ id: string; name: string }>`
+                SELECT id, name FROM auth_user WHERE ${sql.in("id", staffIds)}
+              `.pipe(Effect.orDie);
+        const staff = new Map(staffRows.map((row) => [row.id, row.name]));
         const named = (field: string, raw: unknown): unknown => {
-          const ids = namedIds(field);
+          const ids = NAMED_IDS.find((n) => n.field.test(field));
           if (ids === undefined) return raw;
           if (Array.isArray(raw)) return raw.map((v) => named(field, v));
           return names.get(`${ids.table}/${raw}`) ?? raw;
@@ -302,26 +276,19 @@ export class ChangeHistoryRepo extends Context.Service<ChangeHistoryRepo>()(
           formatHistoryValue(field, named(field, contacts ? raw : maskContacts(raw)));
         return new ChangeHistoryPage({
           entries: page.map(
-            (row) =>
+            ({ labelColumn, changes, reason, ...row }) =>
               new ChangeHistoryEntry({
-                id: row.id,
-                at: row.at,
-                action: row.action,
-                table: row.table,
-                recordId: row.recordId,
-                label: mayReadLabel(user, row.table, row.labelColumn)
+                ...row,
+                label: mayReadLabel(user, row.table, labelColumn)
                   ? formatHistoryValue(
-                      row.labelColumn ?? "",
+                      labelColumn ?? "",
                       labelText(contacts ? row.label : maskContacts(row.label)),
                     )
                   : null,
-                actorId: row.actorId,
-                actorName: row.actorName,
-                viaAi: row.viaAi,
-                fields: Object.keys(row.changes)
+                fields: Object.keys(changes)
                   .sort()
                   .map((field) => {
-                    let [before, after] = row.changes[field]!;
+                    let [before, after] = changes[field]!;
                     let hidden = !mayRead(user, row.table, field);
                     if (row.table === "reference_codes" && field === "attributes") {
                       before = seenAttributes(user, row.recordId, before);
@@ -353,18 +320,18 @@ export class ChangeHistoryRepo extends Context.Service<ChangeHistoryRepo>()(
                     });
                   })
                   .concat(
-                    row.reason === null
+                    reason === null
                       ? []
                       : new FieldChange({
                           field: "amendment_reason",
                           hidden: false,
                           before: null,
-                          after: value("amendment_reason", row.reason),
+                          after: value("amendment_reason", reason),
                         }),
                   ),
               }),
           ),
-          nextBefore: rows.length > limit ? page[page.length - 1]!.id : null,
+          nextBefore: rows.length > limit ? page.at(-1)!.id : null,
         });
       });
 

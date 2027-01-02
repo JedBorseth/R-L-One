@@ -16,6 +16,13 @@ export const rowsAs = <S extends Schema.Top>(row: S) => {
     query.pipe(Effect.flatMap(decode), Effect.orDie);
 };
 
+/** The row of a query that always gives one, read with `rowsAs`. */
+export const rowAs = <S extends Schema.Top>(row: S) => {
+  const read = rowsAs(row);
+  return <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+    Effect.map(read(query), ([first]) => first!);
+};
+
 /**
  * All of an effect's writes or none: `Effect.fn("Repo.save")(function* () { … }, atomic(sql))`.
  * A database failure dies; a refusal rolls back and passes through.

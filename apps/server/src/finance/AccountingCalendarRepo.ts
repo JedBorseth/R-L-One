@@ -1,8 +1,8 @@
 import {
   type AccountingCalendar,
-  type AccountingPeriod,
+  AccountingPeriod,
   AccountingPeriodEvent,
-  type AccountingYear,
+  AccountingYear,
   businessDate,
   type CreateAccountingYearPayload,
   dateText,
@@ -20,40 +20,25 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
-import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { requireRecord } from "../shared/sqlParts.ts";
 import { periodLabel } from "./periods.ts";
 
-const YearRow = Schema.Struct({
-  yearNo: Schema.Int,
-  structure: Schema.Literals(["weeks", "months"]),
-  beginsOn: Schema.String,
-  endsOn: Schema.String,
-  week1Year: Schema.NullOr(Schema.Int),
-  week1No: Schema.NullOr(Schema.Int),
-});
-const PeriodRow = Schema.Struct({
-  yearNo: Schema.Int,
-  periodNo: Schema.Int,
-  startsOn: Schema.String,
-  endsOn: Schema.String,
-  weeks: Schema.NullOr(Schema.Int),
-  closedAt: Schema.NullOr(Schema.Date),
-  closedBy: Schema.NullOr(Schema.String),
-  unposted: Schema.Int,
-  supplierUnposted: Schema.Int,
-});
-const LeftRow = Schema.Struct({
+const { editable: _editable, periods: _periods, ...yearFields } = AccountingYear.fields;
+const { status: _status, ...periodFields } = AccountingPeriod.fields;
+const YearRow = Schema.Struct(yearFields);
+const PointRow = Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int });
+type Point = typeof PointRow.Type;
+const readYears = rowsAs(YearRow);
+const readPeriods = rowsOf(periodFields);
+const readPoints = rowsAs(PointRow);
+const readNamed = rowsOf({ ...PointRow.fields, startsOn: Schema.String, endsOn: Schema.String });
+const readLeft = rowsOf({
   pending: Schema.Int,
   unposted: Schema.Int,
   supplierUnposted: Schema.Int,
 });
-const PointRow = Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int });
-const readYears = rowsAs(YearRow);
-const readPeriods = rowsAs(PeriodRow);
-const decodePoints = Schema.decodeUnknownEffect(Schema.Array(PointRow));
-const readNamed = rowsOf({ ...PointRow.fields, startsOn: Schema.String, endsOn: Schema.String });
-const decodeLeft = Schema.decodeUnknownEffect(Schema.Array(LeftRow));
 const readEvents = rowsAs(AccountingPeriodEvent);
 const readCounts = rowsOf({ count: Schema.Int });
 
@@ -63,7 +48,7 @@ const plusDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-const before = (a: { yearNo: number; periodNo: number }, b: { yearNo: number; periodNo: number }) =>
+const before = (a: Point, b: Point) =>
   a.yearNo < b.yearNo || (a.yearNo === b.yearNo && a.periodNo < b.periodNo);
 
 /** The year that follows `last`, shaped the same: `weeks` are its periods' weeks. */
@@ -93,6 +78,11 @@ const proposedYear = (input: SaveAccountingYearPayload) => {
     : { yearNo: input.yearNo, beginsOn: input.beginsOn, endsOn: last.endsOn as IsoDate };
 };
 
+const refuseYear = (yearNo: number | string, message: string) =>
+  invalidState("AccountYear", yearNo, message);
+const refusePeriod = (yearNo: number, periodNo: number, message: string) =>
+  invalidState("AccountingPeriod", periodLabel(yearNo, periodNo), message);
+
 /**
  * The accounting calendar (UTLm009, UTLm009a) and period end (SOPs010). Every write takes
  * one advisory lock, so two people changing the calendar wait for each other.
@@ -111,9 +101,8 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
       const currentPoint = sql`
         SELECT year_no AS "yearNo", period_no AS "periodNo" FROM accounting_current_period
       `.pipe(
-        Effect.flatMap(decodePoints),
+        readPoints,
         Effect.map((rows) => rows[0] ?? null),
-        Effect.orDie,
       );
 
       /**
@@ -130,17 +119,18 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
                  (SELECT count(*)::int FROM purchase_invoices
                   WHERE status = 'entered' AND accounting_date <= ${endsOn}) AS "supplierUnposted"
         `.pipe(
-          Effect.flatMap(decodeLeft),
+          readLeft,
           Effect.map((rows) => rows[0]!),
-          Effect.orDie,
         );
 
+      const selectYears = sql`
+        SELECT year_no AS "yearNo", structure, begins_on::text AS "beginsOn",
+               ends_on::text AS "endsOn", week1_year AS "week1Year", week1_no AS "week1No"
+        FROM accounting_years
+      `;
+
       const get: Effect.Effect<AccountingCalendar> = Effect.gen(function* () {
-        const years = yield* sql`
-          SELECT year_no AS "yearNo", structure, begins_on::text AS "beginsOn",
-                 ends_on::text AS "endsOn", week1_year AS "week1Year", week1_no AS "week1No"
-          FROM accounting_years ORDER BY year_no
-        `.pipe(readYears);
+        const years = yield* sql`${selectYears} ORDER BY year_no`.pipe(readYears);
         const periods = yield* sql`
           SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
                  p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.weeks,
@@ -163,33 +153,16 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           ORDER BY p.year_no, p.period_no
         `.pipe(readPeriods);
         const point = yield* currentPoint;
-        const toPeriod = (row: typeof PeriodRow.Type): AccountingPeriod => ({
-          ...row,
-          startsOn: row.startsOn as IsoDate,
-          endsOn: row.endsOn as IsoDate,
-          status:
-            point === null
+        const all = periods.map((row): AccountingPeriod => {
+          const status =
+            point === null || before(point, row)
               ? "future"
               : before(row, point)
                 ? "closed"
-                : row.yearNo === point.yearNo && row.periodNo === point.periodNo
-                  ? "current"
-                  : "future",
+                : "current";
+          return { ...row, status };
         });
-        const all = periods.map(toPeriod);
-        const accountYears: Array<AccountingYear> = years.map((year) => {
-          const own = all.filter((p) => p.yearNo === year.yearNo);
-          return {
-            ...year,
-            beginsOn: year.beginsOn as IsoDate,
-            endsOn: year.endsOn as IsoDate,
-            editable: own.every((p) => p.status !== "closed"),
-            periods: own,
-          };
-        });
-        const currentIndex = all.findIndex((p) => p.status === "current");
-        const current = currentIndex < 0 ? null : all[currentIndex]!;
-        const next = currentIndex < 0 ? null : (all[currentIndex + 1] ?? null);
+        const current = all.find((p) => p.status === "current") ?? null;
         const last = years.at(-1);
         const nextYear =
           last === undefined || last.yearNo + 101 > 9999
@@ -205,7 +178,7 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           current === null
             ? { pending: 0, unposted: 0, supplierUnposted: 0 }
             : yield* leftBehind(sql`${current.endsOn}::date`);
-        const events: ReadonlyArray<AccountingPeriodEvent> = yield* sql`
+        const events = yield* sql`
           SELECT e.*, u.name AS by FROM (
             SELECT year_no AS "yearNo", period_no AS "periodNo", 'closed' AS kind,
                    closed_at AS at, closed_by AS by_id, '' AS reason
@@ -217,9 +190,12 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           ORDER BY e.at DESC, e.kind DESC
         `.pipe(readEvents);
         return {
-          years: accountYears,
+          years: years.map((year) => {
+            const own = all.filter((p) => p.yearNo === year.yearNo);
+            return { ...year, editable: own.every((p) => p.status !== "closed"), periods: own };
+          }),
           current,
-          next,
+          next: current && (all[all.indexOf(current) + 1] ?? null),
           nextYearNo: nextYear?.yearNo ?? null,
           nextYear,
           pendingInCurrent: left.pending,
@@ -241,7 +217,7 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           WHERE year_no <> ${yearNo}
             AND begins_on <= ${endsOn}::date AND ends_on >= ${beginsOn}::date
           ORDER BY year_no LIMIT 1
-        `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
+        `.pipe(readPoints);
         if (overlap) {
           return yield* invalid(
             `Year ${yearNo} (${dateText(beginsOn)} to ${dateText(endsOn)}) overlaps year ${overlap.yearNo}`,
@@ -252,7 +228,7 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           WHERE (year_no < ${yearNo} AND begins_on > ${beginsOn}::date)
              OR (year_no > ${yearNo} AND begins_on < ${beginsOn}::date)
           ORDER BY year_no LIMIT 1
-        `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
+        `.pipe(readPoints);
         if (outOfOrder) {
           return yield* invalid(
             `Year numbers follow the dates: year ${yearNo} cannot begin on ${dateText(beginsOn)} beside year ${outOfOrder.yearNo}`,
@@ -260,18 +236,16 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
         }
       });
 
-      const plan = (input: SaveAccountingYearPayload) =>
-        Effect.gen(function* () {
-          if (
-            input.structure === "months" &&
-            (input.week1Year !== undefined || input.week1No !== undefined)
-          ) {
-            return yield* invalid("A year of calendar months has no week numbers");
-          }
-          const periods = planPeriods(input.structure, input.beginsOn, input.periodWeeks);
-          if (typeof periods === "string") return yield* invalid(periods);
-          return periods;
-        });
+      const plan = Effect.fnUntraced(function* (input: SaveAccountingYearPayload) {
+        if (
+          input.structure === "months" &&
+          (input.week1Year !== undefined || input.week1No !== undefined)
+        ) {
+          return yield* invalid("A year of calendar months has no week numbers");
+        }
+        const periods = planPeriods(input.structure, input.beginsOn, input.periodWeeks);
+        return typeof periods === "string" ? yield* invalid(periods) : periods;
+      });
 
       const writePeriods = (yearNo: number, periods: ReadonlyArray<PlannedPeriod>) =>
         Effect.gen(function* () {
@@ -289,19 +263,6 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
             WHERE year_no = ${yearNo} AND period_no > ${periods.length}
           `;
         }).pipe(Effect.orDie);
-
-      /**
-       * The periods of a new year that are closed once it is saved: in the first year those before
-       * the first open one, later on all of a year put in before the current period.
-       */
-      const closedByMaking = (
-        input: CreateAccountingYearPayload,
-        periods: ReadonlyArray<PlannedPeriod>,
-        point: typeof PointRow.Type | null,
-      ) =>
-        point === null
-          ? periods.filter((p) => p.periodNo < (input.firstOpenPeriodNo ?? 1))
-          : periods.filter((p) => before({ yearNo: input.yearNo, periodNo: p.periodNo }, point));
 
       /**
        * Invoices issued before there was a year for them take the period of their date, so a
@@ -342,7 +303,13 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
               `The first open period starts on ${dateText(opensOn)}, after today, so nothing could be issued until then: begin the year on or before today`,
             );
           }
-          const closes = closedByMaking(input, periods, point);
+          // What saving it closes: in the first year the periods before the first open one, later on
+          // all of a year put in before the current period.
+          const closes = periods.filter((p) =>
+            point === null
+              ? p.periodNo < firstOpen
+              : before({ yearNo: input.yearNo, periodNo: p.periodNo }, point),
+          );
           if (closes.length !== (input.closes ?? 0)) {
             return yield* invalid(
               closes.length === 0
@@ -370,210 +337,172 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           yield* fileInvoices(input.yearNo);
         });
 
-      const exists = (yearNo: number) =>
-        sql`SELECT year_no AS "yearNo", 1 AS "periodNo" FROM accounting_years WHERE year_no = ${yearNo}`.pipe(
-          Effect.flatMap(decodePoints),
-          Effect.map((rows) => rows.length > 0),
-          Effect.orDie,
+      /** A change to the calendar, saved whole, and the calendar after it. */
+      const saved = <E, R>(change: Effect.Effect<void, E, R>) =>
+        lockCalendar.pipe(Effect.andThen(change), atomic(sql), Effect.andThen(get));
+
+      const create = Effect.fn("AccountingCalendarRepo.create")(function* (
+        input: CreateAccountingYearPayload,
+      ) {
+        const periods = yield* plan(input);
+        return yield* saved(
+          Effect.gen(function* () {
+            const taken = yield* sql`
+              SELECT 1 FROM accounting_years WHERE year_no = ${input.yearNo}
+            `;
+            if (taken.length > 0) {
+              return yield* invalid(`Account year ${input.yearNo} already exists`);
+            }
+            yield* insertYear(input, periods);
+          }),
         );
+      });
 
-      const create = Effect.fn("AccountingCalendarRepo.create")(
-        function* (input: CreateAccountingYearPayload) {
-          const periods = yield* plan(input);
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* lockCalendar;
-              if (yield* exists(input.yearNo)) {
-                return yield* invalid(`Account year ${input.yearNo} already exists`);
-              }
-              yield* insertYear(input, periods);
-            }),
-          );
-          return yield* get;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const update = Effect.fn("AccountingCalendarRepo.update")(
-        function* (input: SaveAccountingYearPayload) {
-          const periods = yield* plan(input);
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* lockCalendar;
-              if (!(yield* exists(input.yearNo))) {
-                return yield* notFound("AccountYear", input.yearNo);
-              }
-              const point = yield* currentPoint;
-              if (point !== null && before({ yearNo: input.yearNo, periodNo: 1 }, point)) {
-                return yield* invalidState(
-                  "AccountYear",
-                  input.yearNo,
-                  `Year ${input.yearNo} has closed periods, so it can no longer be changed`,
-                );
-              }
-              const [used] = yield* sql`
-                SELECT count(*)::int AS count FROM invoices
-                WHERE period_year_no = ${input.yearNo} AND period_no > ${periods.length}
-              `.pipe(readCounts);
-              if (used && used.count > 0) {
-                return yield* invalidState(
-                  "AccountYear",
-                  input.yearNo,
-                  `Invoices are already in periods after ${periods.length}, so year ${input.yearNo} needs at least as many periods`,
-                );
-              }
-              const endsOn = periods.at(-1)!.endsOn;
-              yield* checkPlacement(input.yearNo, input.beginsOn, endsOn);
-              yield* sql`
-                UPDATE accounting_years
-                SET structure = ${input.structure}, begins_on = ${input.beginsOn}::date,
-                    ends_on = ${endsOn}::date, week1_year = ${input.week1Year ?? null},
-                    week1_no = ${input.week1No ?? null}, updated_by = ${yield* actorId},
-                    updated_at = now()
-                WHERE year_no = ${input.yearNo}
-              `.pipe(Effect.orDie);
-              yield* writePeriods(input.yearNo, periods);
-              yield* fileInvoices(input.yearNo);
-            }),
-          );
-          return yield* get;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const createNext = Effect.fn("AccountingCalendarRepo.createNext")(
-        function* (yearNo: number | undefined) {
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* lockCalendar;
-              const [last] = yield* sql`
-                SELECT year_no AS "yearNo", structure, begins_on::text AS "beginsOn",
-                       ends_on::text AS "endsOn", week1_year AS "week1Year",
-                       week1_no AS "week1No"
-                FROM accounting_years ORDER BY year_no DESC LIMIT 1
-              `.pipe(readYears);
-              if (!last) {
-                return yield* invalidState(
-                  "AccountYear",
-                  "first",
-                  "There is no account year to follow yet: create the first one",
-                );
-              }
-              const nextNo = yearNo ?? last.yearNo + 101;
-              if (nextNo <= last.yearNo || nextNo > 9999) {
-                return yield* invalid(`The next year's number must come after ${last.yearNo}`);
-              }
-              const weeks =
-                last.structure === "weeks"
-                  ? yield* sql`
-                      SELECT year_no AS "yearNo", weeks AS "periodNo" FROM accounting_periods
-                      WHERE year_no = ${last.yearNo} ORDER BY period_no
-                    `.pipe(Effect.flatMap(decodePoints), Effect.orDie)
-                  : [];
-              const input = yearAfter(
-                last,
-                nextNo,
-                weeks.map((w) => w.periodNo),
+      const update = Effect.fn("AccountingCalendarRepo.update")(function* (
+        input: SaveAccountingYearPayload,
+      ) {
+        const { yearNo } = input;
+        const periods = yield* plan(input);
+        return yield* saved(
+          Effect.gen(function* () {
+            yield* requireRecord(sql, "AccountYear", ["accounting_years", "year_no"], yearNo);
+            const point = yield* currentPoint;
+            if (point !== null && before({ yearNo, periodNo: 1 }, point)) {
+              return yield* refuseYear(
+                yearNo,
+                `Year ${yearNo} has closed periods, so it can no longer be changed`,
               );
-              const periods = yield* plan(input);
-              yield* insertYear(input, periods);
-            }),
-          );
-          return yield* get;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            }
+            const [used] = yield* sql`
+              SELECT count(*)::int AS count FROM invoices
+              WHERE period_year_no = ${yearNo} AND period_no > ${periods.length}
+            `.pipe(readCounts);
+            if (used!.count > 0) {
+              return yield* refuseYear(
+                yearNo,
+                `Invoices are already in periods after ${periods.length}, so year ${yearNo} needs at least as many periods`,
+              );
+            }
+            const endsOn = periods.at(-1)!.endsOn;
+            yield* checkPlacement(yearNo, input.beginsOn, endsOn);
+            yield* sql`
+              UPDATE accounting_years
+              SET structure = ${input.structure}, begins_on = ${input.beginsOn}::date,
+                  ends_on = ${endsOn}::date, week1_year = ${input.week1Year ?? null},
+                  week1_no = ${input.week1No ?? null}, updated_by = ${yield* actorId},
+                  updated_at = now()
+              WHERE year_no = ${yearNo}
+            `;
+            yield* writePeriods(yearNo, periods);
+            yield* fileInvoices(yearNo);
+          }),
+        );
+      });
 
-      const close = Effect.fn("AccountingCalendarRepo.close")(
-        function* (yearNo: number, periodNo: number) {
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* lockCalendar;
-              const [point] = yield* sql`
-                SELECT year_no AS "yearNo", period_no AS "periodNo"
-                FROM accounting_current_period FOR UPDATE
-              `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
-              if (!point) {
-                return yield* invalidState(
-                  "AccountingPeriod",
-                  periodLabel(yearNo, periodNo),
-                  "There is no accounting calendar yet: create the first account year",
-                );
-              }
-              if (point.yearNo !== yearNo || point.periodNo !== periodNo) {
-                return yield* invalidState(
-                  "AccountingPeriod",
-                  periodLabel(yearNo, periodNo),
-                  `Period ${periodLabel(yearNo, periodNo)} is not the current period; the current period is ${periodLabel(point.yearNo, point.periodNo)}`,
-                );
-              }
-              const [next] = yield* sql`
-                SELECT year_no AS "yearNo", period_no AS "periodNo" FROM accounting_periods
-                WHERE (year_no, period_no) > (${yearNo}, ${periodNo})
-                ORDER BY year_no, period_no LIMIT 1
-              `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
-              if (!next) {
-                return yield* invalidState(
-                  "AccountingPeriod",
-                  periodLabel(yearNo, periodNo),
-                  `Period ${periodLabel(yearNo, periodNo)} is the last one in the calendar: create next year's calendar first`,
-                );
-              }
-              const left = yield* leftBehind(sql`(
-                SELECT ends_on FROM accounting_periods
-                WHERE year_no = ${yearNo} AND period_no = ${periodNo})`);
-              yield* sql`
-                INSERT INTO accounting_period_closes (year_no, period_no, closed_by, unposted_count,
-                                                      pending_count, supplier_unposted_count)
-                VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${left.unposted},
-                        ${left.pending}, ${left.supplierUnposted})
-              `.pipe(Effect.orDie);
-              yield* sql`
-                UPDATE accounting_current_period
-                SET year_no = ${next.yearNo}, period_no = ${next.periodNo}
-              `.pipe(Effect.orDie);
-            }),
+      const createNext = Effect.fn("AccountingCalendarRepo.createNext")(function* (
+        yearNo: number | undefined,
+      ) {
+        const [last] = yield* sql`${selectYears} ORDER BY year_no DESC LIMIT 1`.pipe(readYears);
+        if (!last) {
+          return yield* refuseYear(
+            "first",
+            "There is no account year to follow yet: create the first one",
           );
-          return yield* get;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        const nextNo = yearNo ?? last.yearNo + 101;
+        if (nextNo <= last.yearNo || nextNo > 9999) {
+          return yield* invalid(`The next year's number must come after ${last.yearNo}`);
+        }
+        const weeks =
+          last.structure === "weeks"
+            ? yield* sql`
+                SELECT weeks AS count FROM accounting_periods
+                WHERE year_no = ${last.yearNo} ORDER BY period_no
+              `.pipe(readCounts)
+            : [];
+        const input = yearAfter(
+          last,
+          nextNo,
+          weeks.map((w) => w.count),
+        );
+        yield* insertYear(input, yield* plan(input));
+      }, saved);
 
-      const reopen = Effect.fn("AccountingCalendarRepo.reopen")(
-        function* (yearNo: number, periodNo: number, reason: string) {
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              yield* lockCalendar;
-              yield* sql`SELECT 1 FROM accounting_current_period FOR UPDATE`.pipe(Effect.orDie);
-              const [last] = yield* sql`
-                SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
-                       p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn"
-                FROM accounting_periods p, accounting_current_period c
-                WHERE (p.year_no, p.period_no) < (c.year_no, c.period_no)
-                ORDER BY p.year_no DESC, p.period_no DESC LIMIT 1
-              `.pipe(readNamed);
-              if (!last || last.yearNo !== yearNo || last.periodNo !== periodNo) {
-                return yield* invalidState(
-                  "AccountingPeriod",
-                  periodLabel(yearNo, periodNo),
-                  last
-                    ? `Only the last closed period can be opened again, which is ${periodName(last)}: open that one first`
-                    : "No period is closed",
-                );
-              }
-              yield* sql`
-                INSERT INTO accounting_period_reopens (year_no, period_no, reason, reopened_by)
-                VALUES (${yearNo}, ${periodNo}, ${reason}, ${yield* actorId})
-              `.pipe(Effect.orDie);
-              yield* sql`
-                UPDATE accounting_current_period SET year_no = ${yearNo}, period_no = ${periodNo}
-              `.pipe(Effect.orDie);
-            }),
+      const close = Effect.fn("AccountingCalendarRepo.close")(function* (
+        yearNo: number,
+        periodNo: number,
+      ) {
+        const refuse = (message: string) => refusePeriod(yearNo, periodNo, message);
+        const name = `Period ${periodLabel(yearNo, periodNo)}`;
+        const [point] = yield* sql`
+          SELECT year_no AS "yearNo", period_no AS "periodNo"
+          FROM accounting_current_period FOR UPDATE
+        `.pipe(readPoints);
+        if (!point) {
+          return yield* refuse(
+            "There is no accounting calendar yet: create the first account year",
           );
-          return yield* get;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        if (point.yearNo !== yearNo || point.periodNo !== periodNo) {
+          return yield* refuse(
+            `${name} is not the current period; the current period is ${periodLabel(point.yearNo, point.periodNo)}`,
+          );
+        }
+        const [next] = yield* sql`
+          SELECT year_no AS "yearNo", period_no AS "periodNo" FROM accounting_periods
+          WHERE (year_no, period_no) > (${yearNo}, ${periodNo})
+          ORDER BY year_no, period_no LIMIT 1
+        `.pipe(readPoints);
+        if (!next) {
+          return yield* refuse(
+            `${name} is the last one in the calendar: create next year's calendar first`,
+          );
+        }
+        const left = yield* leftBehind(sql`(
+          SELECT ends_on FROM accounting_periods
+          WHERE year_no = ${yearNo} AND period_no = ${periodNo})`);
+        yield* sql`
+          INSERT INTO accounting_period_closes (year_no, period_no, closed_by, unposted_count,
+                                                pending_count, supplier_unposted_count)
+          VALUES (${yearNo}, ${periodNo}, ${yield* actorId}, ${left.unposted},
+                  ${left.pending}, ${left.supplierUnposted})
+        `;
+        yield* sql`
+          UPDATE accounting_current_period
+          SET year_no = ${next.yearNo}, period_no = ${next.periodNo}
+        `;
+      }, saved);
+
+      const reopen = Effect.fn("AccountingCalendarRepo.reopen")(function* (
+        yearNo: number,
+        periodNo: number,
+        reason: string,
+      ) {
+        yield* sql`SELECT 1 FROM accounting_current_period FOR UPDATE`;
+        const [last] = yield* sql`
+          SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
+                 p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn"
+          FROM accounting_periods p, accounting_current_period c
+          WHERE (p.year_no, p.period_no) < (c.year_no, c.period_no)
+          ORDER BY p.year_no DESC, p.period_no DESC LIMIT 1
+        `.pipe(readNamed);
+        if (last?.yearNo !== yearNo || last.periodNo !== periodNo) {
+          return yield* refusePeriod(
+            yearNo,
+            periodNo,
+            last
+              ? `Only the last closed period can be opened again, which is ${periodName(last)}: open that one first`
+              : "No period is closed",
+          );
+        }
+        yield* sql`
+          INSERT INTO accounting_period_reopens (year_no, period_no, reason, reopened_by)
+          VALUES (${yearNo}, ${periodNo}, ${reason}, ${yield* actorId})
+        `;
+        yield* sql`
+          UPDATE accounting_current_period SET year_no = ${yearNo}, period_no = ${periodNo}
+        `;
+      }, saved);
 
       return { get, create, update, createNext, close, reopen };
     }),

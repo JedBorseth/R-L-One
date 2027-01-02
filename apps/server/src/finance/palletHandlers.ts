@@ -23,16 +23,12 @@ export const PalletBalanceHandlers = PalletBalanceRpcs.toLayer(
     const pallets = yield* PalletBalances;
     return {
       pagePalletCollections: (input) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const page = yield* offsetPage(pallets.collections, input);
-          return { ...page, rows: page.rows.map((row) => redact(user, row)) };
-        }),
+        Effect.zipWith(CurrentUser, offsetPage(pallets.collections, input), (user, page) => ({
+          ...page,
+          rows: page.rows.map((row) => redact(user, row)),
+        })),
       listPalletBalances: ({ customerCode }) => pallets.balances(customerCode),
-      settlePalletCollection: (input) =>
-        Effect.gen(function* () {
-          return redact(yield* CurrentUser, yield* pallets.settle(input));
-        }),
+      settlePalletCollection: (input) => Effect.zipWith(CurrentUser, pallets.settle(input), redact),
     };
   }),
 ).pipe(Layer.provide(PalletBalances.layer));

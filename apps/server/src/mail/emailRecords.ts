@@ -32,8 +32,6 @@ const MAX_RECIPIENTS = 50;
 const MAX_SUBJECT = 255;
 const MAX_BODY = 100_000;
 
-const refused = (message: string) => invalid(message);
-
 /**
  * Who an email goes to as typed, trimmed and without repeats. An address that isn't an email
  * refuses; `names` lets a name through (a contact a quote was handed to).
@@ -48,7 +46,7 @@ export const cleanRecipients = Effect.fn("cleanRecipients")(function* (
     const r = typed.trim();
     if (r === "" || seen.has(r.toLowerCase())) continue;
     if (emailAddressOf(r) === null && !(names && !r.includes("@"))) {
-      return yield* refused(`Not an email address: ${r}`);
+      return yield* invalid(`Not an email address: ${r}`);
     }
     seen.add(r.toLowerCase());
     recipients.push(r);
@@ -59,25 +57,21 @@ export const cleanRecipients = Effect.fn("cleanRecipients")(function* (
 /** What staff wrote, ready to send: `document` names it when nobody is addressed ("the PO"). */
 export const checkedMessage = Effect.fn("checkedMessage")(function* (
   document: string,
-  typed: {
-    readonly recipients: ReadonlyArray<string>;
-    readonly subject: string;
-    readonly body: string;
-  },
+  typed: Typed,
 ) {
   const recipients = yield* cleanRecipients(typed.recipients);
   const subject = typed.subject.replace(/\s+/g, " ").trim();
   const body = typed.body.trim();
-  if (recipients.length === 0) return yield* refused(`Add who to email ${document} to`);
+  if (recipients.length === 0) return yield* invalid(`Add who to email ${document} to`);
   if (recipients.length > MAX_RECIPIENTS) {
-    return yield* refused(`An email goes to at most ${MAX_RECIPIENTS} addresses`);
+    return yield* invalid(`An email goes to at most ${MAX_RECIPIENTS} addresses`);
   }
-  if (subject === "") return yield* refused("Give the email a subject");
+  if (subject === "") return yield* invalid("Give the email a subject");
   if (subject.length > MAX_SUBJECT) {
-    return yield* refused(`Keep the subject under ${MAX_SUBJECT} characters`);
+    return yield* invalid(`Keep the subject under ${MAX_SUBJECT} characters`);
   }
-  if (body === "") return yield* refused("The email has no text");
-  if (body.length > MAX_BODY) return yield* refused("The email is too long");
+  if (body === "") return yield* invalid("The email has no text");
+  if (body.length > MAX_BODY) return yield* invalid("The email is too long");
   return { recipients, subject, body };
 });
 
@@ -188,6 +182,27 @@ const linksText = (
         ...links.map((l) => `${l.fileName}: ${url(l)}`),
       ].join("\n");
 
+/** What staff typed. */
+interface Typed {
+  readonly recipients: ReadonlyArray<string>;
+  readonly subject: string;
+  readonly body: string;
+}
+
+export interface DocumentToEmail<A, E, R> {
+  readonly documentType: string;
+  readonly documentIds: ReadonlyArray<number>;
+  readonly customerCode?: string;
+  /** From `checkedMessage`. */
+  readonly message: Typed;
+  readonly record: Effect.Effect<A, E, R>;
+  readonly files: (recorded: A) => ReadonlyArray<EmailFile>;
+  /** Where the sender's browser has RL One open: what a link starts with. */
+  readonly site?: string;
+  /** Once it has gone, in the same savepoint; the `quote_sends` row, for a quote. */
+  readonly sent?: (recorded: A, result: MailResult) => Effect.Effect<number | null>;
+}
+
 /**
  * Emails a document staff pressed send on, with the sender copied and given the replies; the ids
  * of the email's records, one for each of `documentIds` (several invoices in one email are each
@@ -203,26 +218,7 @@ const linksText = (
  * Files that come to more than an email takes go as links (EmailLinks.ts), where the sender's
  * `site` is given. The record names them, and never holds a link that opens.
  */
-export const emailDocument = <A, E, R>(
-  sql: SqlClient.SqlClient,
-  input: {
-    readonly documentType: string;
-    readonly documentIds: ReadonlyArray<number>;
-    readonly customerCode?: string;
-    /** From `checkedMessage`. */
-    readonly message: {
-      readonly recipients: ReadonlyArray<string>;
-      readonly subject: string;
-      readonly body: string;
-    };
-    readonly record: Effect.Effect<A, E, R>;
-    readonly files: (recorded: A) => ReadonlyArray<EmailFile>;
-    /** Where the sender's browser has RL One open: what a link starts with. */
-    readonly site?: string;
-    /** Once it has gone, in the same savepoint; the `quote_sends` row, for a quote. */
-    readonly sent?: (recorded: A, result: MailResult) => Effect.Effect<number | null>;
-  },
-) =>
+export const emailDocument = <A, E, R>(sql: SqlClient.SqlClient, input: DocumentToEmail<A, E, R>) =>
   Effect.gen(function* () {
     const user = yield* CurrentUser;
     const mailer = yield* Mailer;

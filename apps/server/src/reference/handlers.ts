@@ -33,28 +33,26 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
     });
     /**
      * Setup edits every code table; staff who only invoice (`invoicing.edit`) keep the income
-     * accounts and charge items, and nothing else.
+     * accounts and charge items, and nothing else. Gives the user.
      */
     const mayEdit = Effect.fn("ReferenceHandlers.mayEdit")(function* (kind: ReferenceCodeKind) {
       const user = yield* CurrentUser;
-      if (user.can("setup.edit")) return;
-      if (user.can("invoicing.edit") && invoicingCodeKinds.includes(kind)) return;
+      if (
+        user.can("setup.edit") ||
+        (user.can("invoicing.edit") && invoicingCodeKinds.includes(kind))
+      )
+        return user;
       return yield* new Forbidden({ permission: "setup.edit" });
     });
     return {
       listReferenceCodes: (input) =>
-        Effect.gen(function* () {
-          const codes = yield* repo.list(input);
-          const user = yield* CurrentUser;
-          return codes.map((code) => redactReferenceCode(user, code));
-        }),
+        Effect.zipWith(CurrentUser, repo.list(input), (user, codes) =>
+          codes.map((code) => redactReferenceCode(user, code)),
+        ),
       upsertReferenceCode: (input) =>
         Effect.gen(function* () {
-          yield* mayEdit(input.kind);
-          const user = yield* CurrentUser;
-          const { attributes } = input;
-          const stored =
-            attributes === undefined ? undefined : yield* repo.get(input.kind, input.code);
+          const user = yield* mayEdit(input.kind);
+          const { kind, code, attributes } = input;
           const saved = yield* repo.upsert(
             attributes === undefined
               ? input
@@ -62,9 +60,9 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
                   ...input,
                   attributes: keepHiddenAttributes(
                     user,
-                    input.kind,
+                    kind,
                     attributes,
-                    stored?.attributes,
+                    (yield* repo.get(kind, code))?.attributes,
                   ),
                 },
           );
@@ -72,9 +70,8 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         }),
       setReferenceCodeActive: ({ kind, code, active }) =>
         Effect.gen(function* () {
-          yield* mayEdit(kind);
-          const saved = yield* repo.setActive(kind, code, active);
-          return redactReferenceCode(yield* CurrentUser, saved);
+          const user = yield* mayEdit(kind);
+          return redactReferenceCode(user, yield* repo.setActive(kind, code, active));
         }),
       referenceCodeUses: ({ kind, code }) => repo.uses(kind, code),
       listOutsideProcessContracts: ({ processCode }) =>

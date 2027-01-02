@@ -24,7 +24,7 @@ export const loadTaxCodes = (sql: SqlClient.SqlClient) =>
       const attributes = yield* decodeTaxAttributes(row.attributes).pipe(
         Effect.orElseSucceed(() => ({ ratePct: -1 })),
       );
-      codes.set(row.code, { code: row.code, description: row.description, attributes });
+      codes.set(row.code, { ...row, attributes });
     }
     return codes;
   });

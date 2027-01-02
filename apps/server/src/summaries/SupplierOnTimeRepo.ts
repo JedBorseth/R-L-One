@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowAs } from "../shared/rows.ts";
 import { monthOf } from "./SummaryRepo.ts";
 
 /** The `SupplierDeliveries` of a set of the query's `lines`, as JSON fields. */
@@ -21,7 +22,7 @@ const FIGURES = `
   'avgDaysLate', round(avg(days_late) FILTER (WHERE days_late > 0), 1)::float8,
   'avgDaysToDeliver', round(avg(days_to_deliver), 1)::float8`;
 
-const decodeRow = Schema.decodeUnknownEffect(
+const readRow = rowAs(
   Schema.Struct({
     thisMonth: SupplierDeliveries,
     lastMonth: SupplierDeliveries,
@@ -48,7 +49,7 @@ export class SupplierOnTimeRepo extends Context.Service<SupplierOnTimeRepo>()(
         const from = `${monthOf(asOf, -1)}-01` as IsoDate;
         const ofSupplier =
           supplierCode === undefined ? sql`true` : sql`po.supplier_code = ${supplierCode}`;
-        const rows = yield* sql`
+        const found = yield* sql`
           WITH recent AS (
             -- Orders with a delivery in the two months: the only ones a line can finish on.
             SELECT DISTINCT g.po_no FROM goods_receipts g
@@ -93,8 +94,8 @@ export class SupplierOnTimeRepo extends Context.Service<SupplierOnTimeRepo>()(
                FROM lines JOIN suppliers s ON s.code = lines.supplier_code
                GROUP BY lines.supplier_code, s.name, s.is_outworker
              ) x) AS suppliers
-        `.pipe(Effect.orDie);
-        return { from, ...(yield* decodeRow(rows[0]).pipe(Effect.orDie)) };
+        `.pipe(readRow);
+        return { from, ...found };
       });
 
       return { get };

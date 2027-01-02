@@ -1,12 +1,4 @@
-import {
-  BUSINESS_TIME_ZONE,
-  CurrentUser,
-  dateText,
-  type Permission,
-  permissionsFor,
-  ROLES,
-  type Role,
-} from "@rl-one/domain";
+import { BUSINESS_TIME_ZONE, CurrentUser, dateText } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,7 +6,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { excerptOf, type NewNotification, NotificationRepo } from "./NotificationRepo.ts";
+import { actorOf, excerptOf, type NewNotification, NotificationRepo } from "./NotificationRepo.ts";
+import { canOpen } from "./recipients.ts";
 
 /** A CRM task with the signed-in member of staff it is assigned to, if they have signed in. */
 const TaskRow = Schema.Struct({
@@ -34,8 +27,6 @@ const readTasks = rowsAs(TaskRow);
 const readIds = rowsOf({ id: Schema.Number });
 const readDay = rowsOf({ day: Schema.String });
 
-const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
-
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "Mon 12/21/26" for a `yyyy-mm-dd` date, the same wherever it runs. */
@@ -47,8 +38,8 @@ const followUpsPath = (email: string, dueTo?: string) =>
   `/crm?assignedTo=${encodeURIComponent(email)}${dueTo ? `&dueTo=${dueTo}` : ""}`;
 
 /**
- * Where a task's notification opens, what it is called, and the permission needed to open
- * it: the quote it follows up, else the assignee's follow-ups list.
+ * Where a task's notification opens and what it is called: the quote it follows up, else the
+ * assignee's follow-ups list.
  */
 const recordOf = (task: TaskRow) =>
   task.quoteNo !== null
@@ -57,14 +48,12 @@ const recordOf = (task: TaskRow) =>
         recordKey: String(task.quoteNo),
         recordLabel: `Quote ${task.quoteNo} · ${task.customerName}`,
         path: `/quotes/${task.quoteNo}`,
-        permission: "quotes.view" as Permission,
       }
     : {
         recordKind: "customer" as const,
         recordKey: task.customerCode,
         recordLabel: `Customer ${task.customerCode} · ${task.customerName}`,
         path: followUpsPath(task.assignedTo),
-        permission: "sales.view" as Permission,
       };
 
 /**
@@ -101,27 +90,22 @@ export class TaskNotices extends Context.Service<TaskNotices>()(
               ORDER BY t.due_on, t.id
             `.pipe(readTasks);
 
-      const canOpen = (task: TaskRow) =>
-        permissionsFor(task.roles.filter(isRole)).includes(recordOf(task).permission);
+      const opens = (task: TaskRow) => canOpen(recordOf(task).recordKind, task);
 
       const notice = (
         task: TaskRow,
         kind: "assigned" | "due",
-        actor: { readonly id: string | null; readonly name: string },
+        actor: Pick<NewNotification, "actorId" | "actorName">,
         what: string,
-      ): NewNotification => {
-        const { permission: _, ...record } = recordOf(task);
-        return {
-          ...record,
-          userId: task.userId,
-          kind,
-          actorId: actor.id,
-          actorName: actor.name,
-          commentId: null,
-          crmTaskId: task.id,
-          excerpt: excerptOf(`${what}${task.notes.trim() ? `: ${task.notes}` : ""}`),
-        };
-      };
+      ): NewNotification => ({
+        ...recordOf(task),
+        ...actor,
+        userId: task.userId,
+        kind,
+        commentId: null,
+        crmTaskId: task.id,
+        excerpt: excerptOf(`${what}${task.notes.trim() ? `: ${task.notes}` : ""}`),
+      });
 
       /**
        * Tells the assignees of `taskIds` that the signed-in user gave them the task, leaving out
@@ -132,15 +116,10 @@ export class TaskNotices extends Context.Service<TaskNotices>()(
       ) {
         const user = yield* CurrentUser;
         const me = user.email.trim().toLowerCase();
-        const tasks = (yield* load(taskIds)).filter((t) => t.assignedTo !== me && canOpen(t));
+        const tasks = (yield* load(taskIds)).filter((t) => t.assignedTo !== me && opens(t));
         yield* notifications.notify(
           tasks.map((task) =>
-            notice(
-              task,
-              "assigned",
-              { id: user.id, name: user.name || user.email },
-              `${task.taskType}, due ${dayName(task.dueOn)}`,
-            ),
+            notice(task, "assigned", actorOf(user), `${task.taskType}, due ${dayName(task.dueOn)}`),
           ),
         );
       });
@@ -152,9 +131,10 @@ export class TaskNotices extends Context.Service<TaskNotices>()(
        */
       const remindDue = Effect.fn("TaskNotices.remindDue")(
         function* (today?: string) {
-          const [{ day }] = (yield* sql`
+          const [row] = yield* sql`
           SELECT ${today === undefined ? sql`(now() AT TIME ZONE ${BUSINESS_TIME_ZONE})::date` : sql`${today}::date`}::text AS day
-        `.pipe(readDay)) as [{ day: string }];
+        `.pipe(readDay);
+          const { day } = row!;
           // Claim the reminders first, so a second run (or a retried one) never sends them again.
           const claimed = yield* sql`
           UPDATE crm_tasks SET reminded_due_on = due_on
@@ -162,12 +142,12 @@ export class TaskNotices extends Context.Service<TaskNotices>()(
             AND reminded_due_on IS DISTINCT FROM due_on
           RETURNING id
         `.pipe(readIds);
-          const tasks = (yield* load(claimed.map((t) => t.id))).filter(canOpen);
+          const tasks = (yield* load(claimed.map((t) => t.id))).filter(opens);
           const reminders = tasks.map((task) =>
             notice(
               task,
               "due",
-              { id: null, name: "RL One" },
+              { actorId: null, actorName: "RL One" },
               task.dueOn === day
                 ? `${task.taskType}, due today`
                 : `${task.taskType}, was due ${dayName(task.dueOn)}`,

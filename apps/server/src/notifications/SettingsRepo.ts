@@ -10,10 +10,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-const SettingsRow = Schema.Struct({ userId: Schema.String, stored: Schema.Unknown });
-const readRows = rowsAs(SettingsRow);
+const readRows = rowsOf({ userId: Schema.String, stored: Schema.Unknown });
 const decodeStored = Schema.decodeUnknownOption(NotificationSettingsPatch);
 
 /** The defaults with what someone changed; what no longer decodes counts as the defaults. */

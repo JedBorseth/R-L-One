@@ -2,6 +2,7 @@ import { CurrentUser } from "@rl-one/domain";
 import type * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { given } from "./sqlParts.ts";
 
 /*
  * "My customers", a rep's customers and "Starred only" (`FollowFilters` in the domain,
@@ -46,20 +47,14 @@ export const followFilters = (
   const viewer = input.viewerId ?? "";
   const customer = sql.literal(columns.customer);
   const order = sql.literal(columns.order);
-  return [
-    ...(input.repCode === undefined
-      ? []
-      : [
-          sql`${customer} IN (SELECT rc.code FROM customers rc WHERE rc.rep_code = ${input.repCode})`,
-        ]),
-    ...(input.myCustomers ? [sql`${customer} IN ${customersOfUser(sql, viewer)}`] : []),
-    ...(input.starredOnly
-      ? [
-          columns.job === undefined
-            ? sql`${order} IN ${watched(sql, viewer, "salesOrder")}`
-            : sql`(${order} IN ${watched(sql, viewer, "salesOrder")}
-                   OR ${sql.literal(columns.job)} IN ${watched(sql, viewer, "job")})`,
-        ]
-      : []),
-  ];
+  return given(
+    input.repCode !== undefined &&
+      sql`${customer} IN (SELECT rc.code FROM customers rc WHERE rc.rep_code = ${input.repCode})`,
+    input.myCustomers && sql`${customer} IN ${customersOfUser(sql, viewer)}`,
+    input.starredOnly &&
+      (columns.job === undefined
+        ? sql`${order} IN ${watched(sql, viewer, "salesOrder")}`
+        : sql`(${order} IN ${watched(sql, viewer, "salesOrder")}
+                   OR ${sql.literal(columns.job)} IN ${watched(sql, viewer, "job")})`),
+  );
 };
