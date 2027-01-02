@@ -152,7 +152,8 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
           }
         : {
             header: "Value",
-            priority: "phone",
+            // Before the Customer PO, which the office looks a shipment up by.
+            priority: 2,
             numeric: true,
             value: (l) => l.value,
             cell: (l) => moneyIn(l.value, l),
