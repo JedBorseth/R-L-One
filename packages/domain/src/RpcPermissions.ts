@@ -1273,6 +1273,8 @@ export const READS_ON_WRITE_PERMISSION = [
   "previewSpecArchive",
   "previewSpecDeletion",
   "proposeDespatchFreight",
+  "referenceCodeUses",
+  "salesByRep",
   "suggestItemPrefix",
 ] as const satisfies ReadonlyArray<RpcName>;
 

@@ -60,6 +60,16 @@ const setUp = Effect.gen(function* () {
     VALUES ('invoices', 'file', ${testUser.id}, '2000-01-01')`;
 
   const customerCode = (yield* fixtures.customer()) as CustomerCode;
+  const invoiceId = id(
+    yield* sql`
+    INSERT INTO invoices (invoice_no, type, customer_code, invoice_date, status, currency_code)
+    VALUES (next_number('manual_invoice'), 'manual_invoice', ${customerCode}, '2033-03-04',
+            'issued', 'CAD')
+    RETURNING id`,
+  );
+  yield* sql`
+    INSERT INTO invoice_lines (invoice_id, line_no, description, quantity, price, goods_value)
+    VALUES (${invoiceId}, 1, 'ZZ boxes', 10, 2, 20)`;
   const otherCustomerCode = (yield* fixtures.customer()) as CustomerCode;
   yield* sql`UPDATE customers SET apply_delivery_charge = true WHERE code = ${customerCode}`;
   const machine = yield* fixtures.machine();
@@ -226,6 +236,12 @@ const calls: {
         lines: [{ salesOrderLineId: s.line.id, quantity: 1000, palletCount: 2 }],
       })
       .pipe(Effect.map((r) => r.method)),
+  referenceCodeUses: (client) =>
+    client.referenceCodeUses({ kind: "currency", code: "CAD" }).pipe(Effect.map((r) => r.length)),
+  salesByRep: (client) =>
+    client
+      .salesByRep({ from: day("2033-03-04"), to: day("2033-03-04") })
+      .pipe(Effect.map((r) => r.invoices.length)),
   suggestItemPrefix: (client, s) => client.suggestItemPrefix({ code: s.customerCode }),
 };
 

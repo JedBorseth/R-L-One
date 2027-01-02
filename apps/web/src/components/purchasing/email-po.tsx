@@ -16,10 +16,9 @@ import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/
 import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { Labelled } from "@/components/field-box";
 import { useMadePdf } from "@/components/pdf/pdf-view";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
@@ -28,16 +27,16 @@ import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-e
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrdersToPrintAtom } from "@/rpc/purchasing";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "./pdf/use-po-pdf";
-import { orderPoRef, posEmailText } from "./po-wording";
-import { filesToSend, MissingDrawings } from "./tooling-po";
+import { filesToSend, orderPoRef, posEmailText } from "./po-wording";
+import { MissingDrawings } from "./tooling-po";
 
 const DocumentEmailDialog = openedLater(() =>
   import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
 );
 
 /**
- * Email POs to their suppliers, from a PO's page or a print run: one email for each supplier,
- * with theirs. Once it has gone each send is recorded and the POs lock.
+ * One email for each supplier, with theirs. Once it has gone each send is recorded and the POs
+ * lock.
  */
 export function EmailPosButton({ orders }: { readonly orders: ReadonlyArray<PurchaseOrder> }) {
   const mayEmail = useMayEmail("purchase_order");
@@ -56,7 +55,6 @@ export function EmailPosButton({ orders }: { readonly orders: ReadonlyArray<Purc
   );
 }
 
-/** Each supplier's email in turn, looked over and sent or skipped. */
 function EmailPoBatch({
   orders,
   onClose,
@@ -77,7 +75,6 @@ function EmailPoBatch({
 /** The most POs one pick loads (`listPurchaseOrdersToPrint`). */
 export const MAX_PICKED_POS = 100;
 
-/** The floating bar over the PO list once some are ticked: print them, or email their suppliers. */
 export function PoBatchBar({
   poNos,
   onClear,
@@ -115,7 +112,6 @@ export function PoBatchBar({
   );
 }
 
-/** The POs picked in the list, loaded with their lines, then emailed supplier by supplier. */
 function EmailPickedPos({
   poNos,
   onClose,
@@ -139,7 +135,6 @@ function EmailPickedPos({
   );
 }
 
-/** One email of a supplier's POs, in one PDF, with the files ticked. */
 function EmailPos({
   orders,
   step,
@@ -204,28 +199,24 @@ function EmailPos({
             <fieldset className="grid gap-1.5">
               <legend className="mb-1.5 text-sm font-medium">Files to send with it</legend>
               {files.map((f) => (
-                <div key={f.file.id} className="flex items-center gap-2">
-                  <Checkbox
-                    id={`${noteId}-${f.file.id}`}
-                    checked={goes(f)}
-                    onCheckedChange={(checked) =>
-                      setChanged(new Map(changed).set(f.file.id, checked === true))
-                    }
-                  />
-                  <Label
-                    htmlFor={`${noteId}-${f.file.id}`}
-                    className="min-w-0 text-sm font-normal break-all"
-                  >
-                    {f.file.fileName}
-                    {(several || drawingLabel(f.file)) && (
-                      <span className="text-muted-foreground text-xs">
-                        {[several ? `PO ${f.order.poNo}` : null, drawingLabel(f.file)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    )}
-                  </Label>
-                </div>
+                <TickBox
+                  key={f.file.id}
+                  checked={goes(f)}
+                  onChange={(ticked) => setChanged(new Map(changed).set(f.file.id, ticked))}
+                  labelClassName="min-w-0 text-sm break-all"
+                  label={
+                    <>
+                      {f.file.fileName}
+                      {(several || drawingLabel(f.file)) && (
+                        <span className="text-muted-foreground text-xs">
+                          {[several ? `PO ${f.order.poNo}` : null, drawingLabel(f.file)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </>
+                  }
+                />
               ))}
             </fieldset>
           )}

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type BoardDecisionOptions,
   type BoardOtherComponent,
@@ -14,14 +14,13 @@ import {
   partitionsOnSheet,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon, InfoIcon, LightbulbIcon } from "lucide-react";
+import { InfoIcon, LightbulbIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { Choice } from "@/components/choice";
+import { ChoiceField } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
@@ -55,8 +54,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
+import { numberTyped } from "@/lib/number-typed";
 import { cadTwin } from "@/lib/price-twin";
 import { describePartNo, sheetSizeText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   boardDecisionKeys,
@@ -69,43 +70,10 @@ import {
   NeededBy,
   questionsAndAnswers,
 } from "./board-decisions";
+import { ErrorBar } from "./warnings";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-function ErrorLine({
-  message,
-  itemNo,
-}: {
-  readonly message: string;
-  /** The item to put it right on. */
-  readonly itemNo?: string;
-}) {
-  return (
-    <div
-      role="alert"
-      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <span>
-        {message}
-        {itemNo !== undefined && (
-          <>
-            {" "}
-            <Link
-              to="/specs/$specNo"
-              params={{ specNo: itemNo }}
-              className="font-medium underline underline-offset-2"
-            >
-              Open the item
-            </Link>
-          </>
-        )}
-      </span>
-    </div>
-  );
-}
-
-/** The decider's dialog: what the job needs, and stock sheets or an order. */
 export function DecideDialog({
   decisionId,
   woNo,
@@ -126,7 +94,7 @@ export function DecideDialog({
         {AsyncResult.isSuccess(result) ? (
           <DecideForm options={result.value} onClose={onClose} />
         ) : AsyncResult.isFailure(result) ? (
-          <ErrorLine message="Couldn't load what the job needs. Close and try again." />
+          <ErrorBar>Couldn't load what the job needs. Close and try again.</ErrorBar>
         ) : (
           <Skeleton className="h-64 rounded-lg" />
         )}
@@ -138,9 +106,8 @@ export function DecideDialog({
 const sentenceCase = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 /**
- * The job's other components still short of board (a second component, an inner sleeve). The
- * choice above is for the first, so each is named here with what it takes, and one tick orders
- * them when the decision is processed.
+ * The job's other components still short of board. The choice above is for the first, so each is
+ * named here with what it takes, and one tick orders them when the decision is processed.
  */
 function OtherComponents({
   others,
@@ -149,7 +116,6 @@ function OtherComponents({
   onChange,
 }: {
   readonly others: ReadonlyArray<BoardOtherComponent>;
-  /** False when none can be ordered here: they are only named. */
   readonly orderable: boolean;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
@@ -200,7 +166,6 @@ function OtherComponents({
   );
 }
 
-/** A stock sheet with how many blanks it takes and the sheets the job needs of it. */
 const stockFit = (
   p: BoardProposal,
   blanks: number,
@@ -222,35 +187,24 @@ function DecideForm({
   const { decision: d, proposal: p, others, blanks, problem } = options;
   const id = useId();
   const seeCosts = useAccess().can("costs.view");
-  const decide = useAtomSet(decideBoardSourcingAtom, { mode: "promiseExit" });
-  const firstStock = p
-    ? p.stockSheets.map((s) => stockFit(p, blanks, s)).find((s) => s.up > 0)
-    : undefined;
+  const decide = useSave(decideBoardSourcingAtom, boardDecisionKeys, describeFailure);
+  const fits = p?.stockSheets.map((s) => stockFit(p, blanks, s)).filter((s) => s.up > 0) ?? [];
   // Tracked trim at $0 that fits and covers the job is suggested before ordering full board.
-  const trimFit = p
-    ? p.stockSheets
-        .filter((s) => s.isTrim)
-        .map((s) => stockFit(p, blanks, s))
-        .find((s) => s.up > 0 && s.needed !== null && s.needed <= s.onHand)
-    : undefined;
+  const trimFit = fits.find((s) => s.isTrim && s.needed !== null && s.needed <= s.onHand);
   const suggestTrim = d.choice === null && trimFit !== undefined;
   const [choice, setChoice] = useState<"stock" | "order">(
     d.choice ??
-      (suggestTrim || (p && (p.problem !== null || p.suppliers.length === 0) && firstStock)
+      (suggestTrim || (p && (p.problem !== null || p.suppliers.length === 0) && fits.length > 0)
         ? "stock"
         : "order"),
   );
-  const [stockPartId, setStockPartId] = useState<number | null>(
-    d.stockPartId ?? (suggestTrim ? (trimFit?.partId ?? null) : null),
+  const [stockPartId, setStockPartId] = useState(
+    d.stockPartId ?? (suggestTrim ? trimFit.partId : null),
   );
-  const [stockSheets, setStockSheets] = useState<number | undefined>(
-    d.choice === "stock"
-      ? (d.sheets ?? undefined)
-      : suggestTrim
-        ? (trimFit?.needed ?? undefined)
-        : undefined,
+  const [stockSheets, setStockSheets] = useState(
+    (d.choice === "stock" ? d.sheets : suggestTrim ? trimFit.needed : null) ?? undefined,
   );
-  const [stockUse, setStockUse] = useState<StockSheetUse | undefined>(undefined);
+  const [stockUse, setStockUse] = useState<StockSheetUse>();
   const pickerJob = useMemo<StockBoardJob | null>(
     () =>
       p
@@ -283,8 +237,6 @@ function DecideForm({
     d.choice === null ? orderable : d.withOtherComponents,
   );
   const [note, setNote] = useState(d.decisionNote);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // As the dialog opened: the server refuses a decision somebody else has made since.
   const [wasDecidedAt] = useState(d.decidedAt);
   const filled = JSON.stringify([
@@ -305,7 +257,7 @@ function DecideForm({
   if (!p) {
     return (
       <div className="grid gap-4">
-        <ErrorLine message={problem ?? "This job takes no board to decide on."} />
+        <ErrorBar>{problem ?? "This job takes no board to decide on."}</ErrorBar>
         <DialogButtons onCancel={onClose} cancel="Close" />
       </div>
     );
@@ -346,40 +298,37 @@ function DecideForm({
     0;
 
   const submit = async () => {
-    setError(null);
+    decide.refuse(null);
     const sheets = choice === "stock" ? stockSheets : orderSheets;
     if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
-      return setError("Enter a whole number of sheets.");
+      return decide.refuse("Enter a whole number of sheets.");
     }
-    if (choice === "stock" && stockPartId === null) return setError("Choose the stock sheet.");
-    if (choice === "order" && !option) return setError("Choose the supplier.");
-    if (choice === "order" && isBadPrice(price)) return setError(badPriceText);
-    setBusy(true);
-    const exit = await decide({
-      payload: {
-        id: d.id,
-        wasDecidedAt,
-        choice,
-        sheets,
-        ...(choice === "stock" && stockPartId !== null ? { stockPartId } : {}),
-        ...(choice === "order" ? { supplierCode } : {}),
-        ...(choice === "order" && price !== undefined ? { pricePerMsf: price } : {}),
-        ...(choice === "order" && dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
-        ...(choice === "order" && p.millScores16ths.length > 0 ? { withMillScores } : {}),
-        ...(orderable ? { withOtherComponents: withOthers } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: boardDecisionKeys,
+    if (choice === "stock" && stockPartId === null) {
+      return decide.refuse("Choose the stock sheet.");
+    }
+    if (choice === "order" && !option) return decide.refuse("Choose the supplier.");
+    if (choice === "order" && isBadPrice(price)) return decide.refuse(badPriceText);
+    const decided = await decide.run({
+      id: d.id,
+      wasDecidedAt,
+      choice,
+      sheets,
+      ...(choice === "stock"
+        ? stockPartId !== null && { stockPartId }
+        : {
+            supplierCode,
+            ...(price !== undefined && { pricePerMsf: price }),
+            ...(dueOn && { dueOn: toIsoDate(dueOn) }),
+            ...(p.millScores16ths.length > 0 && { withMillScores }),
+          }),
+      ...(orderable && { withOtherComponents: withOthers }),
+      ...(note.trim() && { note: note.trim() }),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Board decided for job ${d.woNo}`, {
-        description: decisionText(exit.value, option),
-      });
-      onClose();
-    } else {
-      setError(describeFailure(exit));
-    }
+    if (!decided) return;
+    toast.success(`Board decided for job ${d.woNo}`, {
+      description: decisionText(decided.value, option),
+    });
+    onClose();
   };
 
   return (
@@ -438,35 +387,33 @@ function DecideForm({
 
       <RadioGroup
         value={choice}
-        onValueChange={(v) => setChoice(v === "stock" ? "stock" : "order")}
+        onValueChange={(v) => setChoice(v as "stock" | "order")}
         className="grid gap-2 sm:grid-cols-2"
         aria-label="Where the board comes from"
       >
-        <Label
-          htmlFor={`${id}-stock`}
-          className={cn(
-            "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-normal",
-            choice === "stock" && "border-primary ring-primary/30 ring-2",
-          )}
-        >
-          <RadioGroupItem id={`${id}-stock`} value="stock" />
-          Use stock sheets
-        </Label>
-        <Label
-          htmlFor={`${id}-order`}
-          className={cn(
-            "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-normal",
-            choice === "order" && "border-primary ring-primary/30 ring-2",
-          )}
-        >
-          <RadioGroupItem id={`${id}-order`} value="order" />
-          Order board
-        </Label>
+        {(
+          [
+            ["stock", "Use stock sheets"],
+            ["order", "Order board"],
+          ] as const
+        ).map(([value, label]) => (
+          <Label
+            key={value}
+            htmlFor={`${id}-${value}`}
+            className={cn(
+              "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-normal",
+              choice === value && "border-primary ring-primary/30 ring-2",
+            )}
+          >
+            <RadioGroupItem id={`${id}-${value}`} value={value} />
+            {label}
+          </Label>
+        ))}
       </RadioGroup>
 
       {choice === "stock" ? (
         <div className="grid gap-3">
-          {suggestTrim && trimFit && stockPartId === trimFit.partId && (
+          {suggestTrim && stockPartId === trimFit.partId && (
             <p className="bg-success-soft text-success-ink rounded-md px-3 py-2 text-sm">
               {describePartNo(trimFit.partNo)} covers this job at $0, so it is picked. Quotes still
               priced the job at full board cost.
@@ -494,9 +441,7 @@ function DecideForm({
               step={1}
               className="tabular"
               value={stockSheets ?? ""}
-              onChange={(e) =>
-                setStockSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
-              }
+              onChange={numberTyped(setStockSheets)}
             />
           </FieldBox>
           <StockShortfall
@@ -506,30 +451,34 @@ function DecideForm({
           />
         </div>
       ) : p.problem !== null ? (
-        <ErrorLine message={p.problem} itemNo={p.specNo} />
+        <ErrorBar>
+          {p.problem}{" "}
+          <Link
+            to="/specs/$specNo"
+            params={{ specNo: p.specNo }}
+            className="font-medium underline underline-offset-2"
+          >
+            Open the item
+          </Link>
+        </ErrorBar>
       ) : (
         <div className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">
-            <FieldBox id={`${id}-supplier`} label="Supplier" className="gap-1.5">
-              <Choice
-                value={supplierCode}
-                onChange={(code) => {
-                  setSupplierCode(code);
-                  setPrice(undefined);
-                }}
-                options={p.suppliers.map((s) => [
-                  s.supplierCode,
-                  <>
-                    {s.supplierName}
-                    {supplierNote(s)}
-                  </>,
-                ])}
-                placeholder="Choose a supplier"
-                id={`${id}-supplier`}
-                className="w-full"
-                aria-label="Supplier"
-              />
-            </FieldBox>
+            <ChoiceField
+              label="Supplier"
+              fieldClass="gap-1.5"
+              value={supplierCode}
+              onChange={(code) => {
+                setSupplierCode(code);
+                setPrice(undefined);
+              }}
+              options={p.suppliers.map((s) => [
+                s.supplierCode,
+                `${s.supplierName}${supplierNote(s)}`,
+              ])}
+              placeholder="Choose a supplier"
+              aria-label="Supplier"
+            />
             <FieldBox id={`${id}-order-sheets`} label="Sheets" className="gap-1.5">
               <Input
                 id={`${id}-order-sheets`}
@@ -539,9 +488,7 @@ function DecideForm({
                 step={1}
                 className="tabular"
                 value={orderSheets ?? ""}
-                onChange={(e) =>
-                  setOrderSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
-                }
+                onChange={numberTyped(setOrderSheets)}
               />
             </FieldBox>
             {seeCosts && (
@@ -564,9 +511,7 @@ function DecideForm({
                       : String(listPrice ?? lastPaid?.pricePerMsf)
                   }
                   value={price ?? ""}
-                  onChange={(e) =>
-                    setPrice(e.target.value === "" ? undefined : e.target.valueAsNumber)
-                  }
+                  onChange={numberTyped(setPrice)}
                 />
               </FieldBox>
             )}
@@ -646,14 +591,14 @@ function DecideForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </FieldBox>
-      <Refusal message={error} />
+      <Refusal message={decide.error} />
       <DialogButtons
         className="bg-background sticky bottom-0 z-10 border-t py-3"
         onCancel={onClose}
-        locked={busy}
+        locked={decide.busy}
         cancel="Back"
         save={choice === "stock" ? "Use stock sheets" : "Order board"}
-        busy={busy}
+        busy={decide.busy}
         onSave={submit}
       />
     </div>
