@@ -2,9 +2,8 @@ import { type DocketType, type JobSheet, NO_BLANK_TEXT, NO_PIECES_TEXT } from "@
 import { isKit, type ProductShape } from "@/components/production/docket-facts";
 
 /**
- * How a slotted box's blank lies flat, worked out without React for the browser's docket
- * (docket-drawings.tsx) and the PDF (pdf/drawings.tsx). Sizes are sixteenths; `v` runs across
- * the blank (its width) and `x` along it, both in the order the item's scores are kept.
+ * How a slotted box's blank lies flat. Sizes are sixteenths; `v` runs across the blank (its
+ * width) and `x` along it, both in the order the item's scores are kept.
  */
 
 const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
@@ -19,23 +18,14 @@ export const usableParts = (parts: ReadonlyArray<number>, size: number) =>
     ? parts
     : [];
 
-/** The score lines between parts, from the start of the side. */
-export const scoreLines = (parts: ReadonlyArray<number>, size: number) => {
-  const out: Array<number> = [];
-  let at = 0;
-  for (const p of parts.slice(0, -1)) {
-    at += p;
-    out.push(Math.min(at, size));
-  }
-  return out;
-};
+export const scoreLines = (parts: ReadonlyArray<number>, size: number) =>
+  parts.slice(0, -1).map((_, i) => Math.min(sum(parts.slice(0, i + 1)), size));
 
 export interface SlottedGeometry {
   readonly blankWidth: number;
   readonly blankLength: number;
   readonly cross: ReadonlyArray<number>;
   readonly mill: ReadonlyArray<number>;
-  /** The glue flap's width along the blank, 0 with none on the item. */
   readonly glue: number;
   /** The body (the box's depth) across the blank. A flap runs from it to each side it has one. */
   readonly bodyFrom: number;
@@ -50,10 +40,9 @@ export interface SlottedGeometry {
 const HALF_SLOTTED = /\bHSC\b|\bhalf[\s-]*slotted\b/i;
 
 /**
- * The blank of a slotted box, null when its scores are not on the item or don't add up to it: a
- * plain rectangle is then all there is to draw. Two mill scores are a half-slotted box, one flap
- * and the depth, whichever way round they are kept; three are flap, depth, flap; with more, the
- * first and last are the flaps and the others are scores across the body.
+ * Null when the scores are not on the item or don't add up to the blank: a plain rectangle is then
+ * all there is to draw. Two mill scores are a half-slotted box, one flap and the depth, whichever
+ * way round they are kept; with more, the first and last are the flaps.
  */
 export const slottedGeometry = (sheet: JobSheet): SlottedGeometry | null => {
   const blankLength = sheet.blankLength16ths;
@@ -61,8 +50,7 @@ export const slottedGeometry = (sheet: JobSheet): SlottedGeometry | null => {
   const cross = usableParts(sheet.crossScores16ths, blankLength);
   const mill = usableParts(sheet.millScores16ths, blankWidth);
   if (cross.length < 2 || mill.length < 2) return null;
-  // Glue flap, then four panels (two on one piece of a two-piece box): the first part is the
-  // glue flap when it is narrower than every panel.
+  // Glue flap, then four panels (two on one piece of a two-piece box).
   const twoPiece = sheet.piecesPerBox === 2;
   const hasGlue =
     cross.length === (twoPiece ? 3 : 5) && (cross[0] ?? 0) < Math.min(...cross.slice(1));
@@ -70,7 +58,7 @@ export const slottedGeometry = (sheet: JobSheet): SlottedGeometry | null => {
   const millLines = scoreLines(mill, blankWidth);
   const crossLines = scoreLines(cross, blankLength);
   const first = millLines[0] ?? 0;
-  const last = millLines[millLines.length - 1] ?? blankWidth;
+  const last = millLines.at(-1) ?? blankWidth;
   const depth = sheet.depth16ths;
   const bodyFirst =
     mill.length === 2 && Math.abs((mill[0] ?? 0) - depth) < Math.abs((mill[1] ?? 0) - depth);
@@ -89,14 +77,12 @@ export const slottedGeometry = (sheet: JobSheet): SlottedGeometry | null => {
   };
 };
 
-/** The flaps' extents across the blank: two on a regular slotted box, one on a half-slotted. */
 export const flapsOf = (g: SlottedGeometry): ReadonlyArray<{ from: number; to: number }> =>
   [
     { from: 0, to: g.bodyFrom },
     { from: g.bodyTo, to: g.blankWidth },
   ].filter((f) => f.to > f.from);
 
-/** A box with no top flaps: its scores say so, or its style or description does. */
 export const isHalfSlotted = (sheet: JobSheet): boolean => {
   if (sheet.dieCut) return false;
   const g = slottedGeometry(sheet);
@@ -107,7 +93,6 @@ export const isHalfSlotted = (sheet: JobSheet): boolean => {
   );
 };
 
-/** The outline, glue flap tapered, as [x, v] points. */
 export const slottedOutline = (
   g: SlottedGeometry,
 ): ReadonlyArray<readonly [x: number, v: number]> => {
@@ -133,7 +118,6 @@ export const slottedOutline = (
   ];
 };
 
-/** What the flat drawing of a slotted blank says under it. */
 export const slottedCaption = (sheet: JobSheet, g: SlottedGeometry, sleeve: boolean) =>
   sleeve
     ? "Outer blank, printed side up, inner sleeve glued to the back"
@@ -143,13 +127,18 @@ export const slottedCaption = (sheet: JobSheet, g: SlottedGeometry, sleeve: bool
         ? "Half-slotted blank, printed side up: flaps on one side only"
         : "Blank, printed side up: scores dashed, slots cut";
 
-/** What a blank drawn as a plain rectangle says in it: why it has no scores or slots. */
+/** Why a blank drawn as a plain rectangle has no scores or slots. */
 export const plainBlankNote = (sheet: JobSheet): string =>
   sheet.millScores16ths.length > 0 || sheet.crossScores16ths.length > 0
     ? "Scores don't fit this blank: see the CAD"
     : "No scores on the item: see the CAD";
 
-/** What the docket says where its drawing would be when the item has nothing to draw. */
+/** A piece's size flat: its blank, or for a pad with none on the item, its own. */
+const pieceSize = (sheet: JobSheet, flat: boolean) => ({
+  w: sheet.blankWidth16ths || (flat ? sheet.width16ths : 0),
+  l: sheet.blankLength16ths || (flat ? sheet.length16ths : 0),
+});
+
 export const MISSING = {
   pieces: {
     text: NO_PIECES_TEXT,
@@ -158,10 +147,7 @@ export const MISSING = {
   blank: { text: NO_BLANK_TEXT, note: "Ask the office for the size before cutting." },
 } as const;
 
-/**
- * Whether the drawing of the piece is missing: a partition with no piece list, or a piece with no
- * size of its own. Never drawn from a stand-in size.
- */
+/** Whether the drawing of the piece is missing. Never drawn from a stand-in size. */
 export const missingDrawing = (
   sheet: JobSheet,
   docket: DocketType,
@@ -169,16 +155,13 @@ export const missingDrawing = (
 ): keyof typeof MISSING | null => {
   if (sheet.gaps.includes("pieces")) return "pieces";
   if (docket === "labour" || shape === "partition" || isKit(sheet)) return null;
-  const flat = shape === "flat";
-  const w = sheet.blankWidth16ths || (flat ? sheet.width16ths : 0);
-  const l = sheet.blankLength16ths || (flat ? sheet.length16ths : 0);
+  const { w, l } = pieceSize(sheet, shape === "flat");
   return w > 0 && l > 0 ? null : "blank";
 };
 
-export interface SheetSplit {
+interface SheetSplit {
   readonly across: number;
   readonly down: number;
-  /** One piece as it lies on the sheet. */
   readonly w: number;
   readonly l: number;
 }
@@ -187,11 +170,9 @@ export interface SheetSplit {
 const SLACK = 2;
 
 /**
- * How the pieces lie on the board sheet: `up` of them, across its width and down its length. An
- * item from the old system often keeps only how many ("1 × 30"), so when the split on file does
- * not fit the sheet, the one split that does is used, turned too for a flat piece, which may lie
- * either way. Null when the piece has no size, or none or several splits fit: then only the total
- * is known, and no layout is drawn.
+ * How the pieces lie on the board sheet. An item from the old system often keeps only how many
+ * ("1 × 30"), so when the split on file does not fit the sheet, the one split that does is used,
+ * turned too for a flat piece. Null when none or several fit: then only the total is known.
  */
 export const sheetSplit = (sheet: JobSheet): SheetSplit | null => {
   const board = sheet.board;
@@ -200,21 +181,20 @@ export const sheetSplit = (sheet: JobSheet): SheetSplit | null => {
   const chop = board.sheetChop16ths + SLACK;
   const up = Math.max(1, board.numberUp);
   const flat = sheet.depth16ths <= 0;
-  // A pad with no blank on the item is its own size.
-  const w = sheet.blankWidth16ths || (flat ? sheet.width16ths : 0);
-  const l = sheet.blankLength16ths || (flat ? sheet.length16ths : 0);
+  const { w, l } = pieceSize(sheet, flat);
   if (w <= 0 || l <= 0) return null;
   const across = Math.max(1, sheet.numberOutDeckle);
   const down = Math.max(1, sheet.numberOutChop);
   if (across * down === up && across * w <= deckle && down * l <= chop) {
     return { across, down, w, l };
   }
-  const turned = (flat || sheet.dieCut) && w !== l;
   const found: Array<SheetSplit> = [];
-  for (const [pw, pl] of turned ? [[w, l] as const, [l, w] as const] : [[w, l] as const]) {
-    for (let a = 1; a * pw <= deckle && a <= up; a++) {
+  const lies = [{ w, l }];
+  if ((flat || sheet.dieCut) && w !== l) lies.push({ w: l, l: w });
+  for (const piece of lies) {
+    for (let a = 1; a * piece.w <= deckle && a <= up; a++) {
       const d = up / a;
-      if (Number.isInteger(d) && d * pl <= chop) found.push({ across: a, down: d, w: pw, l: pl });
+      if (Number.isInteger(d) && d * piece.l <= chop) found.push({ across: a, down: d, ...piece });
     }
   }
   return found.length === 1 ? (found[0] ?? null) : null;

@@ -1,18 +1,9 @@
 import type { JobSheet } from "@rl-one/domain";
 
-/**
- * What a pallet label run is, without React or react-pdf: the options a run prints with (kept
- * in the print page's link), the pallets it labels, and the run printed ahead of production
- * (OrderlineBOX's `nolabels`, `palletqty`). The labels themselves are pdf/pallet-labels-pdf.tsx.
- */
-
 /** The address a label prints, besides the logo: RL Packaging's or the customer's. */
 export type LabelAddress = "company" | "customer";
 
-/**
- * What a label says besides its pallet: of a job, its whole sheet; of goods received or any other
- * pallet, what is known of them (`GoodsReceiptTag`, `LoadTag`); of a tag typed by hand, what was typed.
- */
+/** What a label says besides its pallet: a job's whole sheet, or what is known of other goods. */
 export interface LabelSheet
   extends Pick<
     JobSheet,
@@ -40,7 +31,6 @@ export interface LabelSheet
   readonly sheets?: boolean;
 }
 
-/** What a label is for: a pallet booked to stock, or one labelled ahead of production. */
 export interface LabelPallet {
   /** The booked pallet; null on a label printed ahead of production. */
   readonly palletId: number | null;
@@ -52,7 +42,14 @@ export interface LabelPallet {
   readonly barcode?: string | undefined;
 }
 
-/** Copies of each label, at most. */
+/** A whole number from 1 to `max` typed in a box; null for anything else. */
+export const wholeUpTo = (max: number, text: string) => {
+  const n = Number(text.trim());
+  return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
+};
+
+export const MAX_ON_PALLET = 10_000_000;
+
 export const MAX_COPIES = 4;
 
 /** What a barcode can hold: printable ASCII, short enough to scan off a label. */
@@ -61,7 +58,6 @@ export const canBarcode = (value: string) => /^[ -~]{1,24}$/.test(value);
 /** Labels printed ahead of production in one run, at most (OrderlineBOX crashed at 100). */
 export const MAX_AHEAD_LABELS = 99;
 
-/** The options a label run is printed with (kept in the page's link). */
 export interface LabelOptions {
   readonly blind: boolean;
   /** Print ahead of production, from a number of labels and a pallet quantity. */
@@ -73,10 +69,7 @@ export interface LabelOptions {
   readonly supplierPo: number | null;
 }
 
-/**
- * Labels ahead of production: `count` pallets of `perPallet`, the last carrying `last`
- * (what is left of the job when it is less than a full pallet).
- */
+/** `count` pallets of `perPallet`, the last carrying `last`. */
 export const aheadPallets = (
   partNo: string,
   count: number,
@@ -90,7 +83,6 @@ export const aheadPallets = (
     createdAt: null,
   }));
 
-/** The default run ahead of production: full pallets of the spec's quantity and the rest. */
 export const aheadDefaults = (quantity: number, palletQty: number) => {
   const perPallet = palletQty > 0 ? Math.min(palletQty, quantity) : quantity;
   const count = Math.min(MAX_AHEAD_LABELS, Math.max(1, Math.ceil(quantity / perPallet)));

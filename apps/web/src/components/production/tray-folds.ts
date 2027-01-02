@@ -9,9 +9,8 @@ const sideOf = (scores: ReadonlyArray<number>, blank: number, floor: number): nu
 };
 
 /**
- * How far in from its edges a tray's blank is folded, sixteenths: along its length and across its
- * width. The scores printed under the drawing say it; half of blank less floor leaves out what a
- * fold takes up, and read 1/8" more than they did.
+ * How far in from its edges a tray's blank is folded, as scored: half of blank less floor leaves
+ * out what a fold takes up, and read 1/8" more.
  */
 export const trayFolds = (
   sheet: Pick<

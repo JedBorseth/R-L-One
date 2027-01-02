@@ -1,49 +1,31 @@
-import { ClipPath, Defs, G, Page, Polygon, Rect, Svg, Text, View } from "@react-pdf/renderer";
+import { ClipPath, Defs, G, Polygon, Rect, Svg, Text, View } from "@react-pdf/renderer";
 import type { ItemFlag, JobSheet } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
-import type { ReactNode } from "react";
+import { PdfBarcode } from "@/components/pdf/kit/barcode";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument } from "@/components/pdf/kit/page";
 import { fromPlace, nextPlace } from "@/components/production/production-tag-run";
 import { formatDate, formatInteger } from "@/lib/format";
-import { PdfBarcode } from "./barcode";
 import { Flags } from "./flags";
-import { LABEL, LabelFold } from "./label-fold";
+import { Caption, FoldedLabel, frame, heavy, LABEL, LabelPage } from "./label-fold";
 import { measure, timesSign, truncateTo } from "./metrics";
-import {
-  INK,
-  LABEL_MARGIN,
-  LABEL_PRINT_SCALE,
-  MONO,
-  PAPER,
-  SANS,
-  type Scale,
-  scaleOf,
-} from "./theme";
+import { INK, LABEL_PRINT_SCALE, MONO, PAPER, type Scale, scaleOf } from "./theme";
 
 /**
- * Production tags (work in process) as a PDF: one tag a letter page, 4 × 6 inches enlarged
- * 1.7 times like components/production/production-tag.tsx. The tag folds over the product
- * as a pallet label folds over its pallet: the same blank flap at the top and the same dashed
- * fold line (label-fold.tsx), and the tag below it inside its heavy black border: the striped
- * band saying it is not for shipping, the job and pallet, where the work goes next in white on
- * black, the item's facts, and the quantity beside the job's barcode.
- *
- * Read from a forklift: the next machine is as big as the room below the fold allows (fitted,
- * fit.ts `fitProductionTags`), the quantity and job number as big as their width allows. The
- * barcode is never scaled down.
+ * Production tags (work in process) as a PDF, one a letter page. Read from a forklift: the next
+ * machine is as big as the room below the fold allows (fit.tsx, `fitProductionTags`), the
+ * quantity and job number as big as their width allows. The barcode is never scaled down.
  */
 
 const BORDER = 6;
-/** Inside the border and the side padding, CSS pixels. */
-const INSIDE = LABEL.width - 2 * BORDER - 2 * 0.16 * 96;
-/** The barcode, CSS pixels: as wide as the web tag's (1.6 × 0.6 in), never narrower. */
+const PAD_X = 0.16 * 96;
+const INSIDE = LABEL.width - 2 * BORDER - 2 * PAD_X;
 const BARCODE = { width: 1.6 * 96, height: 0.6 * 96 };
 const GAP = 12;
+const BESIDE_BARCODE = INSIDE - BARCODE.width - GAP;
 
 /** The most the next machine, the quantity and the job number are set, CSS pixels. */
-export const TAG_MAX = { next: 96, quantity: 80, job: 52 } as const;
-/** The smallest the next machine comes down to before the rest of the tag is scaled. */
+const TAG_MAX = { next: 96, quantity: 80, job: 52 } as const;
 export const NEXT_MIN = 40;
 
 /** How a tag is fitted: the next machine's size (CSS px) and the scale of the smaller writing. */
@@ -53,86 +35,32 @@ export interface TagFit {
 }
 
 const mono = (text: string) => Math.max(text.length * 0.6, 0.6);
-const heavy = (text: string) => Math.max(measure(text, 1, 800), 0.1);
 
-/** The largest the next machine's code goes across the black block, up to `TAG_MAX.next`. */
 export const nextWidest = (code: string) =>
   Math.floor(Math.min(TAG_MAX.next, (INSIDE - 16) / mono(code)));
 
-/**
- * The big three's sizes on a tag, CSS pixels: the next machine as fitted (never wider than
- * the block), the job number as wide as the pallet count beside it leaves, and the quantity as
- * wide as the barcode beside it leaves (0 when it is written in).
- */
-export const tagSizes = ({
-  sheet,
-  seq,
-  index,
-  count,
-  quantity,
-  widest: widestQuantity = quantity,
-  fit,
-}: {
-  readonly sheet: JobSheet;
-  readonly seq: number | null;
-  readonly index: number;
-  readonly count: number;
-  readonly quantity: number | null;
-  /** The run's largest quantity: every tag of a run sets its quantity the same size. */
-  readonly widest?: number | null | undefined;
-  readonly fit?: TagFit | undefined;
-}) => {
-  const zoom = fit?.zoom ?? 1;
-  const widest = nextWidest(nextPlace(sheet, seq).code);
-  const pallet =
-    (measure(String(index), 36, 800) + measure(" of ", 20, 700) + measure(String(count), 36, 800)) *
-    zoom;
-  const job = String(sheet.woNo);
-  return {
-    next: Math.min(fit?.next ?? widest, widest),
-    job: Math.floor(Math.min(TAG_MAX.job, (INSIDE - pallet - GAP) / mono(job))),
-    quantity:
-      quantity === null
-        ? 0
-        : Math.floor(
-            Math.min(
-              TAG_MAX.quantity,
-              (INSIDE - BARCODE.width - GAP) / heavy(formatInteger(widestQuantity ?? quantity)),
-            ),
-          ),
-  };
-};
-
-/** A run's largest quantity, null when every one is written in. */
 export const widestOf = (quantities: ReadonlyArray<number | null>) =>
   quantities.reduce<number | null>((m, q) => (q === null ? m : Math.max(m ?? 0, q)), null);
 
-/** One tag a page; `quantities` holds each pallet's quantity, null to write it in. */
 export function ProductionTagsPdf({
   sheet,
-  flags = [],
+  flags,
   quantities,
   seq,
-  fits = [],
+  fits,
   onLayout,
 }: {
   readonly sheet: JobSheet;
-  readonly flags?: ReadonlyArray<ItemFlag>;
+  readonly flags: ReadonlyArray<ItemFlag>;
   readonly quantities: ReadonlyArray<number | null>;
   readonly seq: number | null;
-  /** Each tag's fit (fit.ts, `fitProductionTags`). */
-  readonly fits?: ReadonlyArray<TagFit>;
+  readonly fits: ReadonlyArray<TagFit>;
   readonly onLayout?: OnLayout | undefined;
 }) {
   return (
     <PdfDocument title={`Production tags ${sheet.woNo}`} onLayout={onLayout}>
       {quantities.map((quantity, i) => (
-        <Page
-          // Tags have no identity of their own; the index is their place in the run.
-          key={i}
-          size="LETTER"
-          style={{ padding: LABEL_MARGIN, alignItems: "center", backgroundColor: PAPER }}
-        >
+        <LabelPage key={i}>
           <ProductionTagPdf
             sheet={sheet}
             flags={flags}
@@ -143,7 +71,7 @@ export function ProductionTagsPdf({
             seq={seq}
             fit={fits[i]}
           />
-        </Page>
+        </LabelPage>
       ))}
     </PdfDocument>
   );
@@ -166,53 +94,40 @@ export function ProductionTagPdf({
   readonly count: number;
   readonly quantity: number | null;
   /** The run's largest quantity, so every tag's is the same size. */
-  readonly widest?: number | null | undefined;
+  readonly widest: number | null;
   readonly seq: number | null;
   readonly fit?: TagFit | undefined;
-  /** Fitting only: as tall as its words, so running over shows as a second page. */
   readonly probe?: boolean;
 }) {
   const zoom = fit?.zoom ?? 1;
-  // The 4 × 6, its fold, border, stripes and barcode stay their size; the smaller writing is
-  // scaled to fit, and the big three are set in `frame` sizes of their own.
-  const frame = scaleOf(LABEL_PRINT_SCALE);
   const s = scaleOf(LABEL_PRINT_SCALE * zoom);
   const next = nextPlace(sheet, seq);
   const from = fromPlace(sheet, seq);
   const item = sheet.specNo !== null ? itemNumber(sheet.specNo, sheet.versionNo) : sheet.partNo;
   const job = String(sheet.woNo);
 
-  const quantityText = quantity === null ? null : formatInteger(quantity);
-  const besideBarcode = INSIDE - BARCODE.width - GAP;
-  const sizes = tagSizes({ sheet, seq, index, count, quantity, widest, fit });
-  const nextSize = sizes.next;
-  const jobSize = sizes.job;
-  const quantitySize = sizes.quantity;
+  // The big three are not scaled with the rest. The next machine is never wider than its block,
+  // the job number as wide as the pallet count leaves, the quantity as the barcode does.
+  const widestNext = nextWidest(next.code);
+  const nextSize = Math.min(fit?.next ?? widestNext, widestNext);
+  const pallet =
+    (measure(String(index), 36, 800) + measure(" of ", 20, 700) + measure(String(count), 36, 800)) *
+    zoom;
+  const jobSize = Math.floor(Math.min(TAG_MAX.job, (INSIDE - pallet - GAP) / mono(job)));
+
+  const quantitySize = Math.floor(
+    Math.min(TAG_MAX.quantity, BESIDE_BARCODE / heavy(formatInteger(widest ?? 0))),
+  );
 
   return (
-    <View
-      // One tag a page, always: never spill onto another. (Not on the Page: there, react-pdf
-      // makes the page only as tall as what is on it, not letter.) A probe may wrap, so that
-      // running over shows as a second page.
-      wrap={probe}
-      style={{
-        width: frame(LABEL.width),
-        ...(probe ? { minHeight: frame(LABEL.height) } : { height: frame(LABEL.height) }),
-        ...(probe ? {} : { overflow: "hidden" as const }),
-        fontFamily: SANS,
-        fontSize: s(11),
-        lineHeight: 1.25,
-        color: INK,
-      }}
-    >
-      <LabelFold frame={frame} s={s} />
+    <FoldedLabel s={s} color={INK} probe={probe}>
       <View style={{ flexGrow: 1, borderWidth: frame(BORDER), borderColor: INK }}>
-        <Stripes s={frame} />
+        <Stripes />
         <View
           style={{
             flexGrow: 1,
             gap: s(5),
-            paddingHorizontal: frame(0.16 * 96),
+            paddingHorizontal: frame(PAD_X),
             paddingTop: s(4),
             paddingBottom: s(6),
           }}
@@ -250,7 +165,6 @@ export function ProductionTagPdf({
             </View>
           </View>
 
-          {/* Where it goes: read from the seat of a forklift. */}
           <View
             style={{
               borderRadius: s(2),
@@ -261,17 +175,10 @@ export function ProductionTagPdf({
               color: PAPER,
             }}
           >
-            <Text
-              style={{
-                fontSize: s(11),
-                fontWeight: 700,
-                letterSpacing: s(11 * 0.06),
-                textTransform: "uppercase",
-              }}
-            >
+            <Caption s={s}>
               Next
               {from && <Text style={{ fontWeight: 600, color: "#cccccc" }}> · from {from}</Text>}
-            </Text>
+            </Caption>
             <Text
               style={{
                 fontFamily: MONO,
@@ -332,10 +239,9 @@ export function ProductionTagPdf({
               paddingTop: s(3),
             }}
           >
-            <View style={{ width: frame(besideBarcode) }}>
+            <View style={{ width: frame(BESIDE_BARCODE) }}>
               <Caption s={s}>Quantity on pallet</Caption>
-              {quantityText === null ? (
-                // The last pallet's count, written in by hand.
+              {quantity === null ? (
                 <View
                   style={{
                     height: frame(BARCODE.height) - s(14),
@@ -345,7 +251,7 @@ export function ProductionTagPdf({
                 />
               ) : (
                 <Text style={{ fontSize: frame(quantitySize), lineHeight: 1.1, fontWeight: 800 }}>
-                  {quantityText}
+                  {formatInteger(quantity)}
                 </Text>
               )}
             </View>
@@ -354,24 +260,23 @@ export function ProductionTagPdf({
           </View>
         </View>
       </View>
-    </View>
+    </FoldedLabel>
   );
 }
 
 /** The band of black and white stripes at 135°, 14 px each, with its words on white. */
-function Stripes({ s }: { readonly s: Scale }) {
+function Stripes() {
   const w = LABEL.width - 2 * BORDER;
   // Slimmer than the web tag's 0.55 in: the room below the fold goes to the next machine.
   const h = 0.36 * 96;
-  const period = 28;
-  // A 135° gradient's stripes run from bottom left to top right, 14 px wide across them.
-  const along = period * Math.SQRT2;
+  // From bottom left to top right, 14 px wide across them.
+  const along = 28 * Math.SQRT2;
   const n = Math.ceil((w + h) / along) + 2;
   return (
-    <View style={{ height: s(h), alignItems: "center", justifyContent: "center" }}>
+    <View style={{ height: frame(h), alignItems: "center", justifyContent: "center" }}>
       <Svg
-        width={s(w)}
-        height={s(h)}
+        width={frame(w)}
+        height={frame(h)}
         viewBox={`0 0 ${w} ${h}`}
         style={{ position: "absolute", top: 0, left: 0 }}
       >
@@ -398,32 +303,17 @@ function Stripes({ s }: { readonly s: Scale }) {
       <Text
         style={{
           backgroundColor: PAPER,
-          paddingHorizontal: s(8),
-          paddingVertical: s(2),
-          fontSize: s(13),
+          paddingHorizontal: frame(8),
+          paddingVertical: frame(2),
+          fontSize: frame(13),
           fontWeight: 800,
-          letterSpacing: s(13 * 0.08),
+          letterSpacing: frame(13 * 0.08),
           textTransform: "uppercase",
         }}
       >
         Work in process · not for shipping
       </Text>
     </View>
-  );
-}
-
-function Caption({ s, children }: { readonly s: Scale; readonly children: ReactNode }) {
-  return (
-    <Text
-      style={{
-        fontSize: s(11),
-        fontWeight: 700,
-        letterSpacing: s(11 * 0.06),
-        textTransform: "uppercase",
-      }}
-    >
-      {children}
-    </Text>
   );
 }
 
