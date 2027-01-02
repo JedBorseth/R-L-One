@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain";
+import type { IsoDate, OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -7,29 +7,25 @@ import * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ListHead } from "@/components/data-table/frozen";
-import {
-  CustomerLink,
-  JobLink,
-  OrderLink,
-  PartLink,
-  PurchaseOrderLink,
-  SpecLink,
-  SupplierLink,
-} from "@/components/links";
+import { OrderLink, PartLink, PurchaseOrderLink, SpecLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { hasNoPrice, homeValue, NO_PRICE, outstandingValue } from "@/components/purchasing/po-meta";
 import { QueryView } from "@/components/query-view";
-import {
-  date,
-  formatMoney,
-  formatNumber,
-  price as formatPrice,
-  label,
-  todayIso,
-} from "@/lib/format";
+import { date, label } from "@/lib/format";
 import { countWord, perWord } from "@/lib/units";
 import { ReportActions, type ReportColumn, type ReportGrouping, ReportTable } from "./report";
+import {
+  amount,
+  customerColumn,
+  dateColumn,
+  money,
+  partColumn,
+  quantity,
+  unitPrice,
+  worksOrderColumn,
+} from "./report-columns";
+import { type DateRange, DateRangeFilter, dayFilename, rangeText } from "./report-filters";
 import type { ReportNote } from "./report-notes";
 import { printTable, type ReportPrint } from "./report-print";
 import { ReportNotes } from "./valuation-notes";
@@ -78,7 +74,7 @@ export function OrderReportPage<T>({
   readonly summary?: ReactNode;
   readonly empty: string;
 }) {
-  const name = `${filename}-${todayIso()}`;
+  const name = dayFilename(filename);
   return (
     <Page>
       <PageHeader
@@ -169,22 +165,59 @@ export const codeOf = (value: string | undefined) => {
   return code && /^[A-Z0-9]{1,10}$/.test(code) ? code : undefined;
 };
 
-/** "12/01/26 to 12/14/26", "from 12/01/26", or "Any". */
-export const rangeText = (from: string | undefined, to: string | undefined) => {
-  if (from && to) return from === to ? date(from) : `${date(from)} to ${date(to)}`;
-  if (from) return `from ${date(from)}`;
-  if (to) return `to ${date(to)}`;
-  return "Any";
-};
-
-const qtyFormat = (value: number) => formatNumber(value);
-const moneyFormat = (value: number) => formatMoney(value);
-const priceFormat = (value: number) => formatPrice(value);
-
 // ---------------------------------------------------------------------------------------
 // Outstanding sales order lines
 
 type Outstanding = OutstandingOrderLine;
+
+interface OutstandingSearch {
+  readonly dueFrom?: string | undefined;
+  readonly dueTo?: string | undefined;
+  readonly customerFrom?: string | undefined;
+  readonly customerTo?: string | undefined;
+}
+
+/** The due dates and customers both outstanding order reports are run for, and as words. */
+export const outstandingFilters = (search: OutstandingSearch) => {
+  const { dueFrom, dueTo } = search;
+  const customerFrom = codeOf(search.customerFrom);
+  const customerTo = codeOf(search.customerTo);
+  return {
+    input: {
+      ...(dueFrom ? { dueFrom: dueFrom as IsoDate } : {}),
+      ...(dueTo ? { dueTo: dueTo as IsoDate } : {}),
+      ...(customerFrom ? { customerFrom } : {}),
+      ...(customerTo ? { customerTo } : {}),
+    },
+    due: ["Due", rangeText({ from: dueFrom, to: dueTo })],
+    customers: [
+      "Customers",
+      customerFrom || customerTo ? `${customerFrom ?? "first"} to ${customerTo ?? "last"}` : "All",
+    ],
+  } as const;
+};
+
+export function DueFilter({
+  search,
+  setSearch,
+}: {
+  readonly search: OutstandingSearch;
+  readonly setSearch: (patch: OutstandingSearch) => void;
+}) {
+  return (
+    <DateRangeFilter
+      label="Due"
+      range={{ from: search.dueFrom, to: search.dueTo }}
+      onChange={(next: DateRange) =>
+        setSearch({
+          ...("from" in next ? { dueFrom: next.from } : {}),
+          ...("to" in next ? { dueTo: next.to } : {}),
+        })
+      }
+      clearable
+    />
+  );
+}
 
 /** "10 CORR done · 20 DIE 03/20/33", the job's routing on one line. */
 export const routingText = (line: Outstanding) =>
@@ -202,13 +235,8 @@ export const routingText = (line: Outstanding) =>
     .join(" · ");
 
 export const outstandingColumns = {
-  due: { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
-  ordered: {
-    header: "Ordered",
-    priority: 2,
-    value: (l) => l.orderDate,
-    cell: (l) => date(l.orderDate),
-  },
+  due: dateColumn("Due", (l) => l.dueOn),
+  ordered: { ...dateColumn("Ordered", (l) => l.orderDate), priority: 2 },
   order: {
     header: "Order",
     value: (l) => `${l.orderNo}/${l.lineNo}`,
@@ -218,22 +246,14 @@ export const outstandingColumns = {
       </OrderLink>
     ),
   },
-  customer: {
-    header: "Customer",
-    value: (l) => l.customerCode,
-    cell: (l) => <CustomerLink code={l.customerCode} />,
-  },
+  customer: customerColumn,
   customerName: {
     header: "Customer name",
     value: (l) => l.customerName,
     className: "max-w-48 truncate",
   },
   customerPo: { header: "Customer PO", priority: 2, value: (l) => l.customerPo },
-  part: {
-    header: "Item",
-    value: (l) => l.partNo,
-    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
-  },
+  part: { ...partColumn, header: "Item" },
   description: {
     header: "Description",
     priority: 1,
@@ -244,44 +264,33 @@ export const outstandingColumns = {
     header: "Ordered qty",
     priority: 1,
     value: (l) => l.quantity,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   despatched: {
     header: "Shipped",
     priority: 2,
     value: (l) => l.despatchedQty,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   outstanding: {
     header: "Outstanding",
     value: (l) => l.outstandingQty,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
     total: "sum",
   },
   freeStock: {
     header: "Free stock",
     priority: 1,
     value: (l) => l.freeStock,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   value: {
     header: "Value (C$)",
     priority: 2,
     value: (l) => l.outstandingValue,
-    numeric: true,
-    format: moneyFormat,
-    total: "sum",
+    ...money,
   },
-  job: {
-    header: "Job",
-    priority: 1,
-    value: (l) => l.worksOrderNo,
-    cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
-  },
+  job: { ...worksOrderColumn, priority: 1 },
   routing: {
     header: "Routing",
     priority: 2,
@@ -322,13 +331,8 @@ export const poColumns = {
       </PurchaseOrderLink>
     ),
   },
-  ordered: {
-    header: "Ordered",
-    priority: 2,
-    value: (l) => l.orderDate,
-    cell: (l) => date(l.orderDate),
-  },
-  due: { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
+  ordered: { ...dateColumn("Ordered", (l) => l.orderDate), priority: 2 },
+  due: dateColumn("Due", (l) => l.dueOn),
   supplier: {
     header: "Supplier",
     value: (l) => l.supplierCode,
@@ -356,21 +360,18 @@ export const poColumns = {
     header: "Qty",
     priority: 2,
     value: (l) => l.quantity,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   received: {
     header: "Received",
     priority: 2,
     value: (l) => l.receivedQty,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   outstanding: {
     header: "Outstanding",
     value: (l) => l.outstandingQty,
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   unit: { header: "Unit", priority: 3, value: (l) => countWord(l.unitCode) },
   // The line's price and what it is for (OrderlineBOX `PCKe007` lists "price and unit").
@@ -378,8 +379,7 @@ export const poColumns = {
     header: "Price",
     priority: 2,
     value: (l) => (hasNoPrice(l) ? NO_PRICE : l.price),
-    numeric: true,
-    format: priceFormat,
+    ...unitPrice,
   },
   pricePer: {
     header: "Per",
@@ -391,16 +391,14 @@ export const poColumns = {
     header: "Disc %",
     priority: 3,
     value: (l) => (l.discountPct > 0 ? l.discountPct : null),
-    numeric: true,
-    format: qtyFormat,
+    ...quantity,
   },
   value: {
     header: "Value",
     priority: 2,
     value: (l) => (hasNoPrice(l) ? NO_PRICE : l.value),
     cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(l.value, l)),
-    numeric: true,
-    format: moneyFormat,
+    ...amount,
     total: homeTotal((l) => l.value),
   },
   /** What is still to come on the line: its value less what has been received. */
@@ -413,8 +411,7 @@ export const poColumns = {
       return value === null ? null : Math.round(value * 100) / 100;
     },
     cell: (l) => (hasNoPrice(l) ? NO_PRICE : moneyIn(outstandingValue(l), l)),
-    numeric: true,
-    format: moneyFormat,
+    ...amount,
     total: homeTotal(outstandingValue),
   },
   receivedValue: {
@@ -422,23 +419,12 @@ export const poColumns = {
     priority: 3,
     value: (l) => l.receivedValue,
     cell: (l) => moneyIn(l.receivedValue, l),
-    numeric: true,
-    format: moneyFormat,
+    ...amount,
     total: homeTotal((l) => l.receivedValue),
   },
   currency: { header: "Currency", priority: 3, value: (l) => l.currencyCode },
-  job: {
-    header: "Job",
-    priority: 2,
-    value: (l) => l.worksOrderNo,
-    cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
-  },
-  customer: {
-    header: "Customer",
-    priority: 2,
-    value: (l) => l.customerCode,
-    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
-  },
+  job: { ...worksOrderColumn, priority: 2 },
+  customer: { ...customerColumn, priority: 2 },
   spec: {
     header: "Item",
     priority: 2,

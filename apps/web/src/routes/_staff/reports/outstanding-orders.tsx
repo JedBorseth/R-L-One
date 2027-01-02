@@ -1,33 +1,32 @@
-import type { IsoDate, OutstandingOrderLine } from "@rl-one/domain";
+import type { OutstandingOrderLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { CustomerRangeFilter } from "@/components/account-filter";
-import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { PeriodFilter } from "@/components/period-filter";
+import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import {
   outstandingColumns as c,
-  codeOf,
-  OrderReportPage,
+  DueFilter,
+  outstandingFilters,
   outstandingKey,
-  rangeText,
 } from "@/components/report/order-report";
 import type { ReportColumn } from "@/components/report/report";
+import { dayFilename } from "@/components/report/report-filters";
+import { ReportPage } from "@/components/report/report-page";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { useAccess } from "@/lib/access";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { outstandingOrdersQuery } from "@/rpc/order-reports";
 
-const outstandingOrdersSearch = searchParams({
-  dueFrom: day,
-  dueTo: day,
-  customerFrom: string,
-  customerTo: string,
-  partDespatched: boolean,
-  routing: boolean,
-  /** Due date is the default order. */
-  sort: literal(["ordered"] as const),
-});
-
 export const Route = createFileRoute("/_staff/reports/outstanding-orders")({
-  validateSearch: outstandingOrdersSearch,
+  validateSearch: searchParams({
+    dueFrom: day,
+    dueTo: day,
+    customerFrom: string,
+    customerTo: string,
+    partDespatched: boolean,
+    routing: boolean,
+    /** Due date is the default order. */
+    sort: literal(["ordered"] as const),
+  }),
   component: OutstandingOrdersPage,
 });
 
@@ -37,27 +36,12 @@ export const Route = createFileRoute("/_staff/reports/outstanding-orders")({
  * routing.
  */
 function OutstandingOrdersPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
-
-  const customerFrom = codeOf(search.customerFrom);
-  const customerTo = codeOf(search.customerTo);
-  const atom = outstandingOrdersQuery({
-    ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
-    ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
-    ...(customerFrom ? { customerFrom } : {}),
-    ...(customerTo ? { customerTo } : {}),
-    ...(search.partDespatched ? { partDespatchedOnly: true } : {}),
-    ...(search.routing ? { includeRouting: true } : {}),
-    ...(search.sort ? { sortBy: search.sort } : {}),
-  });
-
+  const byOrdered = search.sort === "ordered";
+  const { input, due, customers } = outstandingFilters(search);
   const columns: ReadonlyArray<ReportColumn<OutstandingOrderLine>> = [
-    search.sort === "ordered" ? c.ordered : c.due,
-    search.sort === "ordered" ? c.due : c.ordered,
+    ...(byOrdered ? [c.ordered, c.due] : [c.due, c.ordered]),
     c.customerPo,
     c.order,
     c.customer,
@@ -74,43 +58,31 @@ function OutstandingOrdersPage() {
   ];
 
   return (
-    <OrderReportPage
+    <ReportPage
       title="Outstanding orders"
       description="Open order lines with quantity still to ship, with free finished stock of each part."
-      filename="outstanding-orders"
-      atom={atom}
-      columns={columns}
-      rowKey={outstandingKey}
+      filename={dayFilename("outstanding-orders")}
+      atom={outstandingOrdersQuery({
+        ...input,
+        ...(search.partDespatched ? { partDespatchedOnly: true } : {}),
+        ...(search.routing ? { includeRouting: true } : {}),
+        ...(search.sort ? { sortBy: search.sort } : {}),
+      })}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: outstandingKey,
+        empty: "No outstanding order lines match.",
+      })}
       parameters={[
-        ["Due", rangeText(search.dueFrom, search.dueTo)],
-        [
-          "Customers",
-          customerFrom || customerTo
-            ? `${customerFrom ?? "first"} to ${customerTo ?? "last"}`
-            : "All",
-        ],
-        ["Sorted by", search.sort === "ordered" ? "Order date" : "Due date"],
+        due,
+        customers,
+        ["Sorted by", byOrdered ? "Order date" : "Due date"],
         ...(search.partDespatched ? [["Lines", "Part shipped only"] as const] : []),
       ]}
-      empty="No outstanding order lines match."
       filters={
-        <FilterBar>
-          <DateFilter
-            label="Due from"
-            value={search.dueFrom}
-            onChange={(dueFrom) => setSearch({ dueFrom })}
-          />
-          <DateFilter
-            label="Due to"
-            value={search.dueTo}
-            onChange={(dueTo) => setSearch({ dueTo })}
-          />
-          <PeriodFilter
-            from={search.dueFrom}
-            to={search.dueTo}
-            onChange={({ from, to }) => setSearch({ dueFrom: from, dueTo: to })}
-            onClear={() => setSearch({ dueFrom: undefined, dueTo: undefined })}
-          />
+        <>
+          <DueFilter search={search} setSearch={setSearch} />
           <CustomerRangeFilter value={search} onChange={setSearch} />
           <SelectFilter
             label="Sort by"
@@ -129,7 +101,7 @@ function OutstandingOrdersPage() {
             checked={search.routing ?? false}
             onChange={(checked) => setSearch({ routing: checked || undefined })}
           />
-        </FilterBar>
+        </>
       }
     />
   );

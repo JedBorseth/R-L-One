@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   type FollowedLine,
   type ListFollowedLinesInput,
@@ -8,23 +7,20 @@ import {
   TRACKING_STEPS,
   type TrackingStep,
 } from "@rl-one/domain";
-import { Link, useRouteContext } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, StarIcon } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
-import { Code, Panel } from "@/components/app/page";
+import { Code } from "@/components/app/page";
 import { useMyRepCode } from "@/components/customers/rep-label";
+import { loaded, QueryPanel, usePanelQuery, useRemembered } from "@/components/dashboard/panel";
 import { orderStageLabel } from "@/components/orders/order-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MY_CUSTOMERS } from "@/components/watching/follow-filters";
 import { StarButton, useSetStars, type Watched } from "@/components/watching/stars";
-import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { queryIf } from "@/rpc/allowed";
 import { FOLLOWED_SHOWN, followedLinesQuery } from "@/rpc/dashboard";
 
 /*
@@ -35,39 +31,17 @@ import { FOLLOWED_SHOWN, followedLinesQuery } from "@/rpc/dashboard";
 
 type Show = ListFollowedLinesInput["show"];
 
-/** Which of the two it showed last, kept in this browser per user. */
-const showKey = (userId: string) => `rl-one:followed-orders:${userId}`;
-const readShow = (userId: string): Show => {
-  // Storage can be blocked, so every access may throw.
-  try {
-    return localStorage.getItem(showKey(userId)) === "my_customers" ? "my_customers" : "starred";
-  } catch {
-    return "starred";
-  }
-};
-const storeShow = (userId: string, show: Show) => {
-  try {
-    localStorage.setItem(showKey(userId), show);
-  } catch {
-    // The panel works without remembering.
-  }
-};
-
 export function FollowedOrdersPanel({ today }: { readonly today: string }) {
-  const { canCall } = useAccess();
-  const { user } = useRouteContext({ from: "/_staff" });
   const linked = !!useMyRepCode();
-  const [chosen, setChosen] = useState<Show>(() => readShow(user.id));
+  const [chosen, choose] = useRemembered<Show>("followed-orders", "starred", "my_customers");
   // "My customers" means nothing to someone linked to no rep.
   const show = linked ? chosen : "starred";
-  const result = useAtomValue(
-    queryIf(canCall("listFollowedLines"), () => followedLinesQuery(today, show)),
-  );
-  const followed = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (followed === null) return null;
+  const result = usePanelQuery("listFollowedLines", () => followedLinesQuery(today, show));
+  const followed = loaded(result);
   const mine = show === "my_customers";
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Orders I'm following"
       description={
         followed && followed.total > followed.lines.length
@@ -84,9 +58,7 @@ export function FollowedOrdersPanel({ today }: { readonly today: string }) {
               aria-label="Which orders"
               value={show}
               onValueChange={(v) => {
-                if (v !== "starred" && v !== "my_customers") return;
-                setChosen(v);
-                storeShow(user.id, v);
+                if (v === "starred" || v === "my_customers") choose(v);
               }}
             >
               <ToggleGroupItem value="starred" className="h-7 px-2 text-xs">
@@ -108,29 +80,26 @@ export function FollowedOrdersPanel({ today }: { readonly today: string }) {
           </Button>
         </div>
       }
-    >
-      {AsyncResult.isFailure(result) ? (
-        <p className="text-critical-ink py-6 text-center text-sm">
-          This couldn't load. Try reloading the page.
-        </p>
-      ) : !followed ? (
+      loading={
         <div role="status" aria-busy="true" aria-label="Loading" className="space-y-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-10 w-full" />
           ))}
         </div>
-      ) : followed.lines.length === 0 ? (
-        mine ? (
+      }
+    >
+      {({ lines }) =>
+        lines.length > 0 ? (
+          <Lines lines={lines} />
+        ) : mine ? (
           <p className="text-muted-foreground py-6 text-center text-sm">
             None of your customers has an open order.
           </p>
         ) : (
           <NothingStarred />
         )
-      ) : (
-        <Lines lines={followed.lines} />
-      )}
-    </Panel>
+      }
+    </QueryPanel>
   );
 }
 

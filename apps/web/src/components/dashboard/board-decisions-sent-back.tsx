@@ -5,12 +5,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareReplyIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  DataTableSkeleton,
-  useDataTable,
-} from "@/components/data-table/data-table";
+import { headed } from "@/components/dashboard/panel";
+import { DataTable, DataTableSkeleton, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CustomerLink, JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -57,12 +53,11 @@ export function BoardDecisionsSentBackPanel() {
 const helper = createDataTableColumns<BoardDecision>();
 const columns = helper.columns([
   helper.accessor("woNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
+    ...headed("Job"),
     cell: ({ row }) => <JobLink woNo={row.original.woNo} />,
-    meta: { label: "Job" },
   }),
   helper.accessor("customerName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    ...headed("Customer", { priority: 2 }),
     cell: ({ row }) =>
       row.original.customerCode ? (
         <OneLine text={row.original.customerName ?? row.original.customerCode}>
@@ -73,29 +68,25 @@ const columns = helper.columns([
       ) : (
         <span className="text-muted-foreground">Stock job</span>
       ),
-    meta: { label: "Customer", priority: 2 },
   }),
   helper.accessor("customerDueOn", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer due" />,
+    ...headed("Customer due"),
     cell: (info) => <span className="tabular">{date(info.getValue())}</span>,
-    meta: { label: "Customer due" },
   }),
   helper.accessor("returnNote", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Question" />,
+    ...headed("Question"),
     cell: (info) => <span className="whitespace-pre-wrap">“{info.getValue()}”</span>,
-    meta: { label: "Question" },
   }),
   helper.accessor("returnedAt", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Sent back" />,
+    ...headed("Sent back", { priority: 1 }),
     cell: ({ row }) => (
       <OneLine className="text-muted-foreground max-w-64">
         {`${row.original.returnedByName ?? "—"} · ${dateTime(row.original.returnedAt)}`}
       </OneLine>
     ),
-    meta: { label: "Sent back", priority: 1 },
   }),
   helper.accessor("boardRequiredOn", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Board needed by" />,
+    ...headed("Board needed by", { priority: "phone" }),
     cell: ({ row }) => (
       <span className="tabular">
         {date(row.original.boardRequiredOn)}
@@ -104,7 +95,6 @@ const columns = helper.columns([
         )}
       </span>
     ),
-    meta: { label: "Board needed by", priority: "phone" },
   }),
   helper.display({
     id: "actions",

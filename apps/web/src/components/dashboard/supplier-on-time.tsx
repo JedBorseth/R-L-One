@@ -2,8 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import type { SupplierDeliveries, SupplierOnTime } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { Panel } from "@/components/app/page";
+import {
+  ChartSkeleton,
+  Figure,
+  loaded,
+  QueryPanel,
+  usePanelQuery,
+} from "@/components/dashboard/panel";
 import { useSortedRows } from "@/components/data-table/sort-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,11 +22,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAccess } from "@/lib/access";
 import { addDays, formatInteger, formatPercent } from "@/lib/format";
 import { prefetchOn } from "@/lib/prefetch-routes";
 import { cn } from "@/lib/utils";
-import { queryIf } from "@/rpc/allowed";
 import { supplierOnTimeQuery } from "@/rpc/purchasing";
 
 /** How many suppliers show before "Show all". */
@@ -43,25 +48,16 @@ const RULE =
 
 /** How suppliers deliver to us against their due dates, worst first. */
 export function SupplierOnTimePanel({ today }: { readonly today: string }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(queryIf(canCall("supplierOnTime"), () => supplierOnTimeQuery(today)));
-  const figures = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (figures === null) return null;
+  const result = usePanelQuery("supplierOnTime", () => supplierOnTimeQuery(today));
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Supplier on-time"
       description="Purchase order lines received on or before their due date"
+      loading={<ChartSkeleton className="h-64" />}
     >
-      {AsyncResult.isFailure(result) ? (
-        <p className="text-critical-ink py-6 text-center text-sm">
-          This couldn't load. Try reloading the page.
-        </p>
-      ) : figures ? (
-        <Figures figures={figures} today={today} />
-      ) : (
-        <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-64 w-full" />
-      )}
-    </Panel>
+      {(figures) => <Figures figures={figures} today={today} />}
+    </QueryPanel>
   );
 }
 
@@ -88,21 +84,18 @@ function Figures({ figures, today }: { readonly figures: SupplierOnTime; readonl
             ["Last month", lastMonth],
           ] as const
         ).map(([label, period]) => (
-          <div key={label}>
-            <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
-            <dd
-              className={cn(
-                "mt-1 text-2xl font-semibold tracking-tight tabular",
-                warn(period.rate),
-              )}
-            >
-              {formatRate(period.rate)}
-            </dd>
-            <dd className="text-muted-foreground mt-0.5 text-xs">
-              {ofLines(period)}
-              {period.overdue > 0 && <>, {formatInteger(period.overdue)} overdue</>}
-            </dd>
-          </div>
+          <Figure
+            key={label}
+            label={label}
+            value={formatRate(period.rate)}
+            detail={
+              <>
+                {ofLines(period)}
+                {period.overdue > 0 && <>, {formatInteger(period.overdue)} overdue</>}
+              </>
+            }
+            className={warn(period.rate)}
+          />
         ))}
       </dl>
       {suppliers.length > 0 && (
@@ -194,7 +187,7 @@ export function SupplierDeliveriesPanel({
   readonly today: string;
 }) {
   const result = useAtomValue(supplierOnTimeQuery(today, code));
-  const figures = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const figures = loaded(result);
   const both = figures?.suppliers[0];
   return (
     <Panel title="On-time deliveries" description="Last month and this month so far">
@@ -211,13 +204,13 @@ export function SupplierDeliveriesPanel({
       ) : (
         <div className="space-y-3">
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Figure
+            <SmallFigure
               label="On time"
               value={formatRate(both.rate)}
               detail={`${ofLines(both)}. This month ${formatRate(figures.thisMonth.rate)}, last month ${formatRate(figures.lastMonth.rate)}`}
               className={warn(both.rate)}
             />
-            <Figure
+            <SmallFigure
               label="Lines received"
               value={formatInteger(both.received)}
               detail={
@@ -226,12 +219,12 @@ export function SupplierDeliveriesPanel({
                   : "None overdue"
               }
             />
-            <Figure
+            <SmallFigure
               label="Avg days late"
               value={formatDays(both.avgDaysLate)}
               detail={both.avgDaysLate === null ? "Nothing late" : "When late"}
             />
-            <Figure
+            <SmallFigure
               label="Avg days to deliver"
               value={formatDays(both.avgDaysToDeliver)}
               detail="From ordering to the last delivery"
@@ -244,24 +237,6 @@ export function SupplierDeliveriesPanel({
   );
 }
 
-function Figure({
-  label,
-  value,
-  detail,
-  className,
-}: {
-  readonly label: string;
-  readonly value: string;
-  readonly detail: string;
-  readonly className?: string | false;
-}) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
-      <dd className={cn("mt-1 text-xl font-semibold tracking-[-0.02em] tabular", className)}>
-        {value}
-      </dd>
-      <dd className="text-muted-foreground mt-0.5 text-xs">{detail}</dd>
-    </div>
-  );
-}
+const SmallFigure = ({ className, ...figure }: ComponentProps<typeof Figure>) => (
+  <Figure className={cn("text-xl tracking-[-0.02em]", className)} {...figure} />
+);

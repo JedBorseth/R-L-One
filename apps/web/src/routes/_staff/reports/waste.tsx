@@ -1,64 +1,44 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { MachineOutput, ProductionWaste, WasteLine } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Page, PageHeader, Panel } from "@/components/app/page";
+import { createFileRoute } from "@tanstack/react-router";
 import { SelectFilter } from "@/components/filters";
-import { JobLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
 import {
-  ProductionReportFilters,
-  type ProductionReportSearch,
-  rangeText,
+  byReason,
+  machineText,
+  reasonColumns,
+  reasonKey,
+} from "@/components/report/production-columns";
+import {
+  ProductionFilters,
+  productionParameters,
   reportInput,
 } from "@/components/report/production-filters";
-import {
-  ReportActions,
-  type ReportColumn,
-  type ReportGrouping,
-  ReportTable,
-} from "@/components/report/report";
+import type { ReportColumn, ReportGrouping } from "@/components/report/report";
+import { count } from "@/components/report/report-columns";
+import { rangeFilename } from "@/components/report/report-filters";
+import { ReportPage } from "@/components/report/report-page";
 import { printTable } from "@/components/report/report-print";
-import { date, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { useReportSearch } from "@/components/report/use-report-search";
+import { formatNumber, formatPercent } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { productionWasteQuery } from "@/rpc/production-reports";
 
-const groupings = ["machine", "reason"] as const;
-type Grouping = (typeof groupings)[number];
-
-const wasteSearch = searchParams({
-  from: day,
-  to: day,
-  machine: string,
-  group: literal(groupings),
-});
-
 export const Route = createFileRoute("/_staff/reports/waste")({
-  validateSearch: wasteSearch,
+  validateSearch: searchParams({
+    from: day,
+    to: day,
+    machine: string,
+    group: literal(["machine", "reason"] as const),
+  }),
   component: WastePage,
 });
-
-type Line = WasteLine;
-
-const reasonText = (l: Line) =>
-  l.reasonCode ? (l.reasonDescription ?? l.reasonCode) : "No reason given";
-const operatorText = (l: Line) =>
-  l.operatorCode ? `${l.operatorCode}${l.operatorName ? ` ${l.operatorName}` : ""}` : "";
 
 /** Scrap as a share of all that was made; null when nothing was. */
 const scrapRate = (good: number, scrap: number) =>
   good + scrap > 0 ? scrap / (good + scrap) : null;
 
-const columns: ReadonlyArray<ReportColumn<Line>> = [
-  { header: "Date", value: (l) => l.day, cell: (l) => date(l.day) },
-  { header: "Machine", value: (l) => l.machineCode },
-  { header: "Reason", value: reasonText },
-  { header: "Operator", value: operatorText },
-  { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
-  { header: "Op", value: (l) => [l.seq, l.operationCode].filter(Boolean).join(" ") },
-  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-44 truncate" },
-  { header: "Item", value: (l) => l.partNo, className: "max-w-48 truncate" },
-  { header: "Scrap", value: (l) => l.scrapQty, numeric: true, format: formatInteger, total: "sum" },
+const columns: ReadonlyArray<ReportColumn<WasteLine>> = [
+  ...reasonColumns,
+  { header: "Scrap", value: (l) => l.scrapQty, ...count },
   {
     header: "Scrap sq ft",
     value: (l) => l.scrapAreaSqFt,
@@ -71,8 +51,8 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
 const machineColumns: ReadonlyArray<ReportColumn<MachineOutput>> = [
   { header: "Machine", value: (m) => m.machineCode },
   { header: "Description", value: (m) => m.machineDescription },
-  { header: "Good", value: (m) => m.goodQty, numeric: true, format: formatInteger, total: "sum" },
-  { header: "Scrap", value: (m) => m.scrapQty, numeric: true, format: formatInteger, total: "sum" },
+  { header: "Good", value: (m) => m.goodQty, ...count },
+  { header: "Scrap", value: (m) => m.scrapQty, ...count },
   {
     header: "Scrap %",
     value: (m) => scrapRate(m.goodQty, m.scrapQty),
@@ -86,69 +66,51 @@ const machineColumns: ReadonlyArray<ReportColumn<MachineOutput>> = [
   },
 ];
 
-const groupBy = (by: Grouping, report: ProductionWaste): ReportGrouping<Line> => {
-  if (by === "reason") {
-    return { key: (l) => l.reasonCode ?? "~", label: (rows) => reasonText(rows[0]!) };
-  }
-  const output = new Map(report.machines.map((m) => [m.machineCode, m]));
-  return {
-    key: (l) => l.machineCode,
-    label: (rows) => {
-      const first = rows[0]!;
-      const m = output.get(first.machineCode);
-      const rate = m ? scrapRate(m.goodQty, m.scrapQty) : null;
-      return [
-        `${first.machineCode} ${first.machineDescription}`,
-        rate === null ? null : `${formatPercent(rate)} scrap`,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    },
-  };
-};
-
-const DESCRIPTION =
-  "Scrap booked against jobs, by machine and by waste reason. Scrap % is scrap over good plus scrap on the machine, whatever the reason.";
-
-const lineKey = (l: Line) =>
-  `${l.day}-${l.machineCode}-${l.reasonCode}-${l.operatorCode}-${l.woNo}-${l.seq}`;
+/** Each machine with its scrap rate. */
+const byMachine = ({ machines }: ProductionWaste): ReportGrouping<WasteLine> => ({
+  key: (l) => l.machineCode,
+  label: (rows) => {
+    const first = rows[0]!;
+    const m = machines.find((machine) => machine.machineCode === first.machineCode);
+    const rate = m ? scrapRate(m.goodQty, m.scrapQty) : null;
+    return `${machineText(first)}${rate === null ? "" : ` · ${formatPercent(rate)} scrap`}`;
+  },
+});
 
 /**
  * Waste by machine and reason: the scrap booked over a range, and each machine's scrap
  * rate. OrderlineBOX records scrap on its bookings with no report of it by reason.
  */
 function WastePage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const atom = productionWasteQuery(reportInput(search));
-  const by = search.group ?? "machine";
-
-  const facts: ReadonlyArray<readonly [string, string]> = [
-    ["Dates", rangeText(search)],
-    ["Machine", search.machine ?? "All"],
-    ["By", by === "reason" ? "Reason" : "Machine"],
-  ];
-
+  const [search, setSearch] = useReportSearch(Route);
+  const byReasons = search.group === "reason";
   return (
-    <Page>
-      <PageHeader
-        eyebrow="Reports"
-        title="Waste"
-        description={DESCRIPTION}
-        actions={
-          <ClientOnly
-            fallback={
-              <ReportActions filename="" columns={columns} rows={undefined} print={undefined} />
-            }
-          >
-            <Actions atom={atom} search={search} facts={facts} by={by} />
-          </ClientOnly>
-        }
-      />
-      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <ProductionReportFilters search={search} setSearch={setSearch}>
+    <ReportPage
+      title="Waste"
+      description="Scrap booked against jobs, by machine and by waste reason. Scrap % is scrap over good plus scrap on the machine, whatever the reason."
+      filename={rangeFilename("waste", search)}
+      atom={productionWasteQuery(reportInput(search))}
+      roomy
+      content={(report) => ({
+        rows: report.lines,
+        columns,
+        rowKey: reasonKey,
+        groupBy: byReasons ? byReason : byMachine(report),
+        empty: "No scrap was booked on these dates.",
+        first:
+          report.machines.length > 0
+            ? printTable({
+                label: "Scrap by machine",
+                columns: machineColumns,
+                rows: report.machines,
+                rowKey: (m) => m.machineCode,
+              })
+            : undefined,
+      })}
+      parameters={[...productionParameters(search), ["By", byReasons ? "Reason" : "Machine"]]}
+      filters={
+        <>
+          <ProductionFilters search={search} setSearch={setSearch} />
           <SelectFilter
             label="By"
             value={search.group}
@@ -156,80 +118,7 @@ function WastePage() {
             allLabel="Machine"
             onChange={(next) => setSearch({ group: next })}
           />
-        </ProductionReportFilters>
-        <QueryView atom={atom}>
-          {(report) => (
-            <div className="space-y-6">
-              {report.machines.length > 0 && (
-                <ReportTable
-                  label="Scrap by machine"
-                  rows={report.machines}
-                  columns={machineColumns}
-                  rowKey={(m) => m.machineCode}
-                />
-              )}
-              <ReportTable
-                label="Waste"
-                rows={report.lines}
-                columns={columns}
-                rowKey={lineKey}
-                groupBy={groupBy(by, report)}
-                empty="No scrap was booked on these dates."
-              />
-            </div>
-          )}
-        </QueryView>
-      </Panel>
-    </Page>
-  );
-}
-
-function Actions({
-  atom,
-  search,
-  facts,
-  by,
-}: {
-  readonly atom: ReturnType<typeof productionWasteQuery>;
-  readonly search: ProductionReportSearch;
-  readonly facts: ReadonlyArray<readonly [string, string]>;
-  /** How the screen groups the rows, as the print does. */
-  readonly by: Grouping;
-}) {
-  const result = useAtomValue(atom);
-  const report = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const { from, to } = reportInput(search);
-  return (
-    <ReportActions
-      filename={`waste-${from}-to-${to}`}
-      columns={columns}
-      rows={report?.lines}
-      print={
-        report && {
-          title: "Waste",
-          description: DESCRIPTION,
-          parameters: facts,
-          tables: [
-            ...(report.machines.length > 0
-              ? [
-                  printTable({
-                    label: "Scrap by machine",
-                    columns: machineColumns,
-                    rows: report.machines,
-                    rowKey: (m) => m.machineCode,
-                  }),
-                ]
-              : []),
-            printTable({
-              label: "Waste",
-              columns,
-              rows: report.lines,
-              rowKey: lineKey,
-              groupBy: groupBy(by, report),
-              empty: "No scrap was booked on these dates.",
-            }),
-          ],
-        }
+        </>
       }
     />
   );

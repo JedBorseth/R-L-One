@@ -24,39 +24,41 @@ export interface ReportNote {
 export const noteText = ({ text, machines }: ReportNote) =>
   machines === undefined ? text : `${text} ${machines.join(", ")}.`;
 
-const count = (n: number, one: string, many: string) =>
+/** "1 line has", "1,200 lines have". */
+export const counted = (n: number, one: string, many: string) =>
   `${formatInteger(n)} ${n === 1 ? one : many}`;
 
 const distinct = (codes: ReadonlyArray<string>) => [...new Set(codes)].sort();
+
+/** A note, when there is something left out to note. */
+export const noteIf = (
+  missing: boolean,
+  text: string,
+  machines?: ReadonlyArray<string>,
+): ReadonlyArray<ReportNote> => (missing ? [{ text, ...(machines ? { machines } : {}) }] : []);
 
 /** Labour costed at $0.00 because the machine has no hourly rate. */
 export const noLabourRateNotes = (
   machineCodes: ReadonlyArray<string>,
   /** What the missing labour does to this report's figures. */
   so: string,
-): ReadonlyArray<ReportNote> => {
+) => {
   const machines = distinct(machineCodes);
-  return machines.length === 0
-    ? []
-    : [
-        {
-          text: `${count(machines.length, "machine has", "machines have")} no labour rate, so ${so}. Set the rate in Setup, Machines:`,
-          machines,
-        },
-      ];
+  return noteIf(
+    machines.length > 0,
+    `${counted(machines.length, "machine has", "machines have")} no labour rate, so ${so}. Set the rate in Setup, Machines:`,
+    machines,
+  );
 };
 
 /** Lines whose step has no run speed: no standard time to value or measure. */
-export const noSpeedNotes = (lines: ReadonlyArray<EfficiencyLine>): ReadonlyArray<ReportNote> => {
+export const noSpeedNotes = (lines: ReadonlyArray<EfficiencyLine>) => {
   const without = lines.filter(hasNoSpeed);
-  return without.length === 0
-    ? []
-    : [
-        {
-          text: `${count(without.length, "line shows a dash and is", "lines show a dash and are")} left out of the efficiency totals: the steps had no run speed, so there is no standard time to measure against. Set one in Setup, Machines:`,
-          machines: distinct(without.map((l) => l.machineCode)),
-        },
-      ];
+  return noteIf(
+    without.length > 0,
+    `${counted(without.length, "line shows a dash and is", "lines show a dash and are")} left out of the efficiency totals: the steps had no run speed, so there is no standard time to measure against. Set one in Setup, Machines:`,
+    distinct(without.map((l) => l.machineCode)),
+  );
 };
 
 /** Jobs with nothing booked to them, with costs that look short, or with labour at no rate. */
@@ -64,23 +66,16 @@ export const jobProfitNotes = (rows: ReadonlyArray<JobProfitLine>): ReadonlyArra
   const none = rows.filter((l) => l.actualCost === null).length;
   const short = rows.filter((l) => jobCostGap(l) !== null).length;
   return [
-    ...(none === 0
-      ? []
-      : [
-          {
-            text:
-              none === rows.length
-                ? "No costs recorded: nothing was booked to these jobs, so their profit isn't known."
-                : `${count(none, "job has", "jobs have")} no costs recorded. The actual cost and gross profit totals leave ${none === 1 ? "it" : "them"} out; the sales total doesn't.`,
-          },
-        ]),
-    ...(short === 0
-      ? []
-      : [
-          {
-            text: `${count(short, "job looks", "jobs look")} short of costs, so ${short === 1 ? "its margin" : "their margins"} and the totals may read too high. The Check column says why: book the material or time on the job.`,
-          },
-        ]),
+    ...noteIf(
+      none > 0,
+      none === rows.length
+        ? "No costs recorded: nothing was booked to these jobs, so their profit isn't known."
+        : `${counted(none, "job has", "jobs have")} no costs recorded. The actual cost and gross profit totals leave ${none === 1 ? "it" : "them"} out; the sales total doesn't.`,
+    ),
+    ...noteIf(
+      short > 0,
+      `${counted(short, "job looks", "jobs look")} short of costs, so ${short === 1 ? "its margin" : "their margins"} and the totals may read too high. The Check column says why: book the material or time on the job.`,
+    ),
     ...noLabourRateNotes(
       rows.flatMap((l) => l.noRateMachines),
       "the time booked on them costs $0.00 here and the profit reads too high",
@@ -94,32 +89,23 @@ export const purchaseOrderNotes = (
 ): ReadonlyArray<ReportNote> => {
   const { noPriceLines: noPrice, noRatePos: noRate } = leftOutOfTotal(lines);
   return [
-    ...(noPrice === 0
-      ? []
-      : [
-          {
-            text: `${count(noPrice, "line has", "lines have")} no price, so the total is short by what ${noPrice === 1 ? "it costs" : "they cost"}. Put the price on the PO line.`,
-          },
-        ]),
-    ...(noRate === 0
-      ? []
-      : [
-          {
-            text: `${count(noRate, "PO is", "POs are")} in another currency with no exchange rate, so the C$ total leaves ${noRate === 1 ? "it" : "them"} out. Set the rate on the PO.`,
-          },
-        ]),
+    ...noteIf(
+      noPrice > 0,
+      `${counted(noPrice, "line has", "lines have")} no price, so the total is short by what ${noPrice === 1 ? "it costs" : "they cost"}. Put the price on the PO line.`,
+    ),
+    ...noteIf(
+      noRate > 0,
+      `${counted(noRate, "PO is", "POs are")} in another currency with no exchange rate, so the C$ total leaves ${noRate === 1 ? "it" : "them"} out. Set the rate on the PO.`,
+    ),
   ];
 };
 
 /** Rows whose C$ value isn't known for want of an exchange rate. */
 export const noExchangeRateNotes = (without: number, what: readonly [string, string]) =>
-  without === 0
-    ? []
-    : [
-        {
-          text: `${count(without, `${what[0]} is`, `${what[1]} are`)} in another currency with no exchange rate, so the C$ totals leave ${without === 1 ? "it" : "them"} out. Enter the rate on the purchase order.`,
-        },
-      ];
+  noteIf(
+    without > 0,
+    `${counted(without, `${what[0]} is`, `${what[1]} are`)} in another currency with no exchange rate, so the C$ totals leave ${without === 1 ? "it" : "them"} out. Enter the rate on the purchase order.`,
+  );
 
 /** Stock held at $0.00 that should have a cost, and parts not listed. */
 export const valuationNotes = (
@@ -131,30 +117,21 @@ export const valuationNotes = (
   },
   noCostOnly: boolean,
 ): ReadonlyArray<ReportNote> => {
-  const { noCostLines } = valuation;
+  const { noCostLines, datedLater } = valuation;
   const listed = valuation.lines.length;
   const all = valuation.lineCount ?? listed;
   return [
-    ...(listed < all
-      ? [
-          {
-            text: `First ${formatNumber(listed)} of ${formatNumber(all)} parts listed. The totals cover all of them: narrow the filters to list the rest.`,
-          },
-        ]
-      : []),
-    ...(noCostLines === 0 || noCostOnly
-      ? []
-      : [
-          {
-            text: `${count(noCostLines, "part holds", "parts hold")} stock at no cost, so the total is short by what it is worth.`,
-          },
-        ]),
-    ...(valuation.datedLater === 0 || noCostOnly
-      ? []
-      : [
-          {
-            text: `BOLs and other documents dated after this day ${valuation.datedLater < 0 ? "take off" : "add"} ${formatMoney(Math.abs(valuation.datedLater))}. The stock list's quantities already count them; this value does from their date.`,
-          },
-        ]),
+    ...noteIf(
+      listed < all,
+      `First ${formatNumber(listed)} of ${formatNumber(all)} parts listed. The totals cover all of them: narrow the filters to list the rest.`,
+    ),
+    ...noteIf(
+      noCostLines > 0 && !noCostOnly,
+      `${counted(noCostLines, "part holds", "parts hold")} stock at no cost, so the total is short by what it is worth.`,
+    ),
+    ...noteIf(
+      datedLater !== 0 && !noCostOnly,
+      `BOLs and other documents dated after this day ${datedLater < 0 ? "take off" : "add"} ${formatMoney(Math.abs(datedLater))}. The stock list's quantities already count them; this value does from their date.`,
+    ),
   ];
 };

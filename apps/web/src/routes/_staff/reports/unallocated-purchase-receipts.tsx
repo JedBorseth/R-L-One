@@ -10,17 +10,26 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMemo } from "react";
 import { SupplierFilter } from "@/components/account-filter";
-import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { DateFilter, SelectFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { QueryView } from "@/components/query-view";
-import { codeOf, OrderReportPage } from "@/components/report/order-report";
+import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
-import { noExchangeRateNotes, type ReportNote } from "@/components/report/report-notes";
+import { amount, quantity } from "@/components/report/report-columns";
+import { dayFilename } from "@/components/report/report-filters";
+import {
+  counted,
+  noExchangeRateNotes,
+  noteIf,
+  type ReportNote,
+} from "@/components/report/report-notes";
+import { ReportPage } from "@/components/report/report-page";
 import { ReportFigure } from "@/components/report/stock-report";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { cutText } from "@/components/report/valuation-notes";
 import { boardSize } from "@/components/stock/part-no";
-import { date, formatMoney, formatNumber, qty, todayIso } from "@/lib/format";
+import { date, formatMoney, qty, todayIso } from "@/lib/format";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { purchaseLineText } from "@/lib/units";
 import {
@@ -37,15 +46,13 @@ const kindLabels: Record<Kind, string> = {
   invoiced: "Invoiced, not received",
 };
 
-const unallocatedSearch = searchParams({
-  asOf: day,
-  supplier: string,
-  /** Both when left out. */
-  show: literal(kinds),
-});
-
 export const Route = createFileRoute("/_staff/reports/unallocated-purchase-receipts")({
-  validateSearch: unallocatedSearch,
+  validateSearch: searchParams({
+    asOf: day,
+    supplier: string,
+    /** Both when left out. */
+    show: literal(kinds),
+  }),
   component: UnallocatedPurchaseReceiptsPage,
 });
 
@@ -194,20 +201,14 @@ const notesOf = (accrual: {
     cutText(accrual.billedListed, accrual.billedLines, "invoiced lines");
   const one = accrual.noPrice === 1;
   return [
-    ...(cut
-      ? [
-          {
-            text: `${cut}, oldest first. The figures above cover all of them; the totals in the table only what it lists. Pick a supplier to list the rest.`,
-          },
-        ]
-      : []),
-    ...(accrual.noPrice > 0
-      ? [
-          {
-            text: `${one ? "1 receipt line has" : `${qty(accrual.noPrice)} receipt lines have`} no price on the PO, so ${one ? "it counts" : "they count"} as $0.00 and the total is short by what ${one ? "it costs" : "they cost"}. Put the price on the PO line.`,
-          },
-        ]
-      : []),
+    ...noteIf(
+      cut !== null,
+      `${cut}, oldest first. The figures above cover all of them; the totals in the table only what it lists. Pick a supplier to list the rest.`,
+    ),
+    ...noteIf(
+      accrual.noPrice > 0,
+      `${counted(accrual.noPrice, "receipt line has", "receipt lines have")} no price on the PO, so ${one ? "it counts" : "they count"} as $0.00 and the total is short by what ${one ? "it costs" : "they cost"}. Put the price on the PO line.`,
+    ),
     ...noExchangeRateNotes(accrual.noRate, ["row", "rows"]),
   ];
 };
@@ -279,19 +280,17 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
   {
     header: "Received qty",
     value: (r) => r.receivedQty,
-    format: formatNumber,
-    numeric: true,
+    ...quantity,
     priority: 2,
   },
   {
     header: "Invoiced qty",
     value: (r) => r.allocatedQty,
-    format: formatNumber,
-    numeric: true,
+    ...quantity,
     priority: 2,
   },
-  { header: "Not invoiced", value: (r) => r.unallocatedQty, format: formatNumber, numeric: true },
-  { header: "Not received", value: (r) => r.notReceivedQty, format: formatNumber, numeric: true },
+  { header: "Not invoiced", value: (r) => r.unallocatedQty, ...quantity },
+  { header: "Not received", value: (r) => r.notReceivedQty, ...quantity },
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode), priority: 2 },
   {
     header: "Value",
@@ -302,8 +301,7 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
   {
     header: "Home value",
     value: (r) => r.homeValue ?? NO_RATE,
-    format: (v) => formatMoney(v),
-    numeric: true,
+    ...amount,
     total: sameKindTotal,
   },
 ];
@@ -315,24 +313,25 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
  * goods billed that did not come, or went back and are not credited yet.
  */
 function UnallocatedPurchaseReceiptsPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useReportSearch(Route);
   const asOf = (search.asOf ?? todayIso()) as IsoDate;
   const supplierCode = codeOf(search.supplier);
   const { show } = search;
   const atoms = useMemo(() => unmatchedAtoms(supplierCode, asOf, show), [supplierCode, asOf, show]);
 
   return (
-    <OrderReportPage
+    <ReportPage
       title="Unmatched receipts and supplier invoices"
       description="As at the day: goods received that no supplier invoice covers yet, valued at the PO price, with the charges on their purchase orders still to be billed; and goods suppliers invoiced that have not come, or went back and are not credited yet, as they were billed."
-      filename="unmatched-receipts-and-invoices"
+      filename={dayFilename("unmatched-receipts-and-invoices")}
       atom={atoms.rows}
-      columns={columns}
-      rowKey={(r) => r.key}
-      groupBy={bySupplier}
+      content={(rows) => ({
+        rows,
+        columns,
+        rowKey: (r: Unmatched) => r.key,
+        groupBy: bySupplier,
+        empty: "Everything received to this day is invoiced, and everything invoiced has come.",
+      })}
       parameters={[
         ["As at", date(asOf)],
         ["Supplier", supplierCode ?? "All"],
@@ -360,9 +359,8 @@ function UnallocatedPurchaseReceiptsPage() {
         </QueryView>
       }
       notesFrom={atoms.notes}
-      empty="Everything received to this day is invoiced, and everything invoiced has come."
       filters={
-        <FilterBar>
+        <>
           <DateFilter label="As at" value={asOf} onChange={(next) => setSearch({ asOf: next })} />
           <SupplierFilter
             value={search.supplier}
@@ -375,7 +373,7 @@ function UnallocatedPurchaseReceiptsPage() {
             options={kinds.map((kind) => [kind, kindLabels[kind]] as const)}
             onChange={(next) => setSearch({ show: next })}
           />
-        </FilterBar>
+        </>
       }
     />
   );

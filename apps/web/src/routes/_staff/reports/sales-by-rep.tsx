@@ -1,24 +1,19 @@
 import type { RepInvoice, RepSales, SalesByRep } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { DateFilter, FilterBar } from "@/components/filters";
-import { CustomerLink, InvoiceLink } from "@/components/links";
+import { InvoiceLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { rangeText, reportRange } from "@/components/report/production-filters";
-import {
-  type StockReportColumn,
-  StockReportPage,
-  StockReportResult,
-} from "@/components/report/stock-report";
+import type { ReportColumn } from "@/components/report/report";
+import { customerColumn, dateColumn, money, quantity } from "@/components/report/report-columns";
+import { DateRangeFilter, rangeText, reportRange } from "@/components/report/report-filters";
+import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { formatNumber } from "@/lib/format";
 import { day, searchParams, string } from "@/lib/search-params";
 import { salesByRepQuery } from "@/rpc/finance";
 
-const salesSearch = searchParams({ from: day, to: day, rep: string });
-
 export const Route = createFileRoute("/_staff/reports/sales-by-rep")({
-  validateSearch: salesSearch,
+  validateSearch: searchParams({ from: day, to: day, rep: string }),
   component: SalesByRepPage,
 });
 
@@ -27,14 +22,14 @@ const NO_REP = "-";
 const repKey = (row: { readonly repCode: string | null }) => row.repCode ?? NO_REP;
 
 const figures = <T extends Pick<RepSales, "goods" | "leftOut" | "base">>(): ReadonlyArray<
-  StockReportColumn<T>
+  ReportColumn<T>
 > => [
-  { header: "Sales before tax", value: (r) => r.goods, format: "money", total: true },
-  { header: "Left out", value: (r) => r.leftOut, format: "money", total: true },
-  { header: "Commission base", value: (r) => r.base, format: "money", total: true },
+  { header: "Sales before tax", value: (r) => r.goods, ...money },
+  { header: "Left out", value: (r) => r.leftOut, ...money },
+  { header: "Commission base", value: (r) => r.base, ...money },
 ];
 
-const repColumns: ReadonlyArray<StockReportColumn<RepSales>> = [
+const repColumns: ReadonlyArray<ReportColumn<RepSales>> = [
   {
     header: "Rep",
     value: (r) => r.repName,
@@ -49,22 +44,22 @@ const repColumns: ReadonlyArray<StockReportColumn<RepSales>> = [
       </Link>
     ),
   },
-  { header: "Invoices", value: (r) => r.invoices, format: "qty", total: true },
-  { header: "Credit notes", value: (r) => r.creditNotes, format: "qty", total: true },
+  { header: "Invoices", value: (r) => r.invoices, ...quantity, total: "sum" },
+  { header: "Credit notes", value: (r) => r.creditNotes, ...quantity, total: "sum" },
   ...figures<RepSales>(),
 ];
 
 /** Shown once a rep has a percentage: with none set there is no commission to speak of. */
-const commissionColumns: ReadonlyArray<StockReportColumn<RepSales>> = [
+const commissionColumns: ReadonlyArray<ReportColumn<RepSales>> = [
   {
     header: "Commission %",
     value: (r) => r.commissionPct,
     cell: (r) => (r.commissionPct === null ? "" : `${formatNumber(r.commissionPct)}%`),
   },
-  { header: "Commission", value: (r) => r.commission, format: "money", total: true },
+  { header: "Commission", value: (r) => r.commission, ...money },
 ];
 
-const invoiceColumns: ReadonlyArray<StockReportColumn<RepInvoice & { repName: string }>> = [
+const invoiceColumns: ReadonlyArray<ReportColumn<RepInvoice & { repName: string }>> = [
   {
     header: "Invoice",
     value: (i) => i.invoiceNo,
@@ -75,13 +70,9 @@ const invoiceColumns: ReadonlyArray<StockReportColumn<RepInvoice & { repName: st
       </>
     ),
   },
-  { header: "Date", value: (i) => i.invoiceDate, format: "date" },
+  dateColumn("Date", (i) => i.invoiceDate),
   { header: "Rep", value: (i) => i.repName },
-  {
-    header: "Customer",
-    value: (i) => i.customerCode,
-    cell: (i) => <CustomerLink code={i.customerCode} />,
-  },
+  customerColumn,
   {
     header: "Customer name",
     value: (i) => i.customerName,
@@ -96,34 +87,17 @@ const invoiceColumns: ReadonlyArray<StockReportColumn<RepInvoice & { repName: st
 ];
 
 function SalesByRepPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const { from, to } = reportRange(search);
+  const [search, setSearch] = useReportSearch(Route);
+  const range = reportRange(search);
 
   return (
     <StockReportPage
       title="Sales by rep"
       description="Issued invoices by the rep each was issued under, before tax and in Canadian dollars, with credit notes taken off. Tooling, plates, freight and pallets are left out of the commission base."
-      filters={
-        <FilterBar>
-          <DateFilter
-            label="Invoiced from"
-            value={from}
-            onChange={(value) => setSearch({ from: value })}
-          />
-          <DateFilter
-            label="Invoiced to"
-            value={to}
-            onChange={(value) => setSearch({ to: value })}
-          />
-          <PeriodFilter from={from} to={to} onChange={setSearch} />
-        </FilterBar>
-      }
+      filters={<DateRangeFilter label="Invoiced" range={range} onChange={setSearch} />}
     >
-      <QueryView atom={salesByRepQuery({ from, to })}>
-        {(report) => <Report report={report} rep={search.rep} dates={rangeText(search)} />}
+      <QueryView atom={salesByRepQuery(range)}>
+        {(report) => <Report report={report} rep={search.rep} dates={rangeText(range)} />}
       </QueryView>
     </StockReportPage>
   );

@@ -1,119 +1,121 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CustomerFilter } from "@/components/account-filter";
 import { SearchFilter, SelectFilter } from "@/components/filters";
 import { locationCodesAtom } from "@/rpc/stock";
 
-/** A stock location filter over the location code table. */
-export function LocationFilter({
-  value,
-  onChange,
-}: {
+interface LocationFilterProps {
   readonly value: string | undefined;
   readonly onChange: (value: string | undefined) => void;
-}) {
-  const fallback = (
-    <SelectFilter
-      label="Location"
-      value={value}
-      options={value ? [value] : []}
-      onChange={onChange}
-    />
-  );
+}
+
+/** A stock location filter over the location code table. */
+export function LocationFilter(props: LocationFilterProps) {
+  const { value } = props;
   return (
-    <ClientOnly fallback={fallback}>
-      <LoadedLocationFilter value={value} onChange={onChange} />
+    <ClientOnly
+      fallback={<SelectFilter label="Location" options={value ? [value] : []} {...props} />}
+    >
+      <LoadedLocationFilter {...props} />
     </ClientOnly>
   );
 }
 
-function LoadedLocationFilter({
-  value,
-  onChange,
-}: {
-  readonly value: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
+function LoadedLocationFilter(props: LocationFilterProps) {
   const codes = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
   const options = codes
-    .filter((c) => c.active || c.code === value)
+    .filter((c) => c.active || c.code === props.value)
     .map((c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const);
-  return <SelectFilter label="Location" value={value} options={options} onChange={onChange} />;
+  return <SelectFilter label="Location" options={options} {...props} />;
 }
 
 /** A customer code typed into a filter, if it can be one (letters and digits, 1-10). */
 export const accountCode = (value: string | undefined) =>
   value && /^[A-Z0-9]{1,10}$/.test(value) ? value : undefined;
 
-/** A report's part number range and style, as kept in the page's search params. */
-export interface PartRangeSearch {
+/** Which parts a stock report covers, as its address keeps them. */
+interface PartsSearch {
+  readonly customer?: string | undefined;
+  readonly location?: string | undefined;
   readonly from?: string | undefined;
   readonly to?: string | undefined;
   readonly style?: string | undefined;
 }
+interface PartsFilterProps {
+  readonly search: PartsSearch;
+  readonly setSearch: (patch: PartsSearch) => void;
+}
 
-/** "From part" and "To part" filters (upper-cased as typed): the report's part number range. */
-export function PartRangeFilter({
-  value,
-  onChange,
-}: {
-  readonly value: PartRangeSearch;
-  readonly onChange: (patch: { from?: string | undefined; to?: string | undefined }) => void;
-}) {
+/** Kept in capitals, as part and style numbers are. */
+const capitals = (typed: string) => typed.trim().toUpperCase() || undefined;
+
+/** "From part" and "To part": the report's part number range. */
+export function PartRangeFilter({ search, setSearch }: PartsFilterProps) {
   return (
     <>
       <SearchFilter
         label="From part"
-        value={value.from ?? ""}
+        value={search.from ?? ""}
         placeholder="First part number"
         className="grid w-full gap-1.5 sm:w-40"
-        onChange={(next) => onChange({ from: next.trim().toUpperCase() || undefined })}
+        onChange={(next) => setSearch({ from: capitals(next) })}
       />
       <SearchFilter
         label="To part"
-        value={value.to ?? ""}
+        value={search.to ?? ""}
         placeholder="Last part number"
         className="grid w-full gap-1.5 sm:w-40"
-        onChange={(next) => onChange({ to: next.trim().toUpperCase() || undefined })}
+        onChange={(next) => setSearch({ to: capitals(next) })}
       />
     </>
   );
 }
 
-/** A box style filter (style number, upper-cased as typed): finished parts in that style. */
-export function StyleFilter({
-  value,
-  onChange,
-}: {
-  readonly value: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
+/** Whose finished parts, where, their number range and box style. */
+export function FinishedPartsFilter({
+  search,
+  setSearch,
+  withLocation = false,
+}: PartsFilterProps & { readonly withLocation?: boolean }) {
   return (
-    <SearchFilter
-      label="Style"
-      value={value ?? ""}
-      placeholder="Style number"
-      className="grid w-full gap-1.5 sm:w-32"
-      onChange={(next) => onChange(next.trim().toUpperCase() || undefined)}
-    />
+    <>
+      <CustomerFilter value={search.customer} onChange={(customer) => setSearch({ customer })} />
+      {withLocation && (
+        <LocationFilter value={search.location} onChange={(location) => setSearch({ location })} />
+      )}
+      <PartRangeFilter search={search} setSearch={setSearch} />
+      <SearchFilter
+        label="Style"
+        value={search.style ?? ""}
+        placeholder="Style number"
+        className="grid w-full gap-1.5 sm:w-32"
+        onChange={(next) => setSearch({ style: capitals(next) })}
+      />
+    </>
   );
 }
 
-/** The RPC payload for a part range and style. */
-export const partRangePayload = (search: PartRangeSearch, withStyle = true) => ({
-  ...(search.from ? { partFrom: search.from } : {}),
-  ...(search.to ? { partTo: search.to } : {}),
-  ...(withStyle && search.style ? { styleNo: search.style } : {}),
-});
+/** The RPC payload for the parts filtered on. */
+export const partsPayload = ({ customer, location, from, to, style }: PartsSearch) => {
+  const customerCode = accountCode(customer);
+  return {
+    ...(customerCode ? { customerCode } : {}),
+    ...(location ? { locationCode: location } : {}),
+    ...(from ? { partFrom: from } : {}),
+    ...(to ? { partTo: to } : {}),
+    ...(style ? { styleNo: style } : {}),
+  };
+};
 
-/** The printed criteria for a part range and style. */
-export const partRangeCriteria = (search: PartRangeSearch, withStyle = true) => [
-  ...(search.from && search.to
-    ? [`Parts ${search.from} to ${search.to}`]
-    : search.from
-      ? [`Parts from ${search.from}`]
-      : search.to
-        ? [`Parts to ${search.to}`]
-        : []),
-  ...(withStyle && search.style ? [`Style ${search.style}`] : []),
-];
+/** The same as words, to print. */
+export const partsCriteria = ({ customer, location, from, to, style }: PartsSearch) => {
+  const customerCode = accountCode(customer);
+  const range = from && to ? `${from} to ${to}` : from ? `from ${from}` : to && `to ${to}`;
+  return [
+    customerCode && `Customer ${customerCode}`,
+    location && `Location ${location}`,
+    range && `Parts ${range}`,
+    style && `Style ${style}`,
+  ].filter((words) => words !== undefined && words !== "");
+};

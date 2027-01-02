@@ -14,11 +14,19 @@ import { ColumnChart } from "@/components/charts/charts";
 import { ListHead } from "@/components/data-table/frozen";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
 import { FilterBar } from "@/components/filters";
-import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
+import { OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
+import {
+  customerColumn,
+  money,
+  partColumn,
+  quantity,
+  worksOrderColumn,
+} from "@/components/report/report-columns";
 import { printTable } from "@/components/report/report-print";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,20 +53,18 @@ import { literal, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { ordersDueQuery } from "@/rpc/order-reports";
 
-const ordersDueSearch = searchParams({
-  /** Customer is the default. */
-  by: literal(["part", "machine"] as const),
-  /** Quantity is the default. */
-  measure: literal(["value"] as const),
-  customer: string,
-  /** The summary row picked: a customer code, item number or machine code ("" = none). */
-  key: string,
-  /** The due-date column picked. */
-  bucket: number,
-});
-
 export const Route = createFileRoute("/_staff/reports/orders-due")({
-  validateSearch: ordersDueSearch,
+  validateSearch: searchParams({
+    /** Customer is the default. */
+    by: literal(["part", "machine"] as const),
+    /** Quantity is the default. */
+    measure: literal(["value"] as const),
+    customer: string,
+    /** The summary row picked: a customer code, item number or machine code ("" = none). */
+    key: string,
+    /** The due-date column picked. */
+    bucket: number,
+  }),
   component: OrdersDuePage,
 });
 
@@ -84,10 +90,7 @@ const DESCRIPTION =
 const deliveryKey = (r: OrderDueRow) => `${r.lineId}-${r.callOffSeq ?? 0}`;
 
 function OrdersDuePage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
   const by: OrdersDueGroupBy = search.by ?? "customer";
   const measure: OrdersDueMeasure = showPrices && search.measure === "value" ? "value" : "quantity";
@@ -111,10 +114,7 @@ function OrdersDuePage() {
                   ["machine", "Machine"],
                 ]}
                 onChange={(next) =>
-                  setSearch({
-                    by: next === "customer" ? undefined : next,
-                    key: undefined,
-                  })
+                  setSearch({ by: next === "customer" ? undefined : next, key: undefined })
                 }
               />
               {showPrices && (
@@ -253,11 +253,7 @@ function Analysis({
         </OrderLink>
       ),
     },
-    {
-      header: "Customer",
-      value: (r) => r.customerCode,
-      cell: (r) => <CustomerLink code={r.customerCode} />,
-    },
+    customerColumn,
     {
       header: "Customer name",
       priority: 1,
@@ -265,36 +261,12 @@ function Analysis({
       className: "max-w-48 truncate",
     },
     { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
-    {
-      header: "Item",
-      value: (r) => r.partNo,
-      cell: (r) => <PartLink partId={r.partId}>{r.partNo}</PartLink>,
-    },
+    { ...partColumn, header: "Item" },
     { header: "Description", value: (r) => r.description, className: "max-w-56 truncate" },
-    {
-      header: "Job",
-      value: (r) => r.worksOrderNo,
-      cell: (r) => (r.worksOrderNo ? <JobLink woNo={r.worksOrderNo} /> : "—"),
-    },
+    worksOrderColumn,
     { header: "Machine", priority: 2, value: (r) => r.machineCode ?? "" },
-    {
-      header: "Due qty",
-      value: (r) => r.quantity,
-      numeric: true,
-      format: formatNumber,
-      total: "sum",
-    },
-    ...(showPrices
-      ? [
-          {
-            header: "Value (C$)",
-            value: (r: OrderDueRow) => r.value,
-            numeric: true,
-            format: (v: number) => formatMoney(v),
-            total: "sum" as const,
-          },
-        ]
-      : []),
+    { header: "Due qty", value: (r) => r.quantity, ...quantity, total: "sum" },
+    ...(showPrices ? [{ header: "Value (C$)", value: (r: OrderDueRow) => r.value, ...money }] : []),
   ];
   const filename = `orders-due-${analysis.asOf}`;
   const summaryColumns: ReadonlyArray<ReportColumn<(typeof groups)[number]>> = [

@@ -1,17 +1,13 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { OrderStage, OrdersByStage } from "@rl-one/domain";
 import { Link, type LinkProps } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
-import { Panel } from "@/components/app/page";
 import { chartColor, DonutChart } from "@/components/charts/charts";
+import { ChartSkeleton, QueryPanel, usePanelQuery } from "@/components/dashboard/panel";
 import { orderStageDetail, orderStageLabel } from "@/components/orders/order-stage";
-import { Skeleton } from "@/components/ui/skeleton";
 import { type Access, useAccess } from "@/lib/access";
 import { formatInteger, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { queryIf } from "@/rpc/allowed";
 import { ordersByStageAtom } from "@/rpc/dashboard";
 
 /** A stage's orders on the Orders list, everyone's: as many as the stage counts. */
@@ -23,26 +19,22 @@ const ordersAt = (stage: OrderStage): LinkProps => ({
 /** Open sales orders by how far they have got: a ring, and each stage's count and share. */
 export function OrderStagesPanel() {
   const access = useAccess();
-  const result = useAtomValue(queryIf(access.canCall("ordersByStage"), () => ordersByStageAtom));
-  const orders = AsyncResult.isSuccess(result) ? result.value : undefined;
-  if (orders === null) return null;
+  const result = usePanelQuery("ordersByStage", () => ordersByStageAtom);
   return (
-    <Panel
+    <QueryPanel
+      result={result}
       title="Orders by stage"
       description="Open sales orders, each counted once, at the stage of its furthest-behind line"
+      loading={<ChartSkeleton className="h-64" />}
     >
-      {AsyncResult.isFailure(result) ? (
-        <p className="text-critical-ink py-6 text-center text-sm">
-          This couldn't load. Try reloading the page.
-        </p>
-      ) : !orders ? (
-        <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-64 w-full" />
-      ) : orders.total === 0 ? (
-        <p className="text-muted-foreground py-6 text-center text-sm">No open orders.</p>
-      ) : (
-        <Stages orders={orders} access={access} />
-      )}
-    </Panel>
+      {(orders) =>
+        orders.total === 0 ? (
+          <p className="text-muted-foreground py-6 text-center text-sm">No open orders.</p>
+        ) : (
+          <Stages orders={orders} access={access} />
+        )
+      }
+    </QueryPanel>
   );
 }
 

@@ -1,93 +1,78 @@
 import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { CustomerFilter } from "@/components/account-filter";
-import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
-import { CustomerLink, PartLink, SpecLink } from "@/components/links";
+import { SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import type { ReportColumn } from "@/components/report/report";
+import {
+  customerColumn,
+  dateColumn,
+  descriptionColumn,
+  partColumn,
+  quantity,
+  unitPrice,
+} from "@/components/report/report-columns";
 import { valuationNotes } from "@/components/report/report-notes";
 import {
-  accountCode,
-  LocationFilter,
-  PartRangeFilter,
-  partRangeCriteria,
-  partRangePayload,
-  StyleFilter,
+  FinishedPartsFilter,
+  partsCriteria,
+  partsPayload,
 } from "@/components/report/stock-filters";
+import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
 import {
-  ReportFigure,
-  type StockReportColumn,
-  StockReportPage,
-  StockReportResult,
-} from "@/components/report/stock-report";
-import { NoCostOnlyButton, totalValueText, valueText } from "@/components/report/valuation-notes";
+  AsAtFilter,
+  NoCostFilter,
+  noCostColumn,
+  ValuationSummary,
+  valueColumn,
+} from "@/components/report/stock-valuation";
+import { useReportSearch } from "@/components/report/use-report-search";
+import { totalValueText } from "@/components/report/valuation-notes";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
-import { date, qty, todayIso } from "@/lib/format";
+import { date, todayIso } from "@/lib/format";
 import { boolean, day, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-const reportSearch = searchParams({
-  asAt: day,
-  customer: string,
-  location: string,
-  from: string,
-  to: string,
-  style: string,
-  noCost: boolean,
-});
-
 export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")({
-  validateSearch: reportSearch,
+  validateSearch: searchParams({
+    asAt: day,
+    customer: string,
+    location: string,
+    from: string,
+    to: string,
+    style: string,
+    noCost: boolean,
+  }),
   component: FinishedValuationPage,
 });
 
 /** `totalValue` covers every part, listed or not. */
-const columns = (totalValue: number): ReadonlyArray<StockReportColumn<FinishedValuationLine>> => [
-  {
-    header: "Customer",
-    value: (l) => l.customerCode,
-    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
-  },
+const columns = (totalValue: number): ReadonlyArray<ReportColumn<FinishedValuationLine>> => [
+  customerColumn,
   { header: "Customer name", value: (l) => l.customerName, className: "max-w-[12rem] truncate" },
-  {
-    header: "Part",
-    value: (l) => l.partNo,
-    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
-  },
+  partColumn,
   {
     header: "Item",
     value: (l) => l.specNo,
     cell: (l) => (l.specNo ? <SpecLink specNo={l.specNo} /> : "—"),
   },
-  { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
-  { header: "Quantity", value: (l) => l.quantity, format: "qty" },
-  { header: "Average cost", value: (l) => l.averageCost, format: "price" },
-  { header: "At no cost", value: (l) => l.noCostQty || null, format: "qty" },
-  {
-    header: "Value",
-    value: (l) => l.value,
-    format: "money",
-    total: totalValue > 0 && totalValue,
-    cell: (l) => valueText(l.value, l.noCostQty),
-  },
-  { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
+  descriptionColumn,
+  { header: "Quantity", value: (l) => l.quantity, ...quantity },
+  { header: "Average cost", value: (l) => l.averageCost, ...unitPrice },
+  noCostColumn,
+  valueColumn(totalValue, (l) => l.noCostQty),
+  dateColumn("Last movement", (l) => l.lastMovementOn),
 ];
 
 function FinishedValuationPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useReportSearch(Route);
 
   const asAt = (search.asAt ?? todayIso()) as IsoDate;
-  const customerCode = accountCode(search.customer);
   const atom = RlOneClient.query(
     "finishedStockValuation",
     {
       asAt,
-      ...(customerCode ? { customerCode } : {}),
-      ...(search.location ? { locationCode: search.location } : {}),
-      ...partRangePayload(search),
+      ...partsPayload(search),
       ...(search.noCost ? { noCostOnly: true } : {}),
     },
     { reactivityKeys: [stockKey] },
@@ -99,24 +84,11 @@ function FinishedValuationPage() {
       actions={<AdjustStockAction quiet />}
       description="Customer stock on hand at the end of a day, rebuilt from the stock audit, with each part's last movement."
       filters={
-        <FilterBar>
-          <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
-          <CustomerFilter
-            value={search.customer}
-            onChange={(value) => setSearch({ customer: value })}
-          />
-          <LocationFilter
-            value={search.location}
-            onChange={(value) => setSearch({ location: value })}
-          />
-          <PartRangeFilter value={search} onChange={setSearch} />
-          <StyleFilter value={search.style} onChange={(style) => setSearch({ style })} />
-          <CheckboxFilter
-            label="Only stock at no cost"
-            checked={search.noCost ?? false}
-            onChange={(checked) => setSearch({ noCost: checked || undefined })}
-          />
-        </FilterBar>
+        <>
+          <AsAtFilter asAt={asAt} setSearch={setSearch} />
+          <FinishedPartsFilter search={search} setSearch={setSearch} withLocation />
+          <NoCostFilter search={search} setSearch={setSearch} />
+        </>
       }
     >
       <QueryView atom={atom}>
@@ -129,26 +101,12 @@ function FinishedValuationPage() {
             criteria={[
               `As at ${date(valuation.asAt)}`,
               `Total value ${totalValueText(valuation)}`,
-              ...(customerCode ? [`Customer ${customerCode}`] : []),
-              ...(search.location ? [`Location ${search.location}`] : []),
-              ...partRangeCriteria(search),
+              ...partsCriteria(search),
               ...(search.noCost ? ["Only stock at no cost"] : []),
             ]}
             notes={valuationNotes(valuation, search.noCost ?? false)}
             summary={
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-8">
-                  <ReportFigure label="Total value" value={totalValueText(valuation)} />
-                  <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
-                  <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
-                </div>
-                <NoCostOnlyButton
-                  noCostLines={valuation.noCostLines}
-                  noCostOnly={search.noCost ?? false}
-                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
-                />
-                <p className="text-muted-foreground text-xs">{valuation.basis}</p>
-              </div>
+              <ValuationSummary valuation={valuation} search={search} setSearch={setSearch} />
             }
             empty={
               search.noCost

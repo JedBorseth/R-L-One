@@ -1,41 +1,39 @@
 import { type IsoDate, type MaterialStockValuation, unitCount } from "@rl-one/domain";
 import { materialKinds, materialValuationIncludes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import type { ReportColumn } from "@/components/report/report";
+import { descriptionColumn, quantity, unitPrice } from "@/components/report/report-columns";
 import { valuationNotes } from "@/components/report/report-notes";
+import { PartRangeFilter, partsCriteria, partsPayload } from "@/components/report/stock-filters";
+import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
 import {
-  PartRangeFilter,
-  partRangeCriteria,
-  partRangePayload,
-} from "@/components/report/stock-filters";
-import {
-  ReportFigure,
-  type StockReportColumn,
-  StockReportPage,
-  StockReportResult,
-} from "@/components/report/stock-report";
-import { NoCostOnlyButton, totalValueText, valueText } from "@/components/report/valuation-notes";
+  AsAtFilter,
+  NoCostFilter,
+  noCostColumn,
+  ValuationSummary,
+  valueColumn,
+} from "@/components/report/stock-valuation";
+import { useReportSearch } from "@/components/report/use-report-search";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
-import { date, label, qty, todayIso } from "@/lib/format";
+import { date, label, todayIso } from "@/lib/format";
 import { boolean, day, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-const reportSearch = searchParams({
-  asAt: day,
-  kind: literal(materialKinds),
-  include: literal(materialValuationIncludes),
-  detailed: boolean,
-  noCost: boolean,
-  from: string,
-  to: string,
-});
-
 export const Route = createFileRoute("/_staff/reports/material-stock-valuation")({
-  validateSearch: reportSearch,
+  validateSearch: searchParams({
+    asAt: day,
+    kind: literal(materialKinds),
+    include: literal(materialValuationIncludes),
+    detailed: boolean,
+    noCost: boolean,
+    from: string,
+    to: string,
+  }),
   component: MaterialValuationPage,
 });
 
@@ -97,7 +95,7 @@ const rowsOf = (valuation: MaterialStockValuation, detailed: boolean): ReadonlyA
         ];
   });
 
-const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const partColumns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Part",
     value: (r) => r.partNo,
@@ -108,11 +106,11 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
     ),
   },
   { header: "Kind", value: (r) => label(r.kind) },
-  { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
+  descriptionColumn,
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
 ];
 
-const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
+const palletColumns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Pallet",
     value: (r) => r.palletId,
@@ -123,22 +121,11 @@ const palletColumns: ReadonlyArray<StockReportColumn<Row>> = [
 ];
 
 /** `totalValue` covers every part, listed or not. */
-const valueColumns = (
-  detailed: boolean,
-  totalValue: number,
-): ReadonlyArray<StockReportColumn<Row>> => [
-  { header: "Quantity", value: (r) => r.quantity, format: "qty" },
-  { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, format: "price" },
-  ...(detailed
-    ? []
-    : [{ header: "At no cost", value: (r: Row) => r.noCostQty, format: "qty" } as const]),
-  {
-    header: "Value",
-    value: (r) => r.value,
-    format: "money",
-    total: totalValue > 0 && totalValue,
-    cell: (r) => valueText(r.value, r.noCostQty ?? r.palletNoCostQty),
-  },
+const valueColumns = (detailed: boolean, totalValue: number): ReadonlyArray<ReportColumn<Row>> => [
+  { header: "Quantity", value: (r) => r.quantity, ...quantity },
+  { header: detailed ? "Unit cost" : "Average cost", value: (r) => r.unitCost, ...unitPrice },
+  ...(detailed ? [] : [noCostColumn]),
+  valueColumn(totalValue, (r) => r.noCostQty ?? r.palletNoCostQty),
 ];
 
 const includeLabels = {
@@ -148,10 +135,7 @@ const includeLabels = {
 };
 
 function MaterialValuationPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [search, setSearch] = useReportSearch(Route);
 
   const asAt = (search.asAt ?? todayIso()) as IsoDate;
   const detailed = search.detailed ?? false;
@@ -163,7 +147,7 @@ function MaterialValuationPage() {
       ...(search.include ? { include: search.include } : {}),
       ...(detailed ? { detailed: true } : {}),
       ...(search.noCost ? { noCostOnly: true } : {}),
-      ...partRangePayload(search, false),
+      ...partsPayload(search),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -173,8 +157,8 @@ function MaterialValuationPage() {
       actions={<AdjustStockAction quiet />}
       description="Board, rolls and bought-in material on hand at the end of a day, rebuilt from the stock audit."
       filters={
-        <FilterBar>
-          <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
+        <>
+          <AsAtFilter asAt={asAt} setSearch={setSearch} />
           <SelectFilter
             label="Kind"
             value={search.kind}
@@ -196,13 +180,9 @@ function MaterialValuationPage() {
             checked={detailed}
             onChange={(checked) => setSearch({ detailed: checked || undefined })}
           />
-          <CheckboxFilter
-            label="Only stock at no cost"
-            checked={search.noCost ?? false}
-            onChange={(checked) => setSearch({ noCost: checked || undefined })}
-          />
-          <PartRangeFilter value={search} onChange={setSearch} />
-        </FilterBar>
+          <NoCostFilter search={search} setSearch={setSearch} />
+          <PartRangeFilter search={search} setSearch={setSearch} />
+        </>
       }
     >
       <QueryView atom={atom}>
@@ -220,24 +200,12 @@ function MaterialValuationPage() {
               `As at ${date(valuation.asAt)}`,
               includeLabels[search.include ?? "all"],
               ...(search.kind ? [label(search.kind)] : []),
-              ...partRangeCriteria(search, false),
+              ...partsCriteria(search),
               ...(search.noCost ? ["Only stock at no cost"] : []),
             ]}
             notes={valuationNotes(valuation, search.noCost ?? false)}
             summary={
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-8">
-                  <ReportFigure label="Total value" value={totalValueText(valuation)} />
-                  <ReportFigure label="Parts" value={qty(valuation.lineCount)} />
-                  <ReportFigure label="Parts at no cost" value={qty(valuation.noCostLines)} />
-                </div>
-                <NoCostOnlyButton
-                  noCostLines={valuation.noCostLines}
-                  noCostOnly={search.noCost ?? false}
-                  onNoCostOnly={(only) => setSearch({ noCost: only || undefined })}
-                />
-                <p className="text-muted-foreground text-xs">{valuation.basis}</p>
-              </div>
+              <ValuationSummary valuation={valuation} search={search} setSearch={setSearch} />
             }
             empty={
               search.noCost ? "No material held at no cost." : "No material held at that date."
