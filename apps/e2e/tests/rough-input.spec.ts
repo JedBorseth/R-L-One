@@ -1,29 +1,21 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import {
-  newCustomer,
-  newQuote,
-  openQuote,
-  priceOf,
-  pricePanel,
-  testCode,
-} from "./quotes-helpers.ts";
-import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import { issue, manualInvoice } from "./invoice-helpers.ts";
+import { boughtPart, supplierNamed } from "./office-helpers.ts";
+import { newQuote, openQuote, priceOf, pricePanel, testCode } from "./quotes-helpers.ts";
+import { addStock, approvedItem, closeWith, customerNamed, taxedCustomer } from "./records.ts";
 import { openDialog, press, rowWith } from "./screen.ts";
 
 test.setTimeout(90_000);
 
+const alertSaying = (scope: Page | Locator, text: string) =>
+  scope.getByRole("alert").filter({ hasText: text });
+
 test("adjusting stock asks about a quantity the stock doesn't explain", async ({ page, rpc }) => {
-  const partNo = `ZZ-R${testCode()}`;
-  const part = await rpc.createPart({ kind: "other", partNo, description: "ZZ tape" });
+  const part = await boughtPart(rpc);
   const onHand = async () => (await rpc.getPart({ id: part.id })).physical;
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: part.id,
-    quantityDelta: 10,
-    reasonText: "ZZ opening stock",
-  });
+  const pallet = await addStock(rpc, part.id, 10);
 
   await page.goto(`/stock/${part.id}`);
   const form = await openDialog(page, "Adjust stock", "Adjust pallet stock", { timeout: 30_000 });
@@ -32,7 +24,7 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
   await form.getByLabel("Confirm shared stock adjustment").check();
   const save = form.getByRole("button", { name: "Save adjustment" });
   await save.click();
-  const question = form.getByRole("alert").filter({ hasText: "Is that right?" });
+  const question = alertSaying(form, "Is that right?");
   await expect(question).toContainText("the 10 in stock");
   // Pressing Save again is no answer.
   await save.click();
@@ -52,9 +44,10 @@ test("adjusting stock asks about a quantity the stock doesn't explain", async ({
 });
 
 test("an order asks once about a quantity its item never had", async ({ page, rpc }) => {
-  const { code } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ slipped carton" });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
+  const code = await customerNamed(rpc, "ZZ Slipped");
+  const specNo = await approvedItem(rpc, code, "ZZ slipped carton", {
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   const line = page.getByRole("region", { name: "Line 1", exact: true });
@@ -62,9 +55,7 @@ test("an order asks once about a quantity its item never had", async ({ page, rp
   await quantity.fill("99999999999", { timeout: 30_000 });
   await quantity.blur();
   // The reason floats under the box, outside the line.
-  await expect(
-    page.getByRole("alert").filter({ hasText: "too big. The most is 10,000,000." }),
-  ).toBeVisible();
+  await expect(alertSaying(page, "too big. The most is 10,000,000.")).toBeVisible();
   await quantity.fill("40000");
   await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
   const enter = page.getByRole("button", { name: "Enter order" });
@@ -90,15 +81,13 @@ test("a quote says what its boxes take, and asks about a price nobody works out"
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
-  await openQuote(page, await newQuote(rpc, { quoteType: "partition", customerCode: code }));
+  const customerCode = await customerNamed(rpc, "ZZ Slipped");
+  await openQuote(page, await newQuote(rpc, { quoteType: "partition", customerCode }));
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 1", exact: true });
   const was = await quantity.inputValue();
   await quantity.fill("99999999999");
   await quantity.press("Tab");
-  await expect(
-    page.getByRole("alert").filter({ hasText: "too big. The most is 10,000,000." }),
-  ).toBeVisible();
+  await expect(alertSaying(page, "too big. The most is 10,000,000.")).toBeVisible();
   await quantity.fill(was);
 
   const price = priceOf(page, "1,000");
@@ -121,7 +110,7 @@ async function choosesACity(
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("City", { exact: true }).first().fill("ZZ Mine");
   await theirs();
-  const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
+  const notice = alertSaying(dialog, "Someone else saved this");
   await expect(notice).toContainText("City: theirs is ZZ Theirs");
   await press(dialog, save, { exact: true });
   await expect(page.getByText(/Someone else changed the city/)).toBeVisible();
@@ -133,7 +122,7 @@ async function choosesACity(
 }
 
 test("a customer or supplier changed in another tab is not saved over", async ({ page, rpc }) => {
-  const { code } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Two tabs");
   await page.goto(`/customers/${code}`);
   await press(page, "Edit", { exact: true, timeout: 30_000 });
   await choosesACity(
@@ -143,8 +132,7 @@ test("a customer or supplier changed in another tab is not saved over", async ({
     async () => (await rpc.getCustomer({ code })).city,
   );
 
-  const supplier = testCode();
-  await rpc.createSupplier({ code: supplier, name: `ZZ Mill ${supplier}` });
+  const supplier = await supplierNamed(rpc, "ZZ Mill");
   await page.goto(`/suppliers/${supplier}`);
   await press(page, "Edit", { exact: true, timeout: 30_000 });
   await choosesACity(
@@ -165,7 +153,7 @@ test("a board grade changed in another tab shows both values", async ({ page, rp
   const weight = dialog.getByLabel("Weight (lbs per 1000 ft²)");
   await weight.fill("120");
   await rpc.updateMaterial({ id, lbsPerMsf: 140 });
-  const notice = dialog.getByRole("alert").filter({ hasText: "Someone else saved this" });
+  const notice = alertSaying(dialog, "Someone else saved this");
   await expect(notice).toContainText("Weight: theirs is 140");
   await press(notice, "Keep what I typed");
   await closeWith(dialog, "Save grade");
@@ -193,7 +181,7 @@ test("a box says what isn't a number, and a refusal goes once the form is edited
   await grade.fill(taken);
   const add = dialog.getByRole("button", { name: "Add grade" });
   await add.click();
-  const refusal = dialog.getByRole("alert").filter({ hasText: "already exists" });
+  const refusal = alertSaying(dialog, "already exists");
   await expect(refusal).toBeVisible();
   // It was about what was there before: another box is enough for it to go.
   await weight.fill("125");
@@ -211,13 +199,8 @@ test("an invoice issued in another tab leaves what was typed where it can be cop
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Two tabs ${code}`, taxCode: tax.code });
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 }],
-  });
+  const { code } = await taxedCustomer(rpc, "ZZ Two tabs");
+  const { invoiceNo } = await manualInvoice(rpc, code);
   await page.goto(`/invoices/${invoiceNo}`);
   const edit = await openDialog(page, "Edit", `Edit invoice ${invoiceNo}`, {
     exact: true,
@@ -225,7 +208,7 @@ test("an invoice issued in another tab leaves what was typed where it can be cop
   });
   await edit.getByLabel("Customer PO").fill("ZZ-PO-TYPED");
 
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
   await expect(edit.getByTestId("moved-on")).toContainText(
     `Invoice ${invoiceNo} was issued while you had it open`,
   );

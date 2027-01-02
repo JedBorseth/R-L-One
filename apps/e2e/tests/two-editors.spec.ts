@@ -1,17 +1,10 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import {
-  boardOnFile,
-  newCustomer,
-  newQuote,
-  openQuote,
-  priceOf,
-  retirePriceBook,
-  testCode,
-} from "./quotes-helpers.ts";
-import { orderItem, priceAndApprove } from "./records.ts";
-import { press } from "./screen.ts";
+import { expect, test } from "./fixtures.ts";
+import { holds, sidebar, supplierNamed } from "./office-helpers.ts";
+import { boardOnFile, newQuote, openQuote, priceOf, retirePriceBook } from "./quotes-helpers.ts";
+import { closeWith, customerNamed, orderedItem } from "./records.ts";
+import { press, rowLinking } from "./screen.ts";
 
 test.setTimeout(120_000);
 
@@ -20,32 +13,25 @@ test.afterEach(async ({ rpc }) => {
   while (booksToRetire.length > 0) await retirePriceBook(rpc, booksToRetire.pop()!);
 });
 
-/** An order for 1,000 of an approved item. */
-async function newOrder(rpc: Rpc) {
-  const { code, name } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ shared carton" });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, priceEach: 1.5 }]);
-  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
-  return { code, name, orderNo: order.orderNo };
-}
-
-async function openOrderEdit(page: Page, orderNo: number) {
-  await page.goto(`/orders/${orderNo}`);
-  return editOpenOrder(page);
-}
-
 async function editOpenOrder(page: Page) {
   await press(page, "Edit order date, delivery and instructions", { timeout: 30_000 });
   return page.getByRole("dialog");
+}
+
+/** Somebody goes to Suppliers with something typed, is asked, and stays. */
+async function leaveAndStay(page: Page) {
+  await sidebar(page).getByRole("link", { name: "Suppliers", exact: true }).click();
+  await press(page.getByRole("dialog", { name: "Leave without saving?" }), "Stay");
 }
 
 test("two people on one order keep each other's changes, and choose where both changed one", async ({
   page,
   rpc,
 }) => {
-  const { orderNo } = await newOrder(rpc);
+  const { orderNo } = await orderedItem(rpc, "ZZ Shared");
   const saved = () => rpc.getSalesOrder({ orderNo });
-  const dialog = await openOrderEdit(page, orderNo);
+  await page.goto(`/orders/${orderNo}`);
+  const dialog = await editOpenOrder(page);
   const instructions = dialog.getByLabel("Special instructions");
   await instructions.fill("ZZ mine");
 
@@ -66,8 +52,7 @@ test("two people on one order keep each other's changes, and choose where both c
 
   await press(notice, "Keep what I typed");
   await expect(notice).toHaveCount(0);
-  await press(dialog, "Save", { exact: true });
-  await expect(dialog).toBeHidden();
+  await closeWith(dialog, /^Save$/);
   expect(await saved()).toMatchObject({
     orderDate: theirDate,
     specialInstructions: "ZZ mine",
@@ -75,8 +60,8 @@ test("two people on one order keep each other's changes, and choose where both c
 });
 
 test("two people on one quote: their size and mine both go in", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const customerCode = await customerNamed(rpc, "ZZ Shared");
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode });
   const saved = () => rpc.getQuote({ quoteNo: quote.quoteNo });
   await openQuote(page, quote);
   await page.getByRole("textbox", { name: "Width", exact: true }).fill("11");
@@ -86,8 +71,7 @@ test("two people on one quote: their size and mine both go in", async ({ page, r
   await rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: { ...inputs, L: 21 } });
   await expect(page.getByText(/Someone else saved this quote .* changed the length/)).toBeVisible();
   await press(page, "Add their changes to mine");
-  await expect(page.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("21");
-  await expect(page.getByRole("textbox", { name: "Width", exact: true })).toHaveValue("11");
+  await holds(page, { Length: "21", Width: "11" }, { exact: true });
   await press(page, /^Save/);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   expect((await saved()).inputs).toMatchObject({ L: 21, W: 11 });
@@ -99,8 +83,8 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
 }) => {
   const { grade, book: code } = await boardOnFile(rpc);
   booksToRetire.push(code);
-  const customer = await newCustomer(rpc);
-  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode: customer.code });
+  const customerCode = await customerNamed(rpc, "ZZ Shared");
+  const quote = await newQuote(rpc, { quoteType: "slotted", customerCode });
   const { inputs } = await rpc.getQuote({ quoteNo: quote.quoteNo });
   await rpc.saveQuote({
     quoteNo: quote.quoteNo,
@@ -114,8 +98,7 @@ test("a quote opens at the prices it was saved at, and says what today's costs w
   await expect(moved).toHaveCount(0);
 
   // Board goes to four times the price.
-  const books = await rpc.listPriceBooks({});
-  const book = books.find((b) => b.code === code)!;
+  const book = (await rpc.listPriceBooks({})).find((b) => b.code === code)!;
   await rpc.upsertPriceBook({
     code,
     name: book.name,
@@ -138,7 +121,7 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
   page,
   rpc,
 }) => {
-  const { orderNo } = await newOrder(rpc);
+  const { orderNo } = await orderedItem(rpc, "ZZ Shared");
   // Opened from the list, so Back stays in the app: out of a page loaded on its own, the browser
   // asks instead. Retried: typing before the page hydrates searches nothing.
   await page.goto("/orders");
@@ -148,8 +131,7 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
     await search.fill(String(orderNo));
     await expect(page).toHaveURL(/[?&]q=/, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await page
-    .getByRole("row")
+  await rowLinking(page, orderNo)
     .getByRole("link", { name: String(orderNo), exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
@@ -165,18 +147,12 @@ test("Back asks before a form or a supplier invoice loses what was typed", async
   await press(asks, "Discard");
   await expect(page).toHaveURL(/\/orders(\?.*)?$/);
 
-  const supplier = testCode();
-  await rpc.createSupplier({ code: supplier, name: `ZZ Mill ${supplier}` });
+  const supplier = await supplierNamed(rpc, "ZZ Mill");
   await page.goto(`/supplier-invoices/new?supplier=${supplier}`);
   const number = page.getByLabel("Supplier invoice no.");
   await expect(page.getByRole("combobox", { name: "Supplier" })).toContainText("ZZ Mill");
   await number.fill("ZZINV-LEAVE");
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Suppliers", exact: true })
-    .click();
-  const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
-  await press(leaving, "Stay");
+  await leaveAndStay(page);
   await expect(number).toHaveValue("ZZINV-LEAVE");
 });
 
@@ -184,11 +160,11 @@ test("a new order goes on to the PO after the customer, warns of a past date, an
   page,
   rpc,
 }) => {
-  const { code, name } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Keys");
   await page.goto("/orders/new");
   await page.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
-  await expect(page.getByRole("option", { name })).toBeVisible();
+  await expect(page.getByRole("option", { name: `ZZ Keys ${code}` })).toBeVisible();
   await page.keyboard.press("Enter");
   const po = page.getByLabel("Customer PO", { exact: true });
   await expect(po).toBeFocused();
@@ -202,11 +178,6 @@ test("a new order goes on to the PO after the customer, warns of a past date, an
   await expect(past).toHaveCount(0);
 
   // No line yet, and still something to lose.
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Suppliers", exact: true })
-    .click();
-  const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
-  await press(leaving, "Stay");
+  await leaveAndStay(page);
   await expect(po).toHaveValue("ZZ-PO-KEYS");
 });

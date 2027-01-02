@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { loaded, openLoaded, pick } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
@@ -18,8 +19,7 @@ const detail = (page: Page, label: string) =>
 
 /** Picks `option` in the select labelled `label`. */
 async function choose(page: Page, label: string, option: string | RegExp) {
-  await page.getByLabel(label, { exact: true }).click();
-  await page.getByRole("option", { name: option }).click();
+  await pick(page, label, option);
 }
 
 test("adds a style, edits it and sets its standard route", async ({ page, rpc }) => {
@@ -39,13 +39,12 @@ test("adds a style, edits it and sets its standard route", async ({ page, rpc })
   }
 
   await openPage(page, "/setup/styles", "Styles");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
 
   // A new style opens on its own page.
   const create = await openDialog(page, "New style", "New style");
   await create.getByLabel("Style number").fill(styleNo.toLowerCase());
-  await create.getByLabel("Flute", { exact: true }).click();
-  await page.getByRole("option", { name: `${flute} · ZZ e2e flute` }).click();
+  await pick(create, "Flute", `${flute} · ZZ e2e flute`);
   await fillIn(create, { Description: "ZZ e2e tray", "Minimum job value": "75" });
   await create.getByLabel("Flap required").click();
   await closeWith(create, "Add style");
@@ -104,11 +103,9 @@ test("refuses a style number already used in the flute", async ({ page, rpc }) =
   const style = await rpc.createStyle({ styleNo, fluteCode: flute });
   cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
 
-  await page.goto("/setup/styles");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await openLoaded(page, "/setup/styles");
   const create = await openDialog(page, "New style", "New style");
   await create.getByLabel("Style number").fill(styleNo);
-  await create.getByLabel("Flute", { exact: true }).click();
-  await page.getByRole("option", { name: `${flute} · ZZ e2e flute` }).click();
+  await pick(create, "Flute", `${flute} · ZZ e2e flute`);
   await isRefused(create, "Add style", `Style ${styleNo}/${flute} already exists`);
 });

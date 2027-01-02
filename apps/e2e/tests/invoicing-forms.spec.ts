@@ -181,8 +181,7 @@ test("a credit override asks before dropping a reason, and links to the invoice 
   await expect(page.getByText("No credit overrides.")).toBeVisible();
   const dialog = await openDialog(page, "Add override", "Add credit override");
   await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(name);
-  await dialog.getByLabel("Lets through").click();
-  await page.getByRole("option", { name: "One shipment" }).click();
+  await choose(dialog, "Lets through", "One shipment");
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { pageAs, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { sidebar, pressUntil } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, isRefused, openDialog, press, rowWith, shows } from "./screen.ts";
@@ -39,10 +40,7 @@ test("an admin adds an outside address with the outside role, and it signs in to
     await page.goto("/setup/users");
     await expect(page.getByText("Not signed in yet")).toBeVisible();
     const dialog = page.getByRole("dialog");
-    await expect(async () => {
-      await press(page, "Add someone", { timeout: 2_000 });
-      await expect(dialog).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 20_000 });
+    await pressUntil(page, "Add someone", dialog);
     await dialog.getByLabel("Email", { exact: true }).fill(email);
     // An address that isn't the company's is offered the outside role alone.
     await expect(dialog.getByRole("checkbox")).toHaveCount(1);
@@ -62,17 +60,13 @@ test("an admin adds an outside address with the outside role, and it signs in to
 });
 
 test("a design request goes to the outside designer and back, and they open nothing else", async ({
-  browser,
   page: ours,
+  pageAs,
 }) => {
   const title = `ZZ jar tray ${testCode()}`;
   await ours.goto("/design-requests");
   const add = ours.getByRole("dialog", { name: "New design request" });
-  // The page is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if (!(await add.isVisible())) await ours.getByRole("button", { name: "New request" }).click();
-    await expect(add).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  await pressUntil(ours, "New request", add);
   await isRefused(add, "Send request", "Say what to draw");
   await fillIn(add, {
     "What to draw": title,
@@ -103,7 +97,7 @@ test("a design request goes to the outside designer and back, and they open noth
   expect(await sidewaysScrollers(ours)).toEqual([]);
   await ours.setViewportSize(desktop);
 
-  const page = await pageAs(browser, ["designer"]);
+  const page = await pageAs(["designer"]);
   // Everything their page asks the server for is theirs to ask.
   const refused: Array<string> = [];
   page.on("response", async (response) => {
@@ -111,60 +105,56 @@ test("a design request goes to the outside designer and back, and they open noth
     const body = await response.text().catch(() => "");
     if (body.includes('"Forbidden"')) refused.push(body);
   });
-  try {
-    await page.goto("/");
-    await expect(page).toHaveURL(/\/design-requests(\?|$)/);
-    // No menu and no search: the one page.
-    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Jump to/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
-    await rowWith(page, title)
-      .getByRole("link", { name: requestNo, exact: true })
-      .click({ timeout: 30_000 });
-    await expect(page.getByText("12 x 9 x 4")).toBeVisible();
-    for (const name of ["ZZ jars.png", "Picture 2.png"]) {
-      const picture = pictures(page).getByRole("img", { name });
-      // Drawn, not a broken image: the designer may read the file itself.
-      await expect
-        .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
-        .toBeGreaterThan(0);
-    }
-    await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
-
-    // On a phone nothing on either page scrolls sideways: the list is stacked, not a table.
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await sidewaysScrollers(page)).toEqual([]);
-    await page.goto("/design-requests");
-    await expect(
-      page.getByRole("list", { name: "Design requests" }).getByRole("link", { name: title }),
-    ).toBeVisible();
-    expect(await sidewaysScrollers(page)).toEqual([]);
-    await page.goto(`/design-requests/${requestNo}`);
-    await page.setViewportSize({ width: 1440, height: 900 });
-
-    const ask = await openDialog(page, "Ask a question", "Ask a question");
-    await ask.getByLabel("Your question").fill("ZZ which flute?");
-    await press(ask, "Ask a question");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("On hold");
-    await expect(page.getByTestId("comment")).toContainText("ZZ which flute?");
-
-    await page
-      .getByLabel("Files to upload")
-      .setInputFiles({ name: "ZZ tray.ard", mimeType: "", buffer: Buffer.from("ZZ drawing") });
-    await expect(page.getByText("ZZ tray.ard").first()).toBeVisible();
-    const send = await openDialog(page, "Send for checking", "Send for checking");
-    await send.getByLabel("CAD number").fill("ZZ-CAD-7");
-    await press(send, "Send for checking");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("To check");
-
-    for (const closed of ["/specs", "/tooling/dies", "/quotes", "/customers", "/setup/users"]) {
-      await page.goto(closed);
-      await expect(page.getByTestId("no-access")).toBeVisible();
-    }
-    expect(refused).toEqual([]);
-  } finally {
-    await page.context().close();
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/design-requests(\?|$)/);
+  // No menu and no search: the one page.
+  await expect(sidebar(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Jump to/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
+  await rowWith(page, title)
+    .getByRole("link", { name: requestNo, exact: true })
+    .click({ timeout: 30_000 });
+  await expect(page.getByText("12 x 9 x 4")).toBeVisible();
+  for (const name of ["ZZ jars.png", "Picture 2.png"]) {
+    const picture = pictures(page).getByRole("img", { name });
+    // Drawn, not a broken image: the designer may read the file itself.
+    await expect
+      .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
   }
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+
+  // On a phone nothing on either page scrolls sideways: the list is stacked, not a table.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await sidewaysScrollers(page)).toEqual([]);
+  await page.goto("/design-requests");
+  await expect(
+    page.getByRole("list", { name: "Design requests" }).getByRole("link", { name: title }),
+  ).toBeVisible();
+  expect(await sidewaysScrollers(page)).toEqual([]);
+  await page.goto(`/design-requests/${requestNo}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const ask = await openDialog(page, "Ask a question", "Ask a question");
+  await ask.getByLabel("Your question").fill("ZZ which flute?");
+  await press(ask, "Ask a question");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("On hold");
+  await expect(page.getByTestId("comment")).toContainText("ZZ which flute?");
+
+  await page
+    .getByLabel("Files to upload")
+    .setInputFiles({ name: "ZZ tray.ard", mimeType: "", buffer: Buffer.from("ZZ drawing") });
+  await expect(page.getByText("ZZ tray.ard").first()).toBeVisible();
+  const send = await openDialog(page, "Send for checking", "Send for checking");
+  await send.getByLabel("CAD number").fill("ZZ-CAD-7");
+  await press(send, "Send for checking");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("To check");
+
+  for (const closed of ["/specs", "/tooling/dies", "/quotes", "/customers", "/setup/users"]) {
+    await page.goto(closed);
+    await expect(page.getByTestId("no-access")).toBeVisible();
+  }
+  expect(refused).toEqual([]);
 
   await ours.goto(`/design-requests/${requestNo}`);
   await expect(ours.getByText("ZZ-CAD-7")).toBeVisible();
@@ -173,20 +163,16 @@ test("a design request goes to the outside designer and back, and they open noth
   await expect(ours.getByRole("heading", { level: 1 })).toContainText("Done");
 });
 
-test("the warehouse receives and ships without quotes or prices", async ({ browser }) => {
-  const page = await pageAs(browser, ["warehouse"]);
-  try {
-    await page.goto("/");
-    const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Items", exact: true })).toBeVisible();
-    for (const hidden of ["Quotes", "Customers", "Invoices", "Customer prices"]) {
-      await expect(nav.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
-    }
-    await page.goto("/quotes");
-    await expect(page.getByTestId("no-access")).toBeVisible();
-    await page.goto("/stock");
-    await expect(page.getByRole("button", { name: "Adjust stock" })).toBeVisible();
-  } finally {
-    await page.context().close();
+test("the warehouse receives and ships without quotes or prices", async ({ pageAs }) => {
+  const page = await pageAs(["warehouse"]);
+  await page.goto("/");
+  const nav = sidebar(page);
+  await expect(nav.getByRole("link", { name: "Items", exact: true })).toBeVisible();
+  for (const hidden of ["Quotes", "Customers", "Invoices", "Customer prices"]) {
+    await expect(nav.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   }
+  await page.goto("/quotes");
+  await expect(page.getByTestId("no-access")).toBeVisible();
+  await page.goto("/stock");
+  await expect(page.getByRole("button", { name: "Adjust stock" })).toBeVisible();
 });

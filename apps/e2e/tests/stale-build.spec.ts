@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
+import { sidebar } from "./office-helpers.ts";
 import { customerNamed } from "./records.ts";
 import { openPage } from "./screen.ts";
 
@@ -44,10 +45,7 @@ test("a screen the old build no longer has opens after one reload", async ({ pag
   await expect(input).toBeHidden();
 
   const reloads = await deployOver(page);
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Delivery schedule" })
-    .click();
+  await sidebar(page).getByRole("link", { name: "Delivery schedule" }).click();
   await expect(page.getByRole("heading", { name: "Delivery schedule", level: 1 })).toBeVisible();
   await expect.poll(reloads).toBe(1);
   await expect(page).toHaveURL(/\/trips\/schedule$/);

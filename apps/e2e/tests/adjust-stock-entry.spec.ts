@@ -1,3 +1,4 @@
+import { pressUntil } from "./office-helpers.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { fillIn, openPage, press } from "./screen.ts";
@@ -41,11 +42,7 @@ test("a part with a long description doesn't widen Adjust stock", async ({ page,
   await rpc.bookToStock({ woNo, quantity: 100 });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/stock/pallets");
-  const form = page.getByRole("dialog", { name: "Adjust stock", exact: true });
-  await expect(async () => {
-    await press(page, "Adjust stock");
-    await expect(form).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  const form = await pressUntil(page, "Adjust stock", page.getByRole("dialog", { name: "Adjust stock", exact: true }));
   await form.getByRole("combobox", { name: "Part" }).click();
   await page.getByPlaceholder("Search part no. or description…").fill(specNo);
   await page.getByRole("option").filter({ hasText: specNo }).first().click();

@@ -1,5 +1,6 @@
+import { pressUntil } from "./office-helpers.ts";
 import type { Browser, Page } from "@playwright/test";
-import { pageAs, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { acquireQuotingSettingsLock, newCustomer, newQuote } from "./quotes-helpers.ts";
@@ -29,86 +30,67 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
   browser,
 }) => {
   const page = await salesRep(browser);
-  try {
-    await page.goto("/");
-    // The sales default puts the rep's orders this week first, then the quotes to chase and to
-    // send, and the lead times. (This rep has no rep code: "Orders this week" is everyone's.)
-    for (const panel of [
-      "Orders this week",
-      "Orders I'm following",
-      "Quote follow-ups",
-      "Ready to send",
-      "Lead times",
-      "Orders taken",
-    ]) {
-      await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
-    }
-    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
-
-    const dialog = page.getByRole("dialog", { name: "Customize your Sales dashboard" });
-    await expect(async () => {
-      await press(page, "Customize");
-      await expect(dialog).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    // Nothing is set yet, so there is no default to go back to.
-    await expect(dialog.getByRole("button", { name: "Reset to the Sales default" })).toBeDisabled();
-    await dialog.getByRole("checkbox", { name: /^Orders taken/ }).click();
-    await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
-    // Lead times to just under Waiting on you (above Board decisions sent back, too).
-    for (let i = 0; i < 8; i++) {
-      await press(dialog, "Move Lead times up");
-    }
-    await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();
-    await press(dialog, "Save");
-    await expect(dialog).toHaveCount(0);
-
-    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
-    await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
-
-    // Kept in their preferences: still so after a reload.
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
-    await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
-
-    await expect(async () => {
-      await press(page, "Customize");
-      await expect(dialog).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await press(dialog, "Reset to the Sales default");
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
-    // Board decisions sent back comes first when another test has left one sent back.
-    await expect(
-      panelHeadings(page).filter({ hasNotText: "Board decisions sent back" }).nth(1),
-    ).toHaveText("Orders this week");
-  } finally {
-    await page.context().close();
+  await page.goto("/");
+  // The sales default puts the rep's orders this week first, then the quotes to chase and to
+  // send, and the lead times. (This rep has no rep code: "Orders this week" is everyone's.)
+  for (const panel of [
+    "Orders this week",
+    "Orders I'm following",
+    "Quote follow-ups",
+    "Ready to send",
+    "Lead times",
+    "Orders taken",
+  ]) {
+    await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
   }
+  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
+
+  const dialog = await pressUntil(page, "Customize", page.getByRole("dialog", { name: "Customize your Sales dashboard" }));
+  // Nothing is set yet, so there is no default to go back to.
+  await expect(dialog.getByRole("button", { name: "Reset to the Sales default" })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /^Orders taken/ }).click();
+  await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
+  // Lead times to just under Waiting on you (above Board decisions sent back, too).
+  for (let i = 0; i < 8; i++) {
+    await press(dialog, "Move Lead times up");
+  }
+  await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();
+  await press(dialog, "Save");
+  await expect(dialog).toHaveCount(0);
+
+  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
+  await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
+
+  // Kept in their preferences: still so after a reload.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
+  await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
+
+  await pressUntil(page, "Customize", dialog);
+  await press(dialog, "Reset to the Sales default");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
+  // Board decisions sent back comes first when another test has left one sent back.
+  await expect(
+    panelHeadings(page).filter({ hasNotText: "Board decisions sent back" }).nth(1),
+  ).toHaveText("Orders this week");
 });
 
-test("Customize offers only the panels someone may see", async ({ browser }) => {
-  const page = await pageAs(browser, ["shopfloor"]);
-  try {
-    await page.goto("/");
-    const dialog = page.getByRole("dialog", { name: "Customize your Shop floor dashboard" });
-    await expect(async () => {
-      await press(page, "Customize");
-      await expect(dialog).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await expect(dialog.getByRole("checkbox", { name: /^Shortcuts/ })).toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: /^Production load/ })).toBeChecked();
-    // No selling prices, and they send no quotes: not offered.
-    for (const panel of [/^Net sales/, /^Order intake/, /^Ready to send/, /^Quote follow-ups/]) {
-      await expect(dialog.getByRole("checkbox", { name: panel })).toHaveCount(0);
-    }
-    await press(dialog, "Cancel");
-    await expect(dialog).toHaveCount(0);
-  } finally {
-    await page.context().close();
+test("Customize offers only the panels someone may see", async ({ pageAs }) => {
+  const page = await pageAs(["shopfloor"]);
+  await page.goto("/");
+  const dialog = await pressUntil(page, "Customize", page.getByRole("dialog", { name: "Customize your Shop floor dashboard" }));
+  await expect(dialog.getByRole("checkbox", { name: /^Shortcuts/ })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /^Production load/ })).toBeChecked();
+  // No selling prices, and they send no quotes: not offered.
+  for (const panel of [/^Net sales/, /^Order intake/, /^Ready to send/, /^Quote follow-ups/]) {
+    await expect(dialog.getByRole("checkbox", { name: panel })).toHaveCount(0);
   }
+  await press(dialog, "Cancel");
+  await expect(dialog).toHaveCount(0);
 });
 
 test("Ready to send lists your own quotes, or everyone's, and remembers which", async ({

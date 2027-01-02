@@ -1,13 +1,10 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { openDialog, openPage } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
-
-const HEARD = { timeout: 30_000 };
 
 /** The label in the page's header, and the one over an open dialog: the last is on top. */
 const label = (page: Page) => page.locator('[data-slot="editing-label"]').last();
@@ -18,10 +15,10 @@ const openEdit = async (page: Page, name: string) => {
   return sheet;
 };
 
-test("shows who else is editing a record until they stop", async ({ page, browser, rpc }) => {
+test("shows who else is editing a record until they stop", async ({ page, rpc, pageAs }) => {
   const customer = await newCustomer(rpc);
   const path = `/customers/${customer.code}`;
-  const sales = await pageAs(browser, ["sales"]);
+  const sales = await pageAs(["sales"]);
   for (const each of [page, sales]) {
     await openPage(each, path, customer.name);
   }
@@ -32,7 +29,7 @@ test("shows who else is editing a record until they stop", async ({ page, browse
   await expect(label(page)).toHaveCount(0);
 
   await theirs.getByLabel("City").fill("Zedton");
-  await expect(label(page)).toHaveText("zz-e2e-sales is editing…", HEARD);
+  await expect(label(page)).toHaveText("zz-e2e-sales is editing…");
   await expect(label(sales)).toHaveCount(0);
 
   // It stays in sight over a form of one's own, and each sees the other.
@@ -40,15 +37,14 @@ test("shows who else is editing a record until they stop", async ({ page, browse
   await expect(page.locator('[data-slot="editing-label"]')).toHaveCount(2);
   await expect(label(page)).toBeInViewport();
   await ours.getByLabel("City").fill("Zedville");
-  await expect(label(sales)).toContainText("is editing…", HEARD);
+  await expect(label(sales)).toContainText("is editing…");
 
   await closeWith(theirs, "Save");
-  await expect(label(page)).toHaveCount(0, HEARD);
+  await expect(label(page)).toHaveCount(0);
 
   // Leaving the site altogether with a change unsaved ends it as well.
   await (await openEdit(sales, customer.name)).getByLabel("City").fill("Zedham");
-  await expect(label(page)).toBeVisible(HEARD);
+  await expect(label(page)).toBeVisible();
   await sales.goto("about:blank");
-  await expect(label(page)).toHaveCount(0, HEARD);
-  await sales.context().close();
+  await expect(label(page)).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { supplierNamed } from "./office-helpers.ts";
 
 /**
  * A number typed with a finger on an office page (docs/ui.md, "A finger in a box for a number or a
@@ -23,8 +23,7 @@ test("a finger's first tap on a count marks it, a later one puts the cursor, and
   page,
   rpc,
 }) => {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const supplierCode = await supplierNamed(rpc, "ZZ Mill");
   const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,

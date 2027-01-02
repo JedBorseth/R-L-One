@@ -1,10 +1,11 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { firstStep, jobOf, jobToBook, openJob } from "./jobs.ts";
+import { holds, newBay } from "./office-helpers.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
-import { newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
-import { addCode } from "./records.ts";
-import { choose, contains, press, rowWith, says, shows } from "./screen.ts";
+import { newJob, printCount, stubPrint } from "./print-helpers.ts";
+import { closeWith, stockSheet } from "./records.ts";
+import { choose, contains, fillIn, press, rowWith, savedFile, says, shows } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -16,26 +17,23 @@ test.describe.configure({ timeout: 120_000 });
  * printed ahead of production with an address (PCKp007).
  */
 
-async function openJob(page: Page, woNo: number) {
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
+/** A job planned weeks ago and never run. */
+async function lateJob(rpc: Rpc, customerRef: string) {
+  const job = await newJob(rpc, { customerRef });
+  const { id: operationId } = await firstStep(rpc, job.woNo);
+  await rpc.planOperation({ operationId, plannedOn: businessDaysFromToday(-30) });
+  return job;
 }
 
 test("lists a machine's outstanding jobs, late ones included, loaded once the sheet is printed", async ({
   page,
   rpc,
 }) => {
-  const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-36" });
-  const job = await rpc.getWorksOrder({ woNo });
-  // Planned weeks ago and never run: still on the machine's list.
-  await rpc.planOperation({
-    operationId: job.operations[0]!.id,
-    plannedOn: businessDaysFromToday(-30),
-  });
+  // Still on the machine's list.
+  const { code, woNo, machineCode } = await lateJob(rpc, "ZZ-REF-36");
 
   await page.goto(`/bookings?machine=${machineCode}`);
-  await expect(page.getByText(`Outstanding on ${machineCode}`)).toBeVisible();
+  await shows(page, `Outstanding on ${machineCode}`);
   const row = rowWith(page, `PO-${code}`);
   await says(row, `PO-${code}`, "ZZ-REF-36", "Sheet not printed");
 
@@ -45,7 +43,7 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
 
   // Nothing planned later than the day asked for.
   await page.getByLabel("Planned through").fill(businessDaysFromToday(-60));
-  await expect(page.getByText(`Nothing outstanding on ${machineCode}`)).toBeVisible();
+  await shows(page, `Nothing outstanding on ${machineCode}`);
 
   // The job's route shows the same. On a wide screen: a narrower one keeps Late and may leave
   // Bookable out to fit.
@@ -60,19 +58,12 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
   page,
   rpc,
 }) => {
-  const { code, woNo, machineCode } = await newJob(rpc, { customerRef: "ZZ-REF-37" });
-  const job = await rpc.getWorksOrder({ woNo });
-  // Planned weeks ago and never run: the one-day work-to list would leave it out.
-  await rpc.planOperation({
-    operationId: job.operations[0]!.id,
-    plannedOn: businessDaysFromToday(-30),
-  });
+  // The one-day work-to list would leave it out.
+  const { code, woNo, machineCode } = await lateJob(rpc, "ZZ-REF-37");
 
   await page.goto(`/bookings?machine=${machineCode}`);
   await expect(rowWith(page, `PO-${code}`)).toBeVisible();
-  const download = page.waitForEvent("download");
-  await press(page, "Export CSV");
-  expect((await download).suggestedFilename()).toMatch(
+  expect((await savedFile(page, "Export CSV")).name).toMatch(
     new RegExp(`^machine-jobs-${machineCode}-through-.*\\.csv$`),
   );
 
@@ -96,7 +87,7 @@ test("prints and exports a machine's outstanding jobs, overdue ones included", a
 
   // Nothing planned by an earlier day: nothing to print.
   await page.goto(`/bookings/print?machine=${machineCode}&through=${businessDaysFromToday(-60)}`);
-  await expect(page.getByText("Nothing to print")).toBeVisible();
+  await shows(page, "Nothing to print");
   await expect(page.getByRole("button", { name: "Print", exact: true })).toHaveCount(0);
 });
 
@@ -104,32 +95,12 @@ test("issues board against what the job needs, on a chosen date, and books palle
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const material = await rpc.createMaterial({
-    grade: `${code}B`,
-    description: "ZZ e2e loading board",
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  await rpc.adjustStock({
-    partId: sheet.id,
-    quantityDelta: 300,
-    reasonText: "ZZ e2e board",
-    confirmSharedStock: true,
-  });
-  const { woNo } = await newJob(rpc, {
-    stockBoardPartId: sheet.id,
+  const sheet = await stockSheet(rpc);
+  const { code, woNo, operationId, operatorCode } = await jobToBook(rpc, {
+    stockBoardPartId: sheet.partId,
     numberOutDeckle: 2,
   });
-  const location = `ZZL${code.slice(-3)}`;
-  await addCode(rpc, "location", location, `ZZ Bay ${code}`);
-  const operator = `ZZOP${code.slice(-4)}`;
-  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
+  const location = await newBay(rpc);
 
   await openJob(page, woNo);
   // 1,000 boxes two up: 500 sheets, no overs; stock board is issued with 5% more.
@@ -141,25 +112,18 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("200");
   const issuedOn = businessDaysFromToday(-2);
   await issue.getByLabel("Issue date").fill(issuedOn);
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await closeWith(issue, /^Issue$/);
   await shows(page, /525\s*sheets\s*·\s*200\s*issued\s*·\s*325\s*to issue/);
-  const issued = await rpc.getWorksOrder({ woNo });
-  expect(new Date(issued.materialIssues[0]!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
+  const [issued] = (await jobOf(rpc, woNo)).materialIssues;
+  expect(new Date(issued!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
 
   // Book the machine, then put the stock to the bay and go straight to its labels.
-  const job = await rpc.getWorksOrder({ woNo });
-  await rpc.bookProduction({
-    operationId: job.operations[0]!.id,
-    goodQty: 400,
-    operatorCode: operator,
-    completeOperation: false,
-  });
+  await rpc.bookProduction({ operationId, goodQty: 400, operatorCode, completeOperation: false });
   await page.reload();
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("400");
-  await choose(stock, "Location", `ZZ Bay ${code}`);
+  await choose(stock, "Location", `ZZ e2e bay ${location}`);
   await stock.getByRole("checkbox", { name: "Print pallet labels" }).check();
   await press(stock, "Book to stock");
 
@@ -196,20 +160,14 @@ test("prints pallet labels ahead of production, with the customer's or the compa
   await expect(page).toHaveURL(/ahead=true/);
 
   // 1,000 at the spec's 250 a pallet: four labels.
-  await expect(page.getByRole("spinbutton", { name: "Labels" })).toHaveValue("4");
-  await expect(page.getByRole("spinbutton", { name: "Pallet quantity" })).toHaveValue("250");
+  await holds(page, { Labels: "4", "Pallet quantity": "250" });
   const four = await downloadPdf(page);
-  expect(four.pages.map((p) => squashed(p).match(/PALLET\dof\d/)?.[0])).toEqual([
-    "PALLET1of4",
-    "PALLET2of4",
-    "PALLET3of4",
-    "PALLET4of4",
-  ]);
+  expect(four.pages.map((p) => squashed(p).match(/PALLET\dof\d/)?.[0])).toEqual(
+    [1, 2, 3, 4].map((n) => `PALLET${n}of4`),
+  );
 
   // Three pallets of 300 and a last of 400.
-  await page.getByRole("spinbutton", { name: "Labels" }).fill("3");
-  await page.getByRole("spinbutton", { name: "Pallet quantity" }).fill("300");
-  await page.getByRole("spinbutton", { name: "Last pallet" }).fill("400");
+  await fillIn(page, { Labels: "3", "Pallet quantity": "300", "Last pallet": "400" });
   const three = await pdfSaying(page, "PALLET 3 of 3");
   expect(three.pages).toHaveLength(3);
   const last = squashed(three.pages[2] ?? "");

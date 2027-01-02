@@ -1,7 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
-import { testCode } from "./quotes-helpers.ts";
-import { CARTON, closeWith, orderItem } from "./records.ts";
+import { CARTON, closeWith, customerNamed, orderItem } from "./records.ts";
 import { openDialog } from "./screen.ts";
 
 /**
@@ -16,8 +15,7 @@ test("marks an item's reverse scores and warns when a machine takes fewer revers
     description: "ZZ reverse slotter",
     maxReverseTools: 1,
   });
-  const code = testCode(8);
-  await rpc.createCustomer({ code, name: `ZZ Reverse ${code}` });
+  const code = await customerNamed(rpc, "ZZ Reverse");
   // Four cross score lines along a 63 7/8" blank.
   const spec = await rpc.createSpec({
     customerCode: code,

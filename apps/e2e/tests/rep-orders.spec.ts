@@ -1,7 +1,14 @@
 import { signIn } from "./auth.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import {
+  addCode,
+  CARTON,
+  closeWith,
+  customerNamed,
+  orderItem,
+  priceAndApprove,
+} from "./records.ts";
 import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
@@ -14,12 +21,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** An order for a new customer (with `repCode`, if given) due in two working days. */
 async function orderDueSoon(rpc: Rpc, repCode?: string) {
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Rep orders ${code}`,
-    ...(repCode ? { repCode } : {}),
-  });
+  const code = await customerNamed(rpc, "ZZ Rep orders", { ...(repCode ? { repCode } : {}) });
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ rep carton",

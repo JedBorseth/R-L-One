@@ -2,6 +2,7 @@ import type { Page, Request } from "@playwright/test";
 import { signIn, TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { sidebar } from "./office-helpers.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
 import { rowWith } from "./screen.ts";
@@ -28,7 +29,7 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
   await expect(page.getByRole("table").first()).toBeVisible();
 
   const pageCustomers = countCalls(page, "pageCustomers");
-  const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", {
+  const link = sidebar(page).getByRole("link", {
     name: "Customers",
   });
   const answered = pageCustomers.answered();
@@ -77,7 +78,7 @@ test("hovering with an expired session stays put; following the link signs in", 
   // The session goes (cookies dropped in this browser only), then a link is hovered.
   await page.context().clearCookies();
   const pageCustomers = countCalls(page, "pageCustomers");
-  const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", {
+  const link = sidebar(page).getByRole("link", {
     name: "Customers",
   });
   const answered = pageCustomers.answered();
@@ -101,10 +102,7 @@ test("signing out drops what was prefetched", async ({ page }) => {
 
   const pageCustomers = countCalls(page, "pageCustomers");
   const answered = pageCustomers.answered();
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Customers" })
-    .hover();
+  await sidebar(page).getByRole("link", { name: "Customers" }).hover();
   await answered;
 
   await page.getByTestId("user-menu").click();
@@ -116,10 +114,7 @@ test("signing out drops what was prefetched", async ({ page }) => {
   await signIn(page.request);
   await page.goBack();
   await expect(page).toHaveURL(/\/suppliers$/);
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Customers" })
-    .click();
+  await sidebar(page).getByRole("link", { name: "Customers" }).click();
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
   expect(pageCustomers.count()).toBeGreaterThan(1);
 });

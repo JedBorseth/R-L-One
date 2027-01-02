@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { tabIsOpen } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
 import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
@@ -70,10 +71,7 @@ test("sells the house account's stock items to any customer, with their stock as
 
   // Its stock is Finish stock, not a customer's product.
   await page.goto("/stock?type=finishedStock");
-  await expect(page.getByRole("tab", { name: /^Finish stock/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, /^Finish stock/);
   await page.getByPlaceholder("Search parts…").fill(first.line.partNo);
   const row = rowWith(page, first.line.partNo);
   await expect(row).toHaveCount(1);

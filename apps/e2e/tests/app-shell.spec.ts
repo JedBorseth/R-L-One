@@ -1,4 +1,5 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { sidebar } from "./office-helpers.ts";
 import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
 
 /** A tab title for `trail`: it ends "RL One", or "RL One (Staging)" when run against staging. */
@@ -18,7 +19,7 @@ test("an unknown address shows the not-found page inside the app", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
   await expect(page.getByText("/ordrs/123")).toBeVisible();
   // The sidebar and header are still there, so there is a way on.
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await expect(sidebar(page)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
     "Page not found",
   );
@@ -69,7 +70,7 @@ test.describe("on a phone", () => {
 
   test("the sidebar closes once a screen is picked", async ({ page }) => {
     await page.goto("/");
-    const nav = page.getByRole("navigation", { name: "Main" });
+    const nav = sidebar(page);
     await expect(async () => {
       await page.locator('[data-sidebar="trigger"]').click();
       await expect(nav).toBeVisible({ timeout: 1000 });

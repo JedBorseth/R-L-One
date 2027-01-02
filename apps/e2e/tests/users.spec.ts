@@ -1,5 +1,6 @@
-import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import { STAFF_STATE, signIn } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+import { sidebar, pressUntil } from "./office-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith } from "./screen.ts";
 
@@ -60,10 +61,7 @@ test.describe("an admin", () => {
     await page.goto("/setup/users");
     await expect(page.getByText("Not signed in yet")).toBeVisible();
     const dialog = page.getByRole("dialog");
-    await expect(async () => {
-      await press(page, "Add someone", { timeout: 2_000 });
-      await expect(dialog).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 20_000 });
+    await pressUntil(page, "Add someone", dialog);
     await dialog.getByLabel("Email", { exact: true }).fill(email);
     await dialog.getByLabel("Read-only").check();
     await closeWith(dialog, "Save roles");
@@ -132,9 +130,9 @@ test.describe("an admin", () => {
   });
 
   test("lets Accounts change the company's tax numbers and nothing else there", async ({
-    browser,
+    pageAs,
   }) => {
-    const page = await pageAs(browser, ["accounts"]);
+    const page = await pageAs(["accounts"]);
     await page.goto("/setup/company");
     await expect(page.getByRole("button", { name: "Add registration" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Save company details" })).toBeVisible();
@@ -143,12 +141,11 @@ test.describe("an admin", () => {
     // How customers pay stays with an admin.
     await expect(page.getByLabel("How to pay")).toBeDisabled();
     await expect(page.getByLabel("Company name")).toBeDisabled();
-    await page.context().close();
   });
 
-  test("previews RL One as a role", async ({ browser }) => {
+  test("previews RL One as a role", async ({ browser, pageAs }) => {
     // Its own admin session: the preview cookie must not leak into other tests.
-    const page = await pageAs(browser, ["admin"]);
+    const page = await pageAs(["admin"]);
     await page.goto("/setup/users");
     // The user list loads in the browser: once it shows, React has hydrated and tabs respond.
     await expect(
@@ -162,7 +159,7 @@ test.describe("an admin", () => {
     await expect(page.getByTestId("preview-banner")).toContainText("Shop floor");
     // The shop floor can't manage users or see customers.
     await expect(page.getByTestId("no-access")).toBeVisible();
-    const nav = page.getByRole("navigation", { name: "Main" });
+    const nav = sidebar(page);
     await expect(nav.getByRole("link", { name: "Bookings", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Customers" })).toHaveCount(0);
 
@@ -172,6 +169,5 @@ test.describe("an admin", () => {
       await expect(page.getByTestId("preview-banner")).toHaveCount(0, { timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Users and roles" })).toBeVisible();
-    await page.context().close();
   });
 });

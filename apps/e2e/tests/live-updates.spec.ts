@@ -5,8 +5,6 @@ import { openPage } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
-const CATCH_UP = { timeout: 30_000 };
-
 /** Marks the page, so a reload (which would also show the change) fails the test. */
 const markLoaded = (page: Page) =>
   page.evaluate(() => {
@@ -23,7 +21,7 @@ test("a screen shows what somebody else changed, without a reload", async ({ pag
   const name = `${customer.name} renamed`;
   await rpc.updateCustomer({ code: customer.code, name });
 
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible(CATCH_UP);
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(await stillHere(page)).toBe(true);
 });
 
@@ -54,6 +52,6 @@ test("somebody else's change to a record never throws away what is being typed",
   await name.fill(draft.name);
   await expect(
     page.getByText("ZZ theirs").or(page.locator("textarea", { hasText: "ZZ theirs" })),
-  ).toBeVisible(CATCH_UP);
+  ).toBeVisible();
   await rpc.deletePriceIncrease({ id: increase.id });
 });

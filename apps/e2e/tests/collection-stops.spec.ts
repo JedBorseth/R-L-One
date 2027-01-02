@@ -1,3 +1,4 @@
+import { pressUntil } from "./office-helpers.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
@@ -65,12 +66,7 @@ test("adds a collection stop between drops and the driver collects it on the pho
     await page.goto(`/trips?date=${date}`);
     const card = page.getByRole("article", { name: label });
     await expect(card).toBeVisible();
-    const dialog = page.getByRole("dialog", { name: /Add a collection stop/ });
-    // A click before the page hydrates does nothing: try until the dialog opens.
-    await expect(async () => {
-      await press(card, "Add collection stop");
-      await expect(dialog).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
+    const dialog = await pressUntil(card, "Add collection stop", page.getByRole("dialog", { name: /Add a collection stop/ }));
     await choose(dialog, "Supplier", new RegExp(supplierCode));
     await choose(dialog, "Where on the trip", `After drop 1, ${first.name}`);
     await dialog.getByRole("checkbox", { name: `Collect PO ${po.poNo}/1` }).check();

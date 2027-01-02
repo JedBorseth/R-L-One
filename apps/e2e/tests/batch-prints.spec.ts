@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { supplierNamed } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { contains } from "./screen.ts";
@@ -12,8 +13,7 @@ test.describe.configure({ timeout: 180_000 });
  */
 
 test("prints the POs ticked on the purchase order list, in one run", async ({ page, rpc }) => {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
   const poNos: Array<number> = [];
   for (const quantity of [5, 6, 7]) {
     const { poNo } = await rpc.createPurchaseOrder({

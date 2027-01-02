@@ -1,9 +1,11 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { pressUntil, sundryPo } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { choose, contains, openDialog, press, rowWith, says, shows } from "./screen.ts";
+import { plantOnMap } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -12,46 +14,33 @@ test.describe.configure({ timeout: 180_000 });
  * PCKe019) and collection trips (PCKm031). ZZ data only.
  */
 
-async function setUp(rpc: Rpc) {
-  const supplierCode = testCode(10);
-  const supplierName = `ZZ Supplier ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [1, 2].map((n) => ({
+/** A PO of two lines to collect from its supplier, in 3 days. */
+const toCollect = (rpc: Rpc) =>
+  sundryPo(
+    rpc,
+    "ZZ Supplier",
+    ...[1, 2].map((n) => ({
       description: `ZZ collect ${n}`,
       quantity: 10 * n,
       unitCode: "EAC",
       price: 1,
       dueOn: businessDaysFromToday(3),
     })),
-  });
-  const driverCode = testCode(8);
-  const truckCode = testCode(8);
-  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 4,
-    maxWeightLb: 5000,
-    usualDriverCode: driverCode,
-  });
-  return { supplierCode, supplierName, po, truckCode, driverCode };
-}
+  );
 
 test("sets collection statuses, plans a line onto a collection trip and collects it", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
-  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(rpc);
+  const { supplierCode, supplierName, poNo } = await toCollect(rpc);
+  const { truckName, driverName } = await newTruckAndDriver({ floorSpots: 4 });
   page.on("dialog", (d) => void d.accept());
 
   // The schedule records an amended status (UpdateStatus) and filters on it.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
   await expect(page.getByRole("heading", { name: "Collection schedule" })).toBeVisible();
-  const first = page.getByRole("combobox", { name: `Collection status for PO ${po.poNo}/1` });
-  await expect(first).toBeVisible();
+  const first = page.getByRole("combobox", { name: `Collection status for PO ${poNo}/1` });
   await first.click();
   await page.getByRole("option", { name: "Ready" }).click();
   await press(page, "Update statuses (1)");
@@ -65,22 +54,21 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await page.goto("/trips/collections");
   await expect(page.getByRole("heading", { name: "Collection trips" })).toBeVisible();
   // A click before the page hydrates does nothing: try until the dialog opens.
-  const dialog = page.getByRole("dialog", { name: "New collection trip" });
-  await expect(async () => {
-    await press(page, "New collection trip");
-    await expect(dialog).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
-  await choose(dialog, "Truck", new RegExp(`ZZ Truck ${truckCode}`));
+  const dialog = await pressUntil(
+    page,
+    "New collection trip",
+    page.getByRole("dialog", { name: "New collection trip" }),
+  );
+  await choose(dialog, "Truck", new RegExp(truckName));
   await press(dialog, "Save");
   const heading = page.getByRole("heading", { name: /^Collection trip RT-\d+$/ });
   await expect(heading).toBeVisible();
   const label = ((await heading.textContent()) ?? "").replace("Collection trip ", "");
-  await shows(page, `ZZ Driver ${driverCode}`, "Nothing to collect yet.");
+  await shows(page, driverName, "Nothing to collect yet.");
 
   // Plan the ready line onto it from the schedule.
   await page.goto(`/collection-schedule?supplier=${supplierCode}`);
-  const tripSelect = page.getByRole("combobox", { name: `Collection trip for PO ${po.poNo}/1` });
-  await expect(tripSelect).toBeVisible();
+  const tripSelect = page.getByRole("combobox", { name: `Collection trip for PO ${poNo}/1` });
   await tripSelect.click();
   await page.getByRole("option", { name: new RegExp(`^${label} ·`) }).click();
   await expect(tripSelect).toContainText(label);
@@ -88,7 +76,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   // The trip collects it, then goes out and comes back with it.
   await page.goto(`/trips/collections/${label.replace("RT-", "")}`);
   const collections = page.getByRole("list", { name: `Collections on ${label}` });
-  await says(collections, supplierName, `PO ${po.poNo}/1`);
+  await says(collections, supplierName, `PO ${poNo}/1`);
   await expect(page.getByTestId("collection-pallets")).toHaveText("1 of 4");
   await press(page, "Truck has left");
   await press(page, "Back with the goods");
@@ -99,7 +87,7 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await page.getByRole("link", { name: "Collection sheet" }).click();
   await expect(page.getByRole("heading", { name: `Collection sheet ${label}` })).toBeVisible();
   const sheet = await downloadPdf(page);
-  contains(sheet.text, supplierName, `${po.poNo}/1`);
+  contains(sheet.text, supplierName, `${poNo}/1`);
 
   // Done marked the line collected; the schedule shows it with its trip.
   await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
@@ -112,8 +100,10 @@ test("sets collection statuses, plans a line onto a collection trip and collects
 test("zones and colours the schedule, and a driver collects on the phone", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
-  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(rpc);
+  const { supplierCode, supplierName, poNo, lineIds: poLineIds } = await toCollect(rpc);
+  const { truckCode, truckName, driverCode } = await newTruckAndDriver({ floorSpots: 4 });
   const date = businessDaysFromToday(3);
   // The supplier's post code maps to a zone in green (Setup > Freight, PCKm020).
   const zone = testCode(8);
@@ -121,11 +111,7 @@ test("zones and colours the schedule, and a driver collects on the phone", async
   await addCode(rpc, "zone", zone, "ZZ zone");
   await rpc.updateSupplier({ code: supplierCode, postcode: `${postcode} 1` });
   await rpc.saveDeliveryPostCode({ postcode, allCodes: true, zoneCode: zone, colour: "green" });
-  const trip = await rpc.createCollectionTrip({
-    tripDate: date,
-    truckCode,
-    poLineIds: po.lines.map((l) => l.id),
-  });
+  const trip = await rpc.createCollectionTrip({ tripDate: date, truckCode, poLineIds });
   const label = `RT-${trip.tripNo}`;
 
   try {
@@ -138,20 +124,14 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     await expect(page.getByText(`Zone ${zone}`)).toContainText("2 lines");
 
     // Plan the day leaves the truck out: it is out collecting.
-    const settings = await rpc.getTransportSettings();
-    if (!settings.plantLocation) {
-      await rpc.updateTransportSettings({
-        ...settings,
-        plantLocation: { lat: 49.05, lng: -122.38 },
-      });
-    }
+    await plantOnMap(rpc);
     await page.goto(`/trips?date=${date}`);
-    const plan = page.getByRole("dialog", { name: "Plan the day" });
-    await expect(async () => {
-      await press(page, "Plan the day");
-      await expect(plan).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
-    const ours = plan.locator("label").filter({ hasText: `ZZ Truck ${truckCode}` });
+    const plan = await pressUntil(
+      page,
+      "Plan the day",
+      page.getByRole("dialog", { name: "Plan the day" }),
+    );
+    const ours = plan.locator("label").filter({ hasText: truckName });
     await expect(ours).toContainText(`out collecting, ${label}`);
     await expect(ours.getByRole("checkbox")).not.toBeChecked();
     await page.keyboard.press("Escape");
@@ -160,9 +140,9 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);
     const run = page.getByRole("region", { name: `Collections ${label}` });
     await says(run, supplierName, "2 of 2 to collect");
-    await press(run, `Collected from ${supplierName}, PO ${po.poNo}/1`);
+    await press(run, `Collected from ${supplierName}, PO ${poNo}/1`);
     await expect(run).toContainText("1 of 2 to collect");
-    await press(run, `Collected from ${supplierName}, PO ${po.poNo}/2`);
+    await press(run, `Collected from ${supplierName}, PO ${poNo}/2`);
     await expect(run).toContainText("All collected");
 
     // The office sees both lines collected, and the trip done.
@@ -178,14 +158,19 @@ test("zones and colours the schedule, and a driver collects on the phone", async
 test("collects part of a line with its pallets by type, and plans the rest on a second trip", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
-  const { supplierCode, po, truckCode } = await setUp(rpc);
+  const { supplierCode, poNo, lineIds } = await toCollect(rpc);
+  const { truckCode } = await newTruckAndDriver({ floorSpots: 4 });
   const date = businessDaysFromToday(4);
-  const line = po.lines[1]!; // 20 EAC
-  const name = `PO ${po.poNo}/${line.lineNo}`;
+  const name = `PO ${poNo}/2`; // 20 EAC
   const palletType = testCode(8);
   await addCode(rpc, "pallet_type", palletType, "ZZ e2e pallet", { weightKg: 20 });
-  const first = await rpc.createCollectionTrip({ tripDate: date, truckCode, poLineIds: [line.id] });
+  const first = await rpc.createCollectionTrip({
+    tripDate: date,
+    truckCode,
+    poLineIds: [lineIds[1]],
+  });
   const second = await rpc.createCollectionTrip({ tripDate: date, truckCode });
   const tripQty = async (tripNo: number) =>
     (await rpc.getCollectionTrip({ tripNo })).collections[0]?.tripQty;

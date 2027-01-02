@@ -1,53 +1,30 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { closeWith, customerNamed, orderItem } from "./records.ts";
+import { holdCalls, RPC } from "./lost-answer.ts";
+import { approvedItem, closeWith, customerNamed, orderedItem } from "./records.ts";
 import { typeByHand } from "./scanner.ts";
 import { openDialog, pickAction, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-async function newItem(rpc: Rpc) {
-  const code = await customerNamed(rpc, "ZZ Keys");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ keyed carton",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 128,
-  });
-  await rpc.setSpecQtyBreaks({
-    specNo,
+const newItem = async (rpc: Rpc) =>
+  approvedItem(rpc, await customerNamed(rpc, "ZZ Keys"), "ZZ keyed carton", {
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
-  return specNo;
+
+/** The list renders in the browser only: once it shows, the page is interactive. */
+async function openPurchasing(page: Page) {
+  await page.goto("/purchasing");
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
 }
 
-/** An open order of one line for a new item. */
-async function newOrder(rpc: Rpc) {
-  const specNo = await newItem(rpc);
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
-  return order;
-}
-
-/** Keeps every `tag` sent from the page waiting until what this gives back is called. */
-async function holdBack(page: Page, tag: string) {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes(`"${tag}"`)) await held;
-    await route.continue();
-  });
-  return () => release();
-}
+/** The option of an open list that Enter picks. */
+const nextPicked = (page: Page, name: string) =>
+  expect(page.getByRole("option", { name })).toHaveAttribute("aria-selected", "true");
 
 test("nothing typed in a line's windows while they save is lost", async ({ page, rpc }) => {
-  const specNo = await newItem(rpc);
-  await rpc.setSpecStatus({ specNo, status: "approved" });
-  const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 15 });
-  await page.goto(`/orders/${order.orderNo}`);
+  const { orderNo } = await orderedItem(rpc, "ZZ Keys");
+  await page.goto(`/orders/${orderNo}`);
 
   // Neither window does anything about it itself: every form has it.
   for (const { item, tag, box, typed } of [
@@ -61,15 +38,15 @@ test("nothing typed in a line's windows while they save is lost", async ({ page,
     }
     const words = dialog.getByLabel(box, { exact: true });
     await words.fill(typed);
-    const release = await holdBack(page, tag);
+    const held = await holdCalls(page, tag);
     // With a new quantity its price is still being looked up: the save waits for it.
     await words.press("Control+Enter");
     await expect(dialog.locator("form")).toHaveAttribute("data-saving", "");
     await words.pressSequentially(" and more");
     await expect(words).toHaveValue(typed);
-    release();
+    held.release();
     await expect(dialog).toBeHidden();
-    await page.unroute(/\/rpc\/?(\?.*)?$/);
+    await page.unroute(RPC);
   }
 });
 
@@ -78,9 +55,7 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
   rpc,
 }) => {
   const specNo = await newItem(rpc);
-  await page.goto("/purchasing");
-  // The list renders in the browser only: once it shows, the page is interactive.
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
+  await openPurchasing(page);
   const po = await openDialog(page, "New PO", "New purchase order", { exact: true });
   const type = po.getByRole("combobox", { name: "Type" });
   await expect(type).toBeFocused();
@@ -182,36 +157,34 @@ test("a save refused after its page was left says so, and stays until it is clos
   page,
   rpc,
 }) => {
-  const { orderNo } = await newOrder(rpc);
+  const { orderNo } = await orderedItem(rpc, "ZZ Keys");
   await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "Actions for line 1", /^Edit PO, ship-to/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Line PO", { exact: true }).fill("ZZ-PO-LOST");
-  const release = await holdBack(page, "updateOrderLine");
+  const held = await holdCalls(page, "updateOrderLine");
   await page.keyboard.press("Control+Enter");
   await expect(dialog.locator("form")).toHaveAttribute("data-saving", "");
 
   // Somebody else cancels the order, and whoever pressed Save has gone on by then.
   await rpc.cancelSalesOrder({ orderNo });
-  await page
-    .locator('a[href="/orders"]')
-    .first()
-    .evaluate((link: HTMLElement) => link.click());
+  const orders = page.locator('a[href="/orders"]').first();
+  await orders.evaluate((link: HTMLElement) => link.click());
   await expect(page).toHaveURL(/\/orders$/);
-  release();
+  held.release();
   const message = page.locator("[data-sonner-toast]").filter({ hasText: "was not saved" });
   await says(message, `Order line (Order ${orderNo}) was not saved`, /cancelled/i);
   await closeWith(message, /close/i);
 });
 
 test("cancelling an order that is cancelled already is no error", async ({ page, rpc }) => {
-  const { orderNo } = await newOrder(rpc);
+  const { orderNo } = await orderedItem(rpc, "ZZ Keys");
   await page.goto(`/orders/${orderNo}`);
   await pickAction(page, "More order actions", "Cancel order…");
-  const release = await holdBack(page, "cancelSalesOrder");
+  const held = await holdCalls(page, "cancelSalesOrder");
   await press(page, "Cancel order", { exact: true });
   await rpc.cancelSalesOrder({ orderNo });
-  release();
+  held.release();
   const message = page.locator("[data-sonner-toast]").filter({ hasText: `Order ${orderNo}` });
   await expect(message).toContainText(`Order ${orderNo} is already cancelled`);
   await expect(message).not.toHaveAttribute("data-type", "error");
@@ -219,17 +192,14 @@ test("cancelling an order that is cancelled already is no error", async ({ page,
 });
 
 test("Enter twice on a pick that can be left out picks nothing", async ({ page, rpc }) => {
-  const { customerCode } = await newOrder(rpc);
+  const { code } = await orderedItem(rpc, "ZZ Keys");
   await page.goto("/invoices");
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, customerCode);
+  await chooseInvoiceCustomer(page, dialog, code);
   const order = dialog.getByRole("combobox", { name: "Our order no." });
   await order.press("Enter");
-  await expect(page.getByRole("option", { name: "No order" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await nextPicked(page, "No order");
   // The order is there to pick, and stays so.
   await expect(page.getByRole("option")).toHaveCount(2);
   await page.keyboard.press("Enter");
@@ -242,9 +212,8 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   page,
   rpc,
 }) => {
-  await page.goto("/purchasing");
+  await openPurchasing(page);
   const open = page.getByRole("button", { name: "New PO", exact: true });
-  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   const po = page.getByRole("dialog", { name: "New purchase order" });
   const asks = page.getByRole("alertdialog", { name: "Discard changes?" });
   const cancel = po.getByRole("button", { name: "Cancel" });
@@ -273,11 +242,10 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
   await expect(asks).toHaveCount(0);
 
   // From a row of a menu, which is gone by then: to the menu's own button.
-  const { orderNo } = await newOrder(rpc);
+  const { orderNo } = await orderedItem(rpc, "ZZ Keys");
   await page.goto(`/orders/${orderNo}`);
   const actions = page.getByRole("button", { name: "Actions for line 1" });
-  await actions.click();
-  await page.getByRole("menuitem", { name: /^Amend quantity/ }).click();
+  await pickAction(page, "Actions for line 1", /^Amend quantity/);
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -285,9 +253,7 @@ test("Cancel asks when it was pressed with a key, and the focus goes back to wha
 
   // A row that is deleted takes its button with it: to the same button on the one beside it.
   const flag = testCode();
-  for (const n of [1, 2]) {
-    await rpc.saveItemFlag({ name: `${flag} ${n}`, colour: "grey" });
-  }
+  for (const n of [1, 2]) await rpc.saveItemFlag({ name: `${flag} ${n}`, colour: "grey" });
   await page.goto("/setup/item-flags");
   await press(page, `Delete ${flag} 1`);
   await press(page, "Delete flag");
@@ -311,7 +277,7 @@ test("a name typed on a closed picker, from its first letter, is what Enter pick
   const suppliers = await names("createSupplier");
 
   // New order starts on Customer. Typed at once and fast, before the customers have come.
-  const release = await holdBack(page, "pageCustomers");
+  const held = await holdCalls(page, "pageCustomers");
   await page.goto("/orders/new");
   const customer = page.getByRole("combobox", { name: "Customer", exact: true });
   await expect(customer).toBeFocused();
@@ -321,11 +287,8 @@ test("a name typed on a closed picker, from its first letter, is what Enter pick
   // Nobody to pick yet, so Enter picks nobody, and what is typed stays.
   await page.keyboard.press("Enter");
   await expect(search).toHaveValue(customers.wanted);
-  release();
-  await expect(page.getByRole("option", { name: customers.wanted })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  held.release();
+  await nextPicked(page, customers.wanted);
   await page.keyboard.press("Enter");
   await expect(customer).toContainText(customers.wanted);
   await expect(page.getByLabel("Customer PO")).toBeFocused();

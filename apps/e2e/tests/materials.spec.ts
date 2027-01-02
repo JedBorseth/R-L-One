@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { loaded, supplierNamed } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { choose, fillIn, isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
@@ -17,8 +18,7 @@ const gradesToRetire: Array<number> = [];
 
 test.afterEach(async ({ rpc }) => {
   while (gradesToRetire.length > 0) {
-    const id = gradesToRetire.pop();
-    if (id !== undefined) await rpc.updateMaterial({ id, active: false });
+    await rpc.updateMaterial({ id: gradesToRetire.pop()!, active: false });
   }
 });
 
@@ -29,15 +29,19 @@ async function newGrade(rpc: Rpc) {
   return { id, grade };
 }
 
-async function newSupplier(rpc: Rpc) {
-  const code = testCode(10);
-  await rpc.createSupplier({ code, name: `ZZ Board Mill ${code}` });
-  return code;
-}
+const newSupplier = (rpc: Rpc) => supplierNamed(rpc, "ZZ Board Mill");
+
+/** What a mill charges for a grade, whatever the area. */
+const priced = (rpc: Rpc, materialId: number, supplierCode: string, pricePerMsf: number) =>
+  rpc.upsertSupplierMaterial({
+    materialId,
+    supplierCode,
+    bands: [{ fromFt2: 0, toFt2: 9999999, pricePerMsf }],
+  });
 
 async function openMaterials(page: Page, query = "") {
   await openPage(page, `/setup/materials${query}`, "Board grades");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
 }
 
 test("adds a board grade and edits it", async ({ page, rpc }) => {
@@ -106,19 +110,12 @@ test("sets who a grade is bought from first, changes it and takes it off", async
 }) => {
   const { id, grade } = await newGrade(rpc);
   const [first, second] = [await newSupplier(rpc), await newSupplier(rpc)];
-  for (const supplierCode of [first, second]) {
-    await rpc.upsertSupplierMaterial({
-      materialId: id,
-      supplierCode,
-      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-    });
-  }
+  for (const supplier of [first, second]) await priced(rpc, id, supplier, 100);
   await openMaterials(page, `?material=${id}`);
 
   const add = await openDialog(page, "Add preferred supplier", "Add a preferred supplier");
   await expect(add.getByLabel("Board grade")).toContainText(grade);
-  await add.getByLabel("Buy from").click();
-  await page.getByRole("option", { name: first }).click();
+  await choose(add, "Buy from", first);
   await fillIn(add, { "Width from (in)": "60", "Width to (in)": "40" });
   await isRefused(add, "Save", "The smallest width is more than the largest");
   await add.getByLabel("Width from (in)").fill("20 1/2");
@@ -130,8 +127,7 @@ test("sets who a grade is bought from first, changes it and takes it off", async
 
   await edit.click();
   const change = page.getByRole("dialog", { name: `Preferred supplier for ${grade}` });
-  await change.getByLabel("Buy from").click();
-  await page.getByRole("option", { name: second }).click();
+  await choose(change, "Buy from", second);
   await fillIn(change, { "Width from (in)": "", "Width to (in)": "" });
   await closeWith(change, "Save");
   await says(row, `ZZ Board Mill ${second}`, "Every size");
@@ -152,8 +148,7 @@ test("adds and edits a grade price from the supplier record", async ({ page, rpc
 
   const add = await openDialog(page, "Add grade price", "Add supplier price");
   await expect(add.getByLabel("Supplier code")).toHaveCount(0);
-  await add.getByLabel("Board grade").click();
-  await page.getByRole("option", { name: `${grade} · ZZ e2e board` }).click();
+  await choose(add, "Board grade", `${grade} · ZZ e2e board`);
   // The last band left open goes on to any area.
   await add.getByLabel("Band 1 price per 1000 ft²").fill("700");
   await closeWith(add, "Save prices");
@@ -176,19 +171,14 @@ test("sets a grade's board type and a supplier's contract prices, then deletes t
 }) => {
   const { id, grade } = await newGrade(rpc);
   const supplier = await newSupplier(rpc);
-  await rpc.upsertSupplierMaterial({
-    materialId: id,
-    supplierCode: supplier,
-    bands: [{ fromFt2: 0, toFt2: 9999999, pricePerMsf: 640 }],
-  });
+  await priced(rpc, id, supplier, 640);
   await openMaterials(page, `?material=${id}`);
 
   await page.getByLabel("Search").fill(grade);
   const gradeRow = rowWith(page, grade).first();
   await expect(gradeRow).toContainText("Single wall");
   const edit = await openDialog(gradeRow, "Edit", `Edit ${grade}`);
-  await edit.getByLabel("Board type").click();
-  await page.getByRole("option", { name: "Double wall" }).click();
+  await choose(edit, "Board type", "Double wall");
   await closeWith(edit, "Save grade");
   await expect(gradeRow).toContainText("Double wall");
 

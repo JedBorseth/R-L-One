@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { newTaxCode, priceAndApprove } from "./records.ts";
+import { newTaxCode, priceAndApprove, closeWith } from "./records.ts";
 import { isRefused, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -77,18 +77,17 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   const dialog = await createBol(page, code, ref);
 
   // No truck of ours goes, whatever the customer's usual terms say.
-  await expect(dialog.getByText("Supplier delivers · Any time")).toBeVisible(SEEN);
+  await expect(dialog.getByText("Supplier delivers · Any time")).toBeVisible();
   // Nobody asked the supplier to ship: it says so, and who can, before anything is billed.
   const unsent = dialog.getByTestId("supplier-not-sent");
   await says(unsent, `PO ${poNo} has not been sent to ${supplierName}`, "Purchasing");
   await isRefused(dialog, "Ship and invoice", "Send the supplier its PO first");
   await unsent.getByRole("checkbox", { name: "The supplier already has this order" }).check();
-  await press(dialog, "Ship and invoice");
-  await expect(dialog).toBeHidden(SEEN);
+  await closeWith(dialog, "Ship and invoice");
   const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
   const fromSupplier = page.getByRole("region", { name: "Shipped by the supplier" });
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(fromSupplier).toContainText("The supplier delivers these goods", SEEN);
+  await expect(fromSupplier).toContainText("The supplier delivers these goods");
 
   // The supplier delivers 800 in two loads. After the first, the Issue window says part came.
   const receive = (quantity: number, markComplete: boolean) =>
@@ -100,7 +99,7 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   await rpc.recordPurchaseOrderSent({ poNo, method: "phone" });
   await receive(500, false);
   await page.reload();
-  await expect(fromSupplier).toContainText("The supplier delivered some of these goods", SEEN);
+  await expect(fromSupplier).toContainText("The supplier delivered some of these goods");
   await page.goto(`/invoices/${invoiceNo}`);
   const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
   await expect(issue.getByRole("note", { name: "Not delivered yet" })).toContainText(
@@ -111,7 +110,7 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   // The rest never comes: the invoice bills the 800, and there is nothing left to warn of.
   await receive(300, true);
   await page.reload();
-  await expect(page.getByText("$1,600.00").first()).toBeVisible(SEEN);
+  await expect(page.getByText("$1,600.00").first()).toBeVisible();
   await expect(page.getByRole("note", { name: "Not delivered yet" })).toHaveCount(0);
 });
 
@@ -143,12 +142,11 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   );
   await isRefused(dialog, "Ship and invoice", "Say why this load bills freight");
   await dialog.getByLabel("Why bill it all the same?").fill("ZZ they asked us to arrange it");
-  await press(dialog, "Ship and invoice");
-  await expect(dialog).toBeHidden(SEEN);
+  await closeWith(dialog, "Ship and invoice");
 
   const { despatchNo, invoiceNo } = await shipmentOf(rpc, code);
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByText("ZZ they asked us to arrange it")).toBeVisible(SEEN);
+  await expect(page.getByText("ZZ they asked us to arrange it")).toBeVisible();
 
   await page.goto(`/invoices/${invoiceNo}`);
   const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
@@ -162,6 +160,5 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
     "Billed because: ZZ they asked us to arrange it",
   );
   // It only tells: the invoice can still be issued.
-  await press(issue, "Issue");
-  await expect(issue).toBeHidden(SEEN);
+  await closeWith(issue, "Issue");
 });

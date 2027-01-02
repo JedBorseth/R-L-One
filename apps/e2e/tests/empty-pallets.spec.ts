@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { holds, loaded, pressUntil } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, press, rowWith, says } from "./screen.ts";
@@ -22,11 +23,7 @@ async function choose(page: Page, label: string | RegExp, option: string | RegEx
 
 /** Opens a dialog with a button, retrying while the page hydrates. */
 async function open(page: Page, button: string, dialogName: string) {
-  const dialog = page.getByRole("dialog", { name: dialogName });
-  await expect(async () => {
-    await press(page, button, { exact: true });
-    await expect(dialog).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  const dialog = await pressUntil(page, button, page.getByRole("dialog", { name: dialogName }), { exact: true });
   return dialog;
 }
 
@@ -44,7 +41,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   // A new stocked size, bought at $12, with a minimum of 100 and a usual order of 50.
   await page.goto("/stock/empty-pallets");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Empty pallets");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
   const dialog = await open(page, "New size", "New pallet size");
   await dialog.getByLabel("Size").fill(size);
   await expect(dialog.getByLabel("Code")).toHaveValue(size);
@@ -92,8 +89,7 @@ test("adds a pallet size, counts it, uses it on a booking and orders more", asyn
   await page.keyboard.type("3", { delay: 120 });
   await page.keyboard.press("Tab");
   await page.keyboard.type("Left in the yard", { delay: 120 });
-  await expect(takeOff.getByLabel("Reason")).toHaveValue("Left in the yard");
-  await expect(takeOff.getByLabel("Pallets")).toHaveValue("3");
+  await holds(takeOff, { Reason: "Left in the yard", Pallets: "3" });
   await press(takeOff, "Broken");
   await closeWith(takeOff, "Take off");
   await expect(row.getByLabel(`Count of ${size}`)).toHaveValue("82");

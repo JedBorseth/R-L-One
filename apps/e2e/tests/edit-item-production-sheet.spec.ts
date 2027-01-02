@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { closeWith, orderItem } from "./records.ts";
-import { fillIn, openDialog, press, says } from "./screen.ts";
+import { closeWith, customerNamed, orderItem } from "./records.ts";
+import { choose, fillIn, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -60,8 +60,7 @@ test("runs an item on a stock sheet size, and its jobs and Board to order use it
   await expect(plan.getByTestId("sheets-needed")).toHaveText("1,000 sheets (1 up, no overs)");
 
   // Run it on the 50" x 82" stock size: two across and two along, two inches trim each way.
-  await plan.getByLabel("Run on a stock sheet size").click();
-  await page.getByRole("option", { name: `50″ × 82″ · ${grade} · 4 up · 400 free` }).click();
+  await choose(plan, "Run on a stock sheet size", `50″ × 82″ · ${grade} · 4 up · 400 free`);
   const figures = plan.getByTestId("sheet-figures");
   await says(
     figures,
@@ -109,8 +108,7 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
   page,
   rpc,
 }) => {
-  const code = testCode(8);
-  await rpc.createCustomer({ code, name: `ZZ Partition ${code}` });
+  const code = await customerNamed(rpc, "ZZ Partition");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ partition plan ${code}`,

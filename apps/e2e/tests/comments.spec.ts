@@ -1,5 +1,6 @@
 import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { tabIsOpen } from "./office-helpers.ts";
 import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
 import { press, rowWith } from "./screen.ts";
@@ -51,10 +52,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   );
   await list.getByRole("button").first().click();
   await expect(theirs).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
-  await expect(theirs.getByRole("tab", { name: "Comments, 1" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(theirs, "Comments, 1");
   const theirThread = theirs.getByRole("tabpanel", { name: "Comments" });
   await expect(theirThread.getByText("can we deliver today?")).toBeInViewport();
 
@@ -84,10 +82,7 @@ test("a quote's comments are a tab of it, and a link to one opens it", async ({ 
   const id = await thread.getByTestId("comment").getAttribute("id");
   await page.goto("/quotes");
   await page.goto(`/quotes/${quote.quoteNo}#${id}`);
-  await expect(page.getByRole("tab", { name: "Comments, 1" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, "Comments, 1");
   await expect(thread.getByTestId("comment")).toBeInViewport();
 
   // Each person can change or delete their own.

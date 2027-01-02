@@ -1,11 +1,12 @@
 import { expect, test } from "./fixtures.ts";
+import { loaded } from "./office-helpers.ts";
 import { closeWith } from "./records.ts";
 import { openDialog, press, rowWith } from "./screen.ts";
 
 test("raises a document series after confirming, and never lowers one", async ({ page }) => {
   await page.goto("/setup/sequences");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Document numbers");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
 
   const row = rowWith(page, "Goods received notes");
   const current = Number(await row.locator("td").nth(1).textContent());

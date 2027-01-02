@@ -1,4 +1,5 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { tabIsOpen } from "./office-helpers.ts";
 import { CARTON, closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { fillIn, isRefused, openDialog, openPage, rowWith, says } from "./screen.ts";
 
@@ -67,10 +68,7 @@ test("takes stock the warehouse used out as warehouse use, and lists the parts i
 
   // The parts used in our warehouse list together.
   await page.goto("/stock?type=warehouseUse");
-  await expect(page.getByRole("tab", { name: /^Warehouse use/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, /^Warehouse use/);
   await page.getByPlaceholder("Search parts…").fill(partNo);
   const row = rowWith(page, partNo);
   await expect(row).toHaveCount(1);

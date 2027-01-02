@@ -1,8 +1,8 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { pickAction } from "./screen.ts";
-
-/** The RPC endpoint, which the browser calls as `/rpc` or `/rpc/` depending on the server. */
-const RPC = /\/rpc\/?(\?.*)?$/;
+import { holdCalls } from "./lost-answer.ts";
+import { loaded, openLoaded, sidebar } from "./office-helpers.ts";
+import { pickAction, press } from "./screen.ts";
 
 /**
  * Every screen in the sidebar (apps/web/src/components/app/nav.ts) with its page heading,
@@ -133,12 +133,23 @@ for (let start = 0; start < screens.length; start += SCREENS_PER_TEST) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
         // Queries run in the browser: wait for every placeholder to resolve, then no RPC failed.
-        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        await loaded(page);
         await expect(page.getByRole("alert")).toHaveCount(0);
       });
     }
   });
 }
+
+/** A group of the sidebar is open, or folded. */
+const isOpen = (group: Locator, open: boolean) =>
+  expect(group).toHaveAttribute("aria-expanded", String(open));
+
+/** Opens or folds a group. The sidebar is server-rendered: clicked again until React has it. */
+const setOpen = (group: Locator, open: boolean) =>
+  expect(async () => {
+    if ((await group.getAttribute("aria-expanded")) !== String(open)) await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", String(open), { timeout: 1000 });
+  }).toPass();
 
 /** Addresses as a person types them: a bare number, or a date that isn't one. */
 const typedAddresses: ReadonlyArray<string> = [
@@ -157,8 +168,7 @@ test("an address typed by hand opens its page", async ({ page }) => {
   test.setTimeout(typedAddresses.length * 20_000);
   for (const address of typedAddresses) {
     await test.step(address, async () => {
-      await page.goto(address);
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await openLoaded(page, address);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText(/Something went wrong|Couldn't load/)).toHaveCount(0);
     });
@@ -180,23 +190,19 @@ test("a sidebar sub-group starts folded, shows the open screen and stays open", 
   page,
 }) => {
   await page.goto("/reports/waste");
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
   const group = nav.getByRole("button", { name: "Production reports" });
   const downtime = nav.getByRole("link", { name: "Downtime" });
-  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await isOpen(group, false);
   // Folded, it still shows the screen you are on.
   await expect(nav.getByRole("link", { name: "Waste" })).toBeVisible();
   await expect(downtime).toBeHidden();
-  // The sidebar is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
-    await expect(group).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
-  }).toPass();
+  await setOpen(group, true);
   await downtime.click();
   await expect(page).toHaveURL(/\/reports\/downtime$/);
 
   await page.reload();
-  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await isOpen(group, true);
   await expect(nav.getByRole("link", { name: "OEE by machine" })).toBeVisible();
 });
 
@@ -204,32 +210,28 @@ test("screens that are tabs of a page open from it, and the sidebar lists only t
   page,
 }) => {
   test.setTimeout(120_000);
-  const nav = page.getByRole("navigation", { name: "Main" });
-  const pages = [
+  const nav = sidebar(page);
+  for (const [path, title, tab, heading] of [
     ["/specs", "Items", "By size", "Search items by size"],
     ["/po-lines", "PO order book", "Chase list", "PO chase list"],
     ["/stock/pallets", "Finished stock", "By location", "Inventory by location"],
     ["/stock/pallets", "Finished stock", "Customer locations", "Customer location inventory"],
-  ] as const;
-  for (const [path, title, tab, heading] of pages) {
+  ] as const) {
     await test.step(tab, async () => {
       await page.goto(path);
       const tabs = page.getByRole("navigation", { name: title, exact: true });
-      await tabs.getByRole("link", { name: tab, exact: true }).click();
+      const link = tabs.getByRole("link", { name: tab, exact: true });
+      await link.click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-      await expect(tabs.getByRole("link", { name: tab, exact: true })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      await expect(link).toHaveAttribute("aria-current", "page");
       await expect(nav.getByRole("link", { name: title, exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: heading, exact: true })).toHaveCount(0);
     });
   }
-  const buttons = [
+  for (const [path, name] of [
     ["/stock", "Valuation and minimums"],
     ["/purchasing/board-orders", "Delete board orders"],
-  ] as const;
-  for (const [path, name] of buttons) {
+  ] as const) {
     await test.step(name, async () => {
       await page.goto(path);
       await page.locator("main").getByRole("link", { name, exact: true }).click();
@@ -243,18 +245,14 @@ test("one button folds every sidebar section and sub-group, then opens them all"
   page,
 }) => {
   await page.goto("/reports/waste");
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
   const section = (name: string) => nav.getByRole("button", { name, exact: true });
   const group = section("Production reports");
-  // The sidebar is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
-    await expect(group).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
-  }).toPass();
+  await setOpen(group, true);
 
-  await page.getByRole("button", { name: "Collapse all sections" }).click();
+  await press(page, "Collapse all sections");
   for (const name of ["Sales", "Production", "Reports"]) {
-    await expect(section(name)).toHaveAttribute("aria-expanded", "false");
+    await isOpen(section(name), false);
   }
   // The screen you are on stays in sight; the rest of its sub-group folds away.
   await expect(nav.getByRole("link", { name: "Waste" })).toBeVisible();
@@ -265,28 +263,28 @@ test("one button folds every sidebar section and sub-group, then opens them all"
 
   // Remembered, like folding one section.
   await page.reload();
-  await expect(section("Sales")).toHaveAttribute("aria-expanded", "false");
+  await isOpen(section("Sales"), false);
   const expandAll = page.getByRole("button", { name: "Expand all sections" });
   await expect(async () => {
     if (await expandAll.isVisible()) await expandAll.click();
     await expect(section("Setup")).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
   }).toPass();
-  await expect(section("Sales")).toHaveAttribute("aria-expanded", "true");
-  await expect(group).toHaveAttribute("aria-expanded", "true");
+  await isOpen(section("Sales"), true);
+  await isOpen(group, true);
   await expect(nav.getByRole("link", { name: "Downtime" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Collapse all sections" })).toBeVisible();
 });
 
 test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({ page }) => {
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
-  const sidebar = page.locator('[data-slot="sidebar"][data-state]').first();
+  const nav = sidebar(page);
+  const strip = page.locator('[data-slot="sidebar"][data-state]').first();
   // The sidebar is server-rendered: retry until the shortcut lands after hydration.
   await expect(async () => {
-    if ((await sidebar.getAttribute("data-state")) !== "collapsed") {
+    if ((await strip.getAttribute("data-state")) !== "collapsed") {
       await page.keyboard.press("ControlOrMeta+b");
     }
-    await expect(sidebar).toHaveAttribute("data-state", "collapsed", { timeout: 1000 });
+    await expect(strip).toHaveAttribute("data-state", "collapsed", { timeout: 1000 });
   }).toPass();
   // Nothing folds on the strip, so neither does the button that folds everything.
   await expect(page.getByRole("button", { name: "Collapse all sections" })).toBeHidden();
@@ -296,27 +294,23 @@ test("on the icon strip, a sidebar sub-group's icon lists its screens", async ({
 
 test("a sidebar group folds, keeps the open screen in view and stays folded", async ({ page }) => {
   await page.goto("/stock/pallets");
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
   const stock = nav.getByRole("button", { name: "Inventory", exact: true });
   const stocktakes = nav.getByRole("link", { name: "Stocktakes" });
   await expect(stocktakes).toBeVisible();
-  // The sidebar is server-rendered: retry until the click lands after hydration.
-  await expect(async () => {
-    if ((await stock.getAttribute("aria-expanded")) !== "false") await stock.click();
-    await expect(stock).toHaveAttribute("aria-expanded", "false", { timeout: 1000 });
-  }).toPass();
+  await setOpen(stock, false);
   await expect(stocktakes).toBeHidden();
   await expect(nav.getByRole("link", { name: "Finished stock", exact: true })).toBeVisible();
 
   await page.reload();
   await expect(nav.getByRole("link", { name: "Suppliers" })).toBeVisible();
-  await expect(stock).toHaveAttribute("aria-expanded", "false");
+  await isOpen(stock, false);
   await expect(stocktakes).toBeHidden();
 });
 
 test("long sidebar names show in full, on one line where they fit", async ({ page }) => {
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
   const collapseAll = page.getByRole("button", { name: "Collapse all sections" });
   const expandAll = page.getByRole("button", { name: "Expand all sections" });
   // The sidebar is server-rendered: retry until the clicks land after hydration.
@@ -364,13 +358,13 @@ test("long sidebar names show in full, on one line where they fit", async ({ pag
 
 test("a sidebar screen pins next to the dashboard and stays pinned", async ({ page }) => {
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
   const links = nav.getByRole("link");
   const suppliers = nav
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: "Suppliers", exact: true }) });
   /** Presses `from` (shown on hover) until it turns into `to`. */
-  const press = async (from: string, to: string) => {
+  const turn = async (from: string, to: string) => {
     // Exact: "Pin" is also part of "Unpin".
     const button = suppliers.getByRole("button", { name: from, exact: true });
     // The sidebar is server-rendered: retry until the click lands after hydration.
@@ -385,7 +379,7 @@ test("a sidebar screen pins next to the dashboard and stays pinned", async ({ pa
     }).toPass();
   };
 
-  await press("Pin", "Unpin");
+  await turn("Pin", "Unpin");
   // Straight after the dashboard, and out of its own group.
   await expect(links.nth(0)).toHaveAccessibleName("Dashboard");
   await expect(links.nth(1)).toHaveAccessibleName("Suppliers");
@@ -393,7 +387,7 @@ test("a sidebar screen pins next to the dashboard and stays pinned", async ({ pa
 
   await page.reload();
   await expect(links.nth(1)).toHaveAccessibleName("Suppliers");
-  await press("Unpin", "Pin");
+  await turn("Unpin", "Pin");
   await expect(links.nth(1)).not.toHaveAccessibleName("Suppliers");
   await expect(nav.getByRole("link", { name: "Suppliers" })).toHaveCount(1);
 });
@@ -401,7 +395,7 @@ test("a sidebar screen pins next to the dashboard and stays pinned", async ({ pa
 test("navigates immediately to skeletons without waiting on auth or RPCs", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
 
   const serverFnRequests: Array<string> = [];
   page.on("request", (req) => {
@@ -409,19 +403,11 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   });
 
   // Hold /rpc responses until we confirm the destination route & skeleton rendered.
-  let releaseRpc: (() => void) | undefined;
-  const rpcGate = new Promise<void>((resolve) => {
-    releaseRpc = resolve;
-  });
-  let heldRpc = 0;
-  await page.route(RPC, async (route) => {
-    heldRpc++;
-    await rpcGate;
-    await route.continue();
-  });
+  const held = await holdCalls(page);
 
   // Suppliers: nothing on the dashboard loads its list, so it has to wait for /rpc.
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = sidebar(page);
+  const suppliers = page.getByRole("table").or(page.getByText("No suppliers yet")).first();
   await nav.getByRole("link", { name: "Suppliers" }).click();
 
   // Route, heading and skeleton appear while /rpc is still blocked, with no auth server roundtrip.
@@ -431,39 +417,27 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   expect(serverFnRequests).toEqual([]);
   // The gate really held the page's query (else the skeleton above was a race).
   // It is sent just after the skeleton is drawn, so it may take a moment to get here.
-  await expect.poll(() => heldRpc).toBeGreaterThan(0);
+  await expect.poll(held.calls).toBeGreaterThan(0);
 
   // Release /rpc and confirm the data resolves cleanly.
-  releaseRpc?.();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(
-    page.getByRole("table").or(page.getByText("No suppliers yet")).first(),
-  ).toBeVisible();
+  held.release();
+  await loaded(page);
+  await expect(suppliers).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 
   // Customers shows at once: the dashboard already loaded the same customer list.
   await nav.getByRole("link", { name: "Customers" }).click();
   await expect(page).toHaveURL(/\/customers$/);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
 
   // Navigating back reuses the cached query immediately, whatever /rpc is doing.
-  let releaseRevisitRpc: (() => void) | undefined;
-  const revisitGate = new Promise<void>((resolve) => {
-    releaseRevisitRpc = resolve;
-  });
-  await page.route(RPC, async (route) => {
-    await revisitGate;
-    await route.continue();
-  });
-
+  const revisit = await holdCalls(page);
   await nav.getByRole("link", { name: "Suppliers" }).click();
   await expect(page).toHaveURL(/\/suppliers$/);
-  await expect(
-    page.getByRole("table").or(page.getByText("No suppliers yet")).first(),
-  ).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(suppliers).toBeVisible();
+  await loaded(page);
   expect(serverFnRequests).toEqual([]);
 
-  releaseRevisitRpc?.();
+  revisit.release();
   await page.unrouteAll({ behavior: "wait" });
 });

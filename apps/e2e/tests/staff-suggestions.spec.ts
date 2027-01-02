@@ -1,5 +1,6 @@
 import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
+import { openLoaded } from "./office-helpers.ts";
 import { openDialog } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -12,8 +13,7 @@ test("suggests signed-in staff where a field asks for one", async ({ page, brows
   await other.close();
 
   // A filter: part of the name finds them, and Enter fills in their email.
-  await page.goto("/crm");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await openLoaded(page, "/crm");
   const filter = page.getByRole("combobox", { name: "Assigned to" });
   await filter.fill(name.slice(0, -1));
   await expect(page.getByRole("option", { name: email })).toBeVisible();
@@ -36,8 +36,7 @@ test("suggests signed-in staff where a field asks for one", async ({ page, brows
   await expect(dialog).toBeVisible();
 
   // A name field fills the name, and still takes somebody who isn't on the list.
-  await page.goto("/setup/codes?kind=rep");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await openLoaded(page, "/setup/codes?kind=rep");
   const description = page.getByRole("combobox", { name: "Description" });
   await description.fill(name);
   await expect(page.getByRole("listbox", { name: "Staff" })).toBeHidden();

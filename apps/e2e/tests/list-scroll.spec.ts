@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { makeMany } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { press, rowWith } from "./screen.ts";
 
@@ -15,32 +16,36 @@ const topBar = (page: Page) =>
       ) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
 
-const codeOf = (tag: string, i: number) => `ZZ${tag}${String(i).padStart(3, "0")}`;
+const numbered = (i: number) => String(i).padStart(3, "0");
+const codeOf = (tag: string, i: number) => `ZZ${tag}${numbered(i)}`;
+const newTag = () => testCode(7).slice(2);
+const listCount = (page: Page) => page.getByTestId("list-count");
 
 /** Suppliers `ZZ<tag>000` on, and the tag. */
 async function newSuppliers(rpc: Rpc) {
-  const tag = testCode(7).slice(2);
-  for (let from = 0; from < COUNT; from += 10) {
-    await Promise.all(
-      Array.from({ length: 10 }, (_, k) =>
-        rpc.createSupplier({
-          code: codeOf(tag, from + k),
-          name: `ZZ Scroll ${tag} ${String(from + k).padStart(3, "0")}`,
-        }),
-      ),
-    );
-  }
+  const tag = newTag();
+  await makeMany(COUNT, (i) =>
+    rpc.createSupplier({ code: codeOf(tag, i), name: `ZZ Scroll ${tag} ${numbered(i)}` }),
+  );
+  return tag;
+}
+
+/** Board grades `ZZ <tag> 000` on, and the tag. */
+async function newGrades(rpc: Rpc, count: number) {
+  const tag = newTag();
+  await makeMany(count, (i) =>
+    rpc.createMaterial({ grade: `ZZ ${tag} ${numbered(i)}`, description: "ZZ scroll" }),
+  );
   return tag;
 }
 
 const bodyRows = (page: Page) => page.getByRole("row").filter({ has: page.getByRole("cell") });
-const rowOf = (page: Page, code: string) => rowWith(page, code);
 const top = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!.y;
 
 /** Wait for the list, sorted by code so each row's place is known. */
 async function openSuppliers(page: Page, tag: string) {
   await page.goto(`/suppliers?q=${tag}&sort=code`);
-  await expect(page.getByTestId("list-count")).toHaveText(`First 50 of ${COUNT} suppliers`);
+  await expect(listCount(page)).toHaveText(`First 50 of ${COUNT} suppliers`);
   await expect(bodyRows(page)).toHaveCount(50);
 }
 
@@ -55,12 +60,12 @@ test("a list that had pages shows every row by scrolling, its search and heading
   const heading = page.getByRole("columnheader", { name: "Name" });
 
   // Past the old 25 rows, and on to the ones not shown at first.
-  await rowOf(page, codeOf(tag, 45)).scrollIntoViewIfNeeded();
-  await page.getByTestId("list-count").scrollIntoViewIfNeeded();
-  await expect(page.getByTestId("list-count")).toHaveText(`${COUNT} suppliers`);
+  await rowWith(page, codeOf(tag, 45)).scrollIntoViewIfNeeded();
+  await listCount(page).scrollIntoViewIfNeeded();
+  await expect(listCount(page)).toHaveText(`${COUNT} suppliers`);
   await expect(bodyRows(page)).toHaveCount(COUNT);
-  await rowOf(page, codeOf(tag, COUNT - 1)).scrollIntoViewIfNeeded();
-  await expect(rowOf(page, codeOf(tag, COUNT - 1))).toBeInViewport();
+  await rowWith(page, codeOf(tag, COUNT - 1)).scrollIntoViewIfNeeded();
+  await expect(rowWith(page, codeOf(tag, COUNT - 1))).toBeInViewport();
 
   // The title has gone; the search box and headings sit under the top bar, in that order.
   await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).not.toBeInViewport();
@@ -81,7 +86,7 @@ test("a list that had pages shows every row by scrolling, its search and heading
   expect(covered).toEqual([]);
 
   // Opening a row and going back returns to the same place in as long a list.
-  const far = rowOf(page, codeOf(tag, 60));
+  const far = rowWith(page, codeOf(tag, 60));
   await far.getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/suppliers/${codeOf(tag, 60)}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`ZZ Scroll ${tag} 060`);
@@ -92,12 +97,12 @@ test("a list that had pages shows every row by scrolling, its search and heading
   // Searching from down there shows the first match, without scrolling up for the box.
   await search.fill(codeOf(tag, 3));
   await expect(bodyRows(page)).toHaveCount(1);
-  await expect(rowOf(page, codeOf(tag, 3))).toBeInViewport();
+  await expect(rowWith(page, codeOf(tag, 3))).toBeInViewport();
   await search.fill(tag);
-  await expect(page.getByTestId("list-count")).toHaveText(`First 50 of ${COUNT} suppliers`);
+  await expect(listCount(page)).toHaveText(`First 50 of ${COUNT} suppliers`);
 
   // Sorting from down there starts again from the top of the list too.
-  await rowOf(page, codeOf(tag, 45)).scrollIntoViewIfNeeded();
+  await rowWith(page, codeOf(tag, 45)).scrollIntoViewIfNeeded();
   await heading.getByRole("button").click();
   await expect(heading).toHaveAttribute("aria-sort", /ascending|descending/);
   await expect(bodyRows(page).first()).toBeInViewport({ ratio: 1 });
@@ -116,7 +121,7 @@ test("on a phone, a table that scrolls sideways keeps its headings over their co
   const tag = await newSuppliers(rpc);
   await page.setViewportSize({ width: 390, height: 800 });
   await openSuppliers(page, tag);
-  await rowOf(page, codeOf(tag, 30)).scrollIntoViewIfNeeded();
+  await rowWith(page, codeOf(tag, 30)).scrollIntoViewIfNeeded();
   await page.mouse.move(200, 600);
   await page.mouse.wheel(0, 400);
 
@@ -153,15 +158,7 @@ test("on a phone, a table that scrolls sideways keeps its headings over their co
 });
 
 test("a list with labelled filters keeps them and its headings in view", async ({ page, rpc }) => {
-  const tag = testCode(7).slice(2);
-  const gradeOf = (i: number) => `ZZ ${tag} ${String(i).padStart(3, "0")}`;
-  for (let from = 0; from < COUNT; from += 10) {
-    await Promise.all(
-      Array.from({ length: 10 }, (_, k) =>
-        rpc.createMaterial({ grade: gradeOf(from + k), description: "ZZ scroll" }),
-      ),
-    );
-  }
+  const tag = await newGrades(rpc, COUNT);
   await page.goto(`/setup/materials?q=${tag}`);
   const search = page.getByLabel("Search", { exact: true });
   const grades = rowWith(page, tag);
@@ -179,47 +176,37 @@ test("a list with labelled filters keeps them and its headings in view", async (
   // Filtering from down there keeps the filters under the hand and shows the first match.
   // `fill` alone presses nothing, and the page only moves for someone using the filters.
   await search.click();
-  await search.fill(gradeOf(3));
+  await search.fill(`ZZ ${tag} 003`);
   await expect(grades).toHaveCount(1);
   await expect(search).toBeInViewport({ ratio: 1 });
   await expect(grades.first()).toBeInViewport();
 });
-
-/** What the browser tells the page as it starts to print, without its print dialog. */
-const aboutToPrint = (page: Page) =>
-  page.evaluate(() => {
-    window.dispatchEvent(new Event("beforeprint"));
-  });
 
 test("board inventory and reports draw 100 rows, and the rest when they are needed", async ({
   page,
   rpc,
 }) => {
   const LONG = 230;
-  const tag = testCode(7).slice(2);
+  const tag = newTag();
   const { id: materialId } = await rpc.createMaterial({
     grade: `ZZ ${tag}`,
     description: "ZZ scroll",
   });
   // Stock sheets of one grade, each a sixteenth longer than the last.
-  for (let from = 0; from < LONG; from += 10) {
-    await Promise.all(
-      Array.from({ length: 10 }, (_, k) =>
-        rpc.createPart({
-          kind: "board",
-          materialId,
-          deckle16ths: 640,
-          chop16ths: 800 + from + k,
-          isStockBoard: true,
-        }),
-      ),
-    );
-  }
+  await makeMany(LONG, (i) =>
+    rpc.createPart({
+      kind: "board",
+      materialId,
+      deckle16ths: 640,
+      chop16ths: 800 + i,
+      isStockBoard: true,
+    }),
+  );
   const rows = rowWith(page, `ZZ ${tag}`);
-  const count = page.getByTestId("list-count");
+  const count = listCount(page);
 
   // Board inventory: more rows come by scrolling, and Back returns to as long a list.
-  await page.goto(`/stock/board?q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await page.goto(`/stock/board?q=ZZ%20${tag}`);
   await expect(count).toHaveText(`First 100 of ${LONG} rows`);
   await expect(rows).toHaveCount(100);
   await expect(async () => {
@@ -237,7 +224,7 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
 
   // Opened afresh it starts from the first rows. With a size ticked, Re-order stays in reach
   // under them: more come only with Load more.
-  await page.goto(`/stock/board?job=true&q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await page.goto(`/stock/board?job=true&q=ZZ%20${tag}`);
   await expect(rows).toHaveCount(100);
   await rows.first().getByRole("checkbox").click();
   await expect(page.getByRole("table", { name: "Sizes to order" })).toBeVisible();
@@ -248,10 +235,10 @@ test("board inventory and reports draw 100 rows, and the rest when they are need
   await expect(rows.and(page.locator('[data-testid^="board-"]'))).toHaveCount(200);
 
   // A report prints whole.
-  await page.goto(`/reports/material-stock?show=all&q=${encodeURIComponent(`ZZ ${tag}`)}`);
+  await page.goto(`/reports/material-stock?show=all&q=ZZ%20${tag}`);
   await expect(count).toHaveText(`First 100 of ${LONG} rows`);
   await expect(rows).toHaveCount(100);
-  await aboutToPrint(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   await expect(rows).toHaveCount(LONG);
 });
 
@@ -260,22 +247,12 @@ test("a plain table draws 100 rows, and every one for the browser's find", async
   rpc,
 }) => {
   const LONG = 110;
-  const tag = testCode(7).slice(2);
-  for (let from = 0; from < LONG; from += 10) {
-    await Promise.all(
-      Array.from({ length: 10 }, (_, k) =>
-        rpc.createMaterial({
-          grade: `ZZ ${tag} ${String(from + k).padStart(3, "0")}`,
-          description: "ZZ scroll",
-        }),
-      ),
-    );
-  }
+  const tag = await newGrades(rpc, LONG);
   await page.goto(`/setup/materials?q=${tag}`);
   const grades = rowWith(page, tag);
-  await expect(page.getByTestId("list-count")).toHaveText(`First 100 of ${LONG} rows`);
+  await expect(listCount(page)).toHaveText(`First 100 of ${LONG} rows`);
   await expect(grades).toHaveCount(100);
   await page.keyboard.press("Control+f");
   await expect(grades).toHaveCount(LONG);
-  await expect(page.getByTestId("list-count")).toHaveText(`${LONG} rows`);
+  await expect(listCount(page)).toHaveText(`${LONG} rows`);
 });

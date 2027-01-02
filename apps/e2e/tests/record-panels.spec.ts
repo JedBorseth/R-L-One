@@ -1,6 +1,7 @@
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { supplierNamed, tabIsOpen } from "./office-helpers.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode } from "./records.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
@@ -22,8 +23,7 @@ const photo = {
 
 /** A receipt of 10 with 2 of them damaged. */
 async function damagedReceipt(rpc: Rpc) {
-  const supplierCode = testCode(10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
   const po = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
@@ -56,10 +56,7 @@ test("keeps a photo of damaged goods, a comment and history on the receipt", asy
   const page = await context.newPage();
   await page.goto(`/goods-in/${grnNo}`);
   await press(page, "Photos of the damage", { timeout: 30_000 });
-  await expect(page.getByRole("tab", { name: "Documents" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, "Documents");
   const camera = page.getByLabel("Photo to upload");
   await expect(camera).toHaveAttribute("capture", "environment");
   await camera.setInputFiles(photo);

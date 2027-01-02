@@ -1,49 +1,18 @@
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { boughtPart, loaded, newBay, openLoaded, sidebar, stockIn } from "./office-helpers.ts";
 import { pickCustomer } from "./pickers.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { addStock, closeWith, orderedItem } from "./records.ts";
+import { choose, isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 /** A finished part (made by a ZZ customer's order) and a bought-in part, both at one new bay. */
 async function stockAtOneBay(rpc: Rpc) {
-  const location = testCode("FS", 10);
-  await addCode(rpc, "location", location, `ZZ e2e bay ${location}`);
-
-  const code = testCode("C");
-  await rpc.createCustomer({ code, name: `ZZ Finished ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ finished stock carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
-  const [finished] = await rpc.listParts({ customerCode: code, kind: "finished" });
-  if (finished === undefined) throw new Error("the order made no finished part");
-
-  const material = await rpc.createPart({
-    kind: "other",
-    partNo: testCode("FSM-", 14),
-    description: "ZZ e2e bought-in widget",
-  });
-  for (const part of [finished, material]) {
-    await rpc.adjustStock({
-      partId: part.id,
-      quantityDelta: 40,
-      locationCode: location,
-      reasonText: "ZZ e2e finished stock",
-      confirmSharedStock: true,
-    });
-  }
-  return { code, location, finished: finished.partNo, material: material.partNo };
-}
-
-/** Wait for a client-rendered list: nothing is busy any more. */
-async function settled(page: Page) {
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const location = await newBay(rpc);
+  const { code, partId, partNo } = await orderedItem(rpc, "ZZ Finished", { quantity: 100 });
+  const material = await boughtPart(rpc);
+  for (const id of [partId!, material.id]) await stockIn(rpc, location, id, 40);
+  return { code, location, partId: partId!, finished: partNo!, material: material.partNo! };
 }
 
 test("a pin saved for the Pallets screen opens Finished stock", async ({ page }) => {
@@ -55,8 +24,7 @@ test("a pin saved for the Pallets screen opens Finished stock", async ({ page })
     document.cookie = `rl-one-nav-pins=${pins}; Path=/; SameSite=Lax`;
   });
   await page.reload();
-  const nav = page.getByRole("navigation", { name: "Main" });
-  const links = nav.getByRole("link");
+  const links = sidebar(page).getByRole("link");
   await expect(links.nth(0)).toHaveAccessibleName("Dashboard");
   await expect(links.nth(1)).toHaveAccessibleName("Finished stock");
   await links.nth(1).click();
@@ -71,12 +39,13 @@ test("Finished stock lists finished boxes; board and material are one filter awa
   const { location, finished, material } = await stockAtOneBay(rpc);
 
   await openPage(page, `/stock/pallets?location=${location}`, "Finished stock");
-  await settled(page);
-  const rowOf = (partNo: string) => rowWith(page, partNo);
-  await expect(rowOf(finished)).toBeVisible();
-  await expect(rowOf(material)).toHaveCount(0);
-  await expect(rowOf(finished).getByRole("button", { name: /^Split pallet/ })).toBeVisible();
-  await expect(rowOf(finished).getByRole("button", { name: /^Move pallet/ })).toBeVisible();
+  await loaded(page);
+  const boxes = rowWith(page, finished);
+  const widgets = rowWith(page, material);
+  await expect(boxes).toBeVisible();
+  await expect(widgets).toHaveCount(0);
+  await expect(boxes.getByRole("button", { name: /^Split pallet/ })).toBeVisible();
+  await expect(boxes.getByRole("button", { name: /^Move pallet/ })).toBeVisible();
 
   const stock = page.getByRole("combobox", { name: "Stock" });
   await expect(stock).toHaveText("Finished boxes");
@@ -86,41 +55,34 @@ test("Finished stock lists finished boxes; board and material are one filter awa
     await page.getByRole("option", { name: "Board and material" }).click({ timeout: 2_000 });
     await expect(page).toHaveURL(/stock=material/, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
-  await settled(page);
-  await expect(rowOf(material)).toBeVisible();
-  await expect(rowOf(finished)).toHaveCount(0);
+  await loaded(page);
+  await expect(widgets).toBeVisible();
+  await expect(boxes).toHaveCount(0);
 
-  await stock.click();
-  await page.getByRole("option", { name: "All stock" }).click();
+  await choose(page, "Stock", "All stock");
   await expect(page).toHaveURL(/stock=all/);
-  await settled(page);
-  await expect(rowOf(material)).toBeVisible();
-  await expect(rowOf(finished)).toBeVisible();
+  await loaded(page);
+  await expect(widgets).toBeVisible();
+  await expect(boxes).toBeVisible();
 
   // A part's own link names the part, so it shows that part's pallets whatever its kind.
   await page.goto(`/stock/locations?q=${material}`);
   await rowWith(page, location).getByRole("link", { name: location }).click();
   await expect(page).toHaveURL(/\/stock\/pallets\?/);
-  await settled(page);
-  await expect(rowOf(material)).toBeVisible();
+  await loaded(page);
+  await expect(widgets).toBeVisible();
 });
 
 test("Finished stock narrows to a customer and prints the ticked pallets' load tags together", async ({
   page,
   rpc,
 }) => {
-  const { code, finished } = await stockAtOneBay(rpc);
-  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
-  await rpc.adjustStock({
-    partId: part?.id,
-    quantityDelta: 25,
-    reasonText: "ZZ e2e second pallet",
-    confirmSharedStock: true,
-  });
+  const { code, partId, finished } = await stockAtOneBay(rpc);
+  await addStock(rpc, partId, 25);
 
   await page.goto("/stock/pallets");
   await pickCustomer(page, code);
-  await settled(page);
+  await loaded(page);
   const rows = rowWith(page, finished);
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`ZZ Finished ${code}`);
@@ -132,8 +94,7 @@ test("Finished stock narrows to a customer and prints the ticked pallets' load t
 test("the forklift driver puts a pallet away by its number", async ({ page, rpc }) => {
   const { location, finished } = await stockAtOneBay(rpc);
   const [pallet] = await rpc.listPallets({ locationCode: location, stockClass: "finished" });
-  const bay = testCode("FT", 10);
-  await addCode(rpc, "location", bay, `ZZ e2e bay ${bay}`);
+  const bay = await newBay(rpc);
 
   await page.goto("/forklift");
   const dialog = await openDialog(page, "Move a pallet", "Move a pallet", { timeout: 30_000 });
@@ -155,29 +116,18 @@ test("the forklift driver puts a pallet away by its number", async ({ page, rpc 
 
 /** Three pallets of a ZZ customer's box on one bay, and an empty bay to move them to. */
 async function threePallets(rpc: Rpc) {
-  const { code, location } = await stockAtOneBay(rpc);
-  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
-  for (const quantityDelta of [25, 30]) {
-    await rpc.adjustStock({
-      partId: part?.id,
-      quantityDelta,
-      locationCode: location,
-      reasonText: "ZZ e2e more pallets",
-    });
-  }
-  const pallets = await rpc.listPallets({ partId: part?.id });
-  const bay = testCode("FT", 10);
-  await addCode(rpc, "location", bay, `ZZ e2e bay ${bay}`);
+  const { code, location, partId } = await stockAtOneBay(rpc);
+  for (const quantity of [25, 30]) await stockIn(rpc, location, partId, quantity);
+  const pallets = await rpc.listPallets({ partId });
+  const bay = await newBay(rpc);
   /** Where each pallet is now, by location. */
-  const whereabouts = async () =>
-    (await rpc.listPallets({ partId: part?.id })).map((p) => p.locationCode);
+  const whereabouts = async () => (await rpc.listPallets({ partId })).map((p) => p.locationCode);
   return { code, location, bay, ids: pallets.map((p) => p.id), whereabouts };
 }
 
 test("moves the ticked pallets together, and puts them back with Undo", async ({ page, rpc }) => {
   const { code, location, bay, whereabouts } = await threePallets(rpc);
-  await page.goto(`/stock/pallets?customer=${code}`);
-  await settled(page);
+  await openLoaded(page, `/stock/pallets?customer=${code}`);
   await page.getByRole("checkbox", { name: "Tick every pallet shown" }).check({ timeout: 30_000 });
   const dialog = await openDialog(page, "Move 3 pallets", "Move 3 pallets");
   await dialog.getByPlaceholder("Location code or name").fill(bay);
@@ -193,8 +143,7 @@ test("says a pallet has moved since it was looked at, and where it is now", asyn
   rpc,
 }) => {
   const { location, bay, ids } = await threePallets(rpc);
-  const yard = testCode("FY", 10);
-  await addCode(rpc, "location", yard, `ZZ e2e yard ${yard}`);
+  const yard = await newBay(rpc);
   // Found by its number, wherever it is.
   await page.goto(`/stock/pallets?pallet=${ids[0]}`);
   const dialog = await openDialog(page, `Move pallet ${ids[0]}`, `Move pallet #${ids[0]}`, {

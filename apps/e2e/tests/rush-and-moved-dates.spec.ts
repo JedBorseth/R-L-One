@@ -4,9 +4,6 @@ import { downloadPdf, squashed } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { choose, pickAction, press, rowWith, says } from "./screen.ts";
 
-/** Another screen's change can take a moment to arrive. */
-const CATCH_UP = { timeout: 30_000 };
-
 test("a job marked rush shows it on its order, the plan and its job sheet", async ({
   page,
   rpc,
@@ -20,14 +17,14 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
 
   await page.goto(`/orders/${orderNo}`);
   const line = rowWith(page, "ZZ printed carton");
-  await expect(line).toContainText("Rush", CATCH_UP);
+  await expect(line).toContainText("Rush");
 
   await page.goto("/planning?layout=calendar");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
   await expect(
     drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-  ).toContainText("Rush", CATCH_UP);
+  ).toContainText("Rush");
 
   // And on the lanes, the layout Planning opens in.
   const job = await rpc.getWorksOrder({ woNo });
@@ -38,7 +35,7 @@ test("a job marked rush shows it on its order, the plan and its job sheet", asyn
     page
       .locator(`section[data-lane="${machineCode}"]`)
       .locator(`[data-operation="${operationId}"] [data-rush]`),
-  ).toBeVisible(CATCH_UP);
+  ).toBeVisible();
 
   await page.goto(`/production/${woNo}/print`);
   // The sheet prints its headings in capitals.
@@ -67,7 +64,6 @@ test("a date we move keeps the promise, says why, and records telling the custom
   const notice = page.getByRole("status", { name: "Due date moved" });
   await expect(notice).toContainText(
     `Promised ${shownDate(promised)}, now ${shownDate(later)} · Board late · ZZ mill down`,
-    CATCH_UP,
   );
   await expect(notice).toContainText("Customer not told");
 
@@ -83,9 +79,7 @@ test("a date we move keeps the promise, says why, and records telling the custom
   // One record, one line: a second line of text would make the row taller than this.
   expect((await line.boundingBox())?.height).toBeLessThan(40);
   await press(line, "Mark told");
-  await expect(line.getByTitle(`Customer told ${shownDate(businessToday())}`)).toBeVisible(
-    CATCH_UP,
-  );
+  await expect(line.getByTitle(`Customer told ${shownDate(businessToday())}`)).toBeVisible();
   await page.goto(`/production/${woNo}`);
   await expect(notice).toContainText("Customer told");
 });
@@ -98,16 +92,16 @@ test("a job's CAD is marked ready on its page and shows on the plan", async ({ p
   await expect(page.getByText("Not marked ready")).toBeVisible();
   await pickAction(page, "More actions", "Mark CAD ready");
   await expect(page.getByText(`Job ${woNo}: CAD ready`)).toBeVisible();
-  await expect(page.getByText("Not marked ready")).toHaveCount(0, CATCH_UP);
+  await expect(page.getByText("Not marked ready")).toHaveCount(0);
 
   await page.goto("/planning?layout=calendar");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
   await expect(
     drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
-  ).toContainText("CAD ready", CATCH_UP);
+  ).toContainText("CAD ready");
 
   await page.goto(`/production/${woNo}`);
   await pickAction(page, "More actions", "CAD not ready any more");
-  await expect(page.getByText("Not marked ready")).toBeVisible(CATCH_UP);
+  await expect(page.getByText("Not marked ready")).toBeVisible();
 });

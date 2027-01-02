@@ -1,3 +1,4 @@
+import { closeWith } from "./records.ts";
 import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
@@ -43,13 +44,12 @@ test("promises no day for a rest nothing will make, and closes it short from the
   await press(page, "Actions for line 1", CATCH_UP);
   await page.getByRole("menuitem", { name: "Close the rest short…" }).click();
   const dialog = page.getByRole("dialog", { name: "Close line 1 600 short?" });
-  await press(dialog, "Close 600 short");
-  await expect(dialog).toBeHidden(CATCH_UP);
+  await closeWith(dialog, "Close 600 short");
   const closed = await rpc.getSalesOrder({ orderNo });
   // What was ordered stays on the line, and its history says how it ended.
   expect(closed.status).toBe("complete");
   expect(closed.lines[0]).toMatchObject({ status: "complete", quantity: 1000 });
-  await expect(page.getByText("Closed 600 short of 1,000").first()).toBeVisible(CATCH_UP);
+  await expect(page.getByText("Closed 600 short of 1,000").first()).toBeVisible();
   await expect(page.getByText("400 of 1,000 shipped, closed short")).toBeVisible();
   // The order itself never says it shipped in full.
   await expect(page.getByText("Closed short", { exact: true }).first()).toBeVisible();
@@ -76,7 +76,6 @@ test("says an order is due on a weekend, or a holiday on its machine, when nothi
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
     `Line 1 is due ${shownDate(saturday)}, a day the plant is closed.`,
-    CATCH_UP,
   );
   // A Tuesday the plant works, kept as a holiday on the job's own machine.
   const tuesday = addDays(nextMonday(), 8);
@@ -85,7 +84,6 @@ test("says an order is due on a weekend, or a holiday on its machine, when nothi
   await page.goto(`/orders/${orderNo}`);
   await expect(said).toContainText(
     `Line 1 is due ${shownDate(tuesday)}, a holiday on ZZ test press.`,
-    CATCH_UP,
   );
 });
 
@@ -98,7 +96,7 @@ test("says a job is planned past its due date, on the order, the job and At risk
   await rpc.updateWorksOrder({ woNo, dueOn: addDays(nextMonday(), 8) });
   const job = await rpc.getWorksOrder({ woNo });
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByTestId(`line-job-${woNo}`)).toBeVisible(CATCH_UP);
+  await expect(page.getByTestId(`line-job-${woNo}`)).toBeVisible();
   await expect(page.getByTestId("planned-after-due")).toHaveCount(0);
 
   // So late it tops At risk, whatever else the tests have planned.
@@ -110,15 +108,13 @@ test("says a job is planned past its due date, on the order, the job and At risk
   const said = `planned to finish on ZZ test press ${shownDate(lateFinish!.on)}`;
   await expect(page.getByTestId("planned-after-due")).toContainText(
     `Line 1 is due ${shownDate(job.dueOn)}, but job ${woNo} is ${said}`,
-    CATCH_UP,
   );
   await page.goto(`/production/${woNo}`);
   await expect(page.getByTestId("planned-after-due")).toContainText(
     `Due ${shownDate(job.dueOn)}, but ${said}`,
-    CATCH_UP,
   );
   await page.goto("/");
   await expect(
     page.getByRole("table", { name: "Will be late" }).getByRole("link", { name: String(woNo) }),
-  ).toBeVisible(CATCH_UP);
+  ).toBeVisible();
 });

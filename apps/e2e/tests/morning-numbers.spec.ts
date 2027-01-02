@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { press } from "./screen.ts";
 
@@ -61,14 +60,13 @@ test("an admin sets the revenue target on Setup › Company and the tile measure
 });
 
 test("the shop floor sees hours on the morning numbers but no sales figures", async ({
-  browser,
+  pageAs,
 }) => {
-  const floor = await pageAs(browser, ["shopfloor"]);
+  const floor = await pageAs(["shopfloor"]);
   const section = await openMorningNumbers(floor);
   await expect(section.getByRole("link", { name: /^Efficiency, last 7 days/ })).toBeVisible();
   await expect(section.getByRole("link", { name: /^On-time shipping/ })).toBeVisible();
   await expect(section.getByRole("link", { name: /^Quotes won/ })).toHaveCount(0);
   await expect(section.getByRole("link", { name: /^Revenue per labour hour/ })).toHaveCount(0);
   await expect(section.getByText("$")).toHaveCount(0);
-  await floor.context().close();
 });

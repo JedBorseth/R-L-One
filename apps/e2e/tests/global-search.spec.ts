@@ -1,4 +1,3 @@
-import { pageAs } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
@@ -103,22 +102,18 @@ test("offers a customer whose name is misspelled", async ({ page, rpc }) => {
   await expect(menu.getByRole("group", { name: "Similar names" })).toContainText(name);
 });
 
-test("leaves out records the user can't open", async ({ browser, rpc }) => {
+test("leaves out records the user can't open", async ({ rpc, pageAs }) => {
   const { code, customerPo, orderNo } = await newOrder(rpc);
   // The shop floor sees orders but not customers.
-  const page = await pageAs(browser, ["shopfloor"]);
-  try {
-    await page.goto("/");
-    const { menu, input } = await openCommandMenu(page);
-    await input.fill(customerPo);
-    await expect(menu.getByRole("group", { name: "Sales orders" })).toContainText(String(orderNo));
+  const page = await pageAs(["shopfloor"]);
+  await page.goto("/");
+  const { menu, input } = await openCommandMenu(page);
+  await input.fill(customerPo);
+  await expect(menu.getByRole("group", { name: "Sales orders" })).toContainText(String(orderNo));
 
-    await input.fill(`customer ${code}`);
-    await expect(menu.getByText("Nothing matches.")).toBeVisible();
-    await expect(menu.getByRole("option")).toHaveCount(0);
-  } finally {
-    await page.context().close();
-  }
+  await input.fill(`customer ${code}`);
+  await expect(menu.getByText("Nothing matches.")).toBeVisible();
+  await expect(menu.getByRole("option")).toHaveCount(0);
 });
 
 test("Enter never opens results for text that has changed", async ({ page, rpc }) => {

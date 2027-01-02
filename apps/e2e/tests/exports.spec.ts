@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { supplierNamed } from "./office-helpers.ts";
 import { pickCustomer } from "./pickers.ts";
 import { testCode } from "./print-helpers.ts";
 import { customerNamed } from "./records.ts";
@@ -96,8 +96,7 @@ test("SOPs016: exports customer contacts and email addresses only, accents intac
 });
 
 test("PCKs023: exports supplier contacts", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createSupplier({ code, name: `ZZ Export Mill ${code}` });
+  const code = await supplierNamed(rpc, "ZZ Export Mill");
   await rpc.createSupplierContact({ supplierCode: code, surname: "Zedsupply", isMain: true });
 
   await openExports(page);
@@ -169,8 +168,8 @@ test("a list without its own toolbar exports what it shows, a cell with two fact
   contains(lines[1], `,${code},ZZ Complains ${code},,,`, '"ZZ scuffed, twice",,Open');
 });
 
-test("the shop floor exports items but not customer contacts", async ({ browser }) => {
-  const page = await pageAs(browser, ["shopfloor"]);
+test("the shop floor exports items but not customer contacts", async ({ pageAs }) => {
+  const page = await pageAs(["shopfloor"]);
   await openExports(page);
   await expect(page.getByRole("button", { name: "Download Customer contacts" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download Marketing campaign" })).toHaveCount(0);

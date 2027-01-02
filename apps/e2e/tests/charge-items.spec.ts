@@ -4,6 +4,7 @@ import {
   openManualInvoice,
   pickInvoiceLineItem,
 } from "./invoice-helpers.ts";
+import { holds, loaded, openLoaded } from "./office-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { choose, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
@@ -21,7 +22,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   // Accounting adds an income account and a charge item that uses it.
   await page.goto("/setup/codes?kind=income_account");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Code tables");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await loaded(page);
   await page.getByLabel("Code", { exact: true }).fill(accountCode);
   await page.getByLabel("Description").fill("ZZ tariff income");
   await press(page, "Save");
@@ -57,8 +58,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
     })
     .toBe(accountCode);
 
-  await page.goto("/setup/codes?kind=charge_type");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await openLoaded(page, "/setup/codes?kind=charge_type");
   await page.getByLabel("Code", { exact: true }).fill(chargeCode);
   await page.getByLabel("Description").fill("ZZ tariff charge");
   await choose(page, "Income account", `${accountCode} · ZZ tariff income`);
@@ -80,8 +80,7 @@ test("bills a charge item on a manual invoice, charged to its income account", a
   await chooseInvoiceCustomer(page, dialog, customer);
 
   await pickInvoiceLineItem(page, dialog, chargeCode);
-  await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ tariff charge");
-  await expect(dialog.getByLabel("Price, line 1")).toHaveValue("12.5");
+  await holds(dialog, { "Description, line 1": "ZZ tariff charge", "Price, line 1": "12.5" });
   await expect(dialog.getByRole("combobox", { name: "Income account, line 1" })).toContainText(
     accountCode,
   );

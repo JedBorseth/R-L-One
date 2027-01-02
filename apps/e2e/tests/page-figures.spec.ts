@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { pageAs } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
 
 test.use({ storageState: SIGNED_OUT });
@@ -14,11 +13,14 @@ async function hideFigures(page: Page) {
   }).toPass();
 }
 
-test("figures hidden on one list page stay hidden there, and only there", async ({ browser }) => {
+test("figures hidden on one list page stay hidden there, and only there", async ({
+  browser,
+  pageAs,
+}) => {
   // Five page loads, each compiled on its first visit to a cold dev server.
   test.slow();
   // A fresh browser of its own, so the choice never reaches another test.
-  const page = await pageAs(browser, ["admin"]);
+  const page = await pageAs(["admin"]);
   const figures = page.getByText("Overdue lines", { exact: true });
 
   await page.goto("/orders");
@@ -64,5 +66,4 @@ test("figures hidden on one list page stay hidden there, and only there", async 
   }).toPass();
   await page.reload();
   await expect(figures).toBeVisible();
-  await page.context().close();
 });

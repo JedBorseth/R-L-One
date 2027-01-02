@@ -1,5 +1,6 @@
 import { STAFF_STATE, signIn, TEST_EMAIL } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
+import { sidebar } from "./office-helpers.ts";
 
 test.use({ storageState: SIGNED_OUT });
 
@@ -56,10 +57,7 @@ test("redirects to sign-in when a cached session expires on an RPC", async ({ pa
 
   // Drop session cookies in the background without clicking Sign out, then navigate client-side.
   await page.context().clearCookies();
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Suppliers" })
-    .click();
+  await sidebar(page).getByRole("link", { name: "Suppliers" }).click();
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fsuppliers/);
 });
 

@@ -1,11 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
+import { supplierNamed } from "./office-helpers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -45,8 +45,7 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
   page,
   rpc,
 }) => {
-  const code = testCode("S");
-  await rpc.createSupplier({ code, name: `ZZ Dates ${code}` });
+  const code = await supplierNamed(rpc, "ZZ Dates");
   const po = await rpc.createPurchaseOrder({ type: "sundry", supplierCode: code });
   await page.goto(`/purchasing/${po.poNo}`);
   const dialog = await openDialog(page, "Add line", "Add line", { timeout: 30_000 });

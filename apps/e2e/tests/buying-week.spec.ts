@@ -1,5 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { pressUntil, sundryPo } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
@@ -14,22 +15,14 @@ test.describe.configure({ timeout: 90_000 });
 
 /** A sundry PO of 10 at $2.50 from a new supplier. */
 async function openPo(rpc: Rpc) {
-  const supplierCode = testCode(10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [
-      {
-        description: "ZZ stretch wrap",
-        quantity: 10,
-        unitCode: "EAC",
-        price: 2.5,
-        dueOn: businessDaysFromToday(3),
-      },
-    ],
+  const po = await sundryPo(rpc, "ZZ Supplier", {
+    description: "ZZ stretch wrap",
+    quantity: 10,
+    unitCode: "EAC",
+    price: 2.5,
+    dueOn: businessDaysFromToday(3),
   });
-  return { supplierCode, poNo: po.poNo, poLineId: po.lines[0]!.id };
+  return { ...po, poLineId: po.lineIds[0]! };
 }
 
 test("sends back goods already credited without asking for the credit twice", async ({
@@ -135,15 +128,15 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   const material = await rpc.createMaterial({ grade, description: "ZZ e2e priced board", ect: 32 });
 
   await page.goto("/purchasing/supplier-requests");
-  const ask = page.getByRole("dialog", { name: "New quote request" });
-  await expect(async () => {
-    if (!(await ask.isVisible())) await page.getByRole("button", { name: "New request" }).click();
-    await expect(ask).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
-  const pickMill = async (field: string, mill: { code: string; name: string }) => {
+  const ask = await pressUntil(
+    page,
+    "New request",
+    page.getByRole("dialog", { name: "New quote request" }),
+  );
+  const pickMill = async (field: string, { name }: { name: string }) => {
     await ask.getByRole("combobox", { name: field }).click();
-    await page.getByPlaceholder("Search supplier name or code…").fill(mill.name);
-    await page.getByRole("option", { name: mill.name }).click();
+    await page.getByPlaceholder("Search supplier name or code…").fill(name);
+    await page.getByRole("option", { name }).click();
   };
   await pickMill("Supplier", mills[0]!);
   await pickMill("Ask others too", mills[1]!);
@@ -156,10 +149,8 @@ test("asks two mills for a board price, compares them, and buys from the one pic
   await expect(page).toHaveURL(/\/supplier-requests\/\d+$/);
 
   // The other mill's answer, then this one's typed on its page.
-  const requestTo = async (mill: { code: string }) => {
-    const [made] = await rpc.listSupplierRequests({ supplierCode: mill.code });
-    return made!.requestNo;
-  };
+  const requestTo = async (mill: { code: string }) =>
+    (await rpc.listSupplierRequests({ supplierCode: mill.code }))[0]!.requestNo;
   const first = await requestTo(mills[0]!);
   const second = await requestTo(mills[1]!);
   await rpc.recordSupplierRequestReply({ requestNo: second, prices: [{ seq: 1, price: 88.5 }] });

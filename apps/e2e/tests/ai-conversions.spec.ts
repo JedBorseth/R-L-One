@@ -1,4 +1,3 @@
-import { pageAs } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { newCustomer, sendButton } from "./quotes-helpers.ts";
 import { linksTo, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
@@ -124,8 +123,8 @@ test("an old quote keeps its original file beside it while it is checked", async
 test("an imported item opens its original quote, which the shop floor never sees", async ({
   page,
   request,
-  browser,
   rpc,
+  pageAs,
 }) => {
   const { code } = await newCustomer(rpc);
   const source = `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ1 Box/ZZ1 NEW Docket.pdf`;
@@ -168,7 +167,7 @@ test("an imported item opens its original quote, which the shop floor never sees
   await expect(page.getByText("No items match")).toBeVisible();
 
   // The shop floor sees the item's other files, but not this one, and can't open it.
-  const floor = await pageAs(browser, ["shopfloor"]);
+  const floor = await pageAs(["shopfloor"]);
   try {
     await floor.goto(`/specs/${spec.specNo}`);
     await expect(floor.getByRole("region", { name: "AI conversion" })).toBeVisible();

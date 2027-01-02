@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request as playwrightRequest } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { holds, sidebar } from "./office-helpers.ts";
 import { press, shows } from "./screen.ts";
 
 /** Staging leaves the Connect Claude page out (apps/web/src/server/connect-claude.ts). */
@@ -19,14 +20,14 @@ test("Connect Claude shows the connector URL and how to add it", async ({ page }
   expect(new URL(url).pathname).toBe("/mcp");
   await expect(page.getByRole("heading", { name: "Claude for Team or Enterprise" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Command to add RL One to Claude Code", exact: true }),
-  ).toHaveValue(`claude mcp add --transport http rl-one ${url}`);
+  await holds(
+    page,
+    { "Command to add RL One to Claude Code": `claude mcp add --transport http rl-one ${url}` },
+    { exact: true },
+  );
   await expect(page.getByText("Claude asks you before each change")).toBeVisible();
   // Any member of staff can connect: it's in the sidebar.
-  await expect(
-    page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Connect Claude" }),
-  ).toBeVisible();
+  await expect(sidebar(page).getByRole("link", { name: "Connect Claude" })).toBeVisible();
 });
 
 test("the consent page explains a missing or forged request", async ({ page }) => {

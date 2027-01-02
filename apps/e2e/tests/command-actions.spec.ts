@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { pageAs, signIn } from "./auth.ts";
+import { signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
 import { customerNamed } from "./records.ts";
@@ -180,18 +180,14 @@ test("“save” saves nothing, at length", async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
-test("offers nothing new to someone who can only look", async ({ browser }) => {
-  const page = await pageAs(browser, ["readonly"]);
-  try {
-    await page.goto("/");
-    const { menu, input } = await openCommandMenu(page);
-    await expect(menu.getByRole("option", { name: "Sign out" })).toBeAttached();
-    await expect(menu.getByRole("group", { name: "Actions" })).toHaveCount(0);
-    await input.fill("new quote");
-    await expect(menu.getByRole("option", { name: "New quote" })).toHaveCount(0);
-  } finally {
-    await page.context().close();
-  }
+test("offers nothing new to someone who can only look", async ({ pageAs }) => {
+  const page = await pageAs(["readonly"]);
+  await page.goto("/");
+  const { menu, input } = await openCommandMenu(page);
+  await expect(menu.getByRole("option", { name: "Sign out" })).toBeAttached();
+  await expect(menu.getByRole("group", { name: "Actions" })).toHaveCount(0);
+  await input.fill("new quote");
+  await expect(menu.getByRole("option", { name: "New quote" })).toHaveCount(0);
 });
 
 test("“logout” signs out", async ({ page }) => {

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
-import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { contains, openPage, press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -43,8 +43,7 @@ async function partInBay(rpc: Rpc) {
 
 /** A ZZ customer with one finished part (from an order of an approved spec), 30 in stock. */
 async function customerWithStock(rpc: Rpc) {
-  const code = testCode("LR");
-  await rpc.createCustomer({ code, name: `ZZ Site ${code}` });
+  const code = await customerNamed(rpc, "ZZ Site");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: "ZZ customer site carton",

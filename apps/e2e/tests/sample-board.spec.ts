@@ -1,7 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, millBoard } from "./print-helpers.ts";
-import { CARTON, customerNamed } from "./records.ts";
+import { CARTON, customerNamed, closeWith } from "./records.ts";
 import { press, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -93,8 +93,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
   const quantity = Number(await sheetsToIssue.inputValue());
   expect(quantity).toBeGreaterThanOrEqual(2);
 
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await closeWith(issue, /^Issue$/);
 
   // Issued to the job as any board is: from the stock sheet, as a substitute.
   const job = await rpc.getWorksOrder({ woNo });

@@ -1,3 +1,4 @@
+import { pressUntil } from "./office-helpers.ts";
 import type { Browser } from "@playwright/test";
 import { signIn } from "./auth.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
@@ -75,10 +76,7 @@ test("what you're notified about is yours to turn off, and watching stops from t
   await page.goto("/");
   // The bell's count says nothing while there is none, so click until the page answers.
   const gear = page.getByRole("button", { name: "Notification settings" });
-  await expect(async () => {
-    await press(page, "Notifications", { exact: true });
-    await expect(gear).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 45_000 });
+  await pressUntil(page, "Notifications", gear, { exact: true });
   await gear.click();
   const dialog = page.getByRole("dialog", { name: "Notification settings" });
 

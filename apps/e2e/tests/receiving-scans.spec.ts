@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { supplierNamed } from "./office-helpers.ts";
 import { newJob, stubPrint, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
 import { handOver, scan } from "./scanner.ts";
@@ -22,11 +23,10 @@ test.describe.configure({ timeout: 120_000 });
 async function dueToday(
   rpc: Rpc,
   type: "sundry" | "board",
-  line: Record<string, unknown>,
+  line: { quantity: number; [field: string]: unknown },
   gradeId?: number,
 ) {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  const supplierCode = await supplierNamed(rpc, "ZZ Mill");
   if (gradeId !== undefined) {
     await rpc.upsertSupplierMaterial({
       materialId: gradeId,

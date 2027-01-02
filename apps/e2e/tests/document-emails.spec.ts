@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { holds, supplierNamed } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
@@ -47,20 +48,16 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.reload();
   const email = await openDialog(page, "Email invoice", `Email invoice ${invoiceNo}`);
-  await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
-    "zz.payable@example.com",
-  );
+  await holds(email, { To: "zz.payable@example.com" }, { exact: true });
   await says(
     email,
     "Zed Zzpayable: marked for this on the contact",
     "It goes from orders@rlpackaging.ca. You get a copy at",
   );
-  await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
-    `Invoice ${invoiceNo}, PO PO-${code}`,
-  );
-  await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
-    new RegExp(`Attached is invoice ${invoiceNo}, dated`),
-  );
+  await holds(email, {
+    Subject: `Invoice ${invoiceNo}, PO PO-${code}`,
+    Message: new RegExp(`Attached is invoice ${invoiceNo}, dated`),
+  });
   await expect(email.getByTitle(`Preview of invoice ${invoiceNo}`)).toBeVisible();
 
   // Named as it downloads: their PO, the number and the date.
@@ -78,12 +75,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
 });
 
 test("emails a PO to its supplier with the files ticked", async ({ page, request, rpc }) => {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({
-    code: supplierCode,
-    name: `ZZ Supplier ${supplierCode}`,
-    poEmail: "zz.pos@example.com",
-  });
+  const supplierCode = await supplierNamed(rpc, "ZZ Supplier", { poEmail: "zz.pos@example.com" });
   const { poNo } = await rpc.createPurchaseOrder({
     type: "sundry",
     supplierCode,
@@ -100,16 +92,12 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
 
   await page.goto(`/purchasing/${poNo}`);
   const email = await openDialog(page, "Email supplier", `Email PO ${poNo}`, { timeout: 30_000 });
-  await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
-    "zz.pos@example.com",
-  );
+  await holds(email, { To: "zz.pos@example.com" }, { exact: true });
   // A sundry PO's files may be RL's own, so none goes until it is ticked.
   const file = email.getByRole("checkbox", { name: "zz-label.pdf" });
   await expect(file).not.toBeChecked();
   await file.check();
-  await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
-    /With it: zz-label\.pdf\./,
-  );
+  await holds(email, { Message: /With it: zz-label\.pdf\./ });
   await expect(email.getByTitle(`Preview of PO ${poNo}`)).toBeVisible();
   await isRefused(email, "Send email", "Not sent: email isn't set up here");
   await press(email, "Cancel");
@@ -163,16 +151,10 @@ test("emails the invoices picked in the register, one email for each customer", 
   const one = page.getByRole("dialog", { name: /^Email (manual )?invoice \d+$/ });
   await expect(two.or(one)).toContainText("Email 1 of 2");
   if (await one.isVisible()) await one.getByRole("button", { name: "Skip" }).click();
-  await expect(two.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
-    `${customers[0].toLowerCase()}@example.com`,
-  );
-  await expect(two.getByRole("textbox", { name: "Message" })).toHaveValue(
-    new RegExp(`invoice ${first}, dated`),
-  );
+  await holds(two, { To: `${customers[0].toLowerCase()}@example.com` }, { exact: true });
+  await holds(two, { Message: new RegExp(`invoice ${first}, dated`) });
   await two.getByRole("checkbox", { name: `Invoice ${second}` }).uncheck();
-  await expect(two.getByRole("textbox", { name: "Subject" })).toHaveValue(
-    `Invoice ${first}, PO PO-${code}`,
-  );
+  await holds(two, { Subject: `Invoice ${first}, PO PO-${code}` });
   await two.getByRole("checkbox", { name: `Invoice ${second}` }).check();
   await expect(two.locator("iframe")).toBeVisible();
   await isRefused(two, "Send email", "Not sent: email isn't set up here");
@@ -185,12 +167,7 @@ test("emails the invoices picked in the register, one email for each customer", 
 });
 
 test("emails the POs picked in the list to their supplier in one email", async ({ page, rpc }) => {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({
-    code: supplierCode,
-    name: `ZZ Supplier ${supplierCode}`,
-    poEmail: "zz.pos@example.com",
-  });
+  const supplierCode = await supplierNamed(rpc, "ZZ Supplier", { poEmail: "zz.pos@example.com" });
   const poNos: Array<number> = [];
   for (const quantity of [1, 2]) {
     const { poNo } = await rpc.createPurchaseOrder({
@@ -213,12 +190,8 @@ test("emails the POs picked in the list to their supplier in one email", async (
     "Email suppliers",
     `Email ZZ Supplier ${supplierCode}`,
   );
-  await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
-    "zz.pos@example.com",
-  );
-  await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
-    /Attached are our 2 purchase orders, in one PDF/,
-  );
+  await holds(email, { To: "zz.pos@example.com" }, { exact: true });
+  await holds(email, { Message: /Attached are our 2 purchase orders, in one PDF/ });
   await expect(email.locator("iframe")).toBeVisible();
   await isRefused(email, "Send email", "Not sent: email isn't set up here");
   await press(email, "Cancel");
@@ -229,12 +202,7 @@ test("emails the POs picked in the list to their supplier in one email", async (
 });
 
 test("emails a supplier a quote request, its text in the email", async ({ page, rpc }) => {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({
-    code: supplierCode,
-    name: `ZZ Mill ${supplierCode}`,
-    email: "zz.mill@example.com",
-  });
+  const supplierCode = await supplierNamed(rpc, "ZZ Mill", { email: "zz.mill@example.com" });
   const { requestNo } = await rpc.createSupplierRequest({
     supplierCode,
     description: "ZZ odd board",
@@ -244,12 +212,8 @@ test("emails a supplier a quote request, its text in the email", async ({ page, 
   const email = await openDialog(page, "Email supplier", `Email quote request ${requestNo}`, {
     timeout: 30_000,
   });
-  await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
-    "zz.mill@example.com",
-  );
-  await expect(email.getByRole("textbox", { name: "Message" })).toHaveValue(
-    /Please quote for: ZZ odd board/,
-  );
+  await holds(email, { To: "zz.mill@example.com" }, { exact: true });
+  await holds(email, { Message: /Please quote for: ZZ odd board/ });
   await isRefused(email, "Send email", "Nothing was recorded as sent");
   await press(email, "Cancel");
   await expect(page.getByText("Not sent yet")).toBeVisible();

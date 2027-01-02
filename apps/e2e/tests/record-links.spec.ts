@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { supplierNamed } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { linksTo, pickAction, rowWith } from "./screen.ts";
 
@@ -18,8 +19,7 @@ test.describe.configure({ timeout: 120_000 });
  */
 async function shippedJob(rpc: Rpc) {
   const job = await newJob(rpc);
-  const mill = testCode();
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill}` });
+  const mill = await supplierNamed(rpc, "ZZ Mill");
   const grade = await rpc.createMaterial({
     grade: `ZZ ${testCode()} C`,
     description: "ZZ e2e board",

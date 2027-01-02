@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { openLoaded, pick } from "./office-helpers.ts";
 import { newPriceBook, testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
@@ -15,15 +16,13 @@ const detail = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
 async function choose(page: Page, label: string, option: string | RegExp) {
-  await page.getByLabel(label, { exact: true }).click();
-  await page.getByRole("option", { name: option }).click();
+  await pick(page, label, option);
 }
 
 test("records a flute's board flutes, take-up and end cell difference", async ({ page, rpc }) => {
   const code = testCode(6);
   cleanup.push(() => rpc.upsertFlute({ code, active: false }));
-  await page.goto("/setup/flutes");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await openLoaded(page, "/setup/flutes");
   const dialog = await openDialog(page, "New flute");
   await fillIn(
     dialog,

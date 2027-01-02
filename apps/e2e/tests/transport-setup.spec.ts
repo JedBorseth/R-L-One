@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { pick } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
@@ -7,8 +8,7 @@ import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 test.describe.configure({ timeout: 120_000 });
 
 async function choose(page: Page, scope: Locator, label: string, option: string | RegExp) {
-  await scope.getByRole("combobox", { name: label, exact: true }).click();
-  await page.getByRole("option", { name: option }).click();
+  await pick(scope, label, option);
 }
 
 test("adds a driver and a truck that starts its trips with that driver", async ({ page }) => {

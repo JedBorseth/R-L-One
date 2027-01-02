@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { queuesOf, tabIsOpen } from "./office-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
 import { openPage, rowWith } from "./screen.ts";
 
@@ -37,7 +38,7 @@ test("a screen opened from the dashboard leads back to it", async ({ page, rpc }
   await expect(backLink(page)).toHaveCount(0);
 
   await page.goto("/");
-  const queues = page.getByRole("list", { name: "Waiting on you" });
+  const queues = queuesOf(page);
   await expect(queues).toBeVisible();
   await queues.getByRole("link", { name: /^Orders to acknowledge: [1-9]/ }).click();
   // Everyone's orders, as the count has: not only the user's own accounts.
@@ -74,10 +75,7 @@ test("a screen opened from the dashboard leads back to it", async ({ page, rpc }
 
 test("the breadcrumb leads back to the dashboard tab the user was on", async ({ page }) => {
   await page.goto("/?dashboard=sales");
-  await expect(page.getByRole("tab", { name: "Sales", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, "Sales", { exact: true });
   await page
     .locator("main [data-slot=page] header")
     .getByRole("link", { name: "Order book", exact: true })
@@ -86,8 +84,5 @@ test("the breadcrumb leads back to the dashboard tab the user was on", async ({ 
 
   await crumbs(page).getByRole("link", { name: "Dashboard" }).click();
   await expect(page).toHaveURL(/\/\?dashboard=sales$/);
-  await expect(page.getByRole("tab", { name: "Sales", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await tabIsOpen(page, "Sales", { exact: true });
 });

@@ -75,8 +75,7 @@ test("schedules call-offs on an order line and ships one instalment", async ({ p
   await expect(note).toBeVisible();
   // Not Escape: for a moment after the BOL shows, the Create BOL dialog fading out behind it
   // still has the key, and the BOL stays open.
-  await press(note, "Close", { exact: true });
-  await expect(note).toBeHidden();
+  await closeWith(note, /^Close$/);
   await expect(ready).toHaveCount(1);
   await expect(ready).toContainText("1 · ZZREL-A");
 });

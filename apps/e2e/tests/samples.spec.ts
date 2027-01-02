@@ -1,9 +1,14 @@
+import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { firstStep, operatorFor } from "./jobs.ts";
+import { holds } from "./office-helpers.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
-import { addCode, CARTON, closeWith, customerNamed, priceAndApprove } from "./records.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { CARTON, closeWith, customerNamed, priceAndApprove, stockSheet } from "./records.ts";
 import {
   contains,
+  fillIn,
   openDialog,
   openPage,
   panelNamed,
@@ -13,7 +18,7 @@ import {
   says,
   shows,
 } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { newSite } from "./shipping-helpers.ts";
 
 // Wide enough that neither samples table leaves out who asked, the job's progress or the reply.
 test.use({ viewport: { width: 2200, height: 1000 } });
@@ -21,13 +26,29 @@ test.use({ viewport: { width: 2200, height: 1000 } });
 /** A made-up customer with one spec. */
 async function newSpec(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Samples");
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ sample item ${code}`,
     customerRef: `REF-${code}`,
     ...CARTON,
   });
-  return { code, specNo: spec.specNo };
+  return { code, specNo };
+}
+
+const itemSearch = (page: Page) => page.getByPlaceholder("Item no., customer ref or description…");
+
+/** Opens the item's Samples tab, and returns its panel. */
+async function openItemSamples(page: Page, specNo: string) {
+  await page.goto(`/specs/${specNo}?tab=samples`);
+  return panelNamed(page, "Samples", { exact: true });
+}
+
+/** Records the customer's reply to the sample of a row. */
+async function replyTo(row: Locator, answer: "Approved" | "Rejected", boxes = {}) {
+  const reply = await openDialog(row, /Record reply/, "Record reply");
+  await reply.getByRole("radio", { name: answer }).click();
+  await fillIn(reply, boxes);
+  await closeWith(reply, "Save reply");
 }
 
 test("a new sample on a customer's page offers only their items, and on a phone its buttons fit", async ({
@@ -48,7 +69,7 @@ test("a new sample on a customer's page offers only their items, and on a phone 
   await dialog.getByRole("combobox", { name: "Item" }).click();
   await expect(page.getByRole("option").filter({ hasText: specNo })).toBeVisible();
   await expect(page.getByRole("option")).toHaveCount(1);
-  await page.getByPlaceholder("Item no., customer ref or description…").fill(`REF-${other.code}`);
+  await itemSearch(page).fill(`REF-${other.code}`);
   await expect(page.getByText("None of this customer's unapproved items match.")).toBeVisible();
 });
 
@@ -57,22 +78,19 @@ test("requests a sample from the samples list and records the customer's approva
   rpc,
 }) => {
   const { code, specNo } = await newSpec(rpc);
-  const due = businessDaysFromToday(7);
-
   await openPage(page, `/samples?customer=${code}`, "Samples");
   await expect(page.getByText("No samples match.")).toBeVisible();
 
   const dialog = await openDialog(page, "New sample request", "New sample request");
   await dialog.getByRole("combobox", { name: "Item" }).click();
-  await page.getByPlaceholder("Item no., customer ref or description…").fill(`REF-${code}`);
-  await page
-    .getByRole("option")
-    .filter({ hasText: String(specNo) })
-    .click();
-  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("3");
-  await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
-  await dialog.getByLabel("Due").fill(due);
-  await dialog.getByRole("textbox", { name: "Notes" }).fill("Two plain, one printed");
+  await itemSearch(page).fill(`REF-${code}`);
+  await page.getByRole("option").filter({ hasText: specNo }).click();
+  await fillIn(dialog, {
+    Quantity: "3",
+    "Requested by": "ZZ Rep",
+    Due: businessDaysFromToday(7),
+    Notes: "Two plain, one printed",
+  });
   await closeWith(dialog, "Request sample");
 
   const row = rowWith(page, code);
@@ -84,8 +102,7 @@ test("requests a sample from the samples list and records the customer's approva
   await press(reply, "Save reply");
   await expect(reply.getByText("Choose approved or rejected")).toBeVisible();
   await reply.getByRole("radio", { name: "Approved" }).click();
-  await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
-  await reply.getByRole("textbox", { name: "Notes" }).fill("Good to go");
+  await fillIn(reply, { "Approved or rejected by": "ZZ Buyer", Notes: "Good to go" });
   await closeWith(reply, "Save reply");
 
   await says(row, "Approved", "ZZ Buyer", "Good to go");
@@ -105,7 +122,7 @@ test("picks an approved item for a sample only once approved items are included"
   const dialog = await openDialog(page, "New sample request", "New sample request");
   const item = dialog.getByRole("combobox", { name: "Item" });
   const includeApproved = dialog.getByRole("checkbox", { name: "Include approved items" });
-  const search = page.getByPlaceholder("Item no., customer ref or description…");
+  const search = itemSearch(page);
   const option = page.getByRole("option").filter({ hasText: specNo });
   await expect(includeApproved).not.toBeChecked();
 
@@ -146,8 +163,7 @@ test("picks an approved item for a sample only once approved items are included"
   await says(row, specNo, "Pending");
 
   // From the item's own page the item is already chosen, so there is nothing to include.
-  await page.goto(`/specs/${specNo}?tab=samples`);
-  const panel = panelNamed(page, "Samples", { exact: true });
+  const panel = await openItemSamples(page, specNo);
   await expect(rowWith(panel, "Pending")).toHaveCount(1);
   await press(panel, "New sample");
   await expect(dialog).toContainText(`A sample of item ${specNo}`);
@@ -157,25 +173,22 @@ test("picks an approved item for a sample only once approved items are included"
 test("requests a sample on the item page and records a rejection", async ({ page, rpc }) => {
   const { specNo } = await newSpec(rpc);
 
-  await page.goto(`/specs/${specNo}?tab=samples`);
-  const panel = panelNamed(page, "Samples", { exact: true });
+  const panel = await openItemSamples(page, specNo);
   await expect(panel.getByText("No samples.")).toBeVisible();
 
   const dialog = await openDialog(panel, "New sample", "New sample request");
   await expect(dialog).toContainText(`A sample of item ${specNo}`);
-  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("2");
-  await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
+  await fillIn(dialog, { Quantity: "2", "Requested by": "ZZ Rep" });
   await closeWith(dialog, "Request sample");
 
   // The item's only sample, under the headings.
   const row = panel.getByRole("row").nth(1);
   await expect(row).toContainText("Pending");
 
-  const reply = await openDialog(row, /Record reply/, "Record reply");
-  await reply.getByRole("radio", { name: "Rejected" }).click();
-  await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
-  await reply.getByRole("textbox", { name: "Notes" }).fill("Flaps too short");
-  await closeWith(reply, "Save reply");
+  await replyTo(row, "Rejected", {
+    "Approved or rejected by": "ZZ Buyer",
+    Notes: "Flaps too short",
+  });
 
   await says(row, "Rejected", "ZZ Buyer", "Flaps too short");
 });
@@ -186,33 +199,26 @@ test("changes a pending sample request and shows the item's reference and size",
 }) => {
   const { code, specNo } = await newSpec(rpc);
   await rpc.createSpecSample({ specNo, quantity: 2, requestedBy: "ZZ Rep" });
-  const due = businessDaysFromToday(9);
 
   await page.goto(`/samples?customer=${code}`);
   const row = rowWith(page, code);
-  await expect(row).toContainText(`REF-${code}`);
   // Sized as the item list and item page print it.
-  await expect(row).toContainText("18.3125″ × 12.5″ × 10.5″");
+  await says(row, `REF-${code}`, "18.3125″ × 12.5″ × 10.5″");
 
   await pickAction(row, /^More for sample 1/, "Change");
   const dialog = page.getByRole("dialog", { name: "Change sample request" });
   await expect(dialog.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("2");
-  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("6");
-  await dialog.getByLabel("Due").fill(due);
-  await dialog.getByRole("textbox", { name: "Notes" }).fill("ZZ six printed");
+  await fillIn(dialog, { Quantity: "6", Due: businessDaysFromToday(9), Notes: "ZZ six printed" });
   await closeWith(dialog, "Save changes");
   await expect(row.getByRole("cell").filter({ hasText: /^6$/ })).toHaveCount(1);
 
   // The item page's Samples tab shows the changed notes.
-  await page.goto(`/specs/${specNo}?tab=samples`);
-  const panel = panelNamed(page, "Samples", { exact: true });
+  const panel = await openItemSamples(page, specNo);
   const panelRow = panel.getByRole("row").nth(1);
   await expect(panelRow).toContainText("ZZ six printed");
 
   // Once the customer has answered, the request can no longer be changed.
-  const reply = await openDialog(panelRow, /Record reply/, "Record reply");
-  await reply.getByRole("radio", { name: "Approved" }).click();
-  await closeWith(reply, "Save reply");
+  await replyTo(panelRow, "Approved");
   await expect(panelRow).toContainText("Approved");
   await expect(panelRow.getByRole("button", { name: /^More for sample/ })).toHaveCount(0);
 });
@@ -222,29 +228,10 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   rpc,
 }) => {
   test.slow();
-  const code = testCode();
-  const machineCode = `ZZ${code.slice(-4)}`;
-  const operator = `ZZOP${code.slice(-4)}`;
-  const material = await rpc.createMaterial({
-    grade: `${code}B`,
-    description: "ZZ e2e sample board",
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  const pallet = await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: sheet.id,
-    quantityDelta: 50,
-    reasonText: "ZZ e2e board",
-  });
-  await rpc.createMachine({ code: machineCode, description: "ZZ sample table" });
-  await addCode(rpc, "operator", operator, `ZZ Operator ${code}`);
+  const sheet = await stockSheet(rpc, { quantity: 50 });
+  const machineCode = await createTestMachine(rpc, { description: "ZZ sample table" });
   const { specNo, code: customer } = await newSpec(rpc);
+  const { operatorCode } = await operatorFor(rpc, customer);
   await rpc.createSpecSample({
     specNo,
     quantity: 4,
@@ -253,25 +240,18 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   });
 
   // A second address, not the account's default: the sample still goes to the account's own.
-  await rpc.createDeliveryAddress({
-    customerCode: customer,
-    name: "ZZ Other Warehouse",
-    addressLines: ["7 ZZ Way"],
-    city: "Othertown",
-  });
+  await newSite(rpc, customer);
 
   // The item is not approved, which is no bar; what it lacks is named.
   await page.goto("/samples?making=to_make");
   const row = rowWith(page, specNo);
   await expect(row).toContainText("To make");
-  const make = row.getByRole("button", { name: `Make sample 1 of item ${specNo}` });
-  await make.click();
-  await expect(page.getByText(/It still needs a route, a board and a sheet size/)).toBeVisible();
+  await press(row, `Make sample 1 of item ${specNo}`);
+  await shows(page, /It still needs a route, a board and a sheet size/);
 
-  await rpc.updateSpecVersion({ specNo, stockBoardPartId: sheet.id });
+  await rpc.updateSpecVersion({ specNo, stockBoardPartId: sheet.partId });
   await rpc.setSpecRoute({ specNo, route: [{ seq: 10, machineCode }] });
-  await page.goto(`/specs/${specNo}?tab=samples`);
-  const panel = panelNamed(page, "Samples", { exact: true });
+  const panel = await openItemSamples(page, specNo);
   const panelRow = rowWith(panel, "ZZ two plain");
   await press(panelRow, /Make sample 1/);
   await says(panelRow, "Being made", `0 of 4 made · next on ${machineCode}`);
@@ -280,21 +260,21 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await panelRow.getByRole("link", { name: /^\d+$/ }).click();
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
   await expect(page.getByText("Sample 1", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("ZZ two plain, two printed")).toBeVisible();
+  await shows(page, "ZZ two plain, two printed");
   const woNo = Number(new URL(page.url()).pathname.split("/").at(-1));
   await page.goto(`/production/${woNo}/print`);
   const docket = squashed((await downloadPdf(page)).text);
   contains(docket, "·SAMPLE1", squashed("not for stock. ZZ two plain, two printed"));
 
   // Made like any job: board issued, then its last step booked complete.
-  await rpc.issueMaterial({ woNo, palletId: pallet.id, quantity: 4 });
-  const job = await rpc.getWorksOrder({ woNo });
+  await rpc.issueMaterial({ woNo, palletId: sheet.palletId, quantity: 4 });
+  const { id: operationId } = await firstStep(rpc, woNo);
   await page.goto(`/production/${woNo}`);
   await rpc.bookProduction({
-    operationId: job.operations[0]!.id,
+    operationId,
     goodQty: 4,
     runHours: 0.5,
-    operatorCode: operator,
+    operatorCode,
     completeOperation: true,
   });
   await page.reload();
@@ -309,12 +289,12 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   // Sent from the customer's own Samples tab, to an address staff can change first.
   await page.goto(`/customers/${customer}?tab=samples`);
   const send = await openDialog(row, /^Mark sample 1 .* as sent$/, "Mark sample as sent");
-  await expect(send.getByRole("textbox", { name: "Ship to" })).toHaveValue(
-    new RegExp(`ZZ Samples ${customer}`),
-  );
-  await send.getByRole("textbox", { name: "Ship to" }).fill("ZZ Buyer\n1 ZZ Road\nZZ Town BC");
-  await send.getByRole("textbox", { name: "Sent by" }).fill("ZZ Courier");
-  await send.getByRole("textbox", { name: "Tracking no." }).fill("ZZ-TRACK-1");
+  await holds(send, { "Ship to": new RegExp(`ZZ Samples ${customer}`) });
+  await fillIn(send, {
+    "Ship to": "ZZ Buyer\n1 ZZ Road\nZZ Town BC",
+    "Sent by": "ZZ Courier",
+    "Tracking no.": "ZZ-TRACK-1",
+  });
   await closeWith(send, "Mark as sent");
   await expect(row.getByRole("button", { name: /^Mark sample 1/ })).toHaveCount(0);
 

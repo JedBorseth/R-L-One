@@ -1,8 +1,10 @@
-import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { cellUnder } from "./long-table.ts";
+import { holds, loaded, pressUntil, supplierNamed } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, panelNamed, press, rowWith, says } from "./screen.ts";
+import { choose, fillIn, panelNamed, press, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column of the tables: a narrower screen leaves some out to fit.
 test.use({ viewport: { width: 1920, height: 1000 } });
@@ -18,13 +20,19 @@ test.use({ viewport: { width: 1920, height: 1000 } });
  * only.
  */
 
-/** Picks an option in a shadcn select found by its label. */
-async function choose(page: Page, label: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
-}
-
 const section = (page: Page, heading: string) => panelNamed(page, heading, { exact: true });
+
+const jobSays = async (page: Page, woNo: number, ink: string) => {
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(ink);
+};
+
+/** Raises the supplier's ink PO from Ink to order, and reads it back. */
+async function createInkPo(page: Page, rpc: Rpc, supplier: Locator) {
+  await press(supplier, "Create ink PO");
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
+  return rpc.getPurchaseOrder({ poNo: Number(page.url().split("/").pop()) });
+}
 
 test("stocks an ink, links it to a plate, orders it for a job and books it used", async ({
   page,
@@ -32,9 +40,8 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
 }) => {
   test.setTimeout(150_000);
   const code = testCode();
-  const supplierCode = testCode("S");
+  const supplierCode = await supplierNamed(rpc, "ZZ Ink supplier");
   const supplierName = `ZZ Ink supplier ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   const colour = `ZZ Blue ${code}`;
   const plateNumber = `ZZP-${code}`;
 
@@ -42,20 +49,15 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   // from the supplier at $4.50 a litre, and a job takes 30 L.
   await page.goto("/stock/ink");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ink");
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const dialog = page.getByRole("dialog", { name: "New ink" });
-  // The button is server-rendered: a click before React hydrates does nothing, so retry.
-  await expect(async () => {
-    await press(page, "New ink");
-    await expect(dialog).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  await loaded(page);
+  const dialog = await pressUntil(page, "New ink", page.getByRole("dialog", { name: "New ink" }));
   await dialog.getByLabel("Colour").fill(colour);
   await expect(dialog.getByRole("combobox", { name: "Type", exact: true })).toContainText(
     "Customer ink",
   );
   await expect(dialog.getByRole("combobox", { name: "Stocked in" })).toContainText("Litres");
   await expect(dialog.getByLabel("Pail size (litres)")).toHaveValue("20");
-  await choose(page, "Supplier", `${supplierName} (${supplierCode})`);
+  await choose(dialog, "Supplier", `${supplierName} (${supplierCode})`);
   await fillIn(dialog, { "Price per litre": "4.50", "Used per job (litres)": "30" });
   await closeWith(dialog, "Add ink");
   const inkRow = rowWith(page, colour);
@@ -65,11 +67,11 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await rpc.createTooling({ kind: "plate", number: plateNumber, colours: [colour] });
   await page.goto(`/tooling/plates?q=${encodeURIComponent(plateNumber)}`);
   const plateRow = rowWith(page, plateNumber);
-  const inks = page.getByRole("dialog", { name: `Inks for plate ${plateNumber}` });
-  await expect(async () => {
-    await press(plateRow, "Inks");
-    await expect(inks).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  const inks = await pressUntil(
+    plateRow,
+    "Inks",
+    page.getByRole("dialog", { name: `Inks for plate ${plateNumber}` }),
+  );
   await expect(inks.getByRole("combobox", { name: `Ink for ${colour}` })).toContainText(colour);
   await closeWith(inks, "Save inks");
 
@@ -80,10 +82,9 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
     printRef: plateNumber,
     colours: [colour],
   });
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(`Ink to order: ${colour}`);
-  const jobInk = section(page, "Ink");
-  await expect(rowWith(jobInk, colour)).toContainText("Ink to order");
+  await jobSays(page, woNo, `Ink to order: ${colour}`);
+  const row = rowWith(section(page, "Ink"), colour);
+  await expect(row).toContainText("Ink to order");
 
   // Ink to order: short for the job's 30 L, so two whole pails, 40 L, are proposed. The buyer
   // makes it three pails, and RL One works out the litres.
@@ -97,38 +98,27 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await expect(amount).toHaveValue("40");
   await pails.fill("3");
   await expect(amount).toHaveValue("60");
-  await press(supplier, "Create ink PO");
-
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(page.url().split("/").pop());
-  const po = await rpc.getPurchaseOrder({ poNo });
+  const po = await createInkPo(page, rpc, supplier);
   expect(po.type).toBe("sundry");
   // Raised in litres: three pails of 20 L.
   expect(po.lines.map((l) => [l.quantity, l.price, l.unitCode])).toEqual([[60, 4.5, "LTR"]]);
 
   // On order now: the job waits for the PO.
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(`Ink on order: ${colour}`);
+  await jobSays(page, woNo, `Ink on order: ${colour}`);
 
   // Received: the ink is in, three pails on Stock, Ink; 6 L used on the job comes off stock.
-  await rpc.receiveGoods({ poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 60 }] });
+  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 60 }] });
   await page.goto("/stock/ink");
   const stocked = rowWith(page, colour);
   await expect(stocked).toContainText("60 litres");
-  const pailsColumn = await page
-    .getByRole("columnheader")
-    .allTextContents()
-    .then((headers) => headers.findIndex((h) => h.trim() === "Pails"));
-  expect(pailsColumn).toBeGreaterThan(-1);
-  await expect(stocked.getByRole("cell").nth(pailsColumn)).toHaveText("3");
+  await expect(await cellUnder(page, "Inks", stocked, "Pails")).toHaveText("3");
   await page.goto(`/production/${woNo}`);
-  const row = rowWith(section(page, "Ink"), colour);
   await expect(row).toContainText("In stock");
-  const book = page.getByRole("dialog", { name: `Book ink used on job ${woNo}` });
-  await expect(async () => {
-    await press(section(page, "Ink"), "Book ink used");
-    await expect(book).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  const book = await pressUntil(
+    section(page, "Ink"),
+    "Book ink used",
+    page.getByRole("dialog", { name: `Book ink used on job ${woNo}` }),
+  );
   await book.getByLabel("Used (litres)").fill("6");
   await closeWith(book, "Book ink");
   await expect(row).toContainText("6 litres used");
@@ -140,21 +130,16 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
 }) => {
   test.setTimeout(150_000);
   const code = testCode();
-  const supplierCode = testCode("S");
+  const supplierCode = await supplierNamed(rpc, "ZZ Ink supplier");
   const supplierName = `ZZ Ink supplier ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
   // Two stock inks kept at 30 L or more, none on hand; a customer ink nothing needs yet. All in
   // litres, in 20 L pails, from the one supplier.
   const black = `ZZ Black ${code}`;
   const white = `ZZ White ${code}`;
   const gold = `ZZ Gold ${code}`;
-  await rpc.upsertInk({
-    colour: black,
-    inkType: "stock",
-    supplierCode,
-    minStock: 30,
-  });
-  await rpc.upsertInk({ colour: white, inkType: "stock", supplierCode, minStock: 30 });
+  for (const colour of [black, white]) {
+    await rpc.upsertInk({ colour, inkType: "stock", supplierCode, minStock: 30 });
+  }
   await rpc.upsertInk({ colour: gold, inkType: "customer", supplierCode });
 
   await page.goto("/stock/ink-to-order");
@@ -166,20 +151,11 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   await expect(rowWith(supplier, gold)).toHaveCount(0);
 
   /** Counts `colour` from its on hand button in `where`: full pails and a part pail. */
-  const countInk = async (
-    where: ReturnType<typeof section>,
-    colour: string,
-    full: string,
-    part?: string,
-  ) => {
+  const countInk = async (where: Locator, colour: string, full: string, part?: string) => {
     const form = page.getByRole("form", { name: `Count ${colour}` });
-    // The button is server-rendered: a click before React hydrates does nothing, so retry.
-    await expect(async () => {
-      await press(rowWith(where, colour), `Count ${colour}`);
-      await expect(form).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 30_000 });
+    await pressUntil(rowWith(where, colour), `Count ${colour}`, form);
     await form.getByLabel("Full pails").fill(full);
-    if (part) await choose(page, "Part pail", part);
+    if (part) await choose(form, "Part pail", part);
     await closeWith(form, "Save count");
   };
 
@@ -194,8 +170,7 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   // Counted again at half a pail: 10 L, and the order suggests one pail of it, on this screen.
   await countInk(counts, black, "0", "1/2 pail");
   await expect(blackCount).toContainText("10 litres");
-  await expect(blackRow.getByLabel(`Pails of ${black}`)).toHaveValue("1");
-  await expect(blackRow.getByLabel(`Amount of ${black}`)).toHaveValue("20");
+  await holds(blackRow, { [`Pails of ${black}`]: "1", [`Amount of ${black}`]: "20" });
 
   // Gold isn't on the order, and can be counted too.
   const goldCount = rowWith(counts, gold);
@@ -208,10 +183,7 @@ test("counts ink on hand on Ink to order, and creates one PO from changed sugges
   await expect(blackRow.getByLabel(`Amount of ${black}`)).toHaveValue("60");
   await choose(page, "Add an ink", gold);
   await expect(rowWith(supplier, gold)).toContainText("Added");
-  await press(supplier, "Create ink PO");
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(page.url().split("/").pop());
-  const po = await rpc.getPurchaseOrder({ poNo });
+  const po = await createInkPo(page, rpc, supplier);
   expect(po.supplierCode).toBe(supplierCode);
   expect(po.lines.map((l) => [l.quantity, l.unitCode])).toEqual([
     [60, "LTR"],

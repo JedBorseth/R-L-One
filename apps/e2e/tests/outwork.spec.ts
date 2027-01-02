@@ -1,48 +1,34 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { operatorFor } from "./jobs.ts";
+import { supplierNamed } from "./office-helpers.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { closeWith, orderedItem } from "./records.ts";
+import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 /**
  * An order for 1,000 of a ZZ carton routed over two made-up work centres: a press (10) and a
  * hand-assembly bench (20, 250 an hour at 40 an hour), with a supplier and an operator.
  */
 async function newOrder(rpc: Rpc) {
-  const code = testCode();
-  const press = `ZP${code.slice(-4)}`;
-  const bench = `ZB${code.slice(-4)}`;
-  const operator = `ZZOP${code.slice(-4)}`;
-  await rpc.createCustomer({ code, name: `ZZ Outwork ${code}` });
-  await rpc.createSupplier({ code: `${code}S`, name: `ZZ Printers ${code}` });
-  await rpc.createMachine({ code: press, description: "ZZ press" });
-  await rpc.createMachine({
-    code: bench,
+  const press = await createTestMachine(rpc, { description: "ZZ press" });
+  const bench = await createTestMachine(rpc, {
     description: "ZZ hand assembly",
     runSpeed: 250,
     labourRate: 40,
     capabilities: ["assembler"],
   });
-  await addCode(rpc, "operator", operator, `ZZ Lead ${code}`);
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ printed carton",
-    ...CARTON,
+  const { code, orderNo, woNo } = await orderedItem(rpc, "ZZ Outwork", {
+    price: 2,
+    dueIn: 20,
     route: [
       { seq: 10, machineCode: press },
       { seq: 20, machineCode: bench },
     ],
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 1000, priceEach: 2 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, { price: 2, dueIn: 20 });
-  return {
-    press,
-    bench,
-    lead: `ZZ Lead ${code}`,
-    supplier: `ZZ Printers ${code}`,
-    orderNo: created.order.orderNo,
-    woNo: created.line.worksOrderNo!,
-  };
+  const supplier = `ZZ Printers ${await supplierNamed(rpc, "ZZ Printers")}`;
+  const { operator } = await operatorFor(rpc, code);
+  return { press, bench, lead: operator, supplier, orderNo, woNo };
 }
 
 test("sends one step of a job to a supplier, and books its hand work by crew", async ({
@@ -100,13 +86,11 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await expect(book.getByRole("combobox", { name: "Operation" })).toContainText(bench);
   await expect(book.getByRole("spinbutton", { name: "Run hours" })).toHaveCount(0);
   await choose(book, "Crew lead", lead);
-  await book.getByRole("spinbutton", { name: "Crew size" }).fill("3");
-  await book.getByRole("spinbutton", { name: "Good" }).fill("500");
+  await fillIn(book, { "Crew size": "3", Good: "500" });
   await expect(book.getByTestId("crew-standard")).toContainText("6 labour hours");
   // Half of it: the rest is assembled later.
   await book.getByRole("checkbox", { name: "Operation complete" }).click();
-  await book.getByRole("button", { name: "Book", exact: true }).click();
-  await expect(book).toBeHidden();
+  await closeWith(book, /^Book$/);
   await expect(page.getByRole("cell", { name: "3 people · 6h std" })).toBeVisible();
   // 6 hours at 40, on top of the outwork.
   await says(page.getByTestId("job-costs"), "$240.00", "$490.00");
@@ -137,8 +121,7 @@ test("buys an order line whole from a supplier and completes its job on receipt"
   const buy = page.getByRole("dialog", { name: "Buy the whole item from a supplier" });
   await choose(buy, "Supplier", supplier);
   await expect(buy.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
-  await buy.getByRole("spinbutton", { name: "Price" }).fill("1.10");
-  await buy.getByLabel("Due back").fill(businessDaysFromToday(10));
+  await fillIn(buy, { Price: "1.10", "Due back": businessDaysFromToday(10) });
   await closeWith(buy, "Raise purchase order");
   const row = rowWith(page, "Whole item");
   await expect(row).toContainText("On order");
@@ -162,24 +145,19 @@ test("buys an order line whole from a supplier and completes its job on receipt"
 test("adds a sundry bought for a job to the job's cost", async ({ page, rpc }) => {
   test.slow();
   const { woNo } = await newOrder(rpc);
-  const supplierCode = testCode();
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Couriers ${supplierCode}` });
+  const supplierCode = await supplierNamed(rpc, "ZZ Couriers");
   const { poNo } = await rpc.createPurchaseOrder({ type: "sundry", supplierCode });
   // Wide enough for every column of the PO's lines.
   await page.setViewportSize({ width: 2200, height: 900 });
   await page.goto(`/purchasing/${poNo}`);
   const line = await openDialog(page, "Add line");
-  await line.getByLabel("Description").fill("ZZ corner posts");
-  await line.getByLabel("Quantity", { exact: true }).fill("1");
+  await fillIn(line, { Description: "ZZ corner posts" });
+  await fillIn(line, { Quantity: "1", Job: String(woNo) }, { exact: true });
   await line.getByLabel(/^Price/).fill("35");
-  await line.getByLabel("Job", { exact: true }).fill(String(woNo));
   await closeWith(line, "Add line");
   const po = await rpc.getPurchaseOrder({ poNo });
   expect(po.lines[0]).toMatchObject({ worksOrderNo: woNo });
-  await rpc.receiveGoods({
-    poNo,
-    lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
-  });
+  await rpc.receiveGoods({ poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }] });
 
   await page.goto(`/production/${woNo}`);
   const costs = page.getByTestId("job-costs");

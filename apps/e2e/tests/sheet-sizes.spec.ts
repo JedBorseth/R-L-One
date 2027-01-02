@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { holds, pick } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { closeWith } from "./records.ts";
+import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 150_000 });
@@ -59,8 +60,7 @@ async function itemFrom(rpc: Rpc, supplierCode: string) {
 }
 
 async function choose(page: Page, label: string, option: string | RegExp) {
-  await page.getByRole("dialog").getByLabel(label, { exact: true }).click();
-  await page.getByRole("option", { name: option }).click();
+  await pick(page.getByRole("dialog"), label, option);
 }
 
 test("works out the press sheet from the die, suggests an order sheet and checks it", async ({
@@ -75,12 +75,10 @@ test("works out the press sheet from the die, suggests an order sheet and checks
 
     // A full die cut starts with 1" trim each way; the die size plus trim is the press sheet.
     await choose(page, "Die cut", "Full die cut");
-    await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("1");
-    await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("1");
+    await holds(sheet, { "Width trim (in)": "1", "Length trim (in)": "1" });
     await fillIn(sheet, { "Number out across": "2", "Number out along": "2" }, { exact: true });
     await fillIn(sheet, { "Finished size width (in)": "18", "Finished size length (in)": "22.5" });
-    await expect(sheet.getByLabel("Sheet size width (in)")).toHaveValue("19");
-    await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("23.5");
+    await holds(sheet, { "Sheet size width (in)": "19", "Sheet size length (in)": "23.5" });
 
     // Typing the press sheet gives the die size back.
     await sheet.getByLabel("Sheet size length (in)").fill("24.5");
@@ -90,8 +88,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
 
     // Trim on one side only.
     await sheet.getByRole("radio", { name: "Width only" }).click();
-    await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");
-    await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("22.5");
+    await holds(sheet, { "Length trim (in)": "0", "Sheet size length (in)": "22.5" });
     await sheet.getByRole("radio", { name: "Width and length" }).click();
     await expect(sheet.getByLabel("Sheet size length (in)")).toHaveValue("23.5");
 
@@ -156,8 +153,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
 });
 
 test("a box with die-cut hand holes runs on its blank, with no trim", async ({ page, rpc }) => {
-  const code = testCode(8);
-  await rpc.createCustomer({ code, name: `ZZ Hand holes ${code}` });
+  const code = await customerNamed(rpc, "ZZ Hand holes");
   const spec = await rpc.createSpec({
     customerCode: code,
     description: `ZZ hand-hole box ${code}`,
@@ -169,8 +165,7 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
   await page.goto(`/specs/${spec.specNo}`);
   const sheet = await openDialog(page, "Edit", undefined, { exact: true });
   await choose(page, "Die cut", "Box with die-cut features");
-  await expect(sheet.getByLabel("Width trim (in)")).toHaveValue("0");
-  await expect(sheet.getByLabel("Length trim (in)")).toHaveValue("0");
+  await holds(sheet, { "Width trim (in)": "0", "Length trim (in)": "0" });
   await expect(sheet.getByLabel("Finished size width (in)")).toBeHidden();
   await closeWith(sheet, "Save");
   expect(await rpc.getSpec({ specNo: spec.specNo })).toMatchObject({

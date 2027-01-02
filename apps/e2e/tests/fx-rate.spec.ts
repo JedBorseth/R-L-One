@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { acquireQuotingSettingsLock, testCode } from "./quotes-helpers.ts";
-import { openDialog, openPage, press } from "./screen.ts";
+import { choose, openDialog, openPage, press } from "./screen.ts";
 
 // The buying exchange rate is a shared quoting setting: hold the settings lock against
 // parallel specs and put it back in afterEach. The tests never reach the Bank of Canada: they
@@ -103,8 +103,7 @@ test("a new US$ purchase order starts with the Bank of Canada rate", async ({ pa
   await page.goto("/purchasing");
   await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible();
   const dialog = await openDialog(page, "New PO", "New purchase order", { exact: true });
-  await dialog.getByLabel("Supplier").click();
-  await page.getByRole("option", { name: new RegExp(name) }).click();
+  await choose(dialog, "Supplier", new RegExp(name));
   const rate = dialog.getByLabel(/Exchange rate/);
   if (fx === null) {
     await expect(rate).toHaveValue("");

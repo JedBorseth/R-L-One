@@ -1,5 +1,10 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { boardName, newJob, testCode } from "./print-helpers.ts";
+import { openJob, openOnJob } from "./jobs.ts";
+import { holdCalls } from "./lost-answer.ts";
+import { sheetOf } from "./office-helpers.ts";
+import { boardName, newJob } from "./print-helpers.ts";
+import { addStock, closeWith, millGrade, stockSheet } from "./records.ts";
 import { choose, press, says, shows } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -14,70 +19,52 @@ test.describe.configure({ timeout: 120_000 });
  * overage"). Each board says how many out of a sheet and the % of the sheet used.
  */
 
-/** A ZZ board part, 30 x 60 inches unless said, with pallets of the given quantities in stock. */
-async function board(
-  rpc: Rpc,
-  grade: string,
-  pallets: ReadonlyArray<number>,
-  [deckle16ths, chop16ths]: readonly [number, number] = [480, 960],
-) {
-  const material = await rpc.createMaterial({ grade, description: "ZZ e2e issue board" });
-  const part = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths,
-    chop16ths,
-    sheetCost: 1.25,
-  });
-  for (const quantity of pallets) {
-    await rpc.adjustStock({
-      confirmSharedStock: true,
-      partId: part.id,
-      quantityDelta: quantity,
-      reasonText: "ZZ e2e board",
-    });
-  }
-  return part;
+/** A job for 1,000 boxes two up on a stock sheet of its own: 500 sheets. `quantity` are in stock. */
+async function twoUpJob(rpc: Rpc, quantity: number) {
+  const own = await stockSheet(rpc, { quantity });
+  const { woNo } = await newJob(rpc, { stockBoardPartId: own.partId, numberOutDeckle: 2 });
+  return { own, woNo };
 }
 
-test("issues two boards at once from their stock, one as a substitute", async ({ page, rpc }) => {
-  const code = testCode();
-  // The job's board on two pallets, and another board to stand in for it.
-  const own = await board(rpc, `${code}A`, [300, 100]);
-  const other = await board(rpc, `${code}S`, [200]);
-  // 1,000 boxes two up: 500 sheets.
-  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+/** Opens a job's Issue material. */
+async function openIssue(page: Page, woNo: number) {
+  await openJob(page, woNo);
+  return openOnJob(page, "Issue material");
+}
 
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
+const sheetsOf = (issue: Locator, line: number) =>
+  issue.getByRole("spinbutton", { name: `Sheets ${line}` });
+
+test("issues two boards at once from their stock, one as a substitute", async ({ page, rpc }) => {
+  // The job's board on two pallets, and another board to stand in for it.
+  const { own, woNo } = await twoUpJob(rpc, 300);
+  await addStock(rpc, own.partId, 100);
+  const other = await stockSheet(rpc, { quantity: 200 });
+  const issue = await openIssue(page, woNo);
 
   // The job's board is the first line, in inches, with all its stock.
   await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
-  await expect(issue.getByText("400 available")).toBeVisible();
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("400");
+  await shows(issue, "400 available");
+  await expect(sheetsOf(issue, 1)).toHaveValue("400");
   await expect(issue.getByRole("button", { name: /30 × 60 in/, pressed: true })).toBeVisible();
   await expect(issue.getByText("Substitute", { exact: true })).toHaveCount(0);
 
   // Exactly what the job needs: no stock board overage this time.
-  await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
+  await shows(issue, /500\s*needed \+ 5% =\s*525\s*sheets/);
   await press(issue, "None", { exact: true });
-  await expect(issue.getByText(/500\s*sheets needed\s*·\s*0\s*issued/)).toBeVisible();
+  await shows(issue, /500\s*sheets needed\s*·\s*0\s*issued/);
 
   // More than one pallet holds: 350 comes off both.
-  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("350");
+  await sheetsOf(issue, 1).fill("350");
 
   // A second board: not the job's, so a substitute, said on its line.
   await press(issue, "Add board");
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 2" })).toHaveValue("150");
+  await expect(sheetsOf(issue, 2)).toHaveValue("150");
   await choose(issue, "Board 2", boardName(other.partNo));
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
-  await expect(issue.getByText("the job is costed with this board")).toBeVisible();
+  await shows(issue, "the job is costed with this board");
 
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await closeWith(issue, /^Issue$/);
   await shows(page, /500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/);
   const issues = page.getByRole("table").filter({ hasText: own.partNo });
   await says(issues, "30 × 60 in", "Substitute");
@@ -87,37 +74,24 @@ test("issues stock board with 5% more by default, added once over part issues", 
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const own = await board(rpc, `${code}O`, [1000]);
-  // 1,000 boxes two up: 500 sheets; stock board goes out with 5% more, 525.
-  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
-
-  const openIssue = async () => {
-    await page.getByRole("button", { name: "Issue material" }).first().click();
-    return page.getByRole("dialog", { name: "Issue material" });
-  };
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-
-  let issue = await openIssue();
-  await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
+  const { woNo } = await twoUpJob(rpc, 1000);
+  // Stock board goes out with 5% more, 525.
+  let issue = await openIssue(page, woNo);
+  await shows(issue, /500\s*needed \+ 5% =\s*525\s*sheets/);
   await expect(issue.getByRole("button", { name: "5%", exact: true, pressed: true })).toBeVisible();
   await expect(issue.getByRole("textbox", { name: "Extra percent" })).toHaveValue("5");
   await expect(issue.getByText("25 extra sheets", { exact: false })).toBeVisible();
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("525");
+  await expect(sheetsOf(issue, 1)).toHaveValue("525");
   // Part of it now: the overage is not added again on the rest.
-  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("300");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await sheetsOf(issue, 1).fill("300");
+  await closeWith(issue, /^Issue$/);
   await shows(page, /525\s*sheets\s*·\s*300\s*issued\s*·\s*225\s*to issue/);
 
-  issue = await openIssue();
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("225");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  issue = await openOnJob(page, "Issue material");
+  await expect(sheetsOf(issue, 1)).toHaveValue("225");
+  await closeWith(issue, /^Issue$/);
   // Issued up to the overage: all issued, not over.
-  await expect(page.getByText(/525\s*sheets\s*·\s*525\s*issued\s*·\s*all issued/)).toBeVisible();
+  await shows(page, /525\s*sheets\s*·\s*525\s*issued\s*·\s*all issued/);
   await expect(page.getByText(/\d+\s*over$/)).toHaveCount(0);
 });
 
@@ -125,24 +99,16 @@ test("issues what stock there is when it is short of the overage, and says so", 
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const own = await board(rpc, `${code}T`, [510]);
-  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
-
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
+  const { woNo } = await twoUpJob(rpc, 510);
+  const issue = await openIssue(page, woNo);
   // 525 wanted, 510 there: the line takes all of it and says how many short.
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("510");
+  await expect(sheetsOf(issue, 1)).toHaveValue("510");
   await shows(issue, /15\s*short of the\s*525\s*to issue with the overage/);
   // Without the overage, 500 is enough.
   await press(issue, "None", { exact: true });
-  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("500");
+  await expect(sheetsOf(issue, 1)).toHaveValue("500");
   await expect(issue.getByText(/short of the/)).toHaveCount(0);
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await closeWith(issue, /^Issue$/);
   await shows(page, /500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/);
 });
 
@@ -150,42 +116,25 @@ test("replaces the sheets when typed as the stock arrives, and does not add to t
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const own = await board(rpc, `${code}A`, [300]);
-  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
-  let arrive = () => {};
-  const stock = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"listPallets"')) await stock;
-    await route.continue();
-  });
+  const { woNo } = await twoUpJob(rpc, 300);
+  const stock = await holdCalls(page, "listPallets");
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Issue material" }).first().click({ timeout: 30_000 });
-  const issue = page.getByRole("dialog", { name: "Issue material" });
-  const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
+  const issue = await openOnJob(page, "Issue material");
+  const sheets = sheetsOf(issue, 1);
   // All 525 to issue until the stock is known, then the 300 there are.
   await expect(sheets).toHaveValue("525");
   await sheets.selectText();
-  arrive();
+  stock.release();
   await expect(sheets).toHaveValue("300");
   await page.keyboard.type("200");
   await expect(sheets).toHaveValue("200");
 });
 
 test("issues up to 10% more, and the job remembers the percent chosen", async ({ page, rpc }) => {
-  const code = testCode();
-  const own = await board(rpc, `${code}P`, [1000]);
-  const { woNo } = await newJob(rpc, { stockBoardPartId: own.id, numberOutDeckle: 2 });
-
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
-  const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
+  const { woNo } = await twoUpJob(rpc, 1000);
+  const issue = await openIssue(page, woNo);
+  const sheets = sheetsOf(issue, 1);
   const percent = issue.getByRole("textbox", { name: "Extra percent" });
   await expect(sheets).toHaveValue("525");
   await press(issue, "10%", { exact: true });
@@ -193,7 +142,7 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
 
   // More than 10% is refused as it is typed, and nothing is issued.
   await percent.fill("12");
-  await expect(issue.getByText("Enter a percent from 0 to 10.")).toBeVisible();
+  await shows(issue, "Enter a percent from 0 to 10.");
   await press(issue, "Issue", { exact: true });
   await expect(issue).toBeVisible();
 
@@ -203,29 +152,28 @@ test("issues up to 10% more, and the job remembers the percent chosen", async ({
   await sheets.fill("300");
   await percent.fill("8");
   await expect(sheets).toHaveValue("300");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await closeWith(issue, /^Issue$/);
   await shows(page, /500\s*needed \+ 8% =\s*540\s*sheets\s*·\s*300\s*issued\s*·\s*240\s*to issue/);
 
-  await page.getByRole("button", { name: "Issue material" }).first().click();
+  await openOnJob(page, "Issue material");
   await expect(percent).toHaveValue("8");
   await expect(sheets).toHaveValue("240");
 });
 
 test("shows how many out of each board and the % of the sheet used", async ({ page, rpc }) => {
-  const code = testCode();
   // A 23.5 x 63.875 inch blank: one out of a 24 x 64 inch sheet, two out of a 48 x 64 inch one.
-  const own = await board(rpc, `${code}U`, [2000], [384, 1024]);
-  const two = await board(rpc, `${code}V`, [2000], [768, 1024]);
-  const small = await board(rpc, `${code}W`, [2000], [320, 640]);
+  const sheetsIn = async (deckle16ths: number, chop16ths: number) => {
+    const { materialId } = await millGrade(rpc);
+    const sheet = await sheetOf(rpc, materialId, { deckle16ths, chop16ths });
+    await addStock(rpc, sheet.id, 2000);
+    return sheet;
+  };
+  const own = await sheetsIn(384, 1024);
+  const two = await sheetsIn(768, 1024);
+  const small = await sheetsIn(320, 640);
   const { woNo } = await newJob(rpc, { stockBoardPartId: own.id });
-
-  await page.goto(`/production/${woNo}`);
-  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog", { name: "Issue material" });
-  const sheets = issue.getByRole("spinbutton", { name: "Sheets 1" });
+  const issue = await openIssue(page, woNo);
+  const sheets = sheetsOf(issue, 1);
   const use = issue.getByTestId("board-use-1");
 
   // The job's own board, on its line and its quick pick.
@@ -246,7 +194,7 @@ test("shows how many out of each board and the % of the sheet used", async ({ pa
   await page.getByRole("option", { name: boardName(two.partNo) }).click();
   await expect(use).toContainText("2 out · 97.7% of sheet used · 525 sheets for the whole job");
   await expect(sheets).toHaveValue("525");
-  await expect(issue.getByText(/The job counts 1,050 of its own sheets/)).toBeVisible();
+  await shows(issue, /The job counts 1,050 of its own sheets/);
 
   // A sheet the blank does not fit gets no number out and no suggested sheets.
   await choose(issue, "Board 1", boardName(small.partNo));
