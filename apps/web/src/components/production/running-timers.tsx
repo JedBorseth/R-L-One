@@ -35,7 +35,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { formatInteger } from "@/lib/format";
+import { dateTime, formatInteger } from "@/lib/format";
 import {
   discardTimerAtom,
   runningTimersAtom,
@@ -50,7 +50,6 @@ import {
   worksOrderQuery,
 } from "@/rpc/production";
 import { clockDoubt, clockText } from "./clock-hours";
-import { formatDateTime } from "./job-detail-tables";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
@@ -156,7 +155,7 @@ function TimerRow({
           </>
         )}
         {timer.operatorName}
-        <span className="text-muted-foreground"> · since {formatDateTime(timer.startedAt)}</span>
+        <span className="text-muted-foreground"> · since {dateTime(timer.startedAt)}</span>
         {seconds + pausedFor > FORGOTTEN_SECONDS && (
           <span className="text-warning-ink font-medium"> · left running?</span>
         )}
@@ -210,7 +209,7 @@ function FormShell({
     <form className="grid gap-5" onSubmit={submits(onSubmit)}>
       <DialogHead title={title}>
         {timer.machineCode} · job {timer.woNo} · {timer.operatorName} · {timerLabel(timer)} since{" "}
-        {formatDateTime(timer.startedAt)}
+        {dateTime(timer.startedAt)}
       </DialogHead>
       {children}
       <Refusal message={error} />

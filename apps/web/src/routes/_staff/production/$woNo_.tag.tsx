@@ -1,8 +1,9 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { NoDocument } from "@/components/print/no-document";
 import { BackToFloor, BackToJob } from "@/components/production/job-sheet-print";
 import { ProductionTagsPrint } from "@/components/production/production-tag";
 import { MAX_TAGS } from "@/components/production/tag-limit";
+import { given } from "@/lib/given";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 import { useTouchScreen } from "@/lib/touch-screen";
@@ -27,19 +28,16 @@ const whole = (value: unknown, max: number) => {
 };
 
 export const Route = createFileRoute("/_staff/production/$woNo_/tag")({
-  validateSearch: onlyParams((search: Record<string, unknown>): ProductionTagSearch => {
-    const pallets = whole(search.pallets, MAX_TAGS);
-    const each = whole(search.each, 10_000_000);
-    const last = whole(search.last, 10_000_000);
-    const seq = whole(search.seq, 100_000);
-    return {
-      ...(pallets !== undefined ? { pallets } : {}),
-      ...(each !== undefined ? { each } : {}),
-      ...(last !== undefined ? { last } : {}),
-      ...(seq !== undefined ? { seq } : {}),
-      ...(search.from === "floor" ? { from: "floor" as const } : {}),
-    };
-  }),
+  validateSearch: onlyParams(
+    (search: Record<string, unknown>): ProductionTagSearch =>
+      given({
+        pallets: whole(search.pallets, MAX_TAGS),
+        each: whole(search.each, 10_000_000),
+        last: whole(search.last, 10_000_000),
+        seq: whole(search.seq, 100_000),
+        from: search.from === "floor" ? search.from : undefined,
+      }),
+  ),
   component: ProductionTagPage,
 });
 
@@ -52,20 +50,16 @@ function ProductionTagPage() {
   useTouchScreen(floor);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Production tags" back={<BackToJob woNo={null} />}>
-        <PrintNotice title="Can't print" reasons={[`"${woNo}" is not a job number.`]} />
-      </PrintShell>
+      <NoDocument
+        title="Production tags"
+        back={<BackToJob woNo={null} />}
+        why={`"${woNo}" is not a job number.`}
+      />
     );
   }
   const back = floor ? <BackToFloor /> : <BackToJob woNo={no} />;
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={`Production tags for job ${no}`} back={back}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoDocument title={`Production tags for job ${no}`} back={back} />}>
       <ProductionTagsPrint
         woNo={no}
         back={back}
@@ -78,13 +72,13 @@ function ProductionTagPage() {
         }}
         onRunChange={(run) =>
           void navigate({
-            search: {
+            search: given({
               pallets: run.pallets,
-              ...(run.each !== null ? { each: run.each } : {}),
-              ...(run.last !== null ? { last: run.last } : {}),
-              ...(run.seq !== null ? { seq: run.seq } : {}),
-              ...(floor ? { from: "floor" as const } : {}),
-            },
+              each: run.each ?? undefined,
+              last: run.last ?? undefined,
+              seq: run.seq ?? undefined,
+              from: search.from,
+            }),
             replace: true,
           })
         }

@@ -20,10 +20,9 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { boardStatusesQuery, jobBoardStatusQuery } from "@/rpc/queues";
 
-/**
- * Where a job's board is (docs/quote-to-invoice-gaps.md 4.8): to order, on order and when it
- * is due, late, in and waiting, or issued. The server works it out from the job's POs, pallets
- * and issues (`jobBoardStatus`).
+/*
+ * Where a job's board is (docs/quote-to-invoice-gaps.md 4.8). The server works it out from the
+ * job's POs, pallets and issues (`jobBoardStatus`).
  */
 
 export const boardStateTone: Record<JobBoardState, Tone> = {
@@ -43,12 +42,10 @@ const lateForRunText = (status: JobBoardStatus): string | null =>
     : null;
 
 /** "300 of 350 board in" while some of a job's board has come and the rest has not. */
-const partInText = (status: JobBoardStatus): string | null => {
-  const here = status.heldQty + status.issuedQty;
-  return status.state === "received" && status.neededQty !== null && here < status.neededQty
-    ? `Board ${formatInteger(here)} of ${formatInteger(status.neededQty)} in`
+const partInText = ({ state, heldQty, issuedQty, neededQty }: JobBoardStatus): string | null =>
+  state === "received" && neededQty !== null && heldQty + issuedQty < neededQty
+    ? `Board ${formatInteger(heldQty + issuedQty)} of ${formatInteger(neededQty)} in`
     : null;
-};
 
 /** The tone of a job's board: its state's, or a warning when it comes too late for the run. */
 export const boardStatusTone = (status: JobBoardStatus): Tone =>
@@ -148,18 +145,14 @@ export const inkStateTone: Record<JobInkStatus["state"], Tone> = {
   late: "critical",
 };
 
-/** Board still to buy, or on order: what a job waits for besides its die, plates and ink. */
-const boardWait = (status: JobBoardStatus) =>
-  status.state === "to_order" ||
-  status.state === "late" ||
-  status.state === "ordered" ||
-  (partInText(status) !== null && status.onOrderQty > 0) ||
-  boardLateForRun(status)
-    ? [{ key: "board", text: boardStatusText(status), tone: boardStatusTone(status) }]
-    : [];
+interface Wait {
+  readonly key: string;
+  readonly text: string;
+  readonly tone: Tone;
+}
 
-/** What the board status says about a job's die, plates and inks, as text and tone. */
-const waitsFor = (status: JobBoardStatus) => [
+/** A job's die, plates and inks that are not in. */
+const partsWaited = (status: JobBoardStatus): ReadonlyArray<Wait> => [
   ...status.tooling.map((t, i) => ({
     key: `${t.kind}-${t.poNo ?? "new"}-${i}`,
     text: toolingStatusText(t),
@@ -172,32 +165,32 @@ const waitsFor = (status: JobBoardStatus) => [
   })),
 ];
 
-/** One badge for each die, plate set or ink the job waits for. */
-export function ToolingStatusBadges({ status }: { readonly status: JobBoardStatus }) {
-  return (
-    <>
-      {waitsFor(status).map((w) => (
-        <StatusBadge key={w.key} tone={w.tone}>
-          {w.text}
-        </StatusBadge>
-      ))}
-    </>
-  );
-}
+/** All a job waits for: its board while it is still to buy or on order, then `partsWaited`. */
+const allWaited = (status: JobBoardStatus | undefined): ReadonlyArray<Wait> => {
+  if (status === undefined) return [];
+  const board =
+    ["to_order", "late", "ordered"].includes(status.state) ||
+    (partInText(status) !== null && status.onOrderQty > 0) ||
+    boardLateForRun(status);
+  return [
+    ...(board
+      ? [{ key: "board", text: boardStatusText(status), tone: boardStatusTone(status) }]
+      : []),
+    ...partsWaited(status),
+  ];
+};
 
-export function BoardStatusBadge({
-  status,
-  className,
-}: {
-  readonly status: JobBoardStatus;
-  readonly className?: string;
-}) {
-  return (
-    <StatusBadge tone={boardStatusTone(status)} {...(className ? { className } : {})}>
-      {boardStatusText(status)}
-    </StatusBadge>
-  );
-}
+const waitsText = (waits: ReadonlyArray<Wait>) => waits.map((w) => w.text).join("; ");
+
+const ink: Record<Tone, string> = {
+  neutral: "text-muted-foreground",
+  info: "text-info-ink",
+  success: "text-success-ink",
+  warning: "text-warning-ink",
+  serious: "text-serious-ink",
+  critical: "text-critical-ink",
+  brand: "text-foreground",
+};
 
 /**
  * One line of small text in the state's colour, for cards too small for a badge. Given the
@@ -215,15 +208,6 @@ export function BoardStatusLine({
   readonly late?: boolean;
   readonly className?: string;
 }) {
-  const ink: Record<Tone, string> = {
-    neutral: "text-muted-foreground",
-    info: "text-info-ink",
-    success: "text-success-ink",
-    warning: "text-warning-ink",
-    serious: "text-serious-ink",
-    critical: "text-critical-ink",
-    brand: "text-foreground",
-  };
   const short = boardShortText(board);
   const tone =
     short !== null || late
@@ -238,7 +222,7 @@ export function BoardStatusLine({
           {short ?? (late === undefined ? boardStatusText(status) : boardPlanText(status))}
         </span>
       )}
-      {waitsFor(status).map((w) => (
+      {partsWaited(status).map((w) => (
         <span key={w.key} className={cn("block truncate", ink[w.tone], className)}>
           {w.text}
         </span>
@@ -249,15 +233,14 @@ export function BoardStatusLine({
 
 /** The board, dies, plates and inks a job waits for, on one line (the jobs list); a dash when none. */
 export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
-  const status = useBoardStatus(woNo);
-  const waits = status ? [...boardWait(status), ...waitsFor(status)] : [];
+  const waits = allWaited(useBoardStatus(woNo));
   if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <div data-testid="job-tooling">
       {/* Two lines, as the first thing it waits for needs; what follows may end in "…". */}
       <OneLine
         fill
-        text={waits.map((w) => w.text).join("; ")}
+        text={waitsText(waits)}
         className="line-clamp-2 min-w-20 text-xs whitespace-normal"
       >
         {waits.map((w, i) => (
@@ -278,62 +261,61 @@ export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
  * is on. Nothing while loading or not allowed. A job that is finished or cancelled waits for
  * nothing, so all it says is that its board was issued.
  */
-export function JobBoardBadge(props: { readonly woNo: number; readonly outstanding: boolean }) {
-  const allowed = useAccess().canCall("jobBoardStatus");
-  if (!allowed) return null;
-  return <LoadedJobBoardBadge {...props} />;
-}
-
-/** Asks for a job's board to be issued, once there is board here to issue. */
-export function AskForBoard({ woNo }: { readonly woNo: number }) {
-  const today = useToday();
-  const result = useAtomValue(
-    queryIf(useAccess().canCall("jobBoardStatus"), () => jobBoardStatusQuery(today, woNo)),
-  );
-  const state = AsyncResult.isSuccess(result) ? result.value?.[0]?.state : undefined;
-  if (state !== "from_stock" && state !== "received") return null;
-  return <AskStaff kind="issueBoard" recordKey={String(woNo)} />;
-}
-
-function LoadedJobBoardBadge({
+export function JobBoardBadge({
   woNo,
   outstanding,
 }: {
   readonly woNo: number;
   readonly outstanding: boolean;
 }) {
-  const today = useToday();
-  const result = useAtomValue(jobBoardStatusQuery(today, woNo));
-  const status = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
-  const seesPos = useAccess().canCall("getPurchaseOrder");
+  const { canCall } = useAccess();
+  const status = useJobBoardStatus(woNo);
   if (!status) return null;
-  const toolingPos = [...new Set(status.tooling.flatMap((t) => (t.poNo === null ? [] : [t.poNo])))];
+  const poLinks = (poNos: ReadonlyArray<number>, kind: string, testId: string) =>
+    canCall("getPurchaseOrder") &&
+    poNos.length > 0 && (
+      <span className="text-sm font-normal tracking-normal" data-testid={testId}>
+        {poNos.map((poNo, i) => (
+          <span key={poNo}>
+            {i > 0 && ", "}
+            <PurchaseOrderLink poNo={poNo}>
+              {kind} PO {poNo}
+            </PurchaseOrderLink>
+          </span>
+        ))}
+      </span>
+    );
+  const toolingPos = new Set(status.tooling.map((t) => t.poNo).filter((poNo) => poNo !== null));
   return (
     <>
-      {(outstanding || status.state === "issued") && <BoardStatusBadge status={status} />}
-      {outstanding && <ToolingStatusBadges status={status} />}
-      {seesPos && status.poNos.length > 0 && (
-        <span className="text-sm font-normal tracking-normal" data-testid="job-board-pos">
-          {status.poNos.map((poNo, i) => (
-            <span key={poNo}>
-              {i > 0 && ", "}
-              <PurchaseOrderLink poNo={poNo}>Board PO {poNo}</PurchaseOrderLink>
-            </span>
-          ))}
-        </span>
+      {(outstanding || status.state === "issued") && (
+        <StatusBadge tone={boardStatusTone(status)}>{boardStatusText(status)}</StatusBadge>
       )}
-      {seesPos && toolingPos.length > 0 && (
-        <span className="text-sm font-normal tracking-normal" data-testid="job-tooling-pos">
-          {toolingPos.map((poNo, i) => (
-            <span key={poNo}>
-              {i > 0 && ", "}
-              <PurchaseOrderLink poNo={poNo}>Tooling PO {poNo}</PurchaseOrderLink>
-            </span>
-          ))}
-        </span>
-      )}
+      {outstanding &&
+        partsWaited(status).map((w) => (
+          <StatusBadge key={w.key} tone={w.tone}>
+            {w.text}
+          </StatusBadge>
+        ))}
+      {poLinks(status.poNos, "Board", "job-board-pos")}
+      {poLinks([...toolingPos], "Tooling", "job-tooling-pos")}
     </>
   );
+}
+
+const useJobBoardStatus = (woNo: number): JobBoardStatus | undefined => {
+  const today = useToday();
+  const result = useAtomValue(
+    queryIf(useAccess().canCall("jobBoardStatus"), () => jobBoardStatusQuery(today, woNo)),
+  );
+  return AsyncResult.isSuccess(result) ? result.value?.[0] : undefined;
+};
+
+/** Asks for a job's board to be issued, once there is board here to issue. */
+export function AskForBoard({ woNo }: { readonly woNo: number }) {
+  const state = useJobBoardStatus(woNo)?.state;
+  if (state !== "from_stock" && state !== "received") return null;
+  return <AskStaff kind="issueBoard" recordKey={String(woNo)} />;
 }
 
 /** What the provider knows: `off` for staff who can't see it, or with no provider. */
@@ -385,20 +367,15 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
 
 /** Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider. */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
-  const waits = useWaitsText();
-  return jobs.some((job) => waits(job) !== "");
+  const statuses = useContext(BoardStatusContext).byJob;
+  return jobs.some((job) => allWaited(statuses.get(job.woNo)).length > 0);
 };
 
 /** What each job waits for, in the words of its cell (`JobWaitsFor`); "" for nothing. */
 export const useWaitsText = () => {
   const statuses = useContext(BoardStatusContext).byJob;
   return useCallback(
-    (job: { readonly woNo: number }) => {
-      const status = statuses.get(job.woNo);
-      return status === undefined
-        ? ""
-        : [...boardWait(status), ...waitsFor(status)].map((w) => w.text).join("; ");
-    },
+    (job: { readonly woNo: number }) => waitsText(allWaited(statuses.get(job.woNo))),
     [statuses],
   );
 };

@@ -2,8 +2,9 @@ import type { WorksOrderSummary } from "@rl-one/domain";
 import { CheckIcon, FactoryIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
-import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { titled } from "@/components/data-table/titled";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -65,80 +66,64 @@ const columns = columnHelper.columns([
   columnHelper.display({
     id: "star",
     header: () => starHeader,
-    cell: ({ row }) => {
-      const record = starRow(row.original);
-      return (
-        <StarButton
-          row={record}
-          name={
-            record.orderNo === null
-              ? `job ${row.original.woNo}`
-              : `order ${record.orderNo}, job ${row.original.woNo}`
-          }
-        />
-      );
+    cell: ({ row: { original: job } }) => {
+      const row = starRow(job);
+      const order = row.orderNo === null ? "" : `order ${row.orderNo}, `;
+      return <StarButton row={row} name={`${order}job ${job.woNo}`} />;
     },
     enableHiding: false,
     meta: { cellClassName: "w-9 pr-0" },
   }),
   columnHelper.accessor("woNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job" />,
+    ...titled("Job"),
     cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "Job" },
   }),
   columnHelper.accessor((row) => row.customerName ?? "Stock job", {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    ...titled("Customer"),
     cell: (info) => (
       <OneLine className="max-w-32 font-medium 2xl:max-w-56">{info.getValue()}</OneLine>
     ),
-    meta: { label: "Customer" },
   }),
   columnHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    ...titled("PO", { label: "Customer PO", priority: 2 }),
     cell: (info) => <OneLine className="max-w-24 2xl:max-w-32">{info.getValue()}</OneLine>,
-    meta: { label: "Customer PO", priority: 2 },
   }),
   columnHelper.accessor((row) => row.orderNo ?? 0, {
     id: "order",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    ...titled("Order", { priority: 2 }),
     cell: ({ row }) => <OrderCell job={row.original} />,
-    meta: { label: "Order", priority: 2 },
   }),
   columnHelper.accessor("partNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
-    cell: ({ row }) => (
+    ...titled("Item"),
+    cell: ({ row: { original: job } }) => (
       <span data-whole="" className="inline-flex items-center gap-1.5">
-        <span className="max-w-40 truncate" title={row.original.partNo}>
-          <Code>{row.original.partNo}</Code>
+        <span className="max-w-40 truncate" title={job.partNo}>
+          <Code>{job.partNo}</Code>
         </span>
-        <ItemFlags ids={row.original.flagIds} />
+        <ItemFlags ids={job.flagIds} />
       </span>
     ),
-    meta: { label: "Item" },
   }),
   columnHelper.accessor("description", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    ...titled("Description", { priority: 1, cellClassName: "w-1/2" }),
     cell: (info) => (
       <OneLine fill className="text-muted-foreground min-w-24">
         {info.getValue()}
       </OneLine>
     ),
     // Shares the room left with "Waiting for".
-    meta: { label: "Description", priority: 1, cellClassName: "w-1/2" },
   }),
   columnHelper.accessor("customerRef", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
+    ...titled("Customer ref", { priority: 3 }),
     cell: (info) => <OneLine className="max-w-32">{info.getValue()}</OneLine>,
-    meta: { label: "Customer ref", priority: 3 },
   }),
   columnHelper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
+    ...titled("Qty", { label: "Quantity", align: "right" }),
     cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Quantity", align: "right" },
   }),
   columnHelper.accessor("dueOn", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    ...titled("Due"),
     // The colour of "Due in", which a narrow window leaves out.
     cell: ({ row: { original: job } }) => {
       const tone = dueTone(job.dueOn, job.status);
@@ -148,27 +133,22 @@ const columns = columnHelper.columns([
         </span>
       );
     },
-    meta: { label: "Due" },
   }),
   columnHelper.accessor((job) => job.dueOn, {
     id: "dueIn",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Due in" />,
+    ...titled("Due in", { priority: 3 }),
     cell: ({ row }) => <DueLabel dueOn={row.original.dueOn} status={row.original.status} />,
     // Due has its colour, so the days are the first to go.
-    meta: { label: "Due in", priority: 3 },
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => (
+    ...titled("Status"),
+    cell: ({ row: { original: job } }) => (
       <span className="inline-flex items-center gap-1.5">
-        <WorksOrderStatusBadge status={info.getValue()} />
-        {info.row.original.shippedInFull && (
-          <ShippedBadge closedShort={info.row.original.orderClosedShort} />
-        )}
-        <RushBadge rush={info.row.original.rush} />
+        <WorksOrderStatusBadge status={job.status} />
+        {job.shippedInFull && <ShippedBadge closedShort={job.orderClosedShort} />}
+        <RushBadge rush={job.rush} />
       </span>
     ),
-    meta: { label: "Status" },
   }),
   columnHelper.display({
     id: "waitsFor",
@@ -179,7 +159,7 @@ const columns = columnHelper.columns([
   // Where the job is now: the machine of its first step not done, even before it starts.
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {
     id: "machine",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Current machine" />,
+    ...titled("Current machine"),
     cell: (info) =>
       info.getValue() === "outwork" ? (
         <span className="text-xs">Outwork</span>
@@ -188,13 +168,12 @@ const columns = columnHelper.columns([
           {info.getValue()}
         </span>
       ) : (
-        <span className="text-muted-foreground">—</span>
+        dash
       ),
-    meta: { label: "Current machine" },
   }),
   columnHelper.accessor((row) => (row.quantity > 0 ? row.bookedToStockQty / row.quantity : 0), {
     id: "progress",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To stock" />,
+    ...titled("To stock", { priority: 3, label: "Booked to stock" }),
     cell: ({ row, getValue }) => {
       // A sample's boxes never go into stock.
       if (row.original.sample !== null) {
@@ -214,22 +193,20 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { priority: 3, label: "Booked to stock" },
   }),
-  columnHelper.accessor((row) => toBook(row), {
+  columnHelper.accessor(toBook, {
     id: "toBook",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To book" />,
+    ...titled("To book", { label: "To book to stock", align: "right" }),
     cell: (info) =>
       info.getValue() > 0 ? (
         <span className="text-warning-ink font-medium">{formatInteger(info.getValue())}</span>
       ) : (
         dash
       ),
-    meta: { label: "To book to stock", align: "right" },
   }),
   columnHelper.accessor((row) => (row.jobSheetPrintedAt ? "Printed" : "Outstanding"), {
     id: "jobSheet",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job sheet" />,
+    ...titled("Job sheet", { priority: 1 }),
     cell: ({ row }) =>
       row.original.jobSheetPrintedAt ? (
         <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
@@ -239,9 +216,8 @@ const columns = columnHelper.columns([
       ) : isOutstanding(row.original.status) && !row.original.shippedInFull ? (
         <StatusBadge tone="warning">To print</StatusBadge>
       ) : (
-        <span className="text-muted-foreground">—</span>
+        dash
       ),
-    meta: { priority: 1, label: "Job sheet" },
   }),
 ]);
 
@@ -263,13 +239,7 @@ const pickColumn = (picking: JobPicking) =>
       return (
         <Checkbox
           aria-label="Pick every job on this page"
-          checked={
-            pickedHere > 0 && pickedHere === ids.length
-              ? true
-              : pickedHere > 0
-                ? "indeterminate"
-                : false
-          }
+          checked={pickedHere > 0 && (pickedHere === ids.length || "indeterminate")}
           onCheckedChange={(v) => {
             const next = new Set(picking.picked);
             for (const id of ids) {
@@ -310,15 +280,14 @@ const pickColumn = (picking: JobPicking) =>
 export function JobsTable({
   rows,
   list,
-  emptyTitle = "No jobs match",
+  emptyTitle,
   picking,
 }: {
   readonly rows: ReadonlyArray<WorksOrderSummary>;
   /** The list they are of: a heading loads the rest of it to sort every job. */
   readonly list: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadAll" | "whole">;
-  readonly emptyTitle?: string;
-  /** Adds a column to pick jobs (outstanding job sheets, to print). */
-  readonly picking?: JobPicking;
+  readonly emptyTitle: string;
+  readonly picking: JobPicking | undefined;
 }) {
   const starred = useStarred();
   // A column none of these jobs has anything in only takes room from the others.

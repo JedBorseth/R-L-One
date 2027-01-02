@@ -51,7 +51,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { useToday } from "@/lib/today";
 import { useSave } from "@/lib/use-save";
@@ -71,6 +70,7 @@ import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { PlannedDateCell } from "./planned-date-picker";
 import { type OpState, opState } from "./step-state";
+import { toldAs } from "./told-as";
 import { useStepOrder } from "./use-step-order";
 
 const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
@@ -773,10 +773,11 @@ function DoneMark({ done }: { readonly done: boolean }) {
 
 /** The job's unplanned steps have suggested days: plan them all in one go. */
 function SuggestionsBar({ suggestions }: { readonly suggestions: ReadonlyArray<PlanSuggestion> }) {
-  const accept = useSave(acceptPlanSuggestionsAtom, [productionKey], (exit) => {
-    toast.error("Couldn't plan the suggestions", { description: describeExit(exit) });
-    return null;
-  });
+  const accept = useSave(
+    acceptPlanSuggestionsAtom,
+    [productionKey],
+    toldAs("Couldn't plan the suggestions"),
+  );
   const steps = (n: number) => `${n} step${n === 1 ? "" : "s"}`;
   const late = suggestions.some((s) => s.late);
   const onClick = async () => {

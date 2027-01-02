@@ -5,6 +5,7 @@ import { Panel } from "@/components/app/page";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
+import { queryIf } from "@/rpc/allowed";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
@@ -15,92 +16,14 @@ import { jobSheetQuery } from "@/rpc/production";
  * for staff who can't see the job sheet.
  */
 export function JobBoardPanel({ woNo }: { readonly woNo: number }) {
-  if (!useAccess().canCall("getJobSheet")) return null;
-  return <LoadedJobBoardPanel woNo={woNo} />;
-}
-
-interface BoardLine {
-  readonly label: string;
-  readonly grade: string;
-  readonly what: string;
-  readonly sheet: ReadonlyArray<number>;
-  readonly sheets: number;
-  readonly msf: number;
-}
-
-/** The job's boards, one line each. */
-export const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
-  const board = sheet.board;
-  if (!board) return [];
-  const what = (b: NonNullable<JobSheet["board"]>) =>
-    [
-      b.grade,
-      b.source === "stock"
-        ? `stock sheet ${b.partNo ?? ""}`.trim()
-        : (b.supplierName ?? b.supplierCode ?? "ordered for the job"),
-    ].join(" · ");
-  const inner = sheet.innerSleeve?.board ?? null;
-  const second = sheet.secondComponent;
-  // A partition's pieces cut separately (Trello card 121): its long and short pieces.
-  const pieces = sheet.partition !== null && second !== null;
-  return [
-    {
-      label: inner ? "Outer" : pieces ? "Long pieces" : second ? "Component 1" : "Board",
-      grade: board.grade,
-      what: what(board),
-      sheet: [board.sheetDeckle16ths, board.sheetChop16ths],
-      sheets: board.sheetsRequired,
-      msf: board.msf,
-    },
-    ...(board.rest
-      ? [
-          {
-            label: "The rest, its own board",
-            grade: board.rest.grade,
-            what: `${board.rest.grade} · the stock sheets make too few`,
-            sheet: [board.rest.sheetDeckle16ths, board.rest.sheetChop16ths],
-            sheets: board.rest.sheets,
-            msf: boardMsf(
-              board.rest.sheets,
-              sheetFt2Of(board.rest.sheetDeckle16ths, board.rest.sheetChop16ths),
-            ),
-          },
-        ]
-      : []),
-    ...(second
-      ? [
-          {
-            label: pieces ? "Short pieces" : "Component 2",
-            grade: board.grade,
-            what: `${board.grade} · its own sheets`,
-            sheet: [second.sheetDeckle16ths, second.sheetChop16ths],
-            sheets: second.sheetsRequired,
-            msf: second.msf,
-          },
-        ]
-      : []),
-    ...(inner
-      ? [
-          {
-            label: "Inner sleeve",
-            grade: inner.grade,
-            what: what(inner),
-            sheet: [inner.sheetDeckle16ths, inner.sheetChop16ths],
-            sheets: inner.sheetsRequired,
-            msf: inner.msf,
-          },
-        ]
-      : []),
-  ];
-};
-
-function LoadedJobBoardPanel({ woNo }: { readonly woNo: number }) {
-  const result = useAtomValue(jobSheetQuery(woNo));
-  if (!AsyncResult.isSuccess(result)) return null;
-  const lines = jobBoardLines(result.value);
-  if (lines.length === 0) return null;
+  const result = useAtomValue(
+    queryIf(useAccess().canCall("getJobSheet"), () => jobSheetQuery(woNo)),
+  );
+  const sheet = AsyncResult.isSuccess(result) ? result.value : null;
+  const lines = sheet === null ? [] : jobBoardLines(sheet);
+  if (sheet === null || lines.length === 0) return null;
   // A partition with no pieces on file: nothing says how many sheets, unless someone chose them.
-  if (result.value.gaps.includes("pieces") && lines.every((l) => l.sheets === 0)) return null;
+  if (sheet.gaps.includes("pieces") && lines.every((l) => l.sheets === 0)) return null;
   const total = lines.reduce((sum, l) => sum + l.msf, 0);
   return (
     <Panel
@@ -146,3 +69,65 @@ function LoadedJobBoardPanel({ woNo }: { readonly woNo: number }) {
     </Panel>
   );
 }
+
+interface BoardLine {
+  readonly label: string;
+  readonly grade: string;
+  readonly what: string;
+  readonly sheet: ReadonlyArray<number>;
+  readonly sheets: number;
+  readonly msf: number;
+}
+
+const jobBoardLines = (sheet: JobSheet): ReadonlyArray<BoardLine> => {
+  const board = sheet.board;
+  if (!board) return [];
+  const whole = (label: string, b: NonNullable<JobSheet["board"]>): BoardLine => ({
+    label,
+    grade: b.grade,
+    what: [
+      b.grade,
+      b.source === "stock"
+        ? `stock sheet ${b.partNo ?? ""}`.trim()
+        : (b.supplierName ?? b.supplierCode ?? "ordered for the job"),
+    ].join(" · "),
+    sheet: [b.sheetDeckle16ths, b.sheetChop16ths],
+    sheets: b.sheetsRequired,
+    msf: b.msf,
+  });
+  const inner = sheet.innerSleeve?.board ?? null;
+  const second = sheet.secondComponent;
+  // A partition's pieces cut separately (Trello card 121): its long and short pieces.
+  const pieces = sheet.partition !== null && second !== null;
+  return [
+    whole(inner ? "Outer" : pieces ? "Long pieces" : second ? "Component 1" : "Board", board),
+    ...(board.rest
+      ? [
+          {
+            label: "The rest, its own board",
+            grade: board.rest.grade,
+            what: `${board.rest.grade} · the stock sheets make too few`,
+            sheet: [board.rest.sheetDeckle16ths, board.rest.sheetChop16ths],
+            sheets: board.rest.sheets,
+            msf: boardMsf(
+              board.rest.sheets,
+              sheetFt2Of(board.rest.sheetDeckle16ths, board.rest.sheetChop16ths),
+            ),
+          },
+        ]
+      : []),
+    ...(second
+      ? [
+          {
+            label: pieces ? "Short pieces" : "Component 2",
+            grade: board.grade,
+            what: `${board.grade} · its own sheets`,
+            sheet: [second.sheetDeckle16ths, second.sheetChop16ths],
+            sheets: second.sheetsRequired,
+            msf: second.msf,
+          },
+        ]
+      : []),
+    ...(inner ? [whole("Inner sleeve", inner)] : []),
+  ];
+};

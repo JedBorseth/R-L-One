@@ -33,11 +33,11 @@ export function ReconciliationsPanel({ woNo }: { readonly woNo: number }) {
             <TableHead>On</TableHead>
             <TableHead>By</TableHead>
             <TableHead>Board</TableHead>
-            <TableHead className="text-right">Sheets</TableHead>
-            <TableHead className="text-right">Good</TableHead>
-            <TableHead className="text-right">Scrap</TableHead>
-            <TableHead className="text-right">Pallets</TableHead>
-            <TableHead className="text-right">Unaccounted</TableHead>
+            {["Sheets", "Good", "Scrap", "Pallets", "Unaccounted"].map((name) => (
+              <TableHead key={name} className="text-right">
+                {name}
+              </TableHead>
+            ))}
             <TableHead>Reason</TableHead>
           </TableRow>
         </TableHeader>
@@ -53,6 +53,10 @@ export function ReconciliationsPanel({ woNo }: { readonly woNo: number }) {
 
 const fromTo = (before: number, after: number) =>
   before === after ? formatNumber(after) : `${formatNumber(before)} → ${formatNumber(after)}`;
+
+const Figure = ({ children }: { readonly children: string }) => (
+  <TableCell className="text-right tabular-nums">{children}</TableCell>
+);
 
 function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
   return (
@@ -71,23 +75,15 @@ function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
           </Badge>
         )}
       </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.issuedSheets, row.actualSheets)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedGood, row.actualGood)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedScrap, row.actualScrap)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedPallets, row.actualPallets)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
+      <Figure>{fromTo(row.issuedSheets, row.actualSheets)}</Figure>
+      <Figure>{fromTo(row.bookedGood, row.actualGood)}</Figure>
+      <Figure>{fromTo(row.bookedScrap, row.actualScrap)}</Figure>
+      <Figure>{fromTo(row.bookedPallets, row.actualPallets)}</Figure>
+      <Figure>
         {row.unaccounted === null
           ? "—"
           : `${formatInteger(row.unaccounted)}${row.variancePct !== null ? ` (${formatNumber(row.variancePct)}%)` : ""}`}
-      </TableCell>
+      </Figure>
       <TableCell className={fillColumn}>
         <OneLine fill>{row.reason}</OneLine>
       </TableCell>

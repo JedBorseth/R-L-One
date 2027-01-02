@@ -20,12 +20,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { setLateOrderStepAtom } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { toldAs } from "./told-as";
 
 const SHOWN = 8;
 
@@ -209,10 +209,11 @@ function StepForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
-  const save = useSave(setLateOrderStepAtom, [productionKey], (exit) => {
-    toast.error("Couldn't save the next step", { description: describeExit(exit) });
-    return null;
-  });
+  const save = useSave(
+    setLateOrderStepAtom,
+    [productionKey],
+    toldAs("Couldn't save the next step"),
+  );
   const [nextStep, setNextStep] = useState(line.nextStep);
   const [owner, setOwner] = useState(line.owner ?? "");
   const typedOwner = owner.trim().toLowerCase();

@@ -22,7 +22,7 @@ import { useSharedEdit } from "@/components/shared-edit";
 import { useSure } from "@/components/sure";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger } from "@/lib/format";
+import { dateTime, formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { describePartNo } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
@@ -34,7 +34,6 @@ import {
   reverseMaterialIssueAtom,
   updateWorksOrderAtom,
 } from "@/rpc/production";
-import { formatDateTime } from "./job-detail-tables";
 import { describeFailure } from "./status";
 
 /**
@@ -459,7 +458,7 @@ function EditBookingForm({
   return (
     <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <DialogHead title="Edit booking">
-        Step {booking.seq} on {booking.machineCode} · booked {formatDateTime(booking.bookedAt)}
+        Step {booking.seq} on {booking.machineCode} · booked {dateTime(booking.bookedAt)}
         {booking.operatorCode ? ` by ${booking.operatorCode}` : ""}
       </DialogHead>
       <div className="grid gap-4">
@@ -569,7 +568,7 @@ function ReturnIssueForm({
   return (
     <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <DialogHead title="Return to stock">
-        {describePartNo(issue.partNo)}, issued {formatDateTime(issue.issuedAt)}
+        {describePartNo(issue.partNo)}, issued {dateTime(issue.issuedAt)}
       </DialogHead>
       <div className="grid gap-3">
         <form.AppField name="quantity">

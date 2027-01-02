@@ -1,6 +1,6 @@
 import type { DocketType } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { NoDocument } from "@/components/print/no-document";
 import { BackToJob, BackToOrder, JobSheetsPrint } from "@/components/production/job-sheet-print";
 import {
   isDocketType,
@@ -9,6 +9,7 @@ import {
   parseOrderNo,
   parseWoNos,
 } from "@/components/production/job-sheet-search";
+import { given } from "@/lib/given";
 import { onlyParams } from "@/lib/search-params";
 
 /**
@@ -31,12 +32,12 @@ export const Route = createFileRoute("/_staff/production/print")({
   validateSearch: onlyParams((search: Record<string, unknown>): JobSheetsSearch => {
     const order = parseOrderNo(search.order);
     const wos = parseWoNos(search.wos, order ? MAX_ORDER_JOB_SHEETS : MAX_JOB_SHEETS);
-    return {
-      ...(wos.length > 0 ? { wos: wos.join(",") } : {}),
-      ...(isDocketType(search.docket) ? { docket: search.docket } : {}),
-      ...(isDocketType(search.only) ? { only: search.only } : {}),
-      ...(order ? { order } : {}),
-    };
+    return given({
+      wos: wos.length > 0 ? wos.join(",") : undefined,
+      docket: isDocketType(search.docket) ? search.docket : undefined,
+      only: isDocketType(search.only) ? search.only : undefined,
+      order: order || undefined,
+    });
   }),
   component: JobSheetsPrintPage,
 });
@@ -44,43 +45,30 @@ export const Route = createFileRoute("/_staff/production/print")({
 function JobSheetsPrintPage() {
   const { wos, docket, only, order } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const setSearch = (
+    patch: { docket: DocketType | undefined } | { only: DocketType | undefined },
+  ) => void navigate({ search: (prev) => given({ ...prev, ...patch }), replace: true });
   const woNos = parseWoNos(wos, order ? MAX_ORDER_JOB_SHEETS : MAX_JOB_SHEETS);
   const back = order ? <BackToOrder orderNo={order} /> : <BackToJob woNo={null} />;
   if (woNos.length === 0) {
     return (
-      <PrintShell title="Job sheets" back={back}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={["No jobs picked. Print job sheets from the outstanding job sheets list."]}
-        />
-      </PrintShell>
+      <NoDocument
+        title="Job sheets"
+        back={back}
+        heading="Nothing to print"
+        why="No jobs picked. Print job sheets from the outstanding job sheets list."
+      />
     );
   }
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title={`${woNos.length} job sheets`} back={back}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
+    <ClientOnly fallback={<NoDocument title={`${woNos.length} job sheets`} back={back} />}>
       <JobSheetsPrint
         woNos={woNos}
         docket={docket}
         only={only}
         orderNo={order}
-        onDocketChange={(next) =>
-          void navigate({
-            search: ({ docket: _, ...rest }) => ({ ...rest, ...(next ? { docket: next } : {}) }),
-            replace: true,
-          })
-        }
-        onOnlyChange={(next) =>
-          void navigate({
-            search: ({ only: _, ...rest }) => ({ ...rest, ...(next ? { only: next } : {}) }),
-            replace: true,
-          })
-        }
+        onDocketChange={(next) => setSearch({ docket: next })}
+        onOnlyChange={(next) => setSearch({ only: next })}
       />
     </ClientOnly>
   );
