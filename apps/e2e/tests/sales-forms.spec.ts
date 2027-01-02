@@ -5,6 +5,7 @@ import { pickCustomer } from "./pickers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer, newQuote, openQuote, sendButton } from "./quotes-helpers.ts";
 import { closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, isRefused, openDialog, says } from "./screen.ts";
 
 test.setTimeout(120_000);
 
@@ -83,22 +84,18 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   const mine = await open(page);
   const theirs = await open(other);
   await theirs.getByLabel("Due date, call-off 1").fill(businessDaysFromToday(20));
-  await theirs.getByLabel("Quantity, call-off 1").fill("600");
-  await theirs.getByLabel("Reference, call-off 1").fill("ZZREL-1");
+  await fillIn(theirs, { "Quantity, call-off 1": "600", "Reference, call-off 1": "ZZREL-1" });
   await closeWith(theirs, "Save schedule");
 
   await mine.getByLabel("Due date, call-off 1").fill(businessDaysFromToday(40));
   await mine.getByLabel("Quantity, call-off 1").fill("300");
-  await mine.getByRole("button", { name: "Save schedule" }).click();
-  await expect(mine.getByRole("alert")).toContainText("changed since you opened them");
+  await isRefused(mine, "Save schedule", "changed since you opened them");
 
   const order = await rpc.getSalesOrder({ orderNo });
   await rpc.cancelOrderLine({ lineId: order.lines[0]!.id });
   await page.goto(`/orders/${orderNo}`);
   const schedule = page.getByRole("region", { name: "Call-offs for line 1" });
-  await expect(schedule).toContainText("ZZREL-1");
-  await expect(schedule).toContainText("Remaining0");
-  await expect(schedule).toContainText("Cancelled");
+  await says(schedule, "ZZREL-1", "Remaining0", "Cancelled");
 });
 
 test("a customer's quantities are read as they wrote them, or not at all", async ({
@@ -113,8 +110,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
-  await panel.getByRole("button", { name: "New link" }).click({ timeout: 30_000 });
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "New link", undefined, { timeout: 30_000 });
   await dialog.getByRole("checkbox", { name: "Let them send requests" }).check();
   await dialog.getByRole("button", { name: "Create link" }).click();
   const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
@@ -130,8 +126,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
     await expect(quote.getByTestId("read-as")).toHaveText("We read this as 2,500 and 5,000.");
     await quantities.fill("700.5");
     await expect(quote).toContainText("Give up to six whole quantities");
-    await quote.getByLabel("Your name").fill("ZZ Buyer");
-    await quote.getByLabel("What is it?").fill("ZZ tray");
+    await fillIn(quote, { "Your name": "ZZ Buyer", "What is it?": "ZZ tray" });
     await expect(quote.getByRole("button", { name: "Send quote request" })).toBeDisabled();
     await quantities.fill("2,500");
     await closeWith(quote, "Send quote request");

@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
+import { rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -36,7 +37,7 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
 
   await stubPrint(page);
   await page.goto(`/despatches?view=lines&customer=${code}`);
-  const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  const rows = rowWith(page, `PO-${code}`);
   await expect(rows).toHaveCount(2);
 
   // Export: every field of both lines, as a file Excel opens.

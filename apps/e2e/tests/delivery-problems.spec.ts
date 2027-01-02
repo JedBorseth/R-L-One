@@ -2,6 +2,7 @@ import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { isRefused, openDialog, rowWith, says } from "./screen.ts";
 import { testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -48,8 +49,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   const form = page.getByRole("dialog", { name: `Record the delivery of BOL ${despatchNo}` });
   await form.getByRole("radio", { name: "Short" }).click();
   await form.getByLabel("Received by").fill("ZZ Picker");
-  await form.getByRole("button", { name: "Save delivery" }).click();
-  await expect(form.getByRole("alert")).toContainText("Say what was wrong with the load.");
+  await isRefused(form, "Save delivery", "Say what was wrong with the load.");
   await form.getByLabel("What was wrong").fill("ZZ one bundle missing");
   await form.getByRole("spinbutton", { name: / delivered$/ }).fill("200");
   const pad = form.getByLabel(/^Customer's signature: sign/);
@@ -63,16 +63,13 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await page.mouse.up();
   await closeWith(form, "Save delivery");
   const record = page.getByRole("region", { name: "Delivery", exact: true });
-  await expect(record).toContainText("Received by ZZ Picker");
-  await expect(record).toContainText("200 of 250 arrived");
+  await says(record, "Received by ZZ Picker", "200 of 250 arrived");
   await expect(page.getByText(`delivery-${despatchNo}.jpg`)).toBeVisible();
   await expect(pickup).toBeHidden();
 
   // It waits with the other deliveries to deal with, and its invoice says so.
   await page.goto(`/despatches?customer=${code}&problem=open`);
-  await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).toContainText(
-    "ZZ one bundle missing",
-  );
+  await expect(rowWith(page, String(despatchNo))).toContainText("ZZ one bundle missing");
   await page.goto(`/invoices/${invoiceNo}`);
   const warning = page.getByRole("note", { name: "Delivery warning" });
   await expect(warning).toContainText(
@@ -163,8 +160,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     await expect(warning).toContainText(
       `BOL ${despatchNo} was not delivered and waits for another trip: ZZ customer closed`,
     );
-    await page.getByRole("button", { name: "Issue", exact: true }).click();
-    const issue = page.getByRole("dialog");
+    const issue = await openDialog(page, "Issue", undefined, { exact: true });
     await expect(issue).toContainText(`BOL ${despatchNo} was not delivered`);
     await issue.getByRole("button", { name: "Cancel" }).click();
 
@@ -179,7 +175,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     );
     await expect(page.getByText("100% shipped, 1,000 not delivered")).toBeVisible();
     // So does the order book.
-    const listed = page.getByRole("row").filter({ hasText: String(orderNo) });
+    const listed = rowWith(page, String(orderNo));
     await page.goto(`/orders?view=all&rep=all&q=${orderNo}`);
     await expect(listed).toContainText("Shipped, not all delivered");
     await page.goto(`/orders/${orderNo}`);
@@ -192,12 +188,10 @@ test("a load that came back is warned about on its invoice, and its order says i
     const goesAgain = `Going again ${month}/${day}/${year!.slice(2)} on RT-${second.tripNo}`;
     const why = `Came back: ZZ customer closed. ${goesAgain}`;
     await page.reload();
-    await expect(page.getByRole("row").filter({ hasText: "1,000 not delivered" })).toContainText(
-      why,
-    );
+    await expect(rowWith(page, "1,000 not delivered")).toContainText(why);
     await page.goto(`/despatches/${despatchNo}`);
     await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain);
-    const late = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    const late = rowWith(page, `${orderNo}/1`);
     await page.goto(`/despatches?view=lines&customer=${code}`);
     await expect(late).toContainText("Late");
     /** At a laptop's widths, sidebar open: the row says when it was due, how late it is and why. */

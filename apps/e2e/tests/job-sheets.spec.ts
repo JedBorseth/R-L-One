@@ -9,6 +9,7 @@ import {
   stubPrint,
 } from "./print-helpers.ts";
 import { orderItem } from "./records.ts";
+import { choose } from "./screen.ts";
 
 test("prints a job sheet in inches and millimetres and records the print", async ({
   page,
@@ -52,17 +53,14 @@ test("prints a job sheet in inches and millimetres and records the print", async
   expect(sheet).toContain(squashed("Good qty"));
 
   // Another docket layout for the same job.
-  await page.getByRole("combobox", { name: "Docket layout" }).click();
-  await page.getByRole("option", { name: "Pad / die cut docket" }).click();
+  await choose(page, "Docket layout", "Pad / die cut docket");
   // A job that is not die cut prints it as a pad docket.
   await expect(page).toHaveURL(/docket=pad_die_cut/);
   await pdfSaying(page, "PAD DOCKET");
-  await page.getByRole("combobox", { name: "Docket layout" }).click();
-  await page.getByRole("option", { name: "Partition docket" }).click();
+  await choose(page, "Docket layout", "Partition docket");
   const partition = await pdfSaying(page, "PARTITION DOCKET");
   expect(squashed(partition.text)).toContain(squashed("Strip (L × H)"));
-  await page.getByRole("combobox", { name: "Docket layout" }).click();
-  await page.getByRole("option", { name: "Laminated docket" }).click();
+  await choose(page, "Docket layout", "Laminated docket");
   // Laminated without an inner sleeve on the spec: one page, and it says so.
   const laminated = await pdfSaying(page, "LAMINATED DOCKET");
   expect(squashed(laminated.text)).toContain(squashed("Laminate, side on"));
@@ -209,8 +207,7 @@ test("several job sheets print grouped by docket type, or one type on its own", 
   expect(squashed(all.pages[0] ?? "")).toContain(`Jobno.${box.woNo}`);
   expect(squashed(all.pages[1] ?? "")).toContain(`Jobno.${pad.woNo}`);
 
-  await page.getByRole("combobox", { name: "Dockets to print" }).click();
-  await page.getByRole("option", { name: "Pad / die cut dockets (1)" }).click();
+  await choose(page, "Dockets to print", "Pad / die cut dockets (1)");
   await expect(page.getByRole("heading", { name: "Pad / die cut dockets" })).toBeVisible();
   const pads = await pdfSaying(page, `Jobno.${pad.woNo}`);
   expect(pads.pages).toHaveLength(1);
@@ -272,8 +269,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await page.getByLabel("SEE CAD instead of the box drawing").uncheck();
 
   // On a box docket the title still says die cut.
-  await page.getByRole("combobox", { name: "Docket layout" }).click();
-  await page.getByRole("option", { name: "Box docket" }).click();
+  await choose(page, "Docket layout", "Box docket");
   await pdfSaying(page, "DIE CUT · BOX DOCKET");
 });
 

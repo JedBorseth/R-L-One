@@ -1,16 +1,11 @@
-import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, fillIn, openDialog, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
-
-async function choose(page: Page, scope: Locator, label: string, option: string) {
-  await scope.getByRole("combobox", { name: label, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
 
 test("a customer's delivery terms go onto its shipment, which can go another way", async ({
   page,
@@ -21,22 +16,19 @@ test("a customer's delivery terms go onto its shipment, which can go another way
 
   // The customer takes deliveries between set times and wants a call first.
   await page.goto(`/customers/${code}?tab=details`);
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: /^Edit / });
+  const sheet = await openDialog(page, "Edit", /^Edit /);
   await expect(sheet.getByRole("combobox", { name: "Delivery method" })).toContainText("Our truck");
-  await choose(page, sheet, "Delivery window", "Between set times");
-  await sheet.getByLabel("From", { exact: true }).fill("07:00");
-  await sheet.getByLabel("To", { exact: true }).fill("06:00");
+  await choose(sheet, "Delivery window", "Between set times", { exact: true });
+  await fillIn(sheet, { From: "07:00", To: "06:00" }, { exact: true });
   await expect(sheet.getByText("Give a start and an end, the end after the start.")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
   await sheet.getByLabel("To", { exact: true }).fill("11:30");
   await sheet.getByLabel("Call ahead").check();
   await sheet.getByLabel("Call-ahead note").fill("Ring the ZZ dock 30 min out");
-  await choose(page, sheet, "Freight terms", "Collect");
+  await choose(sheet, "Freight terms", "Collect", { exact: true });
   await closeWith(sheet, "Save");
   const details = page.getByRole("tabpanel", { name: "Details" });
-  await expect(details).toContainText("Our truck · 07:00–11:30 · Freight collect");
-  await expect(details).toContainText("Ring the ZZ dock 30 min out");
+  await says(details, "Our truck · 07:00–11:30 · Freight collect", "Ring the ZZ dock 30 min out");
 
   // The despatch dialog shows them, and this one goes by carrier instead.
   const [line] = await rpc.listDespatchableLines({ customerCode: code });
@@ -45,12 +37,11 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
   await dialog.getByRole("button", { name: "Change" }).click();
-  await choose(page, dialog, "Delivery method", "Carrier");
+  await choose(dialog, "Delivery method", "Carrier", { exact: true });
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await restFollows(dialog, ref);
@@ -62,14 +53,13 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   // On the despatch the shipper changes it again: the customer collects it.
   await page.goto(`/despatches/${despatch!.despatchNo}`);
   await expect(page.getByText("Carrier: ZZ Freightways")).toBeVisible();
-  await page.getByRole("button", { name: "Change delivery" }).click();
-  const change = page.getByRole("dialog", { name: /^Delivery for BOL/ });
+  const change = await openDialog(page, "Change delivery", /^Delivery for BOL/);
   // With no carrier named the BOL would print without one: it says so before saving.
   const missing = change.getByRole("status", { name: "Missing from the BOL" });
   await expect(missing).toBeHidden();
   await change.getByLabel("Carrier", { exact: true }).fill("");
   await expect(missing).toContainText("No carrier is named");
-  await choose(page, change, "Delivery method", "Customer pickup");
+  await choose(change, "Delivery method", "Customer pickup", { exact: true });
   await expect(missing).toBeHidden();
   await closeWith(change, "Save");
   await expect(page.getByText("Customer pickup")).toBeVisible();

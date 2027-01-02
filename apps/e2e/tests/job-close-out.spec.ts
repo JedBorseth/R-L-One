@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { isRefused, pickAction, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -46,8 +47,7 @@ test("checks the booking that finishes a job: last-off, photo, and a reason", as
   // All that was made, with the run over: the last of the job.
   await expect(stock.getByRole("checkbox", { name: /The last of the job/ })).toBeChecked();
   const checks = stock.getByRole("status", { name: "Checks" });
-  await expect(checks).toContainText("The last-off hasn't been checked");
-  await expect(checks).toContainText("No photo of the last-off: a new item");
+  await says(checks, "The last-off hasn't been checked", "No photo of the last-off: a new item");
 
   // Initials and a photo answer the checks; the photo goes to the job's Documents.
   await stock.getByRole("textbox", { name: "Last-off checked by" }).fill("zz");
@@ -81,8 +81,7 @@ test("asks why before a short last booking goes to stock", async ({ page, rpc })
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("800");
   const checks = stock.getByRole("status", { name: "Checks" });
   await expect(checks).toContainText("800 in stock is short of the 1,000 ordered");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock.getByRole("alert")).toContainText("Say why this stock is going in.");
+  await isRefused(stock, "Book to stock", "Say why this stock is going in.");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ rest to follow on a rerun");
   await closeWith(stock, "Book to stock");
   const [receipt] = (await getJob(rpc, woNo)).receipts;
@@ -126,8 +125,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await rpc.bookToStock({ woNo, quantity: 960 });
 
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Reconcile job" }).click();
+  await pickAction(page, "More actions", "Reconcile job");
   const dialog = page.getByRole("dialog", { name: "Reconcile job" });
   await expect(dialog.getByTestId("board-run")).toHaveText(boardName(sheet.partNo));
   await expect(dialog.getByRole("textbox", { name: "Sheets used" })).toHaveValue("520");
@@ -143,16 +141,14 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await expect(moves).toContainText("Corrects the stock from the job from 960 to 950");
   await dialog.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
   // A new item's last-off has no photo: that still needs a reason.
-  await dialog.getByRole("button", { name: "Save reconciliation" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await isRefused(dialog, "Save reconciliation", "Say why");
   await dialog.getByRole("textbox", { name: "Reason" }).fill("ZZ recount at the end of the shift");
   await closeWith(dialog, "Save reconciliation");
 
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Reconciliations" }) });
-  await expect(panel).toContainText("960 → 950");
-  await expect(panel).toContainText("ZZ recount at the end of the shift");
+  await says(panel, "960 → 950", "ZZ recount at the end of the shift");
   const after = await getJob(rpc, woNo);
   expect(after.boardIssuedQty).toBe(500);
   expect(after.receipts.reduce((sum, r) => sum + r.quantity, 0)).toBe(950);

@@ -3,6 +3,7 @@ import { addDays, businessDaysFromToday, shownDate as shown } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { pickAction, rowWith } from "./screen.ts";
 
 /**
  * Planning while somebody else works in the app: what comes in while a form is open is shown and
@@ -82,12 +83,7 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   // A colleague plans one more there meanwhile: shown as new, and not ticked.
   const arrived = await plannedJob(rpc, down, first.plannedOn);
   await expect(tick(arrived.woNo)).not.toBeChecked(CATCH_UP);
-  await expect(
-    dialog
-      .getByRole("row")
-      .filter({ hasText: String(arrived.woNo) })
-      .getByText("New"),
-  ).toBeVisible();
+  await expect(rowWith(dialog, String(arrived.woNo)).getByText("New")).toBeVisible();
 
   await dialog.getByLabel("Move to machine").click();
   await page.getByRole("option", { name: new RegExp(`^${spare} `) }).click();
@@ -118,8 +114,7 @@ test("a setup typed for one machine is not saved on the one a colleague moved th
 
   await page.goto(`/production/${woNo}`);
   const openStep = async () => {
-    await page.getByRole("button", { name: `Change step 10 (${down})` }).click();
-    await page.getByRole("menuitem", { name: /^Edit step/ }).click();
+    await pickAction(page, `Change step 10 (${down})`, /^Edit step/);
     return page.getByRole("dialog", { name: "Edit step 10" });
   };
   const dialog = await openStep();
@@ -148,8 +143,7 @@ test("job notes and a day two people change at once are asked about, not written
   const notes = async () => (await rpc.getWorksOrder({ woNo })).jobNotes;
 
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Edit job" }).click();
+  await pickAction(page, "More actions", "Edit job");
   const edit = page.getByRole("dialog", { name: "Edit job" });
   await edit.getByLabel("Job notes").fill("ZZ mine");
   await rpc.updateWorksOrder({ woNo, jobNotes: "ZZ theirs" });
@@ -164,10 +158,7 @@ test("job notes and a day two people change at once are asked about, not written
 
   await page.goto("/planning");
   await card(page, down, woNo).hover();
-  await lane(page, down)
-    .getByRole("button", { name: `Actions: job ${woNo}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  await pickAction(lane(page, down), `Actions: job ${woNo}`, "Change day…");
   const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${down}` });
   await dialog.getByLabel("Day", { exact: true }).fill(addDays(plannedOn, 14));
   await rpc.planOperation({ operationId, plannedOn: addDays(plannedOn, 7) });
@@ -191,10 +182,7 @@ test("a job is put first on its day, and the week shows every working day with i
   const rush = await plannedJob(rpc, down, first.plannedOn);
   await page.goto("/planning");
   await card(page, down, rush.woNo).hover();
-  await lane(page, down)
-    .getByRole("button", { name: `Actions: job ${rush.woNo}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Run first" }).click();
+  await pickAction(lane(page, down), `Actions: job ${rush.woNo}`, "Run first");
   await expect(page.getByText(`Job ${rush.woNo} planned on ${down}`)).toBeVisible();
   const order = async () => {
     const { operations } = await rpc.machineSchedule({
@@ -236,10 +224,7 @@ test("a closed day says where the job goes before it is planned there", async ({
 
   await page.goto("/planning");
   await card(page, down, woNo).hover();
-  await lane(page, down)
-    .getByRole("button", { name: `Actions: job ${woNo}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  await pickAction(lane(page, down), `Actions: job ${woNo}`, "Change day…");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Day", { exact: true }).fill(closed);
   await expect(

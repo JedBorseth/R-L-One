@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { openDialog } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /** A ZZ customer in BC on a made-up GST + PST code, with a manual invoice of two lines. */
@@ -125,8 +126,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
   const { invoiceNo } = await rpc.getDespatch({ despatchNo });
 
   await page.goto(`/customers/${code}?tab=details`);
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: /^Edit ZZ Print/ });
+  const sheet = await openDialog(page, "Edit", /^Edit ZZ Print/);
   await sheet.getByLabel("Signed BOL required to invoice").check();
   await closeWith(sheet, "Save");
 
@@ -168,8 +168,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
 
   // Emailed, the two always go together to this customer.
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Email invoice" }).click();
-  const email = page.getByRole("dialog", { name: `Email invoice ${invoiceNo}` });
+  const email = await openDialog(page, "Email invoice", `Email invoice ${invoiceNo}`);
   const withBol = email.getByRole("checkbox", { name: /^With signed BOL/ });
   await expect(withBol).toBeChecked();
   await expect(withBol).toBeDisabled();

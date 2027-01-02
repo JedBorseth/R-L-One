@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { choose, openDialog, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -34,8 +35,7 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
     "Job sheet not printed: book anyway?",
   );
   await book.getByRole("spinbutton", { name: "Good" }).fill("100");
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: operator }).click();
+  await choose(book, "Operator", operator);
   // The stock is left for later here.
   await book.getByRole("spinbutton", { name: "Quantity to stock" }).fill("0");
   // One press books it: no second question.
@@ -116,8 +116,7 @@ test.describe("the tablet", () => {
 
     await page.goto(`/floor?machine=${machineCode}`);
     const list = page.getByRole("region", { name: "To run now" });
-    await expect(list).toContainText(String(woNo));
-    await expect(list).toContainText("Job sheet not printed");
+    await says(list, String(woNo), "Job sheet not printed");
     await list
       .getByRole("button")
       .filter({ hasText: String(woNo) })
@@ -134,8 +133,7 @@ test.describe("the tablet", () => {
     await expect(panel.getByRole("heading")).toHaveText("Run");
 
     // Warned again where the run is counted and booked, and it is booked.
-    await page.getByRole("button", { name: "Stop" }).click();
-    const stop = page.getByRole("dialog");
+    const stop = await openDialog(page, "Stop");
     await expect(stop.getByTestId("booking-warning")).toContainText(
       "Job sheet not printed: book anyway?",
     );

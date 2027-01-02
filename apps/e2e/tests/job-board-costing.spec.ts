@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, testCode } from "./print-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { choose, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -54,16 +55,14 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   const costing = page.getByTestId("job-board-costing");
   await expect(costing.getByTestId("board-planned")).toContainText("100 sheets at $1.25 = $125.00");
   await expect(costing.getByTestId("board-planned")).toContainText("the sheet's register cost");
-  await expect(costing.getByTestId("board-stock-cost")).toContainText("$0.90 each");
-  await expect(costing.getByTestId("board-stock-cost")).toContainText("the cost price");
+  await says(costing.getByTestId("board-stock-cost"), "$0.90 each", "the cost price");
 
   // The rest of the board is a substitute, issued at its own pallet cost.
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog", { name: "Issue material" });
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
   // Swapping the first line's board for another makes it a substitute, shown on the line.
-  await issue.getByRole("combobox", { name: "Board 1" }).click();
-  await page.getByRole("option", { name: boardName(other.partNo) }).click();
+  await choose(issue, "Board 1", boardName(other.partNo));
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("50");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ item board ran out");

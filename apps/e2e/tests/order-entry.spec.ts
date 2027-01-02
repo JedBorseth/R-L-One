@@ -5,6 +5,7 @@ import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode, testCode } from "./quotes-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 async function newAccount(rpc: Rpc, accountType = "customer") {
   const code = testCode();
@@ -44,8 +45,7 @@ async function addLine(page: Page, search: string) {
 }
 
 async function fillLine(page: Page, n: number, quantity: number, dueOn: string) {
-  await line(page, n).getByLabel("Quantity", { exact: true }).fill(String(quantity));
-  await line(page, n).getByLabel("Due date", { exact: true }).fill(dueOn);
+  await fillIn(line(page, n), { Quantity: String(quantity), "Due date": dueOn }, { exact: true });
 }
 
 /** Saves and returns the order as the server has it. */
@@ -71,8 +71,7 @@ test("enters a two-line order with different due dates from the order book", asy
   await page.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
   await page.getByRole("option", { name }).click();
-  await expect(page.getByTestId("account-facts")).toContainText("Clear");
-  await expect(page.getByTestId("account-facts")).toContainText("No credit limit set");
+  await says(page.getByTestId("account-facts"), "Clear", "No credit limit set");
 
   await page.getByLabel("Customer PO").fill("ZZPO-100");
   await addLine(page, "ZZ outer carton");
@@ -329,8 +328,7 @@ test("takes a line below the minimum order value only once it is accepted", asyn
   await expect(line(page, 1)).toContainText(
     "$1,000.00 is below the $1,200.00 minimum order value at 500.",
   );
-  await expect(line(page, 1)).toContainText("500 is under the item's minimum order of 600.");
-  await expect(line(page, 1)).toContainText("Ordered: ZZ monthly");
+  await says(line(page, 1), "500 is under the item's minimum order of 600.", "Ordered: ZZ monthly");
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(line(page, 1).getByRole("alert")).toContainText("below its minimum order value");
   await expect(page).toHaveURL(/\/orders\/new/);
@@ -356,11 +354,9 @@ test("prices an order for a delivery address from that address's list", async ({
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   await fillLine(page, 1, 800, businessDaysFromToday(10));
   const price = line(page, 1).getByLabel("Price each");
-  await page.getByRole("combobox", { name: "Deliver to" }).click();
-  await page.getByRole("option", { name: "Account address" }).click();
+  await choose(page, "Deliver to", "Account address");
   await expect(price).toHaveValue("2");
-  await page.getByRole("combobox", { name: "Deliver to" }).click();
-  await page.getByRole("option", { name: /ZZ north depot/ }).click();
+  await choose(page, "Deliver to", /ZZ north depot/);
   await expect(line(page, 1)).toContainText("ZZ north depot price list");
   await expect(price).toHaveValue("1.85");
 
@@ -374,8 +370,7 @@ test("converts a prospect on its first order and calls a line off", async ({ pag
   await approvedSpec(rpc, code, "ZZ first carton");
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByText(/Convert the prospect to a customer/)).toBeVisible();
-  await page.getByRole("button", { name: "Convert to customer" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Convert to customer");
   await dialog.getByLabel("Convert without them").check();
   await dialog.getByRole("button", { name: "Convert", exact: true }).click();
   await expect(page.getByText(`${name} is now a customer`)).toBeVisible();
@@ -487,20 +482,18 @@ test("adds lines and a charge to an open order in place, and edits its details",
   await addLine(page, "ZZ third box");
   await line(page, 3).getByLabel("Quantity", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Add charge" }).click();
-  await page.getByLabel("Charge 1 description").fill("ZZ printing plate");
-  await page.getByLabel("Charge 1 value").fill("120");
+  await fillIn(page, { "Charge 1 description": "ZZ printing plate", "Charge 1 value": "120" });
   // 500 at 2.00, 1,000 at 1.50 and the plate.
   await expect(form.getByText("$2,620.00")).toBeVisible();
   await page.getByRole("button", { name: "Add to order" }).click();
 
   await expect(form).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/orders/${order.orderNo}$`));
-  await expect(page.getByRole("row").filter({ hasText: "ZZ second box" })).toContainText("500");
+  await expect(rowWith(page, "ZZ second box")).toContainText("500");
   await expect(page.getByText("ZZ printing plate")).toBeVisible();
 
   await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
-  await page.getByRole("combobox", { name: "Deliver to" }).click();
-  await page.getByRole("option", { name: /ZZ south depot/ }).click();
+  await choose(page, "Deliver to", /ZZ south depot/);
   await page.getByLabel("Special instructions").fill("ZZ use dock 3");
   const placed = businessDaysFromToday(-3);
   await page.getByRole("dialog").getByLabel("Order date").fill(placed);
@@ -512,14 +505,13 @@ test("adds lines and a charge to an open order in place, and edits its details",
   await expect(page.getByText("ZZ use dock 3")).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).click();
 
-  await page.getByRole("button", { name: "Actions for line 2" }).click();
-  await page.getByRole("menuitem", { name: /Edit PO, ship-to or description/ }).click();
+  await pickAction(page, "Actions for line 2", /Edit PO, ship-to or description/);
   await page.getByLabel("Description on documents").fill("ZZ second box, printed");
   // The line's flags (PCKt014 Exact Qty?, V on Flats?).
   await page.getByLabel("Exact quantity").check();
   await page.getByLabel("V on flats").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const described = page.getByRole("row").filter({ hasText: "ZZ second box, printed" });
+  const described = rowWith(page, "ZZ second box, printed");
   await expect(described).toBeVisible();
   await expect(described).toContainText("Exact quantity · V on flats");
   const saved = await rpc.getSalesOrder({ orderNo: order.orderNo });
@@ -546,8 +538,7 @@ test("asks before an amendment takes a line below the minimum order value", asyn
   const { order } = await orderItem(rpc, specNo, 1000, { dueIn: 5 });
 
   await page.goto(`/orders/${order.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByLabel("Quantity", { exact: true }).fill("600");
   await expect(dialog).toContainText("$900.00 is below the $1,000.00 minimum order value at 500.");
@@ -586,9 +577,7 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
   await expect(page.getByText("1,000 at $1,500.00 / 1,000")).toBeVisible();
 
   await page.goto(`/orders/${orderNo}`);
-  await expect(page.getByRole("row").filter({ hasText: specNo.toString() })).toContainText(
-    "/ 1,000",
-  );
+  await expect(rowWith(page, specNo.toString())).toContainText("/ 1,000");
 });
 
 /** An account with an item made from a mill's board, at `pricePerMsf` or with no price on file. */
@@ -741,12 +730,9 @@ test("dates new lines from the order date and makes a new item without leaving t
   ).toBeVisible();
 
   // A new item is made pending from the lines, and the order stays as it was.
-  await page.getByRole("button", { name: "New item" }).click();
-  const dialog = page.getByRole("dialog", { name: "New item" });
-  await dialog.getByLabel("Description").fill("ZZ brand new shipper");
-  await dialog.getByLabel("Length (in)").fill("12");
-  await dialog.getByLabel("Width (in)").fill("10");
-  await dialog.getByLabel("Depth (in)").fill("8");
+  const dialog = await openDialog(page, "New item", "New item");
+  await fillIn(dialog, { Description: "ZZ brand new shipper", "Length (in)": "12" });
+  await fillIn(dialog, { "Width (in)": "10", "Depth (in)": "8" });
   await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/orders\/new/);
@@ -762,11 +748,9 @@ test("dates new lines from the order date and makes a new item without leaving t
     .getByTestId("new-items")
     .getByRole("button", { name: /^Set up / })
     .click();
-  await panel.getByRole("button", { name: "Edit price breaks" }).click();
-  const breaks = page.getByRole("dialog", { name: "Price breaks" });
+  const breaks = await openDialog(panel, "Edit price breaks", "Price breaks");
   await breaks.getByRole("button", { name: "Add break" }).click();
-  await breaks.getByLabel("Break 1 quantity").fill("250");
-  await breaks.getByLabel("Break 1 price").fill("2.5");
+  await fillIn(breaks, { "Break 1 quantity": "250", "Break 1 price": "2.5" });
   await breaks.getByRole("button", { name: "Save breaks" }).click();
   await expect(breaks).toHaveCount(0);
   await panel.getByRole("button", { name: "Approve" }).click();
@@ -883,17 +867,19 @@ test("warns of an item whose style is one flute and its board another, to the jo
     supplierMaterialId: board.id,
   });
   await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 2 }] });
-  const says = "The style is for C flute and the board is B flute.";
+  const warning = "The style is for C flute and the board is B flute.";
 
   // Before it is approved, on the order, and on the job sheet the floor gets.
   await page.goto(`/specs/${specNo}`);
-  await expect(page.getByRole("list", { name: "Before approval" })).toContainText(says);
+  await expect(page.getByRole("list", { name: "Before approval" })).toContainText(warning);
   await rpc.setSpecStatus({ specNo, status: "approved" });
   await page.goto(`/orders/new?customer=${code}`);
   await addLine(page, "ZZ two flute carton");
   await fillLine(page, 1, 1000, businessDaysFromToday(10));
-  await expect(line(page, 1).getByRole("note").filter({ hasText: says })).toBeVisible();
+  await expect(line(page, 1).getByRole("note").filter({ hasText: warning })).toBeVisible();
   const { order } = await enterOrder(page, rpc);
   await page.goto(`/production/${order.lines[0]?.worksOrderNo}/print`);
-  expect(squashed((await downloadPdf(page)).text)).toContain(squashed(`Check the flute: ${says}`));
+  expect(squashed((await downloadPdf(page)).text)).toContain(
+    squashed(`Check the flute: ${warning}`),
+  );
 });

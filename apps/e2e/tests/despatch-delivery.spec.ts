@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith, orderItem } from "./records.ts";
+import { openDialog, rowWith } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -33,8 +34,7 @@ test("ships over the order quantity up to the over/under allowance, no further",
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   if (allowed > 1000) {
     await expect(
       dialog.getByText(`up to ${allowed.toLocaleString("en-CA")}`, { exact: true }),
@@ -68,7 +68,7 @@ test("stores a signed proof of delivery and lists shipments still without one", 
   await page.goto(`/despatches?customer=${code}&proof=missing`);
   // The customer filter is a picker that shows the account the link chose.
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
-  const row = page.getByRole("row").filter({ hasText: String(despatchNo) });
+  const row = rowWith(page, String(despatchNo));
   await expect(row).toContainText("Missing");
 
   // The note and its invoice share the number: the first link is the note.
@@ -86,8 +86,7 @@ test("stores a signed proof of delivery and lists shipments still without one", 
   await expect(page.getByText("zz-signed-bol.png")).toBeVisible();
   await expect(page.getByText(/uploaded by .+ on /)).toBeVisible();
 
-  await page.getByRole("button", { name: "View proof of delivery" }).click();
-  const viewer = page.getByRole("dialog", { name: "Proof of delivery" });
+  const viewer = await openDialog(page, "View proof of delivery", "Proof of delivery");
   await expect(viewer.getByRole("img", { name: "zz-signed-bol.png" })).toBeVisible();
   await expect(viewer.getByRole("link", { name: "Download" })).toHaveAttribute(
     "download",
@@ -106,9 +105,7 @@ test("stores a signed proof of delivery and lists shipments still without one", 
   await page.goto(`/despatches?customer=${code}&proof=missing`);
   await expect(page.getByText("No BOLs match.")).toBeVisible();
   await page.goto(`/despatches?customer=${code}`);
-  await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).not.toContainText(
-    "Missing",
-  );
+  await expect(rowWith(page, String(despatchNo))).not.toContainText("Missing");
 });
 
 test("clears many missing proofs at once: scans matched by name, and copies kept on paper", async ({
@@ -137,7 +134,7 @@ test("clears many missing proofs at once: scans matched by name, and copies kept
   await dialog.getByLabel("BOL number for zz-scan.png").fill(String(typed));
   await closeWith(dialog, "Save 2 files");
 
-  const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
+  const row = (no: number) => rowWith(page, String(no));
   await expect(row(named)).toHaveCount(0);
   await expect(row(typed)).toHaveCount(0);
   await page.getByRole("checkbox", { name: `Tick BOL ${onPaper}` }).check();
@@ -178,16 +175,13 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
-  await expect(page.getByRole("row").filter({ hasText: awayRef })).toContainText(
-    "ZZ Site · Othertown",
-  );
-  await expect(page.getByRole("row").filter({ hasText: homeRef })).toContainText("Account address");
+  await expect(rowWith(page, awayRef)).toContainText("ZZ Site · Othertown");
+  await expect(rowWith(page, homeRef)).toContainText("Account address");
 
   // Picking the account-address line leaves the site's line out of reach.
   await page.getByRole("checkbox", { name: `Select line ${homeRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${awayRef}` })).toBeDisabled();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  let dialog = page.getByRole("dialog", { name: "Create BOL" });
+  let dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog).toContainText("Account address");
   // A blind note never names the customer, so it needs a named delivery address.
   await expect(dialog.getByRole("checkbox", { name: /Blind BOL/ })).toBeDisabled();

@@ -5,6 +5,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { pickAction, says } from "./screen.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -121,8 +122,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
 
   // A card's menu changes its day; the lane stays in day order.
   await lane.getByRole("button", { name: `Job ${second} on ${machineCode}`, exact: false }).hover();
-  await lane.getByRole("button", { name: `Actions: job ${second}` }).click();
-  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  await pickAction(lane, `Actions: job ${second}`, "Change day…");
   const change = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await change.getByLabel("Day").fill(later);
   await change.getByRole("button", { name: /^Plan on / }).click();
@@ -170,14 +170,12 @@ test("says which later steps a move takes with it, and undoes it", async ({ page
   await page.goto("/planning");
   const lane = page.locator(`section[data-lane="${first}"]`);
   await lane.getByRole("button", { name: `Job ${woNo} on ${first}`, exact: false }).hover();
-  await lane.getByRole("button", { name: `Actions: job ${woNo}` }).click();
-  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  await pickAction(lane, `Actions: job ${woNo}`, "Change day…");
   const dialog = page.getByRole("dialog", { name: `Plan job ${woNo} on ${first}` });
   // On the day it is due, its second step can only run after: said in the dialog.
   await dialog.getByLabel("Day").fill(dueOn);
   const also = dialog.getByRole("note", { name: "Later steps that move too" });
-  await expect(also).toContainText(second);
-  await expect(also).toContainText("after it is due");
+  await says(also, second, "after it is due");
   await dialog.getByRole("button", { name: /^Plan on / }).click();
   const said = page.getByText(`Job ${woNo} planned on ${first}`);
   await expect(said).toBeVisible();

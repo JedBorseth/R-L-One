@@ -4,6 +4,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { isRefused, openDialog, says } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -79,8 +80,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(page.getByRole("heading", { name: "Driver mode" })).toBeVisible();
     const tripSection = page.getByRole("region", { name: `RT-${trip.tripNo}` });
     const stop1 = tripSection.getByRole("listitem", { name: `Stop 1: ${first.name}` });
-    await expect(stop1).toContainText("1 ZZ Road");
-    await expect(stop1).toContainText(`PO PO-${first.code}BOL ${first.despatchNo}`);
+    await says(stop1, "1 ZZ Road", `PO PO-${first.code}BOL ${first.despatchNo}`);
     await expect(stop1.getByRole("link", { name: "Call" })).toHaveAttribute(
       "href",
       "tel:6045550142",
@@ -124,19 +124,16 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     await expect(form.getByLabel("Received by")).toHaveValue("Z".repeat(100));
     await form.getByLabel("Received by").fill("ZZ Receiver");
     await form.getByRole("radio", { name: "Short" }).click();
-    await form.getByRole("button", { name: "Confirm delivery" }).click();
-    await expect(form.getByRole("alert")).toContainText("Add a short note");
+    await isRefused(form, "Confirm delivery", "Add a short note");
     await form.getByLabel("What happened? (required)").fill("ZZ one pallet short");
     // What arrived of the line, no more than was shipped, and the empties handed back.
     const arrived = form.getByRole("spinbutton", { name: / delivered$/ });
     await arrived.fill("300");
-    await form.getByRole("button", { name: "Confirm delivery" }).click();
-    await expect(form.getByRole("alert")).toContainText("Only 250 of");
+    await isRefused(form, "Confirm delivery", "Only 250 of");
     await arrived.fill("200");
     await form.getByRole("button", { name: "Count empty pallets collected" }).click();
     await form.getByLabel(`Empty pallets ${palletSize}`).fill("4");
-    await form.getByRole("button", { name: "Confirm delivery" }).click();
-    await expect(form.getByRole("alert")).toContainText("Get a signature first");
+    await isRefused(form, "Confirm delivery", "Get a signature first");
     await sign(page, form.getByLabel(/^Signature: sign/));
     // The phone's Back asks before it throws a signature away.
     await page.goBack();
@@ -234,11 +231,8 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     // The office sees what the driver recorded on the BOL.
     await office.goto(`/despatches/${first.despatchNo}`);
     const record = office.getByRole("region", { name: "Delivery", exact: true });
-    await expect(record).toContainText("Short");
-    await expect(record).toContainText("Received by ZZ Receiver");
-    await expect(record).toContainText("ZZ one pallet short");
-    await expect(record).toContainText("200 of 250 arrived");
-    await expect(record).toContainText(`Empty pallets collected: 4 × ${palletSize}`);
+    await says(record, "Short", "Received by ZZ Receiver", "ZZ one pallet short");
+    await says(record, "200 of 250 arrived", `Empty pallets collected: 4 × ${palletSize}`);
     const sizes = await rpc.listPalletSizes({});
     expect(sizes.find((s) => s.code === palletSize)?.onHand).toBe(4);
     await expect(office.getByText(`delivery-${first.despatchNo}.jpg`)).toBeVisible();
@@ -332,8 +326,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
       .getByRole("button", { name: `Not delivered to ${drop.name}` })
       .click({ timeout: 30_000 });
     const failed = page.getByRole("dialog", { name: `Not delivered: BOL ${drop.despatchNo}` });
-    await failed.getByRole("button", { name: "Save as not delivered" }).click();
-    await expect(failed.getByRole("alert")).toContainText("Say why it was not delivered.");
+    await isRefused(failed, "Save as not delivered", "Say why it was not delivered.");
     await failed.getByRole("button", { name: "Customer closed" }).click();
     await failed.getByRole("button", { name: "Save as not delivered" }).click();
     await expect(page.getByRole("heading", { name: "Not delivered", exact: true })).toBeVisible();
@@ -396,12 +389,12 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     });
     await page.goto(`/driver?driver=${driverCode}&date=${date}`);
     const again = page.getByRole("region", { name: `RT-${second.tripNo}` });
-    await again
-      .getByRole("button", { name: `Change delivery to ${drop.name}` })
-      .click({ timeout: 30_000 });
-    const change = page.getByRole("dialog", {
-      name: `Change the delivery of BOL ${drop.despatchNo}`,
-    });
+    const change = await openDialog(
+      again,
+      `Change delivery to ${drop.name}`,
+      `Change the delivery of BOL ${drop.despatchNo}`,
+      { timeout: 30_000 },
+    );
     await change.getByLabel("Received by").fill("ZZ Right Name");
     await closeWith(change, "Save change");
     await expect(again).toContainText("signed by ZZ Right Name");
@@ -417,8 +410,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     await expect(record).toContainText("ZZ one bundle short");
     const earlier = page.getByRole("region", { name: "Earlier delivery records" });
     await expect(earlier.getByRole("listitem")).toHaveCount(3);
-    await expect(earlier).toContainText("Customer closed");
-    await expect(earlier).toContainText("Received by ZZ Wrong Name");
+    await says(earlier, "Customer closed", "Received by ZZ Wrong Name");
     await expect(
       earlier.getByRole("listitem").filter({ hasText: "ZZ customer phoned" }),
     ).toContainText("Received by ZZ Right Name");

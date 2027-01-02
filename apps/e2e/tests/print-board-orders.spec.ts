@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { says } from "./screen.ts";
 
 /**
  * Print board orders (Trello cards 67 and 68; OrderlineBOX Board Orders, `PCKp005`): board
@@ -84,8 +85,7 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Print board orders");
 
   // Job orders: the job's board, with its job; the stock order is not here.
-  await expect(row(page, job.poNo)).toContainText(supplierName);
-  await expect(row(page, job.poNo)).toContainText(String(woNo));
+  await says(row(page, job.poNo), supplierName, String(woNo));
   await expect(row(page, stock.poNo)).toHaveCount(0);
 
   // Stock board: the stock order, 120 sheets of 32 ft² = 3.84 MSF.

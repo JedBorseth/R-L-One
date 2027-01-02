@@ -3,7 +3,8 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { restChoice, restFollows } from "./shipping-helpers.ts";
+import { choose, fillIn, openDialog, rowWith, says } from "./screen.ts";
+import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -34,22 +35,13 @@ async function readyLine(page: Page, stock: number) {
   return { ...job, line };
 }
 
-async function openDialog(page: Page, code: string, ref: string) {
-  await page.goto("/despatch");
-  // The first load in a cold dev server compiles the page, so allow it some time.
-  await page.getByPlaceholder("Search lines…").fill(code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  return page.getByRole("dialog", { name: "Create BOL" });
-}
-
 test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed back date", async ({
   page,
   rpc,
 }) => {
   const { code, line } = await readyLine(page, 1000);
   const ref = `${line.orderNo}/${line.lineNo}`;
-  const dialog = await openDialog(page, code, ref);
+  const dialog = await createShipment(page, code, ref);
   const despatchNo = 100000 + Math.floor(Math.random() * 390000);
   const yesterday = businessDaysFromToday(-1);
 
@@ -58,11 +50,9 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await dialog.getByLabel("BOL number").fill(String(despatchNo));
   await dialog.getByLabel("Pallets", { exact: true }).fill("3");
   await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
-  await dialog.getByLabel("Pallets in group 1").fill("2");
-  await dialog.getByLabel("Quantity per pallet in group 1").fill("250");
+  await fillIn(dialog, { "Pallets in group 1": "2", "Quantity per pallet in group 1": "250" });
   await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
-  await dialog.getByLabel("Pallets in group 2").fill("1");
-  await dialog.getByLabel("Quantity per pallet in group 2").fill("120");
+  await fillIn(dialog, { "Pallets in group 2": "1", "Quantity per pallet in group 2": "120" });
 
   // A date other than today has to be confirmed first.
   await dialog.getByLabel("Ship date").fill(yesterday);
@@ -84,8 +74,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
 
   // The BOL shows them.
   const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
-  await expect(sheet).toContainText("3 pallets");
-  await expect(sheet).toContainText("2 × 250, 1 × 120");
+  await says(sheet, "3 pallets", "2 × 250, 1 × 120");
 
   // The signed BOL goes on it there, without opening its page.
   const proof = sheet.getByRole("region", { name: "Proof of delivery" });
@@ -106,7 +95,7 @@ test("closes a line short and adds the customer's PO the order came without", as
   const { code, orderNo, woNo, line } = await readyLine(page, 950);
   await rpc.updateSalesOrder({ orderNo, customerPo: "" });
   const ref = `${line.orderNo}/${line.lineNo}`;
-  const dialog = await openDialog(page, code, ref);
+  const dialog = await createShipment(page, code, ref);
   const po = `PO-LATE-${code}`;
 
   await dialog.getByLabel(`Customer PO for line ${ref}`).fill(po);
@@ -140,11 +129,10 @@ test("ships to another delivery address and moves the order there", async ({ pag
     addressLines: ["5 ZZ Lane"],
     city: "Othertown",
   });
-  const dialog = await openDialog(page, code, `${line.orderNo}/${line.lineNo}`);
+  const dialog = await createShipment(page, code, `${line.orderNo}/${line.lineNo}`);
   await dialog.getByRole("spinbutton", { name: /Quantity to ship/ }).fill("100");
   await restFollows(dialog, `${line.orderNo}/${line.lineNo}`);
-  await dialog.getByRole("combobox", { name: "Deliver to" }).click();
-  await page.getByRole("option", { name: /ZZ New Site/ }).click();
+  await choose(dialog, "Deliver to", /ZZ New Site/);
   const submit = dialog.getByRole("button", { name: "Ship and invoice" });
   await submit.click();
   await expect(dialog.getByRole("alert")).toContainText("Move the orders to this address");
@@ -170,7 +158,7 @@ test("reschedules delivery requirements and notes an order from the list", async
   await expect(
     page.getByRole("heading", { name: "Delivery requirements", level: 1 }),
   ).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  const row = rowWith(page, `PO-${code}`);
   await expect(row).toBeVisible();
   // 1,000 at 250 a pallet, worth $1,500.00.
   await expect(row).toContainText("1,000");
@@ -184,8 +172,7 @@ test("reschedules delivery requirements and notes an order from the list", async
 
   // Note the order, then see its flag.
   await page.goto(`/despatch/requirements?customer=${code}`);
-  await page.getByRole("button", { name: `Notes on order ${orderNo}` }).click();
-  const notes = page.getByRole("dialog", { name: `Notes on order ${orderNo}` });
+  const notes = await openDialog(page, `Notes on order ${orderNo}`, `Notes on order ${orderNo}`);
   await expect(notes).toContainText("No notes yet.");
   await notes.getByLabel("Add a note").fill("ZZ customer asks for a morning drop");
   await closeWith(notes, "Add note");
@@ -195,8 +182,7 @@ test("reschedules delivery requirements and notes an order from the list", async
   await page.getByRole("checkbox", { name: `Select ${line.orderNo}/${line.lineNo}` }).check();
   await page.getByLabel("New due date").fill(later);
   // Later than promised: it asks why.
-  await page.getByRole("combobox", { name: "Why it moves" }).click();
-  await page.getByRole("option", { name: "Board late" }).click();
+  await choose(page, "Why it moves", "Board late");
   await page.getByRole("button", { name: "Reschedule" }).click();
   await expect(page.getByText("1 line rescheduled")).toBeVisible();
   const [moved] = await rpc.listDespatchableLines({
@@ -227,7 +213,7 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   await page.goto(`/despatch/history?customer=${code}`);
   await expect(page).toHaveURL(/\/despatches\?.*view=lines/);
   await expect(page.getByRole("heading", { name: "BOLs", level: 1 })).toBeVisible();
-  const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  const rows = rowWith(page, `PO-${code}`);
   await expect(rows).toHaveCount(2);
   // Shipped is not arrived: early only once somebody says the customer has it.
   const summary = page.getByTestId("timing-summary");
@@ -240,17 +226,13 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   await expect(summary).toContainText("1 early, 0 on time, 1 late");
   await expect(share).toContainText("100% · 1 of 1 on or before due");
   const late = rows.filter({ hasText: "Late" });
-  await expect(late).toContainText("400");
-  await expect(late).toContainText("2 days");
-  await expect(late).toContainText("On no trip yet");
-  await expect(late).toContainText("$600.00");
+  await says(late, "400", "2 days", "On no trip yet", "$600.00");
 
   await page.getByRole("checkbox", { name: "Late only" }).check();
   await expect(rows).toHaveCount(1);
   await expect(page).toHaveURL(/late=true/);
 
-  await page.getByRole("combobox", { name: "Show" }).click();
-  await page.getByRole("option", { name: "Weight" }).click();
+  await choose(page, "Show", "Weight");
   await expect(page.getByRole("columnheader", { name: "Weight (lb)" })).toBeVisible();
   await expect(rows.first()).toContainText("400");
 
@@ -260,5 +242,5 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   // By BOL keeps the customer: both BOLs, a row each.
   await page.getByRole("radio", { name: "By BOL" }).click();
   await expect(page.getByRole("columnheader", { name: "Proof of delivery" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(2);
+  await expect(rowWith(page, code)).toHaveCount(2);
 });

@@ -4,6 +4,7 @@ import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, pickAction } from "./screen.ts";
 
 /**
  * A ZZ customer's order line whose works order runs one step on `machineCode`. The spec is an
@@ -28,15 +29,10 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const row = await drawnRow(page, code);
-  await row.getByRole("button", { name: `Edit ${code}` }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Panel from").fill("3");
-  await dialog.getByLabel("Panel to").fill("40 1/2");
-  await dialog.getByLabel("Cut length to").fill("100");
-  await dialog.getByLabel("Extra operators").fill("1");
-  await dialog.getByLabel("On sheets wider than").fill("50");
-  await dialog.getByLabel("Day starts").fill("06:00");
-  await dialog.getByLabel("Most knives").fill("12");
+  const dialog = await openDialog(row, `Edit ${code}`);
+  await fillIn(dialog, { "Panel from": "3", "Panel to": "40 1/2", "Cut length to": "100" });
+  await fillIn(dialog, { "Extra operators": "1", "On sheets wider than": "50" });
+  await fillIn(dialog, { "Day starts": "06:00", "Most knives": "12" });
   await dialog.getByLabel("Largest order quantity").fill("50000");
   await dialog.getByLabel("Slit scorer").check();
   await dialog.getByLabel("Update spec routes and open jobs").check();
@@ -76,11 +72,9 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
 
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
-  await route.getByRole("button", { name: `Change step 10 (${press})` }).click();
-  await page.getByRole("menuitem", { name: "Change machine" }).click();
+  await pickAction(route, `Change step 10 (${press})`, "Change machine");
   const move = page.getByRole("dialog");
-  await move.getByRole("combobox", { name: "New machine" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${small} · `) }).click();
+  await choose(move, "New machine", new RegExp(`^${small} · `));
   const check = move.getByRole("alert").filter({ hasText: "Outside machine tolerances" });
   await expect(check).toContainText(`Its panels are larger than 10" for ${small}.`);
   await check.getByRole("button", { name: `Use ${roomy}` }).click();
@@ -96,8 +90,7 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("No date yet")).toBeVisible();
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Re-plan dates" }).click();
+  await pickAction(page, "More actions", "Re-plan dates");
   const dialog = page.getByRole("dialog");
   // Back from the due date is offered first, and says where the step would go.
   await expect(dialog.getByRole("radio", { name: /^Back from the due date/ })).toBeChecked();
@@ -114,8 +107,7 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
       .first(),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Cancel job" }).click();
+  await pickAction(page, "More actions", "Cancel job");
   const confirm = page.getByRole("dialog", { name: `Cancel job ${woNo}?` });
   await closeWith(confirm, "Cancel job");
   await expect(page.getByText(`Job ${woNo} cancelled`)).toBeVisible();

@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { openDialog } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -62,8 +63,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
 
   await page.goto(`/orders/${orderNo}`);
   await expect(stillOpen).toContainText("its board has not been ordered");
-  await stillOpen.getByRole("button", { name: `Cancel job ${woNo}` }).click();
-  const cancel = page.getByRole("dialog", { name: `Cancel job ${woNo}?` });
+  const cancel = await openDialog(stillOpen, `Cancel job ${woNo}`, `Cancel job ${woNo}?`);
   await cancel.getByRole("button", { name: "Cancel job", exact: true }).click();
   await expect(cancel).toBeHidden();
   await expect(stillOpen).toHaveCount(0);

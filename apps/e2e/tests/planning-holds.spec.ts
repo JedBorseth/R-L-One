@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { openDialog, pickAction } from "./screen.ts";
 
 /**
  * What stops a job running, on the planning board: a hold with its reason, machines with no run
@@ -73,10 +74,7 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   await expect(details).toHaveCount(0);
 
   await card(page, machineCode, held.woNo).hover();
-  await lane(page, machineCode)
-    .getByRole("button", { name: `Actions: job ${held.woNo}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Put job on hold…" }).click();
+  await pickAction(lane(page, machineCode), `Actions: job ${held.woNo}`, "Put job on hold…");
   const dialog = page.getByRole("dialog", { name: "Put job on hold" });
   await expect(dialog.getByRole("button", { name: "Put on hold" })).toBeDisabled();
   await dialog.getByLabel("Reason").fill("ZZ waiting for the customer's artwork");
@@ -146,8 +144,7 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
 
   await page.goto("/planning");
   await expect(card(page, broken, first.woNo)).toBeVisible();
-  await page.getByRole("button", { name: "Move steps" }).click();
-  const dialog = page.getByRole("dialog", { name: "Move steps" });
+  const dialog = await openDialog(page, "Move steps", "Move steps");
   await dialog.getByLabel("On machine").click();
   await page.getByRole("option", { name: new RegExp(`^${broken} `) }).click();
   await dialog.getByLabel("Move to machine").click();

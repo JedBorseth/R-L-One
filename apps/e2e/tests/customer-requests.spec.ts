@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, openDialog, rowWith, says } from "./screen.ts";
 
 /** A ZZ customer with an approved item ordered once before. */
 async function customerWithItem(rpc: Rpc) {
@@ -32,8 +33,7 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
-  await panel.getByRole("button", { name: "New link" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "New link");
   await dialog.getByRole("checkbox", { name: "Let them send requests" }).check();
   await dialog.getByRole("button", { name: "Create link" }).click();
   const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
@@ -56,16 +56,13 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
     await order.getByRole("button", { name: "Send order request" }).click();
     const mine = requests.getByRole("list", { name: "Your requests" });
     await expect(mine.getByRole("listitem")).toHaveCount(1);
-    await expect(mine).toContainText("Waiting for us");
-    await expect(mine).toContainText("ZZ-PO-PORTAL");
+    await says(mine, "Waiting for us", "ZZ-PO-PORTAL");
 
     // A quote for something new.
     await requests.getByRole("button", { name: "Ask for a quote" }).click();
     const quote = view.getByRole("form", { name: "Ask for a quote" });
-    await quote.getByLabel("Your name").fill("ZZ Buyer");
-    await quote.getByLabel("What is it?").fill("ZZ mailer for books");
-    await quote.getByLabel("Quantities").fill("500, 1000");
-    await quote.getByLabel("Size (optional)").fill("12 1/2 x 8 x 6");
+    await fillIn(quote, { "Your name": "ZZ Buyer", "What is it?": "ZZ mailer for books" });
+    await fillIn(quote, { Quantities: "500, 1000", "Size (optional)": "12 1/2 x 8 x 6" });
     await quote.getByRole("button", { name: "Send quote request" }).click();
     await expect(mine.getByRole("listitem")).toHaveCount(2);
 
@@ -75,8 +72,7 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
     await expect(rows.filter({ hasText: "ZZ mailer for books" })).toHaveCount(1);
     await rows.filter({ hasText: "Repeat order" }).getByRole("link").first().click();
     await expect(page.getByRole("heading", { name: /Repeat order request \d+/ })).toBeVisible();
-    await page.getByRole("button", { name: "Create order" }).click();
-    const accept = page.getByRole("dialog");
+    const accept = await openDialog(page, "Create order");
     await expect(accept.getByLabel("Quantity")).toHaveValue("2000");
     await accept.getByLabel("Reply to the customer (optional)").fill("Thanks, booked in.");
     await accept.getByRole("button", { name: "Enter order" }).click();
@@ -85,15 +81,13 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
 
     // And decline the quote request with a reply. A quote would start at what they asked for.
     await page.goto(`/customer-requests?customer=${code}&kind=quote`);
-    await page.getByRole("row").filter({ hasText: "ZZ mailer" }).getByRole("link").first().click();
+    await rowWith(page, "ZZ mailer").getByRole("link").first().click();
     await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(/Request \d+/);
-    await page.getByRole("button", { name: "Create quote" }).click();
-    const create = page.getByRole("dialog");
+    const create = await openDialog(page, "Create quote");
     await expect(create).toContainText("Quoted at 12.5 × 8 × 6 in, for 500, 1,000.");
     await page.keyboard.press("Escape");
     await expect(create).toBeHidden();
-    await page.getByRole("button", { name: "Decline", exact: true }).click();
-    const decline = page.getByRole("dialog");
+    const decline = await openDialog(page, "Decline", undefined, { exact: true });
     await decline.getByLabel("Reply to the customer").fill("We don't make mailers.");
     await decline.getByRole("button", { name: "Decline request" }).click();
     await expect(page.getByRole("heading", { name: /Quote request \d+/ })).toContainText(
@@ -102,9 +96,7 @@ test("a customer sends quote and order requests that staff decide", async ({ pag
 
     // The customer sees both outcomes.
     await view.reload();
-    await expect(mine).toContainText(`our order ${orderNo}`);
-    await expect(mine).toContainText("Thanks, booked in.");
-    await expect(mine).toContainText("Declined");
+    await says(mine, `our order ${orderNo}`, "Thanks, booked in.", "Declined");
     await expect(mine).toContainText("We don't make mailers.");
     const text = ((await view.locator("main").textContent()) ?? "").toLowerCase();
     for (const hidden of ["1.25", "$", "@rlpackaging.ca"]) expect(text).not.toContain(hidden);

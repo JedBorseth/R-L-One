@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,7 +15,7 @@ test("delivery requirements export as CSV and print as a PDF list", async ({ pag
   const { code, orderNo } = await newJob(rpc);
 
   await page.goto(`/despatch/requirements?customer=${code}&value=true`);
-  await expect(page.getByRole("row").filter({ hasText: `PO-${code}` })).toHaveCount(1);
+  await expect(rowWith(page, `PO-${code}`)).toHaveCount(1);
 
   // Export: every field of the row, as a file Excel opens.
   const saved = page.waitForEvent("download");

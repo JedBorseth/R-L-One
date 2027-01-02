@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, customerNamed } from "./records.ts";
+import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 // Prince Edward Island starts with no tax code in Setup, and no other test delivers there.
 test.afterEach(async ({ rpc }) => {
@@ -35,8 +36,7 @@ test("the tax code set for a province is the one goods delivered there take", as
 
   // A new customer there starts with it.
   await page.goto("/customers");
-  await page.getByRole("button", { name: "New customer" }).click();
-  const newCustomer = page.getByRole("dialog", { name: "New customer" });
+  const newCustomer = await openDialog(page, "New customer", "New customer");
   const taxCode = newCustomer.getByRole("combobox", { name: "Tax code" });
   const province = newCustomer.getByLabel("Province / state");
   await province.fill("pe");
@@ -118,8 +118,7 @@ test("an invoice says why each tax is charged, and what it will print without", 
   await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
     "the customer's tax code",
   );
-  await dialog.getByRole("combobox", { name: "Delivered to" }).click();
-  await page.getByRole("option", { name: /ZZ BC Yard/ }).click();
+  await choose(dialog, "Delivered to", /ZZ BC Yard/);
   await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
     "the tax code for British Columbia, where the goods go, in place of the customer's, GE",
   );
@@ -140,12 +139,8 @@ test("an invoice says why each tax is charged, and what it will print without", 
   await expect(page.getByText("No payment terms, so this prints no terms")).toBeVisible();
 
   await page.goto(`/invoices?q=${code}`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: String(invoiceNo) })
-    .click();
-  await page.getByRole("button", { name: "Issue", exact: true }).click();
-  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
+  await rowWith(page, String(invoiceNo)).click();
+  const issue = await openDialog(page, "Issue", "Issue 1 document?", { exact: true });
   await expect(issue).toContainText("Check that PST is due");
   await expect(issue).toContainText("No payment terms, so this prints no terms and no due date");
 });
@@ -181,13 +176,11 @@ test("a delivery address whose own tax code is retired says so wherever goods go
   const retired = `Tax code ${taxCode} is retired`;
   const card = await openCard();
   await expect(card.getByRole("note", { name: "Tax warning" })).toContainText(retired);
-  await card.getByRole("button", { name: /^Actions for/ }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(card, /^Actions for/, "Edit");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText(retired);
   // Another code clears it, before anything is saved.
-  await dialog.getByRole("combobox", { name: "Tax code" }).click();
-  await page.getByRole("option", { name: "By province" }).click();
+  await choose(dialog, "Tax code", "By province");
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
 
   // On an order going there, and not on one to the account's own address.
@@ -206,8 +199,7 @@ test("a delivery address whose own tax code is retired says so wherever goods go
     lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(warning).toContainText(retired);
-  await expect(warning).toContainText("correct the one on delivery address 1 or the customer");
+  await says(warning, retired, "correct the one on delivery address 1 or the customer");
 });
 
 test("a customer's tax code that isn't its province's warns wherever it would be charged", async ({
@@ -228,8 +220,7 @@ test("a customer's tax code that isn't its province's warns wherever it would be
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toContainText("for Ontario");
-  await dialog.getByRole("combobox", { name: "Tax code, line 1" }).click();
-  await page.getByRole("option", { name: /^H · / }).click();
+  await choose(dialog, "Tax code, line 1", /^H · /);
   await expect(dialog.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
 
   // On the invoice, until accounting puts the right code on the customer.

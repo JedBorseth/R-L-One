@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { says } from "./screen.ts";
 
 // Wide enough for the week and the drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -75,8 +76,7 @@ test("warns when a job's sheet does not fit its machine and names one it fits", 
   // The job's route says the same, and plans it on the suggested day.
   await page.goto(`/production/${woNo}`);
   const warning = page.getByRole("alert").filter({ hasText: "sheet is" });
-  await expect(warning).toContainText(`25" × 50" sheet is wider than 20" for ${small}`);
-  await expect(warning).toContainText(`It fits ${big}.`);
+  await says(warning, `25" × 50" sheet is wider than 20" for ${small}`, `It fits ${big}.`);
   await page.getByRole("button", { name: "Plan on suggested days" }).click();
   await expect(page.getByText("Planned 1 step on suggested days")).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);

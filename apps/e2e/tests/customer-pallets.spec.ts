@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -27,7 +28,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   });
 
   await page.goto(`/finance/pallets?customer=${code}`);
-  const row = page.getByRole("row").filter({ hasText: String(despatchNo) });
+  const row = rowWith(page, String(despatchNo));
   await expect(row).toContainText(`4 × ${size}`);
   // Billed for three, by hand: three of the four earn a credit.
   const { invoiceNo } = await rpc.createManualInvoice({
@@ -40,8 +41,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   await row.getByRole("button", { name: `Deal with pallets on BOL ${despatchNo}` }).click();
   const deal = page.getByRole("dialog", { name: `4 pallets back on BOL ${despatchNo}` });
   const due = deal.getByRole("region", { name: "Credit due" });
-  await expect(due).toContainText("$37.50 before tax");
-  await expect(due).toContainText("No credit for the other 1");
+  await says(due, "$37.50 before tax", "No credit for the other 1");
   await deal.getByLabel("No credit is due").check();
   await deal.getByLabel("Why no credit is due").fill("ZZ never charged for");
   await closeWith(deal, "Save");

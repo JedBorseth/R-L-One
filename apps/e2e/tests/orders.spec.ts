@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, says } from "./screen.ts";
 
 /** A customer with one approved spec and one open order line due a week ago. */
 async function lateOrder(rpc: Rpc, customerPo?: string) {
@@ -30,20 +31,16 @@ test("the order book lists an open order and opens it", async ({ page, rpc }) =>
   await openOrderBook(page);
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+  const row = rowWith(page, String(orderNo));
   await expect(row).toBeVisible();
-  await expect(row).toContainText(`ZZPO-${code}`);
-  await expect(row).toContainText("Late");
-  await expect(row).toContainText("7 days late");
-  await expect(row).toContainText("$1,500.00");
+  await says(row, `ZZPO-${code}`, "Late", "7 days late", "$1,500.00");
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
   await expect(page.getByText(`PO ZZPO-${code}`)).toBeVisible();
-  const line = page.getByRole("row").filter({ hasText: "ZZ test carton" });
-  await expect(line).toContainText("1,000");
-  await expect(line).toContainText("Late");
+  const line = rowWith(page, "ZZ test carton");
+  await says(line, "1,000", "Late");
   await expect(page.getByText("Nothing has shipped on this order yet.")).toBeVisible();
 });
 
@@ -69,7 +66,7 @@ test("the status filter and the All orders tab change what is listed", async ({ 
   const { code, orderNo } = await lateOrder(rpc);
   await openOrderBook(page);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+  const row = rowWith(page, String(orderNo));
   await expect(row).toBeVisible();
 
   const statusFilter = page.getByRole("button", { name: /^Filter by Status/ });
@@ -99,7 +96,7 @@ test("Orders this month opens the orders it counts, cancelled ones left out", as
   const { code, specNo, orderNo } = await lateOrder(rpc);
   const cancelled = await orderItem(rpc, specNo, 100, { price: 1.5, dueIn: 5 });
   await rpc.cancelSalesOrder({ orderNo: cancelled.order.orderNo });
-  const row = (no: number) => page.getByRole("row").filter({ hasText: String(no) });
+  const row = (no: number) => rowWith(page, String(no));
 
   await openOrderBook(page);
   await page.getByRole("link", { name: "Orders this month" }).click();
@@ -127,8 +124,7 @@ test("a long customer PO in the heading takes more lines on a phone", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/orders/${orderNo}`);
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toContainText(customerPo);
-  await expect(heading).toContainText("Late");
+  await says(heading, customerPo, "Late");
   // All of it is on the screen, from edge to edge.
   const box = (await heading.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -155,10 +151,7 @@ test("an order steps to the next and previous one in the list as it was searched
   const third = await again();
 
   await page.goto(`/orders?q=${code}&sort=orderNo`);
-  await page
-    .getByRole("row")
-    .filter({ hasText: String(second) })
-    .click();
+  await rowWith(page, String(second)).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${second}$`));
   const steps = page.getByRole("navigation", { name: "Through the orders list" });
   await expect(steps).toContainText("2 of 3");

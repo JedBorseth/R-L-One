@@ -4,7 +4,8 @@ import { expect, rpcOf, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { orderItem } from "./records.ts";
-import { restChoice, restFollows } from "./shipping-helpers.ts";
+import { choose, openDialog } from "./screen.ts";
+import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -41,16 +42,6 @@ async function secondLine(page: Page, job: { code: string; specNo: string }, qua
   return { line, ref: `${line.orderNo}/${line.lineNo}` };
 }
 
-async function openDialog(page: Page, code: string, refs: ReadonlyArray<string>) {
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  for (const ref of refs) {
-    await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  }
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  return page.getByRole("dialog", { name: "Create BOL" });
-}
-
 const ship = (page: Page, customerCode: string, line: Ready, quantity: number) =>
   rpcOf(page.request).createDespatch({
     customerCode,
@@ -60,7 +51,7 @@ const ship = (page: Page, customerCode: string, line: Ready, quantity: number) =
 test("keeps each line's quantity when someone else ships another ticked line", async ({ page }) => {
   const a = await readyJob(page, 1000);
   const b = await secondLine(page, a, 500);
-  const dialog = await openDialog(page, a.code, [a.ref, b.ref]);
+  const dialog = await createShipment(page, a.code, a.ref, b.ref);
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a.ref}` }).fill("120");
   const quantity = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b.ref}` });
   await expect(quantity).toHaveValue("500");
@@ -82,7 +73,7 @@ test("keeps each line's quantity when someone else ships another ticked line", a
 
 test("says what is wrong in view, and stays open until the shipment is saved", async ({ page }) => {
   const { code, ref } = await readyJob(page, 400);
-  const dialog = await openDialog(page, code, [ref]);
+  const dialog = await createShipment(page, code, ref);
   const shipIt = dialog.getByRole("button", { name: "Ship and invoice" });
   const draft = dialog.getByRole("button", { name: "Save as draft" });
   await restFollows(dialog, ref);
@@ -132,7 +123,7 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
 test("fits a phone, and so do the filters of the lists around it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const { code, ref } = await readyJob(page, 400);
-  const dialog = await openDialog(page, code, [ref]);
+  const dialog = await createShipment(page, code, ref);
   const edge = (await dialog.boundingBox())!;
   for (const name of [`Quantity to ship for line ${ref}`, `Pallets for line ${ref}`]) {
     const box = (await dialog.getByRole("spinbutton", { name }).boundingBox())!;
@@ -168,7 +159,7 @@ test("a Ship box keeps its number under the mouse wheel, and takes whole boxes o
   page,
 }) => {
   const { code, ref } = await readyJob(page, 100);
-  const dialog = await openDialog(page, code, [ref]);
+  const dialog = await createShipment(page, code, ref);
   const box = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
   await box.fill("20");
   await box.hover();
@@ -223,11 +214,9 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Othertown WA 98230")).toBeVisible();
 
-  await page.getByRole("button", { name: "Record return" }).click();
-  const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
+  const dialog = await openDialog(page, "Record return", `Record a return on BOL ${despatchNo}`);
   await dialog.getByRole("spinbutton").first().fill("5");
-  await dialog.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Damaged" }).click();
+  await choose(dialog, "Reason", "Damaged");
   const record = dialog.getByRole("button", { name: "Record return" });
   await dialog.getByLabel("Returned on").fill("2020-01-02");
   await record.click();
@@ -268,7 +257,7 @@ test("gives stock two orders want to the one due first, and never ships more tha
     .filter({ has: page.getByRole("checkbox", { name: `Select line ${b}` }) });
   await expect(waiting).toContainText("of 700 in stock");
 
-  const dialog = await openDialog(page, job.code, [a, b]);
+  const dialog = await createShipment(page, job.code, a, b);
   const ofA = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a}` });
   const ofB = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b}` });
   await expect(ofA).toHaveValue("700");

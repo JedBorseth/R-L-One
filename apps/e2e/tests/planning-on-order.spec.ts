@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, says } from "./screen.ts";
 
 /**
  * Stock on order on the planning page: the "On order" view lists what hasn't come in with the
@@ -82,7 +83,7 @@ const onOrderTab = (page: Page) => page.getByRole("tab", { name: /^On order/ });
 /** The job's line in the "On order" view, the list narrowed to it. */
 async function findLine(page: Page, woNo: number) {
   await page.getByPlaceholder("Job, customer, PO, board…").fill(String(woNo));
-  return page.getByRole("row").filter({ hasText: String(woNo) });
+  return rowWith(page, String(woNo));
 }
 
 test("lists stock on order until it has all come in", async ({ page, rpc }) => {
@@ -99,12 +100,8 @@ test("lists stock on order until it has all come in", async ({ page, rpc }) => {
   const line = await findLine(page, job.woNo);
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("link", { name: String(job.poNo) })).toBeVisible();
-  await expect(line).toContainText(`ZZ Mill ${job.mill}`);
-  await expect(line).toContainText("37.625 × 46");
-  await expect(line).toContainText(`ZZ On order ${job.customer}`);
-  await expect(line).toContainText("350 sheets");
-  await expect(line).toContainText(job.machineCode);
-  await expect(line).toContainText("Runs before its stock");
+  await says(line, `ZZ Mill ${job.mill}`, "37.625 × 46", `ZZ On order ${job.customer}`);
+  await says(line, "350 sheets", job.machineCode, "Runs before its stock");
   await expect(line.getByRole("link", { name: String(job.woNo), exact: true })).toHaveAttribute(
     "href",
     new RegExp(`/production/${job.woNo}`),
@@ -120,7 +117,7 @@ test("lists stock on order until it has all come in", async ({ page, rpc }) => {
   await page.reload();
   await expect(onOrderTab(page)).toHaveAttribute("aria-selected", "true");
   await expect(onOrderTab(page)).toContainText(/\d/, CATCH_UP);
-  await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(0);
+  await expect(rowWith(page, String(job.woNo))).toHaveCount(0);
 });
 
 test("hides jobs waiting for stock from the board, and brings them back once it is in", async ({
@@ -151,8 +148,7 @@ test("hides jobs waiting for stock from the board, and brings them back once it 
   const cell = row.locator(`td[data-day="${dayOn}"]`);
   await expect(cell.locator("[data-hidden-steps]")).toContainText("1 hidden");
   await expect(cell).toContainText(load!);
-  await expect(notice).toContainText(/\d+ jobs? hidden/);
-  await expect(notice).toContainText("Their hours still count");
+  await says(notice, /\d+ jobs? hidden/, "Their hours still count");
 
   // Kept through a reload and from week to week.
   await page.reload();

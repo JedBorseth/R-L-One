@@ -3,6 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -43,13 +44,10 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
   await expect(dialog).toContainText("600");
   // Nothing entered: refused.
-  await dialog.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Enter how many came back");
+  await isRefused(dialog, "Record return", "Enter how many came back");
   await dialog.getByRole("spinbutton").first().fill("100");
-  await dialog.getByRole("button", { name: "Record return" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Pick why");
-  await dialog.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Damaged" }).click();
+  await isRefused(dialog, "Record return", "Pick why");
+  await choose(dialog, "Reason", "Damaged");
   await dialog.getByLabel("Notes").fill("ZZ crushed on the truck");
   await dialog.getByLabel("Ship them again").check();
   await closeWith(dialog, "Record return");
@@ -61,15 +59,12 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await expect(page.getByText("ZZ crushed on the truck")).toBeVisible();
   await expect(page.getByText("Yes: the order lines reopened")).toBeVisible();
   const lines = page.getByRole("table");
-  await expect(lines).toContainText("Back to stock");
-  await expect(lines).toContainText(/#\d+/);
+  await says(lines, "Back to stock", /#\d+/);
   expect((await despatchable(rpc, code))[0]?.outstanding).toBe(500);
 
   // Nothing is credited yet: accounts' list has it, and the goods ship and are billed again.
   await page.goto(`/returns?customer=${code}&credited=no`);
-  await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
-    "To credit",
-  );
+  await expect(rowWith(page, String(returnNo))).toContainText("To credit");
   const [again] = await despatchable(rpc, code);
   const second = await rpc.createDespatch({
     customerCode: code,
@@ -90,8 +85,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await expect(page.getByText("The customer has not been credited")).toBeVisible();
 
   // Credited from the return, against the BOL's invoice.
-  await page.getByRole("button", { name: "Credit the return" }).click();
-  const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
+  const credit = await openDialog(page, "Credit the return", `Credit return ${returnNo}`);
   await expect(credit).toContainText(`invoice ${invoiceNo}`);
   await closeWith(credit, "Raise credit note");
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
@@ -175,9 +169,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   ).toBeVisible();
   await expect(creditIt).toHaveCount(0);
   await page.goto(`/returns?customer=${job.code}`);
-  await expect(page.getByRole("row").filter({ hasText: String(returnNo) })).toContainText(
-    "Not needed",
-  );
+  await expect(rowWith(page, String(returnNo))).toContainText("Not needed");
 
   // Lowered by mistake: put back up to what shipped, with why.
   await page.goto(`/invoices/${invoiceNo}`);
@@ -211,8 +203,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
     .first()
     .click();
   await page.getByRole("option", { name: "Scrapped" }).click();
-  await dialog.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Quality fault" }).click();
+  await choose(dialog, "Reason", "Quality fault");
   await closeWith(dialog, "Record return");
 
   await expect(page).toHaveURL(/\/returns\/\d+$/);
@@ -222,10 +213,8 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   expect((await despatchable(rpc, code))[0]?.outstanding).toBe(400);
 
   // Cancelled with a reason: it stays, saying so, and all 600 can come back again.
-  await page.getByRole("button", { name: "Cancel return" }).click();
-  const cancel = page.getByRole("dialog", { name: /^Cancel return \d+\?$/ });
-  await cancel.getByRole("button", { name: "Cancel return" }).click();
-  await expect(cancel.getByRole("alert")).toContainText("Say why");
+  const cancel = await openDialog(page, "Cancel return", /^Cancel return \d+\?$/);
+  await isRefused(cancel, "Cancel return", "Say why");
   await cancel.getByLabel("Reason").fill("ZZ wrong BOL");
   await closeWith(cancel, "Cancel return");
   await expect(
@@ -253,8 +242,7 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
       .first()
       .click();
     await page.getByRole("option", { name: "Scrapped" }).click();
-    await dialog.getByRole("combobox", { name: "Reason" }).click();
-    await page.getByRole("option", { name: "Quality fault" }).click();
+    await choose(dialog, "Reason", "Quality fault");
     await dialog.getByLabel("Ship them again").check();
   };
   const record = dialog.getByRole("button", { name: "Record return" });
@@ -340,10 +328,8 @@ test("a credit for goods asks whether they came back, and records them scrapped"
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Raise credit note" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
-  await dialog.getByLabel("Quantity to credit on line 1").fill("40");
-  await dialog.getByLabel("Reason").fill("ZZ crushed corners");
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say whether the goods came back");
+  await fillIn(dialog, { "Quantity to credit on line 1": "40", Reason: "ZZ crushed corners" });
+  await isRefused(dialog, "Raise credit note", "Say whether the goods came back");
   await dialog.getByRole("radio", { name: "Returned and scrapped" }).click();
   await closeWith(dialog, "Raise credit note");
   await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible();

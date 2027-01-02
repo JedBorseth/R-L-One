@@ -4,6 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem } from "./records.ts";
+import { choose, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -47,8 +48,7 @@ async function linkRep(page: Page, email: string, repName: string) {
     .getByRole("button", { name: `Preferences for ${email}` })
     .click({ timeout: FIRST_LOAD });
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Sales rep" }).click();
-  await page.getByRole("option", { name: new RegExp(repName) }).click();
+  await choose(dialog, "Sales rep", new RegExp(repName));
   await closeWith(dialog, "Save preferences");
 }
 
@@ -97,10 +97,7 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   await page.goto("/");
   const line = page.getByTestId("followed-line");
   await expect(line).toHaveCount(1, { timeout: FIRST_LOAD });
-  await expect(line).toContainText(`ZZ Print ${code}`);
-  await expect(line).toContainText(`PO-${code}`);
-  await expect(line).toContainText("1,000");
-  await expect(line).toContainText("Waiting for");
+  await says(line, `ZZ Print ${code}`, `PO-${code}`, "1,000", "Waiting for");
 
   // Made and partly shipped, it moves on.
   await rpc.bookToStock({ woNo, quantity: 1000 });
@@ -166,7 +163,7 @@ test("a rep narrows production and shipping to their own customers", async ({
   await page.getByRole("option", { name: "My customers" }).click();
   await expect(page).toHaveURL(/[?&]rep=mine/);
   await expect(page.getByTestId("list-count")).toHaveText("1 job");
-  await expect(page.getByRole("row").filter({ hasText: String(mine.woNo) })).toBeVisible();
+  await expect(rowWith(page, String(mine.woNo))).toBeVisible();
 
   // Despatch: the same choice, then another rep's, kept through a reload.
   await page.goto("/despatch?rep=mine");

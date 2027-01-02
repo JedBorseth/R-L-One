@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -90,10 +91,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     // Always the same five: job, item, customer PO, customer and due date.
     const details = job.getByRole("definition");
     const facts = page.getByLabel("Job details");
-    await expect(facts).toContainText(String(woNo));
-    await expect(facts).toContainText(specNo);
-    await expect(facts).toContainText(`PO-${code}`);
-    await expect(facts).toContainText(`ZZ Print ${code}`);
+    await says(facts, String(woNo), specNo, `PO-${code}`, `ZZ Print ${code}`);
     await expect(details.nth(4)).toContainText(/\d{2}\/\d{2}\/\d{2}/);
     // The flag, by name: a tablet has no mouse to hover with.
     await expect(job.getByTestId("item-flags").first()).toContainText(flag);
@@ -107,23 +105,19 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     // The CAD is made very clear, and opens from the banner.
     const banner = page.getByTestId("cad-banner");
     await expect(banner).toContainText("Follow the CAD above all else");
-    await banner.getByRole("button", { name: "Open the CAD" }).click();
-    const viewer = page.getByRole("dialog");
+    const viewer = await openDialog(banner, "Open the CAD");
     await expect(viewer.locator("iframe")).toHaveAttribute("src", /\/files\/attachments\/\d+$/);
     await closeWith(viewer, "Close");
 
     // The die and where it is kept; the plate's place is not recorded.
     const tooling = page.getByRole("region", { name: "Die and plates" });
-    await expect(tooling).toContainText(dieRef);
-    await expect(tooling).toContainText("ZZ rack 7");
-    await expect(tooling).toContainText("not recorded: ask the office");
+    await says(tooling, dieRef, "ZZ rack 7", "not recorded: ask the office");
     // A printed job shows its ink.
     await expect(page.getByRole("region", { name: "Ink" })).toBeVisible();
 
     // A note for next time, on this machine, seen when the item runs again.
     const notes = page.getByRole("region", { name: "Notes for next time" });
-    await notes.getByRole("button", { name: "Add a note" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = await openDialog(notes, "Add a note");
     await dialog.getByRole("textbox", { name: "Note" }).fill("ZZ feed the sheets print side up");
     await dialog.getByRole("button", { name: `${machineCode} only` }).click();
     await closeWith(dialog, "Save note");
@@ -139,7 +133,7 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     await page.goto(`/production/${woNo}/print`);
     expect(squashed((await downloadPdf(page)).text)).toContain(squashed(flag));
     await page.goto(`/despatch/requirements?customer=${code}`);
-    const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
+    const row = rowWith(page, `PO-${code}`);
     await expect(row.getByRole("img", { name: flag })).toBeVisible();
   } finally {
     await rpc.deleteItemFlag({ id: saved.id });
@@ -213,8 +207,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   // Production tags: one per pallet, a label only.
   await page.goto(`/floor?machine=${machineCode}`);
   await openJob(page, top);
-  await page.getByRole("button", { name: /Print production tag/ }).click();
-  const tags = page.getByRole("dialog", { name: "Print production tags" });
+  const tags = await openDialog(page, /Print production tag/, "Print production tags");
   await expect(tags).toContainText("changes no stock");
   await tags.getByRole("button", { name: "One pallet more" }).click();
   await tags.getByRole("button", { name: "One pallet more" }).click();
@@ -264,8 +257,7 @@ test("returns board left over at the machine to stock", async ({ page, rpc }) =>
 
   await page.goto(`/floor?machine=${machineCode}`);
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "Return board" }).click();
-  const dialog = page.getByRole("dialog", { name: "Return to stock" });
+  const dialog = await openDialog(page, "Return board", "Return to stock");
   await dialog.getByLabel("Sheets returned").fill("50");
   await dialog.getByRole("button", { name: "Return to stock" }).click();
   await expect(dialog).toHaveCount(0);

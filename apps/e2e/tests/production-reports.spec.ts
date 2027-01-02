@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, says } from "./screen.ts";
 
 /**
  * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, 30 minutes setup,
@@ -55,13 +56,10 @@ test("the production report lists today's booking and downloads it as CSV", asyn
   await expect(page.getByRole("heading", { level: 1, name: "Production report" })).toBeVisible();
 
   const row = jobRow(page, woNo);
-  await expect(row).toContainText(machineCode);
-  await expect(row).toContainText(`ZZ Reports ${code}`);
+  await says(row, machineCode, `ZZ Reports ${code}`);
   // Setup, run and down hours, good, scrap and good per run hour.
-  await expect(row).toContainText("0.50");
-  await expect(row).toContainText("0.60");
-  await expect(row).toContainText("833");
-  await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("500");
+  await says(row, "0.50", "0.60", "833");
+  await expect(rowWith(page, /^Total/)).toContainText("500");
   await expect(page.getByRole("button", { name: "Print" })).toBeEnabled();
 
   const downloading = page.waitForEvent("download");
@@ -105,9 +103,7 @@ test("the dashboard's efficiency is the report's total for the same days", async
     await tile.click();
     await expect(page).toHaveURL(/\/reports\/production-efficiency\?/);
     await expect(
-      page
-        .getByRole("row")
-        .filter({ hasText: /^Total/ })
+      rowWith(page, /^Total/)
         .getByRole("cell")
         .last(),
     ).toHaveText(shown, { timeout: 10_000 });
@@ -124,8 +120,7 @@ test("production valuation values crew hours at the machine's labour rate", asyn
 
   // Setup at one person (0.5 h), run at the crew of 2 (1 h): 1.5 h at 80.
   const row = jobRow(page, woNo);
-  await expect(row).toContainText("1.50");
-  await expect(row).toContainText("$120.00");
+  await says(row, "1.50", "$120.00");
 
   await page.getByLabel("Full crew in setup").check();
   await expect(page).toHaveURL(/fullCrew=true/);
@@ -140,17 +135,13 @@ test("a completed job's margin is on its page and in gross profit by job, with a
   // Setup 0.5 h for one person, 0.6 h running for the crew of 2, at 80: 136.00 of labour.
   await page.goto(`/production/${woNo}`);
   const margin = page.getByTestId("job-margin");
-  await expect(margin).toContainText("Selling value$1,500.00");
-  await expect(margin).toContainText("$136.00");
-  await expect(margin).toContainText("$1,364.00 · 90.9%");
+  await says(margin, "Selling value$1,500.00", "$136.00", "$1,364.00 · 90.9%");
 
   await rpc.completeWorksOrder({ woNo, reason: "ZZ e2e margin" });
   await page.goto(`/reports/job-profit?customer=${code}`);
   await expect(page.getByRole("heading", { level: 1, name: "Gross profit by job" })).toBeVisible();
   const row = jobRow(page, woNo);
-  await expect(row).toContainText("$1,500.00");
-  await expect(row).toContainText("$1,364.00");
-  await expect(row).toContainText("90.9%");
+  await says(row, "$1,500.00", "$1,364.00", "90.9%");
   // No board was issued to it: the report says its margin reads too high.
   await expect(row).toContainText("No material booked");
   await expect(page.getByText(/^1 job looks\s+short of costs/)).toBeVisible();

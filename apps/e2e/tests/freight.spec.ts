@@ -3,6 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { choose, fillIn, openDialog, rowWith, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -44,25 +45,20 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await page.getByRole("button", { name: "Save freight settings" }).click();
     await expect(page.getByText("Freight settings saved")).toBeVisible();
 
-    await page.getByRole("button", { name: "New post code" }).click();
-    const dialog = page.getByRole("dialog", { name: "New post code" });
+    const dialog = await openDialog(page, "New post code", "New post code");
     await dialog.getByLabel("Post code", { exact: true }).fill(postcode.toLowerCase());
-    await dialog.getByRole("combobox", { name: "Zone" }).click();
-    await page.getByRole("option", { name: `${zone} · ZZ zone` }).click();
+    await choose(dialog, "Zone", `${zone} · ZZ zone`);
     await closeWith(dialog, "Save post code");
-    const row = page.getByRole("row").filter({ hasText: postcode });
+    const row = rowWith(page, postcode);
     await expect(row).toContainText(zone);
 
     // The despatch dialog proposes the delivery code's price; the shipper changes it.
     await page.goto("/despatch");
     await page.getByPlaceholder("Search lines…").fill(code);
     await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-    await page.getByRole("button", { name: "Create shipment…" }).click();
-    const create = page.getByRole("dialog", { name: "Create BOL" });
+    const create = await openDialog(page, "Create shipment…", "Create BOL");
     const freight = create.getByTestId("despatch-freight");
-    await expect(freight).toContainText("Freight: ZZ freight run");
-    await expect(freight).toContainText("25.00");
-    await expect(freight).toContainText(`Delivery code ${deliveryCode}`);
+    await says(freight, "Freight: ZZ freight run", "25.00", `Delivery code ${deliveryCode}`);
     await freight.getByRole("button", { name: "Change freight" }).click();
     await create.getByLabel("Freight amount").fill("30");
     await restFollows(create, ref);
@@ -74,8 +70,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     // On the BOL: the typed freight, removed, then worked out again from the settings.
     await page.goto(`/despatches/${despatch.despatchNo}`);
     await expect(page.getByText("Freight: ZZ freight run · $30.00 (typed)")).toBeVisible();
-    await page.getByRole("button", { name: "Change freight" }).click();
-    let edit = page.getByRole("dialog", { name: `Freight on BOL ${despatch.despatchNo}` });
+    let edit = await openDialog(page, "Change freight", `Freight on BOL ${despatch.despatchNo}`);
     await closeWith(edit, "Remove freight");
     await expect(page.getByText("Freight removed")).toBeVisible();
 
@@ -111,13 +106,13 @@ test("highlights a post code's rows on the delivery schedules", async ({ page, r
   const due = businessDaysFromToday(10);
   try {
     await page.goto(`/trips/schedule?from=${due}&to=${due}`);
-    const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    const row = rowWith(page, `${orderNo}/1`);
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-postcode-colour", "pink");
     await expect(row).toContainText(zone);
 
     await page.goto(`/trips/by-day?from=${due}`);
-    const dayRow = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    const dayRow = rowWith(page, `${orderNo}/1`);
     await expect(dayRow).toBeVisible();
     await expect(dayRow).toHaveAttribute("data-postcode-colour", "pink");
   } finally {
@@ -128,16 +123,11 @@ test("highlights a post code's rows on the delivery schedules", async ({ page, r
 /** A freight zone at 40 a pallet from 1, 30 from 4, minimum 90, for a city only this test uses. */
 const zoneOnCard = async (page: Page, zone: string, city: string) => {
   await page.goto("/setup/freight");
-  await page.getByRole("button", { name: "New freight zone" }).click();
-  const dialog = page.getByRole("dialog", { name: "New freight zone" });
-  await dialog.getByRole("combobox", { name: "Zone" }).click();
-  await page.getByRole("option", { name: `${zone} · ZZ north` }).click();
-  await dialog.getByLabel("Minimum").fill("90");
-  await dialog.getByLabel("Standard, row 1").fill("40");
+  const dialog = await openDialog(page, "New freight zone", "New freight zone");
+  await choose(dialog, "Zone", `${zone} · ZZ north`);
+  await fillIn(dialog, { Minimum: "90", "Standard, row 1": "40" });
   await dialog.getByRole("button", { name: "Add row" }).click();
-  await dialog.getByLabel("From pallets, row 2").fill("4");
-  await dialog.getByLabel("Standard, row 2").fill("30");
-  await dialog.getByLabel("Cities").fill(city);
+  await fillIn(dialog, { "From pallets, row 2": "4", "Standard, row 2": "30", Cities: city });
   await closeWith(dialog, "Save freight zone");
 };
 
@@ -153,9 +143,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
   await rpc.createDeliveryAddress({ customerCode: code, name: "ZZ Dock", city, isDefault: true });
   try {
     await zoneOnCard(page, zone, city);
-    await expect(page.getByRole("row").filter({ hasText: zone })).toContainText(
-      "1+ $40.00, 4+ $30.00 a pallet",
-    );
+    await expect(rowWith(page, zone)).toContainText("1+ $40.00, 4+ $30.00 a pallet");
 
     // The quote offers the ship-to's zone: 1,000 at 500 a pallet is 2 pallets, the minimum.
     const quote = await rpc.createQuote({
@@ -173,8 +161,7 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     await page.getByRole("button", { name: "Use this zone" }).click();
     await expect(page.getByRole("combobox", { name: "Freight zone" })).toHaveValue(zone);
     const freight = page.getByTestId("zone-freight");
-    await expect(freight).toContainText("1,000: $90.00, $0.090 each");
-    await expect(freight).toContainText("2,500: $150.00, $0.060 each");
+    await says(freight, "1,000: $90.00, $0.090 each", "2,500: $150.00, $0.060 each");
 
     // The order: the pallets typed, the freight added as a charge that can be changed.
     await page.goto(`/orders/${orderNo}`);

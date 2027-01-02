@@ -4,6 +4,7 @@ import { addDays, businessDaysFromToday, businessToday, shownDate } from "./date
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { rowWith, says } from "./screen.ts";
 
 // Several RPCs and five screens; a cold dev server compiles each on its first visit.
 test.describe.configure({ timeout: 180_000 });
@@ -29,11 +30,9 @@ test("outstanding order reports print and export, with routing and customer tota
     `/reports/outstanding-orders?customerFrom=${job.code}&customerTo=${job.code}&routing=true`,
   );
   await expect(page.getByRole("heading", { name: "Outstanding orders", level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: `PO-${job.code}` });
+  const row = rowWith(page, `PO-${job.code}`);
   await expect(row).toBeVisible();
-  await expect(row).toContainText(`ZZ Print ${job.code}`);
-  await expect(row).toContainText("1,000");
-  await expect(row).toContainText(`10 ${job.machineCode}`);
+  await says(row, `ZZ Print ${job.code}`, "1,000", `10 ${job.machineCode}`);
 
   await page.getByRole("button", { name: "Print" }).click();
   const pdf = await downloadPdf(page);
@@ -57,7 +56,7 @@ test("outstanding order reports print and export, with routing and customer tota
   ).toBeVisible();
   await expect(page.getByRole("cell", { name: `${job.code} ZZ Print ${job.code}` })).toBeVisible();
   // 1,000 at 1.50 outstanding.
-  await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("1,500.00");
+  await expect(rowWith(page, /^Total/)).toContainText("1,500.00");
 });
 
 test("the PO order book takes acknowledgements and expected values; PO reports export", async ({
@@ -85,7 +84,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/po-lines?supplier=${supplier}&unacked=true`);
   await expect(page.getByRole("heading", { name: "PO order book", level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: line });
+  const row = rowWith(page, line);
   await expect(row).toBeVisible();
   // The line's price, and what it is for.
   await expect(row).toContainText("20.00 / each");
@@ -106,7 +105,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   await expect(
     page.getByRole("heading", { name: "Outstanding purchase orders", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("ZZ corner boards");
+  await expect(rowWith(page, line)).toContainText("ZZ corner boards");
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^outstanding-purchase-orders-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.text).toContain(`${line},${supplier},ZZ Order Book ${supplier}`);
@@ -116,7 +115,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
     page.getByRole("cell", { name: `${supplier} ZZ Order Book ${supplier}` }),
   ).toBeVisible();
   // Each line gives its price and what it is for, beside its value.
-  const bySupplier = page.getByRole("row").filter({ hasText: line });
+  const bySupplier = rowWith(page, line);
   await expect(bySupplier).toContainText("200.00");
   await expect(bySupplier.getByRole("cell", { name: "20.00", exact: true })).toBeVisible();
 });
@@ -130,13 +129,11 @@ test("orders due analysis sums what is due by machine and lists the deliveries b
   await page.goto(`/reports/orders-due?customer=${job.code}&by=machine`);
   await expect(page.getByRole("heading", { name: "Orders due", level: 1 })).toBeVisible();
   const summary = page.getByRole("table", { name: "Orders due summary" });
-  const machineRow = summary.getByRole("row").filter({ hasText: job.machineCode });
+  const machineRow = rowWith(summary, job.machineCode);
   await expect(machineRow).toBeVisible();
   await expect(machineRow).toContainText("1,000");
   const deliveries = page.getByRole("table", { name: "Deliveries due" });
-  await expect(deliveries.getByRole("row").filter({ hasText: `PO-${job.code}` })).toContainText(
-    `ZZ Print ${job.code}`,
-  );
+  await expect(rowWith(deliveries, `PO-${job.code}`)).toContainText(`ZZ Print ${job.code}`);
 
   // Value instead of quantity: 1,000 at 1.50.
   await page.getByRole("radio", { name: "Value" }).click();

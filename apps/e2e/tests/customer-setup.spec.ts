@@ -1,21 +1,10 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { newQuote, newTaxCode, openQuote, testCode } from "./quotes-helpers.ts";
 import { addCode, CARTON, closeWith, priceAndApprove } from "./records.ts";
-
-/** Picks `option` in the select labelled `label` within `scope`. */
-async function choose(
-  page: Page,
-  scope: ReturnType<Page["getByRole"]>,
-  label: string,
-  option: string,
-) {
-  await scope.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
+import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 async function approvedSpec(rpc: Rpc, customerCode: string, description: string) {
   const { specNo } = await rpc.createSpec({ customerCode, description, ...CARTON });
@@ -31,30 +20,25 @@ test("adds a customer with its tax code and currency, and makes its PO required"
   const code = testCode();
   await page.goto("/customers");
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Taxed Co");
+  const dialog = await openDialog(page, "New customer", "New customer");
+  await fillIn(dialog, { Code: code, Name: "ZZ Taxed Co" }, { exact: true });
   // A customer account can't be added without its tax code.
   await dialog.getByRole("button", { name: "Add customer" }).click();
   await expect(dialog.getByText("Pick the customer's tax code")).toBeVisible();
-  await choose(page, dialog, "Tax code", tax.label);
-  await choose(page, dialog, "Currency", "USD · US dollar");
+  await choose(dialog, "Tax code", tax.label, { exact: true });
+  await choose(dialog, "Currency", "USD · US dollar", { exact: true });
   await dialog.getByRole("button", { name: "Add customer" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
   await page.getByRole("tab", { name: "Details" }).click();
   const details = page.getByRole("tabpanel", { name: "Details" });
-  await expect(details).toContainText(tax.code);
-  await expect(details).toContainText("USD");
-  await expect(details).toContainText("Optional");
+  await says(details, tax.code, "USD", "Optional");
   // No ship-to was given, so goods go to the billing address.
   await expect(page.getByRole("region", { name: "Default ship to" })).toContainText(
     "Same as billing address",
   );
 
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: /Edit ZZ Taxed Co/ });
+  const sheet = await openDialog(page, "Edit", /Edit ZZ Taxed Co/);
   await expect(sheet.getByRole("combobox", { name: "Tax code" })).toContainText(tax.code);
   await sheet.getByLabel("PO number required").check();
   await closeWith(sheet, "Save");
@@ -74,13 +58,10 @@ test("adds a customer with its buyer, who is then the contact on their quotes", 
   const code = testCode();
   await page.goto("/customers");
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Buying Co");
-  await choose(page, dialog, "Tax code", tax.label);
-  await dialog.getByLabel("Company phone").fill("555-0100");
-  await dialog.getByLabel("Company email").fill("office@zz-test.example");
+  const dialog = await openDialog(page, "New customer", "New customer");
+  await fillIn(dialog, { Code: code, Name: "ZZ Buying Co" }, { exact: true });
+  await choose(dialog, "Tax code", tax.label, { exact: true });
+  await fillIn(dialog, { "Company phone": "555-0100", "Company email": "office@zz-test.example" });
 
   // An email is someone's: the name is asked for.
   const buyer = dialog.getByRole("group", { name: "Buyer" });
@@ -96,13 +77,10 @@ test("adds a customer with its buyer, who is then the contact on their quotes", 
   // The company keeps its own phone and email; the buyer is its first contact.
   await page.getByRole("tab", { name: "Details" }).click();
   const details = page.getByRole("tabpanel", { name: "Details" });
-  await expect(details).toContainText("555-0100");
-  await expect(details).toContainText("office@zz-test.example");
+  await says(details, "555-0100", "office@zz-test.example");
   await page.getByRole("tab", { name: /Contacts/ }).click();
-  const row = page.getByRole("row").filter({ hasText: "ZZ Bea Buyerson" });
-  await expect(row).toContainText("Buyer");
-  await expect(row).toContainText("555-0123");
-  await expect(row).toContainText("bea@zz-test.example");
+  const row = rowWith(page, "ZZ Bea Buyerson");
+  await says(row, "Buyer", "555-0123", "bea@zz-test.example");
 
   // Their only contact, so a new quote is to them, and its customer's copy for their attention.
   const quote = await newQuote(rpc, {
@@ -127,17 +105,13 @@ test("opens a customer with a separate ship-to and keeps its standing instructio
   const name = `ZZ Two Sites ${code}`;
   await page.goto("/customers");
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  await page.getByRole("button", { name: "New customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "New customer" });
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await choose(page, dialog, "Tax code", tax.label);
+  const dialog = await openDialog(page, "New customer", "New customer");
+  await fillIn(dialog, { Code: code, Name: name }, { exact: true });
+  await choose(dialog, "Tax code", tax.label, { exact: true });
 
   const billing = dialog.getByRole("group", { name: "Billing address (bill-to)" });
-  await billing.getByLabel("Billing street address").fill("1 ZZ Office Row");
-  await billing.getByLabel("City").fill("Billzed");
-  await billing.getByLabel("Province").fill("bc");
-  await billing.getByLabel("Billing postcode").fill("v0z 1a1");
+  await fillIn(billing, { "Billing street address": "1 ZZ Office Row", City: "Billzed" });
+  await fillIn(billing, { Province: "bc", "Billing postcode": "v0z 1a1" });
   await billing.getByLabel("Ships to the billing address").uncheck();
 
   // A separate ship-to needs somewhere to ship to.
@@ -145,20 +119,16 @@ test("opens a customer with a separate ship-to and keeps its standing instructio
   await expect(dialog.getByText("Enter where the goods ship to")).toBeVisible();
   const shipTo = dialog.getByRole("group", { name: "Ship-to address" });
   await shipTo.getByLabel("Site or consignee name").fill("ZZ Warehouse");
-  await shipTo.getByLabel("Ship-to street address").fill("9 ZZ Dock Lane");
-  await shipTo.getByLabel("City").fill("Shipzed");
-  await shipTo.getByLabel("Province").fill("AB");
-  await shipTo.getByLabel("Ship-to postcode").fill("T0Z 2B2");
+  await fillIn(shipTo, { "Ship-to street address": "9 ZZ Dock Lane", City: "Shipzed" });
+  await fillIn(shipTo, { Province: "AB", "Ship-to postcode": "T0Z 2B2" });
   await dialog.getByRole("button", { name: "Add customer" }).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 
   // Bill-to and the default ship-to side by side.
   const billTo = page.getByRole("region", { name: "Bill to" });
-  await expect(billTo).toContainText("1 ZZ Office Row");
-  await expect(billTo).toContainText("Billzed BC V0Z 1A1");
+  await says(billTo, "1 ZZ Office Row", "Billzed BC V0Z 1A1");
   const defaultShipTo = page.getByRole("region", { name: "Default ship to" });
-  await expect(defaultShipTo).toContainText("ZZ Warehouse");
-  await expect(defaultShipTo).toContainText("Shipzed AB T0Z 2B2");
+  await says(defaultShipTo, "ZZ Warehouse", "Shipzed AB T0Z 2B2");
   await page.getByRole("button", { name: "Delivery addresses" }).click();
   await expect(page.getByRole("tab", { name: /Delivery addresses/ })).toHaveAttribute(
     "aria-selected",
@@ -167,8 +137,7 @@ test("opens a customer with a separate ship-to and keeps its standing instructio
   await expect(page.getByRole("region", { name: "Address 1" })).toContainText("Default");
 
   // Standing instructions, edited in place on the record.
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Standing instructions" });
+  const edit = await openDialog(page, "Add", "Standing instructions", { exact: true });
   await edit.getByLabel("Standing instructions").fill("ZZ no overhang on the pallet");
   await closeWith(edit, "Save");
   await expect(page.getByText("ZZ no overhang on the pallet")).toBeVisible();
@@ -199,53 +168,40 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByText("No delivery addresses")).toBeVisible();
 
-  await panel.getByRole("button", { name: "Add address" }).click();
-  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  const dialog = await openDialog(panel, "Add address", "New delivery address");
   // A blind despatch note needs the name, so it is asked for.
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog.getByText("Enter the site's name")).toBeVisible();
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ East Yard");
-  await dialog.getByLabel("Address", { exact: true }).fill("1 ZZ Dock Road");
-  await dialog.getByLabel("City").fill("Zedton");
-  await dialog.getByLabel("Province").fill("bc");
+  await fillIn(dialog, { Name: "ZZ East Yard", Address: "1 ZZ Dock Road" }, { exact: true });
+  await fillIn(dialog, { City: "Zedton", Province: "bc" });
   await dialog.getByLabel("Tail lift").check();
   // The site's own person, apart from the customer's contacts.
-  await dialog.getByLabel("Contact name").fill("ZZ Dana Dock");
-  await dialog.getByLabel("Contact email").fill("dana@");
+  await fillIn(dialog, { "Contact name": "ZZ Dana Dock", "Contact email": "dana@" });
   await expect(dialog.getByText("Enter a valid email")).toBeVisible();
-  await dialog.getByLabel("Contact email").fill("dana@zz-test.example");
-  await dialog.getByLabel("Phone").fill("555-0142");
+  await fillIn(dialog, { "Contact email": "dana@zz-test.example", Phone: "555-0142" });
   await closeWith(dialog, "Add address");
 
   const card = panel.getByRole("region", { name: "Address 1" });
-  await expect(card).toContainText("ZZ East Yard");
-  await expect(card).toContainText("Zedton BC");
-  await expect(card).toContainText("Tail lift");
-  await expect(card).toContainText("ZZ Dana Dock");
-  await expect(card).toContainText("555-0142");
+  await says(card, "ZZ East Yard", "Zedton BC", "Tail lift", "ZZ Dana Dock", "555-0142");
   await expect(card.getByRole("link", { name: "dana@zz-test.example" })).toHaveAttribute(
     "href",
     "mailto:dana@zz-test.example",
   );
 
-  await card.getByRole("button", { name: "Actions for ZZ East Yard" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(card, "Actions for ZZ East Yard", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await edit.getByLabel("Name", { exact: true }).fill("ZZ East Depot");
   await edit.getByLabel("Short name").fill("ZZ East");
   await expect(edit.getByLabel("Contact email")).toHaveValue("dana@zz-test.example");
   await edit.getByLabel("Contact name").fill("ZZ Drew Dock");
-  await choose(page, edit, "Tax code", tax.label);
+  await choose(edit, "Tax code", tax.label, { exact: true });
   await closeWith(edit, "Save");
-  await expect(card).toContainText("ZZ East Depot");
-  await expect(card).toContainText(`Tax ${tax.code}`);
+  await says(card, "ZZ East Depot", `Tax ${tax.code}`);
 
-  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
-  await page.getByRole("menuitem", { name: "Make default" }).click();
+  await pickAction(card, "Actions for ZZ East Depot", "Make default");
   await expect(card).toContainText("Default");
 
-  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
-  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  await pickAction(card, "Actions for ZZ East Depot", "Deactivate");
   await expect(card).toContainText("Inactive");
   await expect(card).not.toContainText("Default");
 
@@ -257,8 +213,7 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
     contactEmail: "dana@zz-test.example",
   });
 
-  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
-  await page.getByRole("menuitem", { name: "Reactivate" }).click();
+  await pickAction(card, "Actions for ZZ East Depot", "Reactivate");
   await expect(card).not.toContainText("Inactive");
 });
 
@@ -293,8 +248,7 @@ test("warns that goods to a province with no tax code take the customer's until 
   await expect(warning).toHaveCount(0);
   // Setup > Tax by province starts with no code for Nova Scotia: accounting has none for 15%.
   await dialog.getByLabel("Province").fill("ns");
-  await expect(warning).toContainText("no tax code for Nova Scotia");
-  await expect(warning).toContainText("the customer is billed in Alberta");
+  await says(warning, "no tax code for Nova Scotia", "the customer is billed in Alberta");
   await expect(warning).toContainText(gst.label);
   // It warns and does not block.
   await closeWith(dialog, "Add address");
@@ -317,19 +271,17 @@ test("warns that goods to a province with no tax code take the customer's until 
   await page.goto(`/invoices?invoice=${before.invoiceNo}`);
   const sheet = page.getByRole("dialog").filter({ hasText: String(before.invoiceNo) });
   await expect(sheet.getByRole("note", { name: "Tax warning" })).toBeVisible();
-  await sheet.getByRole("button", { name: "Issue", exact: true }).click();
-  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
+  const issue = await openDialog(sheet, "Issue", "Issue 1 document?", { exact: true });
   await expect(issue.getByRole("note", { name: "Tax warning" })).toContainText("Nova Scotia");
   await issue.getByRole("button", { name: "Cancel" }).click();
 
   // Choosing a code clears it in the form at once, and on the card once saved.
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  await card.getByRole("button", { name: "Actions for ZZ Far Yard" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(card, "Actions for ZZ Far Yard", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(edit.getByRole("note", { name: "Tax warning" })).toBeVisible();
-  await choose(page, edit, "Tax code", hst.label);
+  await choose(edit, "Tax code", hst.label, { exact: true });
   await expect(edit.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
   await closeWith(edit, "Save");
   await expect(card).toContainText(`Tax ${hst.code}`);
@@ -347,8 +299,7 @@ test("warns that goods to a province with no tax code take the customer's until 
   );
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const lines = page.getByRole("dialog").filter({ hasText: String(before.invoiceNo) });
-  await lines.getByRole("combobox", { name: /Tax code/ }).click();
-  await page.getByRole("option", { name: new RegExp(hst.code) }).click();
+  await choose(lines, /Tax code/, new RegExp(hst.code));
   await closeWith(lines, "Save invoice");
   await expect(onInvoice).toHaveCount(0);
 });
@@ -364,26 +315,23 @@ test("gives a delivery address its own delivery code and zone", async ({ page, r
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   const panel = page.getByRole("tabpanel");
-  await panel.getByRole("button", { name: "Add address" }).click();
-  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  const dialog = await openDialog(panel, "Add address", "New delivery address");
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ North Yard");
   await dialog.getByLabel("City").fill("Zedton");
-  await choose(page, dialog, "Delivery code", `${delivery} · ZZ North run`);
-  await choose(page, dialog, "Zone", `${zone} · ZZ Far`);
+  await choose(dialog, "Delivery code", `${delivery} · ZZ North run`, { exact: true });
+  await choose(dialog, "Zone", `${zone} · ZZ Far`, { exact: true });
   await closeWith(dialog, "Add address");
   const card = panel.getByRole("region", { name: "Address 1" });
-  await expect(card).toContainText(`Delivery ${delivery}`);
-  await expect(card).toContainText(`Zone ${zone}`);
+  await says(card, `Delivery ${delivery}`, `Zone ${zone}`);
 
   // The dialog opens on what was saved, and a code goes back to the customer's.
   const openEdit = async () => {
-    await card.getByRole("button", { name: "Actions for ZZ North Yard" }).click();
-    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await pickAction(card, "Actions for ZZ North Yard", "Edit");
   };
   await openEdit();
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(edit.getByRole("combobox", { name: "Delivery code" })).toContainText(delivery);
-  await choose(page, edit, "Zone", "The customer's zone");
+  await choose(edit, "Zone", "The customer's zone", { exact: true });
   await closeWith(edit, "Save");
   await expect(card).toContainText(`Delivery ${delivery}`);
   await expect(card).not.toContainText(`Zone ${zone}`);
@@ -396,8 +344,7 @@ test("gives a delivery address its own delivery code and zone", async ({ page, r
   await expect(edit.getByRole("combobox", { name: "Delivery code" })).toContainText(delivery);
   await edit.getByLabel("Phone").fill("555-0177");
   await closeWith(edit, "Save");
-  await expect(card).toContainText("555-0177");
-  await expect(card).toContainText(`Delivery ${delivery}`);
+  await says(card, "555-0177", `Delivery ${delivery}`);
 });
 
 test("puts a delivery address in a US state in the US, and its BOL prints the country", async ({
@@ -409,8 +356,7 @@ test("puts a delivery address in a US state in the US, and its BOL prints the co
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   const panel = page.getByRole("tabpanel");
-  await panel.getByRole("button", { name: "Add address" }).click();
-  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  const dialog = await openDialog(panel, "Add address", "New delivery address");
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Stateside Yard");
   await dialog.getByLabel("Address", { exact: true }).fill("5 ZZ Border Road");
   await dialog.getByLabel("City").fill("Zedattle");
@@ -420,10 +366,10 @@ test("puts a delivery address in a US state in the US, and its BOL prints the co
   await dialog.getByLabel("Province / state", { exact: true }).fill("wa");
   await expect(country).toContainText("United States (US)");
   // A state with the other country is refused.
-  await choose(page, dialog, "Country", "Canada (CA)");
+  await choose(dialog, "Country", "Canada (CA)", { exact: true });
   const mismatch = dialog.getByText("WA is a US state: the country is US");
   await expect(mismatch).toBeVisible();
-  await choose(page, dialog, "Country", "United States (US)");
+  await choose(dialog, "Country", "United States (US)", { exact: true });
   await expect(mismatch).toHaveCount(0);
   await closeWith(dialog, "Add address");
 
@@ -460,8 +406,7 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
 
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByText(`${name} needs a PO number on every order.`)).toBeVisible();
-  await page.getByRole("button", { name: "New address" }).click();
-  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  const dialog = await openDialog(page, "New address", "New delivery address");
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ West Site");
   await dialog.getByLabel("City").fill("Westzed");
   await closeWith(dialog, "Add address");
@@ -508,8 +453,7 @@ test("won't issue an invoice with no tax code", async ({ page, rpc }) => {
 
   // The register opens the invoice in its side sheet, which has Issue.
   await page.goto(`/invoices?invoice=${no}`);
-  await page.getByRole("button", { name: "Issue", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Issue 1 document?" });
+  const confirm = await openDialog(page, "Issue", "Issue 1 document?", { exact: true });
   await confirm.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(confirm.getByRole("alert")).toContainText(
     `customer ${code} has none set. Set the customer's tax code`,
@@ -517,9 +461,8 @@ test("won't issue an invoice with no tax code", async ({ page, rpc }) => {
   await confirm.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/customers/${code}?tab=details`);
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: /Edit ZZ Untaxed Ltd/ });
-  await choose(page, sheet, "Tax code", tax.label);
+  const sheet = await openDialog(page, "Edit", /Edit ZZ Untaxed Ltd/);
+  await choose(sheet, "Tax code", tax.label, { exact: true });
   await closeWith(sheet, "Save");
   await expect(details).toContainText(tax.code);
 });

@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, customerNamed, priceAndApprove } from "./records.ts";
+import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -31,25 +32,20 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   const { invoiceNo } = await issuedInvoice(rpc);
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Amend", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
-  await dialog.getByLabel("Quantity, line 1").fill("80");
-  await dialog.getByLabel("Price, line 1").fill("2.5");
+  const dialog = await openDialog(page, "Amend", `Amend invoice ${invoiceNo}`, { exact: true });
+  await fillIn(dialog, { "Quantity, line 1": "80", "Price, line 1": "2.5" });
   await dialog.getByLabel("Customer PO").fill("ZZ-PO-NEW");
   // No reason, no amendment.
-  await dialog.getByRole("button", { name: "Save amendment" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await isRefused(dialog, "Save amendment", "Say why");
   await dialog.getByLabel("Reason for the amendment").fill("ZZ price agreed after issue");
   await closeWith(dialog, "Save amendment");
 
   await expect(page.getByText("Amendments", { exact: true })).toBeVisible();
-  const priceRow = page.getByRole("row").filter({ hasText: "Price, line 1" });
-  await expect(priceRow).toContainText("2.5");
-  await expect(priceRow).toContainText("ZZ price agreed after issue");
-  const quantityRow = page.getByRole("row").filter({ hasText: "Quantity, line 1" });
-  await expect(quantityRow).toContainText("100");
-  await expect(quantityRow).toContainText("80");
-  await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-NEW" }).first()).toBeVisible();
+  const priceRow = rowWith(page, "Price, line 1");
+  await says(priceRow, "2.5", "ZZ price agreed after issue");
+  const quantityRow = rowWith(page, "Quantity, line 1");
+  await says(quantityRow, "100", "80");
+  await expect(rowWith(page, "ZZ-PO-NEW").first()).toBeVisible();
 
   // Posted, it is corrected by a credit note: Amend goes.
   await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
@@ -85,16 +81,14 @@ test("an invoice posted by mistake is put back, with a reason that is kept", asy
   await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-OOPS" });
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Undo posting" }).click();
-  const dialog = page.getByRole("dialog", { name: /^Undo posting/ });
-  await dialog.getByRole("button", { name: "Undo posting" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  const dialog = await openDialog(page, "Undo posting", /^Undo posting/);
+  await isRefused(dialog, "Undo posting", "Say why");
   await dialog.getByLabel("Reason").fill("ZZ wrong batch");
   await closeWith(dialog, "Undo posting");
 
   // Issued again: it can be amended, and says what happened.
   await expect(page.getByRole("button", { name: "Amend", exact: true })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ wrong batch" })).toContainText("Status");
+  await expect(rowWith(page, "ZZ wrong batch")).toContainText("Status");
 });
 
 test("an invoice amended after its export is listed until QuickBooks is corrected", async ({
@@ -117,7 +111,7 @@ test("an invoice amended after its export is listed until QuickBooks is correcte
   await page.goto("/invoices?view=corrected");
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(code);
-  await expect(page.getByRole("row").filter({ hasText: code })).toContainText(String(invoiceNo));
+  await expect(rowWith(page, code)).toContainText(String(invoiceNo));
 
   await page.goto(`/invoices/${invoiceNo}`);
   const corrected = page.getByRole("button", { name: "Corrected in QuickBooks" });
@@ -137,10 +131,7 @@ test("lists void numbers with why, for the auditor", async ({ page, rpc }) => {
   await rpc.voidInvoice({ invoiceNo, reason: "ZZ typed twice by mistake" });
 
   await page.goto("/finance/export");
-  const row = page
-    .getByRole("table", { name: "Void numbers" })
-    .getByRole("row")
-    .filter({ hasText: String(invoiceNo) });
+  const row = rowWith(page.getByRole("table", { name: "Void numbers" }), String(invoiceNo));
   await expect(row).toContainText("ZZ typed twice by mistake");
 });
 
@@ -162,13 +153,11 @@ test("a credit override lets one order through for an account on stop", async ({
   await page.goto(`/finance/credit-overrides?customer=${code}`);
   await expect(page.getByRole("heading", { name: "Credit overrides" })).toBeVisible();
   await expect(page.getByText("No credit overrides.")).toBeVisible();
-  await page.getByRole("button", { name: "Add override" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add credit override" });
+  const dialog = await openDialog(page, "Add override", "Add credit override");
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await closeWith(dialog, "Add override");
-  const row = page.getByRole("row").filter({ hasText: "ZZ cheque received" });
-  await expect(row).toContainText("Open");
-  await expect(row).toContainText("One order");
+  const row = rowWith(page, "ZZ cheque received");
+  await says(row, "Open", "One order");
 
   // The order goes through once and uses the override up.
   const created = await rpc.createOrderFromSpec(order);
@@ -206,15 +195,12 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await page.goto("/finance/calendar");
   await expect(page.getByRole("heading", { name: "Accounting periods" })).toBeVisible();
   if (calendar.years.length === 0) {
-    await page.getByRole("button", { name: "Create the first year" }).click();
-    const dialog = page.getByRole("dialog", { name: "New account year" });
-    await dialog.getByLabel("Account year number").fill("1011");
-    await dialog.getByLabel("Begins").fill("2010-04-01");
+    const dialog = await openDialog(page, "Create the first year", "New account year");
+    await fillIn(dialog, { "Account year number": "1011", Begins: "2010-04-01" });
     // Nothing closes unless it is chosen, and then the months are named and agreed to.
     await expect(dialog.getByTestId("closes-nothing")).toContainText("No period is closed");
     await expect(dialog.getByRole("button", { name: "Save year" })).toBeVisible();
-    await dialog.getByRole("combobox", { name: "First open period" }).click();
-    await page.getByRole("option", { name: "June 2010" }).click();
+    await choose(dialog, "First open period", "June 2010");
     const closes = dialog.getByRole("alert", { name: "Periods this closes" });
     await expect(closes).toContainText("Saving this closes 2 periods: April 2010, May 2010.");
     await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
@@ -278,7 +264,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await expect(confirm.getByTestId("pending-warning")).toContainText("still pending");
   await closeWith(confirm, "Close period");
   await expect(current.locator(".font-mono").first()).not.toHaveText(before);
-  await expect(page.getByRole("row").filter({ hasText: before }).first()).toContainText("Closed");
+  await expect(rowWith(page, before).first()).toContainText("Closed");
 
   // Its date is in the closed month: the invoice is issued dated today, said before it is saved.
   await page.goto(`/invoices/${pending.invoiceNo}`);
@@ -344,13 +330,12 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   // An Admin opens the last one closed again, with a reason, which the page keeps.
   await page.getByRole("button", { name: `Reopen ${monthName(second.startsOn)}` }).click();
   const reopen = page.getByRole("dialog", { name: `Reopen ${monthName(second.startsOn)}?` });
-  await reopen.getByRole("button", { name: "Reopen period" }).click();
-  await expect(reopen.getByRole("alert")).toContainText("Say why");
+  await isRefused(reopen, "Reopen period", "Say why");
   const why = `ZZ late freight bill ${customerCode}`;
   await reopen.getByLabel("Why it is opened again").fill(why);
   await closeWith(reopen, "Reopen period");
   await expect(current.locator(".font-mono").first()).toHaveText(label);
-  await expect(page.getByRole("row").filter({ hasText: why })).toContainText("Reopened");
+  await expect(rowWith(page, why)).toContainText("Reopened");
 });
 
 test("adds up a period's sales tax, an invoice of two lines once", async ({ page, rpc }) => {
@@ -370,9 +355,8 @@ test("adds up a period's sales tax, an invoice of two lines once", async ({ page
   await page.goto(`/finance/sales-tax?from=${today}&to=${today}`);
   await expect(page.getByRole("heading", { name: "Sales tax", level: 1 })).toBeVisible();
   // The tax code is this test's own, so its row is this invoice alone: 5% of $300, not of $600.
-  const row = page.getByRole("row").filter({ hasText: tax.code });
-  await expect(row).toContainText("$300.00");
-  await expect(row).toContainText("$15.00");
+  const row = rowWith(page, tax.code);
+  await says(row, "$300.00", "$15.00");
 });
 
 test("shows what each rep sold and their commission, plates left out", async ({ page, rpc }) => {
@@ -394,29 +378,20 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
 
   await page.goto("/setup/codes?kind=rep");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page
-    .getByRole("row")
-    .filter({ hasText: `ZZ Rep ${rep}` })
-    .getByRole("button", { name: "Edit" })
-    .click();
+  await rowWith(page, `ZZ Rep ${rep}`).getByRole("button", { name: "Edit" }).click();
   await page.getByLabel("Commission %").fill("5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: `ZZ Rep ${rep}` })).toContainText(
-    "Commission 5%",
-  );
+  await expect(rowWith(page, `ZZ Rep ${rep}`)).toContainText("Commission 5%");
 
   await page.goto("/reports/sales-by-rep");
-  const totals = page
-    .getByRole("table", { name: "Sales by rep", exact: true })
-    .getByRole("row")
-    .filter({ hasText: `ZZ Rep ${rep}` });
-  await expect(totals).toContainText("$1,500.00");
-  await expect(totals).toContainText("$1,200.00");
-  await expect(totals).toContainText("5%");
-  await expect(totals).toContainText("$60.00");
+  const totals = rowWith(
+    page.getByRole("table", { name: "Sales by rep", exact: true }),
+    `ZZ Rep ${rep}`,
+  );
+  await says(totals, "$1,500.00", "$1,200.00", "5%", "$60.00");
   await totals.getByRole("link", { name: `ZZ Rep ${rep}` }).click();
   const invoices = page.getByRole("table", { name: "Invoices", exact: true });
-  await expect(invoices.getByRole("row").filter({ hasText: String(invoiceNo) })).toContainText(
+  await expect(rowWith(invoices, String(invoiceNo))).toContainText(
     'ZZ print plates (word "plate")',
   );
 });

@@ -5,6 +5,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { pickAction, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -103,9 +104,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
   // The run order: job number, item, due date, routing and quantity.
   const run = jobsOf(person);
-  await expect(run).toContainText(String(job.woNo));
-  await expect(run).toContainText(job.machineCode);
-  await expect(run).toContainText("1,000");
+  await says(run, String(job.woNo), job.machineCode, "1,000");
 
   // Someone new, and the machine dragged onto them: its run order goes with it.
   await page.getByRole("button", { name: "Add someone" }).click();
@@ -131,8 +130,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await page.getByRole("textbox", { name: "Find a job due soon" }).fill(String(due.woNo));
   const dueSoon = page.getByRole("list", { name: "Due soon" });
   const card = dueSoon.getByRole("listitem", { name: `Job ${due.woNo}` });
-  await expect(card).toContainText(shownDate(due.dueOn));
-  await expect(card).toContainText(due.machineCode);
+  await says(card, shownDate(due.dueOn), due.machineCode);
   await drag(
     page,
     card.getByRole("button", { name: `Move job ${due.woNo} onto a line` }),
@@ -143,8 +141,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   // Taken off, it is due soon again; Add to plan puts it on a line without dragging.
   await tempRows.getByRole("button", { name: `Take job ${due.woNo} off` }).click();
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: `Add job ${due.woNo} to the plan` }).click();
-  await page.getByRole("menuitem", { name: `${helper} · ${job.machineCode}` }).click();
+  await pickAction(card, `Add job ${due.woNo} to the plan`, `${helper} · ${job.machineCode}`);
   await expect(jobsOf(helperRows)).toContainText(String(due.woNo));
   await expect(card).toHaveCount(0);
 

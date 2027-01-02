@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { isRefused, openDialog, pickAction, says } from "./screen.ts";
 import { delivery, dropShip, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -37,15 +38,13 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
 
   // Only our truck runs today (other tests' trucks may be about); it takes both pallets in
   // one trip, the morning stop first.
-  await page.getByRole("button", { name: "Plan the day" }).click();
-  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const plan = await openDialog(page, "Plan the day", "Plan the day");
   for (const box of await plan.getByRole("checkbox").all()) {
     const name = await box.evaluate((el) => el.closest("label")?.textContent ?? "");
     if (!name.includes(truckCode)) await box.uncheck();
   }
   const ours = plan.getByRole("region", { name: "Planned trip 1" });
-  await expect(ours).toContainText(`ZZ Truck ${truckCode}`);
-  await expect(ours).toContainText("2 spots ·");
+  await says(ours, `ZZ Truck ${truckCode}`, "2 spots ·");
   await expect(plan.getByRole("region", { name: "Planned trip 2" })).toHaveCount(0);
   await expect(ours.getByRole("listitem").first()).toContainText(String(morning.despatchNo));
   await closeWith(plan, "Use this plan");
@@ -59,8 +58,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   );
   const stops = trip.getByRole("listitem");
   await expect(stops.first()).toContainText(String(morning.despatchNo));
-  await expect(stops.first()).toContainText(`PO PO-${morning.code}BOL ${morning.despatchNo}`);
-  await expect(stops.first()).toContainText("Morning");
+  await says(stops.first(), `PO PO-${morning.code}BOL ${morning.despatchNo}`, "Morning");
   await expect(stops.first()).toContainText(/ETA \d\d:\d\d/);
 
   // Reorder by hand: the other stop first.
@@ -119,8 +117,7 @@ test("asks where an address is when Plan the day can't place it, and plans it th
 
   await page.goto(`/trips?date=${date}`);
   await expect(page.getByRole("link", { name: String(lost.despatchNo) })).toBeVisible();
-  await page.getByRole("button", { name: "Plan the day" }).click();
-  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const plan = await openDialog(page, "Plan the day", "Plan the day");
   const unmapped = plan.getByRole("region", { name: "Not on the map" });
   await expect(unmapped).toContainText("2 addresses have no place on the map");
   await expect(plan).not.toContainText("Nothing to plan for this day");
@@ -132,8 +129,7 @@ test("asks where an address is when Plan the day can't place it, and plans it th
       .filter({ has: page.getByRole("textbox", { name: `Place on the map for ${name}` }) });
   const yard = place("ZZ Far Yard");
   await yard.getByRole("textbox").fill("somewhere near the bridge");
-  await yard.getByRole("button", { name: "Save" }).click();
-  await expect(yard.getByRole("alert")).toContainText("No location in that");
+  await isRefused(yard, "Save", "No location in that");
   await yard
     .getByRole("textbox")
     .fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
@@ -180,10 +176,8 @@ test("a BOL the supplier delivers never waits for our truck", async ({ page, rpc
   await expect(page.getByRole("link", { name: String(dropShipNo) })).toHaveCount(0);
   await expect(page.getByText(code)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Plan the day" }).click();
-  const plan = page.getByRole("dialog", { name: "Plan the day" });
-  await expect(plan).toContainText(String(ours.despatchNo));
-  await expect(plan).toContainText("1 spot ·");
+  const plan = await openDialog(page, "Plan the day", "Plan the day");
+  await says(plan, String(ours.despatchNo), "1 spot ·");
   await expect(plan).not.toContainText(String(dropShipNo));
   await rpc.setTruckActive({ code: truckCode, active: false });
 });
@@ -208,8 +202,7 @@ test("an address that moves loses its old place on the map, and the trips board 
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
   const card = page.getByRole("tabpanel").getByRole("region", { name: "Address 1" });
   await expect(card).not.toContainText("Not on the map");
-  await card.getByRole("button", { name: `Actions for ${site!.name}` }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(card, `Actions for ${site!.name}`, "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit address 1" });
   await dialog.getByLabel("City", { exact: true }).fill("Othertown");
   await expect(dialog.getByRole("status")).toContainText("saving clears it");
@@ -223,11 +216,9 @@ test("an address that moves loses its old place on the map, and the trips board 
   const all = page.getByRole("button", { name: /^Show all/ });
   if (await all.isVisible()) await all.click();
   const lost = list.getByRole("listitem").filter({ hasText: site!.name });
-  await expect(lost).toContainText("Othertown");
-  await expect(lost).toContainText("1 BOL");
+  await says(lost, "Othertown", "1 BOL");
   await lost.getByRole("textbox").fill("https://maps.app.goo.gl/ZZzz");
-  await lost.getByRole("button", { name: "Save" }).click();
-  await expect(lost.getByRole("alert")).toContainText("short link");
+  await isRefused(lost, "Save", "short link");
   await lost.getByRole("textbox").fill("49.9, -119.5");
   await lost.getByRole("button", { name: "Save" }).click();
   await expect(lost).toHaveCount(0);
@@ -276,8 +267,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
   // The customer moves while the truck is on its way.
   await page.goto(`/customers/${stop.code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  await page.getByRole("button", { name: `Actions for ${name}` }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await pickAction(page, `Actions for ${name}`, "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(dialog).toContainText("One already out keeps where it was sent.");
   await dialog.getByLabel("City", { exact: true }).fill("Othertown");
@@ -296,8 +286,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
     /destination=49\.100000,-122\.300000/,
   );
   await page.goto(`/trips?date=${date}`);
-  await expect(trip).toContainText(km);
-  await expect(trip).toContainText("Testville");
+  await says(trip, km, "Testville");
   await expect(trip.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
     "href",
     /49\.100000,-122\.300000/,
@@ -328,8 +317,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
 
   await page.goto(`/trips?date=${date}`);
   const card = page.getByRole("article", { name: `RT-${second.tripNo}` });
-  await card.getByRole("button", { name: `Edit RT-${second.tripNo}` }).click();
-  const dialog = page.getByRole("dialog", { name: `Edit RT-${second.tripNo}` });
+  const dialog = await openDialog(card, `Edit RT-${second.tripNo}`, `Edit RT-${second.tripNo}`);
   await dialog.getByRole("combobox", { name: "Driver", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(driverName) }).click();
   // What the truck takes, in the words Plan the day uses.
@@ -344,8 +332,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
     `${driverName} is on two trucks at once`,
   );
 
-  await page.getByRole("button", { name: "Plan the day" }).click();
-  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  const plan = await openDialog(page, "Plan the day", "Plan the day");
   await expect(plan.locator("label").filter({ hasText: trucks[1]! })).toContainText(room);
   await plan.getByRole("button", { name: "Cancel" }).click();
 
@@ -382,17 +369,14 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   const stop = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
 
   await page.goto(`/trips?date=${date}`);
-  await page.getByRole("button", { name: `Add BOL ${stop.despatchNo} to a trip` }).click();
-  await page.getByRole("menuitem", { name: "New trip" }).click();
+  await pickAction(page, `Add BOL ${stop.despatchNo} to a trip`, "New trip");
   const dialog = page.getByRole("dialog", { name: "New trip" });
   await dialog.getByRole("combobox", { name: "Truck", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(`ZZ Truck ${truckCode}`) }).click();
   await closeWith(dialog, "Save");
 
   const trip = page.getByRole("article").filter({ hasText: `ZZ Truck ${truckCode}` });
-  await expect(trip).toContainText(`ZZ Driver ${driverCode}`);
-  await expect(trip).toContainText(String(stop.despatchNo));
-  await expect(trip).toContainText("1 / 1");
+  await says(trip, `ZZ Driver ${driverCode}`, String(stop.despatchNo), "1 / 1");
 
   // ⌘K finds the trip by its number, and opens it on its own day.
   const { trips } = await rpc.getTripBoard({ date });
@@ -565,8 +549,7 @@ test("loads go on a trip as fast as they are pressed, and several at once", asyn
     await expect(add(b)).toBeHidden();
     await page.getByRole("checkbox", { name: `Pick BOL ${c}` }).click();
     await page.getByRole("checkbox", { name: `Pick BOL ${d}` }).click();
-    await page.getByRole("button", { name: "Add 2 to trip" }).click();
-    await page.getByRole("menuitem", { name: `RT-${tripNo}` }).click();
+    await pickAction(page, "Add 2 to trip", `RT-${tripNo}`);
     await expect.poll(async () => (await on()).slice(2)).toEqual([c, d]);
     await expect(add(d)).toBeHidden();
   } finally {

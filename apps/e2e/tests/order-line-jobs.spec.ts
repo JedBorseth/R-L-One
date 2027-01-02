@@ -5,6 +5,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { millBoard, newJob, printCount, stubPrint } from "./print-helpers.ts";
 import { customerNamed, priceAndApprove } from "./records.ts";
+import { pickAction } from "./screen.ts";
 
 // Wide enough for every column of the lines: a narrower screen leaves some out.
 const WIDE = { width: 1920, height: 900 };
@@ -61,8 +62,7 @@ test("an order line shows its job's progress and job sheet, and prints it like t
   await expect(jobSheet).toHaveText("To print");
 
   // Print job sheet is the job page's print: printing records the print.
-  await row.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Print job sheet" }).click();
+  await pickAction(row, "Actions for line 1", "Print job sheet");
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/print$`));
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByText(`Job sheet for job ${woNo} marked printed`)).toBeVisible();

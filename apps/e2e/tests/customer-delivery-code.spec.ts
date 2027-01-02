@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith, customerNamed } from "./records.ts";
+import { openDialog } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -19,8 +20,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
 
   // Set on the account, from the codes kept on Setup > Codes.
-  await page.getByRole("button", { name: "Edit" }).click();
-  const sheet = page.getByRole("dialog", { name: /Edit ZZ Coded Co/ });
+  const sheet = await openDialog(page, "Edit", /Edit ZZ Coded Co/);
   const field = sheet.getByRole("combobox", { name: "Delivery code" });
   await expect(field).toContainText("None");
   await field.click();

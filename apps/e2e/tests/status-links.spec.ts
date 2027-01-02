@@ -1,6 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { customerNamed, priceAndApprove } from "./records.ts";
+import { openDialog, says } from "./screen.ts";
 
 /** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
 async function newOrder(rpc: Rpc) {
@@ -34,8 +35,7 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
   await expect(panel.getByText("No links yet")).toBeVisible();
 
-  await panel.getByRole("button", { name: "New link" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "New link");
   await expect(dialog).toContainText(`order ${orderNo}`);
   await dialog.getByRole("button", { name: "Create link" }).click();
   await expect(dialog.getByRole("heading", { name: "Copy the link now" })).toBeVisible();
@@ -45,9 +45,7 @@ test("staff send a customer a status link, and revoking it closes the page", asy
 
   const links = panel.getByRole("list", { name: "Status links" });
   await expect(links.getByRole("listitem")).toHaveCount(1);
-  await expect(links).toContainText("Active");
-  await expect(links).toContainText("by zz-e2e");
-  await expect(links).toContainText("Expires after");
+  await says(links, "Active", "by zz-e2e", "Expires after");
 
   // The customer opens it with no session at all.
   const baseURL = test.info().project.use.baseURL;
@@ -57,14 +55,11 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     await view.goto(url);
     await expect(view.getByRole("heading", { name: "Order status" })).toBeVisible();
     const order = view.getByRole("region", { name: `Order ${orderNo}` });
-    await expect(order).toContainText("ZZ-PO-77");
-    await expect(order).toContainText("ZZ status carton");
-    await expect(order).toContainText("Your part no. ZZ-PART-77");
+    await says(order, "ZZ-PO-77", "ZZ status carton", "Your part no. ZZ-PART-77");
     // Nobody has started it, so it doesn't say "In production".
     await expect(order).toContainText("Order received");
     await expect(order).not.toContainText("In production");
-    await expect(order).toContainText("0 of 1,000 shipped");
-    await expect(order).toContainText("Expected to ship");
+    await says(order, "0 of 1,000 shipped", "Expected to ship");
     // No prices, and nothing of the staff side.
     const text = ((await view.locator("main").textContent()) ?? "").toLowerCase();
     for (const hidden of ["1.25", "1,250", "$", "zz-e2e", "@rlpackaging.ca"]) {
@@ -104,9 +99,7 @@ test("the order is in the page's HTML: it shows without JavaScript, which counts
     expect(response?.status()).toBe(200);
     expect(response?.headers()["cache-control"]).toContain("no-store");
     const order = view.getByRole("region", { name: `Order ${orderNo}` });
-    await expect(order).toContainText("ZZ status carton");
-    await expect(order).toContainText("0 of 1,000 shipped");
-    await expect(order).toContainText(shownDate(dueOn));
+    await says(order, "ZZ status carton", "0 of 1,000 shipped", shownDate(dueOn));
     const wrong = await view.goto(`/s/${"A".repeat(43)}`);
     expect(wrong?.status()).toBe(200);
     await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
@@ -176,8 +169,7 @@ test("a customer link can be made to never expire", async ({ page, rpc }) => {
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
-  await panel.getByRole("button", { name: "New link" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "New link");
   await expect(dialog).toContainText("this customer's open orders");
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "Never expires" }).click();
@@ -200,8 +192,7 @@ test("a lost link is replaced: the old one stops working and the new one can be 
   const customerPanel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
-  await customerPanel.getByRole("button", { name: "New link" }).click();
-  let dialog = page.getByRole("dialog");
+  let dialog = await openDialog(customerPanel, "New link");
   await dialog.getByRole("button", { name: "Create link" }).click();
   await expect(dialog.getByRole("note")).toContainText(
     "This is the only time the full link is shown",

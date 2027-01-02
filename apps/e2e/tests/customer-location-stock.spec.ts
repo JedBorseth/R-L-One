@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -39,19 +40,16 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   await page.goto("/setup/codes?kind=location");
   await settled(page);
   await page.getByLabel("Code", { exact: true }).fill(site);
-  await page.getByLabel("Description").fill("ZZ e2e customer site");
-  await page.getByLabel("Customer site of").fill(code);
+  await fillIn(page, { Description: "ZZ e2e customer site", "Customer site of": code });
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("row").filter({ hasText: site })).toContainText(
-    `At customer ${code}`,
-  );
+  await expect(rowWith(page, site)).toContainText(`At customer ${code}`);
 
   // Transfer 25 of the 30 to the site.
   await page.goto(`/stock/customer-locations?customer=${code}`);
   await expect(
     page.getByRole("heading", { name: "Customer location inventory", level: 1 }),
   ).toBeVisible();
-  const warehouseRow = page.getByRole("row").filter({ hasText: "WHSE" });
+  const warehouseRow = rowWith(page, "WHSE");
   await expect(warehouseRow).toContainText(partNo);
   const to = page.getByRole("combobox", { name: `Transfer ${partNo} from WHSE to` });
   await expect(to).toBeEnabled();
@@ -63,21 +61,21 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   await expect(confirm).toContainText(`25 of ${partNo} from WHSE to ${site}`);
   await closeWith(confirm, "Transfer");
 
-  const siteRow = page.getByRole("row").filter({ hasText: site });
+  const siteRow = rowWith(page, site);
   await expect(siteRow).toContainText("At customer");
   await expect(siteRow.getByRole("cell", { name: "25", exact: true }).first()).toBeVisible();
   await expect(warehouseRow.getByRole("cell", { name: "5", exact: true }).first()).toBeVisible();
 
   // Only the customer's sites.
   await page.getByLabel("Only at customers' sites").check();
-  await expect(page.getByRole("row").filter({ hasText: "WHSE" })).toHaveCount(0);
+  await expect(rowWith(page, "WHSE")).toHaveCount(0);
   await expect(siteRow).toBeVisible();
 
   // Stock by location's warehouse bin view lists the bin and marks it as the customer's. The
   // old Located stock address lands there, its filters kept.
   await page.goto(`/stock/located?location=${site}`);
   await expect(page.getByRole("radio", { name: "By warehouse bin" })).toBeChecked();
-  const bin = page.getByRole("row").filter({ hasText: partNo });
+  const bin = rowWith(page, partNo);
   await expect(bin).toContainText(`At customer ${code}`);
   await expect(bin.getByRole("cell", { name: "25", exact: true }).first()).toBeVisible();
 });

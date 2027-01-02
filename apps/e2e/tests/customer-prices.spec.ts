@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { fillIn, openDialog, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -35,13 +36,12 @@ async function newPriceList(rpc: Rpc, unitCode = "EAC") {
 
 /** The price list's row (history rows name the same part, but have no Edit prices action). */
 const priceListRow = (page: Page, code: string) =>
-  page
-    .getByRole("row")
-    .filter({ hasText: `CP-${code}` })
-    .filter({ has: page.getByRole("button", { name: /^Edit prices for / }) });
+  rowWith(page, `CP-${code}`).filter({
+    has: page.getByRole("button", { name: /^Edit prices for / }),
+  });
 
 /** Price history rows with this reason. */
-const changes = (page: Page, reason: string) => page.getByRole("row").filter({ hasText: reason });
+const changes = (page: Page, reason: string) => rowWith(page, reason);
 
 async function openPrices(page: Page, code: string) {
   await page.goto(`/prices?customer=${code}`);
@@ -54,16 +54,13 @@ test("edits a customer's price bands and records why in the history", async ({ p
 
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 1,000: $1.50");
-  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
-
-  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
   await expect(dialog.getByLabel("From quantity, band 2")).toHaveValue("1000");
 
   // A reason is required before the prices can be saved.
   await dialog.getByLabel("Price each, band 2").fill("1.35");
   await dialog.getByRole("button", { name: "Add band" }).click();
-  await dialog.getByLabel("From quantity, band 3").fill("5000");
-  await dialog.getByLabel("Price each, band 3").fill("1.2");
+  await fillIn(dialog, { "From quantity, band 3": "5000", "Price each, band 3": "1.2" });
   // Two bands cannot start at the same quantity.
   await dialog.getByLabel("From quantity, band 3").fill("1000");
   await expect(dialog.getByRole("alert")).toContainText(
@@ -76,14 +73,12 @@ test("edits a customer's price bands and records why in the history", async ({ p
   await expect(page.getByText(`Prices saved for ${partNo}`)).toBeVisible();
 
   // The list shows the new bands at once.
-  await expect(row).toContainText("from 1,000: $1.35");
-  await expect(row).toContainText("from 5,000: $1.20");
+  await says(row, "from 1,000: $1.35", "from 5,000: $1.20");
 
   // Each changed band is in the history with the reason.
   const changed = changes(page, "ZZ annual review");
   await expect(changed).toHaveCount(2);
-  await expect(changed.filter({ hasText: "1,000" })).toContainText("1.50");
-  await expect(changed.filter({ hasText: "1,000" })).toContainText("1.35");
+  await says(changed.filter({ hasText: "1,000" }), "1.50", "1.35");
   await expect(changed.filter({ hasText: "5,000" })).toContainText("1.20");
   await expect(changes(page, "ZZ first prices")).toHaveCount(2);
 });
@@ -110,9 +105,7 @@ test("edits prices from the customer's record", async ({ page, rpc }) => {
 
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 0: $2.00");
-  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
-
-  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
   await dialog.getByRole("button", { name: "Remove band 2" }).click();
   await dialog.getByLabel("Live").uncheck();
   await dialog.getByLabel("Reason").fill("ZZ single price");
@@ -151,8 +144,7 @@ test("on a phone the prices fit the screen, and the exported file keeps every co
     await page.setViewportSize({ width: 390, height: 844 });
     await openPrices(page, code);
     const row = priceListRow(page, code);
-    await expect(row).toContainText(/from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/);
-    await expect(row).toContainText(`ZZ Prices ${code}`);
+    await says(row, /from 1,000: \$1\.50+ \(\$1\.650* from 06\/01\/98\)/, `ZZ Prices ${code}`);
     await expect(changes(page, "ZZ first prices").first()).toBeVisible();
     // Neither list has anything off to the side.
     for (const table of await page.getByRole("table").all()) {
@@ -190,12 +182,9 @@ test("shows a lot's price per piece to 5 decimals and keeps it exact when anothe
   await openPrices(page, code);
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 0: $0.13333 ·");
-  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
-
-  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
   await expect(dialog.getByLabel("Price each, band 1")).toHaveValue("0.13333");
-  await dialog.getByLabel("Price each, band 2").fill("0.11");
-  await dialog.getByLabel("Reason").fill("ZZ larger lots");
+  await fillIn(dialog, { "Price each, band 2": "0.11", Reason: "ZZ larger lots" });
   await closeWith(dialog, "Save prices");
 
   // Only the band typed over changed.

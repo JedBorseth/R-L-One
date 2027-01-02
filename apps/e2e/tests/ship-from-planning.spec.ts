@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, rowWith, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -94,9 +95,8 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await trip.getByRole("button", { name: "Truck has left" }).click();
     const warning = page.getByRole("alertdialog", { name: `RT-${tripNo} has no stops` });
     const lines = warning.getByRole("table", { name: `Lines not shipped on RT-${tripNo}` });
-    const row = lines.getByRole("row").filter({ hasText: ref });
-    await expect(row).toContainText(code);
-    await expect(row).toContainText("1,000");
+    const row = rowWith(lines, ref);
+    await says(row, code, "1,000");
     await expect(warning.getByRole("button", { name: "Truck has left anyway" })).toHaveCount(0);
     await closeWith(warning, "Go back");
     await expect(trip).toContainText("Planned");
@@ -116,7 +116,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     // The rest is still not shipped: the warning says so, and the truck can leave anyway.
     await trip.getByRole("button", { name: "Truck has left" }).click();
     const rest = page.getByRole("alertdialog", { name: `RT-${tripNo} has lines not shipped` });
-    await expect(rest.getByRole("row").filter({ hasText: ref })).toContainText("600");
+    await expect(rowWith(rest, ref)).toContainText("600");
     await closeWith(rest, "Truck has left anyway");
     await expect(trip).toContainText("Out");
     await expect(trip.getByRole("button", { name: "Truck is back" })).toBeVisible();
@@ -128,10 +128,8 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
 test("ships from the delivery schedule table, prints the BOL and comes back", async ({ page }) => {
   const { line, ref } = await readyLine(page, 1000);
   await page.goto(`/trips/schedule?from=${line.dueOn}&to=${line.dueOn}`);
-  const row = page.getByRole("row").filter({ hasText: ref });
-  await row.getByRole("button", { name: `Ship order ${ref}` }).click({ timeout: 30_000 });
-
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const row = rowWith(page, ref);
+  const dialog = await openDialog(row, `Ship order ${ref}`, "Create BOL", { timeout: 30_000 });
   await expect(
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("1000");
@@ -141,7 +139,7 @@ test("ships from the delivery schedule table, prints the BOL and comes back", as
   const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(sheet).toBeVisible();
   // Not `row`: the BOL lists the same order line, and the page behind it is hidden from roles.
-  await expect(sheet.getByRole("row").filter({ hasText: ref })).toBeVisible();
+  await expect(rowWith(sheet, ref)).toBeVisible();
   await expect(page.locator("main tr").filter({ hasText: ref })).toHaveCount(0);
   await sheet.getByRole("link", { name: "Print BOL" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+\/print\?back=/);

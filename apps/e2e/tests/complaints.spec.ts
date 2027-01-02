@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { choose, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -36,13 +37,10 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
 }) => {
   const r = await returned(rpc);
   await page.goto(`/despatches/${r.despatchNo}`);
-  await page.getByRole("button", { name: "Raise complaint" }).click({ timeout: 30_000 });
-  const raise = page.getByRole("dialog", { name: "Raise a complaint" });
+  const raise = await openDialog(page, "Raise complaint", "Raise a complaint", { timeout: 30_000 });
   await expect(raise.getByLabel("BOL")).toHaveValue(String(r.despatchNo));
-  await raise.getByRole("button", { name: "Raise complaint" }).click();
-  await expect(raise.getByRole("alert")).toContainText("Pick what the complaint is about");
-  await raise.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Print fault" }).click();
+  await isRefused(raise, "Raise complaint", "Pick what the complaint is about");
+  await choose(raise, "Reason", "Print fault");
   await raise.getByLabel("Notes").fill("ZZ logo too dark");
   await closeWith(raise, "Raise complaint");
 
@@ -52,8 +50,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   const link = page.getByRole("dialog", { name: `Link to complaint ${complaintNo}` });
   const linkOne = async (what: string, no: number) => {
     await page.getByRole("button", { name: "Link", exact: true }).click();
-    await link.getByRole("combobox", { name: "What" }).click();
-    await page.getByRole("option", { name: what }).click();
+    await choose(link, "What", what);
     await link.getByLabel("Number").fill(String(no));
     await link.getByRole("button", { name: "Link", exact: true }).click();
   };
@@ -65,12 +62,8 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await linkOne("Redo job", r.woNo);
   await expect(link).toBeHidden();
   const linked = page.getByRole("table").first();
-  await expect(linked.getByRole("row").filter({ hasText: "Return" })).toContainText(
-    String(r.returnNo),
-  );
-  await expect(linked.getByRole("row").filter({ hasText: "Redo job" })).toContainText(
-    String(r.woNo),
-  );
+  await expect(rowWith(linked, "Return")).toContainText(String(r.returnNo));
+  await expect(rowWith(linked, "Redo job")).toContainText(String(r.woNo));
 
   // Order entry says so when the item is ordered again, linked to the complaint.
   const order = await rpc.getSalesOrder({ orderNo: r.orderNo });
@@ -90,8 +83,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   const redo = page.getByRole("row").filter({
     has: page.getByRole("link", { name: String(r.woNo), exact: true }),
   });
-  await expect(redo).toContainText(`Complaint ${complaintNo}`);
-  await expect(redo).toContainText("Print fault");
+  await says(redo, `Complaint ${complaintNo}`, "Print fault");
 
   // On the order that shipped it, and on the open list.
   await page.goto(`/orders/${r.orderNo}`);
@@ -99,8 +91,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await page.goto(`/complaints?customer=${r.code}`);
   await page.getByRole("link", { name: complaintNo, exact: true }).click({ timeout: 30_000 });
 
-  await page.getByRole("button", { name: "Close complaint" }).click();
-  const close = page.getByRole("dialog", { name: `Close complaint ${complaintNo}?` });
+  const close = await openDialog(page, "Close complaint", `Close complaint ${complaintNo}?`);
   await close.getByLabel("What was done about it").fill("ZZ remade and shipped");
   await closeWith(close, "Close complaint");
   await expect(page.getByText("ZZ remade and shipped")).toBeVisible();
@@ -117,8 +108,7 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   const customerPo = `PO-${r.code}`;
 
   await page.goto("/complaints");
-  await page.getByRole("button", { name: "Raise complaint" }).click({ timeout: 30_000 });
-  const raise = page.getByRole("dialog", { name: "Raise a complaint" });
+  const raise = await openDialog(page, "Raise complaint", "Raise a complaint", { timeout: 30_000 });
   await raise.getByRole("combobox", { name: "Order or their PO" }).click();
   await page.getByPlaceholder("Their PO, or our order number…").fill(customerPo);
   await page
@@ -136,20 +126,14 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   await expect(page.getByRole("option").filter({ hasText: String(r.orderNo) })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(order).toContainText(String(r.orderNo));
-  await raise.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Print fault" }).click();
+  await choose(raise, "Reason", "Print fault");
   await raise.getByRole("button", { name: "Raise complaint" }).click();
   await expect(page).toHaveURL(/\/complaints\/\d+$/);
   const complaintNo = page.url().split("/").pop()!;
 
   // The return already on its BOL is offered.
   await page.getByRole("button", { name: `Link return ${r.returnNo}` }).click();
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: "Return" })
-      .filter({ hasText: String(r.returnNo) }),
-  ).toBeVisible();
+  await expect(rowWith(page, "Return").filter({ hasText: String(r.returnNo) })).toBeVisible();
 
   // Another one is recorded from here: the order's BOL is picked, and the return linked.
   await page.getByRole("button", { name: "Record return" }).click();
@@ -161,8 +145,7 @@ test("finds the order by the customer's PO, then starts its return and its redo 
     .click();
   const record = page.getByRole("dialog", { name: `Record a return on BOL ${r.despatchNo}` });
   await record.getByRole("spinbutton").first().fill("10");
-  await record.getByRole("combobox", { name: "Reason" }).click();
-  await page.getByRole("option", { name: "Quality fault" }).click();
+  await choose(record, "Reason", "Quality fault");
   await record.getByRole("button", { name: "Record return" }).click();
   await expect(page).toHaveURL(/\/returns\/\d+$/);
   await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible();
@@ -177,5 +160,5 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(page.getByText("Linked as the redo for")).toBeVisible();
   await page.getByRole("link", { name: `complaint ${complaintNo}` }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Redo order" })).toBeVisible();
+  await expect(rowWith(page, "Redo order")).toBeVisible();
 });

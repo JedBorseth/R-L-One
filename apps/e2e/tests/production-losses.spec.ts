@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { rowWith, says } from "./screen.ts";
 
 /**
  * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, labour 80 an hour),
@@ -78,10 +79,7 @@ test("waste shows each machine's scrap rate and the scrap by reason", async ({ p
   await page.goto(`/reports/waste?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1, name: "Waste" })).toBeVisible();
   // 50 scrap of 550 made.
-  const machine = page
-    .getByRole("table", { name: "Scrap by machine" })
-    .getByRole("row")
-    .filter({ hasText: machineCode });
+  const machine = rowWith(page.getByRole("table", { name: "Scrap by machine" }), machineCode);
   await expect(machine.first()).toContainText("9.1%");
   await expect(jobRow(page, woNo)).toContainText("Damaged by R&L");
 });
@@ -90,12 +88,8 @@ test("OEE by machine multiplies availability, performance and quality", async ({
   const { machineCode } = await bookedLosses(rpc);
   await page.goto(`/reports/oee?machine=${machineCode}`);
   await expect(page.getByRole("heading", { level: 1, name: "OEE by machine" })).toBeVisible();
-  const row = page
-    .getByRole("table", { name: "OEE by machine" })
-    .getByRole("row")
-    .filter({ hasText: "ZZ losses press" });
+  const row = rowWith(page.getByRole("table", { name: "OEE by machine" }), "ZZ losses press");
   // 550 at 1000 an hour is 0.55 h against 0.6 h run; 500 good of 550.
-  await expect(row).toContainText("91.7%");
-  await expect(row).toContainText("90.9%");
+  await says(row, "91.7%", "90.9%");
   await expect(page.getByText(/Plant OEE/)).toBeVisible();
 });

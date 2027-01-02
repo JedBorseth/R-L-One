@@ -4,7 +4,8 @@ import { expect, rpcOf, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { restChoice, restFollows } from "./shipping-helpers.ts";
+import { openDialog, rowWith, says } from "./screen.ts";
+import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -26,20 +27,12 @@ async function readyLine(page: Page, stock: number) {
   return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
 }
 
-async function openDialog(page: Page, code: string, ref: string) {
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  return page.getByRole("dialog", { name: "Create BOL" });
-}
-
 test("saves a draft note, lists it as not confirmed, prints it and confirms it", async ({
   page,
   rpc,
 }) => {
   const { code, orderNo, ref, woNo } = await readyLine(page, 1000);
-  const dialog = await openDialog(page, code, ref);
+  const dialog = await createShipment(page, code, ref);
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
   await restFollows(dialog, ref);
@@ -50,14 +43,12 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draftNo}`);
   await expect(page.getByText("To confirm").first()).toBeVisible();
   // Nothing has shipped: the order line still owes all 1,000.
-  const lineRow = page.getByRole("row").filter({ hasText: ref });
-  await expect(lineRow).toContainText("400");
-  await expect(lineRow).toContainText("1,000");
-  await expect(lineRow).toContainText("Will follow");
+  const lineRow = rowWith(page, ref);
+  await says(lineRow, "400", "1,000", "Will follow");
 
   // The delivery requirements: on a draft not yet confirmed, not among "note not printed".
   await page.goto(`/despatch/requirements?customer=${code}&report=not_confirmed`);
-  const requirement = page.getByRole("row").filter({ hasText: ref });
+  const requirement = rowWith(page, ref);
   await expect(requirement).toContainText(`D${draftNo}`);
   await page.goto(`/despatch/requirements?customer=${code}&report=not_printed`);
   await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible();
@@ -77,8 +68,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 
   // Confirm with what was loaded: 380 of the 400. What was said of the rest is not asked again.
   await page.goto(`/despatches/drafts/${draftNo}`);
-  await page.getByRole("button", { name: "Confirm shipment…" }).click();
-  const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
+  const confirm = await openDialog(page, "Confirm shipment…", `Confirm D${draftNo}`);
   await expect(
     restChoice(confirm, ref).getByRole("radio", { name: /^The rest will follow/ }),
   ).toBeChecked();
@@ -90,7 +80,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
-  await expect(page.getByRole("row").filter({ hasText: ref })).toContainText("380");
+  await expect(rowWith(page, ref)).toContainText("380");
 
   const draft = await rpc.getDraftDespatch({ draftNo });
   expect(draft.status).toBe("confirmed");
@@ -158,8 +148,7 @@ test("cancels a draft note", async ({ page, rpc }) => {
   await page.getByPlaceholder("Search drafts…").fill(code);
   await page.getByRole("link", { name: `D${draft.draftNo}`, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draft.draftNo}`);
-  await page.getByRole("button", { name: "Cancel draft" }).click();
-  const dialog = page.getByRole("dialog", { name: `Cancel D${draft.draftNo}` });
+  const dialog = await openDialog(page, "Cancel draft", `Cancel D${draft.draftNo}`);
   await dialog.getByLabel("Reason").fill("ZZ customer asked to wait");
   await closeWith(dialog, "Cancel draft");
   await expect(page.getByText("ZZ customer asked to wait")).toBeVisible();
@@ -199,8 +188,7 @@ test("ships a trip's planned lines for one customer onto the trip", async ({ pag
     await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible();
     // The trip's lines for the customer start selected.
     await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
-    await page.getByRole("button", { name: "Create shipment…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create BOL" });
+    const dialog = await openDialog(page, "Create shipment…", "Create BOL");
     await closeWith(dialog, "Ship and invoice");
 
     const after = await rpc.getTrip({ tripNo: trip.tripNo });
@@ -262,15 +250,9 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(customer);
   await expect(page.getByRole("columnheader", { name: "Back-to-back PO" })).toBeVisible();
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: ref })
-      .getByRole("link", { name: String(poNo) }),
-  ).toBeVisible();
+  await expect(rowWith(page, ref).getByRole("link", { name: String(poNo) })).toBeVisible();
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(
     dialog.getByRole("checkbox", { name: `Supplier ships line ${ref} direct` }),
   ).toBeChecked();

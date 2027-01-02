@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { isRefused, openDialog, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -28,8 +29,7 @@ test("receives the customer's own sheets on a labour-only job", async ({ page, r
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Receive sheets" }).click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Receive the customer's sheets" });
-  await dialog.getByRole("button", { name: "Receive sheets" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("whole number above 0");
+  await isRefused(dialog, "Receive sheets", "whole number above 0");
   await dialog.getByLabel("Sheets", { exact: true }).fill("250");
   await dialog.getByLabel("Customer's slip (optional)").fill("ZZ slip 7");
   await closeWith(dialog, "Receive sheets");
@@ -47,8 +47,7 @@ test("reviews finished stock against its levels and raises a stock job", async (
 
   // The maximum is set on the part, and can't be under the minimum.
   await page.goto(`/stock/${part.id}`);
-  await page.getByRole("button", { name: "Edit part" }).click({ timeout: 30_000 });
-  const edit = page.getByRole("dialog");
+  const edit = await openDialog(page, "Edit part", undefined, { timeout: 30_000 });
   await edit.getByLabel("Maximum stock").fill("100");
   await edit.getByRole("button", { name: "Save part" }).click();
   await expect(edit).toContainText("must be at least the minimum");
@@ -56,10 +55,9 @@ test("reviews finished stock against its levels and raises a stock job", async (
   await closeWith(edit, "Save part");
 
   await page.goto(`/reports/finished-stock-cover?customer=${customerCode}`);
-  const row = page.getByRole("row").filter({ hasText: part.partNo });
+  const row = rowWith(page, part.partNo);
   await expect(row).toContainText("Below minimum");
-  await row.getByRole("button", { name: `Raise a stock job for ${part.partNo}` }).click();
-  const job = page.getByRole("dialog", { name: "New stock job" });
+  const job = await openDialog(row, `Raise a stock job for ${part.partNo}`, "New stock job");
   await expect(job.getByLabel("Quantity")).toHaveValue("500");
   await job.getByRole("button", { name: "Raise job" }).click();
   await expect(page).toHaveURL(/\/production\/\d+/);

@@ -3,6 +3,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -47,7 +48,7 @@ test("scrolls, searches and filters the job list on the server", async ({ page, 
   await expect(page).toHaveURL(new RegExp(`q=${code}`));
   const count = page.getByTestId("list-count");
   // Earliest due first: the order's job is due before the stock jobs.
-  await expect(page.getByRole("row").filter({ hasText: String(woNo) })).toBeVisible();
+  await expect(rowWith(page, String(woNo))).toBeVisible();
   await expect(count).toHaveText(/^(First 50|52) jobs$/);
   // The rest load as the list is scrolled.
   await count.scrollIntoViewIfNeeded();
@@ -57,17 +58,16 @@ test("scrolls, searches and filters the job list on the server", async ({ page, 
   const last = stockJobs[stockJobs.length - 1]!;
   await page.getByRole("textbox", { name: "Search" }).fill(String(last));
   await expect(count).toHaveText("1 job");
-  await expect(page.getByRole("row").filter({ hasText: String(last) })).toBeVisible();
+  await expect(rowWith(page, String(last))).toBeVisible();
 
   // Finished jobs are not outstanding; the Complete view shows them.
   // Nothing was booked on it, so completing asks for a reason.
   await rpc.completeWorksOrder({ woNo: last, reason: "ZZ test" });
   await page.reload();
   await expect(count).toHaveText("0 jobs");
-  await page.getByRole("combobox", { name: "Show" }).click();
-  await page.getByRole("option", { name: "Complete" }).click();
+  await choose(page, "Show", "Complete");
   await expect(page).toHaveURL(/list=complete/);
-  await expect(page.getByRole("row").filter({ hasText: String(last) })).toContainText("Complete");
+  await expect(rowWith(page, String(last))).toContainText("Complete");
 });
 
 test("lists a finished job to book to stock, prompts for it, and books uneven pallets", async ({
@@ -83,8 +83,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   // the same dialog; 0 leaves it to be booked later.
   await page.getByRole("button", { name: "Book production" }).first().click();
   const book = page.getByRole("dialog");
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name }).click();
+  await choose(book, "Operator", name);
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
   const toStock = book.getByRole("spinbutton", { name: "Quantity to stock" });
   await expect(toStock).toHaveValue("1000");
@@ -95,7 +94,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
 
   // The finished job is on the list of jobs to book to stock.
   await page.goto(`/production?list=to-stock&q=${code}`);
-  const row = page.getByRole("row").filter({ hasText: String(woNo) });
+  const row = rowWith(page, String(woNo));
   await expect(row.locator('td[data-col="toBook"]')).toHaveText("1,000");
   await row.click();
   const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
@@ -117,11 +116,9 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await expect(pallets(3)).toHaveCount(0);
   await each(2).fill("90");
   const total = stock.getByTestId("pallet-total");
-  await expect(total).toContainText("3 pallets");
-  await expect(total).toContainText("590 of 600");
+  await says(total, "3 pallets", "590 of 600");
   // Not booked until it adds up.
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock.getByRole("alert")).toContainText("The pallets add up to 590, not 600");
+  await isRefused(stock, "Book to stock", "The pallets add up to 590, not 600");
   await stock.getByRole("button", { name: "Add line" }).click();
   await expect(pallets(3)).toHaveValue("1");
   await expect(each(3)).toHaveValue("10");
@@ -142,8 +139,7 @@ test("asks why before booking more to stock than the job made", async ({ page, r
   await expect(stock.getByRole("status")).toContainText(
     "Nothing has been booked off the last machine yet.",
   );
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock.getByRole("alert")).toContainText("Say why this stock is going in.");
+  await isRefused(stock, "Book to stock", "Say why this stock is going in.");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ counted on the floor");
   await closeWith(stock, "Book to stock");
   const received = page.getByRole("table").filter({ hasText: "Reason given" });
@@ -170,14 +166,12 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   });
 
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "Reverse receipt of 100" }).click();
-  const reverse = page.getByRole("dialog");
+  const reverse = await openDialog(page, "Reverse receipt of 100");
   await expect(reverse.getByRole("heading", { name: "Reverse this receipt?" })).toBeVisible();
   await reverse.getByRole("textbox", { name: "Reason" }).fill("ZZ booked to the wrong job");
   await closeWith(reverse, "Reverse receipt");
   const received = page.getByRole("table").filter({ hasText: "Reversal" });
-  await expect(received).toContainText("ZZ booked to the wrong job");
-  await expect(received).toContainText("Reversed");
+  await says(received, "ZZ booked to the wrong job", "Reversed");
   await expect(page.getByRole("button", { name: "Reverse receipt of 100" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Reverse receipt of 200" }).click();
@@ -196,8 +190,7 @@ test("raises a job for stock from Production", async ({ page, rpc }) => {
   await page.goto("/production");
   // The job list renders in the browser only: once its row count shows, React has hydrated.
   await expect(page.getByTestId("list-count")).toBeVisible();
-  await page.getByRole("button", { name: "New stock job" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "New stock job");
   await dialog.getByRole("textbox", { name: "Part" }).fill(partNo);
   await dialog.getByRole("list", { name: "Parts" }).getByRole("button", { name: partNo }).click();
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("750");
@@ -296,8 +289,7 @@ test.describe("at the tablet", () => {
     await expect(controls).toContainText("Issue it here first");
 
     // The board is issued at the machine, with the office's dialog.
-    await controls.getByRole("button", { name: "Issue board" }).click();
-    const issue = page.getByRole("dialog");
+    const issue = await openDialog(controls, "Issue board");
     // The job's board is the first line, by its size in inches; no pallet to choose.
     await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
     await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("120");
@@ -310,14 +302,12 @@ test.describe("at the tablet", () => {
     // The run finishes the job; what is left at the machine is its stock and labels.
     await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
     await page.reload();
-    await page.getByRole("button", { name: "Stop" }).click();
-    const stop = page.getByRole("dialog");
+    const stop = await openDialog(page, "Stop");
     await stop.getByRole("textbox", { name: "Good" }).fill("100");
     await closeWith(stop, "Stop and book");
     const finished = page.getByRole("region", { name: `Job ${woNo} finished` });
     await expect(finished).toContainText("100 to book to stock");
-    await finished.getByRole("button", { name: "Book to stock" }).click();
-    const stock = page.getByRole("dialog");
+    const stock = await openDialog(finished, "Book to stock");
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
     await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
       "60",

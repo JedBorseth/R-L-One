@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { closeWith, priceAndApprove } from "./records.ts";
+import { openDialog, pickAction, rowWith } from "./screen.ts";
 
 /**
  * The order desk's checks: a PO entered twice, a required PO that never came, prices typed by
@@ -64,7 +65,7 @@ test("sales find a typed price in the order book and re-price the line from file
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.goto("/orders");
     await page.getByRole("textbox", { name: "Search" }).fill(code);
-    const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+    const row = rowWith(page, String(orderNo));
     await expect(row).toBeVisible();
     // It isn't on hold; adding typed prices to the filter brings it back.
     const priceCheck = page.getByRole("button", { name: /^Filter by Price check/ });
@@ -79,14 +80,11 @@ test("sales find a typed price in the order book and re-price the line from file
 
     await row.click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Price typed");
-    await page.getByRole("button", { name: "Actions for line 1" }).click();
-    await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+    await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
     const dialog = page.getByRole("dialog", { name: "Amend line 1" });
     await dialog.getByRole("radio", { name: /Re-price to \$1\.500 ea/ }).check();
     await closeWith(dialog, "Save amendment");
-    await expect(page.getByRole("row").filter({ hasText: "ZZ desk carton" })).toContainText(
-      "$1,500.00",
-    );
+    await expect(rowWith(page, "ZZ desk carton")).toContainText("$1,500.00");
     await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Price typed");
   } finally {
     await page.context().close();
@@ -112,8 +110,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
 
   // The customer disputes the price: the order goes on hold, and its invoice with it.
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "More order actions" }).click();
-  await page.getByRole("menuitem", { name: "Hold for a price dispute…" }).click();
+  await pickAction(page, "More order actions", "Hold for a price dispute…");
   const holding = page.getByRole("dialog", { name: `Hold order ${orderNo} for a price dispute` });
   await holding.getByLabel("What is in dispute?").fill("ZZ expected 1.40");
   await holding.getByRole("button", { name: "Put on hold" }).click();
@@ -141,8 +138,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
 
   // Their PO arrives instead: saving it on the order puts it on the invoice too.
   await page.goto(`/orders/${orderNo}`);
-  await page.getByRole("button", { name: "Edit customer PO" }).click();
-  const edit = page.getByRole("dialog", { name: `Customer PO for order ${orderNo}` });
+  const edit = await openDialog(page, "Edit customer PO", `Customer PO for order ${orderNo}`);
   await edit.getByRole("textbox", { name: "Customer PO" }).fill(`PO-${code}`);
   await expect(
     edit.getByRole("checkbox", { name: `Also put it on invoice ${invoiceNo}` }),
@@ -163,8 +159,7 @@ test("cancels an order whole, with its jobs", async ({ page, rpc }) => {
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByText("1 line + $850.00 charges")).toBeVisible();
-  await page.getByRole("button", { name: "More order actions" }).click();
-  await page.getByRole("menuitem", { name: "Cancel order…" }).click();
+  await pickAction(page, "More order actions", "Cancel order…");
   const dialog = page.getByRole("dialog", { name: `Cancel order ${orderNo}?` });
   await expect(dialog).toContainText("ZZ desk carton");
   await dialog.getByRole("button", { name: "Cancel order", exact: true }).click();

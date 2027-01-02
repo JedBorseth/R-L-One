@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { isRefused, openDialog, pickAction, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -70,13 +71,10 @@ test("asks why before completing a job with no board issued, and reopens it", as
   const heading = page.getByRole("heading", { name: `Job ${woNo}` });
 
   // The last step goes through Complete job too.
-  await page.getByRole("button", { name: /^Complete step 10/ }).click();
-  const complete = page.getByRole("dialog");
+  const complete = await openDialog(page, /^Complete step 10/);
   await expect(complete.getByRole("heading", { name: "Complete job" })).toBeVisible();
-  await expect(complete).toContainText("Its board has not been issued.");
-  await expect(complete).toContainText("Nothing has been booked on it.");
-  await complete.getByRole("button", { name: "Complete job" }).click();
-  await expect(complete.getByRole("alert")).toContainText("Say why the job is complete.");
+  await says(complete, "Its board has not been issued.", "Nothing has been booked on it.");
+  await isRefused(complete, "Complete job", "Say why the job is complete.");
   await complete.getByRole("textbox", { name: "Why is it complete?" }).fill("ZZ made on job 1");
   await closeWith(complete, "Complete job");
   await expect(heading).toContainText("Complete");
@@ -84,8 +82,7 @@ test("asks why before completing a job with no board issued, and reopens it", as
   await expect(page.getByRole("button", { name: "Issue material" })).toHaveCount(0);
 
   // Reopened, it takes board again.
-  await page.getByRole("button", { name: "Reopen job" }).click();
-  const reopen = page.getByRole("dialog");
+  const reopen = await openDialog(page, "Reopen job");
   await expect(reopen).toContainText("It was completed because: “ZZ made on job 1”");
   await closeWith(reopen, "Reopen job");
   await expect(heading).toContainText("Open");
@@ -102,23 +99,19 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await openJob(page, woNo);
 
   // The booking said 60; it was 50.
-  await page
-    .getByRole("button", { name: new RegExp(`^Edit booking of .* on ${machineCode}$`) })
-    .click();
-  const edit = page.getByRole("dialog");
+  const edit = await openDialog(page, new RegExp(`^Edit booking of .* on ${machineCode}$`));
   await expect(edit.getByRole("heading", { name: "Edit booking" })).toBeVisible();
   await expect(edit.getByRole("spinbutton", { name: "Good" })).toHaveValue("60");
   await edit.getByRole("spinbutton", { name: "Good" }).fill("50");
   await edit.getByRole("textbox", { name: "Why" }).fill("ZZ miscounted");
   await closeWith(edit, "Save correction");
-  const correction = page.getByRole("row").filter({ hasText: "ZZ miscounted" });
+  const correction = rowWith(page, "ZZ miscounted");
   await expect(correction).toContainText("-10");
   // A correction is edited through its booking: one Edit button still.
   await expect(page.getByRole("button", { name: /^Edit booking of/ })).toHaveCount(1);
 
   // 20 sheets were not needed: back to stock.
-  await page.getByRole("button", { name: /^Return 120 of .*30 × 60 in to stock$/ }).click();
-  const back = page.getByRole("dialog");
+  const back = await openDialog(page, /^Return 120 of .*30 × 60 in to stock$/);
   await expect(back.getByRole("heading", { name: "Return to stock" })).toBeVisible();
   await expect(back.getByRole("spinbutton", { name: "Sheets returned" })).toHaveValue("120");
   await back.getByRole("spinbutton", { name: "Sheets returned" }).fill("20");
@@ -127,8 +120,7 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await expect(issues).toContainText("-20 returned");
 
   // The customer wants 120, a day later, with a note for the floor.
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Edit job" }).click();
+  await pickAction(page, "More actions", "Edit job");
   const job = page.getByRole("dialog");
   await expect(job.getByRole("heading", { name: "Edit job" })).toBeVisible();
   await expect(job.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");

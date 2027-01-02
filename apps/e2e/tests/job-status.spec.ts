@@ -9,6 +9,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { says } from "./screen.ts";
 
 // Wide enough for every column of the job status table: a narrower screen leaves some out.
 test.use({ viewport: { width: 1680, height: 900 } });
@@ -54,11 +55,7 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
 
   // The item and customer, sizes in inches.
   const facts = page.getByRole("region", { name: "Job facts" });
-  await expect(facts).toContainText(`ZZ Job Status ${code}`);
-  await expect(facts).toContainText("18.3125″");
-  await expect(facts).toContainText("12.5″");
-  await expect(facts).toContainText("10.5″");
-  await expect(facts).toContainText("To print");
+  await says(facts, `ZZ Job Status ${code}`, "18.3125″", "12.5″", "10.5″", "To print");
   await expect(facts).not.toContainText("mm");
 
   // One table: material in, each machine step in order, then book to stock.
@@ -80,11 +77,9 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   const rows = status.locator("tr[data-row]");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText("Material in");
-  await expect(rows.nth(1)).toContainText(press);
-  await expect(rows.nth(1)).toContainText("1,000");
+  await says(rows.nth(1), press, "1,000");
   await expect(rows.nth(2)).toContainText(gluer);
-  await expect(rows.nth(3)).toContainText("Book to stock");
-  await expect(rows.nth(3)).toContainText("Not yet");
+  await says(rows.nth(3), "Book to stock", "Not yet");
 
   // Nothing booked, issued, received or palletised yet: one line each, not a block.
   for (const empty of [

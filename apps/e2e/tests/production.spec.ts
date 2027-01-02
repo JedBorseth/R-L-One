@@ -9,6 +9,7 @@ import {
   orderItem,
   priceAndApprove,
 } from "./records.ts";
+import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
 import { showEveryColumn } from "./table-helpers.ts";
 
 /** A ZZ customer with an approved spec and an order line, which raises a works order. */
@@ -38,11 +39,9 @@ test("lists outstanding jobs and opens one", async ({ page, rpc }) => {
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   // The search reaches the server (and the URL) after a pause.
   await expect(page).toHaveURL(new RegExp(`[?&]q=${code}`));
-  const row = page.getByRole("row").filter({ hasText: String(woNo) });
+  const row = rowWith(page, String(woNo));
   await expect(row).toBeVisible();
-  await expect(row).toContainText(`ZZ Production ${code}`);
-  await expect(row).toContainText("Open");
-  await expect(row).toContainText("To print");
+  await says(row, `ZZ Production ${code}`, "Open", "To print");
   // "Due in" gives way to the description at this width; it comes back when asked for.
   await showEveryColumn(page);
   await expect(row).toContainText("in 10 days");
@@ -64,8 +63,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
 
   // Less used actions wait under More.
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Mark sheet printed" }).click();
+  await pickAction(page, "More actions", "Mark sheet printed");
   await expect(page.getByText(/Printed .*\d/)).toBeVisible();
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Edit job" })).toBeVisible();
@@ -76,8 +74,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Book production" })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Operation" })).toContainText(machineCode);
-  await dialog.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await choose(dialog, "Operator", `ZZ Operator ${code}`);
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
   await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0.5");
   // A partial run: the box starts ticked, says how short it is, and is unticked by hand.
@@ -94,9 +91,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await closeWith(dialog, "Book");
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("In progress");
   // The booking (half an hour's run) is listed, and the step shows it booked.
-  await expect(
-    page.getByRole("row").filter({ hasText: "0.5h" }).filter({ hasNotText: "to go" }),
-  ).toContainText("250");
+  await expect(rowWith(page, "0.5h").filter({ hasNotText: "to go" })).toContainText("250");
   await expect(
     page.getByRole("table", { name: "Job status" }).locator('tr[data-row="step"]'),
   ).toContainText("250");
@@ -129,8 +124,7 @@ test("a booking completes the operation by default, but not one for time only", 
   const open = async () => {
     await page.getByRole("button", { name: "Book production" }).first().click();
     await expect(complete).toBeChecked();
-    await dialog.getByRole("combobox", { name: "Operator" }).click();
-    await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+    await choose(dialog, "Operator", `ZZ Operator ${code}`);
   };
 
   // Setup time with nothing made leaves the step open.
@@ -166,30 +160,25 @@ test("routes a job to another machine: add, change and remove a step", async ({ 
   await expect(route).toContainText(machineCode);
 
   // Add the rotary after the press.
-  await page.getByRole("button", { name: "Add step" }).click();
-  const add = page.getByRole("dialog");
+  const add = await openDialog(page, "Add step");
   await expect(add.getByRole("heading", { name: "Add a step" })).toBeVisible();
   await expect(add.getByRole("combobox", { name: "Position" })).toContainText(
     `After 10 · ${machineCode}`,
   );
-  await add.getByRole("combobox", { name: "Machine" }).click();
-  await page.getByRole("option", { name: `${rotary} · ZZ test rotary` }).click();
+  await choose(add, "Machine", `${rotary} · ZZ test rotary`);
   await closeWith(add, "Add to route");
   await expect(page.getByText("Material in, 2 operations, stock out")).toBeVisible();
   await expect(route.getByText("ZZ test rotary")).toBeVisible();
 
   // Move the new step back onto the press.
-  await route.getByRole("button", { name: `Change step 20 (${rotary})` }).click();
-  await page.getByRole("menuitem", { name: "Change machine" }).click();
+  await pickAction(route, `Change step 20 (${rotary})`, "Change machine");
   const move = page.getByRole("dialog");
-  await move.getByRole("combobox", { name: "New machine" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${machineCode} · `) }).click();
+  await choose(move, "New machine", new RegExp(`^${machineCode} · `));
   await closeWith(move, "Change machine");
   await expect(route.getByText("ZZ test rotary")).toHaveCount(0);
 
   // And take it off the route.
-  await route.getByRole("button", { name: `Change step 20 (${machineCode})` }).click();
-  await page.getByRole("menuitem", { name: "Remove step" }).click();
+  await pickAction(route, `Change step 20 (${machineCode})`, "Remove step");
   const remove = page.getByRole("dialog");
   await closeWith(remove, "Remove step");
   await expect(page.getByText("Material in, 1 operation, stock out")).toBeVisible();
@@ -205,12 +194,10 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   const route = page.getByRole("table", { name: "Job status" });
   await expect(route).toContainText(machineCode);
 
-  await route.getByRole("button", { name: `Change step 10 (${machineCode})` }).click();
-  await page.getByRole("menuitem", { name: "Edit step" }).click();
+  await pickAction(route, `Change step 10 (${machineCode})`, "Edit step");
   const edit = page.getByRole("dialog");
   await expect(edit.getByRole("heading", { name: "Edit step 10" })).toBeVisible();
-  await edit.getByRole("combobox", { name: "Operation" }).click();
-  await page.getByRole("option", { name: `${operationCode} · ZZ test operation` }).click();
+  await choose(edit, "Operation", `${operationCode} · ZZ test operation`);
   await edit.getByRole("spinbutton", { name: "Setup (min)" }).fill("45");
   await edit.getByRole("spinbutton", { name: "Run speed (/h)" }).fill("500");
   await edit.getByRole("spinbutton", { name: "Crew" }).fill("3");
@@ -224,8 +211,7 @@ test("changes a step's operation, setup, speed and crew on the job", async ({ pa
   await expect(cell("toGo")).toHaveText("~6.8h");
 
   // The dialog opens on what was saved.
-  await route.getByRole("button", { name: `Change step 10 (${machineCode})` }).click();
-  await page.getByRole("menuitem", { name: "Edit step" }).click();
+  await pickAction(route, `Change step 10 (${machineCode})`, "Edit step");
   await expect(edit.getByRole("spinbutton", { name: "Setup (min)" })).toHaveValue("45");
   await expect(edit.getByRole("spinbutton", { name: "Crew" })).toHaveValue("3");
   await expect(edit.getByRole("combobox", { name: "Operation" })).toContainText(operationCode);
@@ -265,10 +251,8 @@ test("puts a step added in the wrong place where it belongs", async ({ page, rpc
     );
 
   // Added after the gluer by mistake.
-  await page.getByRole("button", { name: "Add step" }).click();
-  const add = page.getByRole("dialog");
-  await add.getByRole("combobox", { name: "Machine" }).click();
-  await page.getByRole("option", { name: `${cutter} · ZZ test cutter` }).click();
+  const add = await openDialog(page, "Add step");
+  await choose(add, "Machine", `${cutter} · ZZ test cutter`);
   await closeWith(add, "Add to route");
   await expect(step(cutter)).toBeVisible();
   await expect.poll(order).toEqual([machineCode, gluer, cutter]);
@@ -345,8 +329,7 @@ test("explains a booking the server refuses", async ({ page, rpc }) => {
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await choose(dialog, "Operator", `ZZ Operator ${code}`);
   // Nothing good, scrapped or timed: the server rejects an empty booking.
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
   await dialog.getByRole("button", { name: "Book" }).click();

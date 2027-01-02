@@ -6,6 +6,7 @@ import { drawnRow } from "./long-table.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, stubPrint } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { choose, fillIn, openDialog } from "./screen.ts";
 
 /**
  * Batch production bookings (PCKt033), amending a stock receipt (PCKt003), what-if and arrears
@@ -114,10 +115,8 @@ test("amends a stock receipt, and its pallet with it", async ({ page, rpc }) => 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Amend receipt of 1,000" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Quantity it should be").fill("940");
-  await dialog.getByLabel("Reason").fill("ZZ recount on the pallet");
+  const dialog = await openDialog(page, "Amend receipt of 1,000");
+  await fillIn(dialog, { "Quantity it should be": "940", Reason: "ZZ recount on the pallet" });
   await closeWith(dialog, "Amend receipt");
   await expect(page.getByText("→ 940")).toBeVisible();
   await expect(page.getByText(/Amends #\d+/)).toBeVisible();
@@ -132,10 +131,8 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
     has: page.getByRole("heading", { name: "Documents", exact: true }),
   });
   await page.getByRole("tab", { name: "Documents" }).click();
-  await page.getByRole("button", { name: "Add document" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Reference").fill("ZZ artwork v2");
-  await dialog.getByLabel("Link").fill("ftp://not-a-share");
+  const dialog = await openDialog(page, "Add document");
+  await fillIn(dialog, { Reference: "ZZ artwork v2", Link: "ftp://not-a-share" });
   await dialog.getByLabel("Notes").fill("check the colours");
   await dialog.getByLabel("Remind on job sheet").check();
   await dialog.getByRole("button", { name: "Add document" }).click();
@@ -162,13 +159,10 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   await page.goto("/setup/machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const row = await drawnRow(page, machine);
-  await row.getByRole("button", { name: `Edit ${machine}` }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(row, `Edit ${machine}`);
   await dialog.getByRole("button", { name: "Add alternate" }).click();
-  await dialog.getByRole("combobox", { name: "Alternate 1 machine" }).click();
-  await page.getByRole("option", { name: `${alternate} · ZZ alternate slotter` }).click();
-  await dialog.getByLabel("Alternate 1 width from").fill("20");
-  await dialog.getByLabel("Alternate 1 width to").fill("60 1/2");
+  await choose(dialog, "Alternate 1 machine", `${alternate} · ZZ alternate slotter`);
+  await fillIn(dialog, { "Alternate 1 width from": "20", "Alternate 1 width to": "60 1/2" });
   await closeWith(dialog, "Save machine");
 
   await row.getByRole("button", { name: `Edit ${machine}` }).click();
@@ -259,8 +253,7 @@ test("moves a job's late step out of arrears", async ({ page, rpc }) => {
   }
 
   await page.goto("/planning?layout=calendar");
-  await page.getByRole("button", { name: /^Overdue steps/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, /^Overdue steps/);
   await expect(dialog.getByRole("heading", { name: "Reschedule overdue steps" })).toBeVisible();
   // Every late step starts ticked; move only this job's.
   const every = dialog.getByRole("checkbox", { name: "Tick every operation" });

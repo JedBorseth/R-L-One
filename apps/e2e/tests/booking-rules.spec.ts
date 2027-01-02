@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, openDialog, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -72,8 +73,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   // No booking until the board is issued.
   const notice = page.getByRole("status").filter({ hasText: "Board has not been issued" });
   await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "Issue material" }).click();
-  const issue = page.getByRole("dialog");
+  const issue = await openDialog(notice, "Issue material");
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
   // The spec's stock sheet is the first line, by its size in inches, from its stock as one.
   await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
@@ -86,8 +86,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   await expect(issue).toBeHidden();
   await expect(notice).toBeHidden();
   const issues = page.getByRole("table").filter({ hasText: sheetNo });
-  await expect(issues).toContainText("120");
-  await expect(issues).toContainText("ZZ crushed corner");
+  await says(issues, "120", "ZZ crushed corner");
 
   // Every booking names the operator; a waste reason is offered once there is scrap.
   await page.getByRole("button", { name: "Book production" }).first().click();
@@ -95,11 +94,9 @@ test("issues board before booking, books with an operator and reason, and frees 
   await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
   await book.getByRole("spinbutton", { name: "Good" }).fill("100");
   await book.getByRole("spinbutton", { name: "Scrap" }).fill("4");
-  await book.getByRole("combobox", { name: "Waste reason" }).click();
-  await page.getByRole("option", { name: "Damaged by R&L" }).click();
+  await choose(book, "Waste reason", "Damaged by R&L");
   await expect(book.getByRole("button", { name: "Book" })).toBeDisabled();
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await choose(book, "Operator", `ZZ Operator ${code}`);
 
   // The good quantity reaches the plan on the last operation, so booking it completes the job
   // and puts its finished stock in with the same Book.
@@ -111,13 +108,8 @@ test("issues board before booking, books with an operator and reason, and frees 
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
-  const booking = page
-    .getByRole("row")
-    .filter({ hasText: machineCode })
-    .filter({ hasText: operator })
-    .first();
-  await expect(booking).toContainText("Waste: RL");
-  await expect(booking).toContainText(operator);
+  const booking = rowWith(page, machineCode).filter({ hasText: operator }).first();
+  await says(booking, "Waste: RL", operator);
   await expect(page.getByRole("table").filter({ hasText: "106" }).first()).toBeVisible();
 
   // The order still needs its 100, so there is nothing to close out yet.
@@ -151,8 +143,7 @@ test("completing a job still open after its order shipped writes its overs off b
   });
   await openJob(page, woNo);
   const shipped = page.getByRole("status").filter({ hasText: "has shipped in full" });
-  await shipped.getByRole("button", { name: "Complete job" }).click();
-  const complete = page.getByRole("dialog");
+  const complete = await openDialog(shipped, "Complete job");
   await expect(complete.getByRole("heading", { name: "Complete job" })).toBeVisible();
   await expect(complete).toContainText("6 finished pieces on the job's pallets are more than");
   await expect(complete.getByRole("radio", { name: "Write off to waste" })).toHaveAttribute(

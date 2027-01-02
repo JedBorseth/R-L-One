@@ -3,6 +3,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { rowWith, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower screen leaves Customer ref out first.
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -23,7 +24,7 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
 
   await page.goto(`/trips/schedule?from=${due}&to=${due}`);
   const table = page.getByRole("table", { name: "Delivery schedule" });
-  const row = table.getByRole("row").filter({ hasText: `PO-${code}` });
+  const row = rowWith(table, `PO-${code}`);
   await expect(row).toHaveCount(1);
   const heading = table.getByRole("columnheader", { name: "Customer ref", exact: true });
   const cell = row.getByRole("cell", { name: customerRef, exact: true });
@@ -61,20 +62,14 @@ test("the delivery schedule and By day open with overdue orders first, marked an
   });
 
   await page.goto("/trips/schedule");
-  const row = page
-    .getByRole("table", { name: "Delivery schedule" })
-    .getByRole("row")
-    .filter({ hasText: `${order.orderNo}/1` });
-  await expect(row).toContainText(shownDate(due));
-  await expect(row).toContainText("Overdue");
-  await expect(row).toContainText("ZZ printed carton");
+  const row = rowWith(page.getByRole("table", { name: "Delivery schedule" }), `${order.orderNo}/1`);
+  await says(row, shownDate(due), "Overdue", "ZZ printed carton");
   await page.getByRole("checkbox", { name: "Overdue too" }).click();
   await expect(row).toHaveCount(0);
 
   await page.goto("/trips/by-day");
   const table = page.getByRole("table", { name: "Delivery schedule by day" });
-  const late = table.getByRole("row").filter({ hasText: `${order.orderNo}/1` });
-  await expect(late).toContainText("ZZ printed carton");
-  await expect(late).toContainText("Overdue");
+  const late = rowWith(table, `${order.orderNo}/1`);
+  await says(late, "ZZ printed carton", "Overdue");
   await expect(table.getByText(/^Overdue: due before/)).toBeVisible();
 });

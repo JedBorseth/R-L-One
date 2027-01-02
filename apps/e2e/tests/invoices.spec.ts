@@ -4,6 +4,7 @@ import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
@@ -67,7 +68,7 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   const { code, invoiceNos } = await makeInvoices(rpc);
   const [first] = invoiceNos as [number, number];
   await openRegister(page, code);
-  await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(2);
+  await expect(rowWith(page, code)).toHaveCount(2);
 
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog");
@@ -100,9 +101,7 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page, rpc })
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
   const bar = page.getByRole("toolbar", { name: "Selected invoices" });
   await expect(bar).toContainText("2 selected");
-  await bar.getByRole("button", { name: /Issue/ }).click();
-
-  const confirm = page.getByRole("dialog");
+  const confirm = await openDialog(bar, /Issue/);
   await expect(confirm.getByRole("heading", { name: "Issue 2 documents?" })).toBeVisible();
   await closeWith(confirm, "Issue");
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Issued");
@@ -152,15 +151,12 @@ test("creates a manual invoice from the register", async ({ page, rpc }) => {
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
 
-  await dialog.getByLabel("Description, line 1").fill("ZZ cutting die");
-  await dialog.getByLabel("Quantity, line 1").fill("1");
+  await fillIn(dialog, { "Description, line 1": "ZZ cutting die", "Quantity, line 1": "1" });
   await dialog.getByLabel("Price, line 1").fill("125");
   await dialog.getByRole("button", { name: "Add line" }).click();
-  await dialog.getByLabel("Description, line 2").fill("ZZ printing plates");
-  await dialog.getByLabel("Quantity, line 2").fill("2000");
+  await fillIn(dialog, { "Description, line 2": "ZZ printing plates", "Quantity, line 2": "2000" });
   await dialog.getByLabel("Price, line 2").fill("40");
-  await dialog.getByRole("combobox", { name: "Price per, line 2" }).click();
-  await page.getByRole("option", { name: "Per 1,000", exact: true }).click();
+  await choose(dialog, "Price per, line 2", "Per 1,000", { exact: true });
   await dialog.getByLabel("Customer PO").fill(`ZZPO-${code}`);
   // 125 + 2000 / 1000 x 40; the made-up account has no tax code.
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");
@@ -188,8 +184,7 @@ test("reaches an invoice older than the register's 12 months by its date", async
   await expect(rowOf(page, invoiceNos[1]!)).toBeVisible();
   await expect(rowOf(page, old)).toHaveCount(0);
 
-  await page.getByLabel("Dated from").fill("2020-03-01");
-  await page.getByLabel("Dated to").fill("2020-03-31");
+  await fillIn(page, { "Dated from": "2020-03-01", "Dated to": "2020-03-31" });
   await expect(page).toHaveURL(/from=2020-03-01.*to=2020-03-31/);
   await expect(rowOf(page, old)).toBeVisible();
   await expect(rowOf(page, invoiceNos[1]!)).toHaveCount(0);
@@ -228,8 +223,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
   const taxPicker = dialog.getByRole("combobox", { name: "Tax code, line 1" });
   await expect(taxPicker).toHaveText(`${unrated} · no rate set`);
   const warning = dialog.getByTestId("manual-invoice-tax-warning");
-  await expect(warning).toContainText(`Tax code ${unrated} has no rate set`);
-  await expect(warning).toContainText("Setup > Codes");
+  await says(warning, `Tax code ${unrated} has no rate set`, "Setup > Codes");
 
   // A code with a rate reads by its description, and the warning goes.
   await taxPicker.click();
@@ -251,14 +245,11 @@ test("voids a pending manual invoice after asking for a reason", async ({ page, 
   await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible();
   // A pending invoice is voided, not credited.
   await expect(sheet.getByRole("button", { name: "Raise credit note" })).toHaveCount(0);
-  await sheet.getByRole("button", { name: "Void" }).click();
-
-  const confirm = page.getByRole("dialog", { name: /^Void/ });
+  const confirm = await openDialog(sheet, "Void", /^Void/);
   await expect(
     confirm.getByRole("heading", { name: `Void manual invoice ${first}?` }),
   ).toBeVisible();
-  await confirm.getByRole("button", { name: "Void manual invoice" }).click();
-  await expect(confirm.getByRole("alert")).toContainText("Say why");
+  await isRefused(confirm, "Void manual invoice", "Say why");
   await confirm.getByLabel("Reason").fill("ZZ raised against the wrong account");
   await closeWith(confirm, "Void manual invoice");
 
@@ -279,14 +270,12 @@ test("raises credit notes against an issued invoice, never more than was invoice
 
   // From the invoice page: credit part of the first line.
   await page.goto(`/invoices/${first}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  const dialog = await openDialog(page, "Raise credit note", "Raise credit note");
   await expect(dialog.getByText("ZZ test carton")).toBeVisible();
   await dialog.getByLabel("Quantity to credit on line 1").fill("400");
   // 400 of 1,000 cartons at 0.55 each.
   await expect(dialog.getByTestId("credit-total")).toContainText("220.00");
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await isRefused(dialog, "Raise credit note", "Say why");
   await dialog.getByLabel("Reason").fill("ZZ 400 cartons damaged");
   await dialog.getByRole("button", { name: "Raise credit note" }).click();
 
@@ -303,8 +292,7 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
   await expect(sheet.getByText("Credit notes against this invoice")).toBeVisible();
-  await sheet.getByRole("button", { name: "Raise credit note" }).click();
-  const second = page.getByRole("dialog", { name: "Raise credit note" });
+  const second = await openDialog(sheet, "Raise credit note", "Raise credit note");
   await second.getByLabel("Quantity to credit on line 1").fill("601");
   await second.getByLabel("Reason").fill("ZZ rest of the order returned");
   await expect(second.getByTestId("credit-unusable")).toContainText("only 600 left to credit");

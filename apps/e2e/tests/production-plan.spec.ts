@@ -2,6 +2,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { millBoard, newJob, testCode } from "./print-helpers.ts";
+import { choose, rowWith, says } from "./screen.ts";
 
 /**
  * Each job's board on the planning screens (OrderlineBOX PCKe026, PCKe012, PCKt020,
@@ -38,23 +39,17 @@ test("the production plan shows each job's board, route and order line", async (
   await expect(page.getByRole("heading", { name: "Production plan", level: 1 })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Production plan" });
-  const row = table.getByRole("row").filter({ hasText: String(job.woNo) });
-  await expect(row).toContainText(`PO-${job.code}`);
-  await expect(row).toContainText(job.ref);
-  await expect(row).toContainText("ZZ Mill");
-  await expect(row).toContainText(job.machineCode);
-  await expect(row).toContainText("To order");
+  const row = rowWith(table, String(job.woNo));
+  await says(row, `PO-${job.code}`, job.ref, "ZZ Mill", job.machineCode, "To order");
   await expect(row.getByRole("img", { name: "Board short" })).toBeVisible();
 
   // The material availability view: short of board, not in stock.
-  await page.getByRole("combobox", { name: "Board" }).click();
-  await page.getByRole("option", { name: "Board short" }).click();
+  await choose(page, "Board", "Board short");
   await expect(page).toHaveURL(/board=short/);
   await expect(row).toBeVisible();
-  await page.getByRole("combobox", { name: "Board" }).click();
-  await page.getByRole("option", { name: "Board in stock" }).click();
+  await choose(page, "Board", "Board in stock");
   await expect(page).toHaveURL(/board=in_stock/);
-  await expect(table.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(0);
+  await expect(rowWith(table, String(job.woNo))).toHaveCount(0);
 
   // Export.
   const download = page.waitForEvent("download");
@@ -70,7 +65,7 @@ test("the production plan narrows to one customer and to one sales order", async
   const b = await boardJob(rpc);
   await page.goto(`/production/plan?to=${businessDaysFromToday(30)}&customer=${a.code}`);
   const table = page.getByRole("table", { name: "Production plan" });
-  const rowOf = (woNo: number) => table.getByRole("row").filter({ hasText: String(woNo) });
+  const rowOf = (woNo: number) => rowWith(table, String(woNo));
   await expect(rowOf(a.woNo)).toBeVisible();
   await expect(rowOf(b.woNo)).toHaveCount(0);
 
@@ -85,8 +80,7 @@ test("the production plan narrows to one customer and to one sales order", async
   await expect(rowOf(a.woNo)).toHaveCount(0);
 
   // Every customer again, then one sales order.
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByRole("option", { name: "All customers" }).click();
+  await choose(page, "Customer", "All customers");
   await expect(search).toBeHidden();
   await expect(page).not.toHaveURL(/customer=/);
   await page.getByLabel("Sales order").fill(String(a.orderNo));
@@ -159,7 +153,7 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   // Wide enough for the reference columns, left out of a narrower window.
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/production?list=to-print&q=${job.code}`);
-  const row = page.getByRole("row").filter({ hasText: String(job.woNo) });
+  const row = rowWith(page, String(job.woNo));
   await expect(row.getByRole("cell", { name: job.ref, exact: true })).toBeVisible();
   await expect(row).toContainText(`PO-${job.code}`);
   await expect(page.getByRole("button", { name: "Print picked" })).toBeDisabled();

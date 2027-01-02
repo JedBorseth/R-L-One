@@ -8,6 +8,7 @@ import {
   orderItem,
   priceAndApprove,
 } from "./records.ts";
+import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
 
 /** A made-up stock sheet with 500 on a pallet. */
 async function stockSheet(rpc: Rpc, code: string) {
@@ -89,21 +90,18 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await page.goto(`/specs/${kit}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   await expect(panel.getByText("Not a kit")).toBeVisible();
-  await panel.getByRole("button", { name: "Add components" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await dialog.getByRole("button", { name: "Add component" }).click();
   await dialog.getByRole("textbox", { name: "Component 2 item" }).fill(String(pad));
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
   await closeWith(dialog, "Save components");
   const components = panel.getByRole("group", { name: "Components", exact: true });
-  await expect(components.getByRole("row").filter({ hasText: String(box) })).toBeVisible();
-  await expect(components.getByRole("row").filter({ hasText: String(pad) })).toContainText("2");
+  await expect(rowWith(components, String(box))).toBeVisible();
+  await expect(rowWith(components, String(pad))).toContainText("2");
   // 100 kits: a box and two pads at 1.20 each, plus 100 / 200 h x 4 x 40 = 80 of labour.
   const cost = panel.getByRole("table", { name: "Kit cost" }).getByRole("row").nth(1);
-  await expect(cost).toContainText("$3.60");
-  await expect(cost).toContainText("$0.80");
-  await expect(cost).toContainText("$4.40");
+  await says(cost, "$3.60", "$0.80", "$4.40");
   // Its machine has a labour rate, so there is none to warn of.
   await expect(panel.getByText("No labour rate in Setup")).toHaveCount(0);
 
@@ -124,19 +122,16 @@ test("enters a kit's components on its item, orders it, and assembles it", async
 
   await page.goto(`/production/${kitWoNo}`);
   const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
-  await expect(kitPanel).toContainText("0 of 100 kits assembled");
-  await expect(kitPanel).toContainText("100 ready to assemble");
+  await says(kitPanel, "0 of 100 kits assembled", "100 ready to assemble");
   await expect(kitPanel.getByRole("link", { name: String(padJob) })).toBeVisible();
 
   // Assembly is booked as a crew: kits done, the crew lead and crew size, no hours per
   // operator. The steps are not booked on their own.
   await expect(page.getByRole("button", { name: "Book production" })).toHaveCount(0);
-  await kitPanel.getByRole("button", { name: "Assemble kits" }).click();
-  const assemble = page.getByRole("dialog");
+  const assemble = await openDialog(kitPanel, "Assemble kits");
   await expect(assemble.getByRole("spinbutton", { name: "Kits" })).toHaveValue("100");
   await assemble.getByRole("spinbutton", { name: "Crew" }).fill("3");
-  await assemble.getByRole("combobox", { name: "Crew lead" }).click();
-  await page.getByRole("option", { name: crewLead }).click();
+  await choose(assemble, "Crew lead", crewLead);
   // Full pallets of the kit's 30 and a part pallet for the rest, not four of 25; each can be
   // changed, and they must add up to the kits.
   const pallets = (line: number) =>
@@ -189,8 +184,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/specs/${kit}`);
   const panel = page.locator("section").filter({ hasText: "Kit components" });
-  await panel.getByRole("button", { name: "Add components" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await dialog.getByRole("button", { name: "Add bought-in part" }).click();
   await page
@@ -200,12 +194,10 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.getByRole("option", { name: partNo }).click();
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
   await dialog.getByRole("spinbutton", { name: "Component 2 cost each" }).fill("0.25");
-  await dialog.getByRole("combobox", { name: "Component 2 supplier" }).click();
-  await page.getByRole("option", { name: supplierName }).click();
+  await choose(dialog, "Component 2 supplier", supplierName);
   await closeWith(dialog, "Save components");
   const foam = panel.getByRole("group", { name: "Components", exact: true }).getByRole("row");
-  await expect(foam.filter({ hasText: partNo })).toContainText("Bought in");
-  await expect(foam.filter({ hasText: partNo })).toContainText("$0.25");
+  await says(foam.filter({ hasText: partNo }), "Bought in", "$0.25");
 
   await rpc.setSpecStatus({ specNo: kit, status: "approved" });
   const created = await orderItem(rpc, kit, 100, { price: 9, useComponentStock: false, dueIn: 10 });
@@ -215,7 +207,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.goto(`/production/${kitWoNo}`);
   const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
   await expect(kitPanel).toContainText("every component made new, none from stock");
-  const foamRow = kitPanel.getByRole("row").filter({ hasText: partNo });
+  const foamRow = rowWith(kitPanel, partNo);
   await expect(foamRow).toContainText("200 to order");
   await foamRow.getByRole("link", { name: "Order it" }).click();
   const what = `${partNo} on job ${kitWoNo}`;
@@ -273,7 +265,7 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
   const price = page.getByRole("spinbutton", { name: `Price of ${what}`, exact: true });
   await expect(quantity).toHaveValue("500");
   await expect(price).toHaveValue("0.33");
-  await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText(
+  await expect(rowWith(page, partNo)).toContainText(
     "Min. order 500 · 10% overs · $40.00 set-up in the price",
   );
   // Buying more spreads the set-up thinner.
@@ -299,19 +291,16 @@ test("amending a kit line changes its components and keeps it on the history", a
 
   // The dialog lists what each component will do.
   await page.goto(`/orders/${created.order.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: /^Amend quantity/ }).click();
+  await pickAction(page, "Actions for line 1", /^Amend quantity/);
   const amend = page.getByRole("dialog");
   await amend.getByRole("textbox", { name: "Quantity" }).fill("150");
   const changes = amend.getByRole("list", { name: "Kit components" });
-  await expect(changes).toContainText("qty 100 → 150");
-  await expect(changes).toContainText(`${partNo}: to order 200 → 300`);
+  await says(changes, "qty 100 → 150", `${partNo}: to order 200 → 300`);
   // Left alone, the job and its components do not change.
   await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
   await expect(changes).toHaveCount(0);
   await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
   await closeWith(amend, "Save amendment");
   const history = page.getByRole("list", { name: "Line changes" });
-  await expect(history).toContainText("Qty 100 → 150");
-  await expect(history).toContainText(`${partNo}: to order 200 → 300`);
+  await says(history, "Qty 100 → 150", `${partNo}: to order 200 → 300`);
 });

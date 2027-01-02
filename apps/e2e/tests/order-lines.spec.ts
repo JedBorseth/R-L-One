@@ -4,6 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -39,8 +40,7 @@ async function despatch(
   for (const line of lines) {
     await page.getByRole("checkbox", { name: `Select line ${orderNo}/${line.lineNo}` }).check();
   }
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   for (const line of lines) {
     await dialog
       .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
@@ -94,8 +94,8 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
-  const outer = page.getByRole("row").filter({ hasText: "ZZ outer carton" });
-  const inner = page.getByRole("row").filter({ hasText: "ZZ inner tray" });
+  const outer = rowWith(page, "ZZ outer carton");
+  const inner = rowWith(page, "ZZ inner tray");
   await expect(outer).toContainText("1,000");
   await expect(inner).toContainText("500");
 
@@ -136,8 +136,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await expect(dialog).toBeVisible();
 
@@ -148,10 +147,8 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
   await expect(late).toHaveCount(0);
 
-  await dialog.getByLabel("Quantity", { exact: true }).fill("500");
-  await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
-  await dialog.getByRole("combobox", { name: "Why it moves" }).click();
-  await page.getByRole("option", { name: "Customer asked" }).click();
+  await fillIn(dialog, { Quantity: "500", "Due date": newDue }, { exact: true });
+  await choose(dialog, "Why it moves", "Customer asked");
   await expect(dialog.getByText(`Job ${woNo}`)).toBeVisible();
   await expect(
     dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),
@@ -166,13 +163,10 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await dialog.getByRole("button", { name: "Save amendment" }).click();
 
   await expect(page.getByText("Line 1 amended")).toBeVisible();
-  const line = page.getByRole("row").filter({ hasText: "ZZ amended carton" });
-  await expect(line).toContainText("500");
-  await expect(line).toContainText("$2.00");
+  const line = rowWith(page, "ZZ amended carton");
+  await says(line, "500", "$2.00");
   const history = page.getByRole("list", { name: "Line changes" });
-  await expect(history).toContainText("Qty 1,000 → 500");
-  await expect(history).toContainText("(re-priced)");
-  await expect(history).toContainText(`Job ${woNo} qty 1,000 → 500`);
+  await says(history, "Qty 1,000 → 500", "(re-priced)", `Job ${woNo} qty 1,000 → 500`);
   await expect(history).toContainText("ZZ customer cut the run");
 
   const job = await rpc.getWorksOrder({ woNo });
@@ -198,8 +192,7 @@ test("closes the job of a line cut to what has shipped", async ({ page, rpc }) =
   });
 
   await page.goto(`/orders/${order.orderNo}`);
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
-  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByLabel("Quantity", { exact: true }).fill("400");
   await expect(dialog.getByRole("checkbox", { name: `Close job ${woNo}` })).toBeChecked();
@@ -228,8 +221,7 @@ test("lines for one item share its price break, and re-price together", async ({
   await page.getByRole("button", { name: "Add line" }).click();
   await page.getByRole("option").filter({ hasText: "ZZ depot carton" }).click();
   const added = page.getByRole("region", { name: "Line 2", exact: true });
-  await added.getByLabel("Quantity", { exact: true }).fill("500");
-  await added.getByLabel("Due date", { exact: true }).fill(due);
+  await fillIn(added, { Quantity: "500", "Due date": due }, { exact: true });
   const others = page.getByRole("list", { name: "Other lines for the same item" });
   await expect(others).toContainText("Line 1 · 500: $2.000 ea → $1.500 ea");
   await expect(page.getByRole("radio", { name: "Re-price it too" })).toBeChecked();
@@ -240,8 +232,7 @@ test("lines for one item share its price break, and re-price together", async ({
   expect(await pricesOf()).toEqual([1.5, 1.5]);
 
   // Cancelling one leaves 500, back at that break.
-  await page.getByRole("button", { name: "Actions for line 2" }).click();
-  await page.getByRole("menuitem", { name: "Cancel line" }).click();
+  await pickAction(page, "Actions for line 2", "Cancel line");
   const dialog = page.getByRole("dialog", { name: "Cancel line 2?" });
   await expect(dialog.getByRole("listitem")).toHaveText("Line 1 · 500: $1.500 ea → $2.000 ea");
   await dialog.getByRole("button", { name: "Cancel line" }).click();

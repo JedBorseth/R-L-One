@@ -1,6 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { choose, rowWith, says } from "./screen.ts";
 
 /**
  * Picking the roll when planning a job (Trello card 99): 1,000 sheets 24" x 30" off a 48" roll
@@ -93,9 +94,8 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await expect(pick.getByLabel("Linear feet")).toHaveValue("1250");
   await expect(pick.getByTestId("worked-feet")).toContainText("2 across, 500 cuts");
   await closeWith(pick, "Plan roll");
-  const row = panel.getByRole("row").filter({ hasText: `roll #${roll48.palletId}` });
-  await expect(row).toContainText("1,250 lin ft");
-  await expect(row).toContainText("Held");
+  const row = rowWith(panel, `roll #${roll48.palletId}`);
+  await says(row, "1,250 lin ft", "Held");
 
   // The planner can change the feet.
   await panel.getByRole("button", { name: `Change roll #${roll48.palletId}` }).click();
@@ -104,8 +104,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   });
   await change.getByLabel("Linear feet").fill("1300");
   await closeWith(change, "Save roll");
-  await expect(row).toContainText("1,300 lin ft");
-  await expect(row).toContainText("typed");
+  await says(row, "1,300 lin ft", "typed");
 
   // Booking the run: the planned feet fill in to confirm or change; 1,280 were used.
   await page.getByRole("button", { name: "Book production" }).first().click();
@@ -120,8 +119,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await expect(complete).toBeChecked();
   await complete.click();
   await expect(complete).not.toBeChecked();
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await choose(book, "Operator", `ZZ Operator ${code}`);
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
   await expect(panel).toContainText(`Used 1,280 lin ft off 48" roll #${roll48.palletId}`);

@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
 
 /** What goes wrong when invoices are corrected in a hurry, or by two people at once. */
 
@@ -31,8 +32,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
 
   // Pending: Edit.
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  const edit = await openDialog(page, "Edit", `Edit invoice ${invoiceNo}`, { exact: true });
   await edit.getByLabel("Customer PO").fill("ZZ-PO-NEW");
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog");
@@ -48,8 +48,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
 
   // Issued: Amend, whose notes keep their lines.
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-  await page.getByRole("button", { name: "Amend", exact: true }).click();
-  const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  const amend = await openDialog(page, "Amend", `Amend invoice ${invoiceNo}`, { exact: true });
   await amend.getByLabel("Notes").fill("ZZ first line\nZZ second line");
   await amend.getByLabel("Reason for the amendment").fill("ZZ notes asked for");
   await page.keyboard.press("Escape");
@@ -75,15 +74,12 @@ test("a forgotten charge goes on a pending invoice, and comes off again", async 
   await editButton.click();
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
   await edit.getByRole("button", { name: "Add charge" }).click();
-  await edit.getByRole("button", { name: "Save invoice" }).click();
-  await expect(edit.getByRole("alert")).toContainText("New line 1 needs a description");
-  await edit.getByLabel("Description, new line 1").fill("ZZ rush charge");
-  await edit.getByLabel("Quantity, new line 1").fill("2");
+  await isRefused(edit, "Save invoice", "New line 1 needs a description");
+  await fillIn(edit, { "Description, new line 1": "ZZ rush charge", "Quantity, new line 1": "2" });
   await edit.getByLabel("Price, new line 1").fill("45");
   await expect(edit.getByTestId("edit-invoice-total")).toContainText("290.00");
   await closeWith(edit, "Save invoice");
-  await expect(page.locator("main")).toContainText("ZZ rush charge");
-  await expect(page.locator("main")).toContainText("290.00");
+  await says(page.locator("main"), "ZZ rush charge", "290.00");
 
   await editButton.click();
   await edit.getByRole("button", { name: "Take off line 2" }).click();
@@ -104,12 +100,11 @@ test("an issued invoice keeps its terms when the customer's change, until it is 
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText("Net 30");
   await expect(page.locator("main")).not.toContainText("Net 60");
-  await page.getByRole("button", { name: "Amend", exact: true }).click();
-  const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  const amend = await openDialog(page, "Amend", `Amend invoice ${invoiceNo}`, { exact: true });
   await amend.getByLabel("Use the customer's address, terms and tax number").check();
   await amend.getByLabel("Reason for the amendment").fill("ZZ issued on the wrong terms");
   await closeWith(amend, "Save amendment");
-  await expect(page.getByRole("row").filter({ hasText: "Payment terms" })).toContainText("Net 60");
+  await expect(rowWith(page, "Payment terms")).toContainText("Net 60");
 });
 
 test("amending shows what the invoice will come to, and an error goes once it is put right", async ({
@@ -120,8 +115,7 @@ test("amending shows what the invoice will come to, and an error goes once it is
   const { invoiceNo } = await pendingInvoice(rpc, { ratePct: 10 });
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Amend", exact: true }).click();
-  const amend = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  const amend = await openDialog(page, "Amend", `Amend invoice ${invoiceNo}`, { exact: true });
   const total = amend.getByTestId("amend-total");
   await expect(total).toHaveText("$220.00");
   const price = amend.getByLabel("Price, line 1");
@@ -152,8 +146,7 @@ test("a credit for the wrong customer is billed again to the right one", async (
   await rpc.createCustomer({ code: right, name: `ZZ Right ${right}`, taxCode: tax.code });
 
   await page.goto(`/invoices/${credit.invoiceNo}`);
-  await page.getByRole("button", { name: "Bill another customer" }).click();
-  const dialog = page.getByRole("dialog", { name: "Bill another customer" });
+  const dialog = await openDialog(page, "Bill another customer", "Bill another customer");
   const search = page.getByPlaceholder("Search customer name or code…");
   await dialog.getByRole("combobox", { name: "Customer" }).click();
   await search.fill(right);
@@ -165,8 +158,7 @@ test("a credit for the wrong customer is billed again to the right one", async (
 
   // It opens the new invoice, which names the credit note and is named by it.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("Raised after credit");
-  await expect(page.locator("main")).toContainText(`ZZ Right ${right}`);
+  await says(page.locator("main"), "Raised after credit", `ZZ Right ${right}`);
   const { replacementInvoiceNo } = await rpc.getInvoice({ invoiceNo: credit.invoiceNo });
   await expect(page).toHaveURL(new RegExp(`/invoices/${replacementInvoiceNo}$`));
 });
@@ -186,8 +178,7 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   });
 
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  const dialog = await openDialog(page, "Raise credit note", "Raise credit note");
   await expect(dialog).toContainText("0.413");
   await dialog.getByRole("button", { name: "Credit everything left" }).click();
   await expect(dialog.getByTestId("credit-total")).toContainText("31.30");
@@ -199,7 +190,7 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(code);
-  const rows = page.getByRole("row").filter({ hasText: code });
+  const rows = rowWith(page, code);
   await expect(rows).toHaveCount(2);
   const total = page.getByRole("columnheader", { name: "Total" });
   await total.getByRole("button").click();
@@ -227,20 +218,16 @@ test("an issued credit note is amended, then voided, with a reason", async ({ pa
   // More than the invoice has left to credit is refused, saying how much there is.
   const quantity = amend.getByLabel("Quantity, line 1");
   await quantity.fill("101");
-  await amend.getByRole("button", { name: "Save amendment" }).click();
-  await expect(amend.getByRole("alert")).toContainText("100 left to credit");
+  await isRefused(amend, "Save amendment", "100 left to credit");
   await quantity.fill("40");
   await closeWith(amend, "Save amendment");
   await expect(page.locator("main")).toContainText("80.00");
 
-  await page.getByRole("button", { name: "Void", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: new RegExp(`Void .*${creditNo}`) });
+  const dialog = await openDialog(page, "Void", new RegExp(`Void .*${creditNo}`), { exact: true });
   await dialog.getByLabel("Reason").fill("ZZ wrong invoice");
   await closeWith(dialog, /^Void/);
   const amendments = page.getByRole("table").filter({ hasText: "ZZ miscounted" });
-  await expect(amendments.getByRole("row").filter({ hasText: "ZZ wrong invoice" })).toContainText(
-    "Status",
-  );
+  await expect(rowWith(amendments, "ZZ wrong invoice")).toContainText("Status");
 });
 
 test("a tax rate of three decimals prints in full", async ({ page, rpc }) => {
@@ -256,8 +243,7 @@ test("a credit on account needs no invoice, says so, and is issued like any othe
   const { code } = await pendingInvoice(rpc, { ratePct: 10 });
   await page.goto("/invoices");
   await expect(page.getByRole("table")).toBeVisible();
-  await page.getByRole("button", { name: "New credit on account" }).click();
-  const dialog = page.getByRole("dialog", { name: "New credit on account" });
+  const dialog = await openDialog(page, "New credit on account", "New credit on account");
   await expect(dialog).toContainText("Not checked against an invoice");
   const search = page.getByPlaceholder("Search customer name or code…");
   await dialog.getByRole("combobox", { name: "Customer" }).click();
@@ -265,13 +251,11 @@ test("a credit on account needs no invoice, says so, and is issued like any othe
   await page.getByRole("option", { name: new RegExp(code) }).click();
   await expect(search).toBeHidden();
   await dialog.getByLabel("Old invoice no.").fill("ZZ-OLD-77");
-  await dialog.getByLabel("Description, line 1").fill("ZZ cartons short");
-  await dialog.getByLabel("Quantity, line 1").fill("20");
+  await fillIn(dialog, { "Description, line 1": "ZZ cartons short", "Quantity, line 1": "20" });
   await dialog.getByLabel("Price, line 1", { exact: true }).fill("1.5");
   await expect(dialog.getByTestId("credit-on-account-total")).toContainText("33.00");
   // No reason, no credit.
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await isRefused(dialog, "Raise credit note", "Say why");
   await dialog.getByLabel("Reason").fill("ZZ short on the old invoice");
   await closeWith(dialog, "Raise credit note");
 
@@ -292,8 +276,7 @@ test("a percentage is credited on every line, and the credit names its replaceme
   const { code, invoiceNo } = await pendingInvoice(rpc, { ratePct: 10 });
   await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  const dialog = await openDialog(page, "Raise credit note", "Raise credit note");
   await dialog.getByRole("radio", { name: "Percentage" }).click();
   // No total from a number that can't be used, which would look like the real one.
   await dialog.getByLabel("Percentage to credit on every line").fill("150");
@@ -311,8 +294,7 @@ test("a percentage is credited on every line, and the credit names its replaceme
     customerCode: code,
     lines: [{ description: "ZZ billed again", quantity: 1, price: 30 }],
   });
-  await page.getByRole("button", { name: "Replaced by" }).click();
-  const link = page.getByRole("dialog", { name: "Which invoice replaces it?" });
+  const link = await openDialog(page, "Replaced by", "Which invoice replaces it?");
   await link.getByLabel("Invoice number").fill(String(replacement.invoiceNo));
   await closeWith(link, "Save");
   await page

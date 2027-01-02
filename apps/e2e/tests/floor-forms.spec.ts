@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { isRefused, openDialog } from "./screen.ts";
 
 /**
  * Counts typed on the shop floor and in the office are booked once and never lost: a dropped
@@ -93,8 +94,7 @@ test("a correction made meanwhile is not taken off twice", async ({ page, rpc })
     completeOperation: false,
   });
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: /^Edit booking of/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, /^Edit booking of/);
   const good = dialog.getByRole("spinbutton", { name: "Good" });
   await expect(good).toHaveValue("500");
 
@@ -106,8 +106,7 @@ test("a correction made meanwhile is not taken off twice", async ({ page, rpc })
   // Somebody else takes the same 100 off first.
   await rpc.correctBooking({ bookingId: booking.id, goodQty: -100 });
   await good.fill("400");
-  await dialog.getByRole("button", { name: "Save correction" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("it now stands at 400 good");
+  await isRefused(dialog, "Save correction", "it now stands at 400 good");
   expect((await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(400);
 });
 
@@ -115,8 +114,7 @@ test("a count being typed outlives another screen's change to the run", async ({
   const { woNo, machineCode, operationId, operatorCode } = await jobToBook(rpc);
   const timer = await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await page.goto(`/floor?machine=${machineCode}`);
-  await page.getByRole("button", { name: "Add count" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Add count");
   const good = dialog.getByRole("textbox", { name: "Good" });
   await good.fill("250");
 

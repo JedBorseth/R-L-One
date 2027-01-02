@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
+import { openDialog, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -23,8 +24,7 @@ test("a credit override's customer is found by name, not typed as a code", async
   await expect(
     page.getByRole("table").or(page.getByText("No credit overrides.")).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Add override" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add credit override" });
+  const dialog = await openDialog(page, "Add override", "Add credit override");
 
   // Nothing is chosen yet, and the override can't be added without a customer.
   const customer = dialog.getByRole("combobox", { name: "Customer" });
@@ -37,11 +37,9 @@ test("a credit override's customer is found by name, not typed as a code", async
   await customer.click();
   await page.getByPlaceholder("Search customer name or code…").fill(name);
   await page.getByRole("option", { name: new RegExp(code) }).click();
-  await expect(customer).toContainText(name);
-  await expect(customer).toContainText(code);
+  await says(customer, name, code);
 
   await closeWith(dialog, "Add override");
-  const row = page.getByRole("row").filter({ hasText: `ZZ paid ${code}` });
-  await expect(row).toContainText(name);
-  await expect(row).toContainText("Open");
+  const row = rowWith(page, `ZZ paid ${code}`);
+  await says(row, name, "Open");
 });

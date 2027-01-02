@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
+import { openDialog } from "./screen.ts";
 
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -54,8 +55,7 @@ test("asks before creating a shipment, since it also invoices", async ({ page })
   test.skip(await empty.isVisible(), "No lines are ready to ship in this database");
 
   await boxes.first().check();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByText("This also raises the invoice")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Ship and invoice" })).toBeEnabled();
   await closeWith(dialog, "Cancel");

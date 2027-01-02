@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { choose, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -32,8 +33,7 @@ test("books the last step and its goods into stock in one go, on a two-line pall
 
   await page.getByRole("button", { name: "Book production" }).first().click();
   const book = page.getByRole("dialog", { name: "Book production" });
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: operator }).click();
+  await choose(book, "Operator", operator);
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
   // A full booking: Operation complete stays ticked, so the goods go into stock with it.
   await expect(book.getByRole("checkbox", { name: "Operation complete" })).toBeChecked();
@@ -62,16 +62,14 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   await expect(each(2)).toHaveValue("250");
   await pallets(2).fill("2");
   await each(2).fill("125");
-  await expect(total).toContainText("5 pallets");
-  await expect(total).toContainText("1,000 of 1,000");
+  await says(total, "5 pallets", "1,000 of 1,000");
 
   // The last of the job: the last-off check, and a reason for five pallets where four would do.
   await stock.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ split the last pallet");
 
   // Into the chosen warehouse, with pallet labels.
-  await stock.getByRole("combobox", { name: "Warehouse" }).click();
-  await page.getByRole("option", { name: warehouse }).click();
+  await choose(stock, "Warehouse", warehouse);
   const labels = stock.getByRole("checkbox", { name: "Print pallet labels" });
   if (!(await labels.isChecked())) await labels.click();
 
@@ -100,11 +98,9 @@ test("books the steps run together with the last one in the same go", async ({ p
   // The first step has none before it to run with.
   const together = book.getByRole("group", { name: "Run together with it" });
   await expect(together).toHaveCount(0);
-  await book.getByRole("combobox", { name: "Operation" }).click();
-  await page.getByRole("option", { name: new RegExp(`20 · ${second}`) }).click();
+  await choose(book, "Operation", new RegExp(`20 · ${second}`));
   await together.getByRole("checkbox", { name: /^10 · / }).click();
-  await book.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: operator }).click();
+  await choose(book, "Operator", operator);
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
   // The last step's goods go into stock with it: a new item's last-off has no photo, so say why.
   const stock = book.getByRole("region", { name: "Into stock" });

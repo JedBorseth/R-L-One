@@ -1,6 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
+import { choose, pickAction, rowWith } from "./screen.ts";
 
 // Wide enough for the line's Trip column: a narrower screen leaves it out.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -34,19 +35,17 @@ test("an order line shows its planned trip, and a new due date takes it off", as
 
     // The line names its trip and the trip's day, linked to the trips board.
     await page.goto(`/orders/${job.orderNo}`);
-    const line = page.getByRole("row").filter({ hasText: "ZZ printed carton" });
+    const line = rowWith(page, "ZZ printed carton");
     await expect(line).toContainText(`Planned on ${label}, ${shownDate(due)}`);
     await expect(line.getByRole("link", { name: label })).toBeVisible();
 
     // A new due date says the line is planned, and offers to take it off the trip.
-    await page.getByRole("button", { name: "Actions for line 1" }).click();
-    await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+    await pickAction(page, "Actions for line 1", "Amend quantity, date or price…");
     const dialog = page.getByRole("dialog", { name: "Amend line 1" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(`Planned on ${label}`)).toBeHidden();
     await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
-    await dialog.getByRole("combobox", { name: "Why it moves" }).click();
-    await page.getByRole("option", { name: "Customer asked" }).click();
+    await choose(dialog, "Why it moves", "Customer asked");
     await expect(dialog.getByText(`Planned on ${label}`)).toBeVisible();
     const takeOff = dialog.getByRole("checkbox", { name: `Take it off ${label}` });
     await expect(takeOff).toBeChecked();

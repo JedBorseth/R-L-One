@@ -2,6 +2,7 @@ import { fillMoment } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { openDialog, rowWith } from "./screen.ts";
 
 /**
  * A tablet or office computer set to US Pacific time, an hour behind the plant in winter since
@@ -32,8 +33,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   await page.goto(`/production/${woNo}`);
   const clock = page.getByRole("list", { name: "Running timers" }).getByRole("listitem");
   const started = new Date(Math.floor((Date.now() - 3 * HOUR) / 60_000) * 60_000);
-  await clock.getByRole("button", { name: "Correct" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(clock, "Correct");
   await fillMoment(dialog, "Started at", plant(started).slice(0, 16));
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(clock).toContainText(`since ${shown(started)}`);
@@ -52,7 +52,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
   const booking = bookings.find((b) => b.goodQty === 40);
   expect(new Date(booking!.bookedAt)).toEqual(stopped);
   expect(bookings.reduce((sum, b) => sum + b.runHours, 0)).toBeCloseTo(1.5, 2);
-  const booked = page.getByRole("row").filter({ hasText: operatorCode });
+  const booked = rowWith(page, operatorCode);
   await expect(booked).toHaveCount(bookings.length);
   await expect(booked.filter({ hasText: shown(stopped) })).toBeVisible();
   const status = page.locator('[data-col="status"]').filter({ hasText: "Started" });
@@ -68,8 +68,6 @@ test("a device in another time zone shows and takes the plant's times", async ({
     await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0");
     await closeWith(dialog, "Save correction");
   }
-  await expect(
-    page.getByRole("row").filter({ hasText: "Corrected by" }).filter({ hasText: "-40" }),
-  ).toBeVisible();
+  await expect(rowWith(page, "Corrected by").filter({ hasText: "-40" })).toBeVisible();
   await expect(status).toBeHidden();
 });

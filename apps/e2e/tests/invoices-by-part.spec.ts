@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { customerNamed } from "./records.ts";
+import { rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -32,8 +33,8 @@ test("a part's Invoices button lists the invoices with a line for it", async ({ 
   await expect(page.getByRole("link", { name: new RegExp(partNo) })).toBeVisible();
 
   // Only the invoice with a line for the part, though both are the customer's.
-  await expect(page.getByRole("row").filter({ hasText: String(withPart.invoiceNo) })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: String(without.invoiceNo) })).toHaveCount(0);
+  await expect(rowWith(page, String(withPart.invoiceNo))).toBeVisible();
+  await expect(rowWith(page, String(without.invoiceNo))).toHaveCount(0);
 
   // Back to the whole register.
   await page.getByRole("link", { name: "Show all invoices" }).click();

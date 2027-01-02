@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
+import { choose } from "./screen.ts";
 
 test("prints a label for each pallet a job made", async ({ page, rpc }) => {
   const { code, woNo } = await newJob(rpc);
@@ -109,8 +110,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   // The ruled line to write an address on is captioned "DELIVER TO".
   expect(before.text).not.toContain("DELIVER TO");
 
-  await page.getByRole("combobox", { name: "Supplier label" }).click();
-  await page.getByRole("option", { name: `PO ${po.poNo} · ZZ Supplier ${supplier}` }).click();
+  await choose(page, "Supplier label", `PO ${po.poNo} · ZZ Supplier ${supplier}`);
   await expect(page).toHaveURL(new RegExp(`supplier=${po.poNo}`));
   const supplied = await pdfSaying(page, `SUPPLIER ZZ Supplier ${supplier}`);
   expect(squashed(supplied.text)).toContain(`R&LPO${po.poNo}`);

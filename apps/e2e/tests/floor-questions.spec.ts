@@ -3,6 +3,7 @@ import { fillMoment } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
+import { choose, openDialog } from "./screen.ts";
 
 /**
  * What the machine's tablet asks before it books something that can't be right: a count past
@@ -53,8 +54,7 @@ test("a count above what came from the machine before is asked about, and booked
 }) => {
   const { woNo, first, step } = await onTheClock(rpc, { kind: "run", second: true });
   await openTablet(page, step.machineCode);
-  await page.getByRole("button", { name: "Stop" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Stop");
   // What came is offered once the route is read, which the question needs too.
   await expect(dialog.getByRole("button", { name: "All 46 that came" })).toBeVisible();
   await dialog.getByRole("textbox", { name: "Good" }).fill("60");
@@ -83,8 +83,7 @@ test("a setup clock left running is asked about before its time is booked", asyn
     startedAt: new Date(Date.now() - 380 * 60_000).toISOString(),
   });
   await openTablet(page, step.machineCode);
-  await page.getByRole("button", { name: "Start run" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Start run");
   await expect(dialog).toContainText("Did the setup really take 6 h 20 min?");
   await expect(dialog.getByRole("button", { name: "Book 6 h 20 min" })).toBeInViewport({
     ratio: 1,
@@ -121,8 +120,7 @@ test("a run another screen booked says who booked how many, and books nothing mo
 }) => {
   const { woNo, step, timer, operator } = await onTheClock(rpc, { kind: "run" });
   await openTablet(page, step.machineCode);
-  await page.getByRole("button", { name: "Stop" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Stop");
   await dialog.getByRole("textbox", { name: "Good" }).fill("36");
 
   await rpc.stopTimer({ timerId: timer.id, goodQty: 36 });
@@ -235,8 +233,7 @@ test("work made before its job was raised, or for more than a day, is asked abou
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click({ timeout: 30_000 });
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await choose(dialog, "Operator", `ZZ Operator ${code}`);
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("10");
   // A part of the run: nothing goes to stock with it.
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
@@ -262,8 +259,7 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   const { woNo, step, timer } = await onTheClock(rpc, { kind: "run" });
   await rpc.updateTimer({ timerId: timer.id, startedAt: hoursAgo(20).toISOString() });
   await openTablet(page, step.machineCode);
-  await page.getByRole("button", { name: "Stop" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Stop");
   await expect(dialog).toContainText("Did the run really take 20 h?");
   await expect(dialog.getByRole("button", { name: "Book", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "1", exact: true }).click();

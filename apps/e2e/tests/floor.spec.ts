@@ -5,6 +5,7 @@ import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { scan } from "./scanner.ts";
+import { choose, isRefused, openDialog, pickAction, says } from "./screen.ts";
 
 /**
  * The shop-floor tablet (owner's go-live questionnaire P2 and P3), at the size of a 10-inch
@@ -116,8 +117,7 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await backdate(rpc, machineCode, 60);
   await page.reload();
   await expect(page.getByRole("timer")).toHaveText(/^1:00:\d\d$/);
-  await page.getByRole("button", { name: "Downtime" }).click();
-  const down = page.getByRole("dialog");
+  const down = await openDialog(page, "Downtime");
   await down.getByRole("button", { name: "Add the count so far" }).click();
   for (const key of ["4", "0", "0"]) {
     await down.getByRole("button", { name: key, exact: true }).click();
@@ -133,16 +133,13 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(panel.getByRole("heading")).toHaveText("Run");
 
   // Stopping asks what it made. A job number scanned into the quantity is questioned.
-  await page.getByRole("button", { name: "Stop" }).click();
-  const stop = page.getByRole("dialog");
+  const stop = await openDialog(page, "Stop");
   const good = stop.getByRole("textbox", { name: "Good" });
   await expect(good).toBeFocused();
   await good.fill(String(woNo));
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop.getByRole("alert")).toContainText(`${woNo} is this job's number`);
+  await isRefused(stop, "Stop and book", `${woNo} is this job's number`);
   await good.fill("4000");
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop.getByRole("alert")).toContainText("more than the 1,000 planned");
+  await isRefused(stop, "Stop and book", "more than the 1,000 planned");
   await good.fill("100");
   await expect(stop.getByRole("radio", { name: "Part done" })).toBeChecked();
   // Scrap uses up what is left too: 590 good and 10 scrapped is the whole of it.
@@ -198,15 +195,13 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
   await expect(panel).toContainText(job.operator);
 
   // A second person on the run: a press, the name, Save.
-  await panel.getByRole("button", { name: "Add person" }).click();
-  const helpers = page.getByRole("dialog", { name: "Who else is on this job?" });
+  const helpers = await openDialog(panel, "Add person", "Who else is on this job?");
   await helpers.getByRole("button", { name: night }).click();
   await closeWith(helpers, "Save");
   await expect(panel).toContainText(`${job.operator} + ${night}`);
 
   // Two presses: Hand over, and the name.
-  await page.getByRole("button", { name: "Hand over" }).click();
-  const taking = page.getByRole("dialog", { name: "Who is taking over?" });
+  const taking = await openDialog(page, "Hand over", "Who is taking over?");
   await expect(taking.getByRole("button", { name: job.operator })).toHaveCount(0);
   await closeWith(taking, night);
   await expect(panel).not.toContainText(job.operator);
@@ -215,10 +210,8 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
 
   // Nothing typed: it says so once, then stops with none.
   await backdate(rpc, machineCode, 30);
-  await page.getByRole("button", { name: "Stop" }).click();
-  const stop = page.getByRole("dialog");
-  await stop.getByRole("button", { name: "Stop and book" }).click();
-  await expect(stop.getByRole("alert")).toContainText("press again to stop with 0 good");
+  const stop = await openDialog(page, "Stop");
+  await isRefused(stop, "Stop and book", "press again to stop with 0 good");
   await closeWith(stop, "Stop and book");
   const { bookings } = await bookingsOf(rpc, woNo);
   const hours = (code: string) =>
@@ -245,8 +238,7 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   await expect(page.getByRole("region", { name: "Booked today" })).toContainText("Made");
 
   // Search, by its button and by Ctrl+K, finds the floor's jobs and nothing from the office.
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const search = page.getByRole("dialog");
+  const search = await openDialog(page, "Search", undefined, { exact: true });
   await expect(search.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeHidden();
@@ -264,12 +256,10 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   await page.getByRole("button", { name: "All jobs" }).click();
 
   // The machine picker lists the line once.
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("menuitem", { name: "Change machine" }).click();
+  await pickAction(page, "Menu", "Change machine");
   const tile = page.getByRole("button", { name: size.machineCode });
   await expect(tile).toHaveCount(1);
-  await expect(tile).toContainText(head.machineCode);
-  await expect(tile).toContainText("This tablet");
+  await says(tile, head.machineCode, "This tablet");
 });
 
 test("books counts while the run keeps going, and looks ahead at another job", async ({
@@ -285,8 +275,7 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await expect(page.getByRole("timer")).toHaveText(/^30:\d\d$/);
 
   // A count of 250 books the first half hour; the clock starts over and the run goes on.
-  await page.getByRole("button", { name: "Add count" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "Add count");
   await expect(dialog.getByRole("button", { name: "Book and keep running" })).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Good" }).fill("250");
   // A stray touch beside the dialog does not throw the count away.
@@ -304,8 +293,7 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   // The jobs can be looked through without touching the clock.
   await page.getByRole("button", { name: "All jobs" }).click();
   await expect(toRun(page)).toContainText("Nothing else is planned");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const find = page.getByRole("dialog");
+  const find = await openDialog(page, "Search", undefined, { exact: true });
   await find.getByRole("searchbox").fill(String(woNo));
   await page.keyboard.press("Enter");
   await expect(find).toBeHidden();
@@ -347,8 +335,7 @@ for (const [name, viewport] of [
     for (const button of ["Started by mistake?", "Add person", "Add count", "Downtime", "Stop"]) {
       await expect(page.getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
     }
-    await page.getByRole("button", { name: "Stop" }).click();
-    const stop = page.getByRole("dialog");
+    const stop = await openDialog(page, "Stop");
     await expect(stop.getByRole("button", { name: "Stop and book" })).toBeInViewport({ ratio: 1 });
     await expect(stop.getByRole("button", { name: "0", exact: true })).toBeInViewport({
       ratio: 1,
@@ -425,15 +412,12 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   // On the job: the wrong person, and it was downtime.
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
-  await row.getByRole("button", { name: "Correct" }).click();
-  const correct = page.getByRole("dialog");
-  await correct.getByRole("combobox", { name: "Operator" }).click();
-  await page.getByRole("option", { name: colleague }).click();
+  const correct = await openDialog(row, "Correct");
+  await choose(correct, "Operator", colleague);
   await closeWith(correct, "Save");
   await expect(row).toContainText(colleague);
 
-  await row.getByRole("button", { name: "Stop" }).click();
-  const stop = page.getByRole("dialog");
+  const stop = await openDialog(row, "Stop");
   const complete = stop.getByRole("checkbox", { name: "Operation complete" });
   await expect(complete).toBeChecked();
   await stop.getByRole("spinbutton", { name: "Good" }).fill("250");
@@ -525,8 +509,7 @@ test.describe("an operator's own account", () => {
 
     await page.goto(`/floor?machine=${machineCode}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
-    await page.getByRole("button", { name: "Who is running it?" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = await openDialog(page, "Who is running it?");
     await dialog.getByRole("checkbox", { name: /my own account/ }).click();
     await closeWith(dialog, operator);
 
@@ -561,8 +544,7 @@ test("leaves a step whose time is entered by hand to the office", async ({ page,
 
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
-  await expect(list).toContainText(String(woNo));
-  await expect(list).toContainText("Time by hand");
+  await says(list, String(woNo), "Time by hand");
   await list
     .getByRole("button")
     .filter({ hasText: String(woNo) })
@@ -734,8 +716,7 @@ test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
     .filter({ hasText: String(woNo) })
     .click();
   const files = page.getByRole("region", { name: "CAD and drawings" });
-  await files.getByRole("button", { name: new RegExp(`${code}-cad.pdf`) }).click();
-  const viewer = page.getByRole("dialog");
+  const viewer = await openDialog(files, new RegExp(`${code}-cad.pdf`));
   await expect(viewer.locator("iframe")).toHaveAttribute("src", /\/files\/attachments\/\d+$/);
   await closeWith(viewer, "Close");
 
@@ -748,8 +729,7 @@ test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
   await search.getByRole("button", { name: "Close" }).click();
 
   // The day opens the month, closed days greyed.
-  await page.getByRole("button", { name: /open the calendar/ }).click();
-  const calendar = page.getByRole("dialog");
+  const calendar = await openDialog(page, /open the calendar/);
   await expect(calendar.getByRole("list")).toBeVisible();
   await expect(calendar.locator("li[data-closed]").first()).toContainText("Closed");
   await calendar.getByRole("button", { name: "Next month" }).click();

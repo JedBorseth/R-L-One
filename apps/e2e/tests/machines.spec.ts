@@ -3,6 +3,7 @@ import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
+import { fillIn, openDialog, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -15,36 +16,24 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
-  await page.getByRole("button", { name: "New machine" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Code").fill(code);
-  await dialog.getByLabel("Description").fill("ZZ test gluer");
-  await dialog.getByLabel("Run speed (/h)").fill("1500");
-  await dialog.getByLabel("Crew").fill("3");
-  await dialog.getByLabel("Labour").fill("70");
+  const dialog = await openDialog(page, "New machine");
+  await fillIn(dialog, { Code: code, Description: "ZZ test gluer", "Run speed (/h)": "1500" });
+  await fillIn(dialog, { Crew: "3", Labour: "70" });
   await dialog.getByLabel("Gluer").check();
   await dialog.getByLabel("Planned on").click();
   await page.getByRole("option", { name: "Its own line on the board" }).click();
   await closeWith(dialog, "Add machine");
 
   const row = await drawnRow(page, code);
-  await expect(row).toContainText("ZZ test gluer");
-  await expect(row).toContainText("1,500");
-  await expect(row).toContainText("Gluer");
-  await expect(row).toContainText("Self");
+  await says(row, "ZZ test gluer", "1,500", "Gluer", "Self");
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await expect(dialog.getByLabel("Run speed (/h)")).toHaveValue("1500");
-  await dialog.getByLabel("Run speed (/h)").fill("1750");
-  await dialog.getByLabel("Setup (min)").fill("45");
-  await dialog.getByLabel("Width from", { exact: true }).fill("18");
-  await dialog.getByLabel("Width to", { exact: true }).fill("34");
-  await dialog.getByLabel("Length from", { exact: true }).fill("35");
-  await dialog.getByLabel("Length to", { exact: true }).fill("94 1/2");
+  await fillIn(dialog, { "Run speed (/h)": "1750", "Setup (min)": "45" });
+  await fillIn(dialog, { "Width from": "18", "Width to": "34" }, { exact: true });
+  await fillIn(dialog, { "Length from": "35", "Length to": "94 1/2" }, { exact: true });
   await closeWith(dialog, "Save machine");
-  await expect(row).toContainText("1,750");
-  await expect(row).toContainText("45");
-  await expect(row).toContainText('18–34" × 35–94.5"');
+  await says(row, "1,750", "45", '18–34" × 35–94.5"');
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await dialog.getByLabel("Active").uncheck();
@@ -63,8 +52,7 @@ test("refuses a machine code that is taken, with the reason and the buttons in s
   const dialog = page.getByRole("dialog");
   for (const attempt of [1, 2]) {
     await page.getByRole("button", { name: "New machine" }).click();
-    await dialog.getByLabel("Code").fill(code);
-    await dialog.getByLabel("Description").fill(`ZZ duplicate ${attempt}`);
+    await fillIn(dialog, { Code: code, Description: `ZZ duplicate ${attempt}` });
     await dialog.getByRole("button", { name: "Add machine" }).click();
   }
   const refusal = dialog.getByRole("alert").filter({ hasText: `Machine ${code} already exists` });
@@ -87,8 +75,7 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
   // Untouched, Escape just closes it.
-  await page.getByRole("button", { name: "New machine" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = await openDialog(page, "New machine");
   await expect(dialog.getByLabel("Code")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

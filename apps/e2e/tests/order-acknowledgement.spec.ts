@@ -2,6 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { fillIn, isRefused, openDialog } from "./screen.ts";
 
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
 async function newOrder(rpc: Rpc) {
@@ -67,8 +68,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
     .getByRole("link", { name: `Order ${orderNo}` })
     .first()
     .click();
-  await page.getByRole("button", { name: "Edit customer PO" }).click();
-  const dialog = page.getByRole("dialog", { name: `Customer PO for order ${orderNo}` });
+  const dialog = await openDialog(page, "Edit customer PO", `Customer PO for order ${orderNo}`);
   await dialog.getByRole("textbox", { name: "Customer PO" }).fill(`PO-${code}`);
   await dialog.getByRole("button", { name: "Save PO" }).click();
   await expect(dialog).toHaveCount(0);
@@ -82,15 +82,13 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByTitle("Order acknowledgement PDF")).toBeVisible();
 
   // An email that doesn't go out (the browser tests have no mail keys) leaves it to be sent.
-  await page.getByRole("button", { name: "Email it" }).click();
-  const email = page.getByRole("dialog", { name: `Email acknowledgement ${orderNo}` });
+  const email = await openDialog(page, "Email it", `Email acknowledgement ${orderNo}`);
   await expect(email.getByRole("textbox", { name: "Subject" })).toHaveValue(
     `Order acknowledgement ${orderNo}, PO PO-${code}`,
   );
   await expect(email.getByTitle(`Preview of acknowledgement ${orderNo}`)).toBeVisible();
   await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
-  await email.getByRole("button", { name: "Send email" }).click();
-  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await isRefused(email, "Send email", "Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("list", { name: "Emails" })).toContainText(
     "Email not sent: zz.buyer@example.com",
@@ -152,8 +150,7 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   await page.goto("/orders");
   await page.getByRole("link", { name: "Print acknowledgements" }).click();
   await expect(page).toHaveURL(/\/orders\/acknowledgements$/);
-  await page.getByLabel("From order no.").fill(String(low));
-  await page.getByLabel("To order no.").fill(String(high));
+  await fillIn(page, { "From order no.": String(low), "To order no.": String(high) });
   await page.getByRole("button", { name: "Show acknowledgements" }).click();
   await expect(page).toHaveURL(new RegExp(`fromNo=${low}.*toNo=${high}`));
 
@@ -211,8 +208,7 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
     new RegExp(`- Order ${cancelledNo}, please send your PO number, cancelled`),
   );
   await expect(email.locator("iframe")).toBeVisible();
-  await email.getByRole("button", { name: "Send email" }).click();
-  await expect(email.getByRole("alert")).toContainText("Not sent: email isn't set up here");
+  await isRefused(email, "Send email", "Not sent: email isn't set up here");
   await email.getByRole("button", { name: "Cancel" }).click();
 
   // The attempt is on each order, and a cancelled one's can be emailed or marked sent there too.

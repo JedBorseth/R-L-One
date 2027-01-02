@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
+import { says } from "./screen.ts";
 
 /**
  * Problems from the shop floor (Trello card 118): with a machine's problems off its tablet is
@@ -113,8 +114,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     // The photo is the problem's, not a drawing to run the job from.
     await expect(tablet.getByRole("region", { name: "CAD and drawings" })).toHaveCount(0);
     const reported = problems.getByRole("list", { name: "Problems reported" });
-    await expect(reported).toContainText("Sent");
-    await expect(reported).toContainText("Board · Machine stopped");
+    await says(reported, "Sent", "Board · Machine stopped");
 
     // The buyer is alerted on the bell, and the alert opens the problem to answer.
     await buyer.goto("/");
@@ -135,8 +135,7 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await expect(answer).toHaveCount(0);
 
     // The operator sees it was seen, by whom, and the reply.
-    await expect(reported).toContainText("Seen");
-    await expect(reported).toContainText("OK to run");
+    await says(reported, "Seen", "OK to run");
 
     // The problem and its photo are on the job's page.
     await page.goto(`/production/${woNo}`);

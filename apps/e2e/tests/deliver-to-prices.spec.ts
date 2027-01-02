@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
+import { choose, fillIn, isRefused, openDialog, rowWith } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -29,10 +30,9 @@ async function customerWithDepot(rpc: Rpc) {
 }
 
 const listRow = (page: Page, partNo: string, deliverTo: string) =>
-  page
-    .getByRole("row")
-    .filter({ hasText: deliverTo })
-    .filter({ has: page.getByRole("button", { name: `Edit prices for ${partNo}` }) });
+  rowWith(page, deliverTo).filter({
+    has: page.getByRole("button", { name: `Edit prices for ${partNo}` }),
+  });
 
 test("sets a deliver-to price from the price list and edits it from the address", async ({
   page,
@@ -49,32 +49,25 @@ test("sets a deliver-to price from the price list and edits it from the address"
   const dialog = page.getByRole("dialog", { name: `Deliver-to price for ${partNo}` });
   // It starts from the default bands; an address must be chosen.
   await expect(dialog.getByLabel("Price each, band 1")).toHaveValue("2");
-  await dialog.getByLabel("Price each, band 1").fill("2.4");
-  await dialog.getByLabel("Reason").fill("ZZ depot delivery");
-  await dialog.getByRole("button", { name: "Save prices" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Choose the delivery address");
-  await dialog.getByRole("combobox", { name: "Deliver to" }).click();
-  await page.getByRole("option", { name: new RegExp(`^${depotLabel}`) }).click();
+  await fillIn(dialog, { "Price each, band 1": "2.4", Reason: "ZZ depot delivery" });
+  await isRefused(dialog, "Save prices", "Choose the delivery address");
+  await choose(dialog, "Deliver to", new RegExp(`^${depotLabel}`));
   await closeWith(dialog, "Save prices");
 
   const depotRow = listRow(page, partNo, depotLabel);
   await expect(depotRow).toContainText("$2.400 at any quantity");
   await expect(defaultRow).toContainText("$2.000 at any quantity");
-  await expect(page.getByRole("row").filter({ hasText: "ZZ depot delivery" })).toContainText(
-    `#${depot.number}`,
-  );
+  await expect(rowWith(page, "ZZ depot delivery")).toContainText(`#${depot.number}`);
 
   // The delivery address card opens the same lists.
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: `Deliver-to prices for address ${depot.number}` }).click();
   const prices = page.getByRole("dialog", { name: `Deliver-to prices for ${depotLabel}` });
-  const row = prices.getByRole("row").filter({ hasText: partNo });
+  const row = rowWith(prices, partNo);
   await expect(row).toContainText("$2.400 at any quantity");
-  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
-  const edit = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
-  await edit.getByLabel("Price each, band 1").fill("2.35");
-  await edit.getByLabel("Reason").fill("ZZ depot review");
+  const edit = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
+  await fillIn(edit, { "Price each, band 1": "2.35", Reason: "ZZ depot review" });
   await closeWith(edit, "Save prices");
   await expect(row).toContainText("$2.350 at any quantity");
 });
