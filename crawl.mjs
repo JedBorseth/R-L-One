@@ -1,9 +1,11 @@
-// crawl.mjs --checkout DIR --url URL --db DBURL --out DIR [--only REGEX] [--pages FILE] [--workers N] [--shallow]
+// crawl.mjs --checkout DIR --url URL --db DBURL --out DIR [--only REGEX] [--pages FILE] [--workers N] [--shallow] [--answers DIR]
+// --answers: what an earlier crawl was told. The server is still asked, and what it says now is written down, but the
+// page is given the earlier answer to the same question: so a clock or a job that moved on makes no page look different.
 // Opens every staff page (see routes.mjs) and, on each, every tab, button, menu and select it can
 // reach, and writes what is on screen: a text form of the DOM, a screenshot and the RPC traffic.
 // Nothing is ever saved: every write is answered with a failure before it reaches the server.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { atStart, holdCalls, stillness } from "./page.mjs";
 import { routesOf } from "./routes.mjs";
@@ -37,6 +39,9 @@ await signIn.close();
 const cookie = storageState.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 /** Without the port, which differs between the two sites. */
 const portless = (s) => s.replace(/(localhost|127\.0\.0\.1):\d+/g, "$1");
+const ported = (s) => s.replace(/(https?:\/\/(?:localhost|127\.0\.0\.1))(?![:\w])/g, `$1:${new URL(url).port}`);
+const earlier = arg("answers"), told = {};
+const toldOn = (slug) => (told[slug] ??= earlier && existsSync(`${earlier}/${slug}.rpc.json`) ? JSON.parse(readFileSync(`${earlier}/${slug}.rpc.json`, "utf8")) : {});
 
 /** In the page: the DOM as one line per element or text, without what differs run to run. */
 const describe = () => {
@@ -68,7 +73,8 @@ const describe = () => {
     for (const c of node.childNodes) walk(c, depth + 1);
   };
   walk(document.body, 0);
-  return lines.join("\n");
+  const made = new Map();
+  return lines.join("\n").replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (u) => { if (!made.has(u)) made.set(u, `uuid${made.size + 1}`); return made.get(u); });
 };
 
 /** In the page: messages that were up before something is pressed are out of the picture. */
@@ -128,6 +134,8 @@ async function worker() {
     const { route } = unit;
     const slug = slugOf(route);
     const page = await context.newPage();
+    // Nothing here is worth the half minute Playwright waits by itself: a menu that didn't come back cost 90 s an item.
+    page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(30000);
     const errors = (errorsOf[slug] ??= []), calls = (callsOf[slug] ??= new Map());
     let pending = 0, traffic = 0, files = 0;
     const isFile = (r) => /^\/assets\//.test(new URL(r.url()).pathname);
@@ -137,6 +145,8 @@ async function worker() {
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 300)); });
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.clock.setFixedTime(fixedTime);
+    // What the browser remembers (the floor's last machine, a sort) is from this page alone, not from whichever came before.
+    await page.addInitScript(() => { try { if (!sessionStorage.zzFresh) { localStorage.clear(); sessionStorage.zzFresh = "1"; } } catch { /* no storage here */ } });
     let sink = calls;
     await holdCalls(context, page, url, async ({ raw, requests, send, answer }) => {
       pending++; traffic++; const into = sink;
@@ -148,11 +158,17 @@ async function worker() {
         if (!rest.some((m) => m._tag === "Request")) return await answer(200, "application/ndjson", `${fake.join("\n")}\n`);
         const { status, type, body } = await send(cookie, rest.length === 1 && !raw.includes("\n") ? raw : `${rest.map((m) => JSON.stringify(m)).join("\n")}\n`);
         const byId = new Map(rest.filter((m) => m._tag === "Request").map((m) => [String(m.id), m]));
-        for (const m of body.trim().startsWith("[") ? JSON.parse(body) : body.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))) {
+        const isList = body.trim().startsWith("["), lines = isList ? JSON.parse(body) : body.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+        let swapped = false;
+        for (const m of lines) {
           const q = byId.get(String(m.requestId));
-          if (q && m._tag === "Exit") into.set(portless(`${q.tag} ${JSON.stringify(q.payload)}`), portless(JSON.stringify(m.exit)));
+          if (!q || m._tag !== "Exit") continue;
+          const key = portless(`${q.tag} ${JSON.stringify(q.payload)}`), before = toldOn(slug)[key];
+          into.set(key, portless(JSON.stringify(m.exit)));
+          if (typeof before === "string" && before !== into.get(key)) { m.exit = JSON.parse(ported(before)); swapped = true; }
         }
-        await answer(status, type, fake.length ? `${body.trimEnd()}\n${fake.join("\n")}\n` : body);
+        const give = !swapped ? body : isList ? JSON.stringify(lines) : `${lines.map((m) => JSON.stringify(m)).join("\n")}\n`;
+        await answer(status, type, fake.length ? `${give.trimEnd()}\n${fake.join("\n")}\n` : give);
       } finally { pending--; }
     });
     const settle = async (max = 25000) => {
@@ -205,7 +221,7 @@ async function worker() {
       return !(await overlay());
     });
     /** Inside an open dialog: each select's choices, then the save button with nothing filled in. */
-    const inDialog = async (state) => {
+    const inDialog = (state) => timed("dialog", async () => {
       const box = page.locator('[role="dialog"]:not([data-state=closed]),[role="alertdialog"]:not([data-state=closed])').last();
       if (!(await box.count())) return;
       for (const p of (await page.evaluate(pressables, "overlay")).filter((x) => x.kind === "combobox").slice(0, 8)) {
@@ -213,7 +229,7 @@ async function worker() {
       }
       const save = box.locator('button[type="submit"]:not([disabled]), [data-slot$="-footer"] button[data-variant="default"]:not([disabled]), [data-slot$="-footer"] button[data-variant="destructive"]:not([disabled])').last();
       if (await save.count()) { try { await act(() => save.click({ timeout: 1200 }), 2500); await snap(`${state}__saved`); } catch { /* covered by something */ } }
-    };
+    });
     try {
       if (unit.list === undefined) {
         await open(unit.tab);
@@ -235,15 +251,18 @@ async function worker() {
           if (new URL(page.url()).pathname !== new URL(before).pathname) { await snap(`${state}__went`); if (p !== unit.list.at(-1)) await open(tab); continue; }
           await snap(state);
           if (p.kind === "menu") {
-            const items = await page.getByRole("menuitem").count();
+            const menu = page.getByRole("menuitem"), items = await menu.count();
             for (let i = 0; i < Math.min(items, 20); i++) {
-              const item = page.getByRole("menuitem").nth(i);
-              if (!(await item.count())) { await closeAll(); await press(p).catch(() => {}); }
-              const label = ((await item.textContent().catch(() => "")) ?? "").trim().slice(0, 40);
-              if (/sign out|print/i.test(label) || (await item.getAttribute("aria-disabled").catch(() => null)) === "true") continue;
+              // What the last item did may have closed the menu, or moved its button: press again, else open the page again.
+              if ((await menu.count()) <= i) { await closeAll(); await press(p).catch(() => {}); }
+              if ((await menu.count()) <= i) { await open(tab); await press(p).catch(() => {}); }
+              if ((await menu.count()) <= i) continue;
+              const item = menu.nth(i);
+              const [text, off, href] = await item.evaluate((el) => [el.textContent, el.getAttribute("aria-disabled"), el.getAttribute("href")], null, { timeout: 1000 }).catch(() => ["", "true", null]);
+              const label = (text ?? "").trim().slice(0, 40);
               // A link says where it goes in the menu's own picture, and that page is opened on its own.
-              if ((await item.getAttribute("href").catch(() => null))?.startsWith("/")) continue;
-              try { await act(() => item.click({ timeout: 1200 }), 3000); } catch { continue; }
+              if (/sign out|print/i.test(label) || off === "true" || href?.startsWith("/")) continue;
+              try { await timed("item", () => act(() => item.click({ timeout: 1200 }), 3000)); } catch { continue; }
               await snap(`${state}__${label}`);
               if (new URL(page.url()).pathname !== new URL(before).pathname) await open(tab);
               else { await inDialog(`${state}__${label}`); if (!(await closeAll())) await open(tab); }

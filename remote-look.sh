@@ -24,12 +24,15 @@ if [[ -n "${WAVES:-}" ]]; then
   echo "=====LOOK====="; node "$harness/waves-diff.mjs" "$here/w-was.json" "$here/w-yours.json"; echo "=====END====="; exit 0
 fi
 say "opening the pages in both"
-crawl --url "$W" --out "$here/p-was" --only "$only" --shard "${SHARD:-1/1}" | tail -2; crawl --url "$Y" --out "$here/p-yours" --only "$only" --shard "${SHARD:-1/1}" | tail -2
+crawl --url "$W" --out "$here/p-was" --only "$only" --shard "${SHARD:-1/1}" | tail -2; crawl --url "$Y" --out "$here/p-yours" --only "$only" --shard "${SHARD:-1/1}" --answers "$here/p-was" | tail -2
 say comparing
 compare "$here/p-was" "$here/p-yours" --differs "$here/differs.json" >"$here/first.txt"
 echo "=====LOOK====="
 if [[ "$(cat "$here/differs.json")" == "[]" ]]; then tail -1 "$here/first.txt"; echo "Nothing differs."; echo "=====END====="; exit 0; fi
 echo "Opened again in both, as they differed: $(head -c 600 "$here/differs.json")"
-crawl --url "$W" --out "$here/p-was2" --pages "$here/differs.json" >/dev/null; crawl --url "$Y" --out "$here/p-yours2" --pages "$here/differs.json" >/dev/null
-compare "$here/p-was2" "$here/p-yours2"
+# What differs the second time as well; without the time for that, what differed the first time.
+left=$(( ${MINUTES:-50} * 60 - SECONDS )); half=$(( left > 120 ? left / 2 : 60 ))
+again() { timeout -k 5 "$half" node "$harness/crawl.mjs" --checkout "$here/was" --routes-from "$here/was" --db "$DATABASE_URL" --workers "$WORKERS" --pages "$here/differs.json" "$@" >/dev/null; }
+if again --url "$W" --out "$here/p-was2" && again --url "$Y" --out "$here/p-yours2" --answers "$here/p-was2"; then compare "$here/p-was2" "$here/p-yours2"
+else echo "There was no time to open them again: this is from the one time, noise included."; cat "$here/first.txt"; fi
 echo "=====END====="

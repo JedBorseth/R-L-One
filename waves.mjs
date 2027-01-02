@@ -33,7 +33,7 @@ await Promise.all(Array.from({ length: Number(arg("workers", 4)) }, async () => 
       const mine = calls.filter((c) => !c.asked.every((a) => /^(listNotifications|getMyPreferences|listPageEditors)/.test(a))).sort((a, b) => a.start - b.start);
       for (const c of mine) c.depth = 1 + Math.max(0, ...mine.filter((x) => x.end <= c.start + 5).map((x) => x.depth ?? 0));
       const depth = Math.max(0, ...mine.map((c) => c.depth));
-      return { depth, ms: Math.round(Math.max(0, ...mine.map((c) => c.end)) - from), calls: mine.reduce((n, c) => n + c.asked.length, 0), waves: Array.from({ length: depth }, (_, i) => mine.filter((c) => c.depth === i + 1).flatMap((c) => c.asked)) };
+      return { depth, ms: mine.length ? Math.round(Math.max(...mine.map((c) => c.end)) - from) : 0, calls: mine.reduce((n, c) => n + c.asked.length, 0), waves: Array.from({ length: depth }, (_, i) => mine.filter((c) => c.depth === i + 1).flatMap((c) => c.asked)) };
     };
     const row = { route };
     try {

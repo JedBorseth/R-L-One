@@ -48,13 +48,15 @@ for (const f of [...A].filter((x) => B.has(x))) {
   if (x !== y) { const d = lineDiff(x.split("\n"), y.split("\n")).map((l) => l.replace(/^([-+]) +/, "$1 ").slice(0, width)); const key = d.slice(0, 60).join("\n"); (dom.get(key) ?? dom.set(key, []).get(key)).push([f.replace(/\.html$/, ""), px]); }
 }
 const rpc = [];
+/** A moment of this run says nothing. */
+const still = (s) => s.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, (t) => Math.abs(Date.now() - Date.parse(t)) < 7200e3 ? "now" : t);
 for (const f of files(a, ".rpc.json")) {
   if (!existsSync(`${b}/${f}`)) continue;
   const x = JSON.parse(readFileSync(`${a}/${f}`, "utf8")), y = JSON.parse(readFileSync(`${b}/${f}`, "utf8"));
   for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
     if (!(k in y)) rpc.push(`${f.replace(".rpc.json", "")}: no longer calls ${k.slice(0, width)}`);
     else if (!(k in x)) rpc.push(`${f.replace(".rpc.json", "")}: now also calls ${k.slice(0, width)}`);
-    else if (!k.startsWith("WRITE ") && x[k] !== y[k]) { const i = [...x[k]].findIndex((c, n) => c !== y[k][n]); rpc.push(`${f.replace(".rpc.json", "")}: another answer to ${k.slice(0, 120)}\n      was …${x[k].slice(Math.max(0, i - 60), i + 60)}\n      now …${y[k].slice(Math.max(0, i - 60), i + 60)}`); }
+    else if (!k.startsWith("WRITE ") && still(x[k]) !== still(y[k])) { const i = [...x[k]].findIndex((c, n) => c !== y[k][n]); rpc.push(`${f.replace(".rpc.json", "")}: another answer to ${k.slice(0, 120)}\n      was …${x[k].slice(Math.max(0, i - 60), i + 60)}\n      now …${y[k].slice(Math.max(0, i - 60), i + 60)}`); }
   }
 }
 const errs = [];

@@ -14,11 +14,15 @@ command -v devbox-run >/dev/null && run=(systemd-run --user --scope --quiet --sl
 free_slot() { rm -f "$1/pid"; rmdir "$1" 2>/dev/null; }
 # Git Bash's /proc/meminfo has no MemAvailable, only MemFree. Under 24 GB in all, 4 GB free will do.
 enough_memory() { [[ ! -r /proc/meminfo ]] || awk -v min="${MIN_MB:-0}" '/^MemTotal/{t=$2} /^MemFree/{f=$2} /^MemAvailable/{a=$2} END{if(!min)min=t>25e6?7000:4000; exit !((a?a:f)/1024>min)}' /proc/meminfo; }
-waiting() { [[ -n $said ]] || { echo "heavy: waiting for a turn" >&2; said=1; }; sleep 2; }
+waiting() { [[ -n $said ]] || { echo "heavy: waiting for a turn" >&2; said=1; }; sleep 1; }
+# First come, first served: a ticket each, the oldest with a program behind it goes next.
+queue="$home/locks/queue"; mkdir -p "$queue"; ticket="$queue/$(date +%s%N).$$"; : >"$ticket"
+trap 'rm -f "$ticket"; [[ -z $slot ]] || free_slot "$slot"' EXIT
+first() { local t; for t in "$queue"/*; do [[ "$t" == "$ticket" || ! -e "$ticket" ]] && return 0; kill -0 "${t##*.}" 2>/dev/null && return 1; rm -f "$t"; done; }
 while [[ -z $slot ]]; do
-  for i in $(seq 1 "$n"); do
+  first && for i in $(seq 1 "$n"); do
     s="$home/locks/turn.$i"
-    if mkdir "$s" 2>/dev/null; then echo $$ >"$s/pid"; slot="$s"; trap 'free_slot "$slot"' EXIT; break; fi
+    if mkdir "$s" 2>/dev/null; then echo $$ >"$s/pid"; slot="$s"; rm -f "$ticket"; break; fi
     holder="$(cat "$s/pid" 2>/dev/null)"; [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null && free_slot "$s"
   done
   [[ -n $slot ]] || waiting

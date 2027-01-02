@@ -55,7 +55,7 @@ jobs:
     name: look ${{ matrix.shard }}
     if: ${{ contains(github.event.head_commit.message, '[look]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 58
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +87,7 @@ jobs:
     name: look waves
     if: ${{ contains(github.event.head_commit.message, '[waves]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v7
         with: { path: yours, fetch-depth: 1 }
