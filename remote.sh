@@ -9,8 +9,8 @@
 set -uo pipefail
 harness="$(cd "$(dirname "$0")" && pwd -P)"; home="$(dirname "$harness")"
 cd "$(git rev-parse --show-toplevel)" || exit 1
-want=""; only="."
-while [[ $# -gt 0 ]]; do case "$1" in check|e2e) want+="[$1]";; look|waves) want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
+want=""; only="."; ALL="${ALL:-}"
+while [[ $# -gt 0 ]]; do case "$1" in check|e2e) want+="[$1]";; look|waves) [[ "$1$ALL" == look1 ]] && want+="[look-all]" || want+="[$1]"; shift; only="${1:?look needs a route regex}";; *) echo "what is '$1'?"; exit 2;; esac; shift; done
 [[ -n "$want" ]] || { sed -n 2,9p "$0"; exit 2; }
 name="$(git branch --show-current)"; name="${name#trim/}"; name="${NAME:-${name//\//-}}"; branch="look/$name"
 # The commit before the trim that your branch starts from: main as of the last merge of it.
