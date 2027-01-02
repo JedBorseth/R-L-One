@@ -32,7 +32,7 @@ import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";

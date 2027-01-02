@@ -21,31 +21,22 @@ export function useProcessDecision() {
   const navigate = useNavigate();
   return async (
     d: BoardDecision,
-    {
-      issue,
-      addToPoNo,
-    }: { readonly issue?: IssueDecidedBoardInput; readonly addToPoNo?: number } = {},
+    ask: { readonly issue?: IssueDecidedBoardInput; readonly addToPoNo?: number } = {},
   ): Promise<string | null> => {
     const exit = await process({
-      payload: {
-        id: d.id,
-        ...(issue ? { issue } : {}),
-        ...(addToPoNo !== undefined ? { addToPoNo } : {}),
-      },
-      reactivityKeys: issue ? [...boardDecisionKeys, stockKey] : boardDecisionKeys,
+      payload: { id: d.id, ...ask },
+      reactivityKeys: ask.issue ? [...boardDecisionKeys, stockKey] : boardDecisionKeys,
     });
     if (Exit.isFailure(exit)) return describeFailure(exit);
     const { purchaseOrder: po, otherOrders, issuedSheets } = exit.value;
     const others = otherOrders.map((o) => o.poNo).join(", ");
-    const rest = others
-      ? { description: `Board PO ${others} raised for the job's other components` }
-      : undefined;
+    const description = others && `Board PO ${others} raised for the job's other components`;
     if (po) {
       toast.success(
-        po.poNo === addToPoNo
+        po.poNo === ask.addToPoNo
           ? `Job ${d.woNo}'s board added to PO ${po.poNo}`
           : `Board PO ${po.poNo} raised for job ${d.woNo}`,
-        rest,
+        description ? { description } : undefined,
       );
       return null;
     }
@@ -59,9 +50,11 @@ export function useProcessDecision() {
       issuedSheets > 0
         ? `${qty(issuedSheets)} sheets issued to job ${d.woNo}: print its docket`
         : `Job ${d.woNo} is on stock sheets: print its job sheet`,
-      toIssue === null
-        ? rest
-        : { description: [toIssue, rest?.description].filter(Boolean).join(" "), duration: 10_000 },
+      toIssue
+        ? { description: [toIssue, description].filter(Boolean).join(" "), duration: 10_000 }
+        : description
+          ? { description }
+          : undefined,
     );
     void navigate({ to: "/production/$woNo/print", params: { woNo: String(d.woNo) } });
     return null;

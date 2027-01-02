@@ -9,6 +9,7 @@ import {
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
+  perTonToPerMsf,
   poLineItemCode,
   supplierPoRef,
 } from "@rl-one/domain";
@@ -108,7 +109,7 @@ import {
 import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
-import { purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
+import { perWord, purchaseLineGrade, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";

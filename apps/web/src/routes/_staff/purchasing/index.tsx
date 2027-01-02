@@ -7,6 +7,7 @@ import {
   purchaseOrderSorts,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import type { Cause } from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
@@ -19,7 +20,7 @@ import {
   PlusIcon,
   WalletIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ComponentProps, type ComponentType, useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { ColumnChart, RankChart } from "@/components/charts/charts";
@@ -69,6 +70,8 @@ export const Route = createFileRoute("/_staff/purchasing/")({
 });
 
 function PurchasingPage() {
+  const { can, canCall } = useAccess();
+  const mayOrder = canCall("createPurchaseOrder");
   return (
     <Page>
       <PageHeader
@@ -76,9 +79,24 @@ function PurchasingPage() {
         description="Board, sundries, stocked product and back-to-back orders placed with suppliers."
         actions={
           <>
-            <NewRollPoButton />
-            <BackToBackButton />
-            <NewPoButton />
+            {mayOrder && (
+              <NewOrderButton variant="outline" dialog={NewRollPoDialog}>
+                <CylinderIcon />
+                New roll PO
+              </NewOrderButton>
+            )}
+            {canCall("enterBackToBackOrder") && can("orders.edit") && (
+              <NewOrderButton variant="outline" dialog={BackToBackOrderDialog}>
+                <ArrowLeftRightIcon />
+                Back-to-back order
+              </NewOrderButton>
+            )}
+            {mayOrder && (
+              <NewOrderButton dialog={NewPurchaseOrderDialog}>
+                <PlusIcon />
+                New PO
+              </NewOrderButton>
+            )}
           </>
         }
       />
@@ -89,56 +107,34 @@ function PurchasingPage() {
   );
 }
 
-/** Sundry and stocked-product POs: the header here, then lines on the order's page. */
-function NewPoButton() {
+/** A button that opens one of the dialogs for a new order. */
+function NewOrderButton({
+  dialog: Dialog,
+  ...button
+}: ComponentProps<typeof Button> & {
+  readonly dialog: ComponentType<{
+    readonly open: boolean;
+    readonly onOpenChange: (open: boolean) => void;
+  }>;
+}) {
   const [open, setOpen] = useState(false);
-  if (!useAccess().canCall("createPurchaseOrder")) return null;
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        <PlusIcon />
-        New PO
-      </Button>
+      <Button onClick={() => setOpen(true)} {...button} />
       <ClientOnly>
-        <NewPurchaseOrderDialog open={open} onOpenChange={setOpen} />
+        <Dialog open={open} onOpenChange={setOpen} />
       </ClientOnly>
     </>
   );
 }
 
-/** A sales order and its supplier's PO together (OrderlineBOX Back to Back Order). */
-function BackToBackButton() {
-  const [open, setOpen] = useState(false);
-  const access = useAccess();
-  if (!access.canCall("enterBackToBackOrder") || !access.can("orders.edit")) return null;
-  return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <ArrowLeftRightIcon />
-        Back-to-back order
-      </Button>
-      <ClientOnly>
-        <BackToBackOrderDialog open={open} onOpenChange={setOpen} />
-      </ClientOnly>
-    </>
-  );
-}
-
-function NewRollPoButton() {
-  const [open, setOpen] = useState(false);
-  if (!useAccess().canCall("createPurchaseOrder")) return null;
-  return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <CylinderIcon />
-        New roll PO
-      </Button>
-      <ClientOnly>
-        <NewRollPoDialog open={open} onOpenChange={setOpen} />
-      </ClientOnly>
-    </>
-  );
-}
+const loadFailed = (cause: Cause<unknown>) => (
+  <EmptyMessage
+    icon={CircleAlertIcon}
+    title="Couldn't load purchase orders"
+    description={describeCause(cause)}
+  />
+);
 
 function LoadingState() {
   return (
@@ -161,38 +157,25 @@ function PurchasingContent() {
   const lines = useAtomValue(outstandingLinesAtom);
   return AsyncResult.builder(lines)
     .onInitial(() => <LoadingState />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load purchase orders"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure((cause) => <Panel>{loadFailed(cause)}</Panel>)
     .onSuccess((l) => <PurchasingLoaded lines={l} />)
     .render();
 }
 
-/** Outstanding value, in Canadian dollars, bucketed by when it is expected. */
+/** Outstanding value, in Canadian dollars, by when it is expected: up to so many days off. */
 const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) => {
   const buckets = [
-    { label: "Overdue", value: 0 },
-    { label: "This week", value: 0 },
-    { label: "Next week", value: 0 },
-    { label: "In 2–4 weeks", value: 0 },
-    { label: "Later", value: 0 },
+    { label: "Overdue", value: 0, upTo: -1 },
+    { label: "This week", value: 0, upTo: 7 },
+    { label: "Next week", value: 0, upTo: 14 },
+    { label: "In 2–4 weeks", value: 0, upTo: 28 },
+    { label: "Later", value: 0, upTo: Number.POSITIVE_INFINITY },
     { label: "No date", value: 0 },
   ];
   for (const line of lines) {
-    const v = homeOutstanding([line]);
-    if (!line.etaOn) {
-      buckets[5]!.value += v;
-      continue;
-    }
-    const d = daysBetween(today, line.etaOn);
-    const i = d < 0 ? 0 : d <= 7 ? 1 : d <= 14 ? 2 : d <= 28 ? 3 : 4;
-    buckets[i]!.value += v;
+    const days = line.etaOn ? daysBetween(today, line.etaOn) : undefined;
+    buckets.find((b) => b.upTo === undefined || (days !== undefined && days <= b.upTo))!.value +=
+      homeOutstanding([line]);
   }
   return buckets;
 };
@@ -371,13 +354,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
         </DataTableToolbar>
         {AsyncResult.builder(list.result)
           .onInitial(() => <DataTableSkeleton columns={8} />)
-          .onFailure((cause) => (
-            <EmptyMessage
-              icon={CircleAlertIcon}
-              title="Couldn't load purchase orders"
-              description={describeCause(cause)}
-            />
-          ))
+          .onFailure(loadFailed)
           .onSuccess(() => (
             <>
               <DataTable

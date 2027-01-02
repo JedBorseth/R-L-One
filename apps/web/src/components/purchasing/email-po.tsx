@@ -11,16 +11,14 @@ import * as Atom from "effect/reactivity/Atom";
 import { MailIcon, PrinterIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { drawingLabel } from "@/components/app/drawing-badge";
-
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { Labelled } from "@/components/field-box";
 import { useMadePdf } from "@/components/pdf/kit/pdf-frame";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
@@ -205,28 +203,24 @@ function EmailPos({
             <fieldset className="grid gap-1.5">
               <legend className="mb-1.5 text-sm font-medium">Files to send with it</legend>
               {files.map((f) => (
-                <div key={f.file.id} className="flex items-center gap-2">
-                  <Checkbox
-                    id={`${noteId}-${f.file.id}`}
-                    checked={goes(f)}
-                    onCheckedChange={(checked) =>
-                      setChanged(new Map(changed).set(f.file.id, checked === true))
-                    }
-                  />
-                  <Label
-                    htmlFor={`${noteId}-${f.file.id}`}
-                    className="min-w-0 text-sm font-normal break-all"
-                  >
-                    {f.file.fileName}
-                    {(several || drawingLabel(f.file)) && (
-                      <span className="text-muted-foreground text-xs">
-                        {[several ? `PO ${f.order.poNo}` : null, drawingLabel(f.file)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    )}
-                  </Label>
-                </div>
+                <TickBox
+                  key={f.file.id}
+                  checked={goes(f)}
+                  onChange={(ticked) => setChanged(new Map(changed).set(f.file.id, ticked))}
+                  labelClassName="min-w-0 text-sm break-all"
+                  label={
+                    <>
+                      {f.file.fileName}
+                      {(several || drawingLabel(f.file)) && (
+                        <span className="text-muted-foreground text-xs">
+                          {[several ? `PO ${f.order.poNo}` : null, drawingLabel(f.file)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </>
+                  }
+                />
               ))}
             </fieldset>
           )}
