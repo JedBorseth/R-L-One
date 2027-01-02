@@ -110,11 +110,19 @@ dialog without changing the day.
 
 **Forklift view** (top right) opens a full-screen page for a tablet: what is expected
 **today** (with anything late) and **tomorrow**, in large text, with no prices: when (AM/PM),
-the supplier and PO, size and grade, how many, pallets, where to unload and the job. **Back**
-returns to the list. Nobody can change an ETA there.
+the supplier and PO, size and grade, how many, pallets, where to unload and the job. The arrow at
+the top left returns to the list. Nobody can change an ETA there.
 
 Staff who can book goods in (`goods.receive`) get a **Receive** button on each line: it opens
-[Receive goods](receive-goods.md) for that PO. Shop floor users see the list without it.
+[Receive goods](receive-goods.md) for that PO. Shop floor users see the list without it. Here the
+window works as the Forklift screen's do:
+
+- Tap a box with a number in it and type: the new number replaces the old one. Tap it again to put the
+  cursor between the digits.
+- A load tag or any other code scanned while the cursor is in a count changes nothing: **That was a
+  scan, not a count**.
+- The delivery note's number can be scanned into **Supplier advice note**.
+- Nothing is booked until you tap **Book receipt**. A scan never books it.
 
 ## Good to know
 

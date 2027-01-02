@@ -45,9 +45,10 @@ const isTick = (box: Element) =>
 /**
  * Whether Enter in a box of `root` goes on to the next one: it is long, or it has rows of boxes,
  * which stay the same to fill in with one row or ten. Ticks are quick to pass over, so they don't
- * make a form long.
+ * make a form long. One marked `data-long` says it of itself.
  */
 const isLong = (root: HTMLElement) => {
+  if (root.dataset.long !== undefined) return true;
   const boxes = boxesIn(root).filter((box) => !isTick(box));
   return boxes.length >= LONG_FORM_BOXES || boxes.some((box) => box.closest("table") !== null);
 };

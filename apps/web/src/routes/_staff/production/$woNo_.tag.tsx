@@ -5,6 +5,7 @@ import { ProductionTagsPrint } from "@/components/production/production-tag";
 import { MAX_TAGS } from "@/components/production/tag-limit";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
+import { useTouchScreen } from "@/lib/touch-screen";
 
 /**
  * A job's production tags (Trello card 103), one to a letter page, outside the job page's
@@ -48,6 +49,7 @@ function ProductionTagPage() {
   const navigate = Route.useNavigate();
   const no = recordNo(woNo);
   const floor = search.from === "floor";
+  useTouchScreen(floor);
   if (!Number.isInteger(no) || no <= 0) {
     return (
       <PrintShell title="Production tags" back={<BackToJob woNo={null} />}>

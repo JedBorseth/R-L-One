@@ -31,7 +31,8 @@ says **Work in process · not for shipping**, and a black **Next** box.
    page, and the print dialog opens by itself. **Download PDF** saves them instead. **Back to
    the machine** returns to the tablet.
 
-On the tag page you can still change the pallets and quantities before printing again.
+On the tag page you can still change the pallets and quantities before printing again. Opened from the
+tablet, tap a number there and type: the new one replaces it.
 
 ## What a tag shows
 
