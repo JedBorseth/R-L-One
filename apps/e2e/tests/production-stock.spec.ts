@@ -345,7 +345,7 @@ test.describe("at the tablet", () => {
     await page.getByRole("region", { name: "To run now" }).getByRole("button").first().click();
     const job = page.getByRole("article", { name: `Job ${woNo}` });
     const controls = page.getByRole("complementary", { name: "Controls" });
-    await expect(controls).toContainText("Issue it first");
+    await expect(controls).toContainText("Issue it here first");
 
     // The board is issued at the machine, with the office's dialog.
     await job.getByRole("button", { name: "Issue board" }).click();
