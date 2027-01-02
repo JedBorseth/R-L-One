@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -358,26 +359,6 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
         const facts = yield* decodeFacts(header).pipe(Effect.orDie);
         const { versionId, salesOrderLineId: lineId } = facts;
 
-        const operations = yield* sql`
-          SELECT o.seq, o.machine_code AS "machineCode",
-                 coalesce(mc.description, '') AS "machineDescription",
-                 o.operation_code AS "operationCode",
-                 coalesce(oc.description, '') AS "operationDescription",
-                 o.planned_on::text AS "plannedOn", o.planned_qty::float8 AS "plannedQty",
-                 o.booked_qty::float8 AS "bookedQty", o.setup_minutes AS "setupMinutes",
-                 o.run_speed::float8 AS "runSpeed", o.operators,
-                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
-                 o.completed_at AS "completedAt", o.piece,
-                 coalesce(mc.capabilities, '{}') AS capabilities,
-                 ${sql.literal(OUTSIDE_WORK)} AS "outsideProcess"
-          FROM job_operations o
-          LEFT JOIN machines mc ON mc.code = o.machine_code
-          LEFT JOIN reference_codes oc ON oc.kind = 'operation_code' AND oc.code = o.operation_code
-          WHERE o.wo_no = ${woNo}
-          ORDER BY o.seq
-        `.pipe(Effect.orDie);
-        const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
-
         const design = sql`(
           SELECT jd.* FROM works_orders jw JOIN parts jp ON jp.id = jw.part_id
           JOIN LATERAL job_design(jp.spec_version_id, jw.kept_design) jd ON true
@@ -408,82 +389,108 @@ export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
                 JOIN suppliers su ON su.code = sm.supplier_code
               `.pipe(readBoards);
         };
-        const boards = yield* boardsOf(false);
-        // Takes the place of the item's board.
-        const [stockDecision] = yield* sql`
-          SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
-                 NULL AS "supplierCode", NULL AS "supplierName",
-                 bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
-                 d.sheets, d.number_up AS "numberUp",
-                 (SELECT ${sql.literal(DECIDED_REST_SHEETS)} FROM works_orders w
-                  JOIN ${design} v ON true WHERE w.wo_no = d.wo_no)::int AS rest,
-                 -- The item's own combination when the sheet is of its grade.
-                 coalesce((SELECT v.board_combination FROM ${design} v
-                           WHERE bp.material_id = coalesce(
-                               (SELECT sm.material_id FROM supplier_materials sm
-                                WHERE sm.id = v.supplier_material_id),
-                               (SELECT sbp.material_id FROM parts sbp
-                                WHERE sbp.id = v.stock_board_part_id))),
-                          bm.board_combination) AS "boardCombination"
-          FROM board_decisions d
-          JOIN parts bp ON bp.id = d.stock_part_id
-          JOIN materials bm ON bm.id = bp.material_id
-          WHERE d.wo_no = ${woNo} AND d.choice = 'stock' AND d.status IN ('decided', 'processed')
-          ORDER BY d.id DESC LIMIT 1
-        `.pipe(readStockDecision);
-        const innerBoards = facts.innerSleeve ? yield* boardsOf(true) : [];
-
-        const boardOrders = yield* sql`
-          SELECT pol.po_no AS "poNo", pol.line_no AS "lineNo", po.supplier_code AS "supplierCode",
-                 su.name AS "supplierName", pp.part_no AS "partNo", pol.description,
-                 pp.deckle_16ths AS "sheetDeckle16ths", pp.chop_16ths AS "sheetChop16ths",
-                 pol.quantity::float8 AS quantity, pol.received_qty::float8 AS "receivedQty",
-                 pol.due_on::text AS "dueOn", pol.status
-          FROM purchase_order_lines pol
-          JOIN purchase_orders po ON po.po_no = pol.po_no
-          JOIN suppliers su ON su.code = po.supplier_code
-          LEFT JOIN parts pp ON pp.id = pol.part_id
-          WHERE pol.status <> 'cancelled' AND pol.job_operation_id IS NULL
-            AND NOT ${sql.literal(isSundryLine("pol"))}
-            AND (pol.works_order_no = ${woNo}
-                 OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
-          ORDER BY pol.po_no, pol.line_no
-        `.pipe(Effect.orDie);
-
-        // A supplier doing a step, or buying in the whole item.
-        const supplierOrders = yield* sql`
-          SELECT DISTINCT ON (po.po_no) po.po_no AS "poNo",
-                 CASE WHEN pol.job_operation_id IS NOT NULL THEN 'outwork' ELSE 'whole_item' END
-                   AS kind,
-                 po.supplier_code AS "supplierCode", su.name AS "supplierName", pol.description
-          FROM purchase_order_lines pol
-          JOIN purchase_orders po ON po.po_no = pol.po_no
-          JOIN suppliers su ON su.code = po.supplier_code
-          WHERE pol.status <> 'cancelled' AND po.status <> 'cancelled'
-            AND (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back')
-            AND (pol.works_order_no = ${woNo}
-                 OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
-          ORDER BY po.po_no, pol.line_no
-        `.pipe(Effect.orDie);
-
-        const pallets = yield* sql`
-          SELECT ${sql.literal(PALLET_COLUMNS)}
-          FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
-          -- A pallet split off one the job booked is the job's too.
-          JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
-          JOIN job_receipts r ON r.id = src.source_job_receipt_id
-          WHERE r.wo_no = ${woNo}
-          ORDER BY pl.id
-        `.pipe(Effect.orDie);
-
-        // Marked to remind staff on the job sheet (PCKt001g).
-        const documents = yield* sql`
-          SELECT d.reference, d.url, d.notes
-          FROM spec_documents d
-          JOIN spec_versions v ON v.spec_id = d.spec_id
-          WHERE v.id = ${versionId} AND d.remind_on_job_sheet
-          ORDER BY d.id
-        `.pipe(Effect.orDie);
+        const [
+          operations,
+          boards,
+          [stockDecision],
+          innerBoards,
+          boardOrders,
+          supplierOrders,
+          pallets,
+          documents,
+        ] = yield* atOnce([
+          sql`
+            SELECT o.seq, o.machine_code AS "machineCode",
+                   coalesce(mc.description, '') AS "machineDescription",
+                   o.operation_code AS "operationCode",
+                   coalesce(oc.description, '') AS "operationDescription",
+                   o.planned_on::text AS "plannedOn", o.planned_qty::float8 AS "plannedQty",
+                   o.booked_qty::float8 AS "bookedQty", o.setup_minutes AS "setupMinutes",
+                   o.run_speed::float8 AS "runSpeed", o.operators,
+                   ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                   o.completed_at AS "completedAt", o.piece,
+                   coalesce(mc.capabilities, '{}') AS capabilities,
+                   ${sql.literal(OUTSIDE_WORK)} AS "outsideProcess"
+            FROM job_operations o
+            LEFT JOIN machines mc ON mc.code = o.machine_code
+            LEFT JOIN reference_codes oc ON oc.kind = 'operation_code' AND oc.code = o.operation_code
+            WHERE o.wo_no = ${woNo}
+            ORDER BY o.seq
+          `.pipe(Effect.orDie),
+          boardsOf(false),
+          // Takes the place of the item's board.
+          sql`
+            SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
+                   NULL AS "supplierCode", NULL AS "supplierName",
+                   bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
+                   d.sheets, d.number_up AS "numberUp",
+                   (SELECT ${sql.literal(DECIDED_REST_SHEETS)} FROM works_orders w
+                    JOIN ${design} v ON true WHERE w.wo_no = d.wo_no)::int AS rest,
+                   -- The item's own combination when the sheet is of its grade.
+                   coalesce((SELECT v.board_combination FROM ${design} v
+                             WHERE bp.material_id = coalesce(
+                                 (SELECT sm.material_id FROM supplier_materials sm
+                                  WHERE sm.id = v.supplier_material_id),
+                                 (SELECT sbp.material_id FROM parts sbp
+                                  WHERE sbp.id = v.stock_board_part_id))),
+                            bm.board_combination) AS "boardCombination"
+            FROM board_decisions d
+            JOIN parts bp ON bp.id = d.stock_part_id
+            JOIN materials bm ON bm.id = bp.material_id
+            WHERE d.wo_no = ${woNo} AND d.choice = 'stock' AND d.status IN ('decided', 'processed')
+            ORDER BY d.id DESC LIMIT 1
+          `.pipe(readStockDecision),
+          facts.innerSleeve ? boardsOf(true) : Effect.succeed([]),
+          sql`
+            SELECT pol.po_no AS "poNo", pol.line_no AS "lineNo", po.supplier_code AS "supplierCode",
+                   su.name AS "supplierName", pp.part_no AS "partNo", pol.description,
+                   pp.deckle_16ths AS "sheetDeckle16ths", pp.chop_16ths AS "sheetChop16ths",
+                   pol.quantity::float8 AS quantity, pol.received_qty::float8 AS "receivedQty",
+                   pol.due_on::text AS "dueOn", pol.status
+            FROM purchase_order_lines pol
+            JOIN purchase_orders po ON po.po_no = pol.po_no
+            JOIN suppliers su ON su.code = po.supplier_code
+            LEFT JOIN parts pp ON pp.id = pol.part_id
+            WHERE pol.status <> 'cancelled' AND pol.job_operation_id IS NULL
+              AND NOT ${sql.literal(isSundryLine("pol"))}
+              AND (pol.works_order_no = ${woNo}
+                   OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
+            ORDER BY pol.po_no, pol.line_no
+          `.pipe(Effect.orDie),
+          // A supplier doing a step, or buying in the whole item.
+          sql`
+            SELECT DISTINCT ON (po.po_no) po.po_no AS "poNo",
+                   CASE WHEN pol.job_operation_id IS NOT NULL THEN 'outwork' ELSE 'whole_item' END
+                     AS kind,
+                   po.supplier_code AS "supplierCode", su.name AS "supplierName", pol.description
+            FROM purchase_order_lines pol
+            JOIN purchase_orders po ON po.po_no = pol.po_no
+            JOIN suppliers su ON su.code = po.supplier_code
+            WHERE pol.status <> 'cancelled' AND po.status <> 'cancelled'
+              AND (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back')
+              AND (pol.works_order_no = ${woNo}
+                   OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
+            ORDER BY po.po_no, pol.line_no
+          `.pipe(Effect.orDie),
+          sql`
+            SELECT ${sql.literal(PALLET_COLUMNS)}
+            FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
+            -- A pallet split off one the job booked is the job's too.
+            JOIN pallets src ON src.id = coalesce(pl.split_from, pl.id)
+            JOIN job_receipts r ON r.id = src.source_job_receipt_id
+            WHERE r.wo_no = ${woNo}
+            ORDER BY pl.id
+          `.pipe(Effect.orDie),
+          // Marked to remind staff on the job sheet (PCKt001g).
+          sql`
+            SELECT d.reference, d.url, d.notes
+            FROM spec_documents d
+            JOIN spec_versions v ON v.spec_id = d.spec_id
+            WHERE v.id = ${versionId} AND d.remind_on_job_sheet
+            ORDER BY d.id
+          `.pipe(Effect.orDie),
+        ]);
+        const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
 
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
         // 2 for a two-piece box.

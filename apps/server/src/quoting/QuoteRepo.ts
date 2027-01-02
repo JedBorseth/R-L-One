@@ -113,6 +113,7 @@ import {
   aiSelect,
   aiUnreviewedSql,
 } from "../shared/AiConversions.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { seesContacts } from "../shared/Contacts.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -1822,9 +1823,7 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
           ORDER BY q.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 200
         `.pipe(readFollowUpsDue);
-      const [settings, due] = yield* Effect.all([setup.settings(), dueTasks], {
-        concurrency: "unbounded",
-      });
+      const [settings, due] = yield* atOnce([setup.settings(), dueTasks]);
       return new QuoteFollowUps({
         firstDays: settings.followUpDays,
         secondDays: settings.secondFollowUpDays,
@@ -2186,16 +2185,13 @@ export class QuoteRepo extends Context.Service<QuoteRepo>()("rl-one/quoting/Quot
     /** Reads and locks a quote with its breaks and today's approval rules. */
     const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
       const row = yield* settleTooling(yield* findRow(quoteNo, true));
-      const [breaks, rules, [approvalRow]] = yield* Effect.all(
-        [
-          breaksOf([row.id]),
-          rulesNow,
-          sql`
-              SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
-            `.pipe(Effect.orDie),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [breaks, rules, [approvalRow]] = yield* atOnce([
+        breaksOf([row.id]),
+        rulesNow,
+        sql`
+            SELECT ${sql.literal(PRICE_APPROVALS_JSON)} AS rows FROM quotes q WHERE q.id = ${row.id}
+          `.pipe(Effect.orDie),
+      ]);
       return {
         row,
         breaks,

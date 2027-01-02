@@ -19,6 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SaidYes } from "../shared/AskFirst.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { boardNameSql } from "../shared/boardName.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
@@ -134,12 +135,13 @@ export class ItemRebuilds extends Context.Service<ItemRebuilds>()("rl-one/quotin
       readonly versionNo?: number;
     }) {
       const spec = yield* sourceOf(ref);
+      const [{ quoteType }, open] = yield* atOnce([costing.rebuild(spec), openOf(spec.specNo)]);
       return new ItemRebuildStart({
         specNo: spec.specNo,
         versionNo: spec.versionNo,
-        quoteType: (yield* costing.rebuild(spec)).quoteType,
+        quoteType,
         newer: newerOf(spec),
-        open: yield* openOf(spec.specNo),
+        open,
         refusal: refusalOf(spec),
       });
     });

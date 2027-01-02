@@ -74,6 +74,13 @@ These are estimates. Nothing was created to try it.
 
 After the move, CPU is the largest part of a big screen's load (about 13 ms a call).
 
+## Reads that don't depend on each other
+
+A read's time is the number of trips that wait for each other, so ask for what doesn't depend on
+anything together, with `atOnce` (`apps/server/src/shared/atOnce.ts`): a job sheet's eight reads are
+two trips, the job and then the rest. `Effect.all` alone asks for one after another. Each call has
+its own connections, so one that asks for a lot doesn't hold up the others on the page.
+
 ## Saves of many statements
 
 Converting a quote into an item, its order and its job is about 120 statements, and its time is the
@@ -90,7 +97,7 @@ statement is still sent, in the same order, on the same connection, so locks, do
 (`holdNumbers`), are taken as before. But:
 
 - a write that returns nothing, and a savepoint, goes with the next statement that is waited for;
-- statements asked for side by side (`Effect.all(…, { concurrency: "unbounded" })`) go together.
+- statements asked for side by side (`atOnce`, below) go together.
 
 To take trips out of a wrapped save, ask for the reads that don't depend on each other side by side.
 Outside a wrapped save that changes nothing, as a transaction sends one statement at a time. A failed

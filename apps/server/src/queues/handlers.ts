@@ -18,6 +18,7 @@ import { visibleOrders } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { EmptyPalletRepo } from "../stock/EmptyPalletRepo.ts";
 import { EmptyPalletLive } from "../stock/emptyPalletHandlers.ts";
 import { RollStockRepo } from "../stock/RollStockRepo.ts";
@@ -52,7 +53,8 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const user = yield* CurrentUser;
           const mine = <E, R>(queue: keyof WorkQueues, count: Effect.Effect<number, E, R>) =>
             canSeeQueue(queue, (p) => user.can(p)) ? count : Effect.succeed(null);
-          const others = Effect.all({
+          const { counts, ...rest } = yield* atOnce({
+            counts: repo.counts(asOf, user.email),
             // The quote list's own "needs my approval" rules, so the count matches its tab.
             quotesToApprove: mine(
               "quotesToApprove",
@@ -61,11 +63,6 @@ export const QueueHandlers = QueueRpcs.toLayer(
             customerRequests: mine("customerRequests", requests.countNew()),
             rollStockToOrder: mine("rollStockToOrder", rolls.countToOrder()),
             jobsNeedingBoard: mine("jobsNeedingBoard", board.countToOrder()),
-          });
-          // Two at a time, no more: each takes its own connection, and the calls a screen makes
-          // together share a pool of 10.
-          const [counts, rest] = yield* Effect.all([repo.counts(asOf, user.email), others], {
-            concurrency: 2,
           });
           const all: WorkQueues = { ...rest, ...counts };
           const visible = { ...all };
@@ -80,22 +77,13 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
           const ifMine = <E, R>(tab: ToOrderTab, count: Effect.Effect<number, E, R>) =>
             mine(tab) ? count : Effect.succeed(null);
-          // Each takes its own connection.
-          const [counts, boardCount, rollCount, palletCount] = yield* Effect.all(
-            [
-              toOrder.counts(),
-              ifMine("board", board.countToOrder()),
-              ifMine("rolls", rolls.countToOrder()),
-              ifMine("emptyPallets", pallets.countToOrder()),
-            ],
-            { concurrency: 2 },
-          );
-          const visible: Record<ToOrderTab, number | null> = {
-            ...counts,
-            board: boardCount,
-            rolls: rollCount,
-            emptyPallets: palletCount,
-          };
+          const { counts, ...rest } = yield* atOnce({
+            counts: toOrder.counts(),
+            board: ifMine("board", board.countToOrder()),
+            rolls: ifMine("rolls", rolls.countToOrder()),
+            emptyPallets: ifMine("emptyPallets", pallets.countToOrder()),
+          });
+          const visible: Record<ToOrderTab, number | null> = { ...counts, ...rest };
           for (const tab of toOrderTabs) if (!mine(tab)) visible[tab] = null;
           return visible;
         }),

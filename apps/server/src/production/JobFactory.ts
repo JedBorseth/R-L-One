@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { voidNote, voidSheetFor } from "./jobChanges.ts";
@@ -114,17 +115,14 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
     };
 
     const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
-      const [route, notes] = yield* Effect.all(
-        [
-          routeOf(input.partId),
-          sql`
-              SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
-              FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
-              WHERE p.id = ${input.partId}
-            `.pipe(readNotes),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [route, notes] = yield* atOnce([
+        routeOf(input.partId),
+        sql`
+            SELECT v.job_notes AS "jobNotes", v.special_requirements AS "specialRequirements"
+            FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+            WHERE p.id = ${input.partId}
+          `.pipe(readNotes),
+      ]);
 
       yield* sql`
             INSERT INTO works_orders ${sql.insert({
@@ -153,7 +151,7 @@ export class JobFactory extends Context.Service<JobFactory>()("rl-one/production
       if (route.length > 0) {
         yield* addSteps(input.woNo, input.quantity, route);
         // Planned straight away (owner decision 2026-12-16).
-        yield* Effect.all([noted, suggestions.plan(input.woNo)], { concurrency: "unbounded" });
+        yield* atOnce([noted, suggestions.plan(input.woNo)]);
       } else {
         yield* noted;
       }

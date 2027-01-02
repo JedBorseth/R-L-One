@@ -29,6 +29,7 @@ import {
 } from "../production/rows.ts";
 import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
@@ -199,57 +200,54 @@ export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorR
       // One round of queries: the timed jobs are found by the running timers' operations,
       // not by waiting for the timers first.
       const found = yield* line(code);
-      const [running, timed, planned, [output], notices] = yield* Effect.all(
-        [
-          runningOn(found),
-          // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job step
-          // there has ever been, where an array is looked up in the primary key.
-          jobs(sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
-                              WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`),
-          jobs(sql`
-            o.machine_code IN ${codesOf(found)}
-            AND o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int
-            AND o.completed_at IS NULL AND w.status IN ('open', 'in_progress')
-            AND ${sql.literal(IN_HOUSE)}`),
-          sql`
-              WITH steps AS (
-                SELECT o.wo_no, sum(b.good_qty) AS good, sum(b.scrap_qty) AS scrap,
-                       sum(b.setup_hours) AS setup, sum(b.run_hours) AS run, sum(b.down_hours) AS down
-                FROM production_bookings b
-                JOIN job_operations o ON o.id = b.job_operation_id
-                WHERE o.machine_code IN ${codesOf(found)}
-                  AND ${sql.literal(plantDay("b.booked_at"))} = ${today}::date
-                GROUP BY o.wo_no, o.id
-              )
-              -- A job with two steps here (cut, then stripped) makes its boxes once.
-              SELECT (SELECT coalesce(sum(made.good), 0) FROM
-                        (SELECT max(s.good) AS good FROM steps s GROUP BY s.wo_no) made
-                     )::float8 AS "goodQty",
-                     coalesce(sum(scrap), 0)::float8 AS "scrapQty",
-                     coalesce(sum(setup), 0)::float8 AS "setupHours",
-                     coalesce(sum(run), 0)::float8 AS "runHours",
-                     coalesce(sum(down), 0)::float8 AS "downHours",
-                     count(DISTINCT wo_no)::int AS jobs,
-                     (SELECT count(*) FROM job_operations f
-                      WHERE f.machine_code IN ${codesOf(found)}
-                        AND f.completed_at IS NOT NULL
-                        AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
-                     )::int AS finished
-              FROM steps
-            `.pipe(rowsAs(FloorOutput)),
-          sql`
-              SELECT ${sql.literal(NOTICE_COLUMNS)}
-              FROM floor_notices n
-              LEFT JOIN auth_user u ON u.id = n.sent_by
-              WHERE ${sql.literal(SHOWING)}
-                AND (n.machine_codes IS NULL OR ${found.code} = ANY (n.machine_codes))
-                AND NOT EXISTS (SELECT 1 FROM floor_notice_reads r
-                                WHERE r.notice_id = n.id AND r.machine_code = ${found.code})
-              ORDER BY n.sent_at, n.id
-            `.pipe(rowsAs(FloorNotice)),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [running, timed, planned, [output], notices] = yield* atOnce([
+        runningOn(found),
+        // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job step
+        // there has ever been, where an array is looked up in the primary key.
+        jobs(sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
+                            WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`),
+        jobs(sql`
+          o.machine_code IN ${codesOf(found)}
+          AND o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int
+          AND o.completed_at IS NULL AND w.status IN ('open', 'in_progress')
+          AND ${sql.literal(IN_HOUSE)}`),
+        sql`
+            WITH steps AS (
+              SELECT o.wo_no, sum(b.good_qty) AS good, sum(b.scrap_qty) AS scrap,
+                     sum(b.setup_hours) AS setup, sum(b.run_hours) AS run, sum(b.down_hours) AS down
+              FROM production_bookings b
+              JOIN job_operations o ON o.id = b.job_operation_id
+              WHERE o.machine_code IN ${codesOf(found)}
+                AND ${sql.literal(plantDay("b.booked_at"))} = ${today}::date
+              GROUP BY o.wo_no, o.id
+            )
+            -- A job with two steps here (cut, then stripped) makes its boxes once.
+            SELECT (SELECT coalesce(sum(made.good), 0) FROM
+                      (SELECT max(s.good) AS good FROM steps s GROUP BY s.wo_no) made
+                   )::float8 AS "goodQty",
+                   coalesce(sum(scrap), 0)::float8 AS "scrapQty",
+                   coalesce(sum(setup), 0)::float8 AS "setupHours",
+                   coalesce(sum(run), 0)::float8 AS "runHours",
+                   coalesce(sum(down), 0)::float8 AS "downHours",
+                   count(DISTINCT wo_no)::int AS jobs,
+                   (SELECT count(*) FROM job_operations f
+                    WHERE f.machine_code IN ${codesOf(found)}
+                      AND f.completed_at IS NOT NULL
+                      AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
+                   )::int AS finished
+            FROM steps
+          `.pipe(rowsAs(FloorOutput)),
+        sql`
+            SELECT ${sql.literal(NOTICE_COLUMNS)}
+            FROM floor_notices n
+            LEFT JOIN auth_user u ON u.id = n.sent_by
+            WHERE ${sql.literal(SHOWING)}
+              AND (n.machine_codes IS NULL OR ${found.code} = ANY (n.machine_codes))
+              AND NOT EXISTS (SELECT 1 FROM floor_notice_reads r
+                              WHERE r.notice_id = n.id AND r.machine_code = ${found.code})
+            ORDER BY n.sent_at, n.id
+          `.pipe(rowsAs(FloorNotice)),
+      ]);
       const timedJobs = running.flatMap((t) =>
         timed.filter((j) => j.operationId === t.operationId),
       );

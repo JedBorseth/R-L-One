@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { raisedFromSql } from "../shared/PriceToCome.ts";
 import { amountIn, isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
@@ -392,30 +393,24 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
       const per = yield* perValue(query.priceUnitCode);
       const quantities = quantitiesOf(query);
-      const [priced, started] = yield* Effect.all(
-        [
-          Effect.forEach(
-            quantities,
-            (at) =>
-              Effect.all(
-                [
-                  bandPrice(query, per, at),
-                  breakPrice(query, per, at, "atOrBelow"),
-                  ownListPrice(query, per, at),
-                ],
-                { concurrency: "unbounded" },
-              ).pipe(
-                Effect.map(([fromBand, fromBreak, own]) => ({
-                  proposed: own ?? (fromBreak?.row.fromQuantity === at ? fromBreak : fromBand),
-                  options: [fromBreak, fromBand].filter((o) => o !== null),
-                })),
-              ),
-            { concurrency: "unbounded" },
-          ),
-          bandPrice(query, per, quantities[0]!, "started"),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [priced, started] = yield* atOnce([
+        Effect.forEach(
+          quantities,
+          (at) =>
+            atOnce([
+              bandPrice(query, per, at),
+              breakPrice(query, per, at, "atOrBelow"),
+              ownListPrice(query, per, at),
+            ]).pipe(
+              Effect.map(([fromBand, fromBreak, own]) => ({
+                proposed: own ?? (fromBreak?.row.fromQuantity === at ? fromBreak : fromBand),
+                options: [fromBreak, fromBand].filter((o) => o !== null),
+              })),
+            ),
+          { concurrency: "unbounded" },
+        ),
+        bandPrice(query, per, quantities[0]!, "started"),
+      ]);
       const same = (a: PriceOnFile, b: PriceOnFile) =>
         a.source === b.source && a.row.key === b.row.key && a.row.sub === b.row.sub;
       const together = priced[0]!;

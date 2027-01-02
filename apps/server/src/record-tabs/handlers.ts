@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { AttachmentStore } from "../attachments/AttachmentStore.ts";
 import { CommentRepo } from "../comments/CommentRepo.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { itemTabCounts } from "./itemTabs.ts";
 
 const keepsFiles = (kind: CommentKind): kind is CommentKind & AttachmentKind =>
@@ -26,25 +27,22 @@ export const RecordTabsHandlers = RecordTabsRpcs.toLayer(
     return {
       countRecordTabs: Effect.fn("countRecordTabs")(function* ({ kind, key }) {
         const user = yield* CurrentUser;
-        const counts = yield* Effect.all(
-          {
-            documents:
-              keepsFiles(kind) && canViewAttachments(kind, (p) => user.can(p))
-                ? files.countDocuments(
-                    kind,
-                    key,
-                    canViewOriginalQuotes((p) => user.can(p)),
-                  )
-                : Effect.succeed(null),
-            comments: user.can(COMMENT_KIND_PERMISSIONS[kind])
-              ? comments
-                  .counts({ kind, keys: [key] })
-                  .pipe(Effect.map((rows) => rows[0]?.count ?? 0))
+        const counts = {
+          documents:
+            keepsFiles(kind) && canViewAttachments(kind, (p) => user.can(p))
+              ? files.countDocuments(
+                  kind,
+                  key,
+                  canViewOriginalQuotes((p) => user.can(p)),
+                )
               : Effect.succeed(null),
-          },
-          { concurrency: 2 },
-        );
-        return kind === "spec" ? { ...counts, item: yield* itemTabCounts(sql, key, user) } : counts;
+          comments: user.can(COMMENT_KIND_PERMISSIONS[kind])
+            ? comments.counts({ kind, keys: [key] }).pipe(Effect.map((rows) => rows[0]?.count ?? 0))
+            : Effect.succeed(null),
+        };
+        return kind === "spec"
+          ? yield* atOnce({ ...counts, item: itemTabCounts(sql, key, user) })
+          : yield* atOnce(counts);
       }),
     };
   }),

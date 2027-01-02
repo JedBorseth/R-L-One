@@ -33,6 +33,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid } from "../shared/refusals.ts";
 import { SpecRepo, type SpecWithoutHistory } from "./SpecRepo.ts";
 
@@ -68,7 +69,6 @@ const StyleFacts = Schema.Struct({
   glueFlap16ths: Schema.Int,
   components: Schema.Int,
 });
-type StyleFacts = typeof StyleFacts.Type;
 
 const BoardFacts = Schema.Struct({
   grade: Schema.NullOr(Schema.String),
@@ -154,11 +154,11 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
           WHERE p.id = ${stockBoardPartId ?? 0}
         `).pipe(Effect.map((rows) => rows[0] ?? { grade: null, gradeFlute: null, bookCode: null }));
 
-      const factsOf = Effect.fn("SpecCostingRepo.factsOf")(function* (
-        spec: SpecWithoutHistory,
-        style: StyleFacts | undefined,
-      ) {
-        const board = yield* boardOf(spec.supplierMaterialId, spec.stockBoardPartId);
+      const factsOf = Effect.fn("SpecCostingRepo.factsOf")(function* (spec: SpecWithoutHistory) {
+        const [style, board] = yield* atOnce([
+          styleOf(spec.styleId),
+          boardOf(spec.supplierMaterialId, spec.stockBoardPartId),
+        ]);
         return {
           blankLayout: style?.blankLayout ?? null,
           dimsMode: style?.dimsMode ?? "manual",
@@ -217,7 +217,7 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
         inPlace = false,
       ) {
         const spec = yield* specs.getWithoutHistory(ref);
-        const saved = yield* versionCosting(spec);
+        const [saved, ctx, facts] = yield* atOnce([versionCosting(spec), context, factsOf(spec)]);
         const isEditable = editable(spec, inPlace);
         if (!ref.fresh && saved && isQuoteType(saved.quoteType)) {
           return new SpecCosting({
@@ -226,7 +226,7 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
             quoteType: saved.quoteType,
             // Costed at today's rates, those it copied from Setup too.
             inputs: registry[saved.quoteType].atTodaysRates
-              ? atTodaysRates(registry[saved.quoteType], saved.inputs, yield* context)
+              ? atTodaysRates(registry[saved.quoteType], saved.inputs, ctx)
               : saved.inputs,
             saved: true,
             costedAt: saved.costedAt,
@@ -235,13 +235,11 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
             notes: [],
           });
         }
-        const style = yield* styleOf(spec.styleId);
-        const ctx = yield* context;
-        const facts = yield* factsOf(spec, style);
         const seed = seedSpecCosting(facts, registry, ctx);
-        const notes = style
-          ? seed.notes
-          : ["The item has no style: its blank is costed as keyed.", ...seed.notes];
+        const notes =
+          spec.styleId === null
+            ? ["The item has no style: its blank is costed as keyed.", ...seed.notes]
+            : seed.notes;
         return new SpecCosting({
           specNo: spec.specNo,
           versionNo: spec.versionNo,
@@ -357,26 +355,28 @@ export class SpecCostingRepo extends Context.Service<SpecCostingRepo>()(
 
       /** How an item reads as a quote to rebuild it from (docs/quoting.md, "Rebuild an item"). */
       const rebuild = Effect.fn("SpecCostingRepo.rebuild")(function* (spec: SpecWithoutHistory) {
-        const facts = yield* factsOf(spec, yield* styleOf(spec.styleId));
-        const inner = yield* boardOf(spec.innerSupplierMaterialId, spec.innerStockBoardPartId);
-        const [own] = yield* sql<{
-          styleNo: string | null;
-          styleText: string | null;
-          deckle: number | null;
-          chop: number | null;
-        }>`
-          SELECT (SELECT style_no FROM styles WHERE id = ${spec.styleId}) AS "styleNo",
-                 (SELECT description FROM styles WHERE id = ${spec.styleId}) AS "styleText",
-                 (SELECT deckle_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS deckle,
-                 (SELECT chop_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS chop
-        `.pipe(Effect.orDie);
+        const [facts, inner, [own], saved] = yield* atOnce([
+          factsOf(spec),
+          boardOf(spec.innerSupplierMaterialId, spec.innerStockBoardPartId),
+          sql<{
+            styleNo: string | null;
+            styleText: string | null;
+            deckle: number | null;
+            chop: number | null;
+          }>`
+            SELECT (SELECT style_no FROM styles WHERE id = ${spec.styleId}) AS "styleNo",
+                   (SELECT description FROM styles WHERE id = ${spec.styleId}) AS "styleText",
+                   (SELECT deckle_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS deckle,
+                   (SELECT chop_16ths FROM parts WHERE id = ${spec.stockBoardPartId}) AS chop
+          `.pipe(Effect.orDie),
+          versionCosting(spec),
+        ]);
         // An old item on a stock board seldom has its sheet written down: it is the board's.
         const stock = { w: own?.deckle ?? 0, l: own?.chop ?? 0 };
         const sheet =
           spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0
             ? { w: spec.sheetDeckle16ths, l: spec.sheetChop16ths }
             : stock;
-        const saved = yield* versionCosting(spec);
         const known: ItemRebuildFacts = {
           ...facts,
           sheetWidthIn: inches(sheet.w),

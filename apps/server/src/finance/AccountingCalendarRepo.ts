@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { requireRecord } from "../shared/sqlParts.ts";
@@ -130,29 +131,42 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
       `;
 
       const get: Effect.Effect<AccountingCalendar> = Effect.gen(function* () {
-        const years = yield* sql`${selectYears} ORDER BY year_no`.pipe(readYears);
-        const periods = yield* sql`
-          SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
-                 p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.weeks,
-                 pc.closed_at AS "closedAt", u.name AS "closedBy",
-                 (SELECT count(*)::int FROM invoices i
-                  WHERE i.period_year_no = p.year_no AND i.period_no = p.period_no
-                    AND i.status = 'issued') AS unposted,
-                 (SELECT count(*)::int FROM purchase_invoices pi
-                  WHERE pi.status = 'entered'
-                    AND pi.accounting_date BETWEEN p.starts_on AND p.ends_on) AS "supplierUnposted"
-          FROM accounting_periods p
-          LEFT JOIN LATERAL (
-            SELECT closed_at, closed_by FROM accounting_period_closes
-            WHERE year_no = p.year_no AND period_no = p.period_no
-              AND (p.year_no, p.period_no) < (SELECT year_no, period_no
-                                              FROM accounting_current_period)
-            ORDER BY closed_at DESC, id DESC LIMIT 1
-          ) pc ON true
-          LEFT JOIN auth_user u ON u.id = pc.closed_by
-          ORDER BY p.year_no, p.period_no
-        `.pipe(readPeriods);
-        const point = yield* currentPoint;
+        const [years, periods, point, events] = yield* atOnce([
+          sql`${selectYears} ORDER BY year_no`.pipe(readYears),
+          sql`
+            SELECT p.year_no AS "yearNo", p.period_no AS "periodNo",
+                   p.starts_on::text AS "startsOn", p.ends_on::text AS "endsOn", p.weeks,
+                   pc.closed_at AS "closedAt", u.name AS "closedBy",
+                   (SELECT count(*)::int FROM invoices i
+                    WHERE i.period_year_no = p.year_no AND i.period_no = p.period_no
+                      AND i.status = 'issued') AS unposted,
+                   (SELECT count(*)::int FROM purchase_invoices pi
+                    WHERE pi.status = 'entered'
+                      AND pi.accounting_date BETWEEN p.starts_on AND p.ends_on) AS "supplierUnposted"
+            FROM accounting_periods p
+            LEFT JOIN LATERAL (
+              SELECT closed_at, closed_by FROM accounting_period_closes
+              WHERE year_no = p.year_no AND period_no = p.period_no
+                AND (p.year_no, p.period_no) < (SELECT year_no, period_no
+                                                FROM accounting_current_period)
+              ORDER BY closed_at DESC, id DESC LIMIT 1
+            ) pc ON true
+            LEFT JOIN auth_user u ON u.id = pc.closed_by
+            ORDER BY p.year_no, p.period_no
+          `.pipe(readPeriods),
+          currentPoint,
+          sql`
+            SELECT e.*, u.name AS by FROM (
+              SELECT year_no AS "yearNo", period_no AS "periodNo", 'closed' AS kind,
+                     closed_at AS at, closed_by AS by_id, '' AS reason
+              FROM accounting_period_closes
+              UNION ALL
+              SELECT year_no, period_no, 'reopened', reopened_at, reopened_by, reason
+              FROM accounting_period_reopens
+            ) e LEFT JOIN auth_user u ON u.id = e.by_id
+            ORDER BY e.at DESC, e.kind DESC
+          `.pipe(readEvents),
+        ]);
         const all = periods.map((row): AccountingPeriod => {
           const status =
             point === null || before(point, row)
@@ -178,17 +192,6 @@ export class AccountingCalendarRepo extends Context.Service<AccountingCalendarRe
           current === null
             ? { pending: 0, unposted: 0, supplierUnposted: 0 }
             : yield* leftBehind(sql`${current.endsOn}::date`);
-        const events = yield* sql`
-          SELECT e.*, u.name AS by FROM (
-            SELECT year_no AS "yearNo", period_no AS "periodNo", 'closed' AS kind,
-                   closed_at AS at, closed_by AS by_id, '' AS reason
-            FROM accounting_period_closes
-            UNION ALL
-            SELECT year_no, period_no, 'reopened', reopened_at, reopened_by, reason
-            FROM accounting_period_reopens
-          ) e LEFT JOIN auth_user u ON u.id = e.by_id
-          ORDER BY e.at DESC, e.kind DESC
-        `.pipe(readEvents);
         return {
           years: years.map((year) => {
             const own = all.filter((p) => p.yearNo === year.yearNo);
