@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import type { CustomerCode, IsoDate } from "@rl-one/domain";
+import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { HANDLED, MOVED_TABLES } from "../src/customers/CustomerMerge.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
@@ -8,9 +8,9 @@ import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts"
 
 const customer = (fields: { name?: string; city?: string } = {}) =>
   Effect.gen(function* () {
-    const code = (yield* fixtures.customer(zz("M"), {
+    const code = yield* fixtures.customer(zz("M"), {
       name: fields.name ?? "ZZ Merge Co",
-    })) as CustomerCode;
+    });
     yield* sql`
       UPDATE customers SET address_lines = ARRAY['1 ZZ Road'], city = ${fields.city ?? "ZZ Town"}
       WHERE code = ${code}
@@ -24,7 +24,7 @@ const orderFor = (customerCode: string) =>
       machines: [yield* fixtures.machine()],
     });
     const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo: specNo as never,
+      specNo,
       quantity: 1000,
       dueOn: "2034-03-01" as IsoDate,
     });
@@ -107,7 +107,7 @@ suite("merging customers", (it) => {
 
     const orders = yield* rpc.listSalesOrders({ customerCode: into });
     expect(orders.map((o) => o.orderNo).sort()).toEqual([old.orderNo, kept.orderNo].sort());
-    expect((yield* rpc.getSpec({ specNo: old.specNo as never })).customerCode).toBe(into);
+    expect((yield* rpc.getSpec({ specNo: old.specNo })).customerCode).toBe(into);
     expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).customerCode).toBe(into);
     expect((yield* rpc.listContacts({ customerCode: into })).map((c) => c.surname)).toEqual([
       "ZZ Smith",

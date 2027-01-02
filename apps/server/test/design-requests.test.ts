@@ -49,9 +49,7 @@ suite("design requests", (it) => {
     const comments = yield* rpc
       .listComments({ kind: "designRequest", key: String(requestNo) })
       .pipe(as(asker));
-    expect(comments.map((c) => [c.authorName, c.body])).toEqual([
-      ["ZZ Designer", "ZZ which flute?"],
-    ]);
+    expect(comments).toMatchObject([{ authorName: "ZZ Designer", body: "ZZ which flute?" }]);
 
     // A plain comment reaches the other side too, though neither watches or was mentioned.
     yield* rpc

@@ -1,51 +1,41 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
-
-/** A customer with two machines and an approved spec routed over them. */
-const setup = (options: { status?: string; boughtIn?: boolean } = {}) =>
-  Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2], ...options });
-    return { customerCode, m1, m2, ...spec };
-  });
-
-const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
-  query as Effect.Effect<ReadonlyArray<A>>;
+import { deliveryAddress, newItem, newOrder, newSpec, orderItem } from "./records.ts";
+import {
+  asRoles,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  testUser,
+  update,
+} from "./support.ts";
 
 suite("sales order RPCs", (it) => {
   it("converts a quote into an order with part, customer price and works order", function* () {
-    const { customerCode, m1, m2, specNo, specVersionId } = yield* setup();
-
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-      customerPo: "PO-ZZ1",
-      orderDate: day("2033-02-01"),
-    });
+    const made = yield* newOrder({ customerPo: "PO-ZZ1", orderDate: day("2033-02-01") });
+    const { customerCode, m1, m2, specNo, specVersionId, order, line } = made;
     expect(order).toMatchObject({ customerCode, customerPo: "PO-ZZ1" });
-    expect(line.lineNo).toBe(1);
-    expect(line.price).toBe(1.5);
-    expect(line.costPrice).toBe(1);
-    expect(line.lineValue).toBe(1500);
-    expect(line.partNo).toBe(specNo);
-    expect(line).toMatchObject({ orderType: "sales_and_works", planOn: "2033-03-04" });
+    expect(line).toMatchObject({
+      lineNo: 1,
+      price: 1.5,
+      costPrice: 1,
+      lineValue: 1500,
+      partNo: specNo,
+      orderType: "sales_and_works",
+      planOn: "2033-03-04",
+    });
     // Every job is order x 100 + line, line 1 included.
     expect(line.worksOrderNo).toBeGreaterThanOrEqual(10_001);
 
-    const ops = yield* rows(sql<{
-      seq: number;
-      machineCode: string;
-      plannedOn: string | null;
-      plannedQty: number;
-    }>`
-      SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
-             planned_qty::float8 AS "plannedQty"
-      FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
-    `);
+    const ops = yield* sql`
+SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
+planned_qty::float8 AS "plannedQty"
+FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
+`;
     // The job is planned on its suggested days: the last step the working day before the
     // line is due (Friday 2033-03-04), each earlier one the working day before the next.
     expect(ops).toEqual([
@@ -53,39 +43,31 @@ suite("sales order RPCs", (it) => {
       { seq: 30, machineCode: m2, plannedOn: "2033-03-03", plannedQty: 1000 },
     ]);
 
-    const spec = yield* rows(sql<{ status: string }>`
-      SELECT status FROM spec_versions WHERE id = ${specVersionId}
-    `);
-    expect(spec[0]!.status).toBe("live");
-    const bands = yield* rows(sql<{
-      fromQty: number;
-      price: number;
-      reason: string;
-      createdBy: string;
-    }>`
+    const version = yield* sql`SELECT status FROM spec_versions WHERE id = ${specVersionId}`;
+    expect(version).toEqual([{ status: "live" }]);
+    const bands = yield* sql`
       SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason,
              h.created_by AS "createdBy"
       FROM customer_prices cp
       JOIN customer_price_bands b ON b.customer_price_id = cp.id
       JOIN customer_price_history h ON h.customer_price_id = cp.id
-      WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
-    `);
+WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
+`;
     expect(bands).toEqual([
       { fromQty: 0, price: 1.5, reason: "first order", createdBy: testUser.id },
     ]);
-    const stamps = yield* rows(sql<{ orderBy: string; lineBy: string; jobBy: string }>`
+    const stamps = yield* sql`
       SELECT so.created_by AS "orderBy", l.created_by AS "lineBy", w.created_by AS "jobBy"
       FROM sales_orders so
       JOIN sales_order_lines l ON l.order_no = so.order_no
       JOIN works_orders w ON w.sales_order_line_id = l.id
-      WHERE l.id = ${line.id}
-    `);
+WHERE l.id = ${line.id}
+`;
     expect(stamps).toEqual([{ orderBy: testUser.id, lineBy: testUser.id, jobBy: testUser.id }]);
 
     // A second spec of the same customer onto the same order, at an unquoted quantity.
     const other = yield* fixtures.spec(customerCode, { machines: [m1] });
-    const second = yield* rpc.createOrderFromSpec({
-      specNo: other.specNo,
+    const second = yield* orderItem(other.specNo, {
       orderNo: order.orderNo,
       quantity: 750,
       price: 1.8,
@@ -100,73 +82,51 @@ suite("sales order RPCs", (it) => {
   });
 
   it("refuses items and customers that cannot order", function* () {
-    const dueOn = day("2033-03-04");
+    const pending = yield* newSpec({ status: "pending" });
+    yield* orderItem(pending.specNo).pipe(refusedAs("InvalidState"));
 
-    const pending = yield* setup({ status: "pending" });
-    yield* rpc
-      .createOrderFromSpec({ specNo: pending.specNo, quantity: 500, dueOn })
-      .pipe(refusedAs("InvalidState"));
+    const onStop = yield* newSpec({ customer: { creditStatus: "on_stop" } });
+    yield* orderItem(onStop.specNo).pipe(refusedAs("InvalidState", { entity: "Customer" }));
 
-    const onStop = yield* setup();
-    yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${onStop.customerCode}`;
-    yield* rpc
-      .createOrderFromSpec({ specNo: onStop.specNo, quantity: 500, dueOn })
-      .pipe(refusedAs("InvalidState", { entity: "Customer" }));
-
-    yield* rpc
-      .createOrderFromSpec({ specNo: "ZZNONE1", quantity: 500, dueOn })
-      .pipe(refusedAs("NotFound"));
+    yield* orderItem("ZZNONE1").pipe(refusedAs("NotFound"));
 
     // Nothing was written for the refused orders.
-    const orders = yield* rows(sql<{ n: number }>`
-      SELECT count(*)::int AS n FROM sales_orders
-      WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
-    `);
-    expect(orders[0]!.n).toBe(0);
+    const orders = yield* sql`
+SELECT order_no FROM sales_orders
+WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
+`;
+    expect(orders).toEqual([]);
   });
 
   it("orders a bought-in item without a works order", function* () {
-    const { specNo } = yield* setup({ boughtIn: true });
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2033-03-04"),
-    });
+    const { line } = yield* newOrder({ quantity: 500 }, { boughtIn: true });
     expect(line).toMatchObject({ orderType: "bought_in", worksOrderNo: null, price: 2 });
   });
 
   it("adds a repeat line priced from the customer's price bands", function* () {
-    const { customerCode, m1, specNo } = yield* setup();
-    const first = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
-    const partId = first.line.partId;
+    const first = yield* newOrder();
+    const { customerCode, m1, specNo, partId } = first;
     const other = yield* fixtures.spec(customerCode, { machines: [m1] });
-    const second = yield* rpc.createOrderFromSpec({
-      specNo: other.specNo,
-      quantity: 500,
-      dueOn: day("2033-03-08"),
-    });
+    const second = yield* orderItem(other.specNo, { quantity: 500, dueOn: day("2033-03-08") });
+    const addLine = (more: Partial<Parameters<typeof rpc.addOrderLine>[0]>) =>
+      rpc.addOrderLine({
+        orderNo: second.orderNo,
+        partId,
+        quantity: 10,
+        dueOn: day("2033-03-08"),
+        ...more,
+      });
 
-    const repeat = yield* rpc.addOrderLine({
-      orderNo: second.order.orderNo,
-      partId,
-      quantity: 2000,
-      dueOn: day("2033-03-08"),
-      createWorksOrder: true,
-    });
+    const repeat = yield* addLine({ quantity: 2000, createWorksOrder: true });
     expect(repeat.line).toMatchObject({ price: 1.5, lineNo: 2, orderType: "sales_and_works" });
-    expect(repeat.line.worksOrderNo).toBeGreaterThan(second.line.worksOrderNo!);
+    expect(repeat.line.worksOrderNo).toBeGreaterThan(second.woNo);
 
     // The same item again on another date is another line with a job of its own.
-    const later = yield* rpc.addOrderLine({
-      orderNo: second.order.orderNo,
-      partId,
+    const agreed = { priceReason: "ZZ agreed" };
+    const later = yield* addLine({
       quantity: 600,
       price: 2,
-      priceReason: "ZZ agreed",
+      ...agreed,
       dueOn: day("2033-03-15"),
       createWorksOrder: true,
     });
@@ -175,43 +135,18 @@ suite("sales order RPCs", (it) => {
 
     // A part with no price at any quantity needs a typed one; another customer's part is refused.
     const unpriced = yield* fixtures.spec(customerCode);
-    yield* sql`
-      UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${unpriced.specVersionId}
-    `;
+    yield* update("spec_qty_breaks", { specVersionId: unpriced.specVersionId }, { priceEach: 0 });
     const unpricedPart = yield* fixtures.finishedPart(unpriced.specVersionId, customerCode);
-    yield* rpc
-      .addOrderLine({
-        orderNo: second.order.orderNo,
-        partId: unpricedPart,
-        quantity: 10,
-        dueOn: day("2033-03-08"),
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    const stockLine = yield* rpc.addOrderLine({
-      orderNo: second.order.orderNo,
-      partId: unpricedPart,
-      quantity: 10,
-      price: 3,
-      priceReason: "ZZ agreed",
-      dueOn: day("2033-03-08"),
+    yield* addLine({ partId: unpricedPart }).pipe(refusedAs("ValidationFailed"));
+    const stockLine = yield* addLine({ partId: unpricedPart, price: 3, ...agreed });
+    expect(stockLine.line).toMatchObject({
+      orderType: "sales_only",
+      worksOrderNo: null,
+      planOn: null,
     });
-    expect(stockLine.line.orderType).toBe("sales_only");
-    expect(stockLine.line).toMatchObject({ worksOrderNo: null, planOn: null });
 
-    const stranger = yield* setup();
-    const strangerPart = yield* fixtures.finishedPart(
-      stranger.specVersionId,
-      stranger.customerCode,
-    );
-    yield* rpc
-      .addOrderLine({
-        orderNo: second.order.orderNo,
-        partId: strangerPart,
-        quantity: 10,
-        price: 1,
-        dueOn: day("2033-03-08"),
-      })
-      .pipe(refusedAs("ValidationFailed"));
+    const stranger = yield* newItem();
+    yield* addLine({ partId: stranger.partId, price: 1 }).pipe(refusedAs("ValidationFailed"));
 
     const lines = yield* rpc.listOrderLines({ customerCode, outstandingOnly: true });
     expect(lines.map((l) => l.id).sort()).toEqual(
@@ -249,67 +184,47 @@ suite("sales order RPCs", (it) => {
   });
 
   it("updates lines and lets quantity and due date flow to an unstarted job", function* () {
-    const { specNo } = yield* setup();
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
+    const { lineId, woNo } = yield* newOrder();
 
     const updated = yield* rpc.updateOrderLine({
-      lineId: line.id,
+      lineId,
       quantity: 1200,
       dueOn: day("2033-03-11"),
       price: 1.45,
       priceReason: "ZZ agreed",
     });
     expect(updated).toMatchObject({ quantity: 1200, price: 1.45, costPrice: 1 });
-    const job = yield* rows(sql<{ quantity: number; dueOn: string; planned: number }>`
+    const job = yield* sql`
       SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
              (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
-      FROM works_orders w WHERE w.wo_no = ${line.worksOrderNo}
-    `);
-    expect(job[0]).toEqual({ quantity: 1200, dueOn: "2033-03-11", planned: 1200 });
+FROM works_orders w WHERE w.wo_no = ${woNo}
+`;
+    expect(job).toEqual([{ quantity: 1200, dueOn: "2033-03-11", planned: 1200 }]);
 
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 100 WHERE id = ${line.id}`;
-    yield* rpc
-      .updateOrderLine({ lineId: line.id, quantity: 50 })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 100 });
+    yield* rpc.updateOrderLine({ lineId, quantity: 50 }).pipe(refusedAs("ValidationFailed"));
 
     // Cancelling is refused once something is despatched.
-    yield* rpc.cancelOrderLine({ lineId: line.id }).pipe(refusedAs("InvalidState"));
+    yield* rpc.cancelOrderLine({ lineId }).pipe(refusedAs("InvalidState"));
 
-    yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE id = ${line.id}`;
-    yield* rpc.updateOrderLine({ lineId: line.id, price: 1 }).pipe(refusedAs("InvalidState"));
+    yield* update("sales_order_lines", { id: lineId }, { status: "complete" });
+    yield* rpc.updateOrderLine({ lineId, price: 1 }).pipe(refusedAs("InvalidState"));
   });
 
   it("cancels a line with its works order and closes the order", function* () {
-    const { specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2033-03-04"),
-    });
-    const cancelled = yield* rpc.cancelOrderLine({ lineId: line.id });
-    expect(cancelled.status).toBe("cancelled");
-    const job = yield* rows(sql<{ status: string }>`
-      SELECT status FROM works_orders WHERE wo_no = ${line.worksOrderNo}
-    `);
-    expect(job[0]!.status).toBe("cancelled");
-    const fetched = yield* rpc.getSalesOrder({ orderNo: order.orderNo });
-    expect(fetched.status).toBe("cancelled");
-    yield* rpc.cancelOrderLine({ lineId: line.id }).pipe(refusedAs("InvalidState"));
+    const { orderNo, lineId, woNo } = yield* newOrder({ quantity: 500 });
+    expect(yield* rpc.cancelOrderLine({ lineId })).toMatchObject({ status: "cancelled" });
+    expect(yield* sql`SELECT status FROM works_orders WHERE wo_no = ${woNo}`).toEqual([
+      { status: "cancelled" },
+    ]);
+    expect((yield* rpc.getSalesOrder({ orderNo })).status).toBe("cancelled");
+    yield* rpc.cancelOrderLine({ lineId }).pipe(refusedAs("InvalidState"));
   });
 
   it("edits the header and the order's charges", function* () {
-    const { customerCode, specNo } = yield* setup();
-    const { order } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2033-03-04"),
-    });
+    const { customerCode, orderNo } = yield* newOrder({ quantity: 500 });
     const updated = yield* rpc.updateSalesOrder({
-      orderNo: order.orderNo,
+      orderNo,
       customerPo: "PO-ZZ2",
       specialInstructions: "Call before delivery",
     });
@@ -317,26 +232,19 @@ suite("sales order RPCs", (it) => {
     expect(updated.lines[0]!.customerPo).toBe("PO-ZZ2");
 
     const other = yield* fixtures.customer();
-    const addressId = yield* rows(sql<{ id: number }>`
-      INSERT INTO delivery_addresses (customer_code, number, name)
-      VALUES (${other}, 1, 'Elsewhere') RETURNING id
-    `);
-    yield* rpc
-      .updateSalesOrder({ orderNo: order.orderNo, deliveryAddressId: addressId[0]!.id })
-      .pipe(refusedAs("ValidationFailed"));
+    const deliveryAddressId = yield* deliveryAddress(other, 1);
+    yield* rpc.updateSalesOrder({ orderNo, deliveryAddressId }).pipe(refusedAs("ValidationFailed"));
 
     // Who ordered: one of the customer's own contacts, printed on the acknowledgement.
-    const contactOf = (code: string, surname: string) =>
-      rows(sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, forename, surname)
-        VALUES (${code}, 'Pat', ${surname}) RETURNING id
-      `).pipe(Effect.map((r) => r[0]!.id));
-    const buyer = yield* contactOf(customerCode, "ZZ Buyer");
-    const stranger = yield* contactOf(other, "ZZ Stranger");
-    const { orderNo } = order;
+    const pat = { forename: "Pat" };
+    const buyer = yield* insert("contacts", { customerCode, ...pat, surname: "ZZ Buyer" });
+    const stranger = yield* insert("contacts", {
+      customerCode: other,
+      ...pat,
+      surname: "ZZ Stranger",
+    });
     yield* rpc.markOrderAcknowledgementSent({ orderNo });
-    const ordered = yield* rpc.updateSalesOrder({ orderNo, contactId: buyer });
-    expect(ordered).toMatchObject({
+    expect(yield* rpc.updateSalesOrder({ orderNo, contactId: buyer })).toMatchObject({
       contactId: buyer,
       contactName: "Pat ZZ Buyer",
       ackChangedSinceSent: true,
@@ -349,54 +257,35 @@ suite("sales order RPCs", (it) => {
       .pipe(refusedAs("ValidationFailed"));
 
     const charges = yield* rpc.setOrderCharges({
-      orderNo: order.orderNo,
+      orderNo,
       charges: [
         { description: "STEEL DIE", value: 250 },
         { description: "PALLETS", value: 12, recurring: true },
       ],
     });
-    expect(charges.map((c) => [c.description, c.value, c.recurring])).toEqual([
-      ["STEEL DIE", 250, false],
-      ["PALLETS", 12, true],
+    expect(charges).toMatchObject([
+      { description: "STEEL DIE", value: 250, recurring: false },
+      { description: "PALLETS", value: 12, recurring: true },
     ]);
-    yield* sql`
-      UPDATE sales_order_charges SET invoiced = true
-      WHERE order_no = ${order.orderNo} AND description = 'STEEL DIE'
-    `;
+    yield* update("sales_order_charges", { orderNo, description: "STEEL DIE" }, { invoiced: true });
     const replaced = yield* rpc.setOrderCharges({
-      orderNo: order.orderNo,
+      orderNo,
       charges: [{ description: "CARRIAGE", value: 40 }],
     });
     expect(replaced.map((c) => c.description)).toEqual(["STEEL DIE", "CARRIAGE"]);
   });
 
   it("values a lot price as a fixed sum, whatever the quantity", function* () {
-    const { customerCode, specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      price: 250,
-      priceReason: "ZZ agreed",
-      priceUnitCode: "LOT",
-      dueOn: day("2033-03-04"),
-    });
+    const lot = { price: 250, priceReason: "ZZ agreed", priceUnitCode: "LOT" };
+    const { customerCode, orderNo, line } = yield* newOrder({ quantity: 1000, ...lot });
     expect(line.lineValue).toBe(250);
     const [summary] = yield* rpc.listSalesOrders({ customerCode });
-    expect(summary).toMatchObject({ orderNo: order.orderNo, orderValue: 250 });
+    expect(summary).toMatchObject({ orderNo, orderValue: 250 });
   });
 
   it("blanks prices without prices.view and costs without costs.view", function* () {
-    const { customerCode, specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
-    yield* rpc.setOrderCharges({
-      orderNo: order.orderNo,
-      charges: [{ description: "Tooling", value: 120 }],
-    });
-    const { orderNo } = order;
+    const { customerCode, orderNo, line } = yield* newOrder({ quantity: 1000 });
+    yield* rpc.setOrderCharges({ orderNo, charges: [{ description: "Tooling", value: 120 }] });
 
     // Shop floor sees the order without money.
     const floor = yield* rpc.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
@@ -428,20 +317,13 @@ suite("sales order RPCs", (it) => {
   });
 
   it("says on a revised acknowledgement what changed since the one sent", function* () {
-    const { specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-      price: 1.5,
-    });
-    const { orderNo } = order;
+    const { orderNo, lineId } = yield* newOrder({ price: 1.5 });
     const ack = rpc.getOrderAcknowledgement({ orderNo });
     expect(yield* ack).toMatchObject({ revision: 0, changes: [] });
     yield* rpc.markOrderAcknowledgementSent({ orderNo });
     expect(yield* ack).toMatchObject({ revision: 0, changes: [] });
 
-    yield* rpc.updateOrderLine({ lineId: line.id, price: 1.75 });
+    yield* rpc.updateOrderLine({ lineId, price: 1.75 });
     const revised = yield* ack;
     expect(revised.revision).toBe(1);
     expect(revised.changes).toMatchObject([{ lineNo: 1, field: "price", from: 1.5, to: 1.75 }]);
@@ -452,31 +334,26 @@ suite("sales order RPCs", (it) => {
     // Sent again, it stays the revised one, still saying what it changed, until the next change.
     yield* rpc.markOrderAcknowledgementSent({ orderNo });
     expect(yield* ack).toMatchObject({ revision: 1, changes: [{ from: 1.5, to: 1.75 }] });
-    yield* rpc.updateOrderLine({ lineId: line.id, price: 2 });
+    yield* rpc.updateOrderLine({ lineId, price: 2 });
     expect(yield* ack).toMatchObject({ revision: 2, changes: [{ from: 1.75, to: 2 }] });
   });
 
   it("keeps customer contact details, terms and credit from the shop floor", function* () {
-    const { customerCode, specNo } = yield* setup();
-    yield* sql`
-      UPDATE customers
-      SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
-          phone = '604-555-0100', payment_terms = 'ZZ net 30', cash_account = true
-      WHERE code = ${customerCode}
-    `;
-    const { order } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
-    const { orderNo } = order;
+    const customer = {
+      addressLines: ["9 ZZ Account St"],
+      city: "Zedton",
+      postcode: "Z9Z 9Z9",
+      phone: "604-555-0100",
+      paymentTerms: "ZZ net 30",
+      cashAccount: true,
+    };
+    const { orderNo } = yield* newOrder({}, { customer });
     yield* rpc.updateSalesOrder({
       orderNo,
       specialInstructions: "Tape the top. Questions to (604) 555-0142.",
     });
 
-    const floorOrder = yield* rpc.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
-    expect(floorOrder).toMatchObject({
+    expect(yield* rpc.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]))).toMatchObject({
       customerName: "Test Customer",
       customerCashAccount: false,
       specialInstructions: "Tape the top. Questions to [contact hidden].",
@@ -511,63 +388,38 @@ suite("sales order RPCs", (it) => {
   });
 
   it("refuses order changes to view-only staff", function* () {
-    const { specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2033-03-04"),
-    });
+    const { orderNo, lineId } = yield* newOrder({ quantity: 500 });
     yield* rpc
-      .updateOrderLine({ lineId: line.id, quantity: 600 })
+      .updateOrderLine({ lineId, quantity: 600 })
       .pipe(asRoles(["readonly"]), refusedAs("Forbidden", { permission: "orders.edit" }));
     yield* rpc
-      .setOrderCharges({ orderNo: order.orderNo, charges: [] })
+      .setOrderCharges({ orderNo, charges: [] })
       .pipe(asRoles(["shopfloor"]), refusedAs("Forbidden", { permission: "orders.edit" }));
   });
 
   it("needs prices.edit to change a line's price per pallet, not its price", function* () {
-    const { specNo } = yield* setup();
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
+    const { lineId } = yield* newOrder();
     // Sales / CSR price the lines they enter; the pallet price comes from Setup.
     yield* rpc
-      .updateOrderLine({ lineId: line.id, price: 0.5, palletPrice: 12 })
+      .updateOrderLine({ lineId, price: 0.5, palletPrice: 12 })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "prices.edit" }));
     const described = yield* rpc
-      .updateOrderLine({ lineId: line.id, description: "ZZ relabelled" })
+      .updateOrderLine({ lineId, description: "ZZ relabelled" })
       .pipe(asRoles(["sales"]));
     expect(described.price).toBe(1.5);
-    const priced = yield* rpc
-      .updateOrderLine({ lineId: line.id, price: 1.6 })
-      .pipe(asRoles(["sales"]));
+    const priced = yield* rpc.updateOrderLine({ lineId, price: 1.6 }).pipe(asRoles(["sales"]));
     expect(priced.price).toBe(1.6);
   });
 
   it("refuses a charge that no despatch could bill, and a save from stale charges", function* () {
-    const { specNo } = yield* setup();
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
-    const { orderNo } = order;
-    const [die] = yield* rpc.setOrderCharges({
-      orderNo,
-      charges: [{ description: "ZZ DIE", value: 450 }],
-      basedOn: [],
-    });
+    const { orderNo, lineId } = yield* newOrder();
+    const charges = [{ description: "ZZ DIE", value: 450 }];
+    const [die] = yield* rpc.setOrderCharges({ orderNo, charges, basedOn: [] });
 
     // A form opened before a despatch invoiced the die must not put it back to bill again.
-    yield* sql`UPDATE sales_order_charges SET invoiced = true WHERE id = ${die!.id}`;
+    yield* update("sales_order_charges", { id: die!.id }, { invoiced: true });
     yield* rpc
-      .setOrderCharges({
-        orderNo,
-        charges: [{ description: "ZZ DIE", value: 450 }],
-        basedOn: [die!.id],
-      })
+      .setOrderCharges({ orderNo, charges, basedOn: [die!.id] })
       .pipe(refusedAs("InvalidState"));
     const kept = yield* rpc.getSalesOrder({ orderNo });
     expect(kept.charges.map((c) => [c.description, c.invoiced])).toEqual([["ZZ DIE", true]]);
@@ -582,9 +434,9 @@ suite("sales order RPCs", (it) => {
       .pipe(refusedAs("InvalidState"));
 
     // Once nothing is left to despatch, a new or changed charge would never be invoiced.
-    yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE id = ${line.id}`;
-    yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${orderNo}`;
-    const added = yield* rpc
+    yield* update("sales_order_lines", { id: lineId }, { status: "complete" });
+    yield* update("sales_orders", { orderNo }, { status: "complete" });
+    yield* rpc
       .setOrderCharges({
         orderNo,
         charges: [
@@ -593,8 +445,7 @@ suite("sales order RPCs", (it) => {
         ],
         basedOn: [plates!.id],
       })
-      .pipe(refusedAs("InvalidState"));
-    expect((added as { message: string }).message).toContain("manual invoice");
+      .pipe(refusedAs("InvalidState", "manual invoice"));
     yield* rpc
       .setOrderCharges({ orderNo, charges: [{ description: "ZZ PLATES", value: 99 }] })
       .pipe(refusedAs("InvalidState"));
@@ -610,47 +461,32 @@ suite("sales order RPCs", (it) => {
   });
 
   it("never proposes a $0 price on file, nor starts a price list at $0", function* () {
-    const { customerCode, specNo, specVersionId } = yield* setup();
+    const { customerCode, specNo, specVersionId } = yield* newSpec();
     // Every break was left at $0 (a kit piece, or prices nobody filled in).
-    yield* sql`
-      UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${specVersionId}
-    `;
-    yield* rpc
-      .createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2033-03-04") })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* update("spec_qty_breaks", { specVersionId }, { priceEach: 0 });
+    yield* orderItem(specNo).pipe(refusedAs("ValidationFailed"));
 
     // Typed at $0 (a free sample), the order goes in but the customer's list is not started.
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      price: 0,
-      priceReason: "ZZ agreed",
-      dueOn: day("2033-03-04"),
-    });
+    const { line } = yield* orderItem(specNo, { price: 0, priceReason: "ZZ agreed" });
     expect(line.price).toBe(0);
-    const lists = yield* rows(sql<{ id: number }>`
-      SELECT cp.id FROM customer_prices cp
-      WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
-    `);
+    const lists = yield* sql`
+SELECT id FROM customer_prices
+WHERE customer_code = ${customerCode} AND part_id = ${line.partId}
+`;
     expect(lists).toEqual([]);
   });
+
   it("lists only lines placed by converted quotes (orders by date)", function* () {
-    const withOrder = yield* setup();
-    const customerCode = withOrder.customerCode;
+    const withOrder = yield* newSpec();
+    const { customerCode } = withOrder;
     const withoutOrder = yield* fixtures.spec(customerCode);
     const neverQuoted = yield* fixtures.spec(customerCode);
     const orderedOn = day("2033-04-02");
-    const place = (specNo: string, orderNo?: number) =>
-      rpc.createOrderFromSpec({
-        specNo,
-        quantity: 500,
-        dueOn: day("2033-05-01"),
-        orderDate: orderedOn,
-        ...(orderNo === undefined ? {} : { orderNo }),
-      });
+    const place = (specNo: string, more: { orderNo?: number } = {}) =>
+      orderItem(specNo, { quantity: 500, orderDate: orderedOn, ...more });
     const converted = yield* place(withOrder.specNo);
     const firstOrder = yield* place(withoutOrder.specNo);
-    yield* place(withoutOrder.specNo, firstOrder.order.orderNo);
+    yield* place(withoutOrder.specNo, { orderNo: firstOrder.orderNo });
     yield* place(neverQuoted.specNo);
     const quote = (specId: number, orderNo: number | null) =>
       sql`
@@ -658,28 +494,21 @@ suite("sales order RPCs", (it) => {
         VALUES (900000 + nextval(pg_get_serial_sequence('quotes', 'id')), 'custom',
                 ${customerCode}, 'won', ${specId}, ${orderNo})
       `;
-    yield* quote(withOrder.specId, converted.order.orderNo);
+    yield* quote(withOrder.specId, converted.orderNo);
     yield* quote(withoutOrder.specId, null);
 
-    const all = yield* rpc.listOrderLines({ customerCode, orderedFrom: orderedOn });
-    expect(all).toHaveLength(4);
+    expect(yield* rpc.listOrderLines({ customerCode, orderedFrom: orderedOn })).toHaveLength(4);
     const quoted = yield* rpc.listOrderLines({
       customerCode,
       orderedFrom: orderedOn,
       orderedTo: orderedOn,
       convertedQuotesOnly: true,
     });
-    expect(quoted.map((l) => l.id).sort()).toEqual([converted.line.id, firstOrder.line.id].sort());
+    expect(quoted.map((l) => l.id).sort()).toEqual([converted.lineId, firstOrder.lineId].sort());
   });
+
   it("keeps the exact quantity, disposable pallets and V on flats flags on a line", function* () {
-    const { specNo } = yield* setup();
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 500,
-      dueOn: day("2033-03-04"),
-      exactQty: true,
-      disposablePallets: true,
-    });
+    const { line } = yield* newOrder({ exactQty: true, disposablePallets: true });
     expect(line).toMatchObject({ exactQty: true, disposablePallets: true, vOnFlats: false });
     const changed = yield* rpc.updateOrderLine({
       lineId: line.id,
@@ -693,84 +522,76 @@ suite("sales order RPCs", (it) => {
     const supplier = yield* fixtures.supplier();
     const board = yield* fixtures.boardPart();
     /** A line with a job, and a board PO line for that job with `received` already in. */
-    const lineWithBoard = (received: number) =>
+    const lineWithBoard = (receivedQty: number) =>
       Effect.gen(function* () {
-        const { specNo } = yield* setup();
-        const { line } = yield* rpc.createOrderFromSpec({
-          specNo,
-          quantity: 500,
-          dueOn: day("2033-03-04"),
+        const { orderNo, lineId, woNo } = yield* newOrder({ quantity: 500 });
+        const [po] = yield* sql<{ poNo: number }>`
+INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
+RETURNING po_no AS "poNo"
+`;
+        const poLineId = yield* insert("purchase_order_lines", {
+          poNo: po!.poNo,
+          lineNo: 1,
+          partId: board.partId,
+          description: "Board",
+          quantity: 300,
+          worksOrderNo: woNo,
+          receivedQty,
+          status: receivedQty > 0 ? "part_received" : "open",
         });
-        const [po] = yield* rows(sql<{ poNo: number }>`
-          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-          VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
-          RETURNING po_no AS "poNo"
-        `);
-        const [poLine] = yield* rows(sql<{ id: number }>`
-          INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
-                                            works_order_no, received_qty, status)
-          VALUES (${po!.poNo}, 1, ${board.partId}, 'Board', 300, ${line.worksOrderNo!},
-                  ${received}, ${received > 0 ? "part_received" : "open"})
-          RETURNING id
-        `);
-        return { line, poNo: po!.poNo, poLineId: poLine!.id };
+        return { orderNo, lineId, woNo, poNo: po!.poNo, poLineId };
       });
     const poLine = (id: number) =>
-      rows(sql<{ status: string; woNo: number | null }>`
-        SELECT status, works_order_no AS "woNo" FROM purchase_order_lines WHERE id = ${id}
-      `).pipe(Effect.map((r) => r[0]!));
-    const poStatus = (poNo: number) =>
-      rows(sql<{ status: string }>`SELECT status FROM purchase_orders WHERE po_no = ${poNo}`).pipe(
-        Effect.map((r) => r[0]!.status),
-      );
+      sql`SELECT status, works_order_no AS "woNo" FROM purchase_order_lines WHERE id = ${id}`;
+    const po = (poNo: number) => sql`SELECT status FROM purchase_orders WHERE po_no = ${poNo}`;
 
     // Without a decision the line stays: the board on order is named.
     const first = yield* lineWithBoard(0);
-    yield* rpc.cancelOrderLine({ lineId: first.line.id }).pipe(
+    yield* rpc.cancelOrderLine({ lineId: first.lineId }).pipe(
       refusedAs("BoardOnOrder", {
-        worksOrderNo: first.line.worksOrderNo,
+        worksOrderNo: first.woNo,
         lines: [{ poNo: first.poNo, lineNo: 1, quantity: 300, receivedQty: 0 }],
       }),
     );
     // Cancelling the board needs purchasing.edit.
     yield* rpc
-      .cancelOrderLine({ lineId: first.line.id, boardPo: "cancel" })
+      .cancelOrderLine({ lineId: first.lineId, boardPo: "cancel" })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.edit" }));
-    const order = yield* rpc.getSalesOrder({ orderNo: first.line.orderNo });
+    const order = yield* rpc.getSalesOrder({ orderNo: first.orderNo });
     expect(order.lines[0]!.status).toBe("open");
 
     // Cancel: the board line goes, and its PO with it.
-    const cancelled = yield* rpc.cancelOrderLine({ lineId: first.line.id, boardPo: "cancel" });
+    const cancelled = yield* rpc.cancelOrderLine({ lineId: first.lineId, boardPo: "cancel" });
     expect(cancelled.status).toBe("cancelled");
-    expect((yield* poLine(first.poLineId)).status).toBe("cancelled");
-    expect(yield* poStatus(first.poNo)).toBe("cancelled");
+    expect(yield* poLine(first.poLineId)).toMatchObject([{ status: "cancelled" }]);
+    expect(yield* po(first.poNo)).toEqual([{ status: "cancelled" }]);
 
     // Keep: the board still comes, as free stock; board already received is freed.
     const second = yield* lineWithBoard(0);
-    const [pallet] = yield* rows(sql<{ id: number }>`
-      INSERT INTO pallets (part_id, quantity, works_order_no)
-      VALUES (${board.partId}, 40, ${second.line.worksOrderNo!}) RETURNING id
-    `);
-    yield* rpc.cancelOrderLine({ lineId: second.line.id, boardPo: "keep" });
-    expect(yield* poLine(second.poLineId)).toEqual({ status: "open", woNo: null });
-    expect(yield* poStatus(second.poNo)).toBe("open");
-    const [freed] = yield* rows(sql<{ woNo: number | null }>`
-      SELECT works_order_no AS "woNo" FROM pallets WHERE id = ${pallet!.id}
-    `);
-    expect(freed!.woNo).toBeNull();
+    const palletId = yield* insert("pallets", {
+      partId: board.partId,
+      quantity: 40,
+      worksOrderNo: second.woNo,
+    });
+    yield* rpc.cancelOrderLine({ lineId: second.lineId, boardPo: "keep" });
+    expect(yield* poLine(second.poLineId)).toEqual([{ status: "open", woNo: null }]);
+    expect(yield* po(second.poNo)).toEqual([{ status: "open" }]);
+    expect(yield* sql`SELECT works_order_no FROM pallets WHERE id = ${palletId}`).toEqual([
+      { works_order_no: null },
+    ]);
 
     // A line part received cannot be cancelled: it is unlinked and left to purchasing.
     const third = yield* lineWithBoard(100);
-    yield* rpc.cancelOrderLine({ lineId: third.line.id, boardPo: "cancel" });
-    expect(yield* poLine(third.poLineId)).toEqual({ status: "part_received", woNo: null });
+    yield* rpc.cancelOrderLine({ lineId: third.lineId, boardPo: "cancel" });
+    expect(yield* poLine(third.poLineId)).toEqual([{ status: "part_received", woNo: null }]);
   });
+
   it("counts no money for a line made without invoicing", function* () {
-    const { customerCode, specNo } = yield* setup();
-    const line = { specNo, quantity: 500, dueOn: day("2033-03-04") };
-    const { order } = yield* rpc.createOrderFromSpec(line);
-    yield* rpc.createOrderFromSpec({ ...line, orderNo: order.orderNo, orderType: "works_only" });
+    const { customerCode, specNo, orderNo } = yield* newOrder({ quantity: 500 });
+    yield* orderItem(specNo, { quantity: 500, orderNo, orderType: "works_only" });
     // Two lines of 500 at 2.00: one is invoiced when it ships, the other never is.
-    const ack = yield* rpc.getOrderAcknowledgement({ orderNo: order.orderNo });
+    const ack = yield* rpc.getOrderAcknowledgement({ orderNo });
     expect(ack.lines).toHaveLength(2);
     expect(ack.total).toBe(1000);
     const [listed] = yield* rpc.listSalesOrders({ customerCode });
@@ -778,44 +599,40 @@ suite("sales order RPCs", (it) => {
   });
 
   it("prints and marks acknowledgements for a range of orders", function* () {
-    const { specNo } = yield* setup();
-    const place = () =>
-      rpc.createOrderFromSpec({ specNo, quantity: 500, dueOn: day("2033-03-04") });
-    const first = yield* place();
+    const first = yield* newOrder({ quantity: 500 });
+    const place = () => orderItem(first.specNo, { quantity: 500 });
     const second = yield* place();
     const third = yield* place();
-    yield* rpc.cancelOrderLine({ lineId: second.line.id });
-    const range = { fromOrderNo: first.order.orderNo, toOrderNo: third.order.orderNo };
+    yield* rpc.cancelOrderLine({ lineId: second.lineId });
+    const range = { fromOrderNo: first.orderNo, toOrderNo: third.orderNo };
 
     // Cancelled orders are left out; lowest number first.
     const batch = yield* rpc.listOrderAcknowledgements(range);
-    const ours = batch.filter((a) =>
-      [first.order.orderNo, third.order.orderNo].includes(a.orderNo),
-    );
-    expect(ours.map((a) => a.orderNo)).toEqual([first.order.orderNo, third.order.orderNo]);
-    expect(batch.map((a) => a.orderNo)).not.toContain(second.order.orderNo);
+    const ours = batch.filter((a) => [first.orderNo, third.orderNo].includes(a.orderNo));
+    expect(ours).toMatchObject([{ orderNo: first.orderNo }, { orderNo: third.orderNo }]);
+    expect(batch.map((a) => a.orderNo)).not.toContain(second.orderNo);
     expect(ours[0]!.lines).toHaveLength(1);
 
     // Mark them sent in one go: none awaits any more.
     const marked = yield* rpc.markOrderAcknowledgementsSent({
-      orderNos: [third.order.orderNo, first.order.orderNo],
+      orderNos: [third.orderNo, first.orderNo],
     });
     expect(marked.map((a) => [a.orderNo, a.ackSentAt !== null])).toEqual([
-      [first.order.orderNo, true],
-      [third.order.orderNo, true],
+      [first.orderNo, true],
+      [third.orderNo, true],
     ]);
     const awaiting = yield* rpc.listOrderAcknowledgements({ ...range, awaitingOnly: true });
-    expect(awaiting.map((a) => a.orderNo)).not.toContain(first.order.orderNo);
-    expect(awaiting.map((a) => a.orderNo)).not.toContain(third.order.orderNo);
+    expect(awaiting.map((a) => a.orderNo)).not.toContain(first.orderNo);
+    expect(awaiting.map((a) => a.orderNo)).not.toContain(third.orderNo);
 
     // One that doesn't exist refuses, and nothing in the batch is marked.
     const fourth = yield* place();
     yield* rpc
-      .markOrderAcknowledgementsSent({ orderNos: [fourth.order.orderNo, 2_000_000_000] })
+      .markOrderAcknowledgementsSent({ orderNos: [fourth.orderNo, 2_000_000_000] })
       .pipe(refusedAs("NotFound"));
     const [stillUnsent] = yield* rpc.listOrderAcknowledgements({
-      fromOrderNo: fourth.order.orderNo,
-      toOrderNo: fourth.order.orderNo,
+      fromOrderNo: fourth.orderNo,
+      toOrderNo: fourth.orderNo,
     });
     expect(stillUnsent!.ackSentAt).toBeNull();
 
@@ -823,33 +640,17 @@ suite("sales order RPCs", (it) => {
   });
 
   it("lists the spec documents to send with the acknowledgement", function* () {
-    const { specId, specNo } = yield* setup();
-    yield* sql`
-      INSERT INTO spec_documents (spec_id, reference, url, notes, remind_on_acknowledgement)
-      VALUES (${specId}, 'ZZ artwork proof', 'https://example.com/zz.pdf', 'Sign and return',
-              true),
-             (${specId}, 'ZZ quote sheet', '', '', false)
-    `;
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-    });
-    yield* rpc.addOrderLine({
-      orderNo: order.orderNo,
-      partId: line.partId,
-      quantity: 500,
-      dueOn: day("2033-03-11"),
-    });
-    const ack = yield* rpc.getOrderAcknowledgement({ orderNo: order.orderNo });
+    const { specId, orderNo, partId } = yield* newOrder();
+    const proof = {
+      reference: "ZZ artwork proof",
+      url: "https://example.com/zz.pdf",
+      notes: "Sign and return",
+    };
+    yield* insert("spec_documents", { specId, ...proof, remindOnAcknowledgement: true });
+    yield* insert("spec_documents", { specId, reference: "ZZ quote sheet" });
+    yield* rpc.addOrderLine({ orderNo, partId, quantity: 500, dueOn: day("2033-03-11") });
+    const ack = yield* rpc.getOrderAcknowledgement({ orderNo });
     // Once, with both lines it is for; the one not marked for it is left off.
-    expect(ack.documents).toEqual([
-      {
-        lineNos: [1, 2],
-        reference: "ZZ artwork proof",
-        url: "https://example.com/zz.pdf",
-        notes: "Sign and return",
-      },
-    ]);
+    expect(ack.documents).toEqual([{ lineNos: [1, 2], ...proof }]);
   });
 });

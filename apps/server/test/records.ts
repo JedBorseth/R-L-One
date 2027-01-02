@@ -211,23 +211,26 @@ export const creditLines = (
     ...more,
   });
 
-/** An order for 1,000 of a new item over two new machines, as staff enter it, with its job. */
-export const newOrder = ({
-  quantity = 1000,
-  dueOn = "2033-03-04",
-  customerPo,
-  ...options
-}: SpecOptions & { quantity?: number; dueOn?: string; customerPo?: string } = {}) =>
+type FromSpec = Parameters<typeof rpc.createOrderFromSpec>[0];
+
+/** Orders 1,000 of an item for 4 March 2033, as staff enter it, unless `more` says otherwise. */
+export const orderItem = (specNo: string, more: Partial<FromSpec> = {}) =>
+  rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2033-03-04"), ...more }).pipe(
+    Effect.map(({ order, line }) => ({
+      order,
+      orderNo: order.orderNo,
+      line,
+      lineId: line.id,
+      partId: line.partId,
+      woNo: line.worksOrderNo!,
+    })),
+  );
+
+/** An `orderItem` of a new customer's new item (`item`), which has a step on each of two machines. */
+export const newOrder = (order: Partial<FromSpec> = {}, item: SpecOptions = {}) =>
   Effect.gen(function* () {
-    const spec = yield* newSpec({ machines: 2, ...options });
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo: spec.specNo,
-      quantity,
-      dueOn: day(dueOn),
-      ...(customerPo === undefined ? {} : { customerPo }),
-    });
-    const { orderNo } = order;
-    return { ...spec, order, orderNo, line, lineId: line.id, woNo: line.worksOrderNo! };
+    const spec = yield* newSpec({ machines: 2, ...item });
+    return { ...spec, ...(yield* orderItem(spec.specNo, order)) };
   });
 
 /** What a test reads of a job, and an operator to book on it. `op(machine)` is a step's id. */
@@ -240,22 +243,20 @@ export const jobToBook = (woNo: number) =>
     return { woNo, job, step, op: (machine: string) => step(machine).id, operatorCode, reload };
   });
 
-/** A job for stock, for 1,000 of a new item over two new machines, as staff raise it. */
-export const newStockJob = ({
-  quantity = 1000,
-  dueOn = "2033-03-03",
-  jobNotes,
-  ...options
-}: SpecOptions & { quantity?: number; dueOn?: string; jobNotes?: string } = {}) =>
+/** A job for stock, as staff raise it: 1,000 of a new item (`item`) over two new machines. */
+export const newStockJob = (
+  job: Partial<Parameters<typeof rpc.createStockWorksOrder>[0]> = {},
+  item: SpecOptions = {},
+) =>
   Effect.gen(function* () {
-    const item = yield* newItem({ machines: 2, ...options });
+    const made = yield* newItem({ machines: 2, ...item });
     const { woNo } = yield* rpc.createStockWorksOrder({
-      partId: item.partId,
-      quantity,
-      dueOn: day(dueOn),
-      ...(jobNotes === undefined ? {} : { jobNotes }),
+      partId: made.partId,
+      quantity: 1000,
+      dueOn: day("2033-03-03"),
+      ...job,
     });
-    return { ...item, ...(yield* jobToBook(woNo)) };
+    return { ...made, ...(yield* jobToBook(woNo)) };
   });
 
 /** Plans a step for a day, at a place in the machine's run order of it, whatever else is planned. */

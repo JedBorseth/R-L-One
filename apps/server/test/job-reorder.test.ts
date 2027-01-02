@@ -309,8 +309,7 @@ suite("reordering a job's steps", (it) => {
     yield* book(t.c);
     expect((yield* t.job).status).toBe("in_progress");
     yield* book(t.b);
-    const done = yield* t.job;
-    expect(done.status).toBe("complete");
+    expect(yield* t.job).toMatchObject({ status: "complete" });
     // A complete job's route is closed.
     yield* t
       .reorder([t.a, t.c, t.b], [t.a, t.b, t.c])

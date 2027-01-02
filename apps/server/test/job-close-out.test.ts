@@ -232,8 +232,7 @@ suite("close-out checks", (it) => {
     const unnamed = yield* rpc.closeOutJob(input).pipe(Effect.flip);
     expect("message" in unnamed ? unnamed.message : "").toContain("say who ran it");
     expect(yield* stock(board.partId)).toBe(1550);
-    const closeOut = yield* rpc.closeOutJob({ ...input, operatorCode: "ZZOP1" });
-    expect(closeOut).toMatchObject({
+    expect(yield* rpc.closeOutJob({ ...input, operatorCode: "ZZOP1" })).toMatchObject({
       issuedSheets: 450,
       actualSheets: 500,
       expectedGood: 1000,
@@ -311,9 +310,7 @@ suite("close-out checks", (it) => {
     expect(yield* stock(other.partId)).toBe(1500);
     const job = yield* rpc.getWorksOrder({ woNo });
     const live = job.materialIssues.filter((i) => i.reversalOf === null && i.returnableQty > 0);
-    expect(live.map((i) => [i.partId, i.quantity, i.substitute])).toEqual([
-      [other.partId, 500, true],
-    ]);
+    expect(live).toMatchObject([{ partId: other.partId, quantity: 500, substitute: true }]);
     // Costed with the board run: 500 at 2.50.
     expect(job.costs!.material).toBe(1250);
     expect(job.bookedToStockQty).toBe(1000);

@@ -137,10 +137,8 @@ suite("changing an order line's item", (it) => {
     expect(changed.notes[0]).toContain(`shows ${spec.specNo} and is void`);
 
     // The job sheet prints the new design and is waiting to be printed again.
-    const job = yield* jobRow(woNo);
-    expect(job).toMatchObject({ partId: changed.line.partId, printed: false });
-    const sheet = yield* rpc.getJobSheet({ woNo });
-    expect(sheet).toMatchObject({ length16ths: 200, versionNo: 2 });
+    expect(yield* jobRow(woNo)).toMatchObject({ partId: changed.line.partId, printed: false });
+    expect(yield* rpc.getJobSheet({ woNo })).toMatchObject({ length16ths: 200, versionNo: 2 });
     // The CAD marked ready was the old design's.
     expect((yield* rpc.getWorksOrder({ woNo })).cadReady).toBeNull();
     // The same route: the steps stay as planned.
@@ -190,8 +188,7 @@ suite("changing an order line's item", (it) => {
     yield* rpc
       .changeOrderLineItem({ lineId: line.id, specNo: fixed.specNo })
       .pipe(refusedAs("InvalidState", `job ${woNo} has started`));
-    const job = yield* jobRow(woNo);
-    expect(job.partId).toBe(line.partId);
+    expect(yield* jobRow(woNo)).toMatchObject({ partId: line.partId });
     const fetched = yield* rpc.getSalesOrder({ orderNo: line.orderNo });
     expect(fetched.lines[0]!.partNo).toBe(spec.specNo);
   });

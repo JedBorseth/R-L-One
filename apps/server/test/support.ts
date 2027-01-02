@@ -4,6 +4,7 @@ import { expect, type Vitest, layer as withLayer } from "@effect/vitest";
 import {
   Authentication,
   CurrentUser,
+  type CustomerCode,
   type IsoDate,
   RlOneRpcs,
   type Role,
@@ -398,7 +399,7 @@ export const fixtures = {
           ? null
           : yield* referenceCode("tax_code", zz("TX"), { ratePct: taxPct });
       yield* insert("customers", { code, name: "Test Customer", taxCode, ...columns });
-      return code;
+      return code as CustomerCode;
     }),
 
   supplier: (code = zz("S")) =>

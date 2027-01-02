@@ -111,8 +111,7 @@ suite("buying with the order", (it) => {
     expect(job?.boardRequiredOn).toBe(BOARD_ON);
     // 1,000 boxes two up: 500 sheets, from the spec's board supplier at its band price, due
     // on the board required date.
-    const board = yield* poLines("wo", job!.woNo);
-    expect(board).toEqual([
+    expect(yield* poLines("wo", job!.woNo)).toEqual([
       expect.objectContaining({
         type: "board",
         supplierCode: s.mill,
@@ -123,8 +122,7 @@ suite("buying with the order", (it) => {
       }),
     ]);
     // The cheapest supplier on file, at its price, for everything still to buy.
-    const buy = yield* poLines("line", bought!.id);
-    expect(buy).toEqual([
+    expect(yield* poLines("line", bought!.id)).toEqual([
       expect.objectContaining({
         type: "back_to_back",
         supplierCode: s.cheap,
@@ -202,7 +200,7 @@ suite("buying with the order", (it) => {
           quantity: 200,
           price: 2,
           dueOn: DUE,
-          buy: { supplierCode: s.dear as never, price: 1.1 },
+          buy: { supplierCode: s.dear, price: 1.1 },
         },
       ],
     });

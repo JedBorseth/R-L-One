@@ -631,7 +631,7 @@ suite("trip RPCs", (it) => {
       yield* openLine(c);
       yield* openLine(c);
       yield* openLine(placed);
-      const codes = [c.customerCode, placed.customerCode];
+      const codes: Array<string> = [c.customerCode, placed.customerCode];
       const found = (yield* rpc.listUnmappedPlaces()).filter((p) => codes.includes(p.customerCode));
       expect(found).toMatchObject([
         {

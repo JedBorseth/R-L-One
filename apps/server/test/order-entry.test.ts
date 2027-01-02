@@ -1,13 +1,7 @@
 import { expect } from "@effect/vitest";
-import { QuoteRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
-import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
-import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { deliveryAddress, newSpec } from "./records.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, update } from "./support.ts";
 
 /**
  * Order entry as the owner answered the go-live questionnaire (2026-12-14): S1 one order with
@@ -15,52 +9,43 @@ import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } fro
  * approved and live specs only; Q6 minimum order values; S6 deliver-to prices and call-offs.
  */
 
-const IncreaseHandlers = QuoteRpcs.toLayer(
-  Effect.gen(function* () {
-    const placeholders = Object.fromEntries(
-      [...QuoteRpcs.requests.keys()].map((tag) => [tag, todo(tag)]),
-    ) as unknown as QuoteHandlerFns;
-    return { ...placeholders, ...(yield* increasesHandlers) };
-  }),
-).pipe(Layer.provide(IncreasesLive));
-
 const DUE = day("2034-07-15");
 const LATER_DUE = day("2034-08-20");
 /** In the past, so other tests' impact windows do not move (selling-prices.test.ts). */
 const BEFORE = day("2021-05-31");
 const EFFECTIVE = day("2021-06-01");
 
-/** A customer with two approved specs: breaks 500 at 2.00 and 1000 at 1.50 each. */
+const tooSmall = { line: 1, reason: "BelowMinimumOrderValue" };
+
+type Entry = Parameters<typeof rpc.enterSalesOrder>[0];
+
+/** A customer with two approved specs, breaks 500 at 2.00 and 1000 at 1.50 each, and orders of theirs. */
 const setup = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Order entry" });
-  const machine = yield* fixtures.machine();
-  const a = yield* fixtures.spec(customerCode, { machines: [machine] });
-  const b = yield* fixtures.spec(customerCode, { machines: [machine] });
-  return { customerCode, a, b };
+  const a = yield* newSpec({ machines: 1 });
+  const { customerCode, machines } = a;
+  const b = yield* fixtures.spec(customerCode, { machines });
+  const enter = (lines: Entry["lines"], more: Partial<Entry> = {}) =>
+    rpc.enterSalesOrder({ customerCode, lines, ...more });
+  return { customerCode, a, b, enter };
 });
 
-const address = (customerCode: string, number: number) =>
+/** An item nothing prices. */
+const unpricedItem = (customerCode: string) =>
   Effect.gen(function* () {
-    const [row] = yield* sql<{ id: number }>`
-      INSERT INTO delivery_addresses (customer_code, number, name)
-      VALUES (${customerCode}, ${number}, ${`ZZ depot ${number}`}) RETURNING id
-    `;
-    return row!.id;
-  }).pipe(Effect.orDie);
+    const spec = yield* fixtures.spec(customerCode);
+    yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${spec.specVersionId}`;
+    return spec;
+  });
 
-const orderCount = (customerCode: string) =>
-  Effect.gen(function* () {
-    const [row] = yield* sql<{ n: number }>`
-      SELECT count(*)::int AS n FROM sales_orders WHERE customer_code = ${customerCode}
-    `;
-    return row!.n;
-  }).pipe(Effect.orDie);
-
-/** Takes an item's quoted breaks away: nothing prices it. */
-const unprice = (specVersionId: number) =>
-  Effect.gen(function* () {
-    yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
-  }).pipe(Effect.orDie);
+/** The least an order may be worth, at each of an item's two breaks. */
+const setMinimums = (specNo: string, from500: number, from1000: number | null = null) =>
+  rpc.setSpecMinOrderValues({
+    specNo,
+    minimums: [
+      { quantity: 500, minOrderValue: from500 },
+      { quantity: 1000, minOrderValue: from1000 },
+    ],
+  });
 
 /** An applied 10% increase for the customer, in effect from `EFFECTIVE`. */
 const increase = (customerCode: string) =>
@@ -75,26 +60,16 @@ const increase = (customerCode: string) =>
     return yield* rpc.applyPriceIncrease({ id: draft.id });
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      OrderEntryHandlers,
-      SalesOrderHandlers,
-      CallOffHandlers,
-      SpecHandlers,
-      IncreaseHandlers,
-    ),
-  ),
-)("order entry", (it) => {
+suite("order entry", (it) => {
   it("enters one order with several lines, each with its own due date and job (S1)", function* () {
-    const { customerCode, a, b } = yield* setup;
-    const depot = yield* address(customerCode, 2);
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
+    const { customerCode, a, b, enter } = yield* setup;
+    const header = {
       customerPo: "ZZPO-1",
-      deliveryAddressId: depot,
+      deliveryAddressId: yield* deliveryAddress(customerCode, 2),
       specialInstructions: "ZZ dock 4",
-      lines: [
+    };
+    const order = yield* enter(
+      [
         { specNo: a.specNo, quantity: 500, dueOn: DUE },
         {
           specNo: b.specNo,
@@ -109,14 +84,9 @@ layer(
           ],
         },
       ],
-      charges: [{ description: "ZZ cutting die", value: 350 }],
-    });
-    expect(order).toMatchObject({
-      customerCode,
-      customerPo: "ZZPO-1",
-      deliveryAddressId: depot,
-      specialInstructions: "ZZ dock 4",
-    });
+      { ...header, charges: [{ description: "ZZ cutting die", value: 350 }] },
+    );
+    expect(order).toMatchObject({ customerCode, ...header });
     expect(
       order.lines.map((l) => [l.quantity, l.price, l.priceSource, l.dueOn, l.customerPo]),
     ).toEqual([
@@ -138,73 +108,52 @@ layer(
   });
 
   it("saves nothing when one line is refused, and says which", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     const pending = yield* fixtures.spec(customerCode, { status: "pending" });
     const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
-    const refuse = (second: Parameters<typeof rpc.enterSalesOrder>[0]["lines"][number]) =>
-      rpc.enterSalesOrder({ customerCode, lines: [line, second] }).pipe(Effect.flip);
+    const refuse = (second: Partial<Entry["lines"][number]>, reason: object) =>
+      enter([line, { ...line, ...second }]).pipe(
+        refusedAs("OrderLineRefused", { line: 2, ...reason }),
+      );
 
     // Q5: only approved and live specs.
-    expect(yield* refuse({ ...line, specNo: pending.specNo })).toMatchObject({
-      _tag: "OrderLineRefused",
-      line: 2,
-      reason: "InvalidState",
-    });
+    yield* refuse({ specNo: pending.specNo }, { reason: "InvalidState" });
     // No price on file at all: one must be given.
-    const unpriced = yield* fixtures.spec(customerCode);
-    yield* unprice(unpriced.specVersionId);
-    expect(yield* refuse({ ...line, specNo: unpriced.specNo })).toMatchObject({
-      line: 2,
-      reason: "ValidationFailed",
-      message: "price required: the item has no price on file",
-    });
+    const unpriced = yield* unpricedItem(customerCode);
+    yield* refuse(
+      { specNo: unpriced.specNo },
+      { reason: "ValidationFailed", message: "price required: the item has no price on file" },
+    );
     // Another customer's spec.
-    const other = yield* setup;
-    expect(yield* refuse({ ...line, specNo: other.a.specNo })).toMatchObject({
-      line: 2,
-      reason: "ValidationFailed",
-    });
+    const other = yield* newSpec();
+    yield* refuse({ specNo: other.specNo }, { reason: "ValidationFailed" });
     // Call-offs beyond the line.
-    expect(
-      yield* refuse({
-        ...line,
-        specNo: b.specNo,
-        callOffs: [{ dueOn: DUE, quantity: 501 }],
-      }),
-    ).toMatchObject({ line: 2, reason: "ValidationFailed" });
-    expect(yield* orderCount(customerCode)).toBe(0);
+    const callOffs = [{ dueOn: DUE, quantity: 501 }];
+    yield* refuse({ specNo: b.specNo, callOffs }, { reason: "ValidationFailed" });
+    expect(yield* rpc.listSalesOrders({ customerCode })).toEqual([]);
 
     // Another customer's address stops the order itself.
-    const elsewhere = yield* address(other.customerCode, 1);
-    yield* rpc
-      .enterSalesOrder({ customerCode, deliveryAddressId: elsewhere, lines: [line] })
-      .pipe(refusedAs("ValidationFailed"));
+    const elsewhere = yield* deliveryAddress(other.customerCode, 1);
+    yield* enter([line], { deliveryAddressId: elsewhere }).pipe(refusedAs("ValidationFailed"));
   });
 
   it("refuses prospects and accounts on stop", function* () {
-    const { customerCode, a } = yield* setup;
-    const enter = rpc
-      .enterSalesOrder({
-        customerCode,
-        lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
-      })
-      .pipe(Effect.flip);
-    yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${customerCode}`;
-    expect((yield* enter)._tag).toBe("InvalidState");
-    yield* sql`
-      UPDATE customers SET account_type = 'customer', credit_status = 'on_stop'
-      WHERE code = ${customerCode}
-    `;
-    expect((yield* enter)._tag).toBe("InvalidState");
+    const { customerCode: code, a, enter } = yield* setup;
+    const refused = enter([{ specNo: a.specNo, quantity: 500, dueOn: DUE }]).pipe(
+      refusedAs("InvalidState"),
+    );
+    yield* update("customers", { code }, { accountType: "prospect" });
+    yield* refused;
+    yield* update("customers", { code }, { accountType: "customer", creditStatus: "on_stop" });
+    yield* refused;
   });
 
   it("proposes the quoted break for a first order and the bands for a repeat (Q2)", function* () {
-    const { customerCode, a } = yield* setup;
+    const { customerCode, a, enter } = yield* setup;
     const ask = (quantity: number, deliveryAddressId: number | null = null) =>
       rpc.previewOrderLine({ specNo: a.specNo, versionNo: 1, quantity, deliveryAddressId });
 
-    const first = yield* ask(1000);
-    expect(first).toMatchObject({
+    expect(yield* ask(1000)).toMatchObject({
       firstOrder: true,
       price: 1.5,
       lineValue: 1500,
@@ -217,40 +166,31 @@ layer(
       price: 2,
       lineValue: 1500,
     });
-    expect(between.options.map((o) => [o.source, o.price, o.fromQuantity])).toEqual([
-      ["break", 2, 500],
-    ]);
+    expect(between.options).toMatchObject([{ source: "break", price: 2, fromQuantity: 500 }]);
 
     const line = { specNo: a.specNo, quantity: 900, dueOn: DUE };
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ ...line, quantity: 1000 }],
-    });
+    const order = yield* enter([{ ...line, quantity: 1000 }]);
     const partId = order.lines[0]!.partId;
-    yield* rpc.setCustomerPriceBands({
-      customerCode,
-      partId,
-      bands: [
-        { fromQty: 0, priceEach: 1.7 },
-        { fromQty: 800, priceEach: 1.4 },
-      ],
-      reason: "ZZ bands",
-    });
+    const bands = [
+      { fromQty: 0, priceEach: 1.7 },
+      { fromQty: 800, priceEach: 1.4 },
+    ];
+    yield* rpc.setCustomerPriceBands({ customerCode, partId, bands, reason: "ZZ bands" });
 
     const repeat = yield* ask(900);
     expect(repeat).toMatchObject({
       firstOrder: false,
       proposed: { source: "band", price: 1.4, fromQuantity: 800, deliverTo: null },
     });
-    expect(repeat.options.map((o) => [o.source, o.price])).toEqual([
-      ["band", 1.4],
-      ["break", 2],
+    expect(repeat.options).toMatchObject([
+      { source: "band", price: 1.4 },
+      { source: "break", price: 2 },
     ]);
     // A quantity the spec is quoted at keeps its quoted price.
     expect((yield* ask(1000)).proposed).toMatchObject({ source: "break", price: 1.5 });
 
     // S6: the delivery address's own list comes first.
-    const depot = yield* address(customerCode, 2);
+    const depot = yield* deliveryAddress(customerCode, 2);
     yield* rpc.setCustomerPriceBands({
       customerCode,
       partId,
@@ -261,27 +201,23 @@ layer(
     expect((yield* ask(900, depot)).proposed).toMatchObject({
       source: "band",
       price: 1.9,
-      deliverTo: { id: depot, number: 2, name: "ZZ depot 2" },
+      deliverTo: { id: depot, number: 2, name: "ZZ Site 2" },
     });
 
     // The price saved is the one shown, with its source; the list is never changed (Q3).
-    const save = (price?: number) =>
-      rpc
-        .enterSalesOrder({
-          customerCode,
-          deliveryAddressId: depot,
-          lines: [{ ...line, ...(price === undefined ? {} : { price, priceReason: "ZZ" }) }],
-        })
-        .pipe(Effect.map(({ lines: [l] }) => [l!.price, l!.priceSource]));
-    expect(yield* save()).toEqual([1.9, "band"]);
-    expect(yield* save(1.9)).toEqual([1.9, "band"]);
-    expect(yield* save(2)).toEqual([2, "break"]);
-    expect(yield* save(1.33)).toEqual([1.33, "manual"]);
+    const save = (typed: { price?: number; priceReason?: string }) =>
+      enter([{ ...line, ...typed }], { deliveryAddressId: depot }).pipe(
+        Effect.map(({ lines: [l] }) => [l!.price, l!.priceSource]),
+      );
+    expect(yield* save({})).toEqual([1.9, "band"]);
+    expect(yield* save({ price: 1.9, priceReason: "ZZ" })).toEqual([1.9, "band"]);
+    expect(yield* save({ price: 2, priceReason: "ZZ" })).toEqual([2, "break"]);
+    expect(yield* save({ price: 1.33, priceReason: "ZZ" })).toEqual([1.33, "manual"]);
     expect((yield* ask(900, depot)).price).toBe(1.9);
   });
 
   it("prices a quantity below the first break at the first break, and says so", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     const ask = (specNo: string, quantity: number, otherQuantity = 0) =>
       rpc.previewOrderLine({ specNo, versionNo: 1, quantity, otherQuantity });
 
@@ -293,9 +229,7 @@ layer(
       lineValue: 264,
       proposed: { source: "break", price: 2, fromQuantity: 500 },
     });
-    expect(below.options.map((o) => [o.source, o.price, o.fromQuantity])).toEqual([
-      ["break", 2, 500],
-    ]);
+    expect(below.options).toMatchObject([{ source: "break", price: 2, fromQuantity: 500 }]);
     // Lines of one item share the break that all of them come to.
     expect((yield* ask(a.specNo, 300, 900)).proposed).toMatchObject({
       price: 1.5,
@@ -303,48 +237,30 @@ layer(
     });
 
     // The minimum order value of the first break still holds.
-    yield* rpc.setSpecMinOrderValues({
-      specNo: a.specNo,
-      minimums: [
-        { quantity: 500, minOrderValue: 900 },
-        { quantity: 1000, minOrderValue: null },
-      ],
-    });
+    yield* setMinimums(a.specNo, 900);
     const small = { specNo: a.specNo, quantity: 132, dueOn: DUE };
-    expect(
-      yield* rpc.enterSalesOrder({ customerCode, lines: [small] }).pipe(Effect.flip),
-    ).toMatchObject({ line: 1, reason: "BelowMinimumOrderValue" });
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ ...small, acceptBelowMinimum: true }],
-    });
-    expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
-      [132, 2, "break"],
-    ]);
+    yield* enter([small]).pipe(refusedAs("OrderLineRefused", tooSmall));
+    const order = yield* enter([{ ...small, acceptBelowMinimum: true }]);
+    expect(order.lines).toMatchObject([{ quantity: 132, price: 2, priceSource: "break" }]);
 
     // Added to that order, by the same rule; an item with no price is refused without one.
     const more = { specNo: b.specNo, quantity: 200, dueOn: DUE };
     const added = yield* rpc.addSalesOrderLines({ orderNo: order.orderNo, lines: [more] });
     expect(added.lines[1]).toMatchObject({ quantity: 200, price: 2, priceSource: "break" });
-    const unpriced = yield* fixtures.spec(customerCode);
-    yield* unprice(unpriced.specVersionId);
+    const unpriced = yield* unpricedItem(customerCode);
     expect(yield* ask(unpriced.specNo, 200)).toMatchObject({
       proposed: null,
       price: null,
       options: [],
     });
-    expect(
-      yield* rpc
-        .addSalesOrderLines({
-          orderNo: order.orderNo,
-          lines: [{ ...more, specNo: unpriced.specNo }],
-        })
-        .pipe(Effect.flip),
-    ).toMatchObject({ message: "price required: the item has no price on file" });
+    const none = { ...more, specNo: unpriced.specNo };
+    yield* rpc
+      .addSalesOrderLines({ orderNo: order.orderNo, lines: [none] })
+      .pipe(refusedAs("OrderLineRefused", "price required: the item has no price on file"));
   });
 
   it("rolls a price increase back on entry, with the reason", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     const { id } = yield* increase(customerCode);
     const preview = yield* rpc.previewOrderLine({
       specNo: a.specNo,
@@ -358,13 +274,7 @@ layer(
     });
 
     // The minimum is checked at the price the line ends at.
-    yield* rpc.setSpecMinOrderValues({
-      specNo: a.specNo,
-      minimums: [
-        { quantity: 500, minOrderValue: 1050 },
-        { quantity: 1000, minOrderValue: null },
-      ],
-    });
+    yield* setMinimums(a.specNo, 1050);
     const rolledBack = {
       specNo: a.specNo,
       quantity: 500,
@@ -372,19 +282,17 @@ layer(
       rollBackReason: "ZZ agreed to hold the price",
       dueOn: DUE,
     };
-    const below = yield* rpc
-      .enterSalesOrder({ customerCode, orderDate: EFFECTIVE, lines: [rolledBack] })
-      .pipe(Effect.flip);
-    expect(below).toMatchObject({ line: 1, reason: "BelowMinimumOrderValue" });
+    yield* enter([rolledBack], { orderDate: EFFECTIVE }).pipe(
+      refusedAs("OrderLineRefused", tooSmall),
+    );
 
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
-      orderDate: EFFECTIVE,
-      lines: [
+    const order = yield* enter(
+      [
         { ...rolledBack, acceptBelowMinimum: true },
         { specNo: b.specNo, quantity: 500, price: 2.2, dueOn: DUE },
       ],
-    });
+      { orderDate: EFFECTIVE },
+    );
     expect(order.lines[0]).toMatchObject({
       price: 2,
       rolledBackFrom: 2.2,
@@ -394,21 +302,14 @@ layer(
     expect(order.lines[1]).toMatchObject({ price: 2.2, priceIncreaseId: id });
 
     // Nothing to roll back before the increase's date.
-    const none = yield* rpc
-      .enterSalesOrder({ customerCode, orderDate: BEFORE, lines: [rolledBack] })
-      .pipe(Effect.flip);
-    expect(none).toMatchObject({ line: 1, reason: "ValidationFailed" });
+    yield* enter([rolledBack], { orderDate: BEFORE }).pipe(
+      refusedAs("OrderLineRefused", { line: 1, reason: "ValidationFailed" }),
+    );
   });
 
   it("warns below the minimum order value and takes the line once accepted (Q6)", function* () {
-    const { customerCode, a } = yield* setup;
-    yield* rpc.setSpecMinOrderValues({
-      specNo: a.specNo,
-      minimums: [
-        { quantity: 500, minOrderValue: 1200 },
-        { quantity: 1000, minOrderValue: null },
-      ],
-    });
+    const { a, enter } = yield* setup;
+    yield* setMinimums(a.specNo, 1200);
     const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
     expect(yield* rpc.previewOrderLine(ask)).toMatchObject({
       minimum: { breakQuantity: 500, minOrderValue: 1200 },
@@ -417,28 +318,20 @@ layer(
     expect((yield* rpc.previewOrderLine({ ...ask, price: 2.4 })).belowMinimum).toBe(false);
 
     const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
-    const refused = yield* rpc.enterSalesOrder({ customerCode, lines: [line] }).pipe(Effect.flip);
-    expect(refused).toMatchObject({ line: 1, reason: "BelowMinimumOrderValue" });
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ ...line, acceptBelowMinimum: true }],
-    });
+    yield* enter([line]).pipe(refusedAs("OrderLineRefused", tooSmall));
+    const order = yield* enter([{ ...line, acceptBelowMinimum: true }]);
     expect(order.lines[0]!.belowMinOrderValue).toBe(1200);
   });
 
   it("re-prices an amended line by the same rule as a new one", function* () {
-    const { customerCode, a } = yield* setup;
-    const enter = (quantity: number, deliveryAddressId: number | null = null) =>
-      rpc
-        .enterSalesOrder({
-          customerCode,
-          deliveryAddressId,
-          lines: [{ specNo: a.specNo, quantity, dueOn: DUE }],
-        })
-        .pipe(Effect.map(({ lines: [line] }) => line!));
-    const { partId } = yield* enter(1000);
-    const depot = yield* address(customerCode, 2);
-    const other = yield* address(customerCode, 3);
+    const { customerCode, a, enter } = yield* setup;
+    const ordered = (quantity: number, deliveryAddressId: number | null = null) =>
+      enter([{ specNo: a.specNo, quantity, dueOn: DUE }], { deliveryAddressId }).pipe(
+        Effect.map(({ lines: [line] }) => line!),
+      );
+    const { partId } = yield* ordered(1000);
+    const depot = yield* deliveryAddress(customerCode, 2);
+    const other = yield* deliveryAddress(customerCode, 3);
     const list = (priceEach: number, deliveryAddressId?: number) =>
       rpc.setCustomerPriceBands({
         customerCode,
@@ -451,8 +344,8 @@ layer(
     yield* list(1.2, other);
 
     // The customer's band, not the 2.00 quoted for 500 nor another address's price.
-    const plain = yield* enter(900);
-    expect([plain.price, plain.priceSource]).toEqual([1.6, "band"]);
+    const plain = yield* ordered(900);
+    expect(plain).toMatchObject({ price: 1.6, priceSource: "band" });
     const reprice = (lineId: number, quantity: number) =>
       Effect.gen(function* () {
         const preview = yield* rpc.previewOrderLineAmendment({ lineId, quantity });
@@ -466,17 +359,13 @@ layer(
 
     // An order for an address with its own list is priced from that list.
     yield* list(1.9, depot);
-    const delivered = yield* enter(900, depot);
+    const delivered = yield* ordered(900, depot);
     expect(delivered.price).toBe(1.9);
     expect(yield* reprice(delivered.id, 700)).toEqual([1.9, "band"]);
   });
 
   it("costs a line at its break, else the nearest break that has a cost", function* () {
-    const customerCode = yield* fixtures.customer(zz("C"), { name: "ZZ Order entry" });
-    const { specNo } = yield* fixtures.spec(customerCode, {
-      machines: [yield* fixtures.machine()],
-      status: "pending",
-    });
+    const { specNo } = yield* newSpec({ machines: 1, status: "pending" });
     yield* rpc.setSpecQtyBreaks({
       specNo,
       breaks: [
@@ -506,30 +395,20 @@ layer(
   });
 
   it("checks the minimum order value again when a line is amended (Q6)", function* () {
-    const { customerCode, a } = yield* setup;
-    const { lines } = yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ specNo: a.specNo, quantity: 1000, dueOn: DUE }],
-    });
+    const { a, enter } = yield* setup;
+    const { lines } = yield* enter([{ specNo: a.specNo, quantity: 1000, dueOn: DUE }]);
     const lineId = lines[0]!.id;
-    yield* rpc.setSpecMinOrderValues({
-      specNo: a.specNo,
-      minimums: [
-        { quantity: 500, minOrderValue: 1000 },
-        { quantity: 1000, minOrderValue: 1400 },
-      ],
-    });
+    yield* setMinimums(a.specNo, 1000, 1400);
 
     // 600 at 1.50 is 900, below the 1,000 of the 500 break.
-    const preview = yield* rpc.previewOrderLineAmendment({ lineId, quantity: 600 });
-    expect(preview).toMatchObject({
+    expect(yield* rpc.previewOrderLineAmendment({ lineId, quantity: 600 })).toMatchObject({
       minimum: { breakQuantity: 500, minOrderValue: 1000 },
       priceUnitPer: 1,
     });
     const cut = { lineId, quantity: 600 };
-    const tooLow = { _tag: "BelowMinimumOrderValue", minOrderValue: 1000, lineValue: 900 };
-    expect(yield* rpc.amendOrderLine(cut).pipe(Effect.flip)).toMatchObject(tooLow);
-    expect(yield* rpc.updateOrderLine(cut).pipe(Effect.flip)).toMatchObject(tooLow);
+    const tooLow = { minOrderValue: 1000, lineValue: 900 };
+    yield* rpc.amendOrderLine(cut).pipe(refusedAs("BelowMinimumOrderValue", tooLow));
+    yield* rpc.updateOrderLine(cut).pipe(refusedAs("BelowMinimumOrderValue", tooLow));
     // A lower price alone is checked too; a new due date alone is not.
     const cheap = { lineId, priceOption: "set", price: 1.3, note: "ZZ" } as const;
     yield* rpc.amendOrderLine(cheap).pipe(refusedAs("BelowMinimumOrderValue"));
@@ -543,17 +422,16 @@ layer(
   });
 
   it("ends a roll-back when the line's price changes", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     const { id } = yield* increase(customerCode);
     const line = { quantity: 500, price: 2, rollBackReason: "ZZ held", dueOn: DUE };
-    const { lines } = yield* rpc.enterSalesOrder({
-      customerCode,
-      orderDate: EFFECTIVE,
-      lines: [
+    const { lines } = yield* enter(
+      [
         { ...line, specNo: a.specNo },
         { ...line, specNo: b.specNo },
       ],
-    });
+      { orderDate: EFFECTIVE },
+    );
     const [first, second] = [lines[0]!, lines[1]!];
     const after = (order: { readonly lines: ReadonlyArray<typeof first> }, lineId: number) =>
       order.lines.find((l) => l.id === lineId);
@@ -580,15 +458,13 @@ layer(
   });
 
   it("refuses archived items however they are ordered (Q5)", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     const c = yield* fixtures.spec(customerCode);
-    const enter = (specNo: string) =>
-      rpc.enterSalesOrder({ customerCode, lines: [{ specNo, quantity: 500, dueOn: DUE }] });
-    const ordered = yield* enter(a.specNo);
-    const open = yield* enter(c.specNo);
-    yield* sql`UPDATE specs SET archived = true WHERE id IN (${a.specId}, ${b.specId})`;
     const line = { specNo: b.specNo, quantity: 500, dueOn: DUE };
-    yield* enter(b.specNo).pipe(refusedAs("OrderLineRefused", { reason: "InvalidState" }));
+    const ordered = yield* enter([{ ...line, specNo: a.specNo }]);
+    const open = yield* enter([{ ...line, specNo: c.specNo }]);
+    yield* sql`UPDATE specs SET archived = true WHERE id IN (${a.specId}, ${b.specId})`;
+    yield* enter([line]).pipe(refusedAs("OrderLineRefused", { reason: "InvalidState" }));
     yield* rpc.createOrderFromSpec(line).pipe(refusedAs("InvalidState"));
     const { partId } = ordered.lines[0]!;
     const repeat = { orderNo: open.orderNo, partId, quantity: 500, dueOn: DUE };
@@ -596,66 +472,58 @@ layer(
   });
 
   it("lets sales enter orders, but not roll an increase back", function* () {
-    const { customerCode, a } = yield* setup;
+    const { customerCode, a, enter } = yield* setup;
     yield* increase(customerCode);
     const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
-    const enter = (extra: { price?: number; rollBackReason?: string }) =>
-      rpc.enterSalesOrder({ customerCode, orderDate: EFFECTIVE, lines: [{ ...line, ...extra }] });
-    yield* enter({ price: 2, rollBackReason: "ZZ held" }).pipe(
+    const held = { ...line, price: 2, rollBackReason: "ZZ held" };
+    yield* enter([held], { orderDate: EFFECTIVE }).pipe(
       asRoles(["sales"]),
       refusedAs("Forbidden", { permission: "prices.edit" }),
     );
-    const order = yield* enter({}).pipe(asRoles(["sales"]));
+    const plain = enter([line], { orderDate: EFFECTIVE });
+    const order = yield* plain.pipe(asRoles(["sales"]));
     expect(order.lines[0]!.price).toBe(2.2);
-    yield* enter({}).pipe(
+    yield* plain.pipe(
       asRoles(["shopfloor"]),
       refusedAs("Forbidden", { permission: "orders.edit" }),
     );
   });
 
   it("adds lines and charges to an open order", function* () {
-    const { customerCode, a, b } = yield* setup;
-    const order = yield* rpc.enterSalesOrder({
-      customerCode,
+    const { a, b, enter } = yield* setup;
+    const { orderNo } = yield* enter([{ specNo: a.specNo, quantity: 500, dueOn: DUE }], {
       customerPo: "ZZPO-9",
-      lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
       charges: [{ description: "ZZ freight", value: 40, recurring: true }],
     });
     const add = {
-      orderNo: order.orderNo,
+      orderNo,
       lines: [{ specNo: b.specNo, quantity: 1000, dueOn: LATER_DUE }],
       charges: [{ description: "ZZ plates", value: 120 }],
     } as const;
     const after = yield* rpc.addSalesOrderLines(add);
-    expect(after.lines.map((l) => [l.lineNo, l.price, l.dueOn, l.customerPo])).toEqual([
-      [1, 2, DUE, "ZZPO-9"],
-      [2, 1.5, LATER_DUE, "ZZPO-9"],
+    expect(after.lines).toMatchObject([
+      { lineNo: 1, price: 2, dueOn: DUE, customerPo: "ZZPO-9" },
+      { lineNo: 2, price: 1.5, dueOn: LATER_DUE, customerPo: "ZZPO-9" },
     ]);
     expect(after.charges.map((c) => c.description)).toEqual(["ZZ freight", "ZZ plates"]);
 
     // The same item again is another line with its own job.
     const repeated = yield* rpc.addSalesOrderLines({ ...add, charges: [] });
-    expect(repeated.lines.map((l) => l.partId)).toEqual([
-      after.lines[0]!.partId,
-      after.lines[1]!.partId,
-      after.lines[1]!.partId,
-    ]);
+    const [first, second] = after.lines.map((l) => l.partId);
+    expect(repeated.lines.map((l) => l.partId)).toEqual([first, second, second]);
     expect(new Set(repeated.lines.map((l) => l.worksOrderNo)).size).toBe(3);
-    yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${order.orderNo}`;
-    yield* rpc.addSalesOrderLines(add).pipe(
-      refusedAs("InvalidState", {
-        message: `Order ${order.orderNo} is complete, so nothing can be added to it`,
-      }),
-    );
+    yield* update("sales_orders", { orderNo }, { status: "complete" });
+    const message = `Order ${orderNo} is complete, so nothing can be added to it`;
+    yield* rpc.addSalesOrderLines(add).pipe(refusedAs("InvalidState", { message }));
     yield* rpc.addSalesOrderLines({ ...add, orderNo: 2_000_000_000 }).pipe(refusedAs("NotFound"));
   });
 
   it("lists what a customer can order, most recently ordered first", function* () {
-    const { customerCode, a, b } = yield* setup;
+    const { customerCode, a, b, enter } = yield* setup;
     yield* fixtures.spec(customerCode, { status: "pending" });
     const archived = yield* fixtures.spec(customerCode);
-    yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
-    yield* sql`UPDATE spec_versions SET customer_ref = 'ZZREF-7' WHERE id = ${b.specVersionId}`;
+    yield* update("specs", { id: archived.specId }, { archived: true });
+    yield* update("spec_versions", { id: b.specVersionId }, { customerRef: "ZZREF-7" });
     // Spec a was quoted with a die; its rework is version 2, not approved yet.
     // The die is 350, 300 from 1,000 off; the plate is charged only from 5,000 off.
     yield* sql`
@@ -671,8 +539,8 @@ layer(
     // Its type must be a real one: test files share the database, and the quote list reads it.
     // The quote has no inputs, so its page could not open: leave none behind.
     yield* Effect.addFinalizer(() => sql`DELETE FROM quotes WHERE customer_code = ${customerCode}`);
-    const list = (search?: string) =>
-      rpc.listOrderItems({ customerCode, ...(search === undefined ? {} : { search }) });
+    const list = (filter: { search?: string; specNo?: string } = {}) =>
+      rpc.listOrderItems({ customerCode, ...filter });
 
     const before = yield* list();
     expect(before.map((i) => i.specNo).sort()).toEqual([a.specNo, b.specNo].sort());
@@ -700,19 +568,14 @@ layer(
         },
       ],
     });
-    expect((yield* list("zzref")).map((i) => i.specNo)).toEqual([b.specNo]);
-    expect(
-      (yield* rpc.listOrderItems({ customerCode, specNo: a.specNo })).map((i) => i.specNo),
-    ).toEqual([a.specNo]);
+    expect(yield* list({ search: "zzref" })).toMatchObject([{ specNo: b.specNo }]);
+    expect(yield* list({ specNo: a.specNo })).toMatchObject([{ specNo: a.specNo }]);
 
-    yield* rpc.enterSalesOrder({
-      customerCode,
-      lines: [{ specNo: a.specNo, quantity: 500, dueOn: DUE }],
-    });
+    yield* enter([{ specNo: a.specNo, quantity: 500, dueOn: DUE }]);
     const [top] = yield* list();
     // Ordered now: first in the list, live, and its die is billed only once.
     expect(top).toMatchObject({ specNo: a.specNo, status: "live", quoteCharges: [] });
     expect(top!.lastOrderedOn).not.toBeNull();
-    expect((yield* list(a.specNo)).map((i) => i.specNo)).toEqual([a.specNo]);
+    expect(yield* list({ search: a.specNo })).toMatchObject([{ specNo: a.specNo }]);
   });
 });

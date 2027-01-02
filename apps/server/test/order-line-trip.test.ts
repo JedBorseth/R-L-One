@@ -50,8 +50,7 @@ suite("order lines planned onto trips", (it) => {
       // On the order, and on the order line lists.
       const order = yield* rpc.getSalesOrder({ orderNo });
       expect(order.lines[0]!.plannedTrip).toEqual(on);
-      const listed = yield* rpc.listOrderLines({ customerCode });
-      expect(listed.map((l) => l.plannedTrip)).toEqual([on]);
+      expect(yield* rpc.listOrderLines({ customerCode })).toMatchObject([{ plannedTrip: on }]);
 
       // The preview carries it. A new due date alone leaves the line on its trip.
       const preview = yield* rpc.previewOrderLineAmendment({

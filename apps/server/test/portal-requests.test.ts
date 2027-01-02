@@ -43,8 +43,7 @@ suite("customer portal requests", (it) => {
   it("only a customer-wide link with requests allowed opens the requests", function* () {
     const { customerCode, specNo, token } = yield* customerWithLink;
 
-    const view = yield* rpc.getOrderStatus({ token });
-    expect(view.requests).toBe(true);
+    expect(yield* rpc.getOrderStatus({ token })).toMatchObject({ requests: true });
     const page = yield* rpc.getPortalRequests({ token });
     expect(page.items.map((i) => i.specNo)).toEqual([specNo]);
     expect(JSON.stringify(page.items).toLowerCase()).not.toContain("price");

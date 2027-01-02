@@ -155,10 +155,9 @@ suite("order reports", (it) => {
       VALUES (${lineId}, 1, '2033-06-01', 400), (${lineId}, 2, '2033-07-01', 300)
     `;
     const mine = { customerFrom: customerCode, customerTo: customerCode };
-    const rows = yield* rpc.outstandingOrdersReport({ ...mine, sortBy: "due" });
-    expect(rows.map((l) => [l.orderNo, l.dueOn])).toEqual([
-      [plain, "2033-05-10"],
-      [calledOff, "2033-06-01"],
+    expect(yield* rpc.outstandingOrdersReport({ ...mine, sortBy: "due" })).toMatchObject([
+      { orderNo: plain, dueOn: "2033-05-10" },
+      { orderNo: calledOff, dueOn: "2033-06-01" },
     ]);
     const march = yield* rpc.outstandingOrdersReport({ ...mine, dueTo: "2033-03-31" as IsoDate });
     expect(march).toEqual([]);
@@ -184,9 +183,9 @@ suite("order reports", (it) => {
       [usd, 2, 1500],
     ]);
     const due = yield* rpc.ordersDueAnalysis({ asOf: "2033-02-15" as IsoDate, customerCode });
-    expect(due.rows.map((r) => [r.orderNo, r.value])).toEqual([
-      [cad, 1200],
-      [usd, 1500],
+    expect(due.rows).toMatchObject([
+      { orderNo: cad, value: 1200 },
+      { orderNo: usd, value: 1500 },
     ]);
   });
 
@@ -409,12 +408,10 @@ suite("order reports", (it) => {
       ["Week of 04/04/33", "2033-04-04", "2033-04-10"],
       ["Later", "2033-04-11", null],
     ]);
-    expect(
-      analysis.rows.map((r) => [r.lineNo, r.callOffSeq, r.dueOn, r.quantity, r.bucket]),
-    ).toEqual([
-      [1, null, "2033-03-01", 750, 0],
-      [2, 1, "2033-03-11", 400, 1],
-      [2, 2, "2033-03-22", 600, 3],
+    expect(analysis.rows).toMatchObject([
+      { lineNo: 1, callOffSeq: null, dueOn: "2033-03-01", quantity: 750, bucket: 0 },
+      { lineNo: 2, callOffSeq: 1, dueOn: "2033-03-11", quantity: 400, bucket: 1 },
+      { lineNo: 2, callOffSeq: 2, dueOn: "2033-03-22", quantity: 600, bucket: 3 },
     ]);
     expect(analysis.rows[0]).toMatchObject({
       customerName: "ZZ Due Alpha",

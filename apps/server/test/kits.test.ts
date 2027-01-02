@@ -222,15 +222,12 @@ suite("kit RPCs", (it) => {
     const [boxes, partitions] = progress.components;
     // The 300 in stock are held for the kit; 200 more are made on a job of their own.
     expect(boxes).toMatchObject({ requiredQty: 500, onHandQty: 300, toMakeQty: 200, shortQty: 0 });
-    expect(boxes!.jobs.map((j) => [j.quantity, j.status, j.dueOn])).toEqual([
-      [200, "open", "2033-04-01"],
-    ]);
+    expect(boxes!.jobs).toMatchObject([{ quantity: 200, status: "open", dueOn: "2033-04-01" }]);
     expect(partitions).toMatchObject({ requiredQty: 1000, onHandQty: 0, toMakeQty: 1000 });
     const boxJob = boxes!.jobs[0]!.woNo;
     const partitionJob = partitions!.jobs[0]!.woNo;
     expect(boxJob).toBeGreaterThan(kitWoNo);
-    const job = yield* rpc.getWorksOrder({ woNo: boxJob });
-    expect(job.kitWoNo).toBe(kitWoNo);
+    expect(yield* rpc.getWorksOrder({ woNo: boxJob })).toMatchObject({ kitWoNo });
     expect((yield* rpc.getKitProgress({ woNo: boxJob }))!.woNo).toBe(kitWoNo);
 
     // The kit's docket lists what goes in it and where from; a component's names its kit.
@@ -468,12 +465,10 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-08"),
     });
     expect(preview.jobQuantityCanFollow).toBe(true);
-    expect(
-      preview.kitChanges.map((c) => [c.kind, c.worksOrderNo, c.quantityFrom, c.quantityTo]),
-    ).toEqual([
-      ["stock", null, 300, 400],
-      ["job", boxJob, 200, 400],
-      ["job", partitionJob, 1000, 1600],
+    expect(preview.kitChanges).toMatchObject([
+      { kind: "stock", worksOrderNo: null, quantityFrom: 300, quantityTo: 400 },
+      { kind: "job", worksOrderNo: boxJob, quantityFrom: 200, quantityTo: 400 },
+      { kind: "job", worksOrderNo: partitionJob, quantityFrom: 1000, quantityTo: 1600 },
     ]);
     const raised = yield* rpc.amendOrderLine({
       lineId: line.id,
@@ -487,11 +482,9 @@ suite("kit RPCs", (it) => {
     });
     const more = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(more.quantity).toBe(800);
-    expect(
-      more.components.map((c) => [c.requiredQty, c.onHandQty, c.toMakeQty, c.shortQty]),
-    ).toEqual([
-      [800, 400, 400, 0],
-      [1600, 0, 1600, 0],
+    expect(more.components).toMatchObject([
+      { requiredQty: 800, onHandQty: 400, toMakeQty: 400, shortQty: 0 },
+      { requiredQty: 1600, onHandQty: 0, toMakeQty: 1600, shortQty: 0 },
     ]);
     expect(more.components.flatMap((c) => c.jobs.map((j) => j.dueOn))).toEqual([
       "2033-04-08",
@@ -500,17 +493,10 @@ suite("kit RPCs", (it) => {
 
     // Fewer: the box job goes (nothing left to make on it), then stock back to free.
     const cut = yield* rpc.amendOrderLine({ lineId: line.id, quantity: 350 });
-    expect(
-      cut.amendments[0]!.kitChanges.map((c) => [
-        c.kind,
-        c.worksOrderNo,
-        c.quantityFrom,
-        c.quantityTo,
-      ]),
-    ).toEqual([
-      ["stock", null, 400, 350],
-      ["job", boxJob, 400, 0],
-      ["job", partitionJob, 1600, 700],
+    expect(cut.amendments[0]!.kitChanges).toMatchObject([
+      { kind: "stock", worksOrderNo: null, quantityFrom: 400, quantityTo: 350 },
+      { kind: "job", worksOrderNo: boxJob, quantityFrom: 400, quantityTo: 0 },
+      { kind: "job", worksOrderNo: partitionJob, quantityFrom: 1600, quantityTo: 700 },
     ]);
     const fewer = (yield* rpc.getKitProgress({ woNo: kitWoNo }))!;
     expect(fewer.components[0]!.jobs.map((j) => j.status)).toEqual(["cancelled"]);
@@ -834,9 +820,7 @@ suite("kit RPCs", (it) => {
       lines: [{ kitWoNo, partId, supplierCode, quantity: 100 }],
     });
     expect(po).toMatchObject({ type: "stocked_product", category: "bought_in" });
-    expect(po!.lines.map((l) => [l.partId, l.price, l.worksOrderNo])).toEqual([
-      [partId, 0.85, kitWoNo],
-    ]);
+    expect(po!.lines).toMatchObject([{ partId, price: 0.85, worksOrderNo: kitWoNo }]);
   });
 
   it("leaves the buyer's PO alone when a kit with bought-in parts is cancelled", function* () {

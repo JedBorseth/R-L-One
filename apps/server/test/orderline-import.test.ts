@@ -13,6 +13,7 @@ import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
+import type { CustomerCode } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
@@ -49,10 +50,10 @@ const makeIds = Effect.gen(function* () {
   return {
     /** The letters RL Packaging numbered this customer's items with; its code starts with them. */
     letters,
-    customer: `${letters}${digits(5)}`,
+    customer: `${letters}${digits(5)}` as CustomerCode,
     /** The item number staff wrote in the spec's customer reference. */
     itemNo: `${letters}${1 + Math.floor(Math.random() * 99_999)}B`,
-    prospect: zz("P"),
+    prospect: zz("P") as CustomerCode,
     supplier: zz("S"),
     rep: zz("R"),
     tax: zz("T"),
@@ -511,8 +512,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       });
 
       // Accounts.
-      const customer = yield* rpc.getCustomer({ code: ids.customer });
-      expect(customer).toMatchObject({
+      expect(yield* rpc.getCustomer({ code: ids.customer })).toMatchObject({
         name: "ZZ Test Box Co",
         repCode: ids.rep,
         taxCode: ids.tax,
@@ -597,11 +597,9 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
         jobNotes: "ZZ run on the night shift",
         specialRequirements: "ZZ no strapping",
       });
-      expect(
-        job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty, op.outsideProcessCode]),
-      ).toEqual([
-        [10, ids.machine, 400, null],
-        [30, ids.outside, 0, ids.outside],
+      expect(job.operations).toMatchObject([
+        { seq: 10, machineCode: ids.machine, bookedQty: 400, outsideProcessCode: null },
+        { seq: 30, machineCode: ids.outside, bookedQty: 0, outsideProcessCode: ids.outside },
       ]);
       expect(job.operations[1]!.plannedOn).toBeNull();
 
@@ -622,9 +620,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
 
       // The despatch and the invoice that shares its number.
       const note = yield* rpc.getDespatch({ despatchNo: ids.despatchNo });
-      expect(note.lines.map((l) => [l.orderNo, l.lineNo, l.quantity])).toEqual([
-        [ids.orderNo, 1, 400],
-      ]);
+      expect(note.lines).toMatchObject([{ orderNo: ids.orderNo, lineNo: 1, quantity: 400 }]);
       const invoice = yield* rpc.getInvoice({ invoiceNo: ids.despatchNo });
       expect(invoice).toMatchObject({ type: "invoice", status: "issued", total: 630 });
       expect(
@@ -690,8 +686,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
       // The next number each series hands out is free.
       const orderNo = yield* reserve("sales_order");
-      const taken = yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo}`;
-      expect(taken).toEqual([]);
+      expect(yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo}`).toEqual([]);
     });
 
     it("numbers specs with no clear old item number, and leaves every number alone after", function* () {
@@ -766,8 +761,8 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       // OrderlineBOX's records are on that account all the same. Its code changed in RL One, the
       // next import still finds it: no second account under the old code takes them back.
       expect(yield* orderCustomer(ids)).toEqual([{ code: ids.customer }]);
-      const newCode = zz("N");
-      yield* rpc.renameCustomer({ code: ids.customer, newCode: newCode });
+      const newCode = zz("N") as CustomerCode;
+      yield* rpc.renameCustomer({ code: ids.customer, newCode });
       yield* runImport({ input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }) });
       expect(yield* orderCustomer(ids)).toEqual([{ code: newCode }]);
       expect((yield* rpc.getCustomer({ code: newCode })).name).toBe("Made in RL One");
@@ -792,7 +787,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       expect(supplierBefore.orders).toBeGreaterThan(0);
 
       // Staff correct both codes in RL One; OrderlineBOX goes on sending the old ones.
-      const renamed = { ...ids, customer: zz("N"), supplier: zz("W") };
+      const renamed = { ...ids, customer: zz("N") as CustomerCode, supplier: zz("W") };
       yield* rpc.renameCustomer({ code: ids.customer, newCode: renamed.customer });
       yield* rpc.renameSupplier({ code: ids.supplier, newCode: renamed.supplier });
 
@@ -817,7 +812,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       );
 
       // Renamed once more, the first code still leads to the account; renamed back, it is its own.
-      const third = { ...ids, customer: zz("N") };
+      const third = { ...ids, customer: zz("N") as CustomerCode };
       yield* rpc.renameCustomer({
         code: renamed.customer,
         newCode: third.customer,
@@ -832,7 +827,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
 
       // A prospect RL One made a customer, under a new code, stays that customer: OrderlineBOX
       // goes on sending it as a prospect under the old code.
-      const converted = zz("C");
+      const converted = zz("C") as CustomerCode;
       yield* rpc.convertProspect({
         code: ids.prospect,
         newCode: converted,
@@ -854,7 +849,7 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       const input = writeSnapshot(ids);
       const put = putInto(input);
       const part = `${ids.specNo}.001`;
-      const hashed = zz("H");
+      const hashed = zz("H") as CustomerCode;
       const missingPo = ids.boardPo + 1;
 
       // Line 2 closed short: 100 of 500 despatched, so the order screen shows no due date

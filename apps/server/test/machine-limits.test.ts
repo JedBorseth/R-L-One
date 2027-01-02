@@ -154,13 +154,9 @@ suite("machine limits, the calendar and job routing", (it) => {
       { versionId: pending.specVersionId, setup: 45, speed: 1500, crew: 3 },
     ]);
     const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(
-      after.operations
-        .filter((o) => o.machineCode === big)
-        .map((o) => [o.setupMinutes, o.runSpeed, o.operators]),
-    ).toEqual([
-      [45, 1500, 5],
-      [45, 1500, 5],
+    expect(after.operations.filter((o) => o.machineCode === big)).toMatchObject([
+      { setupMinutes: 45, runSpeed: 1500, operators: 5 },
+      { setupMinutes: 45, runSpeed: 1500, operators: 5 },
     ]);
     // Nothing left to change: a second run changes no route.
     expect((yield* rpc.applyMachineStandards({ code: big })).specRouteOps).toBe(0);

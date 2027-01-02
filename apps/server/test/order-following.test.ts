@@ -1,13 +1,9 @@
 import { expect } from "@effect/vitest";
-import {
-  type CustomerCode,
-  FOLLOWED_LINE_DAYS,
-  type StaffUser,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { FOLLOWED_LINE_DAYS, type StaffUser, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
+import { intoStock, orderItem, shipLines } from "./records.ts";
 import {
   as,
   asRoles,
@@ -19,6 +15,7 @@ import {
   staffNamed,
   suite,
   testUser,
+  update,
   zz,
 } from "./support.ts";
 
@@ -33,8 +30,6 @@ const TODAY = day("2027-06-15");
 const daysBefore = (days: number) =>
   day(new Date(Date.parse(`${TODAY}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10));
 
-type Client = typeof rpc;
-
 /** Links someone to a rep code, as an admin does on Setup › Users and roles. */
 const linkRep = (user: StaffUser, repCode: string | null) =>
   rpc.setStaffPreferences({
@@ -46,32 +41,23 @@ const linkRep = (user: StaffUser, repCode: string | null) =>
   });
 
 /** A customer, with a rep when `rep` is given. */
-const customerOf = (rep: string | null, name = "ZZ Followed Co") =>
-  Effect.gen(function* () {
-    const code = yield* fixtures.customer(zz("F"), { name });
-    yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${code}`;
-    return code as CustomerCode;
-  });
+const customerOf = (repCode: string | null, name = "ZZ Followed Co") =>
+  fixtures.customer(zz("F"), { name, repCode });
+
+/** Someone linked to a new rep code. */
+const someRep = Effect.gen(function* () {
+  const rep = yield* fixtures.referenceCode("rep", zz("R"));
+  const person = yield* staffNamed("ZZ Rep", ["readonly"]);
+  yield* linkRep(person, rep);
+  return { rep, person };
+});
 
 /** An order for 1,000 of a new item of `customerCode`, with its line and job. */
 const makeOrder = (customerCode: string, dueOn = "2027-06-20") =>
   Effect.gen(function* () {
-    const { specNo } = yield* fixtures.spec(customerCode, {
-      machines: [yield* fixtures.machine()],
-    });
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo: specNo as never,
-      quantity: 1000,
-      dueOn: day(dueOn),
-      customerPo: "ZZ-PO-7",
-    });
-    return {
-      orderNo: order.orderNo,
-      lineId: line.id,
-      partId: line.partId,
-      woNo: line.worksOrderNo!,
-      specNo,
-    };
+    const { specNo } = yield* fixtures.spec(customerCode, { machines: 1 });
+    const order = yield* orderItem(specNo, { dueOn: day(dueOn), customerPo: "ZZ-PO-7" });
+    return { ...order, specNo };
   });
 
 const star = (
@@ -85,8 +71,8 @@ const star = (
  * What someone was told, oldest first. A customer's request goes to all staff when nobody minds the
  * account, so those other test files make at the same moment are left out.
  */
-const bell = (client: Client, user: StaffUser) =>
-  client.listNotifications({}).pipe(
+const bell = (user: StaffUser) =>
+  rpc.listNotifications({}).pipe(
     as(user),
     Effect.map((page) =>
       page.notifications
@@ -95,12 +81,6 @@ const bell = (client: Client, user: StaffUser) =>
         .reverse(),
     ),
   );
-
-const pallet = (partId: number, quantity: number, woNo: number | null = null) =>
-  Effect.gen(function* () {
-    yield* sql`INSERT INTO pallets (part_id, quantity, works_order_no)
-               VALUES (${partId}, ${quantity}, ${woNo})`;
-  }).pipe(Effect.orDie);
 
 /** One call by `testUser` that runs `write`, as `Authentication.ts` runs it. */
 const call = <E, R>(write: Effect.Effect<unknown, E, R>) =>
@@ -116,24 +96,16 @@ const call = <E, R>(write: Effect.Effect<unknown, E, R>) =>
 
 /** What a driver records at the door. */
 const recordDelivery = (despatchNo: number, outcome: string, at = "2027-06-10T18:00:00Z") =>
-  call(
-    Effect.gen(function* () {
-      yield* sql`
-        INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
-                                     idempotency_key)
-        VALUES (${despatchNo}, ${outcome}, 'ZZ Receiver', 'ZZ', ${at}::timestamptz,
-                ${crypto.randomUUID()})
-        ON CONFLICT (despatch_no) DO UPDATE SET outcome = EXCLUDED.outcome
-      `;
-    }),
-  );
+  call(sql`
+INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
+idempotency_key)
+VALUES (${despatchNo}, ${outcome}, 'ZZ Receiver', 'ZZ', ${at}::timestamptz,
+${crypto.randomUUID()})
+ON CONFLICT (despatch_no) DO UPDATE SET outcome = EXCLUDED.outcome
+`);
 
 const ship = (customerCode: string, lineId: number, quantity: number, on = "2027-06-09") =>
-  rpc.createDespatch({
-    customerCode: customerCode as CustomerCode,
-    despatchDate: day(on),
-    lines: [{ salesOrderLineId: lineId, quantity }],
-  });
+  shipLines(customerCode, [[lineId, quantity]], { despatchDate: day(on) });
 
 suite("following orders", (it) => {
   it("links someone to a rep in use, and only an admin does", function* () {
@@ -149,7 +121,7 @@ suite("following orders", (it) => {
     yield* linkRep(person, rep);
     expect((yield* mine).repCode).toBe(rep);
     // Saving the rest without it keeps it, though the code has since been retired.
-    yield* sql`UPDATE reference_codes SET active = false WHERE kind = 'rep' AND code = ${rep}`;
+    yield* update("reference_codes", { kind: "rep", code: rep }, { active: false });
     yield* rpc.setStaffPreferences({
       userId: person.id,
       defaultLocationCode: null,
@@ -163,9 +135,7 @@ suite("following orders", (it) => {
   });
 
   it("narrows every list to a rep's customers, page by page, and to starred rows", function* () {
-    const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
-    yield* linkRep(person, rep);
+    const { rep, person } = yield* someRep;
     const ours = yield* customerOf(rep);
     const theirs = yield* customerOf(null);
     const orders = [];
@@ -173,80 +143,60 @@ suite("following orders", (it) => {
     const elsewhere = yield* makeOrder(theirs);
     const orderNos = orders.map((o) => o.orderNo);
     const starred = [orders[1]!, orders[3]!];
-    for (const { orderNo } of [...starred, elsewhere]) {
-      yield* star(person, "salesOrder", orderNo);
-    }
+    for (const { orderNo } of [...starred, elsewhere]) yield* star(person, "salesOrder", orderNo);
 
     /** Every row of a paged list, two at a time; no page but the last is short. */
     const walk = <Row>(
-      page: (
-        after: string | undefined,
-      ) => Effect.Effect<
-        { readonly rows: ReadonlyArray<Row>; readonly next: string | null },
-        unknown
-      >,
+      page: (at: {
+        limit: number;
+        after?: string;
+      }) => Effect.Effect<{ rows: ReadonlyArray<Row>; next: string | null }, unknown>,
     ) =>
       Effect.gen(function* () {
         const rows: Array<Row> = [];
-        let after: string | undefined;
+        let at: { limit: number; after?: string } = { limit: 2 };
         for (;;) {
-          const { rows: some, next } = yield* page(after);
+          const { rows: some, next } = yield* page(at);
           rows.push(...some);
           if (next === null) return rows;
           expect(some).toHaveLength(2);
-          after = next;
+          at = { limit: 2, after: next };
         }
       });
-    type Filters = {
-      readonly repCode?: string;
-      readonly myCustomers?: boolean;
-      readonly starredOnly?: boolean;
-    };
-    const numbers = (filters: Filters) => {
-      const at = (after: string | undefined) => ({
-        ...filters,
-        limit: 2,
-        ...(after ? { after } : {}),
-      });
+    const numbers = (filters: {
+      repCode?: string;
+      myCustomers?: boolean;
+      starredOnly?: boolean;
+    }) => {
       const due = { dueFrom: day("2027-06-20"), dueTo: day("2027-06-20") };
+      const narrowed = { ...filters, ...due };
+      const toShip = { ...narrowed, includeWithoutStock: true };
       const orderNosOf = (rows: ReadonlyArray<{ readonly orderNo: number | null }>) =>
         [...new Set(rows.map((r) => r.orderNo))].sort((a, b) => a! - b!);
       return Effect.gen(function* () {
-        const lists = [
-          yield* walk((after) => rpc.pageSalesOrders(at(after)).pipe(as(person))),
-          yield* walk((after) => rpc.pageOrderLines({ ...at(after), ...due }).pipe(as(person))),
-          yield* rpc.listOrderLines({ ...filters, ...due, limit: 500 }).pipe(as(person)),
-          yield* walk((after) => rpc.pageWorksOrders({ ...at(after), ...due }).pipe(as(person))),
-          yield* walk((after) =>
-            rpc
-              .pageDespatchableLines({ ...at(after), ...due, includeWithoutStock: true })
-              .pipe(as(person)),
-          ),
-          yield* rpc
-            .deliverySchedule({ ...filters, from: due.dueFrom, to: due.dueTo })
-            .pipe(as(person)),
-          (yield* rpc
-            .deliveryScheduleByDay({ ...filters, from: due.dueFrom })
-            .pipe(as(person))).flatMap((d) => d.rows),
-          yield* rpc.productionPlan({ ...filters, ...due }).pipe(as(person)),
-        ];
-        return lists.map(orderNosOf);
-      });
+        const byDay = yield* rpc.deliveryScheduleByDay({ ...filters, from: due.dueFrom });
+        return [
+          yield* walk((at) => rpc.pageSalesOrders({ ...at, ...filters })),
+          yield* walk((at) => rpc.pageOrderLines({ ...at, ...narrowed })),
+          yield* rpc.listOrderLines({ ...narrowed, limit: 500 }),
+          yield* walk((at) => rpc.pageWorksOrders({ ...at, ...narrowed })),
+          yield* walk((at) => rpc.pageDespatchableLines({ ...at, ...toShip })),
+          yield* rpc.deliverySchedule({ ...filters, from: due.dueFrom, to: due.dueTo }),
+          byDay.flatMap((d) => d.rows),
+          yield* rpc.productionPlan(narrowed),
+        ].map(orderNosOf);
+      }).pipe(as(person));
     };
     const all = (expected: ReadonlyArray<number>) => Array.from({ length: 8 }, () => expected);
     expect(yield* numbers({ repCode: rep })).toEqual(all(orderNos));
     expect(yield* numbers({ myCustomers: true })).toEqual(all(orderNos));
-    expect(yield* numbers({ starredOnly: true })).toEqual(
-      all([...starred.map((o) => o.orderNo), elsewhere.orderNo]),
-    );
-    expect(yield* numbers({ starredOnly: true, repCode: rep })).toEqual(
-      all(starred.map((o) => o.orderNo)),
-    );
+    const starredNos = starred.map((o) => o.orderNo);
+    expect(yield* numbers({ starredOnly: true })).toEqual(all([...starredNos, elsewhere.orderNo]));
+    expect(yield* numbers({ starredOnly: true, repCode: rep })).toEqual(all(starredNos));
 
     // Someone linked to no rep has no customers of their own.
     const unlinked = yield* staffNamed("ZZ Nobody", ["readonly"]);
-    const none = yield* rpc.pageSalesOrders({ myCustomers: true }).pipe(as(unlinked));
-    expect(none.rows).toEqual([]);
+    expect((yield* rpc.pageSalesOrders({ myCustomers: true }).pipe(as(unlinked))).rows).toEqual([]);
     // Whoever sees a list may narrow it, and sees no more of a customer for it.
     const floor = yield* rpc
       .pageDespatchableLines({ repCode: rep, includeWithoutStock: true })
@@ -296,29 +246,28 @@ suite("following orders", (it) => {
     yield* star(both, "salesOrder", orderNo);
     yield* star(both, "job", woNo);
     yield* star(jobOnly, "job", woNo);
-    const job = (status: string) =>
-      call(sql`UPDATE works_orders SET status = ${status} WHERE wo_no = ${woNo}`);
+    const job = (status: string) => call(update("works_orders", { woNo }, { status }));
     yield* job("in_progress");
     yield* job("complete");
 
     const order = `change Order ${orderNo} · ZZ Plant Co`;
     const told = [`${order}: Job ${woNo} started`, `${order}: Job ${woNo} completed`];
-    expect(yield* bell(rpc, follower)).toEqual(told);
+    expect(yield* bell(follower)).toEqual(told);
     // Watching both says it once.
-    expect(yield* bell(rpc, both)).toEqual(told);
-    expect(yield* bell(rpc, jobOnly)).toEqual([
+    expect(yield* bell(both)).toEqual(told);
+    expect(yield* bell(jobOnly)).toEqual([
       `change Job ${woNo} · ZZ Plant Co: Started`,
       `change Job ${woNo} · ZZ Plant Co: Completed`,
     ]);
 
-    yield* pallet(partId, 1000, woNo);
+    yield* intoStock(partId, 1000, { worksOrderNo: woNo });
     const first = yield* ship(code, lineId, 400);
     const last = yield* ship(code, lineId, 600);
     yield* recordDelivery(first.despatchNo, "short");
     yield* recordDelivery(last.despatchNo, "refused");
     yield* recordDelivery(last.despatchNo, "delivered");
     yield* rpc.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ wrong truck" });
-    const news = (yield* bell(rpc, follower)).slice(2);
+    const news = (yield* bell(follower)).slice(2);
     expect(news.slice(0, 5)).toEqual([
       `${order}: Shipped on BOL ${first.despatchNo}`,
       `${order}: Shipped on BOL ${last.despatchNo}. Complete: nothing left to ship`,
@@ -329,12 +278,12 @@ suite("following orders", (it) => {
     expect(news.slice(5)).toEqual([
       `${order}: BOL ${first.despatchNo} cancelled: it did not ship. Reopened`,
     ]);
-    expect(yield* bell(rpc, jobOnly)).toHaveLength(2);
+    expect(yield* bell(jobOnly)).toHaveLength(2);
 
     // Whoever did it isn't told, and neither is anyone for what nobody signed in did.
-    yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo}`;
-    yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
-    expect(yield* bell(rpc, follower)).toHaveLength(8);
+    yield* update("works_orders", { woNo }, { status: "in_progress" });
+    yield* update("works_orders", { woNo }, { status: "complete" });
+    expect(yield* bell(follower)).toHaveLength(8);
   });
 
   it("tells a PO's watchers, and those of the order it is for, that goods arrived", function* () {
@@ -363,27 +312,25 @@ suite("following orders", (it) => {
         lines: [{ poLineId: po.lines[line]!.id, quantity }],
       });
     yield* call(receive(0, 40));
-    expect(yield* bell(rpc, watcher)).toEqual([
+    expect(yield* bell(watcher)).toEqual([
       expect.stringMatching(new RegExp(`^change .*${po.poNo}.*: Goods received$`)),
     ]);
-    expect(yield* bell(rpc, rep)).toEqual([
+    expect(yield* bell(rep)).toEqual([
       expect.stringMatching(new RegExp(`: Goods arrived on PO ${po.poNo}$`)),
     ]);
 
     // The tape is for no order: only the PO's watcher hears.
     yield* call(receive(1, 10));
-    expect(yield* bell(rpc, watcher)).toHaveLength(2);
-    expect(yield* bell(rpc, rep)).toHaveLength(1);
+    expect(yield* bell(watcher)).toHaveLength(2);
+    expect(yield* bell(rep)).toHaveLength(1);
 
     yield* call(receive(0, 60));
-    expect((yield* bell(rpc, watcher)).at(-1)).toMatch(/: Goods received\. Completed$/);
-    expect(yield* bell(rpc, rep)).toHaveLength(2);
+    expect((yield* bell(watcher)).at(-1)).toMatch(/: Goods received\. Completed$/);
+    expect(yield* bell(rep)).toHaveLength(2);
   });
 
   it("follows a line from PO to delivery, and drops it 7 days after", function* () {
-    const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staffNamed("ZZ Follower", ["readonly"]);
-    yield* linkRep(person, rep);
+    const { rep, person } = yield* someRep;
     const code = yield* customerOf(rep, "ZZ Tracked Co");
     const { orderNo, lineId, woNo, partId, specNo } = yield* makeOrder(code, daysBefore(3));
     const followed = (show: "starred" | "my_customers" = "starred", asOf = TODAY) =>
@@ -424,9 +371,9 @@ suite("following orders", (it) => {
     expect((yield* followed()).total).toBe(0);
     yield* star(person, "salesOrder", orderNo);
 
-    yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo}`;
+    yield* update("works_orders", { woNo }, { status: "in_progress" });
     expect((yield* line)?.stage).toBe("in_production");
-    yield* pallet(partId, 1000, woNo);
+    yield* intoStock(partId, 1000, { worksOrderNo: woNo });
     expect((yield* line)?.stage).toBe("ready_to_ship");
     const first = yield* ship(code, lineId, 400, daysBefore(6));
     yield* recordDelivery(first.despatchNo, "delivered", `${daysBefore(6)}T18:00:00Z`);
@@ -454,12 +401,7 @@ suite("following orders", (it) => {
     });
 
     // Delivered four days before TODAY: it stays until the seventh day.
-    const on = (days: number) =>
-      day(
-        new Date(Date.parse(`${daysBefore(4)}T00:00:00Z`) + days * 86_400_000)
-          .toISOString()
-          .slice(0, 10),
-      );
+    const on = (days: number) => daysBefore(4 - days);
     for (const show of ["starred", "my_customers"] as const) {
       expect((yield* followed(show, on(FOLLOWED_LINE_DAYS))).total).toBe(1);
       expect((yield* followed(show, on(FOLLOWED_LINE_DAYS + 1))).total).toBe(0);
@@ -473,20 +415,20 @@ suite("following orders", (it) => {
   });
 
   it("lists the most urgent first, and counts the rest", function* () {
-    const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
-    yield* linkRep(person, rep);
+    const { rep, person } = yield* someRep;
     const code = yield* customerOf(rep);
     const later = yield* makeOrder(code, "2027-07-20");
     const sooner = yield* makeOrder(code, "2027-06-18");
     const shipped = yield* makeOrder(code, "2027-06-01");
-    yield* pallet(shipped.partId, 1000);
+    yield* intoStock(shipped.partId, 1000);
     yield* ship(code, shipped.lineId, 1000, daysBefore(1));
     const list = yield* rpc
       .listFollowedLines({ asOf: TODAY, show: "my_customers", limit: 2 })
       .pipe(as(person));
-    expect(list.total).toBe(3);
-    expect(list.lines.map((l) => l.orderNo)).toEqual([sooner.orderNo, later.orderNo]);
+    expect(list).toMatchObject({
+      total: 3,
+      lines: [{ orderNo: sooner.orderNo }, { orderNo: later.orderNo }],
+    });
     yield* rpc
       .listFollowedLines({ asOf: TODAY, show: "starred" })
       .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "orders.view" }));
@@ -502,7 +444,7 @@ suite("following orders", (it) => {
     /** Asks for a sample and gives it a job, returning the job. */
     const request = (requestedBy: string) =>
       Effect.gen(function* () {
-        const sample = yield* rpc.createSpecSample({ specNo: specNo as never, requestedBy });
+        const sample = yield* rpc.createSpecSample({ specNo, requestedBy });
         const { partId } = yield* makeOrder(code);
         const [job] = yield* sql<{ woNo: number }>`
           INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id, status)
@@ -511,12 +453,11 @@ suite("following orders", (it) => {
         `;
         return job!.woNo;
       });
-    const finish = (woNo: number) =>
-      call(sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`);
+    const finish = (woNo: number) => call(update("works_orders", { woNo }, { status: "complete" }));
 
     /** Their notices of a sample made: other test files' notices to all staff come here too. */
-    const samples = (person: Parameters<typeof bell>[1]) =>
-      bell(rpc, person).pipe(
+    const samples = (person: StaffUser) =>
+      bell(person).pipe(
         Effect.map((notices) => notices.filter((n) => n.includes("Sample made on job"))),
       );
 
@@ -533,10 +474,7 @@ suite("following orders", (it) => {
   });
 
   it("watches new orders of a rep's customers, only if they asked", function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
-    yield* linkRep(person, rep);
+    const { rep, person } = yield* someRep;
     const ours = yield* customerOf(rep);
     const theirs = yield* customerOf(null);
     const stars = rpc.listStars().pipe(
@@ -553,17 +491,13 @@ suite("following orders", (it) => {
 
     // Stopping sticks, and what the importer and the seed bring in watches nothing.
     yield* star(person, "salesOrder", orderNo, false);
-    const insert = (brief: boolean) =>
-      Effect.gen(function* () {
-        if (brief) {
-          yield* sql`SELECT set_config('rlone.user_id', ${testUser.id}, true),
-                              set_config('rlone.history_brief', 'on', true)`;
-        }
-        yield* sql`INSERT INTO sales_orders (order_no, customer_code)
-                     VALUES (next_number('sales_order'), ${ours})`;
-      }).pipe(sql.withTransaction);
-    yield* insert(false);
-    yield* insert(true);
+    const broughtIn = sql`
+INSERT INTO sales_orders (order_no, customer_code) VALUES (next_number('sales_order'), ${ours})
+`;
+    yield* broughtIn;
+    const { withTransaction } = yield* SqlClient.SqlClient;
+    yield* sql`SELECT set_config('rlone.user_id', ${testUser.id}, true),
+set_config('rlone.history_brief', 'on', true)`.pipe(Effect.andThen(broughtIn), withTransaction);
     expect(yield* stars).toEqual([]);
 
     // Linked to no rep any more, they hear of no new ones.

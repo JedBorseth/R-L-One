@@ -276,8 +276,7 @@ suite("shop floor", (it) => {
   it("finds a scanned job on the machine, planned today or not, and says why not", function* () {
     const { woNo, m1, m2, op } = yield* newJob();
     const other = yield* fixtures.machine();
-    const found = yield* rpc.floorJob({ machineCode: m2, woNo });
-    expect(found).toMatchObject({
+    expect(yield* rpc.floorJob({ machineCode: m2, woNo })).toMatchObject({
       operationId: op(m2),
       // Planned on its suggested day, the working day before the job is due.
       plannedOn: "2033-03-02",
@@ -884,8 +883,7 @@ suite("shop floor", (it) => {
 
     // A ten-minute break, from 50 to 40 minutes ago.
     yield* pausesAt([[50, null]]);
-    const back = yield* rpc.resumeTimer({ timerId: setup.id });
-    expect(back.pausedAt).toBeNull();
+    expect(yield* rpc.resumeTimer({ timerId: setup.id })).toMatchObject({ pausedAt: null });
     yield* pausesAt([[50, 40]]);
     const notPaused = yield* rpc.resumeTimer({ timerId: setup.id }).pipe(Effect.flip);
     expect(notPaused).toMatchObject({ message: "the timer is not paused" });
@@ -945,8 +943,7 @@ suite("shop floor", (it) => {
     // The office can still book what was made.
     yield* rpc.bookProduction({ operationId: op(m1), goodQty: 10, operatorCode });
 
-    const released = yield* rpc.releaseWorksOrder({ woNo });
-    expect(released.hold).toBeNull();
+    expect(yield* rpc.releaseWorksOrder({ woNo })).toMatchObject({ hold: null });
     const running = yield* start("run");
     // Held in the middle of a run, a count is still booked and the run carries on.
     yield* rpc.holdWorksOrder({ woNo, reason: "ZZ again" });
@@ -988,8 +985,7 @@ suite("shop floor", (it) => {
 
     // Nothing is booked, the machine is free, and the step shows the time kept for it.
     expect((yield* reload()).bookings).toHaveLength(0);
-    const machine = yield* rpc.floorMachine({ machineCode: m1 });
-    expect(machine.timer).toBeNull();
+    expect(yield* rpc.floorMachine({ machineCode: m1 })).toMatchObject({ timer: null });
     const job = yield* rpc.floorJob({ machineCode: m1, woNo });
     expect(job).toMatchObject({ heldRunSeconds: expect.closeTo(25 * 60, -1), heldSetupSeconds: 0 });
 

@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import type { CustomerCode, IsoDate, StaffUser } from "@rl-one/domain";
+import type { IsoDate, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { as, fixtures, refusedAs, rpc, staffNamed, suite } from "./support.ts";
 
@@ -14,7 +14,7 @@ const setup = (minMarginPct: number) =>
     const boss = yield* staffNamed("ZZ Boss", ["sales", "estimating"]);
     const approver = { approvers: [boss.email], autoApproveUnder: 0, minMarginPct };
     yield* rpc.updateQuotingSettings({ settings: { approval: { required: "all", ...approver } } });
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    const customerCode = yield* fixtures.customer();
     const { specNo } = yield* fixtures.spec(customerCode);
     return { rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
   });

@@ -158,13 +158,11 @@ suite("despatch RPCs", (it) => {
       invoiceDate: "2026-12-11",
       currencyCode: "CAD",
     });
-    expect(
-      invoice.lines.map((l) => [l.description, l.quantity, l.goodsValue, l.taxValue, l.isCharge]),
-    ).toEqual([
-      ["Test RSC", 1000, 1500, 195, false],
-      ["Test RSC", 200, 500, 65, false],
-      ["Tooling", 1, 250, 32.5, true],
-      ["Carriage", 1, 40, 5.2, true],
+    expect(invoice.lines).toMatchObject([
+      { description: "Test RSC", quantity: 1000, goodsValue: 1500, taxValue: 195, isCharge: false },
+      { description: "Test RSC", quantity: 200, goodsValue: 500, taxValue: 65, isCharge: false },
+      { description: "Tooling", quantity: 1, goodsValue: 250, taxValue: 32.5, isCharge: true },
+      { description: "Carriage", quantity: 1, goodsValue: 40, taxValue: 5.2, isCharge: true },
     ]);
     // The charges print apart from the goods: a gap above the first one only.
     expect(invoice.lines.map((l) => l.spaceBefore)).toEqual([false, false, true, false]);
@@ -209,8 +207,7 @@ suite("despatch RPCs", (it) => {
       },
     );
     const first = yield* request;
-    const again = yield* request;
-    expect(again.despatchNo).toBe(first.despatchNo);
+    expect(yield* request).toMatchObject({ despatchNo: first.despatchNo });
     expect(yield* palletQty(a)).toBe(50);
     expect(yield* palletQty(b)).toBe(20);
     expect(first.deliveryAddress).toMatchObject({
@@ -764,8 +761,7 @@ suite("despatch RPCs", (it) => {
       lines: [{ salesOrderLineId: lineId, quantity: 100 }],
     });
     const { despatchNo } = yield* rpc.confirmDraftDespatch({ draftNo: draft.draftNo });
-    const bol = yield* rpc.getDespatch({ despatchNo });
-    expect(bol).toMatchObject({
+    expect(yield* rpc.getDespatch({ despatchNo })).toMatchObject({
       proNumber: pro,
       freightBillTo: "ZZ Freight Payers",
       freightClass: "70",

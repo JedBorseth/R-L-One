@@ -117,8 +117,7 @@ suite("booking a last step into stock", (it) => {
     const again = yield* rpc.bookProductionToStock(input);
     expect(again.booking.id).toBe(first.booking.id);
     expect(again.receipt.id).toBe(first.receipt.id);
-    const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.bookedToStockQty).toBe(1000);
+    expect(yield* rpc.getWorksOrder({ woNo })).toMatchObject({ bookedToStockQty: 1000 });
   });
 
   it("'Material issue complete' leaves no board to issue", function* () {

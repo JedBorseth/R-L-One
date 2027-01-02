@@ -74,8 +74,7 @@ suite("shop floor job screen", (it) => {
     const first = yield* rpc.floorJob({ machineCode: m1, woNo });
     expect(first).toMatchObject({ specNo: spec.specNo, nextMachineCode: m2 });
     expect(first.flagIds ?? []).toEqual([]);
-    const last = yield* rpc.floorJob({ machineCode: m2, woNo });
-    expect(last.nextMachineCode).toBeNull();
+    expect(yield* rpc.floorJob({ machineCode: m2, woNo })).toMatchObject({ nextMachineCode: null });
   });
 
   it("saves the operator's run order for today, and brings a job forward to today", function* () {
@@ -155,8 +154,7 @@ suite("shop floor job screen", (it) => {
     const office = yield* rpc.itemRunNotes({ specNo: spec.specNo });
     expect(office.every((n) => n.canChange)).toBe(true);
     yield* rpc.deleteItemRunNote({ id: everywhere.id });
-    const left = yield* rpc.itemRunNotes({ specNo: spec.specNo });
-    expect(left.map((n) => n.id)).toEqual([note.id]);
+    expect(yield* rpc.itemRunNotes({ specNo: spec.specNo })).toMatchObject([{ id: note.id }]);
 
     yield* rpc.itemRunNotes({ specNo: "ZZNOITEM" }).pipe(refusedAs("NotFound"));
     yield* writer

@@ -89,7 +89,7 @@ const planBoard = (job: { readonly woNo: number; readonly customerCode: string }
   Effect.gen(function* () {
     const [row] = yield* rpc.productionPlan({
       dueTo: addDays(today, 30) as IsoDate,
-      customerCode: job.customerCode as never,
+      customerCode: job.customerCode,
     });
     return row!.board;
   });
@@ -108,7 +108,7 @@ suite("production plan", (it) => {
     const b = yield* boardJob({ stockSheet: true, machines: 1 });
     const dueTo = addDays(today, 30) as IsoDate;
     const jobs = (filters: { customerCode?: string; orderNo?: number; dueTo?: IsoDate }) =>
-      rpc.productionPlan({ dueTo, ...filters } as never).pipe(
+      rpc.productionPlan({ dueTo, ...filters }).pipe(
         Effect.map((rows) => rows.map((r) => r.woNo)),
         Effect.orDie,
       );
@@ -141,7 +141,7 @@ suite("production plan", (it) => {
       rpc
         .productionPlan({
           dueTo: addDays(today, 30) as IsoDate,
-          customerCode: customerCode as never,
+          customerCode,
           board,
         })
         .pipe(Effect.orDie);
@@ -149,7 +149,7 @@ suite("production plan", (it) => {
     const [row] = yield* rpc.productionPlan({
       dueFrom: today,
       dueTo: addDays(today, 30) as IsoDate,
-      customerCode: stockJob.customerCode as never,
+      customerCode: stockJob.customerCode,
     });
     expect(row).toMatchObject({
       woNo: stockJob.woNo,
@@ -195,7 +195,7 @@ suite("production plan", (it) => {
     const dueOn = addDays(today, 5) as IsoDate;
     const po = yield* rpc.createPurchaseOrder({
       type: "board",
-      supplierCode: millJob.supplierCode as never,
+      supplierCode: millJob.supplierCode,
       lines: [
         {
           partId: millJob.boardPartId,
@@ -209,7 +209,7 @@ suite("production plan", (it) => {
     });
     const [mill] = yield* rpc.productionPlan({
       dueTo: addDays(today, 30) as IsoDate,
-      customerCode: millJob.customerCode as never,
+      customerCode: millJob.customerCode,
     });
     expect(mill?.board).toMatchObject({
       state: "ordered",
@@ -226,7 +226,7 @@ suite("production plan", (it) => {
     yield* sql`UPDATE job_operations SET run_speed = 1000 WHERE wo_no = ${millJob.woNo}`;
     const [timed] = yield* rpc.productionPlan({
       dueTo: addDays(today, 30) as IsoDate,
-      customerCode: millJob.customerCode as never,
+      customerCode: millJob.customerCode,
     });
     expect(timed?.noSpeedMachines).toEqual([]);
 
@@ -234,7 +234,7 @@ suite("production plan", (it) => {
     const floor = yield* rpc
       .productionPlan({
         dueTo: addDays(today, 30) as IsoDate,
-        customerCode: millJob.customerCode as never,
+        customerCode: millJob.customerCode,
       })
       .pipe(asRoles(["shopfloor"]));
     expect(floor).toHaveLength(1);
@@ -251,7 +251,7 @@ suite("production plan", (it) => {
     const machine = job.machines[0]!;
 
     const schedule = yield* rpc.machineSchedule({
-      machineCode: machine as never,
+      machineCode: machine,
       from: today,
       to: today,
     });
@@ -264,11 +264,11 @@ suite("production plan", (it) => {
       board: { source: "stock", stockQty: 800, locations: ["WHSE"], inStock: true },
     });
 
-    const tablet = yield* rpc.floorMachine({ machineCode: machine as never });
+    const tablet = yield* rpc.floorMachine({ machineCode: machine });
     const listed = tablet.jobs.find((j) => j.woNo === job.woNo);
     expect(listed?.board).toMatchObject({ stockQty: 800, locations: ["WHSE"], inStock: true });
 
-    const [summary] = yield* rpc.listWorksOrders({ customerCode: job.customerCode as never });
+    const [summary] = yield* rpc.listWorksOrders({ customerCode: job.customerCode });
     expect(summary).toMatchObject({ customerPo: "ZZ-PO-7", customerRef: "ZZ-REF-1" });
   });
 
@@ -341,12 +341,12 @@ suite("production plan", (it) => {
       rpc
         .productionPlan({
           dueTo: addDays(today, 30) as IsoDate,
-          currentMachineCode: currentMachineCode as never,
+          currentMachineCode,
         })
         .pipe(Effect.map((rows) => rows.map((r) => [r.woNo, r.nextMachineCode])));
     const listed = (currentMachineCode: string) =>
       rpc
-        .listWorksOrders({ currentMachineCode: currentMachineCode as never })
+        .listWorksOrders({ currentMachineCode })
         .pipe(Effect.map((rows) => rows.map((r) => [r.woNo, r.nextMachineCode])));
 
     // Not started: the first step's machine is its current one.
@@ -367,7 +367,7 @@ suite("production plan", (it) => {
     yield* sql`
       UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo}
     `;
-    const [done] = yield* rpc.listWorksOrders({ customerCode: job.customerCode as never });
+    const [done] = yield* rpc.listWorksOrders({ customerCode: job.customerCode });
     expect(done?.nextMachineCode).toBeNull();
     expect(yield* listed(second)).toEqual([]);
   });

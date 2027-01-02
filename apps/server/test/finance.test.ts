@@ -308,8 +308,7 @@ suite("finance", (it) => {
           VALUES (${supplierCode}, ${zz("SI")}, ${on}::date, 'CAD')
         `;
       }
-      const calendar = yield* rpc.getAccountingCalendar();
-      expect(calendar).toMatchObject({
+      expect(yield* rpc.getAccountingCalendar()).toMatchObject({
         pendingInCurrent: 1,
         unpostedInCurrent: 1,
         supplierUnpostedInCurrent: 1,

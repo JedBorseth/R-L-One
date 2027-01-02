@@ -17,7 +17,7 @@ const buyer = (poRequired = false) =>
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
     const code = yield* fixtures.customer(zz("C"), { name: "ZZ Buyer", taxCode });
     yield* sql`UPDATE customers SET po_required = ${poRequired} WHERE code = ${code}`;
-    return code as CustomerCode;
+    return code;
   });
 
 /** An order for 1000 of a new item of the customer's, at its quoted 1.50 unless `price`. */
@@ -154,8 +154,7 @@ suite("order desk", (it) => {
     yield* order(other, { customerPo: "ZZ-PO 7" });
 
     const typed = { customerCode: customer, customerPo: " zz-po 7 " };
-    const found = yield* rpc.listOrdersWithPo(typed);
-    expect(found.map((o) => o.orderNo)).toEqual([kept.order.orderNo]);
+    expect(yield* rpc.listOrdersWithPo(typed)).toMatchObject([{ orderNo: kept.order.orderNo }]);
     const self = yield* rpc.listOrdersWithPo({
       ...typed,
       exceptOrderNo: kept.order.orderNo,

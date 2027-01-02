@@ -247,8 +247,7 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
       customerCode: o.customerCode,
       lines: [{ salesOrderLineId: o.lineId, quantity: 1000, palletCount: 3 }],
     });
-    const bill = yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! });
-    expect(bill.lines).toMatchObject([
+    expect((yield* rpc.getInvoice({ invoiceNo: shipped.invoiceNo! })).lines).toMatchObject([
       { description: "Pallets", quantity: 3, price: 12, goodsValue: 36, isCharge: true },
     ]);
   });

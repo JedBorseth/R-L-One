@@ -125,10 +125,7 @@ suite("booking rules", (it) => {
       wasteReasonCode: "SUPPLIER",
       operatorCode,
     });
-    expect([reasoned.downtimeReasonCode, reasoned.wasteReasonCode]).toEqual([
-      "FORKLIFT",
-      "SUPPLIER",
-    ]);
+    expect(reasoned).toMatchObject({ downtimeReasonCode: "FORKLIFT", wasteReasonCode: "SUPPLIER" });
 
     yield* rpc
       .bookProduction({
@@ -258,8 +255,7 @@ suite("booking rules", (it) => {
     expect((yield* rpc.getWorksOrder({ woNo })).receipts).toEqual([]);
 
     yield* rpc.issueMaterial({ woNo, palletId: yield* boardPallet(board.partId), quantity: 100 });
-    const receipt = yield* rpc.bookToStock({ woNo, quantity: 100 });
-    expect(receipt.quantity).toBe(100);
+    expect(yield* rpc.bookToStock({ woNo, quantity: 100 })).toMatchObject({ quantity: 100 });
   });
 
   it("records damaged and short sheets and a substitute board on issue", function* () {
@@ -310,8 +306,7 @@ suite("booking rules", (it) => {
       unitCost: 4.1,
       substitute: true,
     });
-    const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.boardIssuedQty).toBe(530);
+    expect(yield* rpc.getWorksOrder({ woNo })).toMatchObject({ boardIssuedQty: 530 });
   });
 
   it("issues board from its stock as one, whatever pallet it sits on", function* () {
@@ -477,8 +472,7 @@ suite("booking rules", (it) => {
     // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
     yield* rpc.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
     yield* rpc.bookToStock({ woNo, quantity: 990 });
-    const job = yield* rpc.completeWorksOrder({ woNo, leftover: "waste" });
-    expect(job).toMatchObject({
+    expect(yield* rpc.completeWorksOrder({ woNo, leftover: "waste" })).toMatchObject({
       status: "complete",
       onHandQty: 990,
       leftoverQty: 0,

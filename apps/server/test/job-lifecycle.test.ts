@@ -102,11 +102,7 @@ suite("job lifecycle", (it) => {
 
     // Reopened, it takes its board and finished stock again.
     const reopened = yield* rpc.reopenWorksOrder({ woNo });
-    expect([reopened.status, reopened.completionReason, reopened.completedAt]).toEqual([
-      "open",
-      "",
-      null,
-    ]);
+    expect(reopened).toMatchObject({ status: "open", completionReason: "", completedAt: null });
     expect(ticks(reopened)).toEqual([false, false]);
     yield* rpc.issueMaterial({ woNo, palletId: yield* boardPallet(board.partId), quantity: 100 });
     yield* rpc.bookToStock({ woNo, quantity: 100 });
@@ -293,8 +289,7 @@ suite("job lifecycle", (it) => {
     job = yield* rpc.completeWorksOrder({ woNo });
     expect(job.heldBoardQty).toBe(0);
     for (const palletId of [held, spare]) {
-      const pallet = yield* ledger.lockPallet(palletId);
-      expect(pallet.worksOrderNo).toBeNull();
+      expect(yield* ledger.lockPallet(palletId)).toMatchObject({ worksOrderNo: null });
     }
     expect((yield* ledger.lockPallet(held)).quantity).toBe(150);
     // Board returned from a complete job goes back to its pallet, which is free.

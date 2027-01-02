@@ -4,25 +4,32 @@ import * as Effect from "effect/Effect";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
 import { describeLine, type LineFacts, plannedReadyOn } from "../src/status-links/progress.ts";
 import { hashToken } from "../src/status-links/token.ts";
-import { day, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
+import { intoStock, newOrder, salesOrder } from "./records.ts";
+import { day, fixtures, insert, refusedAs, rpc, sql, suite, testUser, update } from "./support.ts";
 
-const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
-  query as Effect.Effect<ReadonlyArray<A>>;
+const orderFor = (customer: { customerCode?: string } = {}) =>
+  newOrder({ customerPo: "PO-ZZ-STATUS" }, customer);
 
-/** A customer with an approved spec routed over two machines, and an order of it. */
-const orderFor = (customerCode?: string) =>
+/** An order, a link to it, and how the customer sees its line there. */
+const linkedOrder = Effect.gen(function* () {
+  const made = yield* orderFor();
+  const { token } = yield* rpc.createStatusLink({ orderNo: made.orderNo });
+  const shown = Effect.map(rpc.getOrderStatus({ token }), (view) => view.orders[0]!.lines[0]!);
+  return { ...made, token, shown };
+});
+
+/** A BOL of 20 February 2033 with 400 of the order's line on it. */
+const shipped = ({ customerCode, lineId, partId }: Effect.Success<typeof linkedOrder>) =>
   Effect.gen(function* () {
-    const code = customerCode ?? (yield* fixtures.customer());
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const { specNo } = yield* fixtures.spec(code, { machines: [m1, m2] });
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      dueOn: day("2033-03-04"),
-      customerPo: "PO-ZZ-STATUS",
-    });
-    return { customerCode: code, orderNo: order.orderNo, line };
+    const [note] = yield* sql<{ despatchNo: number }>`
+INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
+VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
+RETURNING despatch_no AS "despatchNo"
+`;
+    const { despatchNo } = note!;
+    const line = { salesOrderLineId: lineId, partId, quantity: 400 };
+    yield* insert("despatch_lines", { despatchNo, ...line });
+    return despatchNo;
   });
 
 suite("order-status links", (it) => {
@@ -31,41 +38,49 @@ suite("order-status links", (it) => {
 
     const { link, token } = yield* rpc.createStatusLink({ orderNo });
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(link.orderNo).toBe(orderNo);
-    expect(link.customerCode).toBe(customerCode);
-    expect(link).toMatchObject({ state: "active", createdBy: testUser.name, expiresOn: null });
-    expect(link.tokenHint).toBe(token.slice(0, 6));
+    expect(link).toMatchObject({
+      orderNo,
+      customerCode,
+      state: "active",
+      createdBy: testUser.name,
+      expiresOn: null,
+      tokenHint: token.slice(0, 6),
+    });
 
-    const stored = yield* rows(sql<{ tokenHash: string }>`
-      SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
-    `);
-    expect(stored[0]!.tokenHash).toBe(yield* hashToken(token));
-    expect(stored[0]!.tokenHash).not.toContain(token);
+    const [stored] = yield* sql<{ tokenHash: string }>`
+SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
+`;
+    expect(stored!.tokenHash).toBe(yield* hashToken(token));
+    expect(stored!.tokenHash).not.toContain(token);
 
     // Two links never share a token.
     const second = yield* rpc.createStatusLink({ orderNo });
     expect(second.token).not.toBe(token);
-    const listed = yield* rpc.listStatusLinks({ orderNo });
-    expect(listed.map((l) => l.id)).toEqual([second.link.id, link.id]);
+    expect(yield* rpc.listStatusLinks({ orderNo })).toMatchObject([
+      { id: second.link.id },
+      { id: link.id },
+    ]);
   });
 
   it("shows the order without prices, costs, notes or names", function* () {
-    const { orderNo } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
+    const { orderNo, token } = yield* linkedOrder;
 
     const view = yield* rpc.getOrderStatus({ token });
-    expect(view.scope).toBe("order");
-    expect(view.asOf).toBe(businessDate());
-    expect(view.orders.map((o) => o.orderNo)).toEqual([orderNo]);
-    const [order] = view.orders;
-    expect(order!.customerPo).toBe("PO-ZZ-STATUS");
-    expect(order!.lines).toHaveLength(1);
-    const [line] = order!.lines;
-    expect(line).toMatchObject({ description: "Test RSC", quantity: 1000, despatchedQty: 0 });
-    // Its job is planned as it is made, and nobody has started it.
-    expect(line!.progress).toBe("scheduled");
-    // Planned in good time: the line's due date.
-    expect(line).toMatchObject({ eta: "2033-03-04", shipments: [] });
+    const line = {
+      description: "Test RSC",
+      quantity: 1000,
+      despatchedQty: 0,
+      // Its job is planned as it is made, and nobody has started it.
+      progress: "scheduled",
+      // Planned in good time: the line's due date.
+      eta: "2033-03-04",
+      shipments: [],
+    };
+    expect(view).toMatchObject({
+      scope: "order",
+      asOf: businessDate(),
+      orders: [{ orderNo, customerPo: "PO-ZZ-STATUS", lines: [line] }],
+    });
 
     const keys = JSON.stringify(view);
     for (const word of ["price", "cost", "value", "note", "instruction", "createdBy", "name"]) {
@@ -75,16 +90,18 @@ suite("order-status links", (it) => {
 
   it("a link for one order can't read another order", function* () {
     const a = yield* orderFor();
-    yield* orderFor(a.customerCode);
+    yield* orderFor({ customerCode: a.customerCode });
     const b = yield* orderFor();
 
     const forA = yield* rpc.createStatusLink({ orderNo: a.orderNo });
     const forB = yield* rpc.createStatusLink({ orderNo: b.orderNo });
 
-    const viewA = yield* rpc.getOrderStatus({ token: forA.token });
-    expect(viewA.orders.map((o) => o.orderNo)).toEqual([a.orderNo]);
-    const viewB = yield* rpc.getOrderStatus({ token: forB.token });
-    expect(viewB.orders.map((o) => o.orderNo)).toEqual([b.orderNo]);
+    expect(yield* rpc.getOrderStatus({ token: forA.token })).toMatchObject({
+      orders: [{ orderNo: a.orderNo }],
+    });
+    expect(yield* rpc.getOrderStatus({ token: forB.token })).toMatchObject({
+      orders: [{ orderNo: b.orderNo }],
+    });
 
     // A token one character off, a short one, and the hint alone open nothing.
     const flipped = `${forA.token.slice(0, -1)}${forA.token.endsWith("A") ? "B" : "A"}`;
@@ -94,22 +111,22 @@ suite("order-status links", (it) => {
   });
 
   it("a customer link lists only that customer's open orders", function* () {
-    const a = yield* orderFor();
-    const a2 = yield* orderFor(a.customerCode);
-    const closed = yield* orderFor(a.customerCode);
+    const { customerCode, orderNo } = yield* orderFor();
+    const a2 = yield* orderFor({ customerCode });
+    const closed = yield* orderFor({ customerCode });
     yield* orderFor();
-    yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${closed.orderNo}`;
+    yield* update("sales_orders", { orderNo: closed.orderNo }, { status: "complete" });
 
-    const { link, token } = yield* rpc.createStatusLink({ customerCode: a.customerCode });
+    const { link, token } = yield* rpc.createStatusLink({ customerCode });
     expect(link.orderNo).toBeNull();
-    const view = yield* rpc.getOrderStatus({ token });
-    expect(view.scope).toBe("customer");
-    expect(view.orders.map((o) => o.orderNo)).toEqual([a2.orderNo, a.orderNo]);
+    expect(yield* rpc.getOrderStatus({ token })).toMatchObject({
+      scope: "customer",
+      orders: [{ orderNo: a2.orderNo }, { orderNo }],
+    });
 
     // Customer links are listed by customer, order links by order.
-    const byCustomer = yield* rpc.listStatusLinks({ customerCode: a.customerCode });
-    expect(byCustomer.map((l) => l.id)).toEqual([link.id]);
-    expect(yield* rpc.listStatusLinks({ orderNo: a.orderNo })).toEqual([]);
+    expect(yield* rpc.listStatusLinks({ customerCode })).toMatchObject([{ id: link.id }]);
+    expect(yield* rpc.listStatusLinks({ orderNo })).toEqual([]);
   });
 
   it("a revoked link stops working and says who revoked it", function* () {
@@ -151,10 +168,7 @@ suite("order-status links", (it) => {
     for (const wrong of ["", "../1", "x".repeat(43)]) {
       yield* rpc.countOrderStatusView({ token: wrong });
     }
-    yield* sql`
-      UPDATE status_links SET expires_on = ${addDays(businessDate(), -1)}::date
-      WHERE id = ${link.id}
-    `;
+    yield* update("status_links", { id: link.id }, { expiresOn: addDays(businessDate(), -1) });
     yield* rpc.countOrderStatusView({ token });
     expect(yield* seen).toEqual([2, true]);
     const all = yield* rpc.listStatusLinks({ orderNo });
@@ -163,32 +177,26 @@ suite("order-status links", (it) => {
 
   it("replacing a link revokes it and makes a new one in one step", function* () {
     const customerCode = yield* fixtures.customer();
-    const lastDay = addDays(businessDate(), 30);
-    const { link, token } = yield* rpc.createStatusLink({
-      customerCode,
-      expiresOn: lastDay,
-      allowRequests: true,
-    });
+    const terms = { customerCode, expiresOn: addDays(businessDate(), 30), allowRequests: true };
+    const { link, token } = yield* rpc.createStatusLink(terms);
 
     const replaced = yield* rpc.replaceStatusLink({ id: link.id });
     expect(replaced.token).not.toBe(token);
     expect(replaced.link.id).not.toBe(link.id);
-    expect(replaced.link.state).toBe("active");
-    expect(replaced.link.customerCode).toBe(customerCode);
-    expect(replaced.link.orderNo).toBeNull();
-    expect(replaced.link.expiresOn).toBe(lastDay);
-    expect(replaced.link).toMatchObject({ allowRequests: true, createdBy: testUser.name });
+    expect(replaced.link).toMatchObject({
+      ...terms,
+      state: "active",
+      orderNo: null,
+      createdBy: testUser.name,
+    });
 
     // The old link no longer opens the page; the new one does.
     yield* rpc.getOrderStatus({ token }).pipe(refusedAs("StatusLinkInvalid"));
-    const view = yield* rpc.getOrderStatus({ token: replaced.token });
-    expect(view.scope).toBe("customer");
-    const listed = yield* rpc.listStatusLinks({ customerCode });
-    expect(listed.map((l) => [l.id, l.state])).toEqual([
-      [replaced.link.id, "active"],
-      [link.id, "revoked"],
+    expect((yield* rpc.getOrderStatus({ token: replaced.token })).scope).toBe("customer");
+    expect(yield* rpc.listStatusLinks({ customerCode })).toMatchObject([
+      { id: replaced.link.id, state: "active" },
+      { id: link.id, state: "revoked", revokedBy: testUser.name },
     ]);
-    expect(listed[1]!.revokedBy).toBe(testUser.name);
 
     // A link that is no longer active can't be replaced, and nothing new is made.
     yield* rpc.replaceStatusLink({ id: link.id }).pipe(refusedAs("InvalidState"));
@@ -196,12 +204,11 @@ suite("order-status links", (it) => {
     yield* rpc.replaceStatusLink({ id: 2_000_000_000 }).pipe(refusedAs("NotFound"));
 
     // An order's link is not replaced once the order is cancelled; the old one stays.
-    const { orderNo } = yield* orderFor(customerCode);
+    const { orderNo } = yield* orderFor({ customerCode });
     const orderLink = yield* rpc.createStatusLink({ orderNo });
-    yield* sql`UPDATE sales_orders SET status = 'cancelled' WHERE order_no = ${orderNo}`;
+    yield* update("sales_orders", { orderNo }, { status: "cancelled" });
     yield* rpc.replaceStatusLink({ id: orderLink.link.id }).pipe(refusedAs("InvalidState"));
-    const kept = yield* rpc.listStatusLinks({ orderNo });
-    expect(kept.map((l) => l.state)).toEqual(["active"]);
+    expect(yield* rpc.listStatusLinks({ orderNo })).toMatchObject([{ state: "active" }]);
   });
 
   it("an expired link stops working after its last day", function* () {
@@ -212,12 +219,9 @@ suite("order-status links", (it) => {
     expect(link.expiresOn).toBe(today);
     yield* rpc.getOrderStatus({ token });
 
-    yield* sql`
-      UPDATE status_links SET expires_on = ${addDays(today, -1)}::date WHERE id = ${link.id}
-    `;
+    yield* update("status_links", { id: link.id }, { expiresOn: addDays(today, -1) });
     yield* rpc.getOrderStatus({ token }).pipe(refusedAs("StatusLinkInvalid"));
-    const [listed] = yield* rpc.listStatusLinks({ orderNo });
-    expect(listed!.state).toBe("expired");
+    expect(yield* rpc.listStatusLinks({ orderNo })).toMatchObject([{ state: "expired" }]);
 
     yield* rpc
       .createStatusLink({ orderNo, expiresOn: addDays(today, -1) })
@@ -232,40 +236,27 @@ suite("order-status links", (it) => {
     yield* rpc.createStatusLink({ orderNo, customerCode }).pipe(refusedAs("ValidationFailed"));
     yield* rpc.listStatusLinks({}).pipe(refusedAs("ValidationFailed"));
 
-    yield* sql`UPDATE sales_orders SET status = 'cancelled' WHERE order_no = ${orderNo}`;
+    yield* update("sales_orders", { orderNo }, { status: "cancelled" });
     yield* rpc.createStatusLink({ orderNo }).pipe(refusedAs("InvalidState"));
   });
 
   it("reports planned ETAs, finished stock and shipments", function* () {
-    const { orderNo, customerCode, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
+    const order = yield* linkedOrder;
+    const { lineId, woNo, shown } = order;
 
     // Plan the job's last operation on Friday 2033-03-04: ready after the planning buffer's
     // working day, which is neither the weekend nor the catch-up Monday.
-    yield* sql`
-      UPDATE job_operations SET planned_on = '2033-03-04'
-      WHERE wo_no = ${line.worksOrderNo!}
-        AND seq = (SELECT max(seq) FROM job_operations WHERE wo_no = ${line.worksOrderNo!})
-    `;
-    const planned = yield* rpc.getOrderStatus({ token });
-    expect(planned.orders[0]!.lines[0]!.eta).toBe("2033-03-08");
+    yield* update("job_operations", { woNo, machineCode: order.m2 }, { plannedOn: "2033-03-04" });
+    expect((yield* shown).eta).toBe("2033-03-08");
 
     // Ship 400 of 1000.
-    const [note] = yield* rows(sql<{ despatchNo: number }>`
-      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-      VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
-      RETURNING despatch_no AS "despatchNo"
-    `);
-    yield* sql`
-      INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
-      VALUES (${note!.despatchNo}, ${line.id}, ${line.partId}, 400)
-    `;
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 400 WHERE id = ${line.id}`;
-    const part = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
+    const despatchNo = yield* shipped(order);
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 400 });
+    const part = yield* shown;
     expect(part).toMatchObject({ progress: "part_shipped", despatchedQty: 400, eta: "2033-03-08" });
     expect(part.shipments.map((s) => ({ ...s }))).toEqual([
       {
-        despatchNo: note!.despatchNo,
+        despatchNo,
         date: "2033-02-20",
         quantity: 400,
         deliveredOn: null,
@@ -277,37 +268,23 @@ suite("order-status links", (it) => {
     ]);
 
     // The rest ships: no ETA any more.
-    yield* sql`
-      UPDATE sales_order_lines SET despatched_qty = 1000, status = 'complete'
-      WHERE id = ${line.id}
-    `;
-    const done = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
-    expect(done).toMatchObject({ progress: "shipped", eta: null });
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 1000, status: "complete" });
+    expect(yield* shown).toMatchObject({ progress: "shipped", eta: null });
   });
 
   it("shows who signed for a BOL and opens the proof, on that order's link only", function* () {
-    const { orderNo, customerCode, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
-    const [note] = yield* rows(sql<{ despatchNo: number }>`
-      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-      VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
-      RETURNING despatch_no AS "despatchNo"
-    `);
-    const despatchNo = note!.despatchNo;
-    yield* sql`
-      INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
-      VALUES (${despatchNo}, ${line.id}, ${line.partId}, 400)
-    `;
-    yield* sql`
-        INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
-                                     idempotency_key)
-        VALUES (${despatchNo}, 'short', 'ZZ Receiver', 'ZZ private remark',
-                '2033-02-21T18:00:00Z', ${`zz-proof-${despatchNo}`})
-      `;
-    const shipment = Effect.map(
-      rpc.getOrderStatus({ token }),
-      (view) => view.orders[0]!.lines[0]!.shipments[0]!,
-    );
+    const order = yield* linkedOrder;
+    const { token, customerCode } = order;
+    const despatchNo = yield* shipped(order);
+    yield* insert("stop_deliveries", {
+      despatchNo,
+      outcome: "short",
+      receiverName: "ZZ Receiver",
+      note: "ZZ private remark",
+      capturedAt: "2033-02-21T18:00:00Z",
+      idempotencyKey: `zz-proof-${despatchNo}`,
+    });
+    const shipment = Effect.map(order.shown, (line) => line.shipments[0]!);
     expect(yield* shipment).toMatchObject({
       deliveredOn: "2033-02-21",
       receivedBy: "ZZ Receiver",
@@ -318,33 +295,27 @@ suite("order-status links", (it) => {
     yield* rpc.getOrderStatusProof({ token, despatchNo }).pipe(refusedAs("StatusLinkInvalid"));
 
     const picture = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
-    yield* sql`
-      INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content)
-      VALUES (${despatchNo}, 4, ${picture})
-    `;
+    yield* insert("delivery_customer_copies", { despatchNo, sizeBytes: 4, content: picture });
     expect((yield* shipment).hasProof).toBe(true);
     const proof = yield* rpc.getOrderStatusProof({ token, despatchNo });
     expect([...proof.data]).toEqual([...picture]);
 
     // Another order's link, of the same customer, doesn't open it; nor does a refused delivery.
-    const other = yield* orderFor(customerCode);
+    const other = yield* orderFor({ customerCode });
     const forOther = yield* rpc.createStatusLink({ orderNo: other.orderNo });
     yield* rpc
       .getOrderStatusProof({ token: forOther.token, despatchNo })
       .pipe(refusedAs("StatusLinkInvalid"));
-    yield* sql`UPDATE stop_deliveries SET outcome = 'refused' WHERE despatch_no = ${despatchNo}`;
+    yield* update("stop_deliveries", { despatchNo }, { outcome: "refused" });
     expect(yield* shipment).toMatchObject({ deliveredOn: null, receivedBy: null });
     yield* rpc.getOrderStatusProof({ token, despatchNo }).pipe(refusedAs("StatusLinkInvalid"));
   });
 
   it("says goods we buy in are on order, with the customer's part number", function* () {
-    const { orderNo, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
-    yield* sql`
-      UPDATE spec_versions SET bought_in = true, customer_ref = 'ZZ-PART-9'
-      WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
-    `;
-    expect((yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]).toMatchObject({
+    const { specVersionId, shown } = yield* linkedOrder;
+    const bought = { boughtIn: true, customerRef: "ZZ-PART-9" };
+    yield* update("spec_versions", { id: specVersionId }, bought);
+    expect(yield* shown).toMatchObject({
       progress: "on_order",
       customerPartNo: "ZZ-PART-9",
     });
@@ -352,151 +323,97 @@ suite("order-status links", (it) => {
 
   it("waits for a supplier's work that is due back after the due date", function* () {
     const supplierCode = yield* fixtures.supplier();
-    const etaOf = (orderNo: number) =>
-      Effect.gen(function* () {
-        const { token } = yield* rpc.createStatusLink({ orderNo });
-        return (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!.eta;
-      });
-
     // The job's last step goes out and is due back after the order's 2033-03-04.
-    const step = yield* orderFor();
-    const [last] = yield* rows(sql<{ id: number }>`
-      SELECT id FROM job_operations WHERE wo_no = ${step.line.worksOrderNo!}
-      ORDER BY seq DESC LIMIT 1
-    `);
+    const step = yield* linkedOrder;
+    const { operations } = yield* rpc.getWorksOrder({ woNo: step.woNo });
     yield* rpc.raiseOutworkOrder({
-      operationId: last!.id,
+      operationId: operations[1]!.id,
       outsideProcessCode: "PRINT",
       supplierCode,
       quantity: 1000,
       price: 0.2,
       dueOn: day("2033-03-17"),
     });
-    expect(yield* etaOf(step.orderNo)).toBe("2033-03-17");
+    expect((yield* step.shown).eta).toBe("2033-03-17");
 
     // The whole item is bought; due back early, it still ships on the due date.
-    const bought = yield* orderFor();
-    const po = yield* rpc.raiseLineOrder({
-      salesOrderLineId: bought.line.id,
+    const bought = yield* linkedOrder;
+    const { poNo } = yield* rpc.raiseLineOrder({
+      salesOrderLineId: bought.lineId,
       supplierCode,
       quantity: 1000,
       price: 1,
       dueOn: day("2033-02-10"),
     });
-    expect(yield* etaOf(bought.orderNo)).toBe("2033-03-04");
-    yield* sql`UPDATE purchase_order_lines SET due_on = '2033-03-22' WHERE po_no = ${po.poNo}`;
-    expect(yield* etaOf(bought.orderNo)).toBe("2033-03-22");
+    expect((yield* bought.shown).eta).toBe("2033-03-04");
+    yield* update("purchase_order_lines", { poNo }, { dueOn: "2033-03-22" });
+    expect((yield* bought.shown).eta).toBe("2033-03-22");
   });
 
   it("a finished job waiting to ship keeps its due date", function* () {
-    const { orderNo, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
-    yield* sql`
-      UPDATE job_operations SET planned_on = ${addDays(businessDate(), -20)}::date
-      WHERE wo_no = ${line.worksOrderNo!}
-    `;
-    yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${line.worksOrderNo!}`;
-    const [shown] = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines;
-    expect([shown!.progress, shown!.eta]).toEqual(["ready", "2033-03-04"]);
+    const { woNo, shown } = yield* linkedOrder;
+    yield* update("job_operations", { woNo }, { plannedOn: addDays(businessDate(), -20) });
+    yield* update("works_orders", { woNo }, { status: "complete" });
+    expect(yield* shown).toMatchObject({ progress: "ready", eta: "2033-03-04" });
   });
 
   it("says in production only once work has started", function* () {
-    const { orderNo, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
-    const progress = Effect.map(
-      rpc.getOrderStatus({ token }),
-      (view) => view.orders[0]!.lines[0]!.progress,
-    );
+    const { specVersionId, woNo, shown } = yield* linkedOrder;
     // Its item is cut from a stock sheet there are none of.
     const board = yield* fixtures.boardPart();
-    yield* sql`
-        UPDATE spec_versions v SET stock_board_part_id = ${board.partId}
-        FROM works_orders w JOIN parts p ON p.id = w.part_id
-        WHERE v.id = p.spec_version_id AND w.wo_no = ${line.worksOrderNo!}`;
-    expect(yield* progress).toBe("waiting_materials");
-    yield* sql`
-        INSERT INTO pallets (part_id, quantity) VALUES (${board.partId}, 5000)`;
-    expect(yield* progress).toBe("scheduled");
-    yield* sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${line.worksOrderNo!}`;
-    expect(yield* progress).toBe("in_production");
+    yield* update("spec_versions", { id: specVersionId }, { stockBoardPartId: board.partId });
+    expect((yield* shown).progress).toBe("waiting_materials");
+    yield* intoStock(board.partId, 5000);
+    expect((yield* shown).progress).toBe("scheduled");
+    yield* update("works_orders", { woNo }, { status: "in_progress" });
+    expect((yield* shown).progress).toBe("in_production");
   });
 
   it("says what is sold from stock is ready once its share of the stock is there", function* () {
-    const { customerCode, orderNo, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
-    const shown = rpc
-      .getOrderStatus({ token })
-      .pipe(Effect.map((page) => page.orders[0]!.lines[0]!));
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${line.worksOrderNo!}`;
-    yield* sql`UPDATE sales_order_lines SET quantity = 100 WHERE id = ${line.id}`;
+    const { customerCode, lineId, partId, woNo, shown } = yield* linkedOrder;
+    yield* update("job_operations", { woNo }, { plannedOn: null });
+    yield* update("sales_order_lines", { id: lineId }, { quantity: 100 });
 
     // Its job was cancelled to ship it from stock, or it never had one: the same line.
-    yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${line.worksOrderNo!}`;
+    yield* update("works_orders", { woNo }, { status: "cancelled" });
     expect((yield* shown).progress).toBe("received");
-    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${line.partId}, 50)`;
+    yield* intoStock(partId, 50);
     expect((yield* shown).progress).toBe("received");
 
     // Two instalments of 50, with another customer order's 50 due between them. The 50 in
     // stock go to the first: it is ready, and neither the second nor the line is.
-    yield* sql`
-      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
-      VALUES (${line.id}, 1, '2033-02-01', 50, 'ZZ-1'), (${line.id}, 2, '2033-05-03', 50, 'ZZ-2')
-    `;
-    const [other] = yield* rows(sql<{ orderNo: number }>`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ-OTHER')
-      RETURNING order_no AS "orderNo"
-    `);
-    yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${other!.orderNo}, 1, ${line.partId}, 'sales_only', 50, 2, 'EAC', 1, '2033-03-01')
-    `;
-    const split = yield* shown;
-    expect(split.callOffs.map((c) => c.progress)).toEqual(["ready", "received"]);
-    expect([split.progress, split.eta]).toEqual(["received", "2033-02-01"]);
+    const callOff = { salesOrderLineId: lineId, quantity: 50 };
+    yield* insert("sales_order_call_offs", { ...callOff, seq: 1, dueOn: "2033-02-01" });
+    yield* insert("sales_order_call_offs", { ...callOff, seq: 2, dueOn: "2033-05-03" });
+    yield* salesOrder(customerCode, [{ partId, quantity: 50, dueOn: "2033-03-01" }]);
+    expect(yield* shown).toMatchObject({
+      progress: "received",
+      eta: "2033-02-01",
+      callOffs: [{ progress: "ready" }, { progress: "received" }],
+    });
 
     // Enough for all three.
-    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${line.partId}, 100)`;
-    const all = yield* shown;
-    expect(all.callOffs.map((c) => c.progress)).toEqual(["ready", "ready"]);
-    expect(all.progress).toBe("ready");
+    yield* intoStock(partId, 100);
+    expect(yield* shown).toMatchObject({
+      progress: "ready",
+      callOffs: [{ progress: "ready" }, { progress: "ready" }],
+    });
   });
 
   it("shows each call-off with its own progress and date", function* () {
-    const { orderNo, line } = yield* orderFor();
-    const { token } = yield* rpc.createStatusLink({ orderNo });
+    const { lineId, woNo, shown } = yield* linkedOrder;
     // Not planned yet: no plan holds the goods back past a call-off's date.
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${line.worksOrderNo!}`;
-    yield* rpc.setCallOffs({
-      lineId: line.id,
-      callOffs: [
-        { dueOn: day("2033-02-01"), quantity: 400, reference: "ZZREL-1" },
-        { dueOn: day("2033-05-03"), quantity: 400, reference: "ZZREL-2" },
-      ],
-    });
-    const [shown] = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines;
+    yield* update("job_operations", { woNo }, { plannedOn: null });
+    const first = { dueOn: day("2033-02-01"), quantity: 400, reference: "ZZREL-1" };
+    const second = { dueOn: day("2033-05-03"), quantity: 400, reference: "ZZREL-2" };
+    yield* rpc.setCallOffs({ lineId, callOffs: [first, second] });
+    const line = yield* shown;
     // The next call-off's date, not the line's 2033-03-04.
-    expect(shown!.eta).toBe("2033-02-01");
-    expect(shown!.callOffs.map((c) => ({ ...c }))).toEqual([
-      {
-        seq: 1,
-        dueOn: "2033-02-01",
-        quantity: 400,
-        reference: "ZZREL-1",
-        despatchedQty: 0,
-        progress: "received",
-        eta: "2033-02-01",
-      },
-      {
-        seq: 2,
-        dueOn: "2033-05-03",
-        quantity: 400,
-        reference: "ZZREL-2",
-        despatchedQty: 0,
-        progress: "received",
-        eta: "2033-05-03",
-      },
+    expect(line.eta).toBe("2033-02-01");
+    const waiting = { despatchedQty: 0, progress: "received" };
+    expect(line.callOffs.map((c) => ({ ...c }))).toEqual([
+      { seq: 1, ...first, ...waiting, eta: "2033-02-01" },
+      { seq: 2, ...second, ...waiting, eta: "2033-05-03" },
     ]);
   });
 });

@@ -160,7 +160,7 @@ suite("watching records", (it) => {
 
   it("says you watch a record even when you are left out of who watches it", function* () {
     const code = yield* fixtures.customer(zz("WH"));
-    const get = (user: StaffUser, key = code) =>
+    const get = (user: StaffUser, key: string = code) =>
       rpc.getRecordWatch({ kind: "customer", key }).pipe(
         as(user),
         Effect.map((found) => ({

@@ -267,8 +267,7 @@ layer(
     fresh(
       Effect.gen(function* () {
         yield* connect;
-        const after = yield* rpc.disconnectQuickBooks();
-        expect(after.connection).toBeNull();
+        expect(yield* rpc.disconnectQuickBooks()).toMatchObject({ connection: null });
         const [revoke] = sentTo(INTUIT_REVOKE_URL);
         expect(JSON.parse(revoke?.body ?? "{}")).toEqual({ token: `refresh-${intuit.issued}` });
       }).pipe(withKeys),

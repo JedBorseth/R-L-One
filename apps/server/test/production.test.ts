@@ -113,13 +113,11 @@ suite("production RPCs", (it) => {
       remainingQty: 1000,
       late: false,
     });
-    expect(
-      schedule.days.map((d) => [d.day, d.operationCount, d.plannedHours, d.capacityHours]),
-    ).toEqual([
-      ["2033-03-03", 1, 2.5, 9.5],
-      ["2033-03-04", 0, 0, 4],
-      ["2033-03-05", 0, 0, 0],
-      ["2033-03-06", 0, 0, 0],
+    expect(schedule.days).toMatchObject([
+      { day: "2033-03-03", operationCount: 1, plannedHours: 2.5, capacityHours: 9.5 },
+      { day: "2033-03-04", operationCount: 0, plannedHours: 0, capacityHours: 4 },
+      { day: "2033-03-05", operationCount: 0, plannedHours: 0, capacityHours: 0 },
+      { day: "2033-03-06", operationCount: 0, plannedHours: 0, capacityHours: 0 },
     ]);
 
     yield* rpc
@@ -565,11 +563,7 @@ suite("production RPCs", (it) => {
     expect(sheet.crossScores16ths).toEqual([20, 194, 162, 194, 166]);
     // Where the die is kept, from the tool locations; the plate's place is not recorded.
     expect([sheet.dieRef, sheet.dieLocation]).toEqual([tools!.dieRef, "B-12"]);
-    expect([sheet.printed, sheet.printRef, sheet.plateLocation]).toEqual([
-      true,
-      tools!.printRef,
-      null,
-    ]);
+    expect(sheet).toMatchObject({ printed: true, printRef: tools!.printRef, plateLocation: null });
     expect(sheet).toMatchObject({ jobNotes: "Test job", jobSheetPrintedAt: null });
     expect(sheet.board).toMatchObject({
       source: "stock",
@@ -676,8 +670,7 @@ suite("production RPCs", (it) => {
     yield* setStyle(halves!.id);
     const two = yield* rpc.getJobSheet({ woNo: job.woNo });
     expect([two.piecesPerBox, two.board?.sheetsRequired]).toEqual([2, 1000]);
-    const wo = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(wo.boardRequiredQty).toBe(1000);
+    expect(yield* rpc.getWorksOrder({ woNo: job.woNo })).toMatchObject({ boardRequiredQty: 1000 });
     expect((yield* demand)[0]!.required).toBe(1000);
   });
 
@@ -801,8 +794,7 @@ suite("production RPCs", (it) => {
              inner_cross_scores_16ths = '{24,176,160,176,136}'
       WHERE id = ${spec.specVersionId}
     `;
-    const own = yield* rpc.getJobSheet({ woNo: job.woNo });
-    expect(own.innerSleeve).toMatchObject({
+    expect((yield* rpc.getJobSheet({ woNo: job.woNo })).innerSleeve).toMatchObject({
       blankWidth16ths: 208,
       blankLength16ths: 672,
       crossScores16ths: [24, 176, 160, 176, 136],

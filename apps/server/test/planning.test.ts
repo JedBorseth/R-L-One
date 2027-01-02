@@ -132,11 +132,9 @@ suite("planning board RPCs", (it) => {
       });
       scheduled.push(...mine(schedule.operations));
     }
-    expect(
-      scheduled.map((o) => [o.machineCode, o.previousMachineCode, o.previousPlannedOn]),
-    ).toEqual([
-      [m1, null, null],
-      [m2, m1, "2033-03-03"],
+    expect(scheduled).toMatchObject([
+      { machineCode: m1, previousMachineCode: null, previousPlannedOn: null },
+      { machineCode: m2, previousMachineCode: m1, previousPlannedOn: "2033-03-03" },
     ]);
     // A finished operation no longer comes first.
     yield* rpc.completeOperation({ operationId: ops[0]!.id });

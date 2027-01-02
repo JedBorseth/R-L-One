@@ -134,8 +134,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
 
     // Below the lowest break, the smallest one gives both the cost and the price: what the
     // first order paid for 1,000 is not the price of 300.
-    const small = yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
-    expect(small).toMatchObject({
+    expect(yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 300 })).toMatchObject({
       repricedPrice: 2,
       repriceSource: "spec_break",
       newCostPrice: 1.3,
