@@ -15,9 +15,11 @@ import {
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
+import { wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { dateTime, formatDate, qty } from "@/lib/format";
+import { dateTime, formatDate, qty, text } from "@/lib/format";
 import { code, searchParams } from "@/lib/search-params";
 import { describePartNo, describeSheets } from "@/lib/units";
 import { traceBoardPoAtom } from "@/rpc/stock";
@@ -46,8 +48,12 @@ const amount = (quantity: number, isRoll: boolean) =>
   isRoll ? `${qty(quantity)} lb` : qty(quantity);
 
 const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
-  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} />, sort: (j) => j.woNo },
-  { header: "Used as", cell: (j) => useLabels[j.use], sort: (j) => useLabels[j.use] },
+  column(
+    "Job",
+    (j) => j.woNo,
+    (woNo) => <JobLink woNo={woNo} />,
+  ),
+  column("Used as", (j) => useLabels[j.use]),
   {
     header: "Customer",
     cell: (j) =>
@@ -73,42 +79,22 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
       ),
     sort: (j) => j.salesOrderNo,
   },
-  {
-    header: "Customer PO",
-    cell: (j) => <OneLine>{j.customerPo}</OneLine>,
-    sort: (j) => j.customerPo,
-    priority: 2,
-  },
-  {
-    header: "Item",
-    cell: (j) => (j.specNo === null ? "—" : <SpecLink specNo={j.specNo}>{j.specNo}</SpecLink>),
-    sort: (j) => j.specNo,
-    priority: 2,
-  },
-  {
-    header: "Description",
-    cell: (j) => <OneLine fill>{j.description}</OneLine>,
-    sort: (j) => j.description,
-    className: "w-full",
-    priority: 3,
-  },
-  {
-    header: "Board",
-    cell: (j) => (j.partNo ? describePartNo(j.partNo) : "—"),
-    sort: (j) => (j.partNo ? describePartNo(j.partNo) : null),
-    priority: 2,
-  },
+  column("Customer PO", (j) => j.customerPo, oneLine, { priority: 2 }),
+  column(
+    "Item",
+    (j) => j.specNo,
+    (specNo) => (specNo === null ? "—" : <SpecLink specNo={specNo}>{specNo}</SpecLink>),
+    { priority: 2 },
+  ),
+  wide("Description", (j) => j.description, { priority: 3 }),
+  column("Board", (j) => (j.partNo ? describePartNo(j.partNo) : null), text, { priority: 2 }),
   {
     header: "Quantity",
     cell: (j) => (j.sheets === null ? "Not counted" : amount(j.sheets, j.use === "rolls")),
     numeric: true,
     sort: (j) => j.sheets,
   },
-  {
-    header: "First used",
-    cell: (j) => formatDate(j.firstUsedAt),
-    sort: (j) => j.firstUsedAt,
-  },
+  column("First used", (j) => j.firstUsedAt, formatDate),
 ];
 
 const stockColumns: ReadonlyArray<Column<BoardLot>> = [
@@ -128,20 +114,16 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
     numeric: true,
     sort: (l) => l.sheets,
   },
-  {
-    header: "Held for",
-    cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
-    sort: (l) => l.worksOrderNo,
-  },
-  {
-    header: "Received",
-    cell: (l) => formatDate(l.receivedAt),
-    sort: (l) => l.receivedAt,
-  },
+  column(
+    "Held for",
+    (l) => l.worksOrderNo,
+    (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
+  ),
+  column("Received", (l) => l.receivedAt, formatDate),
 ];
 
 const trimColumns: ReadonlyArray<Column<TrimMove>> = [
-  { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt },
+  column("When", (m) => m.createdAt, dateTime),
   {
     header: "From",
     cell: (m) =>
@@ -166,14 +148,8 @@ const trimColumns: ReadonlyArray<Column<TrimMove>> = [
     cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
     sort: (m) => describeSheets(m),
   },
-  { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
-  {
-    header: "Reason",
-    cell: (m) => <OneLine fill>{m.reason}</OneLine>,
-    sort: (m) => m.reason,
-    className: "w-full",
-    priority: 2,
-  },
+  figures("Sheets", (m) => m.quantity),
+  wide("Reason", (m) => m.reason, { priority: 2 }),
 ];
 
 function BoardTracePage() {

@@ -7,14 +7,15 @@ import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { column, figures } from "@/components/setup/setup-parts";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { scopeLabels } from "@/components/stock/stocktake";
+import { only, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, money, qty } from "@/lib/format";
+import { dateTime, money, qty, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams } from "@/lib/search-params";
 import { stocktakesAtom } from "@/rpc/stocktakes";
@@ -45,23 +46,9 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
     ),
     sort: (s) => s.id,
   },
-  {
-    header: "Description",
-    cell: (s) => <OneLine fill>{s.description}</OneLine>,
-    sort: (s) => s.description,
-    className: "w-full",
-  },
-  {
-    header: "Counts",
-    cell: (s) => scopeLabels[s.scope],
-    sort: (s) => scopeLabels[s.scope],
-    priority: 3,
-  },
-  {
-    header: "Location",
-    cell: (s) => s.locationCode ?? "All",
-    sort: (s) => s.locationCode ?? "All",
-  },
+  wide("Description", (s) => s.description),
+  column("Counts", (s) => scopeLabels[s.scope], text, { priority: 3 }),
+  column("Location", (s) => s.locationCode ?? "All"),
   {
     header: "Customer",
     cell: (s) => (s.customerCode ? <CustomerLink code={s.customerCode} /> : "All"),
@@ -90,23 +77,11 @@ const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
       { header: "Parts to count", value: (s) => s.lineCount },
     ],
   },
-  {
-    header: "Variances",
-    cell: (s) => qty(s.varianceLines),
-    numeric: true,
-    sort: (s) => s.varianceLines,
-  },
-  ...(showCosts
-    ? [
-        {
-          header: "Variance value",
-          cell: (s: Stocktake) => money(s.varianceValue),
-          numeric: true,
-          sort: (s: Stocktake) => s.varianceValue,
-          priority: "phone" as const,
-        },
-      ]
-    : []),
+  figures("Variances", (s) => s.varianceLines),
+  ...only<Stocktake>(
+    showCosts,
+    figures("Variance value", (s) => s.varianceValue, money, { priority: "phone" }),
+  ),
   {
     header: "Posted",
     cell: (s) => dateTime(s.postedAt),

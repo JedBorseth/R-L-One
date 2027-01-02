@@ -8,24 +8,25 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { JobLink, PartLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, figures, lastColumn, oneLine } from "@/components/setup/setup-parts";
 import { AddTrimDialog } from "@/components/stock/add-trim-dialog";
 import type { TrimFrom } from "@/components/stock/move-to-trim-dialog";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { mutationErrorMessage, stockErrors } from "@/components/stock/rpc-errors";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
 import type { WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
+import { only, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
-import { dateTime, formatDate, formatMoney, formatNumber, qty } from "@/lib/format";
+import { dateTime, formatDate, formatMoney, formatNumber, qty, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { describePartNo, describeSheets, inchText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import {
   boardLotsAtom,
   moveTrimToRackAtom,
@@ -51,14 +52,11 @@ const WarehouseUseDialog = openedLater(() =>
 export const Route = createFileRoute("/_staff/stock/trim")({ component: TrimPage });
 
 /** "50 sheets, from 24 × 36 in" */
-const cutOffText = (s: TrimSettings) =>
-  `${formatNumber(s.minSheets)} sheets of one size and grade${
-    s.minWidth16ths !== null || s.minLength16ths !== null
-      ? `, sheets from ${s.minWidth16ths === null ? "any" : inchText(s.minWidth16ths)} × ${
-          s.minLength16ths === null ? "any" : inchText(s.minLength16ths)
-        } in`
-      : ""
-  }`;
+const cutOffText = ({ minSheets, minWidth16ths: w, minLength16ths: l }: TrimSettings) => {
+  const side = (sixteenths: number | null) => (sixteenths === null ? "any" : inchText(sixteenths));
+  const size = w !== null || l !== null ? `, sheets from ${side(w)} × ${side(l)} in` : "";
+  return `${formatNumber(minSheets)} sheets of one size and grade${size}`;
+};
 
 /** Where trim came from: "Job 1234", the stock board cut down, or "Added by hand". */
 const cameFrom = (m: TrimMove) =>
@@ -70,7 +68,6 @@ const cameFrom = (m: TrimMove) =>
 
 function TrimPage() {
   const { canCall, can } = useAccess();
-  const seesCosts = can("costs.view");
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<TrimFrom | null>(null);
   const [using, setUsing] = useState<WarehouseUsePart | null>(null);
@@ -85,9 +82,7 @@ function TrimPage() {
     if (Exit.isSuccess(exit)) {
       toast.success(
         `${formatNumber(exit.value.sheets)} sheets of ${describeSheets(lot)} moved to the rack`,
-        {
-          description: "The count is cleared; rack trim is not counted.",
-        },
+        { description: "The count is cleared; rack trim is not counted." },
       );
     } else {
       toast.error(mutationErrorMessage(exit.cause));
@@ -103,53 +98,44 @@ function TrimPage() {
       sort: (l) => describeSheets(l),
     },
     { header: "PO", cell: (l) => poRefText(l.poRef), sort: (l) => l.poRef },
-    { header: "Sheets", cell: (l) => qty(l.sheets), numeric: true, sort: (l) => l.sheets },
-    {
-      header: "Held for",
-      cell: (l) => (l.worksOrderNo === null ? "Free" : <JobLink woNo={l.worksOrderNo} />),
-      sort: (l) => l.worksOrderNo,
-      priority: 2,
-    },
-    {
-      header: "In trim since",
-      cell: (l) => formatDate(l.receivedAt),
-      sort: (l) => l.receivedAt,
-      priority: "phone",
-    },
-    ...(canRack || canUse
-      ? [
-          {
-            header: "",
-            keep: true,
-            cell: (l: BoardLot) =>
-              l.worksOrderNo === null ? (
-                <div className="flex justify-end gap-1">
-                  {canRack && settings !== null && l.sheets < settings.minSheets && (
-                    <Button size="sm" variant="ghost" onClick={() => void moveRestToRack(l)}>
-                      Move rest to rack
-                    </Button>
-                  )}
-                  {canUse && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setUsing({ id: l.partId, partNo: l.partNo, free: l.sheets, kind: "board" })
-                      }
-                    >
-                      <WarehouseIcon />
-                      Used in warehouse
-                    </Button>
-                  )}
-                </div>
-              ) : null,
-          },
-        ]
-      : []),
+    figures("Sheets", (l) => l.sheets),
+    column(
+      "Held for",
+      (l) => l.worksOrderNo,
+      (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
+      { priority: 2 },
+    ),
+    column("In trim since", (l) => l.receivedAt, formatDate, { priority: "phone" }),
+    ...lastColumn<BoardLot>(
+      canRack || canUse,
+      (l) =>
+        l.worksOrderNo === null ? (
+          <div className="flex justify-end gap-1">
+            {canRack && settings !== null && l.sheets < settings.minSheets && (
+              <Button size="sm" variant="ghost" onClick={() => void moveRestToRack(l)}>
+                Move rest to rack
+              </Button>
+            )}
+            {canUse && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  setUsing({ id: l.partId, partNo: l.partNo, free: l.sheets, kind: "board" })
+                }
+              >
+                <WarehouseIcon />
+                Used in warehouse
+              </Button>
+            )}
+          </div>
+        ) : null,
+      { keep: true },
+    ),
   ];
 
   const moveColumns: ReadonlyArray<Column<TrimMove>> = [
-    { header: "When", cell: (m) => dateTime(m.createdAt), sort: (m) => m.createdAt },
+    column("When", (m) => m.createdAt, dateTime),
     {
       header: "From",
       cell: (m) =>
@@ -162,50 +148,23 @@ function TrimPage() {
         ),
       sort: cameFrom,
     },
-    {
-      header: "Board sheets",
-      cell: (m) => (m.source === "stock" ? qty(m.fromQuantity) : "—"),
-      numeric: true,
-      sort: (m) => (m.source === "stock" ? m.fromQuantity : null),
+    figures("Board sheets", (m) => (m.source === "stock" ? m.fromQuantity : null), qty, {
       priority: "phone",
-    },
+    }),
     {
       header: "Trim",
       cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
       sort: (m) => describeSheets(m),
     },
-    { header: "Sheets", cell: (m) => qty(m.quantity), numeric: true, sort: (m) => m.quantity },
+    figures("Sheets", (m) => m.quantity),
     { header: "PO", cell: (m) => poRefText(m.poRef), sort: (m) => m.poRef },
-    ...(seesCosts
-      ? [
-          {
-            header: "Written off",
-            numeric: true,
-            cell: (m: TrimMove) =>
-              m.source === "stock" && m.writeOffValue !== null ? formatMoney(m.writeOffValue) : "—",
-            sort: (m: TrimMove) => (m.source === "stock" ? m.writeOffValue : null),
-          },
-        ]
-      : []),
-    {
-      header: "Reason",
-      cell: (m) => <OneLine fill>{m.reason}</OneLine>,
-      sort: (m) => m.reason,
-      className: "w-full",
-      priority: 2,
-    },
-    {
-      header: "Under cut-off",
-      cell: (m) => (m.belowCutOff ? "Yes" : "—"),
-      sort: (m) => (m.belowCutOff ? "Yes" : null),
-      priority: 3,
-    },
-    {
-      header: "By",
-      cell: (m) => <OneLine>{m.createdByName}</OneLine>,
-      sort: (m) => m.createdByName,
-      priority: 3,
-    },
+    ...only<TrimMove>(
+      can("costs.view"),
+      figures("Written off", (m) => (m.source === "stock" ? m.writeOffValue : null), formatMoney),
+    ),
+    wide("Reason", (m) => m.reason, { priority: 2 }),
+    column("Under cut-off", (m) => (m.belowCutOff ? "Yes" : null), text, { priority: 3 }),
+    column("By", (m) => m.createdByName, oneLine, { priority: 3 }),
   ];
 
   return (
@@ -282,31 +241,19 @@ function TrimPage() {
       <AddTrimDialog open={adding} onOpenChange={setAdding} />
       <WarehouseUseDialog part={using} onOpenChange={(open) => !open && setUsing(null)} />
       {settings && (
-        <TrimSettingsDialog open={editing} settings={settings} onOpenChange={setEditing} />
+        <DialogFor
+          on={editing ? settings : null}
+          onClose={() => setEditing(false)}
+          className="gap-0 p-0 sm:max-w-[440px]"
+        >
+          {(shown) => <TrimSettingsBody settings={shown} onDone={() => setEditing(false)} />}
+        </DialogFor>
       )}
     </Page>
   );
 }
 
 /** The cut-off: sheets, and the smallest sheet big enough to make a box (blank = none). */
-function TrimSettingsDialog({
-  open,
-  settings,
-  onOpenChange,
-}: {
-  readonly open: boolean;
-  readonly settings: TrimSettings;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[440px]">
-        {open && <TrimSettingsBody settings={settings} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function TrimSettingsBody({
   settings,
   onDone,
@@ -314,40 +261,26 @@ function TrimSettingsBody({
   readonly settings: TrimSettings;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setTrimSettingsAtom, { mode: "promiseExit" });
+  const save = useSave(setTrimSettingsAtom, [stockKey], stockErrors);
   const [minSheets, setMinSheets] = useState(String(settings.minSheets));
-  const [width, setWidth] = useState(
-    settings.minWidth16ths === null ? "" : inchText(settings.minWidth16ths),
-  );
-  const [length, setLength] = useState(
-    settings.minLength16ths === null ? "" : inchText(settings.minLength16ths),
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const typed = (sixteenths: number | null) => (sixteenths === null ? "" : inchText(sixteenths));
+  const [width, setWidth] = useState(typed(settings.minWidth16ths));
+  const [length, setLength] = useState(typed(settings.minLength16ths));
 
   const submit = async () => {
-    setError(null);
     const sheets = Number(minSheets);
     if (!Number.isInteger(sheets) || sheets < 1)
-      return setError("Sheets is a whole number from 1.");
+      return save.refuse("Sheets is a whole number from 1.");
     const w = width.trim() === "" ? null : inchesTo16ths(width);
     const l = length.trim() === "" ? null : inchesTo16ths(length);
     if (width.trim() !== "" && w === null)
-      return setError("Enter the width in inches, or leave it blank.");
+      return save.refuse("Enter the width in inches, or leave it blank.");
     if (length.trim() !== "" && l === null)
-      return setError("Enter the length in inches, or leave it blank.");
-    setSaving(true);
-    const exit = await save({
-      payload: { minSheets: sheets, minWidth16ths: w, minLength16ths: l },
-      reactivityKeys: [stockKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Trim cut-off saved", { description: cutOffText(exit.value) });
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+      return save.refuse("Enter the length in inches, or leave it blank.");
+    const saved = await save.run({ minSheets: sheets, minWidth16ths: w, minLength16ths: l });
+    if (!saved) return;
+    toast.success("Trim cut-off saved", { description: cutOffText(saved.value) });
+    onDone();
   };
 
   return (
@@ -387,9 +320,9 @@ function TrimSettingsBody({
             Big enough to make a box. Either way round; blank checks no size.
           </FieldDescription>
         </div>
-        <Refusal message={error} />
+        <Refusal message={save.error} />
       </div>
-      <DialogButtons framed onCancel={onDone} save="Save" disabled={saving} />
+      <DialogButtons framed onCancel={onDone} save="Save" disabled={save.busy} />
     </form>
   );
 }

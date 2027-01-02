@@ -1,37 +1,13 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  ATTACHMENT_ACCEPT,
-  ATTACHMENT_MAX_BYTES,
-  type Attachment,
-  attachmentFileType,
-  canViewAttachments,
-  IsoDate,
-  type ToolingNeed,
-  type ToolingNeedState,
-  type ToolingRepairNeed,
-  type ToolingRepairUse,
-} from "@rl-one/domain";
-import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
-import {
-  Loader2Icon,
-  PaperclipIcon,
-  PlusIcon,
-  ScissorsIcon,
-  TriangleAlertIcon,
-  WrenchIcon,
-  XIcon,
-} from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import type { ToolingNeed, ToolingRepairNeed, ToolingRepairUse } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { PaperclipIcon, PlusIcon, ScissorsIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
-import { DrawingBadge, hasCadExtension } from "@/components/app/drawing-badge";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
-import { condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { FieldBox, InputField } from "@/components/field-box";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import {
   JobLink,
   OrderLink,
@@ -41,35 +17,22 @@ import {
   ToolingLink,
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { PriceInput } from "@/components/price-input";
-import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { whatOf, whatWithNumber } from "@/components/tooling/kind-name";
 import { type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
 import { RepairedDialog } from "@/components/tooling/tooling-repair-dialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { FieldDescription } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { useSupplierCurrency } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { date, formatDate, formatMoney } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
-import { cadTwin } from "@/lib/price-twin";
 import { literal, searchParams } from "@/lib/search-params";
-import { cn } from "@/lib/utils";
-import { queryIf } from "@/rpc/allowed";
-import {
-  attachmentsKey,
-  attachmentsQuery,
-  copyAttachmentsMutation,
-  uploadAttachmentFile,
-} from "@/rpc/attachments";
-import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
+import { useToldSave } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import {
   dismissToolingNeedAtom,
   restoreToolingNeedAtom,
@@ -81,39 +44,32 @@ import {
 const NewPurchaseOrderDialog = openedLater(() =>
   import("@/components/purchasing/new-po-dialog").then((m) => m.NewPurchaseOrderDialog),
 );
+const RaiseToolingPoDialog = openedLater(() =>
+  import("@/components/tooling/raise-tooling-po").then((m) => m.RaiseToolingPoDialog),
+);
+const RepairPoDialog = openedLater(() =>
+  import("@/components/tooling/raise-tooling-po").then((m) => m.RepairPoDialog),
+);
 
-const STATES = ["to_order", "ordered", "dismissed"] as const;
 /** The tabs: the proposals' states, then dies and plates needing repair (Trello card 105). */
-const TABS = [...STATES, "repairs"] as const;
-type Tab = (typeof TABS)[number];
-const toIsoDate = Schema.decodeUnknownSync(IsoDate);
-const PRICE = /^\s*\d+(\.\d+)?\s*$/;
+const TABS = {
+  to_order: "To order",
+  ordered: "On order",
+  dismissed: "Dismissed",
+  repairs: "Repairs",
+} as const;
+type Tab = keyof typeof TABS;
+const tabs = Object.keys(TABS) as ReadonlyArray<Tab>;
 
 const toOrderSearch = searchParams({
   /** Which proposals: still to order (the default), on a PO, or dismissed; or repairs. */
-  state: literal(TABS),
+  state: literal(tabs),
 });
 
 export const Route = createFileRoute("/_staff/tooling/to-order")({
   validateSearch: toOrderSearch,
   component: ToolingToOrderPage,
 });
-
-const stateLabels: Record<Tab, string> = {
-  to_order: "To order",
-  ordered: "On order",
-  dismissed: "Dismissed",
-  repairs: "Repairs",
-};
-
-const whatOf = (need: ToolingNeed) =>
-  need.kind === "die"
-    ? "New cutting die"
-    : `New print plates${need.colours.length > 0 ? ` (${need.colours.join(", ")})` : ""}`;
-
-/** The same with a new die's number when its quote or item gives one. */
-const whatWithNumber = (need: ToolingNeed) =>
-  [whatOf(need), need.dieNumber].filter(Boolean).join(" ");
 
 /** When a tooling PO went to its supplier. */
 const sentText = (po: { readonly poSentAt: Date | null }) =>
@@ -131,7 +87,7 @@ function ToolingToOrderPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const tab = search.state ?? "to_order";
-  const state: ToolingNeedState = tab === "repairs" ? "to_order" : tab;
+  const state = tab === "repairs" ? "to_order" : tab;
   const { canCall } = useAccess();
   const canRaise = canCall("createPurchaseOrder");
   const canDismiss = canCall("dismissToolingNeed");
@@ -140,7 +96,7 @@ function ToolingToOrderPage() {
   const [newPoOpen, setNewPoOpen] = useState(false);
   const [dismissing, setDismissing] = useState<ToolingNeed | null>(null);
   const [filesOf, setFilesOf] = useState<ToolingNeed | null>(null);
-  const restore = useAtomSet(restoreToolingNeedAtom, { mode: "promiseExit" });
+  const restore = useToldSave(restoreToolingNeedAtom, [toolingKey]);
 
   const toggle = (id: number, on: boolean) =>
     setPicked((prev) => {
@@ -150,30 +106,29 @@ function ToolingToOrderPage() {
       return next;
     });
 
-  const columns = (rows: ReadonlyArray<ToolingNeed>): ReadonlyArray<Column<ToolingNeed>> => [
-    ...(state === "to_order" && canRaise
-      ? [
-          {
-            header: (
-              <Checkbox
-                aria-label="Pick all"
-                checked={rows.length > 0 && rows.every((r) => picked.has(r.id))}
-                onCheckedChange={(c) =>
-                  setPicked(c === true ? new Set(rows.map((r) => r.id)) : new Set())
-                }
-              />
-            ),
-            cell: (n: ToolingNeed) => (
-              <Checkbox
-                aria-label={`Pick ${whatOf(n)} for ${n.specNo}`}
-                checked={picked.has(n.id)}
-                onCheckedChange={(c) => toggle(n.id, c === true)}
-              />
-            ),
-            keep: true,
-          } satisfies Column<ToolingNeed>,
-        ]
-      : []),
+  const columnsFor = (
+    rows: ReadonlyArray<ToolingNeed>,
+  ): ReadonlyArray<Column<ToolingNeed> | false> => [
+    state === "to_order" &&
+      canRaise && {
+        header: (
+          <Checkbox
+            aria-label="Pick all"
+            checked={rows.length > 0 && rows.every((r) => picked.has(r.id))}
+            onCheckedChange={(c) =>
+              setPicked(c === true ? new Set(rows.map((r) => r.id)) : new Set())
+            }
+          />
+        ),
+        cell: (n) => (
+          <Checkbox
+            aria-label={`Pick ${whatOf(n)} for ${n.specNo}`}
+            checked={picked.has(n.id)}
+            onCheckedChange={(c) => toggle(n.id, c === true)}
+          />
+        ),
+        keep: true,
+      },
     {
       header: "Tooling",
       cell: whatWithNumber,
@@ -219,50 +174,42 @@ function ToolingToOrderPage() {
     },
     {
       header: "Charged",
-      cell: (n) => (n.charge === null ? "—" : formatMoney(n.charge)),
+      cell: (n) => formatMoney(n.charge),
       sort: (n) => n.charge,
       numeric: true,
       priority: 1,
     },
-    ...(state === "ordered"
-      ? [
-          {
-            header: "PO",
-            cell: (n) => (n.poNo === null ? "—" : <PurchaseOrderLink poNo={n.poNo} />),
-            sort: (n) => n.poNo,
-          } satisfies Column<ToolingNeed>,
-          {
-            header: "Sent",
-            cell: (n) => sentText(n),
-            sort: (n) => n.poSentAt,
-          } satisfies Column<ToolingNeed>,
-          {
-            header: "Due",
-            cell: (n) => date(n.poDueOn),
-            sort: (n) => n.poDueOn,
-          } satisfies Column<ToolingNeed>,
-        ]
-      : []),
-    ...(state === "dismissed"
-      ? [
-          {
-            header: "Dismissed",
-            cell: (n) => (n.dismissedAt ? formatDate(n.dismissedAt) : "—"),
-            sort: (n) => n.dismissedAt,
-          } satisfies Column<ToolingNeed>,
-          {
-            header: "By",
-            cell: (n) => n.dismissedBy ?? "—",
-            sort: (n) => n.dismissedBy,
-            priority: 1,
-          } satisfies Column<ToolingNeed>,
-          {
-            header: "Why",
-            cell: (n) => <OneLine>{n.dismissNote}</OneLine>,
-            sort: (n) => n.dismissNote,
-          } satisfies Column<ToolingNeed>,
-        ]
-      : []),
+    state === "ordered" && {
+      header: "PO",
+      cell: (n) => (n.poNo === null ? "—" : <PurchaseOrderLink poNo={n.poNo} />),
+      sort: (n) => n.poNo,
+    },
+    state === "ordered" && {
+      header: "Sent",
+      cell: sentText,
+      sort: (n) => n.poSentAt,
+    },
+    state === "ordered" && {
+      header: "Due",
+      cell: (n) => date(n.poDueOn),
+      sort: (n) => n.poDueOn,
+    },
+    state === "dismissed" && {
+      header: "Dismissed",
+      cell: (n) => formatDate(n.dismissedAt),
+      sort: (n) => n.dismissedAt,
+    },
+    state === "dismissed" && {
+      header: "By",
+      cell: (n) => n.dismissedBy ?? "—",
+      sort: (n) => n.dismissedBy,
+      priority: 1,
+    },
+    state === "dismissed" && {
+      header: "Why",
+      cell: (n) => <OneLine>{n.dismissNote}</OneLine>,
+      sort: (n) => n.dismissNote,
+    },
     {
       header: "",
       cell: (n) => (
@@ -296,13 +243,7 @@ function ToolingToOrderPage() {
               variant="ghost"
               size="sm"
               onClick={async () => {
-                const exit = await restore({
-                  payload: { id: n.id },
-                  reactivityKeys: [toolingKey],
-                });
-                const message = describeExit(exit);
-                if (message) toast.error(message);
-                else toast.success("Back on Tooling to order");
+                if (await restore({ id: n.id })) toast.success("Back on Tooling to order");
               }}
             >
               Restore
@@ -315,7 +256,6 @@ function ToolingToOrderPage() {
     },
   ];
 
-  const atom = toolingNeedsAtom({ state });
   const canSeeRepairs = canCall("listToolingRepairs");
   return (
     <Page>
@@ -343,18 +283,20 @@ function ToolingToOrderPage() {
         }}
       >
         <TabsList aria-label="Which tooling">
-          {TABS.filter((s) => s !== "repairs" || canSeeRepairs).map((s) => (
-            <TabsTrigger key={s} value={s}>
-              {stateLabels[s]}
-            </TabsTrigger>
-          ))}
+          {tabs
+            .filter((s) => s !== "repairs" || canSeeRepairs)
+            .map((s) => (
+              <TabsTrigger key={s} value={s}>
+                {TABS[s]}
+              </TabsTrigger>
+            ))}
         </TabsList>
       </Tabs>
       {tab === "repairs" ? (
         <RepairsPanel />
       ) : (
         <Panel contentClassName="space-y-4">
-          <QueryView atom={atom}>
+          <QueryView atom={toolingNeedsAtom({ state })}>
             {(rows) => {
               const chosen = rows.filter((r) => picked.has(r.id));
               return (
@@ -376,7 +318,7 @@ function ToolingToOrderPage() {
                     key={state}
                     rows={rows}
                     exportAs={`tooling-${state.replace("_", "-")}`}
-                    columns={columns(rows)}
+                    columns={columnsFor(rows).filter((column) => !!column)}
                     rowKey={(n) => n.id}
                     empty={
                       state === "to_order"
@@ -400,7 +342,35 @@ function ToolingToOrderPage() {
         }}
       />
       <DismissDialog need={dismissing} onClose={() => setDismissing(null)} />
-      <NeedFilesDialog need={filesOf} onClose={() => setFilesOf(null)} />
+      {/* Before it is ordered (Trello card 114): raising the PO puts the approved file on it. */}
+      <DialogFor
+        on={filesOf}
+        onClose={() => setFilesOf(null)}
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+      >
+        {(need) => (
+          <div className="grid gap-4">
+            <DialogHead title={`Files for ${whatOf(need).toLowerCase()} for ${need.specNo}`}>
+              Add the {need.kind === "die" ? "CAD" : "artwork"} to the item, give its revision and
+              approve it. Raising the PO sends the current, approved one to the maker.
+            </DialogHead>
+            <RecordFiles
+              kind="spec"
+              recordKey={need.specNo}
+              title={`Item ${need.specNo}`}
+              description="Kept with the item: CADs, artwork and drawings"
+            />
+            {need.quoteNo !== null && (
+              <RecordFiles
+                kind="quote"
+                recordKey={String(need.quoteNo)}
+                title={`Quote ${need.quoteReference ?? need.quoteNo}`}
+                description="Kept with the quote it was won on"
+              />
+            )}
+          </div>
+        )}
+      </DialogFor>
       {canRaise && (
         <ClientOnly>
           <NewPurchaseOrderDialog
@@ -414,219 +384,6 @@ function ToolingToOrderPage() {
   );
 }
 
-/** One tooling PO to one supplier, a line for each picked die or plate set. */
-function RaiseToolingPoDialog({
-  needs,
-  onClose,
-}: {
-  readonly needs: ReadonlyArray<ToolingNeed> | null;
-  readonly onClose: (raised: boolean) => void;
-}) {
-  return (
-    <Dialog open={needs !== null} onOpenChange={(open) => !open && onClose(false)}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
-        {needs && <RaiseBody needs={needs} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The supplier on file for every picked proposal, when they agree on one. */
-const suggestedSupplier = (needs: ReadonlyArray<ToolingNeed>) => {
-  const codes = new Set(needs.map((n) => n.suggestedSupplierCode));
-  const [only] = codes;
-  return codes.size === 1 && only ? (needs[0]?.suggestedSupplierName ?? only) : null;
-};
-
-function RaiseBody({
-  needs,
-  onClose,
-}: {
-  readonly needs: ReadonlyArray<ToolingNeed>;
-  readonly onClose: (raised: boolean) => void;
-}) {
-  const ids = { supplier: useId(), due: useId() };
-  const navigate = useNavigate();
-  const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const onFile = suggestedSupplier(needs);
-  const [supplierCode, setSupplierCode] = useState(
-    onFile === null ? "" : (needs[0]?.suggestedSupplierCode ?? ""),
-  );
-  const [dueOn, setDueOn] = useState("");
-  const [prices, setPrices] = useState<Readonly<Record<number, string>>>({});
-  const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
-  // The files that go to the maker with each line (Trello card 114): picked from its item and
-  // quote, and new ones attached here, uploaded to the PO once it is raised.
-  const [known, setKnown] = useState<Readonly<Record<number, ReadonlyArray<SourceFile>>>>({});
-  const [ticks, setTicks] = useState<Readonly<Record<string, boolean>>>({});
-  const [queued, setQueued] = useState<Readonly<Record<number, ReadonlyArray<QueuedFile>>>>({});
-  const ticked = (need: ToolingNeed, f: Attachment) =>
-    ticks[`${need.id}:${f.id}`] ?? goesByDefault(need, f);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const currency = useSupplierCurrency(supplierCode);
-  const showCharge = needs.some((n) => n.charge !== null);
-  const submit = async () => {
-    setError(null);
-    if (supplierCode === "") return setError("Choose the die maker or plate supplier.");
-    const bad = needs.find((n) => {
-      const price = prices[n.id]?.trim() ?? "";
-      return price !== "" && !PRICE.test(price);
-    });
-    if (bad) {
-      return setError(
-        `Enter the price for ${whatOf(bad)} for ${bad.specNo} as a number, like 250, or leave it blank.`,
-      );
-    }
-    setBusy(true);
-    const exit = await create({
-      payload: {
-        type: "tooling",
-        supplierCode,
-        lines: needs.map((n) => {
-          const price = prices[n.id]?.trim() ?? "";
-          return {
-            quantity: 1,
-            ...(price !== "" ? { price: Number(price) } : {}),
-            ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
-            tooling: { kind: n.kind, needIds: [n.id], specNos: [n.specNo] },
-          };
-        }),
-      },
-      reactivityKeys: [purchasingKey, toolingKey],
-    });
-    setBusy(false);
-    if (exit._tag === "Success") {
-      const po = exit.value;
-      const problems: Array<string> = [];
-      for (const n of needs) {
-        const line = po.lines.find((l) => l.tooling?.needIds.includes(n.id));
-        if (!line) continue;
-        const ids = (known[n.id] ?? []).filter((s) => ticked(n, s.file)).map((s) => s.file.id);
-        if (ids.length > 0) {
-          const copied = await copy({
-            payload: { kind: "purchaseOrder", key: String(po.poNo), ids, poLineId: line.id },
-            reactivityKeys: [attachmentsKey],
-          });
-          if (copied._tag !== "Success") problems.push(describeExit(copied) ?? "Files not copied.");
-        }
-        for (const q of queued[n.id] ?? []) {
-          const result = await uploadAttachmentFile(
-            {
-              kind: "purchaseOrder",
-              key: String(po.poNo),
-              fileName: q.file.name.slice(-200),
-              poLineId: String(line.id),
-              ...(q.drawing === "none"
-                ? {}
-                : {
-                    drawing: q.drawing,
-                    revision: q.revision.trim().slice(0, 20),
-                    ...(q.approved ? { approved: "1" as const } : {}),
-                  }),
-            },
-            q.file,
-          );
-          if (!result.ok) problems.push(`${q.file.name}: ${result.message}`);
-        }
-      }
-      if (problems.length > 0) {
-        toast.warning(`Tooling PO ${po.poNo} raised, but not every file went on it`, {
-          description: `${problems.join(" ")} Add them in Files for the maker on the PO.`,
-        });
-      } else {
-        toast.success(`Tooling PO ${po.poNo} raised`, {
-          description: po.lines.some((l) => l.tooling !== null && l.tooling.number === "")
-            ? "Add the number, then print or send it."
-            : "Check it, then print or send it.",
-        });
-      }
-      onClose(true);
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-      return;
-    }
-    setError(describeExit(exit));
-  };
-  return (
-    <div className="grid min-w-0 gap-5">
-      <DialogHead title="Raise tooling PO">
-        One line for each die or plate set. Prices are optional here; add them on the PO later if
-        the supplier has not quoted yet.
-      </DialogHead>
-      <FieldBox id={ids.supplier} label="Supplier">
-        <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
-        {onFile !== null && (
-          <FieldDescription>Last bought from {onFile}, as on file.</FieldDescription>
-        )}
-      </FieldBox>
-      <table
-        className={cn("w-full text-left text-sm [&_td]:py-1.5", condensedTable)}
-        aria-label="Lines"
-      >
-        <thead>
-          <tr className="text-muted-foreground text-xs [&>th]:pb-1 [&>th]:font-medium">
-            <th>Tooling</th>
-            <th>Item</th>
-            <th>Description</th>
-            {showCharge && <th className="text-right">Charged</th>}
-            <th className="w-28">Price ({currency.currencyCode})</th>
-          </tr>
-        </thead>
-        <tbody>
-          {needs.map((n) => (
-            <tr key={n.id} className="border-t">
-              <td>{whatWithNumber(n)}</td>
-              <td>{n.specNo}</td>
-              <td>
-                <OneLine className="max-w-52">{n.itemDescription}</OneLine>
-              </td>
-              {showCharge && (
-                <td className="text-right tabular">
-                  {n.charge === null ? "—" : formatMoney(n.charge)}
-                </td>
-              )}
-              <td>
-                <PriceInput
-                  twin={cadTwin(currency)}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={`Price for ${whatOf(n)} for ${n.specNo}`}
-                  value={prices[n.id] ?? ""}
-                  onChange={(e) => setPrices((prev) => ({ ...prev, [n.id]: e.target.value }))}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <InputField id={ids.due} label="Due" type="date" value={dueOn} onValue={setDueOn} />
-      <section className="grid gap-3" aria-label="Files for the maker">
-        <div>
-          <h3 className="text-sm font-medium">Files for the maker</h3>
-          <p className="text-muted-foreground text-xs">
-            The current, approved CAD or artwork on the item or quote is ticked. Attach new files
-            here; they go on the PO, and on the die or plates when they arrive.
-          </p>
-        </div>
-        {needs.map((n) => (
-          <NeedFilePicker
-            key={n.id}
-            need={n}
-            files={known[n.id]}
-            onLoaded={(files) => setKnown((all) => ({ ...all, [n.id]: files }))}
-            ticked={(f) => ticked(n, f)}
-            onTick={(f, on) => setTicks((all) => ({ ...all, [`${n.id}:${f.id}`]: on }))}
-            queued={queued[n.id] ?? []}
-            onQueued={(files) => setQueued((all) => ({ ...all, [n.id]: files }))}
-          />
-        ))}
-      </section>
-      <Refusal message={error} />
-      <DialogButtons onCancel={() => onClose(false)} save="Raise PO" busy={busy} onSave={submit} />
-    </div>
-  );
-}
-
 /** Not to be bought after all (an existing die will do), with why. */
 function DismissDialog({
   need,
@@ -636,20 +393,12 @@ function DismissDialog({
   readonly onClose: () => void;
 }) {
   const id = useId();
-  const dismiss = useAtomSet(dismissToolingNeedAtom, { mode: "promiseExit" });
+  const save = useSave(dismissToolingNeedAtom, [toolingKey]);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const run = async () => {
     if (!need) return;
-    setBusy(true);
-    const exit = await dismiss({
-      payload: { id: need.id, ...(note.trim() ? { note: note.trim() } : {}) },
-      reactivityKeys: [toolingKey],
-    });
-    setBusy(false);
-    const message = describeExit(exit);
-    if (message) return setError(message);
+    const why = note.trim();
+    if (!(await save.run({ id: need.id, ...(why && { note: why }) }))) return;
     toast.success("Dismissed");
     setNote("");
     onClose();
@@ -669,12 +418,12 @@ function DismissDialog({
           value={note}
           onValue={setNote}
         />
-        <Refusal message={error} plain />
+        <Refusal message={save.error} plain />
         <DialogButtons
           onCancel={onClose}
           cancel="Back"
           save="Dismiss"
-          disabled={busy}
+          disabled={save.busy}
           onSave={run}
         />
       </DialogContent>
@@ -717,34 +466,6 @@ const useColumns: ReadonlyArray<
   },
   { header: "Needed by", cell: (u) => date(u.dueOn), sort: (u) => u.dueOn },
 ];
-
-/** Every open order line and job that needs one tool, soonest due first. */
-function UsesDialog({
-  need,
-  onClose,
-}: {
-  readonly need: ToolingRepairNeed | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {need && (
-          <>
-            <DialogHead title={<>What needs {toolName(need)}</>}>
-              Every open order and job waiting on it, soonest due first.
-            </DialogHead>
-            <DataTable
-              rows={need.uses}
-              columns={useColumns}
-              rowKey={(u) => `${u.salesOrderNo}-${u.lineNo}-${u.woNo}`}
-            />
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 /**
  * Dies and plates flagged as needing repair that open order lines or jobs need (Trello card
@@ -863,14 +584,7 @@ function RepairsPanel() {
                     variant="ghost"
                     size="sm"
                     aria-label={`${n.number} repaired`}
-                    onClick={() =>
-                      setClearing({
-                        id: n.toolingId,
-                        kind: n.kind,
-                        number: n.number,
-                        repair: n.repair,
-                      })
-                    }
+                    onClick={() => setClearing({ ...n, id: n.toolingId })}
                   >
                     Repaired
                   </Button>
@@ -896,411 +610,26 @@ function RepairsPanel() {
           />
         )}
       </QueryView>
-      <UsesDialog need={usesOf} onClose={() => setUsesOf(null)} />
-      <RepairPoDialog need={raising} onClose={() => setRaising(null)} />
-      <RepairedDialog
-        tool={clearing}
-        onOpenChange={(open) => {
-          if (!open) setClearing(null);
-        }}
-      />
-    </Panel>
-  );
-}
-
-/** A tooling PO to repair one die or plate set, its line naming the tool and its items. */
-function RepairPoDialog({
-  need,
-  onClose,
-}: {
-  readonly need: ToolingRepairNeed | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        {need && <RepairPoBody need={need} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function RepairPoBody({
-  need,
-  onClose,
-}: {
-  readonly need: ToolingRepairNeed;
-  readonly onClose: () => void;
-}) {
-  const ids = { supplier: useId(), price: useId(), due: useId() };
-  const navigate = useNavigate();
-  const create = useAtomSet(createPurchaseOrderAtom, { mode: "promiseExit" });
-  const [supplierCode, setSupplierCode] = useState(need.suggestedSupplierCode ?? "");
-  const [price, setPrice] = useState("");
-  const [dueOn, setDueOn] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const currency = useSupplierCurrency(supplierCode);
-  const what = need.kind === "die" ? "cutting die" : "print plates";
-  const submit = async () => {
-    setError(null);
-    if (supplierCode === "") return setError("Choose who repairs it.");
-    if (price.trim() !== "" && !PRICE.test(price)) {
-      return setError("Enter the price as a number, like 250, or leave it blank.");
-    }
-    setBusy(true);
-    const exit = await create({
-      payload: {
-        type: "tooling",
-        supplierCode,
-        lines: [
-          {
-            quantity: 1,
-            description:
-              `Repair ${what} ${need.number}${need.repair.note ? `: ${need.repair.note}` : ""}`.slice(
-                0,
-                200,
-              ),
-            ...(price.trim() !== "" ? { price: Number(price) } : {}),
-            ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
-            tooling: {
-              kind: need.kind,
-              toolingId: need.toolingId,
-              repair: true,
-              specNos: [...new Set(need.uses.map((u) => u.specNo))].slice(0, 50),
-            },
-          },
-        ],
-      },
-      reactivityKeys: [purchasingKey, toolingKey],
-    });
-    setBusy(false);
-    if (exit._tag === "Success") {
-      toast.success(`Repair PO ${exit.value.poNo} raised`, {
-        description: "Print or send it with the die or plates.",
-      });
-      onClose();
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-      return;
-    }
-    setError(describeExit(exit));
-  };
-  return (
-    <div className="grid min-w-0 gap-5">
-      <DialogHead title={<>Repair PO for {toolName(need)}</>}>
-        A tooling PO line to repair it{need.repair.note ? `: ${need.repair.note}` : ""}. When it
-        comes back and is received, its repair flag clears.
-      </DialogHead>
-      <FieldBox id={ids.supplier} label="Supplier">
-        <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
-        {need.suggestedSupplierName !== null && (
-          <FieldDescription>
-            Last bought from {need.suggestedSupplierName}, as on file.
-          </FieldDescription>
-        )}
-      </FieldBox>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FieldBox id={ids.price} label={<>Price ({currency.currencyCode})</>}>
-          <PriceInput
-            twin={cadTwin(currency)}
-            id={ids.price}
-            inputMode="decimal"
-            autoComplete="off"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-          />
-        </FieldBox>
-        <InputField id={ids.due} label="Due back" type="date" value={dueOn} onValue={setDueOn} />
-      </div>
-      <Refusal message={error} />
-      <DialogButtons
-        onCancel={onClose}
-        save={
+      <DialogFor
+        on={usesOf}
+        onClose={() => setUsesOf(null)}
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+      >
+        {(need) => (
           <>
-            {busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
-            Raise repair PO
-          </>
-        }
-        disabled={busy}
-        onSave={submit}
-      />
-    </div>
-  );
-}
-
-/** What a die is made to: its CAD; plates: their artwork. */
-const drawingFor = (kind: ToolingNeed["kind"]) => (kind === "die" ? "cad" : "artwork");
-
-/** A file on a proposal's item or quote, and which. */
-interface SourceFile {
-  readonly file: Attachment;
-  readonly from: "item" | "quote";
-}
-
-/** A file attached in the raise window, uploaded to the PO once it is raised. */
-interface QueuedFile {
-  readonly key: string;
-  readonly file: File;
-  readonly drawing: "cad" | "artwork" | "none";
-  readonly revision: string;
-  readonly approved: boolean;
-}
-
-/** The item's or quote's current, approved CAD (die) or artwork (plates) goes unless unticked. */
-const goesByDefault = (need: ToolingNeed, file: Attachment) =>
-  file.drawing === drawingFor(need.kind) && file.drawingStatus === "current";
-
-/** Why a file can't be attached; null when it can. */
-const refusal = (file: File): string | null => {
-  if (!attachmentFileType(file.name)) {
-    return `${file.name} isn't a kind of file RL One keeps. Use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP.`;
-  }
-  if (file.size === 0) return `${file.name} is empty.`;
-  if (file.size > ATTACHMENT_MAX_BYTES) return `${file.name} is too big.`;
-  return null;
-};
-
-/**
- * One proposal's files in the raise window: those on its item and quote, to tick, and new ones
- * attached here, each marked as the CAD or artwork with its revision. Warns when none is a
- * current, approved CAD or artwork: the PO warns until it has one.
- */
-function NeedFilePicker({
-  need,
-  files,
-  onLoaded,
-  ticked,
-  onTick,
-  queued,
-  onQueued,
-}: {
-  readonly need: ToolingNeed;
-  readonly files: ReadonlyArray<SourceFile> | undefined;
-  readonly onLoaded: (files: ReadonlyArray<SourceFile>) => void;
-  readonly ticked: (file: Attachment) => boolean;
-  readonly onTick: (file: Attachment, on: boolean) => void;
-  readonly queued: ReadonlyArray<QueuedFile>;
-  readonly onQueued: (files: ReadonlyArray<QueuedFile>) => void;
-}) {
-  const { can } = useAccess();
-  const seesItem = canViewAttachments("spec", can);
-  const seesQuote = need.quoteNo !== null && canViewAttachments("quote", can);
-  const itemFiles = useAtomValue(queryIf(seesItem, () => attachmentsQuery("spec", need.specNo)));
-  const quoteFiles = useAtomValue(
-    queryIf(seesQuote, () => attachmentsQuery("quote", String(need.quoteNo))),
-  );
-  const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  // `null` while loading; a list that can't load counts as empty.
-  const listOf = (result: typeof itemFiles) =>
-    AsyncResult.isFailure(result) ? [] : AsyncResult.getOrElse(result, () => null);
-  const itemList = seesItem ? listOf(itemFiles) : [];
-  const quoteList = seesQuote ? listOf(quoteFiles) : [];
-  const ready = itemList !== null && quoteList !== null;
-  const loadedKey = ready
-    ? [...itemList, ...quoteList].map((f) => `${f.id}:${f.drawingStatus}`).join(",")
-    : null;
-  // Reported once per change of the lists.
-  useEffect(() => {
-    if (itemList === null || quoteList === null) return;
-    onLoaded([
-      ...itemList.map((file) => ({ file, from: "item" as const })),
-      ...quoteList.map((file) => ({ file, from: "quote" as const })),
-    ]);
-  }, [loadedKey]);
-  const drawing = drawingFor(need.kind);
-  const drawingName = need.kind === "die" ? "CAD" : "artwork";
-  const shown = [...(files ?? [])].sort(
-    (a, b) => Number(b.file.drawing !== null) - Number(a.file.drawing !== null),
-  );
-  const hasApproved =
-    shown.some((s) => goesByDefault(need, s.file) && ticked(s.file)) ||
-    queued.some((q) => q.drawing === drawing && q.approved);
-  const add = (chosen: ReadonlyArray<File>) => {
-    const problems = chosen.map(refusal).filter((p): p is string => p !== null);
-    setProblem(problems.length > 0 ? problems.join(" ") : null);
-    onQueued([
-      ...queued,
-      ...chosen
-        .filter((f) => refusal(f) === null)
-        .map((file) => ({
-          key: `${file.name}-${file.size}-${Math.random()}`,
-          file,
-          drawing: (hasCadExtension(file.name) || need.kind === "plate" || queued.length === 0
-            ? drawing
-            : "none") as QueuedFile["drawing"],
-          revision: "",
-          approved: true,
-        })),
-    ]);
-    if (input.current) input.current.value = "";
-  };
-  const change = (key: string, patch: Partial<QueuedFile>) =>
-    onQueued(queued.map((q) => (q.key === key ? { ...q, ...patch } : q)));
-  return (
-    <div className="grid gap-2 rounded-lg border p-3" data-testid="raise-need-files">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium">
-          {whatWithNumber(need)} for {need.specNo}
-        </span>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={ATTACHMENT_ACCEPT}
-          className="sr-only"
-          tabIndex={-1}
-          aria-label={`Attach files for ${whatOf(need)} for ${need.specNo}`}
-          onChange={(e) => add(Array.from(e.target.files ?? []))}
-        />
-        <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
-          <PaperclipIcon />
-          Attach files
-        </Button>
-      </div>
-      {files === undefined ? (
-        <p className="text-muted-foreground text-xs">Loading the item's files…</p>
-      ) : shown.length === 0 && queued.length === 0 ? (
-        <p className="text-muted-foreground text-xs">No files on the item or quote yet.</p>
-      ) : null}
-      {shown.length > 0 && (
-        <ul className="grid gap-1.5" aria-label={`Files on ${need.specNo}`}>
-          {shown.map(({ file, from }) => (
-            <li key={`${from}-${file.id}`} className="flex flex-wrap items-center gap-2 text-sm">
-              <Checkbox
-                id={`raise-file-${need.id}-${file.id}`}
-                checked={ticked(file)}
-                aria-label={`Send ${file.fileName}`}
-                onCheckedChange={(c) => onTick(file, c === true)}
-              />
-              <label
-                htmlFor={`raise-file-${need.id}-${file.id}`}
-                className={cn(
-                  "min-w-0 flex-1 truncate",
-                  file.drawingStatus === "old" && "text-muted-foreground line-through",
-                )}
-              >
-                {file.fileName}
-                <span className="text-muted-foreground"> · on the {from}</span>
-              </label>
-              <DrawingBadge file={file} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {queued.length > 0 && (
-        <ul className="grid gap-2" aria-label={`Files to attach for ${need.specNo}`}>
-          {queued.map((q) => (
-            <li key={q.key} className="bg-muted/40 grid gap-2 rounded-md p-2 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{q.file.name}</span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Don't attach ${q.file.name}`}
-                  onClick={() => onQueued(queued.filter((x) => x.key !== q.key))}
-                >
-                  <XIcon />
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label={`What ${q.file.name} is`}
-                  value={q.drawing}
-                  onChange={(e) =>
-                    change(q.key, { drawing: e.target.value as QueuedFile["drawing"] })
-                  }
-                  className="h-8 rounded-md border bg-transparent px-2 text-sm"
-                >
-                  <option value={drawing}>{need.kind === "die" ? "The CAD" : "The artwork"}</option>
-                  <option value="none">Another file</option>
-                </select>
-                {q.drawing !== "none" && (
-                  <>
-                    <Input
-                      aria-label={`Revision of ${q.file.name}`}
-                      placeholder="Revision, e.g. B"
-                      maxLength={20}
-                      value={q.revision}
-                      onChange={(e) => change(q.key, { revision: e.target.value })}
-                      className="h-8 w-36"
-                    />
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <Checkbox
-                        id={`raise-approved-${q.key}`}
-                        checked={q.approved}
-                        aria-label={`${q.file.name} is approved`}
-                        onCheckedChange={(c) => change(q.key, { approved: c === true })}
-                      />
-                      <label htmlFor={`raise-approved-${q.key}`}>
-                        Approved (you are recorded as approving it)
-                      </label>
-                    </span>
-                  </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {problem && <p className="text-critical-ink text-xs">{problem}</p>}
-      {files !== undefined && !hasApproved && (
-        <p className="text-warning-ink flex items-start gap-1.5 text-xs" role="note">
-          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-          No approved {drawingName} goes with it yet. The PO warns until it has one: a{" "}
-          {need.kind === "die" ? "die" : "plate set"} made from an old {drawingName} is an expensive
-          mistake.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
- * A proposal's files before it is ordered (Trello card 114): its item's and quote's Files
- * panels, where the CAD or artwork is added, its revision given and approved. Raising the PO
- * puts the approved one on the PO without uploading it again.
- */
-function NeedFilesDialog({
-  need,
-  onClose,
-}: {
-  readonly need: ToolingNeed | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={need !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {need && (
-          <div className="grid gap-4">
-            <DialogHead
-              title={
-                <>
-                  Files for {whatOf(need).toLowerCase()} for {need.specNo}
-                </>
-              }
-            >
-              Add the {need.kind === "die" ? "CAD" : "artwork"} to the item, give its revision and
-              approve it. Raising the PO sends the current, approved one to the maker.
+            <DialogHead title={`What needs ${toolName(need)}`}>
+              Every open order and job waiting on it, soonest due first.
             </DialogHead>
-            <RecordFiles
-              kind="spec"
-              recordKey={need.specNo}
-              title={`Item ${need.specNo}`}
-              description="Kept with the item: CADs, artwork and drawings"
+            <DataTable
+              rows={need.uses}
+              columns={useColumns}
+              rowKey={(u) => `${u.salesOrderNo}-${u.lineNo}-${u.woNo}`}
             />
-            {need.quoteNo !== null && (
-              <RecordFiles
-                kind="quote"
-                recordKey={String(need.quoteNo)}
-                title={`Quote ${need.quoteReference ?? need.quoteNo}`}
-                description="Kept with the quote it was won on"
-              />
-            )}
-          </div>
+          </>
         )}
-      </DialogContent>
-    </Dialog>
+      </DialogFor>
+      <RepairPoDialog need={raising} onClose={() => setRaising(null)} />
+      <RepairedDialog tool={clearing} onClose={() => setClearing(null)} />
+    </Panel>
   );
 }

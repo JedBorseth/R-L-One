@@ -3,23 +3,25 @@ import type { Code, LocatedStockLine, LocationStockLine } from "@rl-one/domain";
 import { stockClasses } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { customerColumn } from "@/components/account-column";
 import { CustomerFilter } from "@/components/account-filter";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { OneLine } from "@/components/one-line";
+import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
 import type { ReportColumn } from "@/components/report/report";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
+import { column, figures } from "@/components/setup/setup-parts";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatDate, label, qty } from "@/lib/format";
+import { formatDate, label, qty, text } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { countWord, describePart, describePartNo } from "@/lib/units";
@@ -44,15 +46,6 @@ export const Route = createFileRoute("/_staff/stock/locations")({
   component: StockByLocationPage,
 });
 
-const descriptionColumn = {
-  header: "Description",
-  cell: (l: { readonly description: string }) => (
-    <OneLine fill>{describePartNo(l.description)}</OneLine>
-  ),
-  sort: (l: { readonly description: string }) => l.description,
-  className: "w-full",
-};
-
 /** The location, linking to its pallets of the part. */
 const locationCell = (l: { readonly partId: number; readonly locationCode: string }) => (
   <Link
@@ -64,45 +57,34 @@ const locationCell = (l: { readonly partId: number; readonly locationCode: strin
   </Link>
 );
 
-/** Columns both views have. */
-const kindAndCustomer: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
-  { header: "Kind", priority: 3, cell: (l) => label(l.kind), sort: (l) => label(l.kind) },
+/** Columns both views have: what the stock is, then how much. */
+const partColumns: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
+  { header: "Part", cell: (l) => <SheetPartLink part={l} />, sort: (l) => l.partNo },
+  {
+    header: "Description",
+    cell: (l) => <OneLine fill>{describePartNo(l.description)}</OneLine>,
+    sort: (l) => l.description,
+    className: fillColumn,
+  },
+  column("Kind", (l) => label(l.kind), text, { priority: 3 }),
   customerColumn,
 ];
-const figures: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
-  {
-    header: "Pallets",
-    priority: "phone",
-    cell: (l) => qty(l.pallets),
-    numeric: true,
-    sort: (l) => l.pallets,
-  },
-  { header: "Physical", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
-  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true, sort: (l) => l.allocated },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
+const stockColumns: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
+  figures("Pallets", (l) => l.pallets, qty, { priority: "phone" }),
+  figures("Physical", (l) => l.physical),
+  figures("Allocated", (l) => l.allocated),
+  figures("Free", (l) => l.free),
   { header: "Unit", priority: 3, cell: (l) => countWord(l.unitCode), sort: (l) => l.unitCode },
 ];
-const partColumn: Column<LocationStockLine | LocatedStockLine> = {
-  header: "Part",
-  cell: (l) => <SheetPartLink part={l} />,
-  sort: (l) => l.partNo,
-};
 
 const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
-  partColumn,
-  descriptionColumn,
-  ...kindAndCustomer,
+  ...partColumns,
   { header: "Location", cell: locationCell, sort: (l) => l.locationCode },
-  ...figures,
+  ...stockColumns,
 ];
 
 const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
-  {
-    header: "Warehouse",
-    priority: 0,
-    cell: (l) => l.warehouseCode ?? "—",
-    sort: (l) => l.warehouseCode,
-  },
+  column("Warehouse", (l) => l.warehouseCode, text, { priority: 0 }),
   {
     header: "Location",
     cell: (l) => (
@@ -115,26 +97,19 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
     ),
     sort: (l) => l.locationCode,
   },
-  partColumn,
-  descriptionColumn,
-  ...kindAndCustomer,
-  ...figures,
-  {
-    header: "Oldest pallet",
-    priority: 1,
-    cell: (l) => formatDate(l.oldestPalletAt),
-    sort: (l) => l.oldestPalletAt,
-  },
+  ...partColumns,
+  ...stockColumns,
+  column("Oldest pallet", (l) => l.oldestPalletAt, formatDate, { priority: 1 }),
 ];
 
 /** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
 const figure = { numeric: true, format: qty } as const;
 
 /**
- * The By part view as a CSV: the columns on screen, as plain values. On paper board reads as its
- * grade and size (`cell`); the file keeps its part number.
+ * Each view as a CSV: the columns on screen, as plain values. On paper board reads as its grade
+ * and size (`cell`); the file keeps its part number.
  */
-const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
+const partCsv: ReadonlyArray<ReportColumn<LocationStockLine | LocatedStockLine>> = [
   { header: "Part", value: (l) => l.partNo, cell: describePart },
   {
     header: "Description",
@@ -144,7 +119,8 @@ const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Customer code", value: (l) => l.customerCode },
   { header: "Customer", value: (l) => l.customerName },
-  { header: "Location", value: (l) => l.locationCode },
+];
+const stockCsv: ReadonlyArray<ReportColumn<LocationStockLine | LocatedStockLine>> = [
   { header: "Pallets", value: (l) => l.pallets, ...figure },
   { header: "Physical", value: (l) => l.physical, ...figure },
   { header: "Allocated", value: (l) => l.allocated, ...figure },
@@ -152,25 +128,19 @@ const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   { header: "Unit", value: (l) => countWord(l.unitCode) },
 ];
 
-/** The By warehouse bin view as a CSV; "At customer" is the badge beside the location. */
+const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
+  ...partCsv,
+  { header: "Location", value: (l) => l.locationCode },
+  ...stockCsv,
+];
+
+/** "At customer" is the badge beside the location. */
 const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Warehouse", value: (l) => l.warehouseCode },
   { header: "Location", value: (l) => l.locationCode },
   { header: "At customer", value: (l) => l.locationCustomerCode },
-  { header: "Part", value: (l) => l.partNo, cell: describePart },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    cell: (l) => describePartNo(l.description),
-  },
-  { header: "Kind", value: (l) => label(l.kind) },
-  { header: "Customer code", value: (l) => l.customerCode },
-  { header: "Customer", value: (l) => l.customerName },
-  { header: "Pallets", value: (l) => l.pallets, ...figure },
-  { header: "Physical", value: (l) => l.physical, ...figure },
-  { header: "Allocated", value: (l) => l.allocated, ...figure },
-  { header: "Free", value: (l) => l.free, ...figure },
-  { header: "Unit", value: (l) => countWord(l.unitCode) },
+  ...partCsv,
+  ...stockCsv,
   { header: "Oldest pallet", value: (l) => l.oldestPalletAt.toISOString().slice(0, 10) },
 ];
 
@@ -280,12 +250,12 @@ const criteriaOf = (view: View, search: Search): ReadonlyArray<string> => {
   const customerCode = accountCode(search.customer);
   return [
     viewLabels[view],
-    ...(search.stock ? [`${label(search.stock)} stock`] : []),
-    ...(view === "bin" && search.warehouse ? [`Warehouse ${search.warehouse}`] : []),
-    ...(search.location ? [`Location ${search.location}`] : []),
-    ...(customerCode ? [`Customer ${customerCode}`] : []),
-    ...(search.q ? [`Part "${search.q}"`] : []),
-  ];
+    search.stock && `${label(search.stock)} stock`,
+    view === "bin" && search.warehouse && `Warehouse ${search.warehouse}`,
+    search.location && `Location ${search.location}`,
+    customerCode && `Customer ${customerCode}`,
+    search.q && `Part "${search.q}"`,
+  ].filter((words) => typeof words === "string");
 };
 
 function ByPart({ search }: { readonly search: Search }) {
@@ -295,27 +265,14 @@ function ByPart({ search }: { readonly search: Search }) {
     rowKey: byPartKey,
   });
   return (
-    <QueryView atom={atom}>
-      {(lines) => (
-        <div className="space-y-3">
-          <ListReportBar
-            atom={atom}
-            name="inventory-by-location"
-            title="Inventory by location"
-            rowKey={byPartKey}
-            criteria={criteriaOf("part", search)}
-            rows={lines}
-            columns={byPartCsv}
-          />
-          <DataTable
-            rows={lines}
-            columns={byPartColumns}
-            rowKey={byPartKey}
-            empty="No stock matches."
-          />
-        </div>
-      )}
-    </QueryView>
+    <Lines
+      atom={atom}
+      name="inventory-by-location"
+      criteria={criteriaOf("part", search)}
+      csv={byPartCsv}
+      columns={byPartColumns}
+      rowKey={byPartKey}
+    />
   );
 }
 
@@ -329,22 +286,45 @@ function ByBin({ search }: { readonly search: Search }) {
     { reactivityKeys: [stockKey], rowKey: byBinKey },
   );
   return (
+    <Lines
+      atom={atom}
+      name="inventory-by-warehouse-bin"
+      criteria={criteriaOf("bin", search)}
+      csv={byBinCsv}
+      columns={byBinColumns}
+      rowKey={byBinKey}
+    />
+  );
+}
+
+function Lines<T, E>({
+  atom,
+  columns,
+  csv,
+  ...report
+}: {
+  readonly atom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<T>, E>>;
+  readonly name: string;
+  readonly criteria: ReadonlyArray<string>;
+  readonly csv: ReadonlyArray<ReportColumn<T>>;
+  readonly columns: ReadonlyArray<Column<T>>;
+  readonly rowKey: (line: T) => string;
+}) {
+  return (
     <QueryView atom={atom}>
       {(lines) => (
         <div className="space-y-3">
           <ListReportBar
             atom={atom}
-            name="inventory-by-warehouse-bin"
             title="Inventory by location"
-            rowKey={byBinKey}
-            criteria={criteriaOf("bin", search)}
             rows={lines}
-            columns={byBinCsv}
+            columns={csv}
+            {...report}
           />
           <DataTable
             rows={lines}
-            columns={byBinColumns}
-            rowKey={byBinKey}
+            columns={columns}
+            rowKey={report.rowKey}
             empty="No stock matches."
           />
         </div>
@@ -353,38 +333,26 @@ function ByBin({ search }: { readonly search: Search }) {
   );
 }
 
-function WarehouseFilter({
-  value,
-  onChange,
-}: {
+interface WarehouseFilterProps {
   readonly value: string | undefined;
   readonly onChange: (value: string | undefined) => void;
-}) {
-  const fallback = (
-    <SelectFilter
-      label="Warehouse"
-      value={value}
-      options={value ? [value] : []}
-      onChange={onChange}
-    />
-  );
+}
+
+function WarehouseFilter(props: WarehouseFilterProps) {
+  const { value } = props;
   return (
-    <ClientOnly fallback={fallback}>
-      <LoadedWarehouseFilter value={value} onChange={onChange} />
+    <ClientOnly
+      fallback={<SelectFilter label="Warehouse" options={value ? [value] : []} {...props} />}
+    >
+      <LoadedWarehouseFilter {...props} />
     </ClientOnly>
   );
 }
 
-function LoadedWarehouseFilter({
-  value,
-  onChange,
-}: {
-  readonly value: string | undefined;
-  readonly onChange: (value: string | undefined) => void;
-}) {
+function LoadedWarehouseFilter(props: WarehouseFilterProps) {
   const codes = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
   const options = codes.map(
     (c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const,
   );
-  return <SelectFilter label="Warehouse" value={value} options={options} onChange={onChange} />;
+  return <SelectFilter label="Warehouse" options={options} {...props} />;
 }

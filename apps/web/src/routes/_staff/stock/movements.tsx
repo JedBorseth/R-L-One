@@ -7,9 +7,11 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { PeriodFilter } from "@/components/period-filter";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
+import { wide } from "@/components/tooling/columns";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
 import { date, dateTime, label, money, price, qty, stockReference, text } from "@/lib/format";
@@ -33,76 +35,34 @@ const movementValue = (m: StockMovement) =>
   m.unitCost === null ? null : m.quantityDelta * m.unitCost;
 
 const columns: ReadonlyArray<Column<StockMovement>> = [
-  { header: "Date", cell: (m) => date(m.movedOn), sort: (m) => m.movedOn },
-  {
-    header: "Keyed",
-    priority: 2,
-    cell: (m) => dateTime(m.occurredAt),
-    sort: (m) => m.occurredAt,
-  },
-  {
-    header: "Part",
-    cell: (m) => <SheetPartLink part={m} />,
-    sort: (m) => m.partNo,
-  },
-  {
-    header: "Pallet",
-    cell: (m) => <span className="font-mono">{m.palletId}</span>,
-    sort: (m) => m.palletId,
-  },
-  { header: "Location", cell: (m) => text(m.locationCode), sort: (m) => m.locationCode ?? "" },
-  { header: "Type", cell: (m) => <OneLine>{label(m.type)}</OneLine>, sort: (m) => label(m.type) },
-  {
-    header: "Unit cost",
-    priority: 3,
-    cell: (m) => price(m.unitCost),
-    numeric: true,
-    sort: (m) => m.unitCost,
-  },
+  column("Date", (m) => m.movedOn, date),
+  column("Keyed", (m) => m.occurredAt, dateTime, { priority: 2 }),
+  { header: "Part", cell: (m) => <SheetPartLink part={m} />, sort: (m) => m.partNo },
+  column(
+    "Pallet",
+    (m) => m.palletId,
+    (id) => <span className="font-mono">{id}</span>,
+  ),
+  column("Location", (m) => m.locationCode ?? ""),
+  column("Type", (m) => label(m.type), oneLine),
+  column("Unit cost", (m) => m.unitCost, price, { numeric: true, priority: 3 }),
   {
     header: "Reference",
     cell: (m) => <OneLine>{stockReference(m.reference)}</OneLine>,
     sort: (m) => m.reference,
     priority: 2,
   },
-  {
-    header: "Reason code",
-    cell: (m) => text(m.reasonCode),
-    sort: (m) => m.reasonCode,
-    priority: 3,
-  },
-  {
-    header: "Reason",
-    cell: (m) => <OneLine fill>{m.reasonText}</OneLine>,
-    sort: (m) => m.reasonText,
-    className: "w-full",
-  },
-  {
-    header: "By",
-    cell: (m) => <OneLine>{m.createdByName}</OneLine>,
-    sort: (m) => m.createdByName,
-  },
-  {
-    // What the movement put on or took off the books: the total of a list of adjustments.
-    header: "Value",
-    cell: (m) => money(movementValue(m)),
-    numeric: true,
-    sort: movementValue,
-    csv: (m) => cents(movementValue(m)),
-  },
-  {
-    header: "Adjustment",
-    cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
-    numeric: true,
-    sort: (m) => m.quantityDelta,
-  },
-  {
-    header: "Stock on hand",
-    priority: "phone",
-    cell: (m) => qty(m.stockAfter),
-    numeric: true,
-    sort: (m) => m.stockAfter,
-  },
+  column("Reason code", (m) => m.reasonCode, text, { priority: 3 }),
+  wide("Reason", (m) => m.reasonText),
+  column("By", (m) => m.createdByName, oneLine),
+  // What the movement put on or took off the books: the total of a list of adjustments.
+  column("Value", movementValue, money, { numeric: true, csv: (m) => cents(movementValue(m)) }),
+  figures(
+    "Adjustment",
+    (m) => m.quantityDelta,
+    (n) => (n > 0 ? `+${qty(n)}` : qty(n)),
+  ),
+  figures("Stock on hand", (m) => m.stockAfter, qty, { priority: "phone" }),
 ];
 
 /** Columns for staff who can't see costs. */

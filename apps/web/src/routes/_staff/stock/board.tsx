@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type BoardSupplierOption,
   bandPrice,
@@ -8,7 +8,6 @@ import {
   HOME_PRICE_CURRENCY,
   IsoDate,
   isSizeSearched,
-  type PriceCurrency,
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
@@ -18,7 +17,6 @@ import {
   stockBoardForStock,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
@@ -29,13 +27,12 @@ import {
   CylinderIcon,
   LayersIcon,
   Loader2Icon,
-  PackageCheckIcon,
   PlusIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
   TruckIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   EmptyMessage,
@@ -53,13 +50,15 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
+import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
+import { RaisedOrders } from "@/components/purchasing/lines-to-buy";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Refusal } from "@/components/refusal";
 import { ReportActions, type ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
+import { figures } from "@/components/setup/setup-parts";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import {
   MsfInput,
@@ -70,24 +69,27 @@ import {
   standardOrderOf,
   useStockBoardReview,
 } from "@/components/stock/stock-board-review";
+import { some } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeCause, describeExit } from "@/lib/errors";
+import { describeCause } from "@/lib/errors";
 import {
   formatInteger,
   formatMoney,
   formatMoneyIn,
   formatNumber,
   moneyUnit,
+  qty,
   todayIso,
 } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import { raiseStockBoardPurchaseOrdersAtom, stockBoardAtom, stockKey } from "@/rpc/stock";
@@ -137,9 +139,6 @@ const sizeText = (l: { readonly width16ths: number; readonly length16ths: number
 
 /** Open jobs cut from it need more than is free or on order for stock: it is bought here. */
 const isShort = (l: StockBoardLine) => stockBoardForStock(l) < 0;
-/** Jobs are short of a custom size they have bought for them: that is on Board to order. */
-const shortOnBoardToOrder = (l: StockBoardLine) => l.available < 0 && !isShort(l);
-
 const statusText = (l: StockBoardLine) =>
   l.available < 0
     ? "Short for jobs"
@@ -147,41 +146,173 @@ const statusText = (l: StockBoardLine) =>
       ? "No stock"
       : levelLabel[l.level];
 
+/** Who the standard order is from, when a size has one. */
 const standardSupplier = (l: StockBoardLine) => {
   const standard = standardOrderOf(l);
   return standard ? (standard.supplierName ?? "Usual supplier") : null;
 };
 
-/** The table's headings, in its order: what each sorts by, and what the CSV and print hold. */
-const boardColumns: ReadonlyArray<ReportColumn<StockBoardLine>> = [
-  { header: "Grade", value: (l) => l.grade },
-  { header: "Test", value: (l) => boardTestLabel(l) },
-  { header: "Width × Length (in)", value: sizeText },
+const standardWorth = (l: StockBoardLine) => {
+  const standard = standardOrderOf(l);
+  return standard && standard.pricePerMsf !== null
+    ? boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf)
+    : null;
+};
+const standardValue = (l: StockBoardLine) => {
+  const worth = standardWorth(l);
+  return worth === null
+    ? null
+    : formatMoneyIn(worth, standardOrderOf(l)?.option ?? HOME_PRICE_CURRENCY);
+};
+
+const nameOf = (l: StockBoardLine) => `${l.grade} ${sizeText(l)}`;
+
+/** A column of the sizes, as the CSV and print have it, and its cell on screen. */
+interface BoardColumn extends ReportColumn<StockBoardLine> {
+  /** Left out, the figure, or a dash for none. */
+  readonly show?: (line: StockBoardLine, showMoney: boolean) => ReactNode;
+  readonly look?: string | ((line: StockBoardLine) => string | false | null);
+  readonly attributes?: (
+    line: StockBoardLine,
+    showMoney: boolean,
+  ) => { readonly title: string | undefined; readonly "data-testid": string };
+  /** Left out of a narrower screen; the CSV and print keep it. */
+  readonly wideOnly?: true;
+}
+
+const muted = "text-muted-foreground";
+const figure = { numeric: true, look: muted } as const;
+
+/** The table's columns, in its order: what each sorts by, and what the CSV and print hold. */
+const boardColumns: ReadonlyArray<BoardColumn> = [
+  {
+    header: "Grade",
+    value: (l) => l.grade,
+    show: (l) => (
+      <OneLine
+        className="max-w-36 2xl:max-w-none"
+        text={[
+          l.grade,
+          l.fluteCode && `${l.fluteCode} flute`,
+          boardTestLabel(l),
+          !l.isStockBoard && "custom sheet",
+          !l.active && "inactive",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        <PartLink partId={l.partId}>
+          <span className="font-medium">{l.grade}</span>
+        </PartLink>
+        {l.fluteCode && (
+          <span data-aside="note" className={muted}>
+            {" "}
+            · {l.fluteCode} flute
+          </span>
+        )}
+        {!l.isStockBoard && <span className={muted}> · custom sheet</span>}
+        {!l.active && <span className={muted}> · inactive</span>}
+      </OneLine>
+    ),
+  },
+  {
+    header: "Test",
+    value: (l) => boardTestLabel(l),
+    show: (l) => boardTestLabel(l) ?? "—",
+    look: `${muted} whitespace-nowrap`,
+    wideOnly: true,
+  },
+  {
+    header: "Width × Length (in)",
+    value: sizeText,
+    show: sizeText,
+    look: "whitespace-nowrap tabular",
+  },
   { header: "On hand", value: (l) => l.onHand, numeric: true },
-  { header: "Set aside", value: (l) => l.setAside || null, numeric: true },
-  { header: "Allocated", value: (l) => l.allocated, numeric: true },
-  { header: "On order", value: (l) => l.onOrder, numeric: true },
-  { header: "Required", value: (l) => l.required, numeric: true },
-  { header: "Available", value: (l) => l.available, numeric: true },
-  { header: "Min", value: (l) => l.minStock || null, numeric: true },
-  { header: "Re-order", value: (l) => l.reorderLevel || null, numeric: true },
-  { header: "Use / week", value: (l) => l.usage.weeklySheets || null, numeric: true },
-  { header: "Weeks cover", value: (l) => l.usage.weeksOfCover, numeric: true },
-  { header: "Status", value: statusText },
-  { header: "Standard order", value: (l) => standardOrderOf(l)?.sheets ?? null, numeric: true },
+  {
+    header: "Set aside",
+    value: (l) => l.setAside || null,
+    numeric: true,
+    look: "text-warning-ink",
+  },
+  { header: "Allocated", value: (l) => l.allocated, ...figure, wideOnly: true },
+  { header: "On order", value: (l) => l.onOrder, ...figure },
+  { header: "Required", value: (l) => l.required, ...figure },
+  {
+    header: "Available",
+    value: (l) => l.available,
+    numeric: true,
+    look: (l) =>
+      cn(
+        "font-medium",
+        l.level === "below_min" && "text-warning-ink",
+        l.available < 0 && "text-critical-ink",
+      ),
+  },
+  { header: "Min", value: (l) => l.minStock || null, ...figure },
+  { header: "Re-order", value: (l) => l.reorderLevel || null, ...figure, wideOnly: true },
+  { header: "Use / week", value: (l) => l.usage.weeklySheets || null, ...figure },
+  {
+    header: "Weeks cover",
+    value: (l) => l.usage.weeksOfCover,
+    numeric: true,
+    look: (l) =>
+      l.usage.weeksOfCover !== null && l.usage.weeksOfCover > l.maxCoverWeeks && "text-warning-ink",
+  },
+  {
+    header: "Status",
+    value: statusText,
+    show: (l) => <BoardStatus line={l} />,
+    look: "whitespace-nowrap",
+  },
+  {
+    header: "Standard order",
+    value: (l) => standardOrderOf(l)?.sheets ?? null,
+    numeric: true,
+    show: (l, showMoney) => {
+      const standard = standardOrderOf(l);
+      if (!standard) return <span className={muted}>—</span>;
+      return (
+        <>
+          <span className="whitespace-nowrap">{formatInteger(standard.sheets)} sh ·</span>{" "}
+          <span className="whitespace-nowrap">{formatNumber(standard.msf)} MSF</span>
+          {showMoney && standard.pricePerMsf === null && (
+            <span className="text-critical-ink 2xl:hidden"> · no price</span>
+          )}
+        </>
+      );
+    },
+    // A narrower screen leaves the value and supplier out: they are in the tooltip.
+    attributes: (l, showMoney) => ({
+      "data-testid": `standard-${l.partId}`,
+      title:
+        [showMoney && standardValue(l), standardSupplier(l)].filter(Boolean).join(" · ") ||
+        undefined,
+    }),
+  },
   {
     header: "Standard value",
-    value: (l) => {
-      const standard = standardOrderOf(l);
-      return standard && standard.pricePerMsf !== null
-        ? boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf)
-        : null;
-    },
+    value: standardWorth,
     format: formatMoney,
     numeric: true,
+    show: (l) => (standardOrderOf(l) ? (standardValue(l) ?? "No price on file") : "—"),
+    look: (l) =>
+      cn(
+        "whitespace-nowrap",
+        standardOrderOf(l) && standardValue(l) === null && "text-critical-ink",
+      ),
+    wideOnly: true,
   },
-  { header: "Standard supplier", value: standardSupplier },
+  {
+    header: "Standard supplier",
+    value: standardSupplier,
+    show: (l) => <OneLine text={standardSupplier(l)} className="max-w-36" />,
+    wideOnly: true,
+  },
 ];
+
+/** The standard order's figures, two facts in one cell, start at the left. */
+const atRight = (column: BoardColumn) => column.numeric && column.header !== "Standard order";
 
 /** On paper and in the file the flute, folded into the grade on screen, is its own column. */
 const exportColumns = (
@@ -191,9 +322,6 @@ const exportColumns = (
   { header: "Flute", value: (l) => l.fluteCode },
   ...columns.slice(1),
 ];
-
-/** Left out of a narrower screen; the CSV and print keep them. */
-const wideOnly = new Set(["Test", "Allocated", "Re-order", "Standard value", "Standard supplier"]);
 
 interface BoardSort {
   readonly header: string;
@@ -227,7 +355,7 @@ function SortHead({
   onSort,
   className,
 }: {
-  readonly column: ReportColumn<StockBoardLine>;
+  readonly column: BoardColumn;
   readonly sort: BoardSort | null;
   readonly onSort: (sort: BoardSort | null) => void;
   readonly className: string;
@@ -237,11 +365,7 @@ function SortHead({
   return (
     <th
       aria-sort={on ? (on.desc ? "descending" : "ascending") : "none"}
-      className={cn(
-        "py-2 font-medium",
-        column.numeric && column.header !== "Standard order" && "text-right",
-        className,
-      )}
+      className={cn("py-2 font-medium", atRight(column) && "text-right", className)}
     >
       <button
         type="button"
@@ -269,6 +393,9 @@ interface Draft {
   readonly price: number | undefined;
   readonly dueOn: string;
 }
+
+/** The sheets typed, or 0 for what can't be ordered. */
+const wholeSheets = (sheets = 0) => (Number.isInteger(sheets) && sheets > 0 ? sheets : 0);
 
 const draftOf = (l: StockBoardLine): Draft => ({
   // The standard order's supplier while it still sells the grade, else the proposed one.
@@ -352,12 +479,7 @@ function BoardStockPage() {
         />
       </FilterBar>
       <ClientOnly fallback={<LoadingState />}>
-        <BoardStockContent
-          q={search.q ?? ""}
-          onHandOnly={search.onhand ?? false}
-          reorderOnly={search.reorder ?? false}
-          includeJobBoard={search.job ?? false}
-        />
+        <BoardStockContent search={search} />
       </ClientOnly>
       <PartFormDialog
         mode={newSize ? { kind: "new", board: true } : null}
@@ -382,18 +504,10 @@ function LoadingState() {
   );
 }
 
-function BoardStockContent({
-  q,
-  onHandOnly,
-  reorderOnly,
-  includeJobBoard,
-}: {
-  readonly q: string;
-  readonly onHandOnly: boolean;
-  readonly reorderOnly: boolean;
-  readonly includeJobBoard: boolean;
-}) {
-  const result = useAtomValue(stockBoardAtom(includeJobBoard ? { includeJobBoard: true } : {}));
+type Search = ReturnType<typeof Route.useSearch>;
+
+function BoardStockContent({ search }: { readonly search: Search }) {
+  const result = useAtomValue(stockBoardAtom(search.job ? { includeJobBoard: true } : {}));
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
     .onFailure((cause) => (
@@ -405,28 +519,49 @@ function BoardStockContent({
         />
       </Panel>
     ))
-    .onSuccess((lines) => (
-      <BoardStockLoaded lines={lines} q={q} onHandOnly={onHandOnly} reorderOnly={reorderOnly} />
-    ))
+    .onSuccess((lines) => <BoardStockLoaded lines={lines} search={search} />)
     .render();
 }
 
-/** A size open jobs are short of, and the jobs waiting for it. */
-function ShortForJobs({ line: { shortFor = [] } }: { readonly line: StockBoardLine }) {
-  const shown = shortFor.slice(0, 1);
+/** Where a size stands; for one open jobs are short of, the jobs waiting for it. */
+function BoardStatus({ line }: { readonly line: StockBoardLine }) {
+  const here = isShort(line);
+  if (!here && line.available >= 0) {
+    return line.level === "ok" && line.onHand <= 0 ? (
+      <StatusBadge tone="neutral">No stock</StatusBadge>
+    ) : (
+      <StatusBadge tone={levelTone[line.level]}>{levelLabel[line.level]}</StatusBadge>
+    );
+  }
+  const { shortFor = [] } = line;
+  const [first] = shortFor;
   return (
     <span
       className="flex flex-wrap items-center gap-x-1.5"
-      title={shortFor.map((j) => `Job ${j.woNo} needs ${formatNumber(j.sheets)}`).join("\n")}
+      title={
+        here
+          ? shortFor.map((j) => `Job ${j.woNo} needs ${formatNumber(j.sheets)}`).join("\n")
+          : undefined
+      }
     >
       <StatusBadge tone="critical">Short for jobs</StatusBadge>
-      {shown.map((j) => (
-        <JobLink key={j.woNo} woNo={j.woNo} />
-      ))}
-      {shortFor.length > shown.length && (
-        <span className="text-muted-foreground text-xs">
-          +{formatInteger(shortFor.length - shown.length)}
-        </span>
+      {here ? (
+        <>
+          {first && <JobLink woNo={first.woNo} />}
+          {shortFor.length > 1 && (
+            <span className="text-muted-foreground text-xs">
+              +{formatInteger(shortFor.length - 1)}
+            </span>
+          )}
+        </>
+      ) : (
+        <Link
+          to="/board-to-order"
+          className="text-xs underline underline-offset-2"
+          title="Bought for its jobs, on Board to order"
+        >
+          Board to order
+        </Link>
       )}
     </span>
   );
@@ -434,24 +569,18 @@ function ShortForJobs({ line: { shortFor = [] } }: { readonly line: StockBoardLi
 
 function BoardStockLoaded({
   lines,
-  q,
-  onHandOnly,
-  reorderOnly,
+  search: { q = "", onhand: onHandOnly = false, reorder: reorderOnly = false },
 }: {
   readonly lines: ReadonlyArray<StockBoardLine>;
-  readonly q: string;
-  readonly onHandOnly: boolean;
-  readonly reorderOnly: boolean;
+  readonly search: Search;
 }) {
   const { can, canCall } = useAccess();
   const canRaise = canCall("raiseStockBoardPurchaseOrders") && can("costs.view");
   const canSet = canCall("setStockBoardSettings");
   const showMoney = can("costs.view");
   const [settingsFor, setSettingsFor] = useState<StockBoardLine | null>(null);
-  const raise = useAtomSet(raiseStockBoardPurchaseOrdersAtom, { mode: "promiseExit" });
+  const raise = useSave(raiseStockBoardPurchaseOrdersAtom, [purchasingKey, stockKey]);
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const found = useMemo(() => {
@@ -480,6 +609,12 @@ function BoardStockLoaded({
       ),
     [showMoney, anySetAside],
   );
+  /** The padding of a column's cells, and whether this screen has it. */
+  const room = (c: BoardColumn) =>
+    cn(
+      c.header === "Grade" ? cn("pr-3", !canRaise && "pl-5") : "px-3",
+      c.wideOnly && "hidden 2xl:table-cell",
+    );
   const shown = useMemo(() => sortBoard(found, sort), [found, sort]);
   // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
   const { drawn, foot } = useGrowingRows(shown.length, {
@@ -532,64 +667,39 @@ function BoardStockLoaded({
       }),
     [drafts, byId],
   );
-  const pos = useMemo(() => {
-    const bySupplier = new Map<
-      string,
-      PriceCurrency & { name: string; lines: number; msf: number; value: number }
-    >();
-    for (const t of ticked) {
-      if (!t.option) continue;
-      const po = bySupplier.get(t.option.supplierCode) ?? {
-        name: t.option.supplierName,
-        currencyCode: t.option.currencyCode,
-        exchangeRate: t.option.exchangeRate,
-        lines: 0,
-        msf: 0,
-        value: 0,
-      };
-      po.lines += 1;
-      po.msf += t.msf;
-      po.value += t.value ?? 0;
-      bySupplier.set(t.option.supplierCode, po);
-    }
-    return [...bySupplier.entries()];
-  }, [ticked]);
+  const bought = ticked.flatMap(({ option, ...size }) => (option ? [{ ...size, option }] : []));
+  const pos = [...new Set(bought.map((t) => t.option.supplierCode))].map((code) => {
+    const sizes = bought.filter((t) => t.option.supplierCode === code);
+    return {
+      code,
+      option: sizes[0]!.option,
+      lines: sizes.length,
+      msf: sizes.reduce((sum, t) => sum + t.msf, 0),
+      value: sizes.reduce((sum, t) => sum + (t.value ?? 0), 0),
+    };
+  });
 
   // The server's review of what is ticked: tiers, next breaks, cover and minimums.
   const { review, stale } = useStockBoardReview({
-    lines: ticked.flatMap((t) =>
-      t.option
-        ? [
-            {
-              partId: t.line.partId,
-              supplierCode: t.option.supplierCode,
-              quantity:
-                t.draft.sheets !== undefined &&
-                Number.isInteger(t.draft.sheets) &&
-                t.draft.sheets > 0
-                  ? t.draft.sheets
-                  : 0,
-              ...(t.draft.price === undefined || !(t.draft.price >= 0)
-                ? {}
-                : { pricePerMsf: t.draft.price }),
-            },
-          ]
-        : [],
-    ),
+    lines: bought.map(({ line, option, draft }) => ({
+      partId: line.partId,
+      supplierCode: option.supplierCode,
+      quantity: wholeSheets(draft.sheets),
+      ...(draft.price !== undefined && draft.price >= 0 ? { pricePerMsf: draft.price } : {}),
+    })),
   });
   const reviewOf = (partId: number) => review?.lines.find((r) => r.partId === partId);
 
   const submit = async () => {
-    setError(null);
     const payload = [];
     for (const t of ticked) {
-      const name = `${t.line.grade} ${sizeText(t.line)}`;
-      if (!t.option) return setError(`Choose a supplier for ${name}.`);
-      const sheets = t.draft.sheets;
-      if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
-        return setError(`Enter a whole number of sheets for ${name}.`);
+      const name = nameOf(t.line);
+      if (!t.option) return raise.refuse(`Choose a supplier for ${name}.`);
+      const sheets = wholeSheets(t.draft.sheets);
+      if (sheets === 0) {
+        return raise.refuse(`Enter a whole number of sheets for ${name}.`);
       }
-      if (t.price === null) return setError(`Enter a price per MSF for ${name}.`);
+      if (t.price === null) return raise.refuse(`Enter a price per MSF for ${name}.`);
       payload.push({
         partId: t.line.partId,
         supplierCode: t.option.supplierCode,
@@ -598,21 +708,13 @@ function BoardStockLoaded({
         ...(t.draft.dueOn ? { dueOn: toIsoDate(t.draft.dueOn) } : {}),
       });
     }
-    if (payload.length === 0) return setError("Tick the sizes to order.");
-    setBusy(true);
-    const exit = await raise({
-      payload: { lines: payload },
-      reactivityKeys: [purchasingKey, stockKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      const nos = exit.value.map((po) => po.poNo).join(", ");
-      toast.success(`${exit.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
-      setRaised(exit.value);
-      setDrafts(new Map());
-    } else {
-      setError(describeExit(exit));
-    }
+    if (payload.length === 0) return raise.refuse("Tick the sizes to order.");
+    const saved = await raise.run({ lines: payload });
+    if (!saved) return;
+    const nos = saved.value.map((po) => po.poNo).join(", ");
+    toast.success(`${saved.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
+    setRaised(saved.value);
+    setDrafts(new Map());
   };
 
   const short = lines.filter(isShort).length;
@@ -648,21 +750,7 @@ function BoardStockLoaded({
         </div>
       </PageFigures>
 
-      {raised.length > 0 && (
-        <div
-          role="status"
-          className="bg-success-soft text-success-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-4 py-3 text-sm"
-        >
-          <PackageCheckIcon className="size-4 shrink-0" />
-          <span>Raised:</span>
-          {raised.map((po) => (
-            <span key={po.poNo}>
-              <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
-              {formatMoneyIn(po.totalValue, po)})
-            </span>
-          ))}
-        </div>
-      )}
+      <RaisedOrders orders={raised} worth={(po) => formatMoneyIn(po.totalValue, po)} />
 
       <Panel
         title="Sheet sizes"
@@ -738,10 +826,7 @@ function BoardStockLoaded({
                       column={c}
                       sort={sort}
                       onSort={setSort}
-                      className={cn(
-                        c.header === "Grade" ? cn("pr-3", !canRaise && "pl-5") : "px-3",
-                        wideOnly.has(c.header) && "hidden 2xl:table-cell",
-                      )}
+                      className={room(c)}
                     />
                   ))}
                   {canSet && (
@@ -753,21 +838,7 @@ function BoardStockLoaded({
               </thead>
               <tbody>
                 {shown.slice(0, drawn).map((l) => {
-                  const label = `${l.grade} ${sizeText(l)}`;
-                  const standard = standardOrderOf(l);
-                  const standardValue =
-                    standard && standard.pricePerMsf !== null
-                      ? formatMoneyIn(
-                          boardLineValue(standard.sheets, l.sheetFt2, standard.pricePerMsf),
-                          standard.option ?? HOME_PRICE_CURRENCY,
-                        )
-                      : null;
-                  // A narrower screen leaves the value and supplier out: they are in the tooltip.
-                  const standardText =
-                    standard &&
-                    [showMoney && standardValue, standard.supplierName ?? "Usual supplier"]
-                      .filter(Boolean)
-                      .join(" · ");
+                  const label = nameOf(l);
                   return (
                     <tr
                       key={l.partId}
@@ -789,138 +860,20 @@ function BoardStockLoaded({
                           />
                         </td>
                       )}
-                      <td className={cn("py-2 pr-3", !canRaise && "pl-5")}>
-                        <OneLine
-                          className="max-w-36 2xl:max-w-none"
-                          text={[
-                            l.grade,
-                            l.fluteCode && `${l.fluteCode} flute`,
-                            boardTestLabel(l),
-                            !l.isStockBoard && "custom sheet",
-                            !l.active && "inactive",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        >
-                          <PartLink partId={l.partId}>
-                            <span className="font-medium">{l.grade}</span>
-                          </PartLink>
-                          {l.fluteCode && (
-                            <span data-aside="note" className="text-muted-foreground">
-                              {" "}
-                              · {l.fluteCode} flute
-                            </span>
-                          )}
-                          {!l.isStockBoard && (
-                            <span className="text-muted-foreground"> · custom sheet</span>
-                          )}
-                          {!l.active && <span className="text-muted-foreground"> · inactive</span>}
-                        </OneLine>
-                      </td>
-                      <td className="text-muted-foreground hidden px-3 py-2 whitespace-nowrap 2xl:table-cell">
-                        {boardTestLabel(l) ?? "—"}
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap tabular">{sizeText(l)}</td>
-                      <td className="px-3 py-2 text-right tabular">{formatNumber(l.onHand)}</td>
-                      {anySetAside && (
-                        <td className="text-warning-ink px-3 py-2 text-right tabular">
-                          {l.setAside ? formatNumber(l.setAside) : "—"}
-                        </td>
-                      )}
-                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
-                        {formatNumber(l.allocated)}
-                      </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
-                        {formatNumber(l.onOrder)}
-                      </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
-                        {formatNumber(l.required)}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-3 py-2 text-right font-medium tabular",
-                          l.level === "below_min" && "text-warning-ink",
-                          l.available < 0 && "text-critical-ink",
-                        )}
-                      >
-                        {formatNumber(l.available)}
-                      </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
-                        {l.minStock > 0 ? formatNumber(l.minStock) : "—"}
-                      </td>
-                      <td className="text-muted-foreground hidden px-3 py-2 text-right tabular 2xl:table-cell">
-                        {l.reorderLevel > 0 ? formatNumber(l.reorderLevel) : "—"}
-                      </td>
-                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
-                        {l.usage.weeklySheets > 0 ? formatNumber(l.usage.weeklySheets) : "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-3 py-2 text-right tabular",
-                          l.usage.weeksOfCover !== null &&
-                            l.usage.weeksOfCover > l.maxCoverWeeks &&
-                            "text-warning-ink",
-                        )}
-                      >
-                        {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        {isShort(l) ? (
-                          <ShortForJobs line={l} />
-                        ) : shortOnBoardToOrder(l) ? (
-                          <span className="flex flex-wrap items-center gap-x-1.5">
-                            <StatusBadge tone="critical">Short for jobs</StatusBadge>
-                            <Link
-                              to="/board-to-order"
-                              className="text-xs underline underline-offset-2"
-                              title="Bought for its jobs, on Board to order"
-                            >
-                              Board to order
-                            </Link>
-                          </span>
-                        ) : l.level === "ok" && l.onHand <= 0 ? (
-                          <StatusBadge tone="neutral">No stock</StatusBadge>
-                        ) : (
-                          <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
-                        )}
-                      </td>
-                      <td
-                        className="px-3 py-2 tabular"
-                        data-testid={`standard-${l.partId}`}
-                        title={standardText || undefined}
-                      >
-                        {standard ? (
-                          <>
-                            <span className="whitespace-nowrap">
-                              {formatInteger(standard.sheets)} sh ·
-                            </span>{" "}
-                            <span className="whitespace-nowrap">
-                              {formatNumber(standard.msf)} MSF
-                            </span>
-                            {showMoney && standard.pricePerMsf === null && (
-                              <span className="text-critical-ink 2xl:hidden"> · no price</span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </td>
-                      {showMoney && (
+                      {listColumns.map((c) => (
                         <td
+                          key={c.header}
                           className={cn(
-                            "hidden px-3 py-2 text-right whitespace-nowrap tabular 2xl:table-cell",
-                            standard && standardValue === null && "text-critical-ink",
+                            "py-2",
+                            room(c),
+                            atRight(c) && "text-right tabular",
+                            typeof c.look === "function" ? c.look(l) : c.look,
                           )}
+                          {...c.attributes?.(l, showMoney)}
                         >
-                          {standard ? (standardValue ?? "No price on file") : "—"}
+                          {c.show ? c.show(l, showMoney) : qty(c.value(l) as number | null)}
                         </td>
-                      )}
-                      <td className="hidden px-3 py-2 2xl:table-cell">
-                        <OneLine
-                          text={standard && (standard.supplierName ?? "Usual supplier")}
-                          className="max-w-36"
-                        />
-                      </td>
+                      ))}
                       {canSet && (
                         <td className="py-1 pr-5 pl-3 text-right">
                           <Button
@@ -957,23 +910,23 @@ function BoardStockLoaded({
             onRemove={(line) => toggle(line, false)}
             onSettings={canSet ? setSettingsFor : undefined}
           />
-          <Refusal message={error} />
+          <Refusal message={raise.error} />
           <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
             {review && review.orders.length > 0 && !stale ? (
               <StockBoardPoReview orders={review.orders} />
             ) : (
               <ul className="grid gap-0.5 text-sm tabular" aria-label="Board POs">
-                {pos.map(([code, po]) => (
-                  <li key={code}>
-                    <span className="font-medium">{po.name}</span>: {po.lines}{" "}
+                {pos.map((po) => (
+                  <li key={po.code}>
+                    <span className="font-medium">{po.option.supplierName}</span>: {po.lines}{" "}
                     {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all,{" "}
-                    {formatMoneyIn(po.value, po)}
+                    {formatMoneyIn(po.value, po.option)}
                   </li>
                 ))}
               </ul>
             )}
-            <Button onClick={submit} disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
+            <Button onClick={submit} disabled={raise.busy}>
+              {raise.busy && <Loader2Icon className="animate-spin" />}
               {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
             </Button>
           </div>
@@ -1014,7 +967,6 @@ function ReorderTable({
   readonly onRemove: (line: StockBoardLine) => void;
   readonly onSettings: ((line: StockBoardLine) => void) | undefined;
 }) {
-  const labelOf = (l: StockBoardLine) => `${l.grade} ${sizeText(l)}`;
   const columns: ReadonlyArray<Column<TickedSize>> = [
     {
       header: "Grade",
@@ -1026,20 +978,8 @@ function ReorderTable({
       cell: ({ line }) => <span className="tabular">{sizeText(line)}</span>,
       sort: ({ line }) => line.width16ths * 100_000 + line.length16ths,
     },
-    {
-      header: "Available",
-      priority: 1,
-      numeric: true,
-      cell: ({ line }) => formatNumber(line.available),
-      sort: ({ line }) => line.available,
-    },
-    {
-      header: "Min",
-      priority: 2,
-      numeric: true,
-      cell: ({ line }) => (line.minStock > 0 ? formatNumber(line.minStock) : "—"),
-      sort: ({ line }) => line.minStock,
-    },
+    figures("Available", ({ line }) => line.available, qty, { priority: 1 }),
+    figures("Min", ({ line }) => line.minStock, some(), { priority: 2 }),
     {
       header: "Supplier",
       cell: ({ line, draft }) =>
@@ -1059,7 +999,7 @@ function ReorderTable({
               </>,
             ])}
             placeholder="Choose a supplier"
-            aria-label={`Supplier for ${labelOf(line)}`}
+            aria-label={`Supplier for ${nameOf(line)}`}
             className="w-32 2xl:w-52"
           />
         ),
@@ -1073,7 +1013,7 @@ function ReorderTable({
           min={1}
           step={1}
           className="w-18 tabular"
-          aria-label={`Sheets of ${labelOf(line)}`}
+          aria-label={`Sheets of ${nameOf(line)}`}
           value={draft.sheets ?? ""}
           onChange={(e) =>
             onChange(line.partId, {
@@ -1091,7 +1031,7 @@ function ReorderTable({
           sheetFt2={line.sheetFt2}
           orderMultiple={line.orderMultiple}
           onSheets={(sheets) => onChange(line.partId, { sheets })}
-          label={`MSF of ${labelOf(line)}`}
+          label={`MSF of ${nameOf(line)}`}
           className="w-18"
         />
       ),
@@ -1107,7 +1047,7 @@ function ReorderTable({
             min={0}
             step="any"
             className="w-20 tabular"
-            aria-label={`Price per MSF for ${labelOf(line)}`}
+            aria-label={`Price per MSF for ${nameOf(line)}`}
             placeholder={price === null ? "No price" : String(price)}
             value={draft.price ?? ""}
             onChange={(e) =>
@@ -1126,7 +1066,7 @@ function ReorderTable({
         <Input
           type="date"
           className="w-34"
-          aria-label={`Due date for ${labelOf(line)}`}
+          aria-label={`Due date for ${nameOf(line)}`}
           value={draft.dueOn}
           onChange={(e) => onChange(line.partId, { dueOn: e.target.value })}
         />
@@ -1142,7 +1082,7 @@ function ReorderTable({
               size="icon-sm"
               onClick={() => onSettings(line)}
               title="Re-order settings"
-              aria-label={`Re-order settings for ${labelOf(line)}`}
+              aria-label={`Re-order settings for ${nameOf(line)}`}
             >
               <SlidersHorizontalIcon />
             </Button>
@@ -1151,7 +1091,7 @@ function ReorderTable({
             variant="ghost"
             size="sm"
             onClick={() => onRemove(line)}
-            aria-label={`Remove ${labelOf(line)}`}
+            aria-label={`Remove ${nameOf(line)}`}
           >
             Remove
           </Button>
@@ -1169,7 +1109,7 @@ function ReorderTable({
       rowProps={({ line }) => ({ "data-testid": `reorder-${line.partId}` })}
       expand={{
         startOpen: true,
-        label: ({ line }) => `Details for ${labelOf(line)}`,
+        label: ({ line }) => `Details for ${nameOf(line)}`,
         testId: ({ line }) => `reorder-${line.partId}-detail`,
         detail: ({ line, draft, price, lastPaid, option }) => (
           <div className="grid gap-3 whitespace-normal">
@@ -1188,7 +1128,7 @@ function ReorderTable({
             </div>
             <StockBoardLineReview
               review={reviewOf(line.partId)}
-              label={labelOf(line)}
+              label={nameOf(line)}
               sheets={draft.sheets}
               onSheets={(sheets) => onChange(line.partId, { sheets })}
             />

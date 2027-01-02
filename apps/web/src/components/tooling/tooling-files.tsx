@@ -6,7 +6,7 @@ import { RecordFiles } from "@/components/app/record-files";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { toolingListAtom } from "@/rpc/tooling";
-import { kindName } from "./kind-name";
+import { kindName, toolTitle } from "./kind-name";
 
 /** What the Files panel of a die or plate keeps. */
 export const filesDescription = (tool: Pick<Tooling, "kind">) =>
@@ -63,7 +63,7 @@ function SpecToolingFilesList({ specNo }: { readonly specNo: string }) {
           key={tool.id}
           kind="tooling"
           recordKey={String(tool.id)}
-          title={`${tool.kind === "die" ? "Die" : "Plate"} ${tool.number} files`}
+          title={`${toolTitle(tool)} files`}
           description={`${filesDescription(tool)}, kept with the ${kindName(tool.kind)} on the ${tool.kind === "die" ? "Dies" : "Printing plates"} screen`}
         />
       ))}

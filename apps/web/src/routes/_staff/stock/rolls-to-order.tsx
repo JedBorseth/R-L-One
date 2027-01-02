@@ -1,7 +1,5 @@
-import { useAtomSet } from "@effect/atom-react";
 import { IsoDate, LB_PER_TON, type RollOrderLine, type RollOrderProposal } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { AlertTriangleIcon, PackageIcon, SettingsIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -14,16 +12,18 @@ import { PriceInput } from "@/components/price-input";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, figures, LabelledInput } from "@/components/setup/setup-parts";
 import { formatRollWidth, formatTons } from "@/components/stock/roll-figures";
+import { some } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
-import { describeExit } from "@/lib/errors";
 import { formatInteger, formatMoneyIn, moneyUnit } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
 /**
@@ -80,17 +80,21 @@ function RollsToOrderPage() {
 function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   const id = useId();
   const canRaise = useAccess().canCall("raiseRollStockOrder");
-  const raise = useAtomSet(raiseRollStockOrderAtom, { mode: "promiseExit" });
+  const raise = useSave(raiseRollStockOrderAtom, rollStockKeys);
   const navigate = useNavigate();
   const { buying } = useCadRates();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [price, setPrice] = useState("");
   const [dueOn, setDueOn] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const dirty = Object.keys(edits).length > 0 || price !== "" || dueOn !== "";
   useHoldLiveUpdates(dirty);
   useReportEditing(dirty);
+
+  const reset = () => {
+    setEdits({});
+    setPrice("");
+    setDueOn("");
+  };
 
   const rollsOf = (l: RollOrderLine) => {
     const typed = edits[lineKey(l)];
@@ -107,87 +111,46 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   const underTruck = totalRolls > 0 && totalRolls < proposal.minRolls;
 
   const submit = async () => {
-    setError(null);
-    if (!valid) return setError("Rolls are whole numbers");
+    if (!valid) return raise.refuse("Rolls are whole numbers");
     const lines = proposal.lines
       .map((l, i) => ({ grade: l.grade, widthIn: l.widthIn, rolls: rolls[i]! }))
       .filter((l) => l.rolls > 0);
-    if (lines.length === 0) return setError("Order at least one roll");
+    if (lines.length === 0) return raise.refuse("Order at least one roll");
     const perTon = price.trim() === "" ? undefined : Number(price.replace(/[$,]/g, ""));
     if (perTon !== undefined && !(Number.isFinite(perTon) && perTon >= 0)) {
-      return setError("Enter the price per ton, or leave it blank for the last price paid");
+      return raise.refuse("Enter the price per ton, or leave it blank for the last price paid");
     }
-    setBusy(true);
-    const exit = await raise({
-      payload: {
-        supplierCode: proposal.supplierCode,
-        lines,
-        ...(perTon === undefined ? {} : { pricePerTon: perTon }),
-        ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
-      },
-      reactivityKeys: rollStockKeys,
+    const saved = await raise.run({
+      supplierCode: proposal.supplierCode,
+      lines,
+      ...(perTon === undefined ? {} : { pricePerTon: perTon }),
+      ...(dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Roll PO ${exit.value.poNo} raised for ${proposal.supplierName}`);
-      setEdits({});
-      setPrice("");
-      setDueOn("");
-      void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    const { poNo } = saved.value;
+    toast.success(`Roll PO ${poNo} raised for ${proposal.supplierName}`);
+    reset();
+    void navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } });
   };
 
   const currency = buying(proposal);
   const lastPrice = lastPriceOf(proposal);
   const columns: ReadonlyArray<Column<RollOrderLine>> = [
-    { header: "Grade", cell: (l) => <Code>{l.grade}</Code>, sort: (l) => l.grade },
-    {
-      header: "Width",
-      numeric: true,
-      cell: (l) => formatRollWidth(l.widthIn),
-      sort: (l) => l.widthIn,
-    },
-    {
-      header: "On hand",
-      numeric: true,
-      priority: 1,
-      cell: (l) => tonsOfLbs(l.onHandLbs),
-      sort: (l) => l.onHandLbs,
-    },
-    {
-      header: "On order",
-      numeric: true,
-      priority: 1,
-      cell: (l) => (l.onOrderLbs > 0 ? tonsOfLbs(l.onOrderLbs) : "—"),
-      sort: (l) => l.onOrderLbs,
-    },
-    {
-      header: "Job demand",
-      numeric: true,
-      priority: 1,
-      cell: (l) => (l.demandLbs > 0 ? tonsOfLbs(l.demandLbs) : "—"),
-      sort: (l) => l.demandLbs,
-    },
-    {
-      header: "Min (rolls)",
-      numeric: true,
-      priority: 2,
-      cell: (l) => formatInteger(l.minRolls),
-      sort: (l) => l.minRolls,
-    },
-    {
-      header: "Short (rolls)",
-      numeric: true,
-      cell: (l) =>
-        l.shortRolls > 0 ? (
-          <span className="text-warning-ink font-medium">{l.shortRolls}</span>
-        ) : (
-          "—"
-        ),
-      sort: (l) => l.shortRolls,
-    },
+    column(
+      "Grade",
+      (l) => l.grade,
+      (grade) => <Code>{grade}</Code>,
+    ),
+    figures("Width", (l) => l.widthIn, formatRollWidth),
+    figures("On hand", (l) => l.onHandLbs, tonsOfLbs, { priority: 1 }),
+    figures("On order", (l) => l.onOrderLbs, some(tonsOfLbs), { priority: 1 }),
+    figures("Job demand", (l) => l.demandLbs, some(tonsOfLbs), { priority: 1 }),
+    figures("Min (rolls)", (l) => l.minRolls, formatInteger, { priority: 2 }),
+    figures(
+      "Short (rolls)",
+      (l) => l.shortRolls,
+      (rolls) => (rolls > 0 ? <span className="text-warning-ink font-medium">{rolls}</span> : "—"),
+    ),
     {
       header: "To fill the truck",
       numeric: true,
@@ -219,10 +182,10 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
     },
   ];
   const warnings = [
-    ...(underTruck ? ["Short of a full truck."] : []),
-    ...(overRolls ? ["More rolls than the truck takes."] : []),
-    ...(overLbs ? ["Heavier than the truck's weight limit."] : []),
-  ];
+    underTruck && "Short of a full truck.",
+    overRolls && "More rolls than the truck takes.",
+    overLbs && "Heavier than the truck's weight limit.",
+  ].filter((warning) => warning !== false);
 
   return (
     <Section
@@ -290,39 +253,31 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
                   {lastPrice !== null && `, ${formatMoneyIn(lastPrice, currency)}`}
                 </span>
               </Labelled>
-              <Labelled tight id={`${id}-due`} label="Due">
-                <Input
-                  id={`${id}-due`}
-                  type="date"
-                  className="h-8 w-40"
-                  value={dueOn}
-                  onChange={(e) => setDueOn(e.target.value)}
-                />
-              </Labelled>
+              <LabelledInput
+                tight
+                id={`${id}-due`}
+                label="Due"
+                type="date"
+                inputClass="h-8 w-40"
+                value={dueOn}
+                onValue={setDueOn}
+              />
               {dirty && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setEdits({});
-                    setPrice("");
-                    setDueOn("");
-                  }}
-                >
+                <Button variant="ghost" size="sm" onClick={reset}>
                   Back to the proposal
                 </Button>
               )}
               <Button
                 size="sm"
                 className="ml-auto"
-                disabled={busy || !valid || totalRolls === 0}
+                disabled={raise.busy || !valid || totalRolls === 0}
                 onClick={() => void submit()}
               >
                 Raise roll PO
               </Button>
             </div>
           )}
-          <Refusal message={error} />
+          <Refusal message={raise.error} />
         </div>
       )}
     </Section>

@@ -2,11 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   MAX_TOOLING_MONTHS,
   type Tooling,
-  type ToolingCondition,
   type ToolingKind,
   type ToolingSpecUse,
 } from "@rl-one/domain";
-import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
+import { SPEC_SIZE_TOLERANCE_16THS, toolingConditions } from "@rl-one/domain/literals";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArchiveIcon, PlusIcon } from "lucide-react";
@@ -33,23 +32,12 @@ import { ToolingFilesButton } from "./tooling-files";
 import { ToolingFilesDialog } from "./tooling-files-dialog";
 import { RepairFlag } from "./tooling-repair";
 import { FlagRepairDialog, RepairedDialog } from "./tooling-repair-dialogs";
+import type { ToolingSearch } from "./tooling-search";
 
 const ToolingDialog = openedLater(() => import("./tooling-dialogs").then((m) => m.ToolingDialog));
 const RetireToolingDialog = openedLater(() =>
   import("./tooling-dialogs").then((m) => m.RetireToolingDialog),
 );
-
-export interface ToolingSearch {
-  readonly q?: string | undefined;
-  readonly condition?: ToolingCondition | undefined;
-  readonly retired?: boolean | undefined;
-  /** Only tools flagged as needing repair. */
-  readonly repair?: boolean | undefined;
-  /** A size to find, as typed: "12 x 8" or "12 x 8 x 4". */
-  readonly size?: string | undefined;
-  /** Only tools not used in this many months and not needed now. */
-  readonly unused?: number | undefined;
-}
 
 /** The "Not used in" choices, in months, besides how long we keep them (Setup > Die types). */
 const unusedChoices = [6, 12, 24, 36, 60];
@@ -64,12 +52,7 @@ const typedSizes = (typed: string): ReadonlyArray<number> | null => {
   return (sizes.length === 2 || sizes.length === 3) && sizes.every(Number.isFinite) ? sizes : null;
 };
 
-const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
-  ["good", "Good"],
-  ["worn", "Worn"],
-  ["damaged", "Damaged"],
-  ["retired", "Retired"],
-];
+const conditionFilter = toolingConditions.map((c) => [c, label(c)] as const);
 
 /**
  * The first item that names a tool as a link, and how many more there are: the count opens the
@@ -120,6 +103,19 @@ function OfItems({ values }: { readonly values: ReadonlyArray<string> }) {
   );
 }
 
+/** A column of what a tool's items say of one thing. */
+const ofItemsColumn = (
+  header: string,
+  priority: 2 | 3,
+  what: (spec: ToolingSpecUse) => string | null,
+): Column<Tooling> => ({
+  header,
+  cell: (t) => <OfItems values={ofItems(t, what)} />,
+  sort: (t) => ofItems(t, what)[0],
+  csv: (t) => ofItems(t, what).join(", "),
+  priority,
+});
+
 /** The tooling PO lines a tool was bought on, latest first, without those cancelled. */
 const boughtOn = (tool: Tooling) => tool.purchases.filter((p) => p.status !== "cancelled");
 
@@ -159,7 +155,7 @@ function LatestToolingFiles({
   const latest = rows.find((t) => t.id === tool.id);
   const [seen, setSeen] = useState(tool);
   if (latest !== undefined && latest !== seen) setSeen(latest);
-  return <ToolingFilesDialog tool={latest ?? seen} onOpenChange={(open) => !open && onClose()} />;
+  return <ToolingFilesDialog tool={latest ?? seen} onClose={onClose} />;
 }
 
 /**
@@ -256,7 +252,10 @@ export function ToolingPage({
   };
 
   /** The repair and retired columns are there only when a tool listed has something in them. */
-  const columnsFor = (flagged: boolean, withRetired: boolean): ReadonlyArray<Column<Tooling>> => [
+  const columnsFor = (
+    flagged: boolean,
+    withRetired: boolean,
+  ): ReadonlyArray<Column<Tooling> | false> => [
     { header: "Number", cell: (t) => <Code>{t.number}</Code>, sort: (t) => t.number },
     {
       header: "Description",
@@ -292,17 +291,13 @@ export function ToolingPage({
           csv: (t) => sizeInches([t.length16ths, t.width16ths]),
           priority: 1,
         },
-    ...(isDie
-      ? [
-          {
-            header: "Up",
-            cell: (t) => (t.numberUp > 0 ? t.numberUp : "—"),
-            sort: (t) => t.numberUp || null,
-            numeric: true,
-            priority: 2,
-          } satisfies Column<Tooling>,
-        ]
-      : []),
+    isDie && {
+      header: "Up",
+      cell: (t) => (t.numberUp > 0 ? t.numberUp : "—"),
+      sort: (t) => t.numberUp || null,
+      numeric: true,
+      priority: 2,
+    },
     { header: "Location", cell: (t) => text(t.location), sort: (t) => t.location },
     {
       header: "Condition",
@@ -310,46 +305,38 @@ export function ToolingPage({
       sort: (t) => conditionFilter.findIndex(([condition]) => condition === t.condition),
       csv: (t) => statusText(t.condition),
     },
-    ...(withRetired
-      ? [
-          {
-            header: "Retired",
-            cell: (t) => date(t.retiredOn),
-            sort: (t) => t.retiredOn,
-            priority: 2,
-          } satisfies Column<Tooling>,
-        ]
-      : []),
+    withRetired && {
+      header: "Retired",
+      cell: (t) => date(t.retiredOn),
+      sort: (t) => t.retiredOn,
+      priority: 2,
+    },
     {
       header: "Condition note",
       cell: (t) => <OneLine className="max-w-56">{t.conditionNote}</OneLine>,
       sort: (t) => t.conditionNote,
       priority: 2,
     },
-    ...(flagged
-      ? [
-          {
-            header: "Repair",
-            cell: (t) => <RepairFlag tool={t} />,
-            sort: (t) => t.repair && (t.repair.note || "Needs repair"),
-          } satisfies Column<Tooling>,
-          {
-            header: "Flagged",
-            cell: (t) => (t.repair ? formatDate(t.repair.flaggedAt) : "—"),
-            sort: (t) => t.repair?.flaggedAt.toISOString(),
-            priority: 3,
-          } satisfies Column<Tooling>,
-          {
-            header: "Flagged by",
-            cell: (t) => t.repair?.flaggedBy ?? "—",
-            sort: (t) => t.repair?.flaggedBy,
-            priority: 3,
-          } satisfies Column<Tooling>,
-        ]
-      : []),
+    flagged && {
+      header: "Repair",
+      cell: (t) => <RepairFlag tool={t} />,
+      sort: (t) => t.repair && (t.repair.note || "Needs repair"),
+    },
+    flagged && {
+      header: "Flagged",
+      cell: (t) => formatDate(t.repair?.flaggedAt),
+      sort: (t) => t.repair?.flaggedAt.toISOString(),
+      priority: 3,
+    },
+    flagged && {
+      header: "Flagged by",
+      cell: (t) => t.repair?.flaggedBy ?? "—",
+      sort: (t) => t.repair?.flaggedBy,
+      priority: 3,
+    },
     {
       header: "Last used",
-      cell: (t) => (t.lastUsedOn ? date(t.lastUsedOn) : "—"),
+      cell: (t) => date(t.lastUsedOn),
       sort: (t) => t.lastUsedOn,
       priority: 1,
     },
@@ -366,27 +353,9 @@ export function ToolingPage({
       sort: (t) => t.specs[0]?.specNo,
       csv: (t) => t.specs.map((s) => s.specNo).join(", "),
     },
-    {
-      header: "Customer",
-      cell: (t) => <OfItems values={ofItems(t, (s) => s.customerName || s.customerCode)} />,
-      sort: (t) => ofItems(t, (s) => s.customerName || s.customerCode)[0],
-      csv: (t) => ofItems(t, (s) => s.customerName || s.customerCode).join(", "),
-      priority: 2,
-    },
-    {
-      header: "Style",
-      cell: (t) => <OfItems values={ofItems(t, (s) => s.styleNo)} />,
-      sort: (t) => ofItems(t, (s) => s.styleNo)[0],
-      csv: (t) => ofItems(t, (s) => s.styleNo).join(", "),
-      priority: 3,
-    },
-    {
-      header: "Board",
-      cell: (t) => <OfItems values={ofItems(t, (s) => s.grade)} />,
-      sort: (t) => ofItems(t, (s) => s.grade)[0],
-      csv: (t) => ofItems(t, (s) => s.grade).join(", "),
-      priority: 3,
-    },
+    ofItemsColumn("Customer", 2, (s) => s.customerName || s.customerCode),
+    ofItemsColumn("Style", 3, (s) => s.styleNo),
+    ofItemsColumn("Board", 3, (s) => s.grade),
     {
       header: "Files",
       cell: (t) => <ToolingFilesButton tool={t} onOpen={() => setFilesOf(t)} />,
@@ -403,35 +372,31 @@ export function ToolingPage({
           .join(", "),
       priority: 2,
     },
-    ...(seesCosts
-      ? [
-          {
-            header: "Cost",
-            cell: (t) => (t.cost === null ? "—" : formatMoney(t.cost)),
-            sort: (t) => t.cost,
-            csv: (t) => cents(t.cost),
-            numeric: true,
-            priority: 3,
-          } satisfies Column<Tooling>,
-          {
-            header: "Charged",
-            cell: (t) => (t.cost === null ? "—" : formatMoney(t.charge ?? 0)),
-            sort: (t) => (t.cost === null ? null : (t.charge ?? 0)),
-            csv: (t) => (t.cost === null ? null : cents(t.charge ?? 0)),
-            numeric: true,
-            priority: 3,
-          } satisfies Column<Tooling>,
-          {
-            header: "Difference",
-            cell: (t) => <Difference cost={t.cost} charge={t.charge} />,
-            sort: (t) => (t.cost === null ? null : (t.charge ?? 0) - t.cost),
-            csv: (t) => (t.cost === null ? null : cents((t.charge ?? 0) - t.cost)),
-            numeric: true,
-            priority: 3,
-          } satisfies Column<Tooling>,
-        ]
-      : []),
-    ...(canEdit || canFlag ? [actionColumn] : []),
+    seesCosts && {
+      header: "Cost",
+      cell: (t) => formatMoney(t.cost),
+      sort: (t) => t.cost,
+      csv: (t) => cents(t.cost),
+      numeric: true,
+      priority: 3,
+    },
+    seesCosts && {
+      header: "Charged",
+      cell: (t) => (t.cost === null ? "—" : formatMoney(t.charge ?? 0)),
+      sort: (t) => (t.cost === null ? null : (t.charge ?? 0)),
+      csv: (t) => (t.cost === null ? null : cents(t.charge ?? 0)),
+      numeric: true,
+      priority: 3,
+    },
+    seesCosts && {
+      header: "Difference",
+      cell: (t) => <Difference cost={t.cost} charge={t.charge} />,
+      sort: (t) => (t.cost === null ? null : (t.charge ?? 0) - t.cost),
+      csv: (t) => (t.cost === null ? null : cents((t.charge ?? 0) - t.cost)),
+      numeric: true,
+      priority: 3,
+    },
+    (canEdit || canFlag) && actionColumn,
   ];
 
   return (
@@ -539,7 +504,7 @@ export function ToolingPage({
                   key={`${flagged}-${withRetired}`}
                   rows={rows}
                   exportAs={isDie ? "dies" : "print-plates"}
-                  columns={columnsFor(flagged, withRetired)}
+                  columns={columnsFor(flagged, withRetired).filter((column) => !!column)}
                   rowKey={(t) => t.id}
                   onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
                   empty={
@@ -562,35 +527,13 @@ export function ToolingPage({
         open={editing !== null}
         kind={kind}
         tool={editing?.tool ?? null}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
+        onOpenChange={(open) => !open && setEditing(null)}
         onFlagRepair={canFlag ? setFlagging : undefined}
       />
-      <PlateInksDialog
-        plate={inking}
-        onOpenChange={(open) => {
-          if (!open) setInking(null);
-        }}
-      />
-      <FlagRepairDialog
-        tool={flagging}
-        onOpenChange={(open) => {
-          if (!open) setFlagging(null);
-        }}
-      />
-      <RepairedDialog
-        tool={repairing}
-        onOpenChange={(open) => {
-          if (!open) setRepairing(null);
-        }}
-      />
-      <RetireToolingDialog
-        tool={retiring}
-        onOpenChange={(open) => {
-          if (!open) setRetiring(null);
-        }}
-      />
+      <PlateInksDialog tool={inking} onClose={() => setInking(null)} />
+      <FlagRepairDialog tool={flagging} onClose={() => setFlagging(null)} />
+      <RepairedDialog tool={repairing} onClose={() => setRepairing(null)} />
+      <RetireToolingDialog tool={retiring} onClose={() => setRetiring(null)} />
     </Page>
   );
 }

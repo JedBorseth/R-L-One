@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InUseCondition, Tooling, ToolingKind } from "@rl-one/domain";
+import { toolingConditions } from "@rl-one/domain/literals";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -7,29 +8,21 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { label } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
 import { useDieTypeOptions } from "./die-types";
 import { kindName } from "./kind-name";
 import { ToolingPurchases } from "./tooling-purchases";
 import { ToolingRepairHistory } from "./tooling-repair";
-
-export const conditionOptions: ReadonlyArray<{
-  readonly value: InUseCondition;
-  readonly label: string;
-}> = [
-  { value: "good", label: "Good" },
-  { value: "worn", label: "Worn" },
-  { value: "damaged", label: "Damaged" },
-];
+import { NoteForm, type ToolDialogProps } from "./tooling-repair-dialogs";
 
 const RETIRED = "retired";
 
@@ -134,6 +127,9 @@ function ToolingFormBody({
   const isDie = kind === "die";
   const name = kindName(kind);
   const dieTypeOptions = useDieTypeOptions(tool?.dieType);
+  // Picking another puts a retired one back in use; Retire is a button of its own.
+  const inUse = toolingConditions.filter((c) => c !== RETIRED);
+  const conditions = tool?.condition === RETIRED ? [RETIRED, ...inUse] : inUse;
 
   const form = useAppForm({
     defaultValues: {
@@ -288,10 +284,7 @@ function ToolingFormBody({
             <f.SelectField
               label="Condition"
               className="sm:max-w-[50%]"
-              options={[
-                ...(tool?.condition === RETIRED ? [{ value: RETIRED, label: "Retired" }] : []),
-                ...conditionOptions,
-              ]}
+              options={conditions.map((c) => ({ value: c, label: label(c) }))}
             />
           )}
         </form.AppField>
@@ -332,65 +325,36 @@ function ToolingFormBody({
 }
 
 /** Retire a die or plate, with the reason. It stays on record and its number is freed. */
-export function RetireToolingDialog({
-  tool,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly tool: Tooling | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function RetireToolingDialog({ tool, onClose }: ToolDialogProps<Tooling>) {
   return (
-    <Dialog open={tool !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
-        {tool && <RetireBody tool={tool} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={tool} onClose={onClose} className="sm:max-w-[440px]">
+      {(chosen) => <RetireBody tool={chosen} onDone={onClose} />}
+    </DialogFor>
   );
 }
 
 function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: () => void }) {
-  const retire = useAtomSet(retireToolingAtom, { mode: "promiseExit" });
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-  useSavingDialog(busy);
+  const save = useSave(retireToolingAtom, [toolingKey]);
+  useSavingDialog(save.busy);
   const name = kindName(tool.kind);
-
-  const submit = async () => {
-    setBusy(true);
-    setServerError(null);
-    const exit = await retire({
-      payload: { id: tool.id, ...(reason.trim() ? { note: reason.trim() } : {}) },
-      reactivityKeys: [toolingKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Retired ${tool.number}`);
-      onDone();
-    } else {
-      setServerError(describeExit(exit));
-    }
+  const named = tool.specNos.length;
+  const retire = async (note: string) => {
+    if (!(await save.run({ id: tool.id, ...(note && { note }) }))) return;
+    toast.success(`Retired ${tool.number}`);
+    onDone();
   };
-
   return (
-    <form onSubmit={submits(submit)} className="grid gap-5">
-      <DialogHead title={<>Retire {tool.number}</>}>
-        The {name} stays on record but leaves the list, and its number can be used for a new {name}.
-        {tool.specNos.length > 0 &&
-          ` ${tool.specNos.length === 1 ? "1 item still names" : `${tool.specNos.length} items still name`} it.`}
-      </DialogHead>
-      <Labelled id="retire-reason" label="Reason">
-        <Textarea
-          id="retire-reason"
-          rows={2}
-          value={reason}
-          placeholder="e.g. Rule broken, scrapped"
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </Labelled>
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone} save={<>Retire {name}</>} destructive disabled={busy} />
-    </form>
+    <NoteForm
+      title={`Retire ${tool.number}`}
+      about={`The ${name} stays on record but leaves the list, and its number can be used for a new ${name}.${named > 0 ? ` ${named === 1 ? "1 item still names" : `${named} items still name`} it.` : ""}`}
+      id="retire-reason"
+      label="Reason"
+      placeholder="e.g. Rule broken, scrapped"
+      button={`Retire ${name}`}
+      destructive
+      save={save}
+      onSave={retire}
+      onCancel={onDone}
+    />
   );
 }

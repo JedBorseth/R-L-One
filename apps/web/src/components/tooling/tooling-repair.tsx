@@ -58,10 +58,11 @@ export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
       <table className={cn("w-full text-sm", condensedTable)}>
         <thead>
           <tr className="text-muted-foreground text-xs">
-            <th className="py-1 text-left font-medium">Flagged</th>
-            <th className="py-1 text-left font-medium">What was wrong</th>
-            <th className="py-1 text-left font-medium">Repaired</th>
-            <th className="py-1 text-left font-medium">What was done</th>
+            {["Flagged", "What was wrong", "Repaired", "What was done"].map((heading) => (
+              <th key={heading} className="py-1 text-left font-medium">
+                {heading}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>

@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   LB_PER_TON,
   linFtToLbs,
@@ -7,26 +6,31 @@ import {
   type RollWidthStock,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { SettingsIcon, TruckIcon } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import {
+  column,
+  figures,
+  LabelledInput,
+  lastColumn,
+  mono,
+  oneLine,
+} from "@/components/setup/setup-parts";
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
+import { some, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { date, formatInteger, formatPercent, text } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { issueMaterialAtom, productionKey } from "@/rpc/production";
 import { rollJobDemandAtom, rollStockAtom, rollStockKeys } from "@/rpc/roll-stock";
 
@@ -50,61 +54,29 @@ const widthStatus = (w: RollWidthStock): { readonly tone: Tone; readonly label: 
       : { tone: "success", label: "OK" };
 
 const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
-  {
-    header: "Grade",
-    cell: (w) => <span className="font-mono">{w.grade}</span>,
-    sort: (w) => w.grade,
-  },
-  {
-    header: "Width",
-    cell: (w) => formatRollWidth(w.widthIn),
-    numeric: true,
-    sort: (w) => w.widthIn,
-  },
-  { header: "Rolls", cell: (w) => formatInteger(w.rolls), numeric: true, sort: (w) => w.rolls },
-  { header: "Tons", cell: (w) => formatTons(w.tons), numeric: true, sort: (w) => w.tons },
-  {
-    header: "Pounds",
-    cell: (w) => lb(w.lbs),
-    numeric: true,
-    sort: (w) => w.lbs,
-    priority: "phone",
-  },
-  { header: "Linear ft", cell: (w) => formatLinFt(w.linFt), numeric: true, sort: (w) => w.linFt },
-  {
-    header: "Square ft",
-    cell: (w) => sqFt(w.sqFt),
-    numeric: true,
-    sort: (w) => w.sqFt,
-    priority: "phone",
-  },
-  {
-    header: "On order",
-    cell: (w) => (w.onOrderLbs > 0 ? formatTons(w.onOrderLbs / LB_PER_TON) : "—"),
-    numeric: true,
-    sort: (w) => w.onOrderLbs,
-    csv: (w) => w.onOrderLbs / LB_PER_TON,
-  },
-  {
-    header: "Held for jobs",
-    cell: (w) => (w.heldLinFt > 0 ? formatLinFt(w.heldLinFt) : "—"),
-    numeric: true,
-    sort: (w) => w.heldLinFt,
-    priority: "phone",
-  },
-  {
-    header: "Job demand",
-    cell: (w) => (w.demandLinFt > 0 ? formatLinFt(w.demandLinFt) : "—"),
-    numeric: true,
-    sort: (w) => w.demandLinFt,
-  },
-  {
-    header: "Min (rolls)",
-    cell: (w) => (w.rollLbs === null ? "Not set up" : formatInteger(w.minRolls)),
-    numeric: true,
-    sort: (w) => (w.rollLbs === null ? null : w.minRolls),
-    priority: "phone",
-  },
+  column("Grade", (w) => w.grade, mono),
+  figures("Width", (w) => w.widthIn, formatRollWidth),
+  figures("Rolls", (w) => w.rolls, formatInteger),
+  figures("Tons", (w) => w.tons, formatTons),
+  figures("Pounds", (w) => w.lbs, lb, { priority: "phone" }),
+  figures("Linear ft", (w) => w.linFt, formatLinFt),
+  figures("Square ft", (w) => w.sqFt, sqFt, { priority: "phone" }),
+  figures(
+    "On order",
+    (w) => w.onOrderLbs,
+    some((lbs) => formatTons(lbs / LB_PER_TON)),
+    {
+      csv: (w) => w.onOrderLbs / LB_PER_TON,
+    },
+  ),
+  figures("Held for jobs", (w) => w.heldLinFt, some(formatLinFt), { priority: "phone" }),
+  figures("Job demand", (w) => w.demandLinFt, some(formatLinFt)),
+  column(
+    "Min (rolls)",
+    (w) => (w.rollLbs === null ? null : w.minRolls),
+    (rolls) => (rolls === null ? "Not set up" : formatInteger(rolls)),
+    { numeric: true, priority: "phone" },
+  ),
   {
     header: "Status",
     cell: (w) => {
@@ -122,26 +94,15 @@ const problemText: Record<NonNullable<RollJobDemand["problem"]>, string> = {
 };
 
 const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
-  { header: "Job", cell: (d) => <JobLink woNo={d.woNo} />, sort: (d) => d.woNo },
-  {
-    header: "Customer",
-    cell: (d) => <OneLine>{d.customerName}</OneLine>,
-    sort: (d) => d.customerName,
-    priority: 2,
-  },
-  {
-    header: "Item",
-    cell: (d) => <OneLine fill>{d.description || d.partNo}</OneLine>,
-    sort: (d) => d.description || d.partNo,
-    className: "w-full",
-    priority: 3,
-  },
-  { header: "Due", cell: (d) => date(d.dueOn), sort: (d) => d.dueOn },
-  {
-    header: "Grade",
-    cell: (d) => <span className="font-mono">{d.grade}</span>,
-    sort: (d) => d.grade,
-  },
+  column(
+    "Job",
+    (d) => d.woNo,
+    (woNo) => <JobLink woNo={woNo} />,
+  ),
+  column("Customer", (d) => d.customerName, oneLine, { priority: 2 }),
+  wide("Item", (d) => d.description || d.partNo, { priority: 3 }),
+  column("Due", (d) => d.dueOn, date),
+  column("Grade", (d) => d.grade, mono),
   {
     header: "Sheet (W × L)",
     cell: (d) =>
@@ -155,7 +116,7 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
     ],
     priority: 2,
   },
-  { header: "Sheets", cell: (d) => formatInteger(d.sheets), numeric: true, sort: (d) => d.sheets },
+  figures("Sheets", (d) => d.sheets, formatInteger),
   {
     header: "Best roll",
     cell: (d) =>
@@ -181,36 +142,16 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
     sort: (d) => (d.problem !== null ? null : d.across),
     priority: 2,
   },
-  {
-    header: "Linear ft",
-    cell: (d) => (d.linFt === null ? "—" : formatLinFt(d.linFt)),
-    numeric: true,
-    sort: (d) => d.linFt,
-  },
-  {
-    header: "Waste",
-    cell: (d) => (d.wastePct === null ? "—" : formatPercent(d.wastePct)),
-    numeric: true,
-    sort: (d) => d.wastePct,
-    priority: 3,
-  },
-  {
-    header: "Roll planned",
-    cell: (d) =>
-      d.plannedRolls.length > 0 ? (
-        <OneLine>{d.plannedRolls.join(", ")}</OneLine>
-      ) : (
-        <span className="text-muted-foreground">Not yet</span>
-      ),
-    sort: (d) => d.plannedRolls.join(", "),
-    priority: 1,
-  },
-  {
-    header: "Still to use",
-    cell: (d) => (d.problem !== null ? "—" : formatLinFt(d.remainingLinFt)),
-    numeric: true,
-    sort: (d) => (d.problem !== null ? null : d.remainingLinFt),
-  },
+  figures("Linear ft", (d) => d.linFt, formatLinFt),
+  figures("Waste", (d) => d.wastePct, formatPercent, { priority: 3 }),
+  column(
+    "Roll planned",
+    (d) => d.plannedRolls.join(", "),
+    (rolls) =>
+      rolls ? <OneLine>{rolls}</OneLine> : <span className="text-muted-foreground">Not yet</span>,
+    { priority: 1 },
+  ),
+  figures("Still to use", (d) => (d.problem !== null ? null : d.remainingLinFt), formatLinFt),
 ];
 
 function RollStockPage() {
@@ -224,28 +165,12 @@ function RollStockPage() {
       cell: (r) => <PartLink partId={r.partId}>{`${r.partNo} #${r.palletId}`}</PartLink>,
       sort: (r) => `${r.partNo} #${r.palletId}`,
     },
-    {
-      header: "Grade",
-      cell: (r) => <span className="font-mono">{r.grade}</span>,
-      sort: (r) => r.grade,
-      priority: 2,
-    },
-    {
-      header: "Width",
-      cell: (r) => formatRollWidth(r.widthIn),
-      numeric: true,
-      sort: (r) => r.widthIn,
-    },
-    { header: "Tons", cell: (r) => formatTons(r.tons), numeric: true, sort: (r) => r.tons },
-    { header: "Pounds", cell: (r) => lb(r.lbs), numeric: true, sort: (r) => r.lbs, priority: 3 },
-    { header: "Linear ft", cell: (r) => formatLinFt(r.linFt), numeric: true, sort: (r) => r.linFt },
-    {
-      header: "Held",
-      cell: (r) => (r.heldLinFt > 0 ? formatLinFt(r.heldLinFt) : "—"),
-      numeric: true,
-      sort: (r) => r.heldLinFt,
-      priority: "phone",
-    },
+    column("Grade", (r) => r.grade, mono, { priority: 2 }),
+    figures("Width", (r) => r.widthIn, formatRollWidth),
+    figures("Tons", (r) => r.tons, formatTons),
+    figures("Pounds", (r) => r.lbs, lb, { priority: 3 }),
+    figures("Linear ft", (r) => r.linFt, formatLinFt),
+    figures("Held", (r) => r.heldLinFt, some(formatLinFt), { priority: "phone" }),
     {
       header: "Held for",
       cell: (r) =>
@@ -261,20 +186,9 @@ function RollStockPage() {
       csv: (r) => r.heldFor.join(", "),
       priority: 1,
     },
-    {
-      header: "Square ft",
-      cell: (r) => sqFt(r.sqFt),
-      numeric: true,
-      sort: (r) => r.sqFt,
-      priority: 3,
-    },
-    {
-      header: "Location",
-      cell: (r) => text(r.locationCode),
-      sort: (r) => r.locationCode,
-      priority: 2,
-    },
-    { header: "Received", cell: (r) => date(r.receivedOn), sort: (r) => r.receivedOn, priority: 3 },
+    figures("Square ft", (r) => r.sqFt, sqFt, { priority: 3 }),
+    column("Location", (r) => r.locationCode, text, { priority: 2 }),
+    column("Received", (r) => r.receivedOn, date, { priority: 3 }),
     {
       header: "PO",
       cell: (r) =>
@@ -286,30 +200,26 @@ function RollStockPage() {
       sort: (r) => (r.poRef === null ? null : Number(r.poRef)),
       priority: 3,
     },
-    {
-      header: "Job",
-      cell: (r) => (r.worksOrderNo === null ? "Free" : <JobLink woNo={r.worksOrderNo} />),
-      sort: (r) => r.worksOrderNo,
-      priority: 3,
-    },
-    ...(canIssue
-      ? [
-          {
-            header: "",
-            keep: true,
-            cell: (r: RollOnHand) => (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Use roll ${r.palletId} on a job`}
-                onClick={() => setUsing(r)}
-              >
-                Use on job
-              </Button>
-            ),
-          },
-        ]
-      : []),
+    column(
+      "Job",
+      (r) => r.worksOrderNo,
+      (woNo) => (woNo === null ? "Free" : <JobLink woNo={woNo} />),
+      { priority: 3 },
+    ),
+    ...lastColumn<RollOnHand>(
+      canIssue,
+      (r) => (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Use roll ${r.palletId} on a job`}
+          onClick={() => setUsing(r)}
+        >
+          Use on job
+        </Button>
+      ),
+      { keep: true },
+    ),
   ];
 
   return (
@@ -335,7 +245,9 @@ function RollStockPage() {
         </>
       }
     >
-      <UseRollDialog roll={using} onClose={() => setUsing(null)} />
+      <DialogFor on={using} onClose={() => setUsing(null)} className="gap-0 p-0 sm:max-w-md">
+        {(roll) => <UseRollForm roll={roll} onDone={() => setUsing(null)} />}
+      </DialogFor>
       <QueryView atom={rollStockAtom}>
         {(stock) => (
           <>
@@ -385,71 +297,43 @@ function RollStockPage() {
 }
 
 function Totals({ widths }: { readonly widths: ReadonlyArray<RollWidthStock> }) {
-  const rolls = widths.reduce((s, w) => s + w.rolls, 0);
-  const tons = widths.reduce((s, w) => s + w.tons, 0);
-  const linFt = widths.reduce((s, w) => s + w.linFt, 0);
-  const area = widths.reduce((s, w) => s + w.sqFt, 0);
+  const sum = (of: (width: RollWidthStock) => number) => widths.reduce((s, w) => s + of(w), 0);
+  const rolls = sum((w) => w.rolls);
   return (
     <p className="text-muted-foreground px-1 pt-3 text-sm tabular" data-testid="roll-totals">
-      In all: {formatInteger(rolls)} {rolls === 1 ? "roll" : "rolls"}, {formatTons(tons)},{" "}
-      {formatLinFt(linFt)}, {sqFt(area)}.
+      In all: {formatInteger(rolls)} {rolls === 1 ? "roll" : "rolls"},{" "}
+      {formatTons(sum((w) => w.tons))}, {formatLinFt(sum((w) => w.linFt))},{" "}
+      {sqFt(sum((w) => w.sqFt))}.
     </p>
   );
 }
 
 /** Uses linear feet of one roll on a job: its weight comes off the roll and is costed to the job. */
-function UseRollDialog({
-  roll,
-  onClose,
-}: {
-  readonly roll: RollOnHand | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={roll !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 p-0 sm:max-w-md">
-        {roll && <UseRollForm roll={roll} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onDone: () => void }) {
   const id = useId();
-  const issue = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
+  const issue = useSave(issueMaterialAtom, [...rollStockKeys, productionKey]);
   const [woNo, setWoNo] = useState(roll.worksOrderNo === null ? "" : String(roll.worksOrderNo));
   const [linFt, setLinFt] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const feet = Number(linFt.replace(/,/g, ""));
   const pounds =
     Number.isFinite(feet) && feet > 0 ? linFtToLbs(feet, roll.widthIn, roll.lbPerMsf) : 0;
 
   const save = async () => {
-    setError(null);
     const job = Number(woNo);
-    if (!Number.isInteger(job) || job <= 0) return setError("Enter the job number");
-    if (!(pounds > 0)) return setError("Enter the linear feet used");
+    if (!Number.isInteger(job) || job <= 0) return issue.refuse("Enter the job number");
+    if (!(pounds > 0)) return issue.refuse("Enter the linear feet used");
     if (pounds > roll.lbs + 0.5) {
-      return setError(`The roll has ${formatLinFt(roll.linFt)} left`);
+      return issue.refuse(`The roll has ${formatLinFt(roll.linFt)} left`);
     }
-    setBusy(true);
-    const exit = await issue({
-      payload: {
-        woNo: job,
-        palletId: roll.palletId,
-        quantity: Math.min(Math.round(pounds * 100) / 100, roll.lbs),
-        notes: `${formatLinFt(feet)} off ${roll.grade} ${formatRollWidth(roll.widthIn)} roll`,
-      },
-      reactivityKeys: [...rollStockKeys, productionKey],
+    const saved = await issue.run({
+      woNo: job,
+      palletId: roll.palletId,
+      quantity: Math.min(Math.round(pounds * 100) / 100, roll.lbs),
+      notes: `${formatLinFt(feet)} off ${roll.grade} ${formatRollWidth(roll.widthIn)} roll`,
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${formatLinFt(feet)} used on job ${job}`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(`${formatLinFt(feet)} used on job ${job}`);
+    onDone();
   };
 
   return (
@@ -460,35 +344,35 @@ function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onD
       </DialogHead>
       <div className="grid gap-4 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Labelled tight id={`${id}-job`} label="Job">
-            <Input
-              reads="text"
-              id={`${id}-job`}
-              value={woNo}
-              inputMode="numeric"
-              autoComplete="off"
-              onChange={(e) => setWoNo(e.target.value)}
-            />
-          </Labelled>
-          <Labelled tight id={`${id}-ft`} label="Linear feet used">
-            <Input
-              id={`${id}-ft`}
-              value={linFt}
-              inputMode="decimal"
-              autoComplete="off"
-              autoFocus
-              onChange={(e) => setLinFt(e.target.value)}
-            />
-          </Labelled>
+          <LabelledInput
+            tight
+            id={`${id}-job`}
+            label="Job"
+            reads="text"
+            value={woNo}
+            inputMode="numeric"
+            autoComplete="off"
+            onValue={setWoNo}
+          />
+          <LabelledInput
+            tight
+            id={`${id}-ft`}
+            label="Linear feet used"
+            value={linFt}
+            inputMode="decimal"
+            autoComplete="off"
+            autoFocus
+            onValue={setLinFt}
+          />
         </div>
         <p className="text-muted-foreground text-sm" data-testid="use-roll-weight">
           {pounds > 0
             ? `Takes ${lb(pounds)} (${formatTons(pounds / LB_PER_TON)}) off the roll.`
             : "The weight it takes off the roll shows here."}
         </p>
-        <Refusal message={error} />
+        <Refusal message={issue.error} />
       </div>
-      <DialogButtons framed onCancel={onDone} save="Use on job" disabled={busy} />
+      <DialogButtons framed onCancel={onDone} save="Use on job" disabled={issue.busy} />
     </form>
   );
 }

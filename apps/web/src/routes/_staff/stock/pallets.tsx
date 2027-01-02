@@ -12,6 +12,7 @@ import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
+import { column, figures } from "@/components/setup/setup-parts";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
@@ -19,6 +20,7 @@ import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
 import { palletMoveColumn, palletNumber } from "@/components/stock/pallet-columns";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
+import { only, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAccess } from "@/lib/access";
@@ -72,38 +74,22 @@ export const Route = createFileRoute("/_staff/stock/pallets")({
 const palletValue = (p: StockPallet) => (p.unitCost === null ? null : p.quantity * p.unitCost);
 
 const columns: ReadonlyArray<Column<StockPallet>> = [
-  { header: "Pallet", cell: (p) => <span className="font-mono">{p.id}</span>, sort: (p) => p.id },
+  column(
+    "Pallet",
+    (p) => p.id,
+    (id) => <span className="font-mono">{id}</span>,
+  ),
   {
     header: "Part",
     cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink>,
     sort: (p) => p.partNo,
   },
-  {
-    header: "Description",
-    cell: (p) => <OneLine fill>{p.partDescription}</OneLine>,
-    sort: (p) => p.partDescription,
-    className: "w-full",
-  },
+  wide("Description", (p) => p.partDescription),
   customerColumn,
-  {
-    header: "Kind",
-    cell: (p) => label(p.partKind),
-    sort: (p) => label(p.partKind),
-    priority: 3,
-  },
-  { header: "Location", cell: (p) => text(p.locationCode), sort: (p) => p.locationCode },
-  {
-    header: "Warehouse",
-    cell: (p) => text(p.warehouseCode),
-    sort: (p) => p.warehouseCode,
-    priority: 3,
-  },
-  {
-    header: "Type",
-    cell: (p) => text(p.palletTypeCode),
-    sort: (p) => p.palletTypeCode,
-    priority: 2,
-  },
+  column("Kind", (p) => label(p.partKind), text, { priority: 3 }),
+  column("Location", (p) => p.locationCode),
+  column("Warehouse", (p) => p.warehouseCode, text, { priority: 3 }),
+  column("Type", (p) => p.palletTypeCode, text, { priority: 2 }),
   {
     header: "Reference",
     cell: (p) => <OneLine>{stockReference(p.reference)}</OneLine>,
@@ -116,42 +102,23 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
     cell: (p) => (p.partKind === "board" ? poRefText(p.poRef) : "—"),
     sort: (p) => (p.partKind === "board" ? p.poRef : null),
   },
-  { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true, sort: (p) => p.quantity },
-  {
-    header: "Unit cost",
-    cell: (p) => price(p.unitCost),
+  figures("Quantity", (p) => p.quantity),
+  column("Unit cost", (p) => p.unitCost, price, { numeric: true, priority: 3 }),
+  column("Value", palletValue, money, {
     numeric: true,
-    sort: (p) => p.unitCost,
-    priority: 3,
-  },
-  {
-    header: "Value",
-    cell: (p) => money(palletValue(p)),
-    numeric: true,
-    sort: palletValue,
     csv: (p) => cents(palletValue(p)),
     priority: 1,
-  },
-  {
-    header: "Job",
-    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
-    sort: (p) => p.worksOrderNo,
-  },
-  {
-    header: "Created",
-    cell: (p) => dateTime(p.createdAt),
-    sort: (p) => p.createdAt,
-    priority: 2,
-  },
+  }),
+  column(
+    "Job",
+    (p) => p.worksOrderNo,
+    (woNo) => (woNo ? <JobLink woNo={woNo} /> : "Free"),
+  ),
+  column("Created", (p) => p.createdAt, dateTime, { priority: 2 }),
 ];
 
 /** When a pallet was emptied: shown once closed pallets are asked for. */
-const closedColumn: Column<StockPallet> = {
-  header: "Closed",
-  cell: (p) => dateTime(p.closedAt),
-  sort: (p) => p.closedAt,
-  priority: 1,
-};
+const closedColumn = column("Closed", (p: StockPallet) => p.closedAt, dateTime, { priority: 1 });
 
 /** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
@@ -373,12 +340,15 @@ function FinishedStockPage() {
                 ...(showCosts ? columns : columnsWithoutCosts).filter(
                   (c) => stock !== "finished" || c.header !== "PO",
                 ),
-                ...(search.closed ? [closedColumn] : []),
+                ...only(search.closed ?? false, closedColumn),
               ];
               const buttons = [
                 loadTagColumn,
-                ...(canCall("movePallet") ? [palletMoveColumn((p) => setMoving([p]))] : []),
-                ...(canCall("splitPallet") ? [splitColumn(setSplitting)] : []),
+                ...only(
+                  canCall("movePallet"),
+                  palletMoveColumn((p) => setMoving([p])),
+                ),
+                ...only(canCall("splitPallet"), splitColumn(setSplitting)),
               ];
               return (
                 <>

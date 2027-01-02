@@ -1,26 +1,27 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { EmptyPalletSize } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { HistoryIcon, MinusIcon, PencilIcon, PlusIcon, RecycleIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Code, Page, PageHeader, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import type { PalletAction } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
+import { only, some } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { openedLater } from "@/lib/preloadable";
 import { boolean, searchParams } from "@/lib/search-params";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { countEmptyPalletsAtom, emptyPalletKeys, palletSizesAtom } from "@/rpc/empty-pallets";
 
 const PalletHistoryDialog = openedLater(() =>
@@ -59,6 +60,17 @@ const palletStatus = (
           ? { tone: "critical", label: "Short for jobs" }
           : { tone: "success", label: "OK" };
 
+/** A figure only a stocked size has. */
+const stocked = (of: (size: EmptyPalletSize) => number) => (size: EmptyPalletSize) =>
+  size.stocked ? of(size) : null;
+
+const RowButton = ({
+  name,
+  ...button
+}: { readonly name: string } & ComponentProps<typeof Button>) => (
+  <Button variant="ghost" size="icon" className="size-8" aria-label={name} {...button} />
+);
+
 /** The on hand of a stocked size, typed over to correct the count. Enter or leaving saves it. */
 function CountCell({
   size,
@@ -67,9 +79,8 @@ function CountCell({
   readonly size: EmptyPalletSize;
   readonly canCount: boolean;
 }) {
-  const count = useAtomSet(countEmptyPalletsAtom, { mode: "promiseExit" });
+  const count = useSave(countEmptyPalletsAtom, emptyPalletKeys, toastRefusal);
   const [text, setText] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   // Enter saves and disables the box, which can blur it too: one save per count.
   const saving = useRef(false);
   useHoldLiveUpdates(text !== null);
@@ -86,21 +97,13 @@ function CountCell({
       return;
     }
     saving.current = true;
-    setBusy(true);
-    const exit = await count({
-      payload: { code: size.code, count: n, was: size.onHand },
-      reactivityKeys: emptyPalletKeys,
-    });
-    setBusy(false);
+    const saved = await count.run({ code: size.code, count: n, was: size.onHand });
     saving.current = false;
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `${size.description} counted: ${formatInteger(size.onHand)} → ${formatInteger(n)}`,
-      );
-      setText(null);
-    } else {
-      toast.error(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(
+      `${size.description} counted: ${formatInteger(size.onHand)} → ${formatInteger(n)}`,
+    );
+    setText(null);
   };
 
   return (
@@ -108,7 +111,7 @@ function CountCell({
       aria-label={`Count of ${size.description}`}
       className={`ml-auto h-8 w-20 text-right ${size.onHand < 0 ? "text-critical-ink" : ""}`}
       inputMode="numeric"
-      disabled={busy}
+      disabled={count.busy}
       value={text ?? String(size.onHand)}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setText(e.target.value)}
@@ -130,8 +133,7 @@ function EmptyPalletsPage() {
   const { canCall, can } = useAccess();
   const canEdit = canCall("upsertPalletSize");
   const canCount = canCall("countEmptyPallets");
-  const seesCosts = can("costs.view");
-  const [editing, setEditing] = useState<{ readonly size: EmptyPalletSize | null } | null>(null);
+  const [editing, setEditing] = useState<{ readonly row: EmptyPalletSize | null } | null>(null);
   const [action, setAction] = useState<{
     readonly kind: PalletAction;
     readonly code?: string;
@@ -150,33 +152,25 @@ function EmptyPalletsPage() {
       header: "On hand",
       cell: (s) => <CountCell size={s} canCount={canCount} />,
       numeric: true,
-      sort: (s) => (s.stocked ? s.onHand : null),
+      sort: stocked((s) => s.onHand),
     },
-    {
-      header: "On order",
-      cell: (s) => (s.stocked && s.onOrder > 0 ? formatInteger(s.onOrder) : "—"),
-      numeric: true,
-      sort: (s) => (s.stocked ? s.onOrder : null),
-    },
-    {
-      header: "Minimum",
-      cell: (s) => (s.stocked && s.minStock > 0 ? formatInteger(s.minStock) : "—"),
-      numeric: true,
-      sort: (s) => (s.stocked ? s.minStock : null),
-    },
+    figures(
+      "On order",
+      stocked((s) => s.onOrder),
+      some(formatInteger),
+    ),
+    figures(
+      "Minimum",
+      stocked((s) => s.minStock),
+      some(formatInteger),
+    ),
     {
       header: "Jobs need",
       cell: (s) => (s.jobs === 0 ? "—" : formatInteger(s.demand)),
       numeric: true,
       sort: (s) => s.demand,
     },
-    {
-      header: "Jobs",
-      cell: (s) => (s.jobs === 0 ? "—" : formatInteger(s.jobs)),
-      numeric: true,
-      sort: (s) => s.jobs,
-      priority: 2,
-    },
+    figures("Jobs", (s) => s.jobs, some(formatInteger), { priority: 2 }),
     {
       header: "Last count",
       cell: (s) =>
@@ -202,37 +196,18 @@ function EmptyPalletsPage() {
       sort: (s) => s.lastCount?.byName,
       priority: 3,
     },
-    {
-      header: "Supplier",
-      cell: (s) => <OneLine>{s.supplierName}</OneLine>,
-      sort: (s) => s.supplierName,
-      priority: 3,
-    },
-    ...(seesCosts
-      ? [
-          {
-            header: "Cost",
-            cell: (s: EmptyPalletSize) => (s.price === null ? "—" : formatMoney(s.price)),
-            numeric: true,
-            sort: (s: EmptyPalletSize) => s.price,
-            priority: "phone" as const,
-          },
-        ]
-      : []),
-    {
-      header: "Usual order",
-      cell: (s) => (s.stocked && s.orderQty > 0 ? formatInteger(s.orderQty) : "—"),
-      numeric: true,
-      sort: (s) => (s.stocked ? s.orderQty : null),
-      priority: 3,
-    },
-    {
-      header: "Items",
-      cell: (s) => (s.items > 0 ? formatInteger(s.items) : "—"),
-      numeric: true,
-      sort: (s) => s.items,
-      priority: 3,
-    },
+    column("Supplier", (s) => s.supplierName, oneLine, { priority: 3 }),
+    ...only<EmptyPalletSize>(
+      can("costs.view"),
+      figures("Cost", (s) => s.price, formatMoney, { priority: "phone" }),
+    ),
+    figures(
+      "Usual order",
+      stocked((s) => s.orderQty),
+      some(formatInteger),
+      { priority: 3 },
+    ),
+    figures("Items", (s) => s.items, some(formatInteger), { priority: 3 }),
     {
       header: "Status",
       cell: (s) => {
@@ -246,26 +221,14 @@ function EmptyPalletsPage() {
       cell: (s) => (
         <div className="flex justify-end gap-1">
           {s.stocked && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label={`History of ${s.description}`}
-              onClick={() => setHistory(s)}
-            >
+            <RowButton name={`History of ${s.description}`} onClick={() => setHistory(s)}>
               <HistoryIcon />
-            </Button>
+            </RowButton>
           )}
           {canEdit && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label={`Edit ${s.description}`}
-              onClick={() => setEditing({ size: s })}
-            >
+            <RowButton name={`Edit ${s.description}`} onClick={() => setEditing({ row: s })}>
               <PencilIcon />
-            </Button>
+            </RowButton>
           )}
         </div>
       ),
@@ -294,7 +257,7 @@ function EmptyPalletsPage() {
               </>
             )}
             {canEdit && (
-              <Button onClick={() => setEditing({ size: null })}>
+              <Button onClick={() => setEditing({ row: null })}>
                 <PlusIcon />
                 New size
               </Button>
@@ -326,9 +289,7 @@ function EmptyPalletsPage() {
                 action={action?.kind ?? null}
                 sizes={sizes}
                 initialCode={action?.code}
-                onOpenChange={(open) => {
-                  if (!open) setAction(null);
-                }}
+                onOpenChange={(open) => !open && setAction(null)}
               />
             </>
           )}
@@ -349,17 +310,10 @@ function EmptyPalletsPage() {
       </div>
       <PalletSizeDialog
         open={editing !== null}
-        size={editing?.size ?? null}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
+        size={editing?.row ?? null}
+        onOpenChange={(open) => !open && setEditing(null)}
       />
-      <PalletHistoryDialog
-        size={history}
-        onOpenChange={(open) => {
-          if (!open) setHistory(null);
-        }}
-      />
+      <PalletHistoryDialog size={history} onOpenChange={(open) => !open && setHistory(null)} />
     </Page>
   );
 }

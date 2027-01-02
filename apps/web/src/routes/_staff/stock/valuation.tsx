@@ -11,7 +11,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
@@ -22,11 +21,13 @@ import {
   totalValueText,
   valueText,
 } from "@/components/report/valuation-notes";
+import { column, figures } from "@/components/setup/setup-parts";
 import { isBelowMinimum } from "@/components/stock/below-minimum";
 import { PartNo } from "@/components/stock/part-no";
+import { some, wide } from "@/components/tooling/columns";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
-import { date, formatInteger, label, money, price, qty } from "@/lib/format";
+import { date, formatInteger, label, money, price, qty, text } from "@/lib/format";
 import { boolean, day, literal, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { RlOneClient } from "@/rpc-client";
@@ -55,32 +56,15 @@ const partColumns: ReadonlyArray<Column<StockValuationLine | MinimumStockLine>> 
     ),
     sort: (l) => l.partNo,
   },
-  { header: "Kind", cell: (l) => label(l.kind), sort: (l) => label(l.kind), priority: 3 },
-  {
-    header: "Description",
-    cell: (l) => <OneLine fill>{l.description}</OneLine>,
-    sort: (l) => l.description,
-    className: "w-full",
-  },
+  column("Kind", (l) => label(l.kind), text, { priority: 3 }),
+  wide("Description", (l) => l.description),
 ];
 
 const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
   ...partColumns,
-  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true, sort: (l) => l.quantity },
-  {
-    header: "Average cost",
-    cell: (l) => price(l.averageCost),
-    numeric: true,
-    sort: (l) => l.averageCost,
-    priority: "phone",
-  },
-  {
-    header: "At no cost",
-    cell: (l) => (l.noCostQty > 0 ? qty(l.noCostQty) : "—"),
-    numeric: true,
-    sort: (l) => l.noCostQty,
-    priority: "phone",
-  },
+  figures("Quantity", (l) => l.quantity),
+  figures("Average cost", (l) => l.averageCost, price, { priority: "phone" }),
+  figures("At no cost", (l) => l.noCostQty, some(), { priority: "phone" }),
   {
     header: "Value",
     cell: (l) => valueText(l.value, l.noCostQty),
@@ -88,28 +72,22 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
     sort: (l) => l.value,
     csv: (l) => cents(l.value),
   },
-  {
-    header: "Asset account",
-    cell: (l) => l.assetAccount || "—",
-    sort: (l) => l.assetAccount,
-    priority: 2,
-  },
+  column(
+    "Asset account",
+    (l) => l.assetAccount,
+    (account) => account || "—",
+    { priority: 2 },
+  ),
 ];
 
 const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
   ...partColumns,
-  { header: "Minimum", cell: (l) => qty(l.minStock), numeric: true, sort: (l) => l.minStock },
-  {
-    header: "Re-order",
-    cell: (l) => qty(l.reorderLevel),
-    numeric: true,
-    sort: (l) => l.reorderLevel,
-    priority: "phone",
-  },
-  { header: "Physical", cell: (l) => qty(l.physical), numeric: true, sort: (l) => l.physical },
-  { header: "Free", cell: (l) => qty(l.free), numeric: true, sort: (l) => l.free },
-  { header: "On order", cell: (l) => qty(l.onOrder), numeric: true, sort: (l) => l.onOrder },
-  { header: "Shortfall", cell: (l) => qty(l.shortfall), numeric: true, sort: (l) => l.shortfall },
+  figures("Minimum", (l) => l.minStock),
+  figures("Re-order", (l) => l.reorderLevel, qty, { priority: "phone" }),
+  figures("Physical", (l) => l.physical),
+  figures("Free", (l) => l.free),
+  figures("On order", (l) => l.onOrder),
+  figures("Shortfall", (l) => l.shortfall),
 ];
 
 /** Raw, work in progress and finished, as a bank asks for them, and stock by asset account. */
@@ -187,8 +165,8 @@ function StockAdjustments({
   readonly from: IsoDate;
   readonly to: IsoDate;
   readonly onChange: (patch: {
-    adjustedFrom?: string | undefined;
-    adjustedTo?: string | undefined;
+    readonly adjustedFrom?: string | undefined;
+    readonly adjustedTo?: string | undefined;
   }) => void;
 }) {
   const columns: ReadonlyArray<Column<StockAdjustmentTotal>> = [
@@ -197,7 +175,7 @@ function StockAdjustments({
     { header: "Movements", cell: (t) => formatInteger(t.movements), numeric: true, priority: 2 },
     {
       header: "At no cost",
-      cell: (t) => (t.noCostMovements > 0 ? formatInteger(t.noCostMovements) : "—"),
+      cell: (t) => some(formatInteger)(t.noCostMovements),
       numeric: true,
       priority: 3,
     },

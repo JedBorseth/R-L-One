@@ -2,74 +2,55 @@ import { useAtomSet } from "@effect/atom-react";
 import type { Tooling } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { Link2Icon, Loader2Icon, UnlinkIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
-import { DialogHead } from "@/components/dialog-parts";
+import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { linkToolingSpecAtom, toolingKey } from "@/rpc/tooling";
-import { kindName } from "./kind-name";
+import { kindName, toolTitle } from "./kind-name";
 import { filesDescription } from "./tooling-files";
+import type { ToolDialogProps } from "./tooling-repair-dialogs";
 
 /**
  * A die's or plate's files and items (Trello card 85): its CAD drawings, PDFs and photos, which
  * staff upload, open and delete here, and the items that name it, with a box to name it on
  * another item or take it off one.
  */
-export function ToolingFilesDialog({
-  tool,
-  onOpenChange,
-}: {
-  /** `null` closes the dialog. */
-  readonly tool: Tooling | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export function ToolingFilesDialog({ tool: chosen, onClose }: ToolDialogProps<Tooling>) {
   return (
-    <Dialog open={tool !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
-        {tool && <FilesBody tool={tool} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function FilesBody({ tool }: { readonly tool: Tooling }) {
-  const name = kindName(tool.kind);
-  return (
-    <div className="grid gap-5">
-      <DialogHead
-        title={
-          <>
-            {tool.kind === "die" ? "Die" : "Plate"} {tool.number}
-          </>
-        }
-      >
-        {tool.description || `The files kept with this ${name} and the items that use it.`}
-      </DialogHead>
-      <RecordFiles
-        kind="tooling"
-        recordKey={String(tool.id)}
-        description={filesDescription(tool)}
-      />
-      <ToolingItems tool={tool} />
-      <div>
-        <HistoryButton
-          kind="tooling"
-          recordKey={tool.id}
-          title={`${tool.kind === "die" ? "Die" : "Plate"} ${tool.number}`}
-        />
-      </div>
-    </div>
+    <DialogFor
+      on={chosen}
+      onClose={onClose}
+      className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]"
+    >
+      {(tool) => (
+        <div className="grid gap-5">
+          <DialogHead title={toolTitle(tool)}>
+            {tool.description ||
+              `The files kept with this ${kindName(tool.kind)} and the items that use it.`}
+          </DialogHead>
+          <RecordFiles
+            kind="tooling"
+            recordKey={String(tool.id)}
+            description={filesDescription(tool)}
+          />
+          <ToolingItems tool={tool} />
+          <div>
+            <HistoryButton kind="tooling" recordKey={tool.id} title={toolTitle(tool)} />
+          </div>
+        </div>
+      )}
+    </DialogFor>
   );
 }
 
@@ -100,12 +81,8 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
     }
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const target = specNo.trim().toUpperCase();
-    if (target === "") return setError("Enter the item number");
-    void run(target, true);
-  };
+  const target = specNo.trim().toUpperCase();
+  const submit = () => (target === "" ? setError("Enter the item number") : run(target, true));
 
   return (
     <section className="grid gap-3 border-t pt-4" aria-label="Items">
@@ -122,10 +99,11 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
         <table className={cn("w-full text-sm", condensedTable)}>
           <thead>
             <tr className="text-muted-foreground text-xs">
-              <th className="py-1 text-left font-medium">Item</th>
-              <th className="py-1 text-left font-medium">Customer</th>
-              <th className="py-1 text-left font-medium">Style</th>
-              <th className="py-1 text-left font-medium">Board</th>
+              {["Item", "Customer", "Style", "Board"].map((heading) => (
+                <th key={heading} className="py-1 text-left font-medium">
+                  {heading}
+                </th>
+              ))}
               {canLink && <th className="py-1" />}
             </tr>
           </thead>
@@ -162,7 +140,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
         </table>
       )}
       {canLink && tool.condition !== "retired" && (
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+        <form onSubmit={submits(submit)} className="flex flex-wrap items-end gap-2">
           <InputField
             id={`link-item-${tool.id}`}
             label="Link an item"
@@ -173,7 +151,7 @@ function ToolingItems({ tool }: { readonly tool: Tooling }) {
             onValue={setSpecNo}
           />
           <Button type="submit" variant="outline" disabled={busy !== null}>
-            {busy !== null && busy === specNo.trim().toUpperCase() ? (
+            {busy !== null && busy === target ? (
               <Loader2Icon className="animate-spin" />
             ) : (
               <Link2Icon />
