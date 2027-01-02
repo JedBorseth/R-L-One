@@ -17,7 +17,8 @@ import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
  *
  * It also holds every table it passes to one line a record (`one-line.ts`): no row is taller than
  * one line of text at the desktop sizes, what is cut short has a tooltip, no date, number, amount or
- * code is cut short, and every heading sorts.
+ * code is cut short, and every heading sorts. And no screen leaves out a column it always shows
+ * (`kept-columns.json`).
  *
  * Visits every sidebar screen (read from apps/web/src/components/app/nav.ts, so a new screen is
  * covered without a line here) and the main record pages, each with every one of its tabs.
@@ -414,6 +415,46 @@ const measure = (page: Page, exceptions: ReadonlyArray<string>) =>
   }, exceptions);
 
 /**
+ * The headings each screen shows at every desktop size, by its path (a record's number or code as
+ * `$`) and tab: none of them is ever left out to fit (`data-table/fit.ts`). Written from the screens
+ * as they were before tables kept to one line a record, when that took columns away unnoticed. A
+ * heading goes from here only when staff can do without it on a laptop.
+ */
+const KEPT: Readonly<Record<string, ReadonlyArray<string>>> = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, "kept-columns.json"), "utf8"),
+);
+
+/** `/orders/300012 [Files (2)]` as `kept-columns.json` names it: `/orders/$ [Files]`. */
+const keptKey = (where: string) => {
+  const [path = "", ...tab] = where.split(" [");
+  const parts = path.split("/");
+  // A screen's own name is small letters; a record's has a number or capitals in it.
+  if (!/^[a-z-]*$/.test(parts.at(-1) ?? "")) parts.splice(-1, 1, "$");
+  return [parts.join("/"), ...tab].join(" [").replace(/ \(\d+\)\]$/, "]");
+};
+
+/** The columns of `where` left out to fit though it always shows them (`KEPT`). */
+async function missing(page: Page, where: string) {
+  const kept = KEPT[keptKey(where)] ?? [];
+  const look = () =>
+    page.evaluate(
+      (names) =>
+        [...document.querySelectorAll("main [data-left-out] > table > thead th")]
+          .filter((head) => getComputedStyle(head).display === "none")
+          .map((head) => head.textContent?.trim() ?? "")
+          .filter((name) => names.includes(name)),
+      kept,
+    );
+  let found = await look();
+  const until = Date.now() + 2000;
+  while (found.length > 0 && Date.now() < until) {
+    await page.waitForTimeout(200);
+    found = await look();
+  }
+  return found.map((name) => ({ what: `left out: ${name} (kept-columns.json)`, by: 0 }));
+}
+
+/**
  * Lets layout settle after a resize or a click: a few frames, for a list that leaves out a tier
  * of columns a frame (`fit.ts`).
  */
@@ -489,7 +530,9 @@ export async function measureSizes(
         : `${size.width}×${size.height} sidebar ${open ? "open" : "folded"}`;
       const wrong = await steady(page);
       // The sidebar folded only gives a table more room.
-      if (open && !fullScreen) wrong.push(...(await steadyFaults(page)));
+      if (open && !fullScreen) {
+        wrong.push(...(await steadyFaults(page)), ...(await missing(page, where)));
+      }
       for (const f of wrong) findings.push({ path: where, size: label, ...f });
     }
   }

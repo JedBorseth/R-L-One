@@ -371,12 +371,7 @@ function VersionSelect({
   return (
     <form.AppField name="versionNo">
       {(f) => (
-        <f.SelectField
-          label="Version"
-          placeholder="Latest"
-          options={options}
-          className={className}
-        />
+        <f.SelectField label="Version" none="Latest" options={options} className={className} />
       )}
     </form.AppField>
   );

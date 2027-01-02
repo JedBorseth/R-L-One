@@ -19,7 +19,13 @@ const confidenceLabel: Record<AiConfidence, string> = {
 
 /** A list row's mark for a record converted by AI that nobody has checked yet. */
 export function AiUncheckedBadge() {
-  return <StatusBadge tone="warning">AI, not checked</StatusBadge>;
+  return (
+    <StatusBadge tone="warning">
+      <span>
+        AI<span data-aside="note">, not checked</span>
+      </span>
+    </StatusBadge>
+  );
 }
 
 /** What an unchecked record is held back from, by kind. */

@@ -1,6 +1,11 @@
 import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
-import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
+import {
+  actedOn,
+  type FitPriority,
+  useFitColumns,
+  useFitToWidth,
+} from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
@@ -16,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import { type CsvValue, cents, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
+import { text } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { noteText, type ReportNote } from "./report-notes";
 import type { ReportPrint } from "./report-print";
@@ -62,26 +68,16 @@ export interface ReportColumn<T> {
    * How readily the column is left out on screen when the report is too wide: 3 first, then 2,
    * then 1, and 0 last of all. A column with a total goes last whatever this says, unless it is
    * 3: a total row of blanks says nothing. A note under the report names what was left out and
-   * shows it again; printing and the CSV keep every column.
+   * shows it again; printing and the CSV keep every column. "phone" is left out on a phone only
+   * (`FitPriority`).
    */
-  readonly priority?: 0 | 1 | 2 | 3;
-  /**
-   * The heading of the column whose tooltip says this one's `value` while this one is left out to
-   * fit the screen: a few words some rows have.
-   * Needs a `priority`.
-   */
-  readonly under?: string;
+  readonly priority?: FitPriority;
 }
 
-/**
- * Why a row reads late or not delivered. Cut short where the table is tight, and left out after
- * the reference columns, as the result's tooltip then says it.
- */
-export const whyColumn = <T,>(value: (row: T) => string, result: string): ReportColumn<T> => ({
+/** Why a row reads late or not delivered: cut short where the table is tight, never left out. */
+export const whyColumn = <T,>(value: (row: T) => string): ReportColumn<T> => ({
   header: "Why",
   value,
-  priority: 1,
-  under: result,
 });
 
 export interface ReportGrouping<T> {
@@ -108,24 +104,19 @@ const totalOf = <T,>(column: ReportColumn<T>, rows: ReadonlyArray<T>): number | 
 const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode => {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number") return column.format ? column.format(value) : String(value);
-  return String(value);
+  return text(String(value));
 };
-
-/** A column left out to fit the screen: still printed. */
-const leftOutClass = "hidden print:table-cell";
 
 function TotalsRow<T>({
   columns,
   rows,
   label,
   className,
-  hidden,
 }: {
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   readonly rows: ReadonlyArray<T>;
   readonly label: ReactNode;
   readonly className?: string;
-  readonly hidden: ReadonlySet<string>;
 }) {
   return (
     <TableRow className={cn("hover:bg-transparent font-medium", className)}>
@@ -134,11 +125,8 @@ function TotalsRow<T>({
         return (
           <TableCell
             key={column.header}
-            className={cn(
-              column.numeric && "text-right tabular-nums",
-              column.className,
-              hidden.has(column.header) && leftOutClass,
-            )}
+            data-col={column.header}
+            className={cn(column.numeric && "text-right tabular-nums", column.className)}
           >
             {i === 0
               ? label
@@ -200,18 +188,7 @@ export function ReportTable<T>({
     })),
     rows.length > 0,
   );
-  const hidden = fit.hidden;
-  const leftOut = columns.filter(
-    (column) => hidden.has(column.header) && column.under === undefined,
-  );
-  /** The tooltip of a cell that speaks for a column left out to fit (`under`). */
-  const spoken = new Map(columns.flatMap((c) => (c.under === undefined ? [] : [[c.under, c]])));
-  const saidBy = (column: ReportColumn<T>, row: T) => {
-    const other = spoken.get(column.header);
-    if (other === undefined || !hidden.has(other.header)) return undefined;
-    const text = String(other.value(row) ?? "");
-    return text === "" ? undefined : `${String(column.value(row))}: ${text}`;
-  };
+  const leftOut = columns.filter((column) => fit.hidden.has(column.header));
   const sorts = useSorting();
   const { sorting } = sorts;
   const sortColumn = columns.find((column) => column.header === sorting?.column);
@@ -276,11 +253,7 @@ export function ReportTable<T>({
                 key={column.header}
                 data-col={column.header}
                 aria-sort={column.header === "" ? undefined : ariaSort(sorts.by(column.header))}
-                className={cn(
-                  column.numeric && "text-right",
-                  column.className,
-                  hidden.has(column.header) && leftOutClass,
-                )}
+                className={cn(column.numeric && "text-right", column.className)}
               >
                 {column.header !== "" && (
                   <SortHeading
@@ -317,11 +290,9 @@ export function ReportTable<T>({
                       <TableCell
                         key={column.header}
                         data-col={column.header}
-                        title={saidBy(column, row)}
                         className={cn(
                           column.numeric && "text-right tabular-nums",
                           column.className,
-                          hidden.has(column.header) && leftOutClass,
                         )}
                       >
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
@@ -338,7 +309,6 @@ export function ReportTable<T>({
                     columns={columns}
                     rows={group.rows}
                     label="Subtotal"
-                    hidden={hidden}
                     className="text-muted-foreground"
                   />
                 )}
@@ -347,7 +317,7 @@ export function ReportTable<T>({
         </TableBody>
         {hasTotals && (
           <TableFooter>
-            <TotalsRow columns={columns} rows={rows} label="Total" hidden={hidden} />
+            <TotalsRow columns={columns} rows={rows} label="Total" />
           </TableFooter>
         )}
       </table>

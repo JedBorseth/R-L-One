@@ -59,8 +59,9 @@ function NumberPicker({
   readonly onClear?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
-  // "None" is offered only until something is typed: first in the list, Enter would pick it.
-  const canClear = onClear !== undefined && value !== null && search.trim() === "";
+  // "None" comes first, so pressing Enter through the form picks nothing. Once something is typed it
+  // is gone: Enter would pick it over what was searched for.
+  const canClear = onClear !== undefined && search.trim() === "";
   return (
     <Popover
       open={open}
@@ -94,7 +95,7 @@ function NumberPicker({
                 <CommandItem
                   value="__none"
                   onSelect={() => {
-                    onClear();
+                    if (value !== null) onClear();
                     setOpen(false);
                   }}
                 >

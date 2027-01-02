@@ -69,14 +69,20 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
   },
   { header: "Rolls", cell: (w) => formatInteger(w.rolls), numeric: true, sort: (w) => w.rolls },
   { header: "Tons", cell: (w) => formatTons(w.tons), numeric: true, sort: (w) => w.tons },
-  { header: "Pounds", cell: (w) => lb(w.lbs), numeric: true, sort: (w) => w.lbs, priority: 3 },
+  {
+    header: "Pounds",
+    cell: (w) => lb(w.lbs),
+    numeric: true,
+    sort: (w) => w.lbs,
+    priority: "phone",
+  },
   { header: "Linear ft", cell: (w) => formatLinFt(w.linFt), numeric: true, sort: (w) => w.linFt },
   {
     header: "Square ft",
     cell: (w) => sqFt(w.sqFt),
     numeric: true,
     sort: (w) => w.sqFt,
-    priority: 3,
+    priority: "phone",
   },
   {
     header: "On order",
@@ -90,7 +96,7 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     cell: (w) => (w.heldLinFt > 0 ? formatLinFt(w.heldLinFt) : "—"),
     numeric: true,
     sort: (w) => w.heldLinFt,
-    priority: 1,
+    priority: "phone",
   },
   {
     header: "Job demand",
@@ -103,7 +109,7 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     cell: (w) => (w.rollLbs === null ? "Not set up" : formatInteger(w.minRolls)),
     numeric: true,
     sort: (w) => (w.rollLbs === null ? null : w.minRolls),
-    priority: 2,
+    priority: "phone",
   },
   {
     header: "Status",
@@ -244,7 +250,7 @@ function RollStockPage() {
       cell: (r) => (r.heldLinFt > 0 ? formatLinFt(r.heldLinFt) : "—"),
       numeric: true,
       sort: (r) => r.heldLinFt,
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Held for",

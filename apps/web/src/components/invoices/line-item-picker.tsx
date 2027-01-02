@@ -48,7 +48,8 @@ export function LineItemPicker({
   const part = value?.kind === "part" ? parts.find((p) => p.id === value.id) : undefined;
   const charge = value?.kind === "charge" ? charges.find((c) => c.code === value.code) : undefined;
   const pick = (item: LineItem) => {
-    onChange(item);
+    // Neither, as it was: what is typed on the line stays as it is.
+    if (item !== null || value !== null) onChange(item);
     setOpen(false);
   };
 
@@ -87,17 +88,14 @@ export function LineItemPicker({
           <CommandInput placeholder="Search part no., charge or description…" />
           <CommandList className="max-h-80">
             <CommandEmpty>Nothing matches.</CommandEmpty>
-            {value !== null && (
-              <>
-                <CommandGroup>
-                  <CommandItem value="__clear" onSelect={() => pick(null)}>
-                    <XIcon className="size-4" />
-                    <span className="text-muted-foreground">Neither: type the line</span>
-                  </CommandItem>
-                </CommandGroup>
-                <CommandSeparator />
-              </>
-            )}
+            {/* First, so pressing Enter through the line picks neither. */}
+            <CommandGroup>
+              <CommandItem value="__clear" onSelect={() => pick(null)}>
+                <XIcon className="size-4" />
+                <span className="text-muted-foreground">Neither: type the line</span>
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
             {charges.length > 0 && (
               <CommandGroup heading="Charge items">
                 {charges.map((c) => (

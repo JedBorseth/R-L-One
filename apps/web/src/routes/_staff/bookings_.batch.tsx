@@ -435,7 +435,7 @@ function BatchBookingsPage() {
               <SelectTrigger
                 id="batch-operator"
                 className="w-48"
-                {...(missingOperator && { "data-why-not": "" })}
+                {...(missingOperator && { "data-why-not": "Pick who ran it" })}
               >
                 <SelectValue placeholder="Who ran it" />
               </SelectTrigger>

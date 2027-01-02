@@ -278,7 +278,7 @@ function TransferFormBody({
                 {(f) => (
                   <f.SelectField
                     label="To location"
-                    placeholder="Same as the pallet"
+                    none="Same as the pallet"
                     options={locations.map((l) => ({
                       value: l.code,
                       label: l.description || l.code,
@@ -294,7 +294,7 @@ function TransferFormBody({
                 {(f) => (
                   <f.SelectField
                     label="To warehouse"
-                    placeholder="Same as the pallet"
+                    none="Same as the pallet"
                     options={warehouses.map((w) => ({
                       value: w.code,
                       label: w.description || w.code,

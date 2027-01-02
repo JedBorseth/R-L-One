@@ -38,9 +38,10 @@ export function SupplierPicker({
   const [open, setOpen] = useState(false);
   const result = useAtomValue(suppliersAtom);
   const suppliers = AsyncResult.isSuccess(result) ? result.value : [];
-  const name = suppliers.find((s) => s.code === value)?.name;
+  const picked = suppliers.find((s) => s.code === value);
+  const name = picked?.name;
   const pick = (code: string | null) => {
-    onChange(code);
+    if (code !== value) onChange(code);
     setOpen(false);
   };
   return (
@@ -66,7 +67,7 @@ export function SupplierPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
+        <Command picked={picked && supplierSearchText(picked)}>
           <CommandInput placeholder="Search supplier name or code…" />
           <CommandList>
             <CommandEmpty>

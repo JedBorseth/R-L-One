@@ -214,6 +214,19 @@ const isTextBox = (element: Element): element is TextBox =>
     !["checkbox", "radio", "file", "search", "button", "submit"].includes(element.type) &&
     element.getAttribute("role") !== "combobox");
 
+/** What the button that closes a window without saving says: "Cancel", "Keep order", "Back". */
+const BACKS_OUT =
+  /^(?:Cancel|Close|Back|Not now|Not (?:won )?yet|(?:Keep|Leave) (?:it|them)(?: (?:there|open))?|Keep \w+)$/;
+/** The window's own Cancel, when `event` is it pressed with a key: a mouse's click has a count. */
+const cancelByKey = (event: MouseEvent<HTMLElement>): HTMLButtonElement | null => {
+  if (!event.isTrusted || event.detail !== 0 || !(event.target instanceof Element)) return null;
+  const button = event.target.closest("button");
+  if (button === null || !event.currentTarget.contains(button)) return null;
+  const quiet = ["outline", "ghost", "secondary"].includes(button.dataset.variant ?? "");
+  const saves = button.type === "submit" && button.form !== null;
+  return quiet && !saves && BACKS_OUT.test((button.textContent ?? "").trim()) ? button : null;
+};
+
 /**
  * Mounted while a dialog is open: tells everyone else on the page that it is being filled in, and
  * asks before the browser's Back or Forward, a reload or closing the tab throws it away. The page
@@ -249,13 +262,14 @@ function WhileOpen({
 
 /**
  * The guard behind `DialogContent`/`SheetContent`'s `dirty` prop. While `dirty`, Escape, a
- * click outside and the corner × ask "Discard changes?" instead of closing; the form's own
- * Cancel button still closes without asking. Text typed into a `<form>` inside counts without
+ * click outside and the corner × ask "Discard changes?" instead of closing. So does the form's own
+ * Cancel pressed with a key (Enter or Space, often one too many on the way through the boxes); a
+ * click on it still closes without asking. Text typed into a `<form>` inside counts without
  * the form saying so: a box that no longer holds what it held when it was first entered.
  * `dirty` and `useDirtyDialog` add what that can't see (a select, a tick, rows added). While a save is under way
  * (`useSavingDialog`) they do nothing, and no box takes typing that the save would miss. It opens at
  * its first box (`openAtFirstBox`). `close` is a hidden Radix Close the guard clicks once the user
- * chooses to discard, so the dialog's `onOpenChange` runs as usual.
+ * chooses to discard, so the dialog's `onOpenChange` runs as usual; after Cancel it is Cancel itself.
  */
 export function useDirtyGuard<OutsideEvent extends Event>(
   dirtyProp: boolean,
@@ -298,13 +312,19 @@ export function useDirtyGuard<OutsideEvent extends Event>(
     now.current.dirty ||
     now.current.reported ||
     [...entered.current].some(([box, before]) => box.isConnected && box.value !== before);
+  /** The Cancel that asked, to be pressed once the answer is to discard. */
+  const cancel = useRef<HTMLButtonElement | null>(null);
+  const ask = (by: HTMLButtonElement | null = null) => {
+    cancel.current = by;
+    setAsking(true);
+  };
   const guard = (event: Event) => {
     if (event.defaultPrevented) return;
     // A save under way has the form: closing now would lose what it answers, a refusal included.
     if (now.current.saving) return event.preventDefault();
     if (!isDirty()) return;
     event.preventDefault();
-    setAsking(true);
+    ask();
   };
   return {
     closeRef,
@@ -318,6 +338,13 @@ export function useDirtyGuard<OutsideEvent extends Event>(
         if (event.currentTarget.contains(box) && box.closest("form")) {
           entered.current.set(box, box.value);
         }
+      },
+      onClickCapture: (event: MouseEvent<HTMLElement>) => {
+        const button = cancelByKey(event);
+        if (button === null || !isDirty()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        ask(button);
       },
       // Not in the capture phase: React would draw `typed` before the box's own `onChange` ran,
       // and any other render waiting then (a refetch just landed) put the box back as it was,
@@ -345,7 +372,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
       if (now.current.saving) return event.preventDefault();
       if (!isDirty()) return;
       event.preventDefault();
-      setAsking(true);
+      ask();
     },
     /** Render inside the Radix Content, which is there only while the dialog is open. */
     reportEditing: (
@@ -359,7 +386,7 @@ export function useDirtyGuard<OutsideEvent extends Event>(
       <DiscardChangesDialog
         open={asking}
         onOpenChange={setAsking}
-        onDiscard={() => closeRef.current?.click()}
+        onDiscard={() => (cancel.current?.isConnected ? cancel.current : closeRef.current)?.click()}
         returnTo={() => (lastBox.current?.isConnected ? lastBox.current : null)}
       />
     ),

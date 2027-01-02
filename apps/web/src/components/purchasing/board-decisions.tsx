@@ -45,6 +45,7 @@ import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
 import { PriceInput } from "@/components/price-input";
 import { describeFailure } from "@/components/production/status";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
+import { NameCell } from "@/components/purchasing/cells";
 import { withMillScoresLabel } from "@/components/purchasing/mill-scores";
 import {
   badPriceText,
@@ -138,8 +139,18 @@ const statusTone: Record<BoardDecisionStatus, Tone> = {
   cancelled: "neutral",
 };
 
-export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDecisionStatus }) {
-  return <StatusBadge tone={statusTone[status]}>{statusText[status]}</StatusBadge>;
+export function BoardDecisionStatusBadge({
+  status,
+  wrap = false,
+}: {
+  readonly status: BoardDecisionStatus;
+  readonly wrap?: boolean;
+}) {
+  return (
+    <StatusBadge tone={statusTone[status]} wrap={wrap}>
+      {statusText[status]}
+    </StatusBadge>
+  );
 }
 
 /**
@@ -242,16 +253,15 @@ const jobSheetOrder = (d: BoardDecision) =>
  */
 export function NeededBy({ on, estimated }: { readonly on: string; readonly estimated: boolean }) {
   return (
-    <span data-testid="board-needed-by" className="whitespace-nowrap">
+    <span data-testid="board-needed-by">
       {date(on)}
       {estimated && (
         <span
-          data-aside="note"
           className="text-muted-foreground"
           title="Nothing is planned for the job yet: worked out from the customer's due date, less the board lead days on Setup › Production calendar."
         >
           {" "}
-          (estimate)
+          est.
         </span>
       )}
     </span>
@@ -623,7 +633,10 @@ function Outcome({ decision: d }: { readonly decision: BoardDecision }) {
         ) : (
           "Job sheet with the stock sheet"
         )}
-        <span className="text-muted-foreground"> · {byAt(d.processedByName, d.processedAt)}</span>
+        <span data-aside="note" className="text-muted-foreground">
+          {" "}
+          · {byAt(d.processedByName, d.processedAt)}
+        </span>
       </span>
     );
   }
@@ -631,7 +644,10 @@ function Outcome({ decision: d }: { readonly decision: BoardDecision }) {
     return (
       <span>
         {d.cancelReason || "No reason given"}
-        <span className="text-muted-foreground"> · {dateTime(d.cancelledAt)}</span>
+        <span data-aside="note" className="text-muted-foreground">
+          {" "}
+          · {dateTime(d.cancelledAt)}
+        </span>
       </span>
     );
   }
@@ -714,11 +730,11 @@ export function BoardDecisionTable({
       header: "Customer",
       priority: 1,
       cell: (d) => (
-        <OneLine text={d.customerName ?? d.customerCode} className="max-w-36">
+        <NameCell text={d.customerName ?? d.customerCode ?? ""}>
           {d.customerCode && (
             <CustomerLink code={d.customerCode}>{d.customerName ?? d.customerCode}</CustomerLink>
           )}
-        </OneLine>
+        </NameCell>
       ),
       sort: (d) => d.customerName ?? d.customerCode,
     },

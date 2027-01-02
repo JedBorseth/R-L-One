@@ -98,7 +98,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   },
   {
     header: "Stock on hand",
-    priority: 1,
+    priority: "phone",
     cell: (m) => qty(m.stockAfter),
     numeric: true,
     sort: (m) => m.stockAfter,

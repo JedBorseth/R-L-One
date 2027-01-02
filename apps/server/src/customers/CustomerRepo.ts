@@ -37,7 +37,13 @@ import { actorId } from "../shared/Actor.ts";
 import { withPin } from "../shared/addressPin.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import {
+  blankLast,
+  keysetPage,
+  type ListPageOf,
+  type SortKey,
+  wordKeys,
+} from "../shared/Paging.ts";
 import { sameDaysLastMonth } from "../shared/sameDays.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
@@ -62,9 +68,8 @@ const LAST_CONTACT_ON = `(SELECT max(a.occurred_on) FROM customer_activities a
 /** When the account's earliest open CRM task is due. */
 const NEXT_FOLLOW_UP_ON = `(SELECT min(t.due_on) FROM crm_tasks t
                              WHERE t.customer_code = customers.code AND t.completed_at IS NULL)`;
-/** Accounts nobody has contacted sort as the longest ago, and those with nothing due last. */
-const NEVER = "0001-01-01";
-const NOTHING_DUE = "9999-12-31";
+/** What stands for a day in the sort keys of an account without one, which is listed last. */
+const NO_DAY = "9999-12-31";
 
 /** What is wrong with a customer's tax code where it is billed (`CustomerSummary.taxProblem`). */
 const TAX_PROBLEM = `(CASE WHEN customers.account_type <> 'prospect' THEN
@@ -77,10 +82,11 @@ const customerSortKeys: Record<
   ReadonlyArray<SortKey<CustomerSummary>>
 > = {
   code: [codeKey],
-  name: [{ sql: "name", type: "text", value: (c) => c.name }, codeKey],
+  name: [...wordKeys<CustomerSummary>("name", (c) => c.name), codeKey],
   accountType: [{ sql: "account_type", type: "text", value: (c) => c.accountType }, codeKey],
   // In pipeline order, then accounts with no stage.
   stage: [
+    blankLast("pipeline_stage IS NULL", (c) => c.pipelineStage === null),
     {
       sql: `coalesce(array_position(ARRAY[${pipelineStages.map((s) => `'${s}'`).join(",")}]::text[], pipeline_stage), ${pipelineStages.length + 1})`,
       type: "int",
@@ -91,26 +97,23 @@ const customerSortKeys: Record<
     },
     codeKey,
   ],
-  rep: [{ sql: "coalesce(rep_code, '')", type: "text", value: (c) => c.repCode ?? "" }, codeKey],
-  // Accounts with no city on file come after the ones with one.
-  city: [
-    { sql: "(city = '')", type: "boolean", value: (c) => c.city === "" },
-    { sql: "city", type: "text", value: (c) => c.city },
-    codeKey,
-  ],
+  rep: [...wordKeys<CustomerSummary>("coalesce(rep_code, '')", (c) => c.repCode ?? ""), codeKey],
+  city: [...wordKeys<CustomerSummary>("city", (c) => c.city), codeKey],
   lastContact: [
+    blankLast(`${LAST_CONTACT_ON} IS NULL`, (c) => c.lastContactOn === null),
     {
-      sql: `coalesce(${LAST_CONTACT_ON}, '${NEVER}')`,
+      sql: `coalesce(${LAST_CONTACT_ON}, '${NO_DAY}')`,
       type: "date",
-      value: (c) => c.lastContactOn ?? NEVER,
+      value: (c) => c.lastContactOn ?? NO_DAY,
     },
     codeKey,
   ],
   nextFollowUp: [
+    blankLast(`${NEXT_FOLLOW_UP_ON} IS NULL`, (c) => c.nextFollowUpOn === null),
     {
-      sql: `coalesce(${NEXT_FOLLOW_UP_ON}, '${NOTHING_DUE}')`,
+      sql: `coalesce(${NEXT_FOLLOW_UP_ON}, '${NO_DAY}')`,
       type: "date",
-      value: (c) => c.nextFollowUpOn ?? NOTHING_DUE,
+      value: (c) => c.nextFollowUpOn ?? NO_DAY,
     },
     codeKey,
   ],
