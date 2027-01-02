@@ -22,12 +22,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import { describeFailure } from "@/components/production/status";
+import { MovePalletDialog } from "@/components/stock/move-pallet-dialog";
 import { palletNumber } from "@/components/stock/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
-import { openedLater } from "@/lib/preloadable";
 import { useTakesScans } from "@/lib/scans";
 import { useTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
@@ -48,10 +48,6 @@ import {
   useNow,
   whatText,
 } from "./model";
-
-const MovePalletDialog = openedLater(() =>
-  import("@/components/stock/move-pallet-dialog").then((m) => m.MovePalletDialog),
-);
 
 /**
  * The Forklift screen (Trello card 1mJYpwWj): a tablet on the forklift, used while it is

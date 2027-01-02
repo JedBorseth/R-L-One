@@ -6,7 +6,6 @@ import { DieTypeRepo } from "./DieTypeRepo.ts";
 import { ToolingRepo } from "./ToolingRepo.ts";
 import { ToolingSettingsRepo } from "./ToolingSettingsRepo.ts";
 
-/** What a tool cost and what customers paid for it are for staff with `costs.view`. */
 const blankTooling = (tool: Tooling) =>
   new Tooling({
     ...tool,
@@ -17,10 +16,6 @@ const blankTooling = (tool: Tooling) =>
 
 const blankNeed = (need: ToolingNeed) => new ToolingNeed({ ...need, charge: null });
 
-/**
- * The die and printing plate register, die types (Setup > Die types) and Tooling to order.
- * Requires `SqlClient`.
- */
 export const ToolingHandlers = ToolingRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ToolingRepo;

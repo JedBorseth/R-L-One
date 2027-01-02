@@ -14,9 +14,8 @@ import { EXPECTED_ON } from "../purchasing/expectedOn.ts";
 export { DECIDED_STOCK_PART };
 
 /**
- * Where a job's board is, worked out from its POs, pallets and issues. Used by the board
- * status (`QueueRepo.boardStatus`), the dashboard's queues and the pallet list's "board to
- * issue" filter, so all three agree.
+ * Shared by the board status, the dashboard's queues and the pallet list's "board to issue" filter,
+ * so all three agree.
  */
 
 const boardHeld = (which = "") => `coalesce((
@@ -24,13 +23,10 @@ const boardHeld = (which = "") => `coalesce((
     WHERE bpl.works_order_no = w.wo_no AND bpl.quantity > 0 AND bpl.not_as_ordered IS NULL
       AND bpp.kind IN ${BOARD_KINDS}${which}), 0)::float8`;
 
-/** Board and roll held on open pallets for job `w`, less sheets set aside as not as ordered. */
+/** Less sheets set aside as not as ordered. */
 export const BOARD_HELD = boardHeld();
 
-/**
- * Open board PO lines for job `w`: ordered for the job (not one of its outwork steps), or for
- * its order line, as Board to order counts them.
- */
+/** Ordered for the job (not for an outwork step), or for its order line. */
 export const OPEN_BOARD_LINES = `
     FROM purchase_order_lines bol JOIN parts bop ON bop.id = bol.part_id
     WHERE bol.status IN ('open', 'part_received') AND bop.kind IN ${BOARD_KINDS}
@@ -43,13 +39,9 @@ export const BOARD_ON_ORDER = `coalesce((
 
 export const BOARD_DUE_ON = `(SELECT min(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
 
-/** The day the last of the board on order for job `w` is expected. */
 export const BOARD_LAST_DUE_ON = `(SELECT max(${EXPECTED_ON("bol")}) ${OPEN_BOARD_LINES})`;
 
-/**
- * The purchase orders with board for job `w`, as `OPEN_BOARD_LINES` counts them but received
- * ones too (not cancelled), oldest first: where the job page links its board.
- */
+/** As `OPEN_BOARD_LINES` counts them, but received ones too; oldest first. */
 export const BOARD_PO_NOS = `coalesce((
     SELECT json_agg(DISTINCT bol.po_no ORDER BY bol.po_no)
     FROM purchase_order_lines bol JOIN parts bop ON bop.id = bol.part_id
@@ -58,10 +50,7 @@ export const BOARD_PO_NOS = `coalesce((
            OR (w.sales_order_line_id IS NOT NULL
                AND bol.sales_order_line_id = w.sales_order_line_id))), '[]'::json)`;
 
-/**
- * The `JobBoardState` of job `w` (joined to its part `p` and spec version `v`), given the
- * lateral `b` with `issued`, `held`, `on_order` and `due_on`, and `today` as an SQL date.
- */
+/** Given the lateral `b` of `BOARD_FIGURES`, and `today` as an SQL date. */
 export const boardState = (today: string) => `
   CASE WHEN NOT ${NEEDS_BOARD} THEN 'not_needed'
        WHEN b.issued > 0 OR ${RACK_TRIM} THEN 'issued'
@@ -74,8 +63,8 @@ export const boardState = (today: string) => `
        ELSE 'to_order' END`;
 
 /**
- * The lateral `b` that `boardState` reads, for job `w` (with `v` as above). A laminated job's
- * inner sleeves do not count as its board being in or issued: it still needs its outer's.
+ * A laminated job's inner sleeves do not count as its board being in or issued: it still needs its
+ * outer's.
  */
 export const BOARD_FIGURES = `
   CROSS JOIN LATERAL (
@@ -84,17 +73,13 @@ export const BOARD_FIGURES = `
            ${BOARD_DUE_ON} AS due_on
   ) b`;
 
-/** Outstanding jobs `w` (with `p`, `v` and `b` as above). */
 export const BOARD_JOBS_FROM = `
   works_orders w
   JOIN parts p ON p.id = w.part_id
   LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
   ${BOARD_FIGURES}`;
 
-/**
- * Pallet `alias` is board held for an open or in-progress job that has had no board issued:
- * in, and waiting to go to its job.
- */
+/** In, and waiting to go to its job: none has been issued yet. */
 export const BOARD_TO_ISSUE = (alias: string) => `(
   ${alias}.quantity > 0 AND ${alias}.not_as_ordered IS NULL
   AND EXISTS (SELECT 1 FROM parts tip WHERE tip.id = ${alias}.part_id AND tip.kind IN ${BOARD_KINDS})
@@ -110,9 +95,8 @@ const BOARD_LEAD_DAYS = `coalesce((SELECT ps.board_lead_days FROM planning_setti
     WHERE ps.id = 1), 3)`;
 
 /**
- * The day of job `w`'s first step not done yet that has a date; null when none has one. A step a
- * supplier does has no planned day: its board is wanted `BOARD_LEAD_DAYS` before the work is due
- * back or, while it is not on order, before our first planned step after it.
+ * A step a supplier does has no planned day: its board is wanted `BOARD_LEAD_DAYS` before the work
+ * is due back or, while it is not on order, before our first planned step after it.
  */
 const FIRST_PLANNED_ON = `(SELECT min(CASE
       WHEN o.outside_process_code IS NULL THEN o.planned_on
@@ -125,35 +109,29 @@ const FIRST_PLANNED_ON = `(SELECT min(CASE
     FROM job_operations o WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
 
 /**
- * The day job `w` runs: its first step of ours still to do that is planned; null when none is.
- * What domain `arrivesAfterRun` compares its board's due date with.
+ * Its first step of ours still to do that is planned. Domain `arrivesAfterRun` compares it with its
+ * board's due date.
  */
 export const JOB_RUNS_ON = `(SELECT min(o.planned_on) FROM job_operations o
     WHERE o.wo_no = w.wo_no AND ${IN_HOUSE} AND NOT ${stepDone("o")})`;
 
-/**
- * The customer's due date for job `w`: its order line's (`l`, `sales_order_lines`, joined on
- * `w.sales_order_line_id`), else the job's own for a job with no order.
- */
+/** Its order line's (`l`), else the job's own. */
 export const CUSTOMER_DUE_ON = `coalesce(l.due_on, w.due_on)`;
 
 /**
- * When job `w`'s board is needed, one rule for Board to order and Board decisions (Trello card
- * 112): the board required date the order was entered with, else the day of its first step with
- * a date, outside work included (`FIRST_PLANNED_ON`), else an estimate: `planning_settings.board_lead_days` of the plant's
- * working days before the customer's due date (`plant_working_days_before`, migration
- * `20270209171303`). Needs `l` joined, as `CUSTOMER_DUE_ON` does.
+ * One rule for Board to order and Board decisions (Trello card 112): the board required date, else
+ * `FIRST_PLANNED_ON`, else `board_lead_days` of the plant's working days before the customer's due
+ * date.
  */
 export const BOARD_NEEDED_BY = `coalesce(w.board_required_on, ${FIRST_PLANNED_ON},
     plant_working_days_before(${CUSTOMER_DUE_ON},
       ${BOARD_LEAD_DAYS}))`;
 
-/** True when `BOARD_NEEDED_BY` is the estimate: no board required date, and nothing planned. */
 export const BOARD_NEEDED_ESTIMATED = `(w.board_required_on IS NULL AND ${FIRST_PLANNED_ON} IS NULL)`;
 
 /**
- * Job `w` is cut from a roll someone planned for it or issued to it, so it is not waiting for
- * sheets to be bought. Rolls are kept in pounds, not sheets, so they are not part of the cover.
+ * So it is not waiting for sheets to be bought. Rolls are kept in pounds, so they are not part of
+ * the cover.
  */
 export const ROLL_FOR_JOB = `(EXISTS (SELECT 1 FROM job_rolls jr
     WHERE jr.wo_no = w.wo_no AND jr.used_at IS NULL)

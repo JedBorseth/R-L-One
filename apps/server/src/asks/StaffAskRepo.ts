@@ -1,6 +1,7 @@
 import {
   type AskStaffInput,
   COMMENT_KIND_LABELS,
+  type CommentKind,
   CurrentUser,
   STAFF_ASK_KINDS,
   STAFF_ASKS,
@@ -16,17 +17,20 @@ import { RETURN_TO_CREDIT } from "../despatch/returnsToCredit.ts";
 import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.ts";
 import { activeWith, canOpen, staffWhere } from "../notifications/recipients.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
-const decodeAsks = Schema.decodeUnknownEffect(Schema.Array(StaffAsk));
+const readAsks = rowsAs(StaffAsk);
+const readAsked = rowsOf({ ...StaffAsk.fields, askerId: Schema.NullOr(Schema.String) });
 
-/** A record somebody asks about: how it is named, its page, and why there is nothing to do. */
-const RecordRow = Schema.Struct({
+const nameOf = (person: { readonly name: string; readonly email: string }) =>
+  person.name || person.email;
+
+const readRecords = rowsOf({
   label: Schema.String,
   path: Schema.String,
   waits: Schema.Boolean,
 });
-const readRecords = rowsAs(RecordRow);
 
 /** What to say when the step was done already, or was never needed. */
 const NOTHING_TO_DO: { readonly [Kind in StaffAskKind]: string } = {
@@ -38,9 +42,8 @@ const NOTHING_TO_DO: { readonly [Kind in StaffAskKind]: string } = {
 };
 
 /**
- * Requests for a step only another role may do (docs/notifications.md). Asking tells everyone
- * who can do it; the database closes a request, and takes its unread notices back, when the work
- * is done (`close_staff_asks`).
+ * Requests for a step only another role may do (docs/notifications.md). The database closes one,
+ * and takes its unread notices back, when the work is done (`close_staff_asks`).
  */
 export class StaffAskRepo extends Context.Service<StaffAskRepo>()("rl-one/asks/StaffAskRepo", {
   make: Effect.gen(function* () {
@@ -58,7 +61,7 @@ export class StaffAskRepo extends Context.Service<StaffAskRepo>()("rl-one/asks/S
       const [ask] = yield* sql`
           SELECT ${columns} FROM staff_asks a
           WHERE a.kind = ${kind} AND a.record_key = ${recordKey} AND a.closed_at IS NULL
-        `.pipe(Effect.flatMap(decodeAsks), Effect.orDie);
+        `.pipe(readAsks);
       return ask ?? null;
     });
 
@@ -99,64 +102,72 @@ export class StaffAskRepo extends Context.Service<StaffAskRepo>()("rl-one/asks/S
       }
     };
 
+    const tell = Effect.fn("StaffAskRepo.tell")(function* (
+      people: ReadonlyArray<{ readonly id: string }>,
+      record: {
+        readonly kind: CommentKind;
+        readonly key: string;
+        readonly label: string;
+        readonly path: string;
+      },
+      says: (by: string) => string,
+    ) {
+      const user = yield* CurrentUser;
+      yield* notifications.notify(
+        people.map((person) => ({
+          userId: person.id,
+          kind: "approval",
+          actorId: user.id,
+          actorName: nameOf(user),
+          recordKind: record.kind,
+          recordKey: record.key,
+          recordLabel: record.label,
+          path: record.path,
+          commentId: null,
+          excerpt: excerptOf(says(nameOf(user))),
+        })),
+      );
+    });
+
     const ask = Effect.fn("StaffAskRepo.ask")(function* (input: AskStaffInput) {
       const user = yield* CurrentUser;
       const rules = STAFF_ASKS[input.kind];
+      const nothingToDo = (why: string) =>
+        invalidState(COMMENT_KIND_LABELS[rules.record], input.recordKey, why);
       const note = (input.note ?? "").trim();
       if (rules.noteNeeded && note === "") {
         return yield* invalid("Say what you need changed");
       }
-      const [record] = yield* recordOf(input.kind, input.recordKey).pipe(readRecords);
-      if (record === undefined) {
-        return yield* notFound(COMMENT_KIND_LABELS[rules.record], input.recordKey);
-      }
-      if (!record.waits) {
-        return yield* invalidState(
-          COMMENT_KIND_LABELS[rules.record],
-          input.recordKey,
-          NOTHING_TO_DO[input.kind],
-        );
-      }
+      const record = yield* recordOf(input.kind, input.recordKey).pipe(
+        readRecords,
+        oneOr(notFound(COMMENT_KIND_LABELS[rules.record], input.recordKey)),
+      );
+      if (!record.waits) return yield* nothingToDo(NOTHING_TO_DO[input.kind]);
       const people = (yield* staffWhere(sql, sql.literal(activeWith(rules.permission)))).filter(
         (person) => person.id !== user.id && canOpen(rules.record, person),
       );
       if (people.length === 0) {
         return yield* invalid("Nobody else who can do this uses RL One yet: ask an admin");
       }
-      const name = user.name || user.email;
-      const told = people.map((p) => p.name || p.email).sort((a, b) => a.localeCompare(b));
+      const told = people.map(nameOf).sort((a, b) => a.localeCompare(b));
       // Two people asking at once: the second finds the first one's.
       const [made] = yield* sql`
             INSERT INTO staff_asks AS a
               (kind, record_kind, record_key, label, path, note, asked_by, asked_name, told)
             VALUES (${input.kind}, ${rules.record}, ${input.recordKey}, ${record.label},
-                    ${record.path}, ${note}, ${user.id}, ${name},
+                    ${record.path}, ${note}, ${user.id}, ${nameOf(user)},
                     ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(told)}::text::jsonb)))
             ON CONFLICT (kind, record_key) WHERE closed_at IS NULL DO NOTHING
             RETURNING ${columns}
-          `.pipe(Effect.flatMap(decodeAsks), Effect.orDie);
+          `.pipe(readAsks);
       if (made === undefined) {
         const already = yield* waiting(input.kind, input.recordKey);
-        if (already !== null) return already;
-        return yield* invalidState(
-          COMMENT_KIND_LABELS[rules.record],
-          input.recordKey,
-          "Somebody just dealt with this: reload to see it",
-        );
+        return already ?? (yield* nothingToDo("Somebody just dealt with this: reload to see it"));
       }
-      yield* notifications.notify(
-        people.map((person) => ({
-          userId: person.id,
-          kind: "approval",
-          actorId: user.id,
-          actorName: name,
-          recordKind: rules.record,
-          recordKey: input.recordKey,
-          recordLabel: record.label,
-          path: record.path,
-          commentId: null,
-          excerpt: excerptOf(`${name} asked you to ${rules.wants}${note ? `: ${note}` : ""}`),
-        })),
+      yield* tell(
+        people,
+        { kind: rules.record, key: input.recordKey, label: record.label, path: record.path },
+        (by) => `${by} asked you to ${rules.wants}${note ? `: ${note}` : ""}`,
       );
       return made;
     });
@@ -170,17 +181,15 @@ export class StaffAskRepo extends Context.Service<StaffAskRepo>()("rl-one/asks/S
           SELECT ${columns} FROM staff_asks a
           WHERE a.closed_at IS NULL AND a.kind IN ${sql.in(kinds)}
           ORDER BY a.asked_at, a.id
-        `.pipe(Effect.flatMap(decodeAsks), Effect.orDie);
+        `.pipe(readAsks);
     }).pipe(Effect.withSpan("StaffAskRepo.mine"));
 
     const byId = Effect.fn("StaffAskRepo.byId")(function* (id: number) {
-      const rows = yield* sql<{ readonly askerId: string | null }>`
+      const { askerId, ...ask } = yield* sql`
           SELECT ${columns}, a.asked_by AS "askerId" FROM staff_asks a
           WHERE a.id = ${id} AND a.closed_at IS NULL
-        `.pipe(Effect.orDie);
-      const [ask] = yield* decodeAsks(rows).pipe(Effect.orDie);
-      if (ask === undefined) return yield* notFound("request", id);
-      return { ask, askerId: rows[0]?.askerId ?? null };
+        `.pipe(readAsked, oneOr(notFound("request", id)));
+      return { ask, askerId };
     });
 
     const close = Effect.fn("StaffAskRepo.close")(function* (id: number) {
@@ -204,21 +213,10 @@ export class StaffAskRepo extends Context.Service<StaffAskRepo>()("rl-one/asks/S
         const done = yield* approve;
         if (asked !== undefined) {
           const people = yield* staffWhere(sql, sql`u.id = ${asked.id}`);
-          yield* notifications.notify(
-            people
-              .filter((person) => canOpen("spec", person))
-              .map((person) => ({
-                userId: person.id,
-                kind: "approval",
-                actorId: user.id,
-                actorName: user.name || user.email,
-                recordKind: "spec",
-                recordKey: specNo,
-                recordLabel: asked.label,
-                path: `/specs/${specNo}`,
-                commentId: null,
-                excerpt: excerptOf(`Approved by ${user.name || user.email}: it can be ordered now`),
-              })),
+          yield* tell(
+            people.filter((person) => canOpen("spec", person)),
+            { kind: "spec", key: specNo, label: asked.label, path: `/specs/${specNo}` },
+            (by) => `Approved by ${by}: it can be ordered now`,
           );
         }
         return done;

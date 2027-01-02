@@ -73,10 +73,7 @@ import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
 import { WatchHandlers } from "./watching/handlers.ts";
 
-/**
- * Every RPC handler the backend serves, one layer per group of `RlOneRpcs`, plus the
- * middleware the contract declares. Requires a `SqlClient`.
- */
+/** One layer per group of `RlOneRpcs`, plus the middleware the contract declares. */
 export const RpcHandlers = Layer.mergeAll(
   ChangeHistoryHandlers,
   CommentHandlers,

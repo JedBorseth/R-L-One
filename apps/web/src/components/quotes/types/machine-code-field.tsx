@@ -12,7 +12,6 @@ import { formatMoney, formatNumber } from "@/lib/format";
 import { machinesAtom } from "@/rpc/production";
 import { SelectInput } from "../fields.tsx";
 
-/** Setup's machines, by code, with the figures quotes read from them. */
 export function useMachineLookup(): MachineLookup {
   const result = useAtomValue(machinesAtom);
   const machines = AsyncResult.isSuccess(result) ? result.value : NO_MACHINES;
@@ -48,14 +47,11 @@ export function useMachineFedRates<T>(ratesKey: string, table: T) {
   return { shown, machineOf };
 }
 
-/** Whether a row on machine `m` reads its rate, set-up or speed from Setup. */
 export const fedBy = (m: MachineFigures | null, what: "rate" | "setup" | "speed"): boolean =>
   m !== null && (what === "rate" || (what === "setup" ? m.setupMin !== null : m.runPerHr !== null));
 
-/** "From BHS on Setup › Machines", for the boxes a machine fills. */
 export const fedHint = (m: MachineFigures | null) => (m === null ? undefined : `From ${m.code}`);
 
-/** What a rate row takes from the machine it names. */
 const figuresText = (m: MachineFigures) =>
   [
     `${formatMoney(m.hourly)}/hr`,

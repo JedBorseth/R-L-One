@@ -6,7 +6,7 @@ import {
   BRIEF_PLAN_DAYS,
   BRIEF_ROWS,
   BriefBoardShortage,
-  type BriefDeliveryAtRisk,
+  BriefDeliveryAtRisk,
   BriefFinishingLate,
   BriefJobSheet,
   BriefLateArrival,
@@ -26,6 +26,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays, ProductionCalendar } from "../production/Calendar.ts";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
@@ -40,7 +41,6 @@ import { nextDueOn } from "../sales/deliveries.ts";
 import { rowsOf } from "../shared/rows.ts";
 import { ScheduleRepo } from "../transport/ScheduleRepo.ts";
 
-/** Job `w` is outstanding. */
 const OUTSTANDING = "w.status IN ('open', 'in_progress')";
 
 /** Earliest planned day of a step of job `w` still to do, as the Production list shows it. */
@@ -48,7 +48,6 @@ const PLANNED_ON = `(
   SELECT min(o.planned_on) FROM job_operations o
   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL)`;
 
-/** `JobFields` of job `w`, with `WORKS_ORDER_JOINS`. */
 const JOB_COLUMNS = `
   w.wo_no AS "woNo", w.status, c.code AS "customerCode", c.name AS "customerName",
   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -62,20 +61,20 @@ const JOB_COLUMNS = `
 const HOURS_TOLERANCE = 1e-6;
 const hours = (value: number) => Math.round(value * 100) / 100;
 
+/** What a delivery at risk says as the schedule does. */
+const {
+  problems: _problems,
+  woNo: _woNo,
+  jobStatus: _jobStatus,
+  ...asScheduled
+} = BriefDeliveryAtRisk.fields;
+
 const Total = { total: Schema.Int };
 const readTasks = rowsOf({
   ...BriefTask.fields,
   ...Total,
   list: Schema.Literals(["overdue", "dueToday", "recentlyCompleted"]),
 });
-const readOverdueJobs = rowsOf({ ...BriefOverdueJob.fields, ...Total });
-const readFinishingLate = rowsOf({ ...BriefFinishingLate.fields, ...Total });
-const readArrivesLate = rowsOf({ ...BriefLateArrival.fields, ...Total });
-const readLateLines = rowsOf({ ...BriefLateLine.fields, ...Total });
-const readMoved = rowsOf({ ...BriefMovedLine.fields, ...Total, untold: Schema.Int });
-const readShortages = rowsOf({ ...BriefBoardShortage.fields, ...Total });
-const readJobSheets = rowsOf({ ...BriefJobSheet.fields, ...Total });
-const readPurchaseOrders = rowsOf({ ...BriefOverduePurchaseOrder.fields, ...Total });
 const readLoads = rowsOf({
   machineCode: Schema.String,
   machineName: Schema.String,
@@ -91,9 +90,9 @@ const listed = <Row extends { readonly total: number }>(rows: ReadonlyArray<Row>
 });
 
 /**
- * The operations brief (domain `Brief.ts`). Each section is one statement (the machines' hours
- * take two more), built from the SQL the screens it agrees with use: the planning board, the
- * Production list and plan, the delivery schedule and the dashboard's queues.
+ * The operations brief (domain `Brief.ts`), built from the SQL of the screens it has to agree with:
+ * the planning board, the Production list and plan, the delivery schedule and the dashboard's
+ * queues.
  */
 export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefRepo", {
   make: Effect.gen(function* () {
@@ -155,11 +154,8 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
       };
     });
 
-    const overdueJobs = Effect.fn("BriefRepo.overdueJobs")(function* (
-      asOf: IsoDate,
-      limit: number,
-    ) {
-      const rows = yield* sql`
+    const overdueJobs = (asOf: IsoDate, limit: number) =>
+      sql`
           WITH hit AS (
             SELECT w.wo_no, count(*) OVER ()::int AS total FROM works_orders w
             WHERE ${sql.literal(ON_PLAN)} AND w.due_on < ${asOf}::date
@@ -171,17 +167,15 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
                  ${sql.literal(PLANNED_ON)}::text AS "plannedOn"
           FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY w.due_on, w.wo_no
-        `.pipe(readOverdueJobs);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefOverdueJob.fields, ...Total }), Effect.map(listed));
 
-    const finishingLate = Effect.fn("BriefRepo.finishingLate")(function* (
+    const finishingLate = (
       asOf: IsoDate,
       limit: number,
       /** Leaves out jobs already overdue. */
       notYetDue = false,
-    ) {
-      const rows = yield* sql`
+    ) =>
+      sql`
           WITH hit AS (
             SELECT w.wo_no, f.planned_on, f.machine_code, f.planned_on - w.due_on AS days,
                    w.due_on < ${asOf}::date AS overdue, count(*) OVER ()::int AS total
@@ -196,13 +190,11 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
                  hit.days AS "daysAfterDue", hit.overdue
           FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY hit.overdue, hit.days DESC, w.wo_no
-        `.pipe(readFinishingLate);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefFinishingLate.fields, ...Total }), Effect.map(listed));
 
     /** Jobs planned to run before their board, or work a supplier has, is due in. */
-    const arrivesLate = Effect.fn("BriefRepo.arrivesLate")(function* (limit: number) {
-      const rows = yield* sql`
+    const arrivesLate = (limit: number) =>
+      sql`
           SELECT count(*) OVER ()::int AS total, ${sql.literal(JOB_COLUMNS)},
                  a.waits_for AS "waitsFor", a.po_no AS "poNo", a.expected_on::text AS "expectedOn",
                  a.machine_code AS "machineCode", a.planned_on::text AS "plannedOn",
@@ -210,21 +202,15 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
           FROM ${sql.literal(lateArrivalsSql())} a
           JOIN works_orders w ON w.wo_no = a.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY a.planned_on, a.wo_no, a.waits_for LIMIT ${limit}
-        `.pipe(readArrivesLate);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefLateArrival.fields, ...Total }), Effect.map(listed));
 
     /**
-     * Open order lines no outstanding job makes: those past the date of their next delivery on
-     * `asOf`, or, `ahead`, those due later whose goods are expected after they are due.
+     * Order lines no outstanding job makes: late on `asOf`, or, `ahead`, due later but expected
+     * later still.
      */
-    const lateLines = Effect.fn("BriefRepo.lateLines")(function* (
-      asOf: IsoDate,
-      limit: number,
-      ahead: boolean,
-    ) {
+    const lateLines = (asOf: IsoDate, limit: number, ahead: boolean) => {
       const late = ahead ? sql`po.expected_on - due.on_day` : sql`${asOf}::date - due.on_day`;
-      const rows = yield* sql`
+      return sql`
           SELECT count(*) OVER ()::int AS total, l.order_no AS "orderNo", l.line_no AS "lineNo",
                  l.id AS "salesOrderLineId", so.customer_code AS "customerCode",
                  c.name AS "customerName",
@@ -259,9 +245,8 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
                 : sql`due.on_day < ${asOf}::date`
             }
           ORDER BY "daysLate" DESC, l.order_no, l.line_no LIMIT ${limit}
-        `.pipe(readLateLines);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefLateLine.fields, ...Total }), Effect.map(listed));
+    };
 
     /** Order lines due later than we first promised, those nobody told the customer of first. */
     const movedLines = Effect.fn("BriefRepo.movedLines")(function* (limit: number) {
@@ -273,7 +258,7 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
           ORDER BY x."dateMove" ->> 'customerToldOn' IS NOT NULL, x."dateMove" ->> 'dueOn',
                    x."orderNo", x."lineNo", x."callOffSeq"
           LIMIT ${limit}
-        `.pipe(readMoved);
+        `.pipe(rowsOf({ ...BriefMovedLine.fields, ...Total, untold: Schema.Int }));
       return {
         ...listed(rows.map(({ untold: _, ...row }) => row)),
         untold: rows[0]?.untold ?? 0,
@@ -281,8 +266,8 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
     });
 
     /**
-     * The planning board's rows past their hours: a machine's load is its own steps and those
-     * of the machines planned on it, against its own calendar.
+     * A machine's load is its own steps and those of the machines planned on it, against its own
+     * calendar.
      */
     const overloadedDays = Effect.fn("BriefRepo.overloadedDays")(function* (
       asOf: IsoDate,
@@ -349,7 +334,7 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
           ) x
           WHERE x.board IS NOT NULL AND NOT (x.board ->> 'inStock')::boolean
           ORDER BY x."plannedOn", x."dueOn", x."woNo" LIMIT ${limit}
-        `.pipe(readShortages);
+        `.pipe(rowsOf({ ...BriefBoardShortage.fields, ...Total }));
       return listed(
         rows.map((row) => {
           // The board status says late as of today; the brief, as of its own day.
@@ -372,43 +357,23 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
         to: addDays(asOf, BRIEF_DELIVERY_DAYS),
         limit,
       });
-      return {
-        count: rows[0]?.total ?? 0,
-        rows: rows.map(
-          (r): BriefDeliveryAtRisk => ({
-            problems: [
-              ...(r.covered ? [] : (["short_of_stock"] as const)),
-              ...(r.onOurTrips && r.tripNo === null ? (["no_trip"] as const) : []),
-            ],
-            orderNo: r.orderNo,
-            lineNo: r.lineNo,
-            callOffSeq: r.callOffSeq,
-            dueOn: r.dueOn,
-            customerCode: r.customerCode,
-            customerName: r.customerName,
-            customerPo: r.customerPo,
-            partNo: r.partNo,
-            description: r.description,
-            quantity: r.quantity,
-            lineOutstandingQty: r.lineOutstandingQty,
-            allocatedStock: r.allocatedStock,
-            freeStock: r.freeStock,
-            deliveryMethod: r.deliveryMethod,
-            tripNo: r.tripNo,
-            tripDate: r.tripDate,
-            woNo: r.worksOrderNo,
-            jobStatus: r.jobStatus as BriefDeliveryAtRisk["jobStatus"],
-          }),
-        ),
-      };
+      return listed(
+        rows.map((row) => ({
+          ...Struct.pick(row, Struct.keys(asScheduled)),
+          total: row.total,
+          problems: [
+            ...(row.covered ? [] : (["short_of_stock"] as const)),
+            ...(row.onOurTrips && row.tripNo === null ? (["no_trip"] as const) : []),
+          ],
+          woNo: row.worksOrderNo,
+          jobStatus: row.jobStatus as BriefDeliveryAtRisk["jobStatus"],
+        })),
+      );
     });
 
     /** The lines `latePurchaseOrderLines` counts (`QueueRepo`). */
-    const overduePurchaseOrders = Effect.fn("BriefRepo.overduePurchaseOrders")(function* (
-      asOf: IsoDate,
-      limit: number,
-    ) {
-      const rows = yield* sql`
+    const overduePurchaseOrders = (asOf: IsoDate, limit: number) =>
+      sql`
           SELECT count(*) OVER ()::int AS total, l.po_no AS "poNo", l.line_no AS "lineNo",
                  su.code AS "supplierCode", su.name AS "supplierName",
                  coalesce(pt.kind, 'other') AS kind, po.category, pt.part_no AS "partNo",
@@ -435,17 +400,11 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
           WHERE l.status IN ('open', 'part_received') AND po.status = 'open'
             AND ex.on_day < ${asOf}::date
           ORDER BY ex.on_day, l.po_no, l.line_no LIMIT ${limit}
-        `.pipe(readPurchaseOrders);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefOverduePurchaseOrder.fields, ...Total }), Effect.map(listed));
 
     /** The Production list's "Job sheets to print", of the jobs needed by the next working day. */
-    const outstandingJobSheets = Effect.fn("BriefRepo.outstandingJobSheets")(function* (
-      asOf: IsoDate,
-      nextWorkingDay: IsoDate,
-      limit: number,
-    ) {
-      const rows = yield* sql`
+    const outstandingJobSheets = (asOf: IsoDate, nextWorkingDay: IsoDate, limit: number) =>
+      sql`
           WITH hit AS (
             SELECT w.wo_no, pl.planned_on, least(pl.planned_on, w.due_on) AS needed_on,
                    count(*) OVER ()::int AS total
@@ -460,9 +419,7 @@ export class BriefRepo extends Context.Service<BriefRepo>()("rl-one/brief/BriefR
                  w.due_on < ${asOf}::date AS overdue
           FROM hit JOIN works_orders w ON w.wo_no = hit.wo_no ${sql.literal(WORKS_ORDER_JOINS)}
           ORDER BY hit.needed_on, w.due_on, w.wo_no
-        `.pipe(readJobSheets);
-      return listed(rows);
-    });
+        `.pipe(rowsOf({ ...BriefJobSheet.fields, ...Total }), Effect.map(listed));
 
     /** `user`: whose tasks, and whose permissions decide the sections. */
     const brief = Effect.fn("BriefRepo.brief")(function* (

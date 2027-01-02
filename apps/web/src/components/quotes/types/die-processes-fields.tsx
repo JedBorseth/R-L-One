@@ -18,22 +18,12 @@ import {
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
+import { countOf, positive, rowsOf, within } from "./fields-of.ts";
+import { withOptional } from "./flags.ts";
 
-const STRIPPING = ["0", "1", "2", "3", "4"].map((value) => ({
-  value,
-  label: value === "0" ? "None" : value,
-}));
+const STRIPPING = ["None", "1", "2", "3", "4"].map((label, i) => ({ value: String(i), label }));
 
-const without = <K extends keyof DieProcess>(p: DieProcess, ...keys: ReadonlyArray<K>) =>
-  Object.fromEntries(Object.entries(p).filter(([k]) => !keys.some((x) => x === k))) as Omit<
-    DieProcess,
-    K
-  >;
-
-/**
- * A die cutting process for the larger quantities (docs/quoting.md, "A process for each break"):
- * short runs stay on the quote's own cutter, and each of these takes over from its quantity.
- */
+/** Die cutting processes that take over from a quantity (docs/quoting.md, "A process for each break"). */
 export function DieProcessesFields({
   value,
   onChange,
@@ -49,29 +39,27 @@ export function DieProcessesFields({
 }) {
   const over = useOverLayout();
   const list = value ?? [];
-  const set = (next: ReadonlyArray<DieProcess>) => onChange(next.length === 0 ? undefined : next);
-  const change = (i: number, next: DieProcess) => set(list.map((p, j) => (j === i ? next : p)));
+  const rows = rowsOf(list, (next) => onChange(next.length === 0 ? undefined : next));
   const add = () => {
     const last = Math.max(0, ...list.map((p) => p.fromQty));
-    set([
-      ...list,
-      {
-        fromQty: last > 0 ? last * 2 : 5000,
-        machine: cutters[0] ?? "rotary",
-        stripDiff: 0,
-        die: { cost: 0, number: "" },
-      },
-    ]);
+    rows.add({
+      fromQty: last > 0 ? last * 2 : 5000,
+      machine: cutters[0] ?? "rotary",
+      stripDiff: 0,
+      die: { cost: 0, number: "" },
+    });
   };
   return (
     <div className="space-y-2">
       {list.map((p, i) => {
         const what = `Process ${i + 1}`;
+        const f = rows.fields(i);
+        const die = within(f, "die");
         return (
           <LineItem
             key={i}
             title={`From ${p.fromQty.toLocaleString("en-CA")}: ${DIE_CUTTER_LABELS[p.machine].toLowerCase()}`}
-            onRemove={() => set(list.filter((_, j) => j !== i))}
+            onRemove={rows.onRemove(i)}
           >
             <FieldGrid cols={4}>
               <NumberInput
@@ -80,7 +68,7 @@ export function DieProcessesFields({
                 min={1}
                 value={p.fromQty}
                 whole
-                onChange={(v) => change(i, { ...p, fromQty: Math.max(1, Math.round(v ?? 1)) })}
+                onChange={(v) => f.set({ fromQty: countOf(v) })}
               />
               <SelectInput
                 aria-label={`${what} die cutter`}
@@ -88,11 +76,7 @@ export function DieProcessesFields({
                 value={p.machine}
                 options={cutters.map((c) => ({ value: c, label: DIE_CUTTER_LABELS[c] }))}
                 onChange={(machine) =>
-                  change(i, {
-                    ...p,
-                    machine,
-                    stripDiff: strippedByHand(machine) ? p.stripDiff : 0,
-                  })
+                  f.set({ machine, stripDiff: strippedByHand(machine) ? p.stripDiff : 0 })
                 }
               />
               {strippedByHand(p.machine) && (
@@ -101,58 +85,51 @@ export function DieProcessesFields({
                   label="Stripping"
                   value={String(p.stripDiff)}
                   options={STRIPPING}
-                  onChange={(v) => change(i, { ...p, stripDiff: Number(v) })}
+                  onChange={(v) => f.set({ stripDiff: Number(v) })}
                 />
               )}
               <NumberInput
                 aria-label={`${what} number out`}
                 label="Number out"
-                allowBlank
-                min={0}
                 placeholder="as above"
-                value={p.up ?? null}
                 whole
-                onChange={(v) =>
-                  change(i, v && v > 0 ? { ...p, up: Math.round(v) } : without(p, "up"))
-                }
                 hint={over.onProcess(i)}
+                {...f.orBlank("up")}
+                onChange={(v) => rows.replace(i, withOptional(p, "up", positive(v) ?? undefined))}
               />
               {ownSheet && (
                 <>
                   <InchInput
                     label="Its sheet size, width"
+                    {...f.of("sheetW")}
                     value={p.sheetW ?? 0}
-                    onChange={(sheetW) => change(i, { ...p, sheetW })}
                   />
                   <InchInput
                     label="Its sheet size, length"
+                    {...f.of("sheetL")}
                     value={p.sheetL ?? 0}
-                    onChange={(sheetL) => change(i, { ...p, sheetL })}
                   />
                 </>
               )}
               <TextInput
                 aria-label={`${what} die number`}
                 label="Its die number"
-                value={p.die.number}
                 placeholder="New or existing"
-                onChange={(number) => change(i, { ...p, die: { ...p.die, number } })}
+                {...die.of("number")}
               />
               <NumberInput
                 toCustomer
                 aria-label={`${what} new die`}
                 label="Its new die"
                 prefix="$"
-                min={0}
                 disabled={hasNoAmount(p.die)}
-                value={p.die.cost}
-                onChange={(cost) => change(i, { ...p, die: { ...p.die, cost: cost ?? 0 } })}
+                {...die.num("cost")}
               />
               <ToolingStateFields
                 what={`${what} die`}
                 className="col-span-2 self-end"
                 value={p.die}
-                onChange={(state) => change(i, { ...p, die: withToolingState(p.die, state) })}
+                onChange={(state) => f.set({ die: withToolingState(p.die, state) })}
               />
             </FieldGrid>
           </LineItem>

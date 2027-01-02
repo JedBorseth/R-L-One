@@ -9,7 +9,7 @@ import {
   timeOfDay,
 } from "@rl-one/domain";
 
-/** Minutes after midnight at the plant on `day` that `at` is: past a day's worth for a later day. */
+/** Past a day's worth for a later day. */
 export const minutesInto = (day: string, at: Date): number =>
   (Date.parse(`${plantMinute(at)}:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 60_000;
 
@@ -22,14 +22,12 @@ export const minuteOnTrip = (day: string, at: Date): number | null => {
 /** How long a trip is taken to last when none of its places are on the map. */
 const NO_ESTIMATE_MINUTES = 60;
 
-/** What of a trip says when its truck and driver are on the road. */
 export type TimedTrip = Pick<
   Trip,
   "tripNo" | "tripDate" | "truckCode" | "truckName" | "driverCode" | "driverName" | "departAt"
 > & {
   readonly status: string;
   readonly estimate: Trip["estimate"];
-  /** Stops it makes. */
   readonly calls: number;
 };
 
@@ -38,7 +36,6 @@ export const timedTrip = (t: Trip): TimedTrip => ({
   calls: t.stops.length + t.lines.length + t.pickups.length,
 });
 
-/** When a trip leaves and is back, in minutes after midnight on its day. */
 export const tripSpan = (
   trip: TimedTrip,
   settings: Pick<TransportSettings, "departAt" | "stopMinutes">,
@@ -55,9 +52,8 @@ const overlap = (a: readonly [number, number], b: readonly [number, number]) =>
   a[0] < b[1] && b[0] < a[1];
 
 /**
- * Trips of one day that want the same driver on two trucks, or the same truck, at the same time.
  * A trip that is back clashes with nothing. Two trips of one truck with no leaving time set on
- * either are not a clash yet: they are its runs of the day, not timed so far.
+ * either are its runs of the day, not timed so far.
  */
 export const clashesOf = (
   trip: TimedTrip,

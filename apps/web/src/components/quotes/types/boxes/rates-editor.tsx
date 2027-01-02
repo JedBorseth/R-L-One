@@ -9,10 +9,9 @@ import {
   RATED_CUTTERS,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   FieldGrid,
   InchInput,
@@ -22,6 +21,7 @@ import {
   SelectInput,
   TextInput,
 } from "../../fields.tsx";
+import { fieldsOf, rowsOf, within } from "../fields-of.ts";
 import type { RatesEditorProps } from "../form-types.ts";
 import { fedBy, MachineCodeField, useMachineFedRates } from "../machine-code-field.tsx";
 import { StartingRate } from "../starting-rate.tsx";
@@ -47,24 +47,20 @@ function CutterRates({ ctx }: Pick<RatesEditorProps, "ctx">) {
   );
 }
 
-/**
- * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
- * Values still equal to the shipped defaults say so (../starting-rate.tsx).
- */
+/** rl-erp's "B&P Hourly" and box & pad rules. */
 
 const DEFAULTS = defaultBoxesRates();
 
-type MachineNumber =
-  | "wages"
-  | "glue"
-  | "dies"
-  | "hydro"
-  | "ink"
-  | "setupHrs"
-  | "pcsPerHr"
-  | "smallSetupX";
 const MACHINE_FIELDS: ReadonlyArray<{
-  readonly key: MachineNumber;
+  readonly key:
+    | "wages"
+    | "glue"
+    | "dies"
+    | "hydro"
+    | "ink"
+    | "setupHrs"
+    | "pcsPerHr"
+    | "smallSetupX";
   readonly label: string;
   /** What a row on a machine reads from Setup › Machines instead. */
   readonly from?: "rate" | "setup" | "speed";
@@ -124,56 +120,39 @@ function AddFlute({
   );
 }
 
-function Placeholder({ on, children }: { readonly on: boolean; readonly children?: ReactNode }) {
-  if (!on) return children ?? null;
-  return <StartingRate />;
-}
+const Mark = ({ on }: { readonly on: boolean }) => on && <StartingRate />;
+
+/** Said without the mark when they are still the ones RL One came with. */
+const UNMARKED: ReadonlyArray<string> = ["truckLengthIn", "smallSqft", "customInkSetup"];
+
+type NumberKey = {
+  [K in keyof BoxesRateTable]: BoxesRateTable[K] extends number ? K : never;
+}[keyof BoxesRateTable];
 
 export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
   const R = useMemo(() => boxesRates(value), [value]);
   const { shown, machineOf } = useMachineFedRates("boxes", R);
-  const set = (patch: Partial<BoxesRateTable>) => onChange({ ...R, ...patch });
-  const setMachine = (i: number, patch: Partial<BoxMachineRate>) =>
-    set({ machines: R.machines.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
+  const f = fieldsOf(R, (patch) => onChange({ ...R, ...patch }));
+  const { set } = f;
+  const machines = rowsOf(R.machines, (next) => set({ machines: next }));
+  const smallRun = within(f, "smallRun");
   const ben = Object.values(ctx.settings.benefits).reduce((a, b) => a + b, 0);
-  const isDefault = (path: ReadonlyArray<string | number>) => {
-    const get = (o: unknown) =>
-      path.reduce<unknown>(
-        (x, k) => (x && typeof x === "object" ? (x as Record<string, unknown>)[k] : undefined),
-        o,
-      );
-    return get(R) === get(DEFAULTS);
-  };
   const rule = (
-    key: keyof BoxesRateTable & string,
+    key: NumberKey,
     label: string,
-    opts: { suffix?: string; prefix?: string; hint?: string } = {},
+    { hint, ...unit }: { suffix?: string; prefix?: string; hint?: string } = {},
   ) => (
     <NumberInput
       label={label}
-      value={R[key] as number}
-      min={0}
-      prefix={opts.prefix}
-      suffix={opts.suffix}
-      onChange={(v) => set({ [key]: v ?? 0 } as Partial<BoxesRateTable>)}
-      hint={
-        isDefault([key]) &&
-        key !== "truckLengthIn" &&
-        key !== "smallSqft" &&
-        key !== "dcGutter" &&
-        key !== "dcMargin" &&
-        key !== "customInkSetup" ? (
-          <Placeholder on />
-        ) : (
-          opts.hint
-        )
-      }
+      {...unit}
+      {...f.num(key)}
+      hint={R[key] === DEFAULTS[key] && !UNMARKED.includes(key) ? <StartingRate /> : hint}
     />
   );
   const defaultMachine = (m: BoxMachineRate) => {
     const d = DEFAULTS.machines.find((x) => x.key === m.key);
     return (
-      !!d && MACHINE_FIELDS.every((f) => d[f.key] === m[f.key]) && d.pcsPerHrDW === m.pcsPerHrDW
+      !!d && MACHINE_FIELDS.every((c) => d[c.key] === m[c.key]) && d.pcsPerHrDW === m.pcsPerHrDW
     );
   };
   return (
@@ -189,12 +168,11 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="bg-card sticky left-0 z-10 py-1 pr-2 font-medium">Machine</th>
                 <th className="px-1 py-1 font-medium">Worked out</th>
-                {MACHINE_FIELDS.map((f) => (
-                  <th key={f.key} className="px-1 py-1 text-right font-medium">
-                    {f.label}
+                {[...MACHINE_FIELDS.map((c) => c.label), "DW pcs / hr"].map((label) => (
+                  <th key={label} className="px-1 py-1 text-right font-medium">
+                    {label}
                   </th>
                 ))}
-                <th className="px-1 py-1 text-right font-medium">DW pcs / hr</th>
                 <th className="px-1 py-1 font-medium">No benefits</th>
                 <th className="min-w-36 px-1 py-1 font-medium">RL One machine</th>
                 <th className="px-1 py-1 text-right font-medium">Total $/h</th>
@@ -206,7 +184,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
               {R.machines.map((saved, i) => {
                 const m = shown.machines[i] ?? saved;
                 const from = machineOf(m.machineCode);
-                const c = boxMachineCost(m, ctx.settings);
+                const cost = boxMachineCost(m, ctx.settings);
+                const row = fieldsOf(m, (patch) => machines.change(i, patch));
                 return (
                   <tr key={m.key} className="border-border/60 border-t">
                     <td className="bg-card sticky left-0 z-10 py-1.5 pr-2">
@@ -216,21 +195,19 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                       <span className="text-muted-foreground text-[11px]">
                         {m.basis === "sheet" ? "per sheet ÷ number up" : "per piece"}
                       </span>
-                      <Placeholder on={defaultMachine(m)} />
+                      <Mark on={defaultMachine(m)} />
                       {from && (
                         <span className="text-info-ink text-[11px]">rates from {from.code}</span>
                       )}
                     </td>
-                    {MACHINE_FIELDS.map((f) => (
-                      <td key={f.key} className="w-24 px-1 py-1.5">
+                    {MACHINE_FIELDS.map((c) => (
+                      <td key={c.key} className="w-24 px-1 py-1.5">
                         <NumberInput
-                          aria-label={`${m.label} ${f.label}`}
+                          aria-label={`${m.label} ${c.label}`}
                           className="min-w-[4.5rem]"
                           inputClassName="px-2"
-                          value={m[f.key]}
-                          min={0}
-                          disabled={f.from !== undefined && fedBy(from, f.from)}
-                          onChange={(v) => setMachine(i, { [f.key]: v ?? 0 })}
+                          disabled={c.from !== undefined && fedBy(from, c.from)}
+                          {...row.num(c.key)}
                         />
                       </td>
                     ))}
@@ -239,10 +216,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                         aria-label={`${m.label} double wall pieces per hour`}
                         className="min-w-[4.5rem]"
                         inputClassName="px-2"
-                        value={m.pcsPerHrDW}
-                        allowBlank
-                        min={0}
-                        onChange={(v) => setMachine(i, { pcsPerHrDW: v && v > 0 ? v : null })}
+                        {...row.orAuto("pcsPerHrDW")}
                       />
                     </td>
                     <td className="px-1 py-1.5 text-center">
@@ -252,25 +226,24 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                         className="accent-foreground size-4 align-middle"
                         checked={m.noBen}
                         disabled={from !== null}
-                        onChange={(e) => setMachine(i, { noBen: e.target.checked })}
+                        onChange={(e) => row.set({ noBen: e.target.checked })}
                       />
                     </td>
                     <td className="w-28 px-1 py-1.5">
                       <MachineCodeField
                         label={undefined}
                         aria-label={`${m.label} RL One machine`}
-                        value={m.machineCode}
-                        onChange={(machineCode) => setMachine(i, { machineCode })}
+                        {...row.of("machineCode")}
                       />
                     </td>
                     <td className="px-1 py-1.5 pt-3 text-right tabular-nums">
-                      {formatMoney(c.hourly)}
+                      {formatMoney(cost.hourly)}
                     </td>
                     <td className="px-1 py-1.5 pt-3 text-right font-medium tabular-nums">
-                      {m.pcsPerHr > 0 ? unitPriceText(c.perPc) : "—"}
+                      {m.pcsPerHr > 0 ? unitPriceText(cost.perPc) : "—"}
                     </td>
                     <td className="py-1.5 pt-3 pl-1 text-right tabular-nums">
-                      {formatMoney(c.setup)}
+                      {formatMoney(cost.setup)}
                     </td>
                   </tr>
                 );
@@ -293,27 +266,22 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
           <NumberInput
             label="Handling $ (light)"
             prefix="$"
-            min={0}
-            value={R.smallRun.light}
-            onChange={(v) => set({ smallRun: { ...R.smallRun, light: v ?? 0 } })}
-            hint={<Placeholder on={isDefault(["smallRun", "light"])} />}
+            {...smallRun.num("light")}
+            hint={<Mark on={R.smallRun.light === DEFAULTS.smallRun.light} />}
           />
           <NumberInput
             label="Handling $ (heavy)"
             prefix="$"
-            min={0}
-            value={R.smallRun.heavy}
-            onChange={(v) => set({ smallRun: { ...R.smallRun, heavy: v ?? 0 } })}
-            hint={<Placeholder on={isDefault(["smallRun", "heavy"])} />}
+            {...smallRun.num("heavy")}
+            hint={<Mark on={R.smallRun.heavy === DEFAULTS.smallRun.heavy} />}
           />
           <SelectInput
             label="Light means"
-            value={R.smallRun.rule}
             options={[
               { value: "grade", label: "SW under 32 ECT" },
               { value: "wall", label: "Every single wall" },
             ]}
-            onChange={(rule) => set({ smallRun: { ...R.smallRun, rule } })}
+            {...smallRun.of("rule")}
           />
           {rule("smallSqft", "Small run under", { suffix: "sq ft" })}
           {rule("smallPriceX", "Small-run $/MSF ×")}
@@ -363,48 +331,42 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             hint: "pads and die cut",
           })}
         </FieldGrid>
-        {Object.entries(R.extras).map(([k, x]) => (
-          <FieldGrid key={k} cols={4}>
-            <NumberInput
-              label={`${x.label} $ / piece`}
-              prefix="$"
-              min={0}
-              value={x.perPc}
-              onChange={(v) => set({ extras: { ...R.extras, [k]: { ...x, perPc: v ?? 0 } } })}
-              hint={<Placeholder on={isDefault(["extras", k, "perPc"])} />}
-            />
-            <NumberInput
-              label={`${x.label} set-up`}
-              suffix="min"
-              min={0}
-              value={x.setupMin}
-              onChange={(v) => set({ extras: { ...R.extras, [k]: { ...x, setupMin: v ?? 0 } } })}
-              hint={x.jumboOnly ? "at the Jumbo plain wage" : undefined}
-            />
-          </FieldGrid>
-        ))}
+        {Object.entries(R.extras).map(([k, x]) => {
+          const extra = fieldsOf(x, (patch) =>
+            set({ extras: { ...R.extras, [k]: { ...x, ...patch } } }),
+          );
+          return (
+            <FieldGrid key={k} cols={4}>
+              <NumberInput
+                label={`${x.label} $ / piece`}
+                prefix="$"
+                {...extra.num("perPc")}
+                hint={<Mark on={x.perPc === DEFAULTS.extras[k]?.perPc} />}
+              />
+              <NumberInput
+                label={`${x.label} set-up`}
+                suffix="min"
+                {...extra.num("setupMin")}
+                hint={x.jumboOnly ? "at the Jumbo plain wage" : undefined}
+              />
+            </FieldGrid>
+          );
+        })}
       </QuoteSection>
 
       <QuoteSection title="Die cut">
         <FieldGrid cols={4}>
-          <InchInput
-            label="Gap between pieces"
-            value={R.dcGutter}
-            onChange={(dcGutter) => set({ dcGutter })}
-            hint="0 = common-line"
-          />
+          <InchInput label="Gap between pieces" hint="0 = common-line" {...f.of("dcGutter")} />
           <InchInput
             label="Trim, both sides together"
-            value={R.dcTrim}
-            onChange={(dcTrim) => set({ dcTrim })}
             hint="what a new quote starts with"
+            {...f.of("dcTrim")}
           />
           {rule("stripPerPc", "Hand stripping $/pc", { prefix: "$", hint: "per difficulty level" })}
           <MachineCodeField
             label="Stripping: RL One machine"
             rates={false}
-            value={R.stripMachineCode}
-            onChange={(stripMachineCode) => set({ stripMachineCode })}
+            {...f.of("stripMachineCode")}
           />
         </FieldGrid>
       </QuoteSection>
@@ -418,37 +380,38 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
                 <th className="py-1 pr-2 font-medium">Flute</th>
-                <th className="px-1 py-1 font-medium">Length</th>
-                <th className="px-1 py-1 font-medium">Width</th>
-                <th className="px-1 py-1 font-medium">Depth</th>
-                <th className="px-1 py-1 font-medium">Caliper</th>
+                {["Length", "Width", "Depth", "Caliper"].map((side) => (
+                  <th key={side} className="px-1 py-1 font-medium">
+                    {side}
+                  </th>
+                ))}
                 <th className="py-1 pl-1">
                   <span className="sr-only">Remove</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {Object.entries(R.allow).map(([f, a]) => (
-                <tr key={f} className="border-border/60 border-t">
-                  <td className="py-1.5 pr-2 font-medium">{f}</td>
+              {Object.entries(R.allow).map(([flute, a]) => (
+                <tr key={flute} className="border-border/60 border-t">
+                  <td className="py-1.5 pr-2 font-medium">{flute}</td>
                   {(["l", "w", "d", "cal"] as const).map((k) => (
-                    <td key={k} className={cn("w-28 px-1 py-1.5")}>
+                    <td key={k} className="w-28 px-1 py-1.5">
                       <InchInput
-                        label={<span className="sr-only">{`${f} ${k}`}</span>}
+                        label={<span className="sr-only">{`${flute} ${k}`}</span>}
                         value={a[k]}
-                        onChange={(v) => set({ allow: { ...R.allow, [f]: { ...a, [k]: v } } })}
+                        onChange={(v) => set({ allow: { ...R.allow, [flute]: { ...a, [k]: v } } })}
                       />
                     </td>
                   ))}
                   <td className="py-1.5 pl-1">
                     {/* The six it ships with come back when they are left out. */}
-                    {!(f in DEFAULTS.allow) && (
+                    {!(flute in DEFAULTS.allow) && (
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Remove ${f} flute`}
+                        aria-label={`Remove ${flute} flute`}
                         onClick={() => {
-                          const { [f]: _, ...allow } = R.allow;
+                          const { [flute]: _, ...allow } = R.allow;
                           set({ allow });
                         }}
                       >
