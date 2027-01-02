@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { sundryPo } from "./buying-records.ts";
 import { nextMonday, shownDate } from "./dates.ts";
 import { drop } from "./drag.ts";
 import { expect, test } from "./fixtures.ts";
@@ -56,20 +57,11 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
     maxWeightLb: 10_000,
   });
   const trip = await rpc.createTrip({ tripDate: day, truckCode });
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({
-    code: supplierCode,
-    name: `ZZ Pallet Mill ${supplierCode}`,
-    addressLines: ["7 ZZ Mill Lane"],
-    city: "Milltown",
-  });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [
-      { description: "ZZ stretch wrap", quantity: 12, unitCode: "EAC", price: 1, dueOn: day },
-    ],
-  });
+  const { poNo } = await sundryPo(
+    rpc,
+    [{ description: "ZZ stretch wrap", quantity: 12, price: 1, dueOn: day }],
+    { addressLines: ["7 ZZ Mill Lane"], city: "Milltown" },
+  );
   const what = `ZZ 6 empty pallets ${testCode()}`;
 
   await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
@@ -115,10 +107,10 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   // A PO for pickup on the same trip, found by its number.
   await pickAction(onTrip, `Add stop: ${dayText(day)}, ${label}`, "Pick up a PO…");
   const poDialog = page.getByRole("dialog", { name: `Pick up a PO: ${dayText(day)}, ${label}` });
-  await poDialog.getByRole("textbox", { name: "PO number" }).fill(String(po.poNo));
-  await poDialog.getByRole("checkbox", { name: `Pick up PO ${po.poNo}/1` }).check();
+  await poDialog.getByRole("textbox", { name: "PO number" }).fill(String(poNo));
+  await poDialog.getByRole("checkbox", { name: `Pick up PO ${poNo}/1` }).check();
   await closeWith(poDialog, "Add PO pickup");
-  const poCard = onTrip.locator("[data-board-stop]").filter({ hasText: `PO ${po.poNo}/1` });
+  const poCard = onTrip.locator("[data-board-stop]").filter({ hasText: `PO ${poNo}/1` });
   await expect(poCard).toBeVisible();
   await expect(poCard).toContainText("PO pickup");
 
@@ -133,6 +125,6 @@ test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for 
   const column = page.locator(`[data-trip-column="t${trip.tripNo}"]`);
   await expect(stopCard(column)).toBeVisible();
   await expect(
-    column.locator("[data-board-stop]").filter({ hasText: `PO ${po.poNo}/1` }),
+    column.locator("[data-board-stop]").filter({ hasText: `PO ${poNo}/1` }),
   ).toBeVisible();
 });

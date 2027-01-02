@@ -1,37 +1,12 @@
-import { readFile } from "node:fs/promises";
+import { stockedPart } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
-import { contains, openPage, press, rowWith } from "./screen.ts";
-import { testCode } from "./test-codes.ts";
+import { contains, openPage, rowWith, savedFile } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("runs the stock reports, prints and exports CSV", async ({ page, rpc }) => {
-  const partNo = testCode("E2E-", 14);
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo,
-    description: "ZZ e2e report widget",
-    minStock: 50,
-    sheetCost: 2,
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: part.id,
-    quantityDelta: 10,
-    reasonText: "ZZ e2e opening stock",
-  });
-  const freeNo = testCode("E2E-", 14);
-  const free = await rpc.createPart({
-    kind: "other",
-    partNo: freeNo,
-    description: "ZZ e2e uncosted widget",
-  });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: free.id,
-    quantityDelta: 7,
-    reasonText: "ZZ e2e no cost given",
-  });
+  const { partNo } = await stockedPart(rpc, { quantity: 10, minStock: 50, sheetCost: 2 });
+  const { partNo: freeNo } = await stockedPart(rpc, { quantity: 7 });
 
   // What was adjusted, for the period-end journal.
   await page.goto("/stock/valuation");
@@ -39,20 +14,17 @@ test("runs the stock reports, prints and exports CSV", async ({ page, rpc }) => 
   await expect(adjusted.first()).toContainText("$");
 
   await openPage(page, "/reports/minimum-stock", "Minimum stock list");
-  const minimumRow = rowWith(page, partNo);
-  await expect(minimumRow).toBeVisible();
-  await expect(minimumRow).toContainText("40");
+  const row = rowWith(page, partNo);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("40");
   await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
 
-  const download = page.waitForEvent("download");
-  await press(page, "Download CSV");
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^minimum-stock-\d{4}-\d{2}-\d{2}\.csv$/);
-  const csv = await readFile((await file.path()) ?? "", "utf8");
+  const csv = await savedFile(page, "Download CSV");
+  expect(csv.name).toMatch(/^minimum-stock-\d{4}-\d{2}-\d{2}\.csv$/);
   contains(
-    csv,
+    csv.text,
     "Part,Type,Description,Customer,Unit,Minimum",
-    `${partNo},Other,ZZ e2e report widget`,
+    `${partNo},Other,ZZ e2e stocked item`,
   );
 
   await page.goto(`/reports/material-stock?q=${partNo}`);

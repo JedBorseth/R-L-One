@@ -404,6 +404,7 @@ test("lists on a part's page the stocktakes it was counted on", async ({ page, r
   await page.goto(`/stock/${parts[0]?.partId}`);
   const stocktakes = panelNamed(page, "Stocktakes", { exact: true });
   const row = rowWith(stocktakes, location);
+  await expect(row).toBeVisible();
   await expect(row).toContainText("Posted");
   // Book and counted agree.
   await expect(row.getByRole("cell", { name: "25", exact: true })).toHaveCount(2);

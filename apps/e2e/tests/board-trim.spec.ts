@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { receivePo, stockAt, stockBoard } from "./buying-records.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { closeWith } from "./records.ts";
+import { closeWith, millGrade } from "./records.ts";
 import { choose, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 // The job and stock screens load several RPCs; a cold dev server can take a while.
@@ -15,42 +16,21 @@ test.describe.configure({ timeout: 150_000 });
  * and a finished pallet splits in two.
  */
 
-/**
- * A ZZ 30" × 60" stock sheet with 300 sheets received on a board PO and 100 more of PO
- * unknown (an adjustment).
- */
+/** A stock sheet of 30 x 60 in: 300 received on a board PO, and 100 more of PO unknown. */
 async function boardOnTwoPos(rpc: Rpc) {
-  const supplierCode = testCode("M", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} B`,
-    description: "ZZ e2e trim board",
-  });
-  await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const part = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
+  const { mill, grade, materialId } = await millGrade(rpc);
+  const { partId, partNo } = await stockBoard(rpc, materialId, {
     deckle16ths: 480,
     chop16ths: 960,
-    isStockBoard: true,
   });
   const po = await rpc.createPurchaseOrder({
     type: "board",
-    supplierCode,
-    lines: [{ partId: part.id, quantity: 300 }],
+    supplierCode: mill,
+    lines: [{ partId, quantity: 300 }],
   });
-  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 300 }] });
-  await rpc.adjustStock({
-    confirmSharedStock: true,
-    partId: part.id,
-    quantityDelta: 100,
-    reasonText: "ZZ e2e board, PO unknown",
-  });
-  return { part, grade, poNo: po.poNo };
+  await receivePo(rpc, po, [300]);
+  await stockAt(rpc, partId, 100);
+  return { partId, partNo, grade, poNo: po.poNo };
 }
 
 async function openJob(page: Page, woNo: number) {
@@ -59,16 +39,27 @@ async function openJob(page: Page, woNo: number) {
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden();
 }
 
+/** Issues sheets of a job's board: from the PO chosen, or oldest first. */
+async function issueBoard(page: Page, sheets: string, from?: RegExp) {
+  await page.getByRole("button", { name: "Issue material" }).first().click();
+  const issue = page.getByRole("dialog", { name: "Issue material" });
+  await press(issue, "None", { exact: true });
+  if (from) await choose(issue, "PO for line 1", from);
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill(sheets);
+  await press(issue, "Issue", { exact: true });
+  await expect(issue).toBeHidden();
+}
+
 test("issues board by PO, traces the PO to the job, and moves leftovers to trim at $0", async ({
   page,
   rpc,
 }) => {
-  const { part, grade, poNo } = await boardOnTwoPos(rpc);
+  const { partId, partNo, grade, poNo } = await boardOnTwoPos(rpc);
   // 1,000 boxes two up: 500 sheets.
-  const { woNo, orderNo } = await newJob(rpc, { stockBoardPartId: part.id, numberOutDeckle: 2 });
+  const { woNo, orderNo } = await newJob(rpc, { stockBoardPartId: partId, numberOutDeckle: 2 });
 
   // The part page shows one total with the sheets per PO underneath.
-  await page.goto(`/stock/${part.id}`);
+  await page.goto(`/stock/${partId}`);
   // The lots table (the stock history table below also names the PO).
   const lots = page
     .getByRole("table")
@@ -78,22 +69,10 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
 
   // Issue 100 from PO unknown, then the rest oldest PO first.
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  let issue = page.getByRole("dialog", { name: "Issue material" });
-  await press(issue, "None", { exact: true });
-  await choose(issue, "PO for line 1", /^PO unknown/);
-  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("100");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await issueBoard(page, "100", /^PO unknown/);
+  await issueBoard(page, "250");
 
-  await page.getByRole("button", { name: "Issue material" }).first().click();
-  issue = page.getByRole("dialog", { name: "Issue material" });
-  await press(issue, "None", { exact: true });
-  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("250");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
-
-  const issued = page.getByRole("table").filter({ hasText: part.partNo }).first();
+  const issued = page.getByRole("table").filter({ hasText: partNo }).first();
   await says(issued, `PO ${poNo}`, "PO unknown");
   const panel = page.locator('[data-slot="panel"]').filter({ hasText: "Board POs and trim" });
   await expect(panel).toContainText(`PO ${poNo}`);
@@ -101,12 +80,11 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
   // Move 60 leftover sheets to trim: the job keeps the board, the trim is $0.
   const move = await openDialog(panel, "Move leftovers to trim", "Move to trim");
   // It starts from the sheet the job ran on.
-  await expect(move.getByRole("combobox", { name: "Grade" })).toContainText(grade.grade);
+  await expect(move.getByRole("combobox", { name: "Grade" })).toContainText(grade);
   await expect(move.getByLabel("Width (in)")).toHaveValue("30");
   await expect(move.getByLabel("Length (in)")).toHaveValue("60");
   await fillIn(move, { "Width (in)": "20", "Length (in)": "30", "Trimmed sheets": "60" });
-  await move.getByLabel("Original PO").click();
-  await page.getByRole("option", { name: `PO ${poNo}` }).click();
+  await choose(move, "Original PO", `PO ${poNo}`);
   await closeWith(move, "Move to trim");
   await expect(panel).toContainText(/60 × TRIM/);
 
@@ -118,8 +96,7 @@ test("issues board by PO, traces the PO to the job, and moves leftovers to trim 
 
   // The trim is on the Trim screen at $0, with its PO.
   await openPage(page, "/stock/trim", "Trim");
-  const trimRow = rowWith(page, `PO ${poNo}`).first();
-  await expect(trimRow).toContainText("60");
+  await expect(rowWith(page, `PO ${poNo}`).first()).toContainText("60");
   await expect(rowWith(page, String(woNo)).first()).toBeVisible();
 
   // Trace the PO from the load tag: the job, its order, as sheets and rack trim, and the trim.
@@ -135,7 +112,7 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   page,
   rpc,
 }) => {
-  const { part, grade } = await boardOnTwoPos(rpc);
+  const { partNo, grade } = await boardOnTwoPos(rpc);
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openPage(page, "/stock/trim", "Trim");
 
@@ -147,15 +124,15 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   }).toPass();
   await move.getByRole("combobox", { name: "Stock board" }).click();
   const search = page.getByPlaceholder("Search size or grade, e.g. 48 x 96…");
-  await search.fill(`${grade.grade} 60 x 30`);
+  await search.fill(`${grade} 60 x 30`);
   await expect(page.getByText("No free stock board matches.")).toBeVisible();
-  await search.fill(`${grade.grade} 30 x 60`);
-  const option = page.getByRole("option", { name: `${grade.grade} · 30 × 60 in` });
+  await search.fill(`${grade} 30 x 60`);
+  const option = page.getByRole("option", { name: `${grade} · 30 × 60 in` });
   await expect(option).toContainText("400 free");
-  await expect(option).not.toContainText(part.partNo);
+  await expect(option).not.toContainText(partNo);
   await option.click();
   await expect(move.getByRole("combobox", { name: "Stock board" })).toHaveText(
-    `${grade.grade} · 30 × 60 in`,
+    `${grade} · 30 × 60 in`,
   );
   await closeWith(move, "Cancel");
 
@@ -163,9 +140,9 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   const po = testCode("P", 10);
   const add = await openDialog(page, "Add trim", "Add trim");
   await expect(add).toContainText("go through Move to trim instead");
-  await choose(add, "Grade", grade.grade);
+  await choose(add, "Grade", grade);
   await fillIn(add, { "Width (in)": "20", "Length (in)": "30" });
-  await expect(add.getByTestId("add-trim-sheet")).toHaveText(`${grade.grade} · 20 × 30 in`);
+  await expect(add.getByTestId("add-trim-sheet")).toHaveText(`${grade} · 20 × 30 in`);
   await add.getByLabel("Sheets", { exact: true }).fill("30");
   await fillIn(add, { "PO on the load tag": `PO ${po}`, Reason: "Opening count" });
   await expect(add).toContainText("30 sheets is under the trim cut-off");
@@ -177,22 +154,20 @@ test("adds trim by hand with its PO, and names board by grade and inches to move
   // In stock with its PO, and in the history with where it came from and who added it.
   const rows = rowWith(page, `PO ${po}`);
   await expect(rows).toHaveCount(2);
-  const added = rows.filter({ hasText: "Added by hand" });
-  await says(added, `TRIM ${grade.grade} · 20 × 30 in`, "Opening count");
+  await says(
+    rows.filter({ hasText: "Added by hand" }),
+    `TRIM ${grade} · 20 × 30 in`,
+    "Opening count",
+  );
 });
 
 test("splits a finished pallet in two, keeping both in stock", async ({ page, rpc }) => {
   const { woNo } = await newJob(rpc);
-  const job = await rpc.getWorksOrder({ woNo });
-  await rpc.adjustStock({
-    partId: job.partId,
-    quantityDelta: 100,
-    reasonText: "ZZ e2e pallet to split",
-  });
+  const { partId } = await rpc.getWorksOrder({ woNo });
+  await stockAt(rpc, partId, 100);
 
-  await page.goto(`/stock/${job.partId}`);
+  await page.goto(`/stock/${partId}`);
   const split = page.getByRole("button", { name: /^Split pallet \d+$/ }).first();
-  await expect(split).toBeVisible();
   await split.click();
   const dialog = page.getByRole("dialog", { name: /^Split pallet #\d+$/ });
   await dialog.getByLabel("Boxes coming off").fill("100");

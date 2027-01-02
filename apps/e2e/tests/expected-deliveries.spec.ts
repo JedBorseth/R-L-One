@@ -1,6 +1,6 @@
+import { sundryPo } from "./buying-records.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
 
@@ -17,20 +17,11 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
   rpc,
   pageAs,
 }) => {
-  const supplierCode = testCode(10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
   const due = businessDaysFromToday(3);
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [1, 2].map((n) => ({
-      description: `ZZ ink ${n}`,
-      quantity: 10 * n,
-      unitCode: "EAC",
-      price: 1,
-      dueOn: due,
-    })),
-  });
+  const { code: supplierCode, poNo } = await sundryPo(rpc, [
+    { description: "ZZ ink 1", quantity: 10, price: 1, dueOn: due },
+    { description: "ZZ ink 2", quantity: 20, price: 1, dueOn: due },
+  ]);
   const url = `/expected-deliveries?kinds=other&supplier=${supplierCode}`;
 
   await page.goto(url);
@@ -41,9 +32,9 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
 
   // One line: click its ETA, pick a day and the afternoon, with a note.
   const later = businessDaysFromToday(5);
-  const dialog = page.getByRole("dialog", { name: `Change ETA: PO ${po.poNo}/1` });
+  const dialog = page.getByRole("dialog", { name: `Change ETA: PO ${poNo}/1` });
   await expect(async () => {
-    await press(page, new RegExp(`^Change ETA of PO ${po.poNo}/1`));
+    await press(page, new RegExp(`^Change ETA of PO ${poNo}/1`));
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await dialog.getByLabel("Expected on").fill(later);
@@ -55,16 +46,16 @@ test("changes ETAs one at a time and together, and keeps who changed them", asyn
 
   // Both lines together.
   const together = businessDaysFromToday(6);
-  await page.getByRole("checkbox", { name: `Select PO ${po.poNo}/1` }).check();
-  await page.getByRole("checkbox", { name: `Select PO ${po.poNo}/2` }).check();
+  await page.getByRole("checkbox", { name: `Select PO ${poNo}/1` }).check();
+  await page.getByRole("checkbox", { name: `Select PO ${poNo}/2` }).check();
   const move = await openDialog(page, "Move selected (2)", "Move 2 lines");
   await fillIn(move, { "Expected on": together, Note: "ZZ truck rebooked" });
   await closeWith(move, "Save ETA");
   await says(rowWith(page, "ZZ ink 2"), shownDate(together));
 
   // The history keeps each change, with its note.
-  await pickAction(page, `More for PO ${po.poNo}/1`, /ETA history/);
-  const history = page.getByRole("dialog", { name: `ETA history: PO ${po.poNo}/1` });
+  await pickAction(page, `More for PO ${poNo}/1`, /ETA history/);
+  const history = page.getByRole("dialog", { name: `ETA history: PO ${poNo}/1` });
   // The PO's due date is kept as it was.
   await says(history, `Due ${shownDate(due)}`, "ZZ supplier called", "ZZ truck rebooked");
   await page.keyboard.press("Escape");

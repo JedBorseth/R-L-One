@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { pageAs } from "./auth.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { testCode } from "./print-helpers.ts";
+import { boardPo, newSupplier } from "./buying-records.ts";
+import { expect, test } from "./fixtures.ts";
 import { hasNo } from "./quotes-helpers.ts";
 import { openDialog, press, rowWith, says } from "./screen.ts";
 
@@ -12,34 +12,12 @@ import { openDialog, press, rowWith, says } from "./screen.ts";
  * addresses still open their tab. ZZ data only.
  */
 
-async function newSupplier(rpc: Rpc) {
-  const code = testCode("", 10);
-  const name = `ZZ Mill ${code}`;
-  await rpc.createSupplier({ code, name });
-  return { code, name };
-}
-
-/** A 48" x 96" stock sheet of a ZZ grade the supplier sells. */
-async function sheetFor(rpc: Rpc, supplierCode: string) {
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode("", 8)} B`,
-    description: "ZZ e2e board",
-  });
-  await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  return rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 768,
-    chop16ths: 1536,
-    isStockBoard: true,
-  });
-}
-
 const tabs = (page: Page) => page.getByRole("navigation", { name: "To order" });
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/** Opens one of the tabs. */
+const openTab = (page: Page, tab: RegExp) => tabs(page).getByRole("link", { name: tab }).click();
 
 test("one To order page: a tab with a count for each screen, and old addresses open their tab", async ({
   page,
@@ -47,7 +25,7 @@ test("one To order page: a tab with a count for each screen, and old addresses o
   await page.goto("/to-order");
   // An admin can open every tab: the page opens on the first, Board to order.
   await expect(page).toHaveURL(/\/board-to-order$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board to order");
+  await expect(title(page)).toHaveText("Board to order");
   await expect(tabs(page).getByRole("link")).toHaveText([
     /^Board[\d,]*$/,
     /^Stock sheets[\d,]*$/,
@@ -61,15 +39,8 @@ test("one To order page: a tab with a count for each screen, and old addresses o
     "aria-current",
     "page",
   );
-  for (const tab of [
-    "board",
-    "stockSheets",
-    "rolls",
-    "ink",
-    "tooling",
-    "emptyPallets",
-    "notSent",
-  ]) {
+  const counted = ["board", "stockSheets", "rolls", "ink", "tooling", "emptyPallets", "notSent"];
+  for (const tab of counted) {
     await expect(page.getByTestId(`to-order-count-${tab}`)).toHaveText(/^\d[\d,]*$/);
   }
 
@@ -82,38 +53,32 @@ test("one To order page: a tab with a count for each screen, and old addresses o
   await hasNo(nav, "link", "Ink to order", "Board to order");
 
   // Each tab is the screen it was, at its own address.
-  await tabs(page)
-    .getByRole("link", { name: /^Rolls/ })
-    .click();
+  await openTab(page, /^Rolls/);
   await expect(page).toHaveURL(/\/stock\/rolls-to-order$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Roll stock to order");
-  await tabs(page)
-    .getByRole("link", { name: /^Stock sheets/ })
-    .click();
+  await expect(title(page)).toHaveText("Roll stock to order");
+  await openTab(page, /^Stock sheets/);
   await expect(page).toHaveURL(/\/stock\/board\?reorder=true$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board inventory");
+  await expect(title(page)).toHaveText("Board inventory");
   await expect(page.getByRole("checkbox", { name: "Due a re-order only" })).toBeChecked();
 
   // An old address, as a dashboard tile or a pinned screen has it, opens its tab.
   await page.goto("/stock/ink-to-order");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ink to order");
+  await expect(title(page)).toHaveText("Ink to order");
   await expect(tabs(page).getByRole("link", { name: /^Ink/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
   // Empty pallets: Pallets to order, the section under the Empty pallets list, as a tab of its
   // own. The list itself stays under Inventory, without the tabs.
-  await tabs(page)
-    .getByRole("link", { name: /^Empty pallets/ })
-    .click();
+  await openTab(page, /^Empty pallets/);
   await expect(page).toHaveURL(/\/to-order\/empty-pallets$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pallets to order");
+  await expect(title(page)).toHaveText("Pallets to order");
   await page.goto("/stock/empty-pallets");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Empty pallets");
+  await expect(title(page)).toHaveText("Empty pallets");
   await expect(tabs(page)).toHaveCount(0);
   // Board inventory on its own is not a tab.
   await page.goto("/stock/board");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board inventory");
+  await expect(title(page)).toHaveText("Board inventory");
   await expect(tabs(page)).toHaveCount(0);
 });
 
@@ -121,23 +86,17 @@ test("POs not sent lists every kind of PO until it is printed or marked as sent"
   page,
   rpc,
 }) => {
-  const supplier = await newSupplier(rpc);
-  const sheet = await sheetFor(rpc, supplier.code);
-  const board = await rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode: supplier.code,
-    lines: [{ partId: sheet.id, quantity: 120, price: 100 }],
-  });
+  const board = await boardPo(rpc, [120]);
   const sundry = await rpc.createPurchaseOrder({
     type: "sundry",
-    supplierCode: supplier.code,
+    supplierCode: board.mill,
     lines: [{ description: "ZZ tape", quantity: 2 }],
   });
 
-  await page.goto(`/to-order/not-sent?q=${supplier.code}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("POs not sent");
+  await page.goto(`/to-order/not-sent?q=${board.mill}`);
+  await expect(title(page)).toHaveText("POs not sent");
   const row = (poNo: number) => rowWith(page, String(poNo));
-  await says(row(board.poNo), "Stock sheets", supplier.name);
+  await says(row(board.poNo), "Stock sheets", board.millName);
   await expect(row(sundry.poNo)).toContainText("Sundry");
 
   // By what it buys.

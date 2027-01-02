@@ -23,6 +23,7 @@ test("sums stock per part per location, and tells finished stock from material",
 
   await openPage(page, `/stock/locations?q=${part.partNo}`, "Inventory by location");
   const bay = rowWith(page, location);
+  await expect(bay).toBeVisible();
   await expect(bay).toContainText("ZZ e2e stocked item");
   await expect(bay.getByRole("cell", { name: "8", exact: true }).first()).toBeVisible();
   await expect(rowWith(page, "WHSE")).toContainText("10");
@@ -51,7 +52,9 @@ test("flags parts to re-order and limits the reports to a part range", async ({ 
   await openPage(page, "/reports/minimum-stock", "Minimum stock list");
   await settled(page);
   await fillIn(page, { "From part": due.partNo.toLowerCase(), "To part": due.partNo });
-  await expect(rowWith(page, due.partNo)).toContainText("Re-order");
+  const row = rowWith(page, due.partNo);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Re-order");
   await expect(rowWith(page, other.partNo)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`from=${due.partNo}`));
   await expect(page.getByLabel("Style")).toBeVisible();

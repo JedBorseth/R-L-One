@@ -1,16 +1,29 @@
 import type { Page } from "@playwright/test";
+import { newSupplier, sundryPo } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
 import { addCode, closeWith } from "./records.ts";
-import { fillIn, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  fillIn,
+  openDialog,
+  openPage,
+  pickAction,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-/** Open the supplier list and wait for it to load (it renders only in the browser). */
+/** Opens Suppliers. Returns its search box, which only the browser renders. */
 async function openSuppliers(page: Page) {
   await openPage(page, "/suppliers", "Suppliers");
-  await expect(page.getByPlaceholder("Search suppliers…")).toBeVisible();
+  const search = page.getByPlaceholder("Search suppliers…");
+  await expect(search).toBeVisible();
+  return search;
 }
 
-async function fillNewSupplier(page: Page, code: string, name: string) {
+/** Fills in "New supplier" and presses Create. Returns the dialog. */
+async function createSupplier(page: Page, code: string, name: string) {
   await page.getByRole("button", { name: "New supplier" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New supplier" });
   await expect(dialog).toBeVisible();
@@ -19,6 +32,7 @@ async function fillNewSupplier(page: Page, code: string, name: string) {
     { Code: code, Name: name, Phone: "555-0100", Email: "orders@zz-test.example" },
     { exact: true },
   );
+  await press(dialog, "Create supplier");
   return dialog;
 }
 
@@ -36,9 +50,7 @@ test("shows the supplier overview", async ({ page }) => {
 test("creates a supplier, opens it and edits it", async ({ page }) => {
   const code = testCode();
   await openSuppliers(page);
-
-  const dialog = await fillNewSupplier(page, code, "ZZ Playwright Board Mill");
-  await press(dialog, "Create supplier");
+  await createSupplier(page, code, "ZZ Playwright Board Mill");
 
   // Creating a supplier opens its page.
   await expect(page).toHaveURL(new RegExp(`/suppliers/${code}$`));
@@ -65,18 +77,15 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   await expect(page.getByText("Delivers Tuesdays")).toBeVisible();
 
   // Back on the list, search finds it.
-  await openSuppliers(page);
-  await page.getByPlaceholder("Search suppliers…").fill(code);
+  await (await openSuppliers(page)).fill(code);
   await says(rowWith(page, code), "ZZ Playwright Board Mill Ltd");
 });
 
 test("rejects a supplier code that is taken", async ({ page, rpc }) => {
-  const code = testCode();
-  await rpc.createSupplier({ code, name: "ZZ First Supplier" });
+  const { code } = await newSupplier(rpc);
   await openSuppliers(page);
 
-  const dialog = await fillNewSupplier(page, code, "ZZ Second Supplier");
-  await press(dialog, "Create supplier");
+  const dialog = await createSupplier(page, code, "ZZ Second Supplier");
   await says(dialog.getByRole("alert"), `A supplier with code ${code} already exists`);
   await expect(dialog).toBeVisible();
 });
@@ -85,24 +94,16 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   page,
   rpc,
 }) => {
-  const code = testCode();
   const buyer = testCode("", 6);
   await addCode(rpc, "buyer", buyer, "ZZ Test buyer");
-  await rpc.createSupplier({ code, name: "ZZ Details Test Co" });
-  const other = testCode();
-  await rpc.createSupplier({ code: other, name: "ZZ Other Buyer Co" });
-  for (const supplierCode of [code, other]) {
-    await rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      lines: [{ description: `ZZ tape for ${supplierCode}`, quantity: 2, price: 3 }],
-    });
-  }
+  const tape = [{ description: "ZZ tape", quantity: 2, price: 3 }];
+  const { code, name, poNo } = await sundryPo(rpc, tape);
+  const other = await sundryPo(rpc, tape);
 
   // Room for every column: a narrower screen leaves out the contact's code or fax.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/suppliers/${code}`);
-  await expect(page.getByRole("heading", { name: "ZZ Details Test Co" })).toBeVisible();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
 
   // Contacts: the first one added starts as the main contact.
   await page.getByRole("tab", { name: /Contacts/ }).click();
@@ -160,23 +161,22 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
 
   // Buyer, home/import and default nominal on the edit sheet.
   const sheet = await openDialog(page, "Edit", "Edit supplier", { exact: true });
-  await sheet.getByLabel("Buyer").click();
-  await page.getByRole("option", { name: new RegExp(`^${buyer}`) }).click();
-  await sheet.getByLabel("Home or import").click();
-  await page.getByRole("option", { name: "Import" }).click();
+  await choose(sheet, "Buyer", new RegExp(`^${buyer}`));
+  await choose(sheet, "Home or import", "Import");
   await sheet.getByLabel("Default nominal code").fill("5000-ZZ");
   // Fax and country: in Canada and the US the country follows the state and must agree.
   await fillIn(sheet, { Fax: "555-0143", City: "ZZ Mill Town", Province: "OR" }, { exact: true });
-  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("US");
-  await sheet.getByLabel("Country", { exact: true }).fill("CA");
+  const country = sheet.getByLabel("Country", { exact: true });
+  await expect(country).toHaveValue("US");
+  await country.fill("CA");
   const mismatch = sheet.getByText("OR is a US state: the country is US");
   await expect(mismatch).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Save changes" })).toBeDisabled();
   // Abroad, a region is kept as typed: MI is Milan's province as well as Michigan.
-  await sheet.getByLabel("Country", { exact: true }).fill("IT");
+  await country.fill("IT");
   await expect(mismatch).toBeHidden();
   await sheet.getByLabel("Province", { exact: true }).fill("MI");
-  await expect(sheet.getByLabel("Country", { exact: true })).toHaveValue("IT");
+  await expect(country).toHaveValue("IT");
   await closeWith(sheet, "Save changes");
   const details = page.locator("dl").first();
   await expect(details).toContainText("555-0143");
@@ -187,14 +187,13 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   // Wide enough for the description, which a narrower screen may leave out to fit.
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/po-lines?buyer=${buyer}`);
-  await expect(page.getByText(`ZZ tape for ${code}`)).toBeVisible();
-  await expect(page.getByText(`ZZ tape for ${other}`)).toBeHidden();
+  await expect(rowWith(page, `${poNo}/1`)).toContainText("ZZ tape");
+  await expect(rowWith(page, `${other.poNo}/1`)).toBeHidden();
 });
 
 test("says a phone number is incomplete instead of offering to call it", async ({ page, rpc }) => {
-  const code = testCode();
   // As the old system kept it: 12 characters of "(604) 555-0142".
-  await rpc.createSupplier({ code, name: `ZZ Mill ${code}`, phone: "(604) 555-01" });
+  const { code } = await newSupplier(rpc, "ZZ Mill", { phone: "(604) 555-01" });
   await page.goto(`/suppliers/${code}`);
   await expect(page.getByText("(604) 555-01… incomplete")).toBeVisible();
   await expect(page.getByRole("link", { name: "(604) 555-01" })).toHaveCount(0);

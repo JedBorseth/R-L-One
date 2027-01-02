@@ -1,8 +1,8 @@
+import { boardJob, stockBoard } from "./buying-records.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
-import { CARTON, orderItem, priceAndApprove } from "./records.ts";
+import { millGrade } from "./records.ts";
 import { contains, pickAction, press, says } from "./screen.ts";
 
 /**
@@ -17,42 +17,19 @@ const codeOf = (itemNo: string) => {
   return `${letters[0]}${rest}${letters.at(-1)}`;
 };
 
-/** A ZZ mill, a stock sheet it sells, and a job for a ZZ customer's carton of that grade. */
+/**
+ * A mill's stock sheet, a job for a customer's item of that grade (`boardJob`), and how to raise a PO
+ * for the sheet: its lines are 240 for the job, then 120 for stock.
+ */
 async function boardAndJob(rpc: Rpc) {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode("", 8)} B`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
-    supplierCode,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 768,
-    chop16ths: 1536,
-    isStockBoard: true,
-  });
-  const customer = testCode();
-  const customerName = `ZZ Coded ${customer}`;
-  await rpc.createCustomer({ code: customer, name: customerName });
-  const spec = await rpc.createSpec({
-    customerCode: customer,
-    description: "ZZ coded carton",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 700, { price: 1.5, dueIn: 10 });
-  return { supplierCode, sheet, woNo, specNo: spec.specNo, customerName };
+  const { mill, materialId, supplierMaterialId } = await millGrade(rpc);
+  const { partId } = await stockBoard(rpc, materialId);
+  const { code, woNo, specNo } = await boardJob(rpc, supplierMaterialId);
+  const forJob = { partId, quantity: 240, worksOrderNo: woNo };
+  const forStock = { partId, quantity: 120 };
+  const raise = (...lines: ReadonlyArray<typeof forJob | typeof forStock>) =>
+    rpc.createPurchaseOrder({ type: "board", supplierCode: mill, lines });
+  return { raise, forJob, forStock, woNo, specNo, customerCode: code };
 }
 
 test("prints a customer order's board PO with the item code, and stock sheets without", async ({
@@ -60,17 +37,9 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const { supplierCode, sheet, woNo, specNo, customerName } = await boardAndJob(rpc);
-  const job = await rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode,
-    lines: [{ partId: sheet.id, quantity: 240, price: 100, worksOrderNo: woNo }],
-  });
-  const stock = await rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode,
-    lines: [{ partId: sheet.id, quantity: 120, price: 100 }],
-  });
+  const { raise, forJob, forStock, specNo, customerCode } = await boardAndJob(rpc);
+  const job = await raise(forJob);
+  const stock = await raise(forStock);
   const ref = `${job.poNo}-${codeOf(specNo)}`;
 
   // The supplier's copy: the code after the PO number, nobody typed it, and nothing that says
@@ -79,7 +48,7 @@ test("prints a customer order's board PO with the item code, and stock sheets wi
   const doc = (await downloadPdf(page)).text;
   contains(doc, `PO no. for load tag: ${ref}`, `Please quote PO ${ref} on`);
   expect(doc).not.toContain(specNo);
-  expect(doc).not.toContain(customerName);
+  expect(doc).not.toContain(`ZZ Board ${customerCode}`);
 
   // Stock sheets: the plain number.
   await page.goto(`/purchasing/${stock.poNo}/print`);
@@ -108,20 +77,13 @@ test("asks for the item when a customer order's board line has none, and takes i
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const { supplierCode, sheet, woNo, specNo } = await boardAndJob(rpc);
+  const { raise, forJob, forStock, woNo, specNo } = await boardAndJob(rpc);
   // A customer order's PO (it has a job line) with a second line that names no job.
-  const po = await rpc.createPurchaseOrder({
-    type: "board",
-    supplierCode,
-    lines: [
-      { partId: sheet.id, quantity: 240, price: 100, worksOrderNo: woNo },
-      { partId: sheet.id, quantity: 120, price: 100 },
-    ],
-  });
+  const { poNo } = await raise(forJob, forStock);
 
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  await page.goto(`/purchasing/${po.poNo}`);
+  await page.goto(`/purchasing/${poNo}`);
   const prompt = page.getByRole("status", { name: "Item to link" });
   await expect(prompt).toContainText("Line 2 has no item");
 
@@ -132,5 +94,5 @@ test("asks for the item when a customer order's board line has none, and takes i
   await expect(page.getByText("Line 2 saved")).toBeVisible();
 
   await expect(prompt).toHaveCount(0);
-  await says(page.getByTestId("line-supplier-po-2"), `${po.poNo}-${codeOf(specNo)}`);
+  await says(page.getByTestId("line-supplier-po-2"), `${poNo}-${codeOf(specNo)}`);
 });

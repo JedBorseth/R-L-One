@@ -1,3 +1,4 @@
+import { openReceipt, receivePo, stockAt, stockedPart, sundryPo } from "./buying-records.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { fillIn, press, rowWith } from "./screen.ts";
@@ -10,30 +11,27 @@ const SEEN = { timeout: 30_000 };
 
 /** A sundry PO of three lines, 100 of each, the last one already complete. */
 async function newOrder(rpc: Rpc) {
-  const supplierCode = testCode("P");
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Forms ${supplierCode}` });
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: ["ZZ wrap", "ZZ labels", "ZZ tape"].map((description, index) => ({
-      description,
-      quantity: 100,
-      price: 2,
-      dueOn: businessDaysFromToday(index + 2),
-    })),
-  });
-  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[2]!.id, quantity: 100 }] });
-  return { supplierCode, po };
+  const lines = ["ZZ wrap", "ZZ labels", "ZZ tape"].map((description, index) => ({
+    description,
+    quantity: 100,
+    price: 2,
+    dueOn: businessDaysFromToday(index + 2),
+  }));
+  const po = await sundryPo(rpc, lines);
+  await receivePo(rpc, po, [0, 0, 100]);
+  return po;
 }
+
+/** How much of each line of a PO is received. */
+const receivedQtys = async (rpc: Rpc, poNo: number) =>
+  (await rpc.getPurchaseOrder({ poNo })).lines.map((l) => l.receivedQty);
 
 test("a receipt keeps what is typed when lines are shown, cancelled or left empty", async ({
   page,
   rpc,
 }) => {
-  const { po } = await newOrder(rpc);
-  await page.goto(`/purchasing/${po.poNo}`);
-  await page.getByRole("button", { name: "Receive goods" }).click(SEEN);
-  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  const { poNo, lines } = await newOrder(rpc);
+  const dialog = await openReceipt(page, poNo);
   const first = dialog.getByLabel("Quantity received for line 1");
   const second = dialog.getByLabel("Quantity received for line 2");
   await dialog.getByLabel("Supplier advice note").fill("ZZ-ADV-1");
@@ -50,7 +48,7 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await second.fill("5");
 
   // Somebody else cancels line 2 meanwhile: it stays, marked, until its quantity is cleared.
-  await rpc.cancelPurchaseOrderLine({ id: po.lines[1]!.id });
+  await rpc.cancelPurchaseOrderLine({ id: lines[1]!.id });
   await expect(dialog.getByText("Cancelled by somebody else")).toBeVisible(SEEN);
   await expect(first).toHaveValue("40");
   await press(dialog, "Book receipt");
@@ -66,22 +64,17 @@ test("a receipt keeps what is typed when lines are shown, cancelled or left empt
   await first.fill("40");
   await press(dialog, "Book receipt");
   await expect(dialog).toBeHidden(SEEN);
-  await expect
-    .poll(async () => {
-      const order = await rpc.getPurchaseOrder({ poNo: po.poNo });
-      return order.lines.map((l) => l.receivedQty);
-    })
-    .toEqual([40, 0, 100]);
+  await expect.poll(() => receivedQtys(rpc, poNo)).toEqual([40, 0, 100]);
 });
 
 test("receive by supplier keeps a delivery through a date filter and another person's receipt", async ({
   page,
   rpc,
 }) => {
-  const { supplierCode, po } = await newOrder(rpc);
-  await page.goto(`/goods-in/by-supplier?supplier=${supplierCode}`);
-  const first = page.getByLabel(`Quantity received for PO ${po.poNo} line 1`);
-  const second = page.getByLabel(`Quantity received for PO ${po.poNo} line 2`);
+  const { code, poNo, lines } = await newOrder(rpc);
+  await page.goto(`/goods-in/by-supplier?supplier=${code}`);
+  const first = page.getByLabel(`Quantity received for PO ${poNo} line 1`);
+  const second = page.getByLabel(`Quantity received for PO ${poNo} line 2`);
   await expect(second).toBeVisible(SEEN);
   await page.getByLabel("Delivery note no.").fill("ZZ-DN-1");
   await first.fill("30");
@@ -93,11 +86,11 @@ test("receive by supplier keeps a delivery through a date filter and another per
   await expect(page.getByLabel("Delivery note no.")).toHaveValue("ZZ-DN-1");
 
   await second.fill("70");
-  await rpc.completePurchaseOrderLine({ id: po.lines[1]!.id });
+  await rpc.completePurchaseOrderLine({ id: lines[1]!.id });
   await expect(page.getByText("Closed by somebody else")).toBeVisible(SEEN);
   const book = page.getByRole("button", { name: "Book delivery" });
   await book.click();
-  await expect(page.getByRole("alert")).toContainText(`PO ${po.poNo}/2 has been closed`);
+  await expect(page.getByRole("alert")).toContainText(`PO ${poNo}/2 has been closed`);
   await second.fill("");
 
   // No date is asked for, and the page can still be used.
@@ -110,16 +103,15 @@ test("receive by supplier keeps a delivery through a date filter and another per
   await book.click();
   // Booked, line 1 is an ordinary line again: not due by the date asked for.
   await expect(first).toHaveCount(0, SEEN);
-  const order = await rpc.getPurchaseOrder({ poNo: po.poNo });
-  expect(order.lines.map((l) => l.receivedQty)).toEqual([30, 0, 100]);
+  expect(await receivedQtys(rpc, poNo)).toEqual([30, 0, 100]);
 });
 
 test("a supplier invoice reads thousands commas and asks for a missing date", async ({
   page,
   rpc,
 }) => {
-  const { supplierCode } = await newOrder(rpc);
-  await page.goto(`/supplier-invoices/new?supplier=${supplierCode}`);
+  const { code } = await newOrder(rpc);
+  await page.goto(`/supplier-invoices/new?supplier=${code}`);
   const tick = page.getByRole("checkbox", { name: /Allocate GRN \d+ line 3/ });
   await expect(tick).toBeVisible(SEEN);
   await page.getByLabel("Supplier invoice no.").fill(testCode("INV", 12));
@@ -144,49 +136,41 @@ test("a supplier invoice reads thousands commas and asks for a missing date", as
 });
 
 test("adjusting one pallet leaves the others as somebody else left them", async ({ page, rpc }) => {
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo: testCode("ADJ", 14),
-    description: "ZZ e2e pallets",
-  });
-  const pallet = (quantityDelta: number, palletId?: number) =>
-    rpc.adjustStock({
-      partId: part.id,
-      quantityDelta,
-      reasonText: "ZZ e2e stock",
-      confirmSharedStock: true,
-      ...(palletId === undefined ? {} : { palletId }),
-    });
-  const mine = await pallet(100);
-  const theirs = await pallet(50);
-  await page.goto(`/stock/${part.id}`);
+  const { partId, palletId: mine } = await stockedPart(rpc, { quantity: 100 });
+  const { id: theirs } = await stockAt(rpc, partId, 50);
+  await page.goto(`/stock/${partId}`);
   await page.getByRole("button", { name: "Adjust stock" }).click(SEEN);
   const dialog = page.getByRole("dialog", { name: "Adjust pallet stock" });
-  await dialog.getByLabel(`New quantity for pallet ${mine.id}`).fill("90");
-  await pallet(-20, theirs.id);
+  await dialog.getByLabel(`New quantity for pallet ${mine}`).fill("90");
+  await rpc.adjustStock({
+    partId,
+    palletId: theirs,
+    quantityDelta: -20,
+    reasonText: "ZZ e2e stock",
+    confirmSharedStock: true,
+  });
   // The dialog shows the other change; the box nobody typed in has to follow it.
   await expect(
     dialog.getByRole("row").filter({
-      has: page.getByLabel(`New quantity for pallet ${theirs.id}`),
+      has: page.getByLabel(`New quantity for pallet ${theirs}`),
     }),
   ).toContainText("30", { timeout: 45_000 });
   await dialog.getByLabel("Reason", { exact: true }).fill("ZZ recount");
   await dialog.getByLabel(/Confirm shared stock/).click();
   await press(dialog, "Save adjustment");
   await expect(dialog).toBeHidden(SEEN);
-  const after = await rpc.getPart({ id: part.id });
-  expect(after.physical).toBe(120);
-  await rpc.updatePart({ id: part.id, active: false });
+  expect((await rpc.getPart({ id: partId })).physical).toBe(120);
+  await rpc.updatePart({ id: partId, active: false });
 });
 
 test("outstanding purchase orders values a line at what is still to come", async ({
   page,
   rpc,
 }) => {
-  const { supplierCode, po } = await newOrder(rpc);
-  await rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 40 }] });
+  const po = await newOrder(rpc);
+  await receivePo(rpc, po, [40]);
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplierCode}`);
+  await page.goto(`/reports/outstanding-purchase-orders?supplier=${po.code}`);
   // 100 at 2.00 with 40 in: 60 to come. The untouched line is still worth all of its 200.
   const row = (lineNo: number) => rowWith(page, `${po.poNo}/${lineNo}`);
   await expect(row(1)).toContainText("120.00", SEEN);

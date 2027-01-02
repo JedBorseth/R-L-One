@@ -82,11 +82,13 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await closeWith(dialog, "Return goods");
 
   const returned = rowWith(page, "ZZ wrong gauge");
+  await expect(returned).toBeVisible();
   await expect(returned).toContainText("To be sent again");
 
   // Its returns note goes back to the supplier with the goods.
   await returned.getByRole("link", { name: /^Returns note \d+$/ }).click();
   const note = page.getByRole("article", { name: /^Returns note \d+$/ });
+  await expect(note).toBeVisible();
   await says(
     note,
     r.supplierName,
@@ -101,7 +103,9 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
 
   // The Supplier returns report lists it.
   await openPage(page, `/reports/supplier-returns?supplier=${r.supplierCode}`, "Supplier returns");
-  await says(rowWith(page, "ZZ wrong gauge"), `${r.poNo}/1`, "$10.00");
+  const row = rowWith(page, "ZZ wrong gauge");
+  await expect(row).toBeVisible();
+  await says(row, `${r.poNo}/1`, "$10.00");
 
   // Recorded by mistake: cancelled on the receipt, and off the report.
   await page.goto(`/goods-in/${r.grnNo}`);
@@ -179,7 +183,9 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
     `/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}&asOf=${invoiceDate}`,
     "Unmatched receipts and supplier invoices",
   );
-  await expect(rowWith(page, `${r.poNo}/1`)).toContainText("$15.00");
+  const waiting = rowWith(page, `${r.poNo}/1`);
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toContainText("$15.00");
 
   // The 40 cents over the PO price and the delivery charge, with the supplier's total.
   await page.goto(`/reports/supplier-price-differences?supplier=${r.supplierCode}`);

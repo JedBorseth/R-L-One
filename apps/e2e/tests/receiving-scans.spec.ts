@@ -1,8 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
+import { newLocation, stockAt, stockBoard, stockedPart, sundryPo } from "./buying-records.ts";
 import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newJob, stubPrint, testCode } from "./print-helpers.ts";
-import { addCode } from "./records.ts";
+import { newJob, stubPrint } from "./print-helpers.ts";
+import { millGrade } from "./records.ts";
 import { handOver, scan } from "./scanner.ts";
 
 /**
@@ -14,34 +15,9 @@ import { handOver, scan } from "./scanner.ts";
 test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-/**
- * A purchase order of one line due today, and how much of it is received. Its supplier sells board
- * of `gradeId`, when it is for board.
- */
-async function dueToday(
-  rpc: Rpc,
-  type: "sundry" | "board",
-  line: NonNullable<NonNullable<Parameters<Rpc["createPurchaseOrder"]>[0]["lines"]>[number]>,
-  gradeId?: number,
-) {
-  const supplierCode = testCode("", 10);
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Mill ${supplierCode}` });
-  if (gradeId !== undefined) {
-    await rpc.upsertSupplierMaterial({
-      materialId: gradeId,
-      supplierCode,
-      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-    });
-  }
-  const { poNo } = await rpc.createPurchaseOrder({
-    type,
-    supplierCode,
-    lines: [{ price: 1, dueOn: businessToday(), ...line }],
-  });
-  const received = async () =>
-    (await rpc.getPurchaseOrder({ poNo })).lines.map((l) => l.receivedQty);
-  return { poNo, received };
-}
+/** How much of each line of a PO is received. */
+const receivedOn = async (rpc: Rpc, poNo: number) =>
+  (await rpc.getPurchaseOrder({ poNo })).lines.map((l) => l.receivedQty);
 
 /** Opens Receive on the PO's line of the forklift's list. */
 async function openReceive(page: Page, poNo: number) {
@@ -67,11 +43,9 @@ test("on Deliveries coming in a count is typed over, and no scan is a count or b
   page,
   rpc,
 }) => {
-  const { poNo, received } = await dueToday(rpc, "sundry", {
-    description: "ZZ e2e widgets",
-    quantity: 1000,
-    unitCode: "EAC",
-  });
+  const { poNo } = await sundryPo(rpc, [
+    { description: "ZZ e2e widgets", quantity: 1000, price: 1, dueOn: businessToday() },
+  ]);
   const receive = await openReceive(page, poNo);
   const count = receive.getByLabel("Quantity received for line 1");
   const adviceNote = receive.getByLabel("Supplier advice note");
@@ -114,31 +88,21 @@ test("on Deliveries coming in a count is typed over, and no scan is a count or b
   await page.keyboard.press("Delete");
   await expect(count).toHaveValue("50");
   await expect(receive).toBeVisible();
-  expect(await received()).toEqual([0]);
+  expect(await receivedOn(rpc, poNo)).toEqual([0]);
 
   await receive.getByRole("button", { name: "Book receipt" }).dblclick();
   await expect(receive).toBeHidden();
-  expect(await received()).toEqual([50]);
+  expect(await receivedOn(rpc, poNo)).toEqual([50]);
 });
 
 test("a tag scanned over a count of board says so, and leaves it", async ({ page, rpc }) => {
-  const material = await rpc.createMaterial({
-    grade: testCode(),
-    description: "ZZ e2e scanned board",
+  const { mill, materialId } = await millGrade(rpc);
+  const { partId } = await stockBoard(rpc, materialId, { sheetCost: 1.25 });
+  const { poNo } = await rpc.createPurchaseOrder({
+    type: "board",
+    supplierCode: mill,
+    lines: [{ partId, quantity: 40, price: 1, dueOn: businessToday() }],
   });
-  const board = await rpc.createPart({
-    kind: "board",
-    materialId: material.id,
-    deckle16ths: 480,
-    chop16ths: 960,
-    sheetCost: 1.25,
-  });
-  const { poNo, received } = await dueToday(
-    rpc,
-    "board",
-    { partId: board.id, quantity: 40 },
-    material.id,
-  );
   const receive = await openReceive(page, poNo);
   const count = receive.getByLabel("Quantity received for line 1");
   // Board goes to no location, so nothing in the window takes scans of its own.
@@ -151,32 +115,19 @@ test("a tag scanned over a count of board says so, and leaves it", async ({ page
   await scan(page, OLD_TAG);
   await expect(count).toHaveValue("8");
   await expect(receive).toBeVisible();
-  expect(await received()).toEqual([0]);
+  expect(await receivedOn(rpc, poNo)).toEqual([0]);
 });
 
 test("Move a pallet opened by a scan closes without asking, and the next tag opens it", async ({
   page,
   rpc,
 }) => {
-  const location = testCode("SC", 10);
-  await addCode(rpc, "location", location, `ZZ e2e bay ${location}`);
-  const part = await rpc.createPart({
-    kind: "other",
-    partNo: testCode("SCP-", 14),
-    description: "ZZ e2e scanned widget",
+  const location = await newLocation(rpc);
+  const { partId, palletId: first } = await stockedPart(rpc, {
+    quantity: 10,
+    locationCode: location,
   });
-  const pallet = async () =>
-    (
-      await rpc.adjustStock({
-        confirmSharedStock: true,
-        partId: part.id,
-        quantityDelta: 10,
-        reasonText: "ZZ e2e opening stock",
-        locationCode: location,
-      })
-    ).id;
-  const first = await pallet();
-  const second = await pallet();
+  const { id: second } = await stockAt(rpc, partId, 10, location);
   await page.goto("/forklift");
   await expect(page.getByRole("button", { name: "Move a pallet" })).toBeVisible();
   await scan(page, `P${first}`);

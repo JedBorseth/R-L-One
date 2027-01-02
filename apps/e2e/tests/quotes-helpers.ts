@@ -73,7 +73,8 @@ export async function priceBook(
   } & Inputs,
 ) {
   const code = testCode(10);
-  const name = `${label} ${code}`;
+  // As short as a real list's: a long one takes a second line beside the board.
+  const name = `${label} ${code.slice(-4)}`;
   await rpc.upsertPriceBook({
     code,
     name,

@@ -1,40 +1,24 @@
 import type { Page } from "@playwright/test";
+import { openStock, stockBoard } from "./buying-records.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, openDialog, openPage, rowWith } from "./screen.ts";
+import { closeWith, orderedItem } from "./records.ts";
+import { choose, fillIn, openDialog, rowWith, shows } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // The stock list loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
-/** A ZZ board grade with a stock sheet and a custom sheet of it, both in stock. */
+/** A grade with a stock sheet and a custom sheet of it, both in stock: their part numbers. */
 async function board(rpc: Rpc) {
   const grade = testCode("G");
-  const { id: materialId } = await rpc.createMaterial({
-    grade,
-    description: "ZZ e2e stock tabs board",
-  });
-  const sheet = await rpc.createPart({
-    kind: "board",
-    materialId,
-    deckle16ths: 768,
-    chop16ths: 1536,
-  });
-  const custom = await rpc.createPart({
-    kind: "board",
-    materialId,
+  const { id } = await rpc.createMaterial({ grade, description: "ZZ e2e stock tabs board" });
+  const sheet = await stockBoard(rpc, id, { quantity: 50 });
+  const custom = await stockBoard(rpc, id, {
     deckle16ths: 800,
     chop16ths: 1200,
     isStockBoard: false,
+    quantity: 50,
   });
-  for (const part of [sheet, custom]) {
-    await rpc.adjustStock({
-      confirmSharedStock: true,
-      partId: part.id,
-      quantityDelta: 50,
-      reasonText: "ZZ e2e stock tabs",
-    });
-  }
   return { grade, sheet: sheet.partNo, custom: custom.partNo };
 }
 
@@ -43,29 +27,15 @@ async function board(rpc: Rpc) {
  * with the 30 over sent to stock, so 100 stay with the order and 30 are overrun.
  */
 async function overrun(rpc: Rpc) {
-  const code = testCode("C");
-  await rpc.createCustomer({ code, name: `ZZ Overrun ${code}` });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ overrun carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const { woNo } = await orderItem(rpc, spec.specNo, 100, { price: 1.5, dueIn: 10 });
-  const [part] = await rpc.listParts({ customerCode: code, kind: "finished" });
+  const { woNo, partId, partNo } = await orderedItem(rpc, "ZZ Overrun", { quantity: 100 });
   await rpc.adjustStock({
-    partId: part!.id,
+    partId,
     quantityDelta: 130,
     worksOrderNo: woNo,
     reasonText: "ZZ e2e made",
   });
   await rpc.completeWorksOrder({ woNo, leftover: "stock", reason: "ZZ e2e made without bookings" });
-  return part!.partNo;
-}
-
-async function openStock(page: Page, query = "") {
-  await openPage(page, `/stock${query}`, "Inventory");
-  await expect(page.getByPlaceholder("Search parts…")).toBeVisible();
+  return partNo;
 }
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -106,8 +76,7 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   // A job's leftovers sent to stock are overrun; the order's own 100 stay with the customer's
   // product.
   await tab(page, "Finish customer's product").click();
-  const own = await findRow(page, finished);
-  await expect(own).toHaveCount(1);
+  await expect(await findRow(page, finished)).toHaveCount(1);
   await expect(await onHand(page, finished)).toHaveText("100");
   await tab(page, "Overrun").click();
   await expect(page).toHaveURL(/type=overrun/);
@@ -115,8 +84,7 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, rpc 
   await expect(over).toHaveCount(1);
   await expect(await onHand(page, finished)).toHaveText("30");
   await over.click();
-  const partSheet = page.getByRole("dialog", { name: finished });
-  await expect(partSheet.getByText("30 overrun")).toBeVisible();
+  await shows(page.getByRole("dialog", { name: finished }), "30 overrun");
   await page.keyboard.press("Escape");
 
   // Trim is board offcuts, added like a sheet size and listed under Trim.

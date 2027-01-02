@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
+import { newSupplier, raisedPo } from "./buying-records.ts";
 import { expect, test } from "./fixtures.ts";
-import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
+import { choose, fillIn, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
+import { testCode } from "./test-codes.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -13,11 +14,6 @@ test.use({ viewport: { width: 1920, height: 900 } });
  * tons, linear feet and square feet. ZZ data only.
  */
 
-/** Picks an option in a shadcn select found by its label. */
-async function choose(page: Page, label: string | RegExp, option: string | RegExp) {
-  await choose(page, label, option);
-}
-
 const section = (page: Page, heading: string) => panelNamed(page, heading, { exact: true });
 
 test("sets up a roll grade, orders a full truck and shows the rolls in stock", async ({
@@ -25,10 +21,8 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   rpc,
 }) => {
   test.setTimeout(120_000);
-  const supplierCode = testCode(8);
-  const supplierName = `ZZ Roll mill ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
-  const grade = testCode(8);
+  const { code: supplierCode, name: supplierName } = await newSupplier(rpc, "ZZ Roll mill");
+  const grade = testCode();
 
   // Setup: the grade, its basis weight and the widths stocked.
   await page.goto("/setup/roll-grades");
@@ -83,8 +77,7 @@ test("sets up a roll grade, orders a full truck and shows the rolls in stock", a
   await truck.getByLabel("Price per ton").fill("900");
   await press(truck, "Raise roll PO");
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(page.url().split("/").pop());
+  const poNo = await raisedPo(page);
   const po = await rpc.getPurchaseOrder({ poNo });
   // Two 36" rolls of 2,000 lb and three 42" rolls of 2,400 lb.
   expect(po.lines.map((l) => [l.partNo, l.quantity])).toEqual([
