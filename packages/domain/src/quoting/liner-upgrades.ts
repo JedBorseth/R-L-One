@@ -44,6 +44,10 @@ export const isPerLiner = (a: PriceAdder): boolean =>
 export const linerUpgradeName = (label: string): string =>
   label.replace(/\s*[,(]?\s*\bper liner\b\s*\)?/i, "").trim() || label;
 
+/** "Kraft liner 35K → 42K, both liners". */
+export const linerUpgradeText = (a: PriceAdder, sides: ReadonlyArray<LinerSide>, wall: Wall) =>
+  `${linerUpgradeName(a.label)}, ${linersText(sides, wall)}`;
+
 /** The stored choice of liners, for the extras the board has; nothing to spread when none. */
 export const linerUpgradesPart = (
   raw: unknown,
@@ -227,7 +231,7 @@ export const makeBoard = (
     } else
       notes.push(
         use.sides
-          ? `${linerUpgradeName(a.label)}, ${linersText(use.sides, g.wall)}`
+          ? linerUpgradeText(a, use.sides, g.wall)
           : from !== null && to !== null
             ? `one ${from} liner upgraded to ${to}`
             : `${linerUpgradeName(a.label)}, one liner`,
