@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
@@ -84,7 +85,14 @@ export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
         if (from > to) {
           return yield* invalid("The from date is after the to date");
         }
-        const { excludedWords } = yield* settings;
+        const [{ excludedWords }, items] = yield* atOnce([
+          settings,
+          sql`
+            SELECT code FROM reference_codes
+            WHERE kind = 'charge_type' AND attributes @> '{"noCommission": true}'
+            ORDER BY code
+          `.pipe(readCodes),
+        ]);
         const pattern = wordPattern(excludedWords);
         const rows = yield* sql`
           WITH lines AS (
@@ -132,11 +140,6 @@ export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
           LEFT JOIN reference_codes r ON r.kind = 'rep' AND r.code = i.rep_code
           ORDER BY i.rep_code IS NULL, "repName", i.rep_code, i.invoice_date, i.invoice_no
         `.pipe(readInvoices);
-        const items = yield* sql`
-          SELECT code FROM reference_codes
-          WHERE kind = 'charge_type' AND attributes @> '{"noCommission": true}'
-          ORDER BY code
-        `.pipe(readCodes);
         return {
           reps: byRep(rows),
           invoices: rows.map(({ repName: _name, commissionPct: _pct, ...invoice }) => invoice),

@@ -4,6 +4,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_NEEDS, coveredFor, JOB_STOCK_PARTS } from "../production/boardPromises.ts";
 import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
 import { type MillBoardNeed, millBoardNeeds } from "../production/millBoardNeeds.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { given } from "../shared/sqlParts.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
 import { type RollNeed, rollNeeds } from "./rollDemand.ts";
@@ -120,8 +121,10 @@ export const readPartFigures = Effect.fn("readPartFigures")(function* (
   sql: SqlClient.SqlClient,
   kind?: StockPartKind,
 ) {
-  const rolls = kind === undefined || kind === "roll" ? yield* rollNeeds(sql) : [];
-  const mill = kind === undefined || kind === "board" ? yield* millBoardNeeds(sql) : [];
+  const [rolls, mill] = yield* atOnce([
+    kind === undefined || kind === "roll" ? rollNeeds(sql) : Effect.succeed([]),
+    kind === undefined || kind === "board" ? millBoardNeeds(sql) : Effect.succeed([]),
+  ]);
   return partFigures(sql, rolls, mill);
 });
 
