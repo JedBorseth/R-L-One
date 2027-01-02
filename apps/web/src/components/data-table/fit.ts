@@ -2,6 +2,7 @@ import { type RefObject, useLayoutEffect, useSyncExternalStore } from "react";
 
 import {
   type Fact,
+  factLength,
   factsIn,
   headingOf,
   hiddenOf,
@@ -9,7 +10,7 @@ import {
   markRows,
 } from "@/components/data-table/facts";
 import { fewRows } from "@/components/data-table/few-rows";
-import { LINES, needsOf, type Said, shareRoom } from "@/components/data-table/whole-text";
+import { LINES, needsOf, type Said, SHARES, shareRoom } from "@/components/data-table/whole-text";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 /**
@@ -400,8 +401,8 @@ const linesRule = (cells: string, lines: number): Rule => ({
   css: `@media screen{${cells} .truncate{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};white-space:normal!important}${cells} .truncate *{white-space:normal!important}}`,
 });
 
-/** What is never on two lines: what is read whole (`WHOLE`), and an order's reference. */
-const UNBROKEN = `:is(${WHOLE},[data-ref],svg)`;
+/** What is never on two lines: what is read whole (`WHOLE`), and each part of an order's reference. */
+const UNBROKEN = `:is(${WHOLE},[data-ref]>*,svg)`;
 /** The texts of a cell that are cut by themselves (`OneLine`, a name); without one, the cell is. */
 const TEXT = `:is(.truncate,${NAME}):not(${UNBROKEN},${UNBROKEN} *)`;
 
@@ -409,7 +410,7 @@ const TEXT = `:is(.truncate,${NAME}):not(${UNBROKEN},${UNBROKEN} *)`;
 const openRule = (cells: string, width: number): Rule => {
   const texts = `${cells} ${TEXT}`;
   return {
-    css: `@media screen{${cells}{max-width:none!important;white-space:normal!important}${cells} :not(${UNBROKEN},${UNBROKEN} *){min-width:0;white-space:normal!important;overflow-wrap:anywhere}${texts}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${LINES};max-width:none;overflow:hidden}${texts} .truncate{display:inline}${cells} ${UNBROKEN}{white-space:nowrap!important}${codeRule(`${cells} ${NAME}`, LINES)}}`,
+    css: `@media screen{${cells}{max-width:none!important;white-space:normal!important}${cells} :not(${UNBROKEN},${UNBROKEN} *){min-width:0;white-space:normal!important;overflow-wrap:anywhere}${texts}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${LINES};max-width:none;overflow:hidden}${texts} .truncate{display:inline}${cells} ${UNBROKEN}{white-space:nowrap!important}${cells} [data-ref]{flex-wrap:wrap}${codeRule(`${cells} ${NAME}`, LINES)}}`,
     widths: { "min-width": width },
   };
 };
@@ -445,6 +446,11 @@ const ruler = () => {
   };
 };
 
+/** Whether `text` is a fact and nothing else, as a date that is all a cell says. */
+const isWholly = (text: string) => text.trim() !== "" && factLength(text) >= text.trimEnd().length;
+/** How much of a word of `LONG_WORD` letters or more, an email address, is on a line at least. */
+const LONG_PART = 104;
+
 /** The words in `el` and how wide each is; what never breaks is one word. */
 const wordsIn = (el: Element, widthOf: ReturnType<typeof ruler>) => {
   const words: Array<number> = [];
@@ -456,12 +462,16 @@ const wordsIn = (el: Element, widthOf: ReturnType<typeof ruler>) => {
       else for (const child of node.childNodes) look(child, node);
       return;
     }
-    for (const word of node.textContent?.split(/[ \n\t]+/) ?? []) {
-      if (word) words.push(widthOf(word, parent));
+    const text = node.textContent ?? "";
+    for (const word of isWholly(text) ? [text.trim()] : text.split(/[ \n\t]+/)) {
+      if (!word) continue;
+      const wide = widthOf(word, parent);
+      // Somebody's own text, without a space in it: it goes on where the line is full.
+      const parts = word.length < LONG_WORD ? 1 : Math.ceil(wide / LONG_PART);
+      for (let part = 0; part < parts; part++) words.push(wide / parts);
     }
   };
   for (const child of el.childNodes) look(child, el);
-  // The code after a name (`codeRule`) keeps its place on the last line.
   return words;
 };
 
@@ -502,6 +512,11 @@ const cutsText = (cell: Element) =>
       (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3) &&
       getComputedStyle(el).overflowX === "hidden",
   );
+
+/** Whether `cell` has no words that could go on another line: a control, or a fact by itself. */
+const staysWhole = (cell: Element) =>
+  cell.querySelector(CONTROL) !== null ||
+  (cell.childElementCount === 0 && isWholly(cell.textContent ?? ""));
 
 /** A column as `open` sees it: the CSS that selects its cells, and the cells. */
 interface OpenColumn {
@@ -743,38 +758,48 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
      */
     open: (all: ReadonlyArray<OpenColumn>) => {
       const table = box.querySelector("table");
-      const shown = all.filter(({ at }) => (at[0]?.getBoundingClientRect().width ?? 0) > 0);
+      const wide = ({ at }: OpenColumn) => at[0]?.getBoundingClientRect().width ?? 0;
+      const shown = all.filter((column) => wide(column) > 0);
+      const isText = ({ cells }: OpenColumn) => columns.some((c) => c.cells === cells);
       const words = shown.filter(
-        ({ cells, numeric, at }) =>
-          !numeric && (columns.some((c) => c.cells === cells) || at.some(cutsText)),
+        (c) =>
+          !c.numeric &&
+          (isText(c) ||
+            c.at.some(cutsText) ||
+            !c.at.some((cell) => cell.matches("[data-many-lines]") || staysWhole(cell))),
       );
       if (!table || wraps() || !words.some(({ at }) => at.some(cutsText))) return opened;
       const widthOf = ruler();
-      const needs = words.map(({ at }) => needsOf(at.flatMap((cell) => saidIn(cell, widthOf))));
-      const wide = ({ at }: OpenColumn) => at[0]?.getBoundingClientRect().width ?? 0;
+      const needs = words.map((column) => {
+        const needed = needsOf(column.at.flatMap((cell) => saidIn(cell, widthOf)));
+        // What is whole now needs no more than it has.
+        const most = column.at.some(cutsText) ? Number.POSITIVE_INFINITY : Math.ceil(wide(column));
+        return (share: number) => needed(share).map((width) => Math.min(width, most));
+      });
       const held = shown
         .filter((c) => !words.includes(c) && c.at.some((cell) => cell.matches("[data-many-lines]")))
         .map((c) => heldRule(c.cells, Math.floor(wide(c))));
       const was = width;
       const lay = (widths: ReadonlyArray<number>) =>
         sheet.write([...held, ...words.map(({ cells }, i) => openRule(cells, widths[i] ?? 0))]);
-      const least = needs.map((need) => need[LINES - 1] ?? 0);
-      lay(least);
-      // What the other columns can't do without: measured with the table as narrow as it goes.
+      // What the other columns, and the headings, can't do without: as narrow as the table goes.
+      lay(words.map(() => 0));
       table.style.setProperty("width", "0", "important");
       const taken = words.map(wide);
       const room = box.clientWidth - (table.offsetWidth - taken.reduce((sum, w) => sum + w, 0));
       table.style.width = "";
-      const shares = shareRoom(
-        needs.map((need, i) => need.map((w) => Math.max(w, taken[i] ?? 0))),
-        room,
-      );
-      if (shares) {
+      for (const part of SHARES) {
+        const shares = shareRoom(
+          needs.map((need, i) => need(part).map((w) => Math.max(w, taken[i] ?? 0))),
+          room,
+        );
+        if (!shares) continue;
         lay(shares);
         opened = fitsIn(box);
+        if (opened && localStorage.getItem("fit-debug")) console.log("OPENED", part, room, JSON.stringify(shares));
         if (opened) return true;
       }
-      if (localStorage.getItem("fit-debug")) console.log("NOT OPENED", room, JSON.stringify(needs), taken);
+      if (localStorage.getItem("fit-debug")) console.log("NOT OPENED", room, JSON.stringify(needs.map((n) => n(0.5))), JSON.stringify(taken));
       opened = false;
       width = Number.NaN;
       draw(was);

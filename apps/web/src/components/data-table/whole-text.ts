@@ -47,19 +47,27 @@ const widthOn = ({ words, beside }: Said, lines: number) => {
   return Math.ceil(high + beside + SLACK);
 };
 
-/** What nineteen in twenty of `widths` are no wider than. */
-const nearlyAll = (widths: ReadonlyArray<number>) =>
-  widths.toSorted((a, b) => a - b)[Math.ceil(widths.length * 0.95) - 1] ?? 0;
+/** What `share` of `widths` are no wider than. */
+const enoughFor = (widths: ReadonlyArray<number>, share: number) =>
+  widths.toSorted((a, b) => a - b)[Math.ceil(widths.length * share) - 1] ?? 0;
+
+/** What a column needs for nearly all its cells on one line, on two, and so on up to `LINES`. */
+export const needsOf = (cells: ReadonlyArray<Said>) => {
+  const on = Array.from({ length: LINES }, (_, at) =>
+    cells.map((cell) => Math.min(widthOn(cell, at + 1), MOST)),
+  );
+  /** With at least `share` of the cells whole on `LINES`. */
+  return (share: number): ReadonlyArray<number> => {
+    const least = enoughFor(on[LINES - 1] ?? [], share);
+    return on.map((widths) => Math.max(enoughFor(widths, Math.min(share, 0.95)), least));
+  };
+};
 
 /**
- * What a column needs: with nearly every cell on one line, on two, and so on up to `LINES`. Each
- * is enough for all of its cells, but those with a very long text, on `LINES`.
+ * How many of a column's cells are whole, all of them if there is room: one very long text, or a
+ * very long word, doesn't take the lines from the others.
  */
-export const needsOf = (cells: ReadonlyArray<Said>): ReadonlyArray<number> => {
-  const on = (lines: number) => cells.map((cell) => Math.min(widthOn(cell, lines), MOST));
-  const least = Math.max(0, ...on(LINES));
-  return Array.from({ length: LINES }, (_, at) => Math.max(nearlyAll(on(at + 1)), least));
-};
+export const SHARES = [1, 0.95, 0.85, 0.7, 0.5];
 
 /**
  * How wide each column is in `room`, from what each needs (`needsOf`): all on as few lines as there
