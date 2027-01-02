@@ -17,6 +17,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { rollHolds } from "./jobRolls.ts";
 
 /**
@@ -52,7 +53,7 @@ const JobRow = Schema.Struct({
   sheets: Schema.Number,
   issuedLbs: Schema.Number,
 });
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+const readJobs = rowsAs(JobRow);
 export const decodeGrades = Schema.decodeUnknownEffect(Schema.Array(GradeRow));
 const decodeParts = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -217,7 +218,7 @@ export const rollDemandJobs = (sql: SqlClient.SqlClient) =>
       WHERE w.status IN ('open', 'in_progress') AND v.id IS NOT NULL AND NOT v.bought_in
       ORDER BY w.due_on NULLS LAST, w.wo_no
     `)
-    .pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+    .pipe(readJobs);
 
 /** What an open job still needs of a roll part, in pounds. */
 export interface RollNeed {

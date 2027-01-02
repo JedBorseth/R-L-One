@@ -1,8 +1,8 @@
-import { ValidationFailed } from "@rl-one/domain";
 import { quotingSettings, roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
 
 /**
  * Selling in another currency (docs/sales.md, "Orders in US dollars"; gap 6.3). RL One's
@@ -58,15 +58,15 @@ export const saleCurrencyFor = Effect.fn("saleCurrencyFor")(function* (
 ) {
   if (currencyCode === HOME_CURRENCY) return HOME;
   if (currencyCode !== "USD") {
-    return yield* new ValidationFailed({
-      message: `RL One sells in Canadian or US dollars only; the account is on ${currencyCode}: change its currency first`,
-    });
+    return yield* invalid(
+      `RL One sells in Canadian or US dollars only; the account is on ${currencyCode}: change its currency first`,
+    );
   }
   const rate = yield* usdSellingRate(sql);
   if (!(rate > 0)) {
-    return yield* new ValidationFailed({
-      message: "Set the US$ selling divisor on Setup > Quoting rates before ordering in US dollars",
-    });
+    return yield* invalid(
+      "Set the US$ selling divisor on Setup > Quoting rates before ordering in US dollars",
+    );
   }
   return { code: currencyCode, rate } satisfies SaleCurrency;
 });

@@ -1,15 +1,7 @@
-import { Loader2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -59,10 +51,7 @@ export function ReasonDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && close()}>
       <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{description}</DialogHead>
         <div className="grid gap-2">
           <Label htmlFor={id}>{label}</Label>
           <Textarea
@@ -75,15 +64,7 @@ export function ReasonDialog({
           />
         </div>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {action}
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={close} locked={busy} save={action} busy={busy} onSave={run} />
       </DialogContent>
     </Dialog>
   );

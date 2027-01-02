@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, FilePlus2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead } from "@/components/dialog-parts";
 import {
   CheckboxFilter,
   DateFilter,
@@ -28,13 +29,7 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger, formatTotalIn } from "@/lib/format";
@@ -356,13 +351,10 @@ function ControlTotalsButton({ filter }: { readonly filter: PurchaseInvoicesFilt
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Control totals</DialogTitle>
-            <DialogDescription>
-              The supplier invoices the filters match, as Export CSV gives them. Check these against
-              QuickBooks after keying them.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Control totals">
+            The supplier invoices the filters match, as Export CSV gives them. Check these against
+            QuickBooks after keying them.
+          </DialogHead>
           <QueryView atom={supplierPostingTotalsAtom(filter)}>
             {(totals) => (
               <PostingTotalsView

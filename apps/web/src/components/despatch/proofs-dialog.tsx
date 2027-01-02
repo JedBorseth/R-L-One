@@ -5,17 +5,11 @@ import * as Exit from "effect/Exit";
 import { FilesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { date } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -186,13 +180,10 @@ function ProofsForm({
       dirty={files.length > 0}
       {...dropProps}
     >
-      <DialogHeader>
-        <DialogTitle>Upload signed BOLs</DialogTitle>
-        <DialogDescription>
-          Each file goes to the BOL whose number is in its name, such as “BOL 41234.pdf”. Check them
-          before you save.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Upload signed BOLs">
+        Each file goes to the BOL whose number is in its name, such as “BOL 41234.pdf”. Check them
+        before you save.
+      </DialogHead>
       <div
         className={cn(
           "flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-4",
@@ -280,19 +271,21 @@ function ProofsForm({
         </p>
       )}
       <Refusal message={problem} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
-          Close
-        </Button>
-        <Button type="button" disabled={busy || ready.length === 0} onClick={() => void send()}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          {ready.length === 0
+      <DialogButtons
+        onCancel={onDone}
+        locked={busy}
+        cancel="Close"
+        save={
+          ready.length === 0
             ? "Save"
             : ready.length === 1
               ? "Save 1 file"
-              : `Save ${ready.length} files`}
-        </Button>
-      </DialogFooter>
+              : `Save ${ready.length} files`
+        }
+        busy={busy}
+        disabled={ready.length === 0}
+        onSave={() => void send()}
+      />
     </DialogContent>
   );
 }

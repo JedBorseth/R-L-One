@@ -13,17 +13,11 @@ import { toast } from "sonner";
 import { RecordNotFound } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dateTime, qty } from "@/lib/format";
@@ -187,18 +181,14 @@ function ChangeCountDialog({
             void submit();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Change count</DialogTitle>
-            <DialogDescription>
-              {count.partNo} at {count.locationCode}
-              {count.scannedCode && count.scannedCode.toUpperCase() !== count.partNo.toUpperCase()
-                ? ` (${count.scannedCode})`
-                : ""}
-              , counted as {qty(count.quantity)}
-              {count.countedBy ? ` by ${count.countedBy}` : ""} on{" "}
-              {endOn(dateTime(count.countedAt))}
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Change count">
+            {count.partNo} at {count.locationCode}
+            {count.scannedCode && count.scannedCode.toUpperCase() !== count.partNo.toUpperCase()
+              ? ` (${count.scannedCode})`
+              : ""}
+            , counted as {qty(count.quantity)}
+            {count.countedBy ? ` by ${count.countedBy}` : ""} on {endOn(dateTime(count.countedAt))}
+          </DialogHead>
           <div className="grid gap-1.5">
             <Label htmlFor="change-count">Quantity counted</Label>
             <Input
@@ -212,14 +202,7 @@ function ChangeCountDialog({
             />
           </div>
           <Refusal message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              Save count
-            </Button>
-          </DialogFooter>
+          <DialogButtons onCancel={onClose} locked={saving} save="Save count" disabled={saving} />
         </form>
       </DialogContent>
     </Dialog>
@@ -243,16 +226,17 @@ export function LineCountsDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[640px]">
-        <DialogHeader>
-          <DialogTitle>
-            Counts of {line.partNo} at {line.locationCode}
-          </DialogTitle>
-          <DialogDescription>
-            Counted {line.countedQty === null ? "nothing yet" : qty(line.countedQty)} · book{" "}
-            {qty(line.bookQty)} · stock now {qty(line.currentQty)}{" "}
-            {countWord(line.unitCode, line.currentQty)}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Counts of {line.partNo} at {line.locationCode}
+            </>
+          }
+        >
+          Counted {line.countedQty === null ? "nothing yet" : qty(line.countedQty)} · book{" "}
+          {qty(line.bookQty)} · stock now {qty(line.currentQty)}{" "}
+          {countWord(line.unitCode, line.currentQty)}
+        </DialogHead>
         <div className="max-h-[60vh] min-w-0 overflow-y-auto">
           <QueryView atom={lineCountsAtom(stocktakeId, line.id)}>
             {(counts) => <CountsTable counts={counts} canChange={canChange} touch={touch} />}

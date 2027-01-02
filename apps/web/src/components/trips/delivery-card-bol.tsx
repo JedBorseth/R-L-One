@@ -16,16 +16,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { draftLabel } from "@/components/despatch/model";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -279,22 +273,13 @@ function MakeBolForm({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-      className="flex flex-col gap-4"
-    >
-      <DialogHeader>
-        <DialogTitle>Print BOL for order {orderText(card)}</DialogTitle>
-        <DialogDescription>
-          {card.customerName}
-          {card.deliverToName !== card.customerName ? ` to ${card.deliverToName}` : ""}, going{" "}
-          {formatDate(shipOn)}. RL One makes the BOL as a draft note to pick and load from; nothing
-          ships or is invoiced until it is confirmed on Shipping.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(submit)} className="flex flex-col gap-4">
+      <DialogHead title={<>Print BOL for order {orderText(card)}</>}>
+        {card.customerName}
+        {card.deliverToName !== card.customerName ? ` to ${card.deliverToName}` : ""}, going{" "}
+        {formatDate(shipOn)}. RL One makes the BOL as a draft note to pick and load from; nothing
+        ships or is invoiced until it is confirmed on Shipping.
+      </DialogHead>
       <fieldset className="grid gap-2">
         <legend className="mb-1.5 text-sm font-medium">On this BOL</legend>
         <BolLine card={card} checked disabled onChange={() => {}} />
@@ -356,15 +341,16 @@ function MakeBolForm({
           {BLIND_TAG_NEEDS_ADDRESS}.
         </p>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving || blindStop}>
-          <PrinterIcon />
-          Make BOL and print
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        save={
+          <>
+            <PrinterIcon />
+            Make BOL and print
+          </>
+        }
+        disabled={saving || blindStop}
+      />
     </form>
   );
 }

@@ -1,6 +1,6 @@
-import { ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
 
 interface PoLine {
   readonly id: number;
@@ -31,9 +31,9 @@ export const fillCustomerPo = Effect.fn("fillCustomerPo")(function* <Line extend
     const line = lines.find((l) => l.id === request.salesOrderLineId);
     if (customerPo === "" || !line || line.customerPo.trim() === customerPo) continue;
     if (line.customerPo.trim() !== "") {
-      return yield* new ValidationFailed({
-        message: `Order line ${line.orderNo}/${line.lineNo} already has customer PO ${line.customerPo}: change it on the order`,
-      });
+      return yield* invalid(
+        `Order line ${line.orderNo}/${line.lineNo} already has customer PO ${line.customerPo}: change it on the order`,
+      );
     }
     keyed.set(line.id, customerPo);
     yield* sql`

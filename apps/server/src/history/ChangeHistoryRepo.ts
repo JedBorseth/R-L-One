@@ -26,6 +26,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { hiddenAttributes } from "../reference/redact.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { mayRead, mayReadLabel } from "./fields.ts";
 import { quoteInputsChange } from "./quoteInputs.ts";
 
@@ -66,7 +67,7 @@ const Row = Schema.Struct({
   changes: Schema.Record(Schema.String, Schema.Tuple([Schema.Unknown, Schema.Unknown])),
   reason: Schema.NullOr(Schema.String),
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+const readRows = rowsAs(Row);
 
 const isOmitted = (value: unknown): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && "omitted" in value;
@@ -188,22 +189,10 @@ const seenAttributes = (user: StaffUser, recordId: string, value: unknown): unkn
 };
 
 /** A record and its child rows' history, from `change_history` (written by triggers). */
-export class ChangeHistoryRepo extends Context.Service<
-  ChangeHistoryRepo,
+export class ChangeHistoryRepo extends Context.Service<ChangeHistoryRepo>()(
+  "rl-one/ChangeHistoryRepo",
   {
-    readonly list: (
-      user: StaffUser,
-      input: ListRecordHistoryInput,
-    ) => Effect.Effect<ChangeHistoryPage>;
-    readonly listArea: (
-      user: StaffUser,
-      input: ListAreaHistoryInput,
-    ) => Effect.Effect<ChangeHistoryPage>;
-  }
->()("rl-one/ChangeHistoryRepo") {
-  static readonly layer = Layer.effect(
-    ChangeHistoryRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /** The record's id as `change_history.root_id` holds it, or null if it can't be one. */
@@ -267,7 +256,7 @@ export class ChangeHistoryRepo extends Context.Service<
             ${input.before === undefined ? sql`` : sql`AND h.id < ${input.before}`}
           ORDER BY h.id DESC
           LIMIT ${limit + 1}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         const page = rows.slice(0, limit);
         // Items are kept by id: show their numbers, so a switch reads "ZZ100 → ZZ100.1".
         const names = new Map<string, string>();
@@ -414,5 +403,7 @@ export class ChangeHistoryRepo extends Context.Service<
 
       return { list, listArea };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ChangeHistoryRepo, ChangeHistoryRepo.make);
 }

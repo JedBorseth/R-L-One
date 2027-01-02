@@ -8,23 +8,15 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { Loader2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { ContactSelect, CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { StaffInput } from "@/components/staff-input";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -33,7 +25,6 @@ import {
   quoteRequestsKey,
   updateQuoteRequestAtom,
 } from "@/rpc/quote-requests";
-
 import { type IntakeDraft, IntakeFields, intakeDraftOf, intakeOf } from "./intake-fields";
 
 const isStaffEmail = Schema.is(StaffEmail);
@@ -163,16 +154,13 @@ export function QuoteRequestDialog({
         className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"
         dirty={changed.length > 0}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {request ? `Edit quote request ${request.requestNo}` : "New quote request"}
-          </DialogTitle>
-          <DialogDescription>
-            {request
-              ? "Quotes already started from it stay as they are."
-              : "Add drawings, photos and emails on its page once it is recorded."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={request ? `Edit quote request ${request.requestNo}` : "New quote request"}
+        >
+          {request
+            ? "Quotes already started from it stay as they are."
+            : "Add drawings, photos and emails on its page once it is recorded."}
+        </DialogHead>
         <div className="grid gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
@@ -187,15 +175,13 @@ export function QuoteRequestDialog({
               />
             </Field>
             {draft.customerCode === null ? (
-              <Field>
-                <FieldLabel htmlFor={`${id}-company`}>Company</FieldLabel>
-                <Input
-                  id={`${id}-company`}
-                  value={draft.company}
-                  maxLength={120}
-                  onChange={(e) => set({ company: e.target.value })}
-                />
-              </Field>
+              <InputField
+                id={`${id}-company`}
+                label="Company"
+                value={draft.company}
+                maxLength={120}
+                onValue={(value) => set({ company: value })}
+              />
             ) : (
               <Field>
                 <FieldLabel>Contact</FieldLabel>
@@ -217,29 +203,26 @@ export function QuoteRequestDialog({
                   ["contactPhone", "Their phone", 60],
                 ] as const
               ).map(([key, label, maxLength]) => (
-                <Field key={key}>
-                  <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-                  <Input
-                    id={`${id}-${key}`}
-                    value={draft[key]}
-                    maxLength={maxLength}
-                    placeholder="Optional"
-                    onChange={(e) => set({ [key]: e.target.value })}
-                  />
-                </Field>
+                <InputField
+                  key={key}
+                  id={`${id}-${key}`}
+                  label={label}
+                  value={draft[key]}
+                  maxLength={maxLength}
+                  placeholder="Optional"
+                  onValue={(value) => set({ [key]: value })}
+                />
               ))}
             </div>
           )}
-          <Field>
-            <FieldLabel htmlFor={`${id}-title`}>What is wanted</FieldLabel>
-            <Input
-              id={`${id}-title`}
-              value={draft.title}
-              maxLength={200}
-              placeholder="e.g. Shipper for 12 × 750 ml"
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </Field>
+          <InputField
+            id={`${id}-title`}
+            label="What is wanted"
+            value={draft.title}
+            maxLength={200}
+            placeholder="e.g. Shipper for 12 × 750 ml"
+            onValue={(value) => set({ title: value })}
+          />
           <Field>
             <FieldLabel htmlFor={`${id}-details`}>Details</FieldLabel>
             <Textarea
@@ -268,27 +251,22 @@ export function QuoteRequestDialog({
                 onChange={(assignedTo) => set({ assignedTo })}
               />
             </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-due`}>Price due by</FieldLabel>
-              <Input
-                id={`${id}-due`}
-                type="date"
-                value={draft.dueOn}
-                onChange={(e) => set({ dueOn: e.target.value })}
-              />
-            </Field>
+            <InputField
+              id={`${id}-due`}
+              label="Price due by"
+              type="date"
+              value={draft.dueOn}
+              onValue={(value) => set({ dueOn: value })}
+            />
           </div>
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {request ? "Save" : "Record request"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          save={request ? "Save" : "Record request"}
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -323,12 +301,9 @@ export function CloseQuoteRequestDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Close quote request {request.requestNo}?</DialogTitle>
-          <DialogDescription>
-            It leaves the queue and can be opened again. Its quotes are not changed.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Close quote request {request.requestNo}?</>}>
+          It leaves the queue and can be opened again. Its quotes are not changed.
+        </DialogHead>
         <Field>
           <FieldLabel htmlFor={`${id}-note`}>Why</FieldLabel>
           <Textarea
@@ -341,15 +316,12 @@ export function CloseQuoteRequestDialog({
           />
         </Field>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Close request
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          save="Close request"
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

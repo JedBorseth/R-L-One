@@ -5,18 +5,11 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { DuplicatePoWarning } from "@/components/orders/po-warnings";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeCause } from "@/lib/errors";
@@ -40,13 +33,10 @@ export function EditPoDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Customer PO for order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            Their purchase order number. It is copied onto the open lines and printed on the
-            acknowledgement and BOLs, and on invoices raised from now on.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Customer PO for order {order.orderNo}</>}>
+          Their purchase order number. It is copied onto the open lines and printed on the
+          acknowledgement and BOLs, and on invoices raised from now on.
+        </DialogHead>
         {open && <PoForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -103,14 +93,7 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
       <div className="grid gap-2">
         <Label htmlFor="order-customer-po">Customer PO</Label>
         <Input
@@ -148,14 +131,12 @@ function PoForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone
         </div>
       )}
       {edit.notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save PO"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save PO"}
+        disabled={pending}
+      />
     </form>
   );
 }

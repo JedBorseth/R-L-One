@@ -12,9 +12,11 @@ import { ClientOnly, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
 import {
   formatClock,
@@ -29,23 +31,9 @@ import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import {
@@ -219,31 +207,15 @@ function FormShell({
   readonly destructive?: boolean;
 }) {
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>
-          {timer.machineCode} · job {timer.woNo} · {timer.operatorName} · {timerLabel(timer)} since{" "}
-          {formatDateTime(timer.startedAt)}
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-5" onSubmit={submits(onSubmit)}>
+      <DialogHead title={title}>
+        {timer.machineCode} · job {timer.woNo} · {timer.operatorName} · {timerLabel(timer)} since{" "}
+        {formatDateTime(timer.startedAt)}
+      </DialogHead>
       {children}
       <Refusal message={error} />
       {notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy} variant={destructive ? "destructive" : "default"}>
-          {submit}
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onCancel} save={submit} destructive={destructive} disabled={busy} />
     </form>
   );
 }
@@ -302,18 +274,13 @@ function PickField({
   return (
     <div className="grid content-start gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice
+        value={value}
+        onChange={onChange}
+        options={options.map((o) => [o.value, o.label])}
+        id={id}
+        className="w-full"
+      />
     </div>
   );
 }

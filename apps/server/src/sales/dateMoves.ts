@@ -2,7 +2,7 @@ import {
   BUSINESS_TIME_ZONE,
   type CurrentUser,
   NEW_PROMISE_REASONS,
-  NotFound,
+  type NotFound,
   ORDER_DATE_REASON_LABELS,
   type OrderDateReason,
 } from "@rl-one/domain";
@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
+import { notFound } from "../shared/refusals.ts";
 import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 import { hasSchedule } from "./deliveries.ts";
 
@@ -87,7 +88,7 @@ export const recordCustomerTold: (
     RETURNING id
   `.pipe(Effect.orDie);
   if (rows.length === 0) {
-    return yield* new NotFound({ entity: "OrderDateChange", key: String(changeId) });
+    return yield* notFound("OrderDateChange", changeId);
   }
 });
 
@@ -125,7 +126,7 @@ export const setLateStep: (
     RETURNING sales_order_line_id
   `.pipe(Effect.orDie);
   if (rows.length === 0) {
-    return yield* new NotFound({ entity: "SalesOrderLine", key: String(salesOrderLineId) });
+    return yield* notFound("SalesOrderLine", salesOrderLineId);
   }
 });
 

@@ -1,7 +1,7 @@
-import { ValidationFailed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
 
 /**
  * What an operation code's flags (WIPm003) do in production:
@@ -87,7 +87,7 @@ export const outsideProcessOf = Effect.fn("operationFlags.outsideProcessOf")(fun
   const flags = yield* operationFlags(sql, step.operationCode, step.machineCode);
   if (!flags.outsideProcess) return null;
   if (flags.defaultProcess !== null) return flags.defaultProcess;
-  return yield* new ValidationFailed({
-    message: `${step.operationCode} operations are done by a supplier: say which outside process does the step`,
-  });
+  return yield* invalid(
+    `${step.operationCode} operations are done by a supplier: say which outside process does the step`,
+  );
 });

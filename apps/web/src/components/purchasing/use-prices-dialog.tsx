@@ -12,19 +12,13 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { AddBoardDialog } from "@/components/quotes/add-board-dialog";
 import { CheckChip, NumberInput, SelectInput, TextInput } from "@/components/quotes/fields";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -431,15 +425,12 @@ export function UsePricesDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Use these prices</DialogTitle>
-          <DialogDescription>
-            {mayQuote
-              ? `Puts ${request.supplierName}'s ${many ? "prices" : "price"} on a quote: for board, work done outside, a bought-in part, or a die or plates.`
-              : `Puts ${request.supplierName}'s board price on the board list for everyone.`}
-            {mayQuote && mayList && " A board price can go on the board list for everyone instead."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Use these prices">
+          {mayQuote
+            ? `Puts ${request.supplierName}'s ${many ? "prices" : "price"} on a quote: for board, work done outside, a bought-in part, or a die or plates.`
+            : `Puts ${request.supplierName}'s board price on the board list for everyone.`}
+          {mayQuote && mayList && " A board price can go on the board list for everyone instead."}
+        </DialogHead>
         <div className="grid gap-4">
           {mayQuote && (
             <div className="grid gap-1.5">
@@ -484,10 +475,7 @@ export function UsePricesDialog({
           ))}
           <Refusal message={problem} plain />
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+        <DialogButtons onCancel={onClose}>
           {mayList && forBoard.length === 1 && (
             <Button type="button" variant="outline" onClick={addToList}>
               Add to the board list
@@ -498,7 +486,7 @@ export function UsePricesDialog({
               {saving ? "Saving…" : "Use on the quote"}
             </Button>
           )}
-        </DialogFooter>
+        </DialogButtons>
       </DialogContent>
     </Dialog>
   );

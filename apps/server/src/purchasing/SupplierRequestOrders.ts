@@ -2,8 +2,7 @@ import {
   answeredLine,
   boardLineValue,
   boardPerMsf,
-  type CurrentUser,
-  InvalidState,
+  type InvalidState,
   type IsoDate,
   itemNumber,
   type NewPurchaseOrderLine,
@@ -14,10 +13,9 @@ import {
   type SupplierRequestItem,
   SupplierRequestOrder,
   sheetFt2Of,
-  type UnknownReference,
   unitCount,
   unitPer,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,28 +24,22 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BoardList } from "../quoting/BoardList.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";
 import { SupplierRequests } from "./SupplierRequests.ts";
 
-const decodeParts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      partId: Schema.NullOr(Schema.Int),
-      versionNo: Schema.Int,
-      boughtIn: Schema.Boolean,
-      boughtInType: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeSheets = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeGrades = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ grade: Schema.String, fluteCode: Schema.NullOr(Schema.String) })),
-);
-const decodeUnits = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ price: Schema.Number, unitCode: Schema.String })),
-);
+const readParts = rowsOf({
+  partId: Schema.NullOr(Schema.Int),
+  versionNo: Schema.Int,
+  boughtIn: Schema.Boolean,
+  boughtInType: Schema.NullOr(Schema.String),
+});
+const readSheets = rowsOf({ id: Schema.Int });
+const readGrades = rowsOf({ grade: Schema.String, fluteCode: Schema.NullOr(Schema.String) });
+const readUnits = rowsOf({ price: Schema.Number, unitCode: Schema.String });
 
 /** A price on a reply, and what it buys. */
 interface Answer {
@@ -69,27 +61,10 @@ type Refused = NotFound | InvalidState | ValidationFailed;
  * Buying at the prices a supplier gave (domain SupplierRequest.ts): what each one would order,
  * raising the purchase order, and keeping them as the supplier's price for the next one.
  */
-export class SupplierRequestOrders extends Context.Service<
-  SupplierRequestOrders,
+export class SupplierRequestOrders extends Context.Service<SupplierRequestOrders>()(
+  "rl-one/purchasing/SupplierRequestOrders",
   {
-    readonly choices: (
-      requestNo: number,
-    ) => Effect.Effect<ReadonlyArray<SupplierRequestChoice>, NotFound, CurrentUser>;
-    readonly keep: (
-      requestNo: number,
-      seqs: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyArray<SupplierRequestChoice>, Refused, CurrentUser>;
-    readonly raise: (input: {
-      readonly requestNo: number;
-      readonly lines: ReadonlyArray<{ readonly seq: number; readonly quantity?: number }>;
-      readonly dueOn?: IsoDate;
-      readonly keepPrices?: boolean;
-    }) => Effect.Effect<SupplierRequestOrder, Refused | UnknownReference, CurrentUser>;
-  }
->()("rl-one/purchasing/SupplierRequestOrders") {
-  static readonly layer = Layer.effect(
-    SupplierRequestOrders,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const requests = yield* SupplierRequests;
       const purchasing = yield* PurchasingRepo;
@@ -122,7 +97,7 @@ export class SupplierRequestOrders extends Context.Service<
           JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
           LEFT JOIN parts p ON p.spec_version_id = v.id AND p.kind = 'finished' AND p.active
           WHERE s.item_no = ${item.specNo} ORDER BY p.id LIMIT 1
-        `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+        `.pipe(readParts);
         const name = found ? itemNumber(item.specNo, found.versionNo) : item.specNo;
         const problem = !found?.boughtIn
           ? `${name} is made here, so it can't go on a purchase order: use the price on the quote, or mark the item as bought in`
@@ -188,7 +163,7 @@ export class SupplierRequestOrders extends Context.Service<
         if (board !== null) {
           const [material] = yield* sql`
             SELECT grade, flute_code AS "fluteCode" FROM materials WHERE id = ${board.materialId}
-          `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+          `.pipe(readGrades);
           const kept = yield* boards.keepAnswer(
             {
               ...board,
@@ -206,7 +181,7 @@ export class SupplierRequestOrders extends Context.Service<
         const [onFile] = yield* sql`
           SELECT price::float8 AS price, unit_code AS "unitCode" FROM supplier_part_prices
           WHERE supplier_code = ${request.supplierCode} AND part_id = ${bought.partId}
-        `.pipe(Effect.flatMap(decodeUnits), Effect.orDie);
+        `.pipe(readUnits);
         // Shown per the unit it is now to be per, whatever the old one was in.
         const was = onFile
           ? answeredLine({
@@ -286,27 +261,23 @@ export class SupplierRequestOrders extends Context.Service<
         `.pipe(Effect.orDie);
         const { request, answers } = yield* answersOf(requestNo);
         if (request.status === "cancelled") {
-          return yield* new InvalidState({
-            entity: "SupplierRequest",
-            key: String(requestNo),
-            message: `Request ${requestNo} is cancelled`,
-          });
+          return yield* invalidState(
+            "SupplierRequest",
+            requestNo,
+            `Request ${requestNo} is cancelled`,
+          );
         }
         if (seqs.length === 0) {
-          return yield* new ValidationFailed({ message: "Pick at least one price" });
+          return yield* invalid("Pick at least one price");
         }
         const chosen: Array<Answer> = [];
         for (const seq of seqs) {
           const answer = answers.find((a) => a.line.seq === seq);
           if (!answer) {
-            return yield* new ValidationFailed({
-              message: `Request ${requestNo} has no price for quantity ${seq}`,
-            });
+            return yield* invalid(`Request ${requestNo} has no price for quantity ${seq}`);
           }
           if (chosen.some((c) => c.item.seq === answer.item.seq)) {
-            return yield* new ValidationFailed({
-              message: `Pick one price for ${answer.item.description}`,
-            });
+            return yield* invalid(`Pick one price for ${answer.item.description}`);
           }
           chosen.push(answer);
         }
@@ -329,10 +300,9 @@ export class SupplierRequestOrders extends Context.Service<
         function* (requestNo: number, seqs: ReadonlyArray<number>) {
           const { request, chosen } = yield* picked(requestNo, seqs);
           if ((yield* keepAll(request, chosen)) === 0) {
-            return yield* new ValidationFailed({
-              message:
-                "No price is kept for these: only board and bought-in items have a price on file",
-            });
+            return yield* invalid(
+              "No price is kept for these: only board and bought-in items have a price on file",
+            );
           }
           return yield* choices(requestNo);
         },
@@ -349,7 +319,7 @@ export class SupplierRequestOrders extends Context.Service<
           WHERE kind = 'board' AND NOT is_trim AND active AND material_id = ${board.materialId}
             AND deckle_16ths = ${board.width16ths} AND chop_16ths = ${board.length16ths}
           ORDER BY is_stock_board DESC, id LIMIT 1
-        `.pipe(Effect.flatMap(decodeSheets), Effect.orDie);
+        `.pipe(readSheets);
         if (part) return part.id;
         const made = yield* stock
           .createPart({
@@ -361,9 +331,9 @@ export class SupplierRequestOrders extends Context.Service<
           .pipe(
             Effect.catchTag("AlreadyExists", (e) =>
               Effect.fail(
-                new ValidationFailed({
-                  message: `Board ${e.key} is on file but not in use: make it active on the Inventory screen first`,
-                }),
+                invalid(
+                  `Board ${e.key} is on file but not in use: make it active on the Inventory screen first`,
+                ),
               ),
             ),
             Effect.catchTag("UnknownReference", Effect.die),
@@ -388,11 +358,11 @@ export class SupplierRequestOrders extends Context.Service<
           for (const [i, answer] of chosen.entries()) {
             const bought = yield* boughtAs(answer.item);
             if (bought.problem !== null) {
-              return yield* new ValidationFailed({ message: bought.problem });
+              return yield* invalid(bought.problem);
             }
             const line = lineOf(answer, bought.orderType, input.lines[i]!.quantity);
             if (line === null) {
-              return yield* new ValidationFailed({ message: unusable(answer.line) });
+              return yield* invalid(unusable(answer.line));
             }
             kinds.add(bought.orderType);
             const { board } = answer.item;
@@ -416,10 +386,9 @@ export class SupplierRequestOrders extends Context.Service<
           }
           const [type, other] = [...kinds];
           if (type === undefined || other !== undefined) {
-            return yield* new ValidationFailed({
-              message:
-                "Board, bought-in items and other things go on separate purchase orders: pick one kind at a time",
-            });
+            return yield* invalid(
+              "Board, bought-in items and other things go on separate purchase orders: pick one kind at a time",
+            );
           }
           const order = yield* purchasing
             .createPurchaseOrder({
@@ -439,7 +408,9 @@ export class SupplierRequestOrders extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return SupplierRequestOrders.of({ choices, keep, raise });
+      return { choices, keep, raise };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SupplierRequestOrders, SupplierRequestOrders.make);
 }

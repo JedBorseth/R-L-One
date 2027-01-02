@@ -7,6 +7,7 @@ import { ArrowLeftIcon, LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
@@ -332,9 +333,8 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
     <form
       aria-label="Board orders to print"
       className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4 print:hidden"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void navigate({
+      onSubmit={submits(() =>
+        navigate({
           search: {
             ...(search.kind ? { kind: search.kind } : {}),
             ...(supplier ? { supplier } : {}),
@@ -342,8 +342,8 @@ function BatchForm({ search }: { readonly search: PrintSearch }) {
             ...(isDate(to) ? { to } : {}),
             ...(all ? { all: true } : {}),
           },
-        });
-      }}
+        }),
+      )}
     >
       <div className="grid gap-1.5 sm:col-span-2">
         <Label htmlFor={`${id}-supplier`}>Supplier</Label>

@@ -2,24 +2,16 @@ import { useAtomSet } from "@effect/atom-react";
 import { DESIGN_REQUEST_DETAILS_MAX, type DesignRequest, type IsoDate } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ChosenFiles, useChosenFiles } from "@/components/design-requests/request-files";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -151,26 +143,21 @@ export function DesignRequestDialog({
         dirty={changed.length > 0 || files.chosen.length > 0}
         {...(request ? {} : files.formProps)}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {request ? `Edit design request ${request.requestNo}` : "New design request"}
-          </DialogTitle>
-          <DialogDescription>
-            The designer is outside the company and reads all of this: leave out prices and costs.
-            {request && " Its pictures and files are on the Documents tab."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={request ? `Edit design request ${request.requestNo}` : "New design request"}
+        >
+          The designer is outside the company and reads all of this: leave out prices and costs.
+          {request && " Its pictures and files are on the Documents tab."}
+        </DialogHead>
         <div className="grid gap-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-title`}>What to draw</FieldLabel>
-            <Input
-              id={`${id}-title`}
-              value={draft.title}
-              maxLength={200}
-              placeholder="e.g. Tray for 12 jars"
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </Field>
+          <InputField
+            id={`${id}-title`}
+            label="What to draw"
+            value={draft.title}
+            maxLength={200}
+            placeholder="e.g. Tray for 12 jars"
+            onValue={(value) => set({ title: value })}
+          />
           {!request && <ChosenFiles files={files} disabled={busy} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field>
@@ -185,38 +172,33 @@ export function DesignRequestDialog({
               />
             </Field>
             {draft.customerCode === null && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-company`}>Company</FieldLabel>
-                <Input
-                  id={`${id}-company`}
-                  value={draft.company}
-                  maxLength={120}
-                  placeholder="As it goes on the drawing"
-                  onChange={(e) => set({ company: e.target.value })}
-                />
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor={`${id}-item`}>Item number</FieldLabel>
-              <Input
-                id={`${id}-item`}
-                value={draft.itemNo}
-                maxLength={40}
-                placeholder="If it is on file"
-                onChange={(e) => set({ itemNo: e.target.value })}
+              <InputField
+                id={`${id}-company`}
+                label="Company"
+                value={draft.company}
+                maxLength={120}
+                placeholder="As it goes on the drawing"
+                onValue={(value) => set({ company: value })}
               />
-            </Field>
+            )}
+            <InputField
+              id={`${id}-item`}
+              label="Item number"
+              value={draft.itemNo}
+              maxLength={40}
+              placeholder="If it is on file"
+              onValue={(value) => set({ itemNo: value })}
+            />
             {BOX_FIELDS.map(([key, label, placeholder, maxLength]) => (
-              <Field key={key}>
-                <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-                <Input
-                  id={`${id}-${key}`}
-                  value={draft[key]}
-                  maxLength={maxLength}
-                  placeholder={placeholder}
-                  onChange={(e) => set({ [key]: e.target.value })}
-                />
-              </Field>
+              <InputField
+                key={key}
+                id={`${id}-${key}`}
+                label={label}
+                value={draft[key]}
+                maxLength={maxLength}
+                placeholder={placeholder}
+                onValue={(value) => set({ [key]: value })}
+              />
             ))}
           </div>
           <Field>
@@ -231,25 +213,21 @@ export function DesignRequestDialog({
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-due`}>Drawing due by</FieldLabel>
-              <Input
-                id={`${id}-due`}
-                type="date"
-                value={draft.dueOn}
-                onChange={(e) => set({ dueOn: e.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-cad`}>CAD number</FieldLabel>
-              <Input
-                id={`${id}-cad`}
-                value={draft.cadNo}
-                maxLength={120}
-                placeholder="Blank for a new one"
-                onChange={(e) => set({ cadNo: e.target.value })}
-              />
-            </Field>
+            <InputField
+              id={`${id}-due`}
+              label="Drawing due by"
+              type="date"
+              value={draft.dueOn}
+              onValue={(value) => set({ dueOn: value })}
+            />
+            <InputField
+              id={`${id}-cad`}
+              label="CAD number"
+              value={draft.cadNo}
+              maxLength={120}
+              placeholder="Blank for a new one"
+              onValue={(value) => set({ cadNo: value })}
+            />
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {(
@@ -269,19 +247,18 @@ export function DesignRequestDialog({
           </div>
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {request
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          save={
+            request
               ? "Save"
               : sending === null
                 ? "Send request"
-                : `Adding ${sending + 1} of ${files.chosen.length}`}
-          </Button>
-        </DialogFooter>
+                : `Adding ${sending + 1} of ${files.chosen.length}`
+          }
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

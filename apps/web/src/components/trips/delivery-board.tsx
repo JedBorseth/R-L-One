@@ -53,6 +53,8 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { DespatchLink } from "@/components/links";
 import { shownRects } from "@/components/planning/dnd";
 import { grabCard, useCardSensors } from "@/components/planning/sensors";
@@ -88,14 +90,7 @@ import { MoveStopMenu } from "@/components/trips/move-stop-menu";
 import { sidewaysAutoScroll, useVerticalSlide } from "@/components/trips/vertical-slide";
 import { warnOfTrip } from "@/components/trips/warn-of-trip";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -110,13 +105,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -2580,54 +2568,38 @@ function MoveForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>
-          {card
-            ? `${card.customerName} · ${card.partNo} · due ${formatDate(card.dueOn)}. A trip takes the whole order line.`
-            : stop
-              ? `${stopTitle(stop)}. On a trip it goes after the trip's last stop; reorder it on the trip's page.`
-              : "Put the note in another lane, on another day, or on one of the day's trips."}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={title}>
+        {card
+          ? `${card.customerName} · ${card.partNo} · due ${formatDate(card.dueOn)}. A trip takes the whole order line.`
+          : stop
+            ? `${stopTitle(stop)}. On a trip it goes after the trip's last stop; reorder it on the trip's page.`
+            : "Put the note in another lane, on another day, or on one of the day's trips."}
+      </DialogHead>
       {!request.askTrip && (
         <div className="grid gap-1.5">
           <Label htmlFor="delivery-move-lane">Lane</Label>
-          <Select value={lane} onValueChange={(v) => setLane(v as DeliveryLane)}>
-            <SelectTrigger id="delivery-move-lane" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {lanes.map((l) => (
-                <SelectItem key={l} value={l}>
-                  {l === "day" ? "A day" : LANE_TITLES[l]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={lane}
+            onChange={setLane}
+            options={lanes.map((l) => [l, l === "day" ? "A day" : LANE_TITLES[l]])}
+            id="delivery-move-lane"
+            className="w-full"
+          />
         </div>
       )}
       {lane === "day" && !request.askTrip && (
         <div className="grid gap-1.5">
           <Label htmlFor="delivery-move-day">Day</Label>
-          <Select
+          <Choice
             value={date}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setDate(v);
               setTrip(NO_TRIP);
             }}
-          >
-            <SelectTrigger id="delivery-move-day" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {days.map((d) => (
-                <SelectItem key={d} value={d}>
-                  {dayText(d)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={days.map((d) => [d, dayText(d)])}
+            id="delivery-move-day"
+            className="w-full"
+          />
         </div>
       )}
       {lane === "day" && (
@@ -2670,29 +2642,18 @@ function MoveForm({
             )}
           </RadioGroup>
           {trip === NEW_TRIP && (
-            <Select value={truck} onValueChange={setTruck}>
-              <SelectTrigger aria-label="Truck for the new trip" className="w-full">
-                <SelectValue placeholder="Pick a truck" />
-              </SelectTrigger>
-              <SelectContent>
-                {trucks.map((t) => (
-                  <SelectItem key={t.code} value={t.code}>
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={truck}
+              onChange={setTruck}
+              options={trucks.map((t) => [t.code, t.name])}
+              placeholder="Pick a truck"
+              aria-label="Truck for the new trip"
+              className="w-full"
+            />
           )}
         </fieldset>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!ready}>
-          Move
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onCancel} save="Move" disabled={!ready} />
     </form>
   );
 }
@@ -2752,12 +2713,9 @@ function NoteForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>{request.note ? "Edit note" : `Note on ${where}`}</DialogTitle>
-        <DialogDescription>
-          A short note on the board, such as who picks up and when.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={request.note ? "Edit note" : `Note on ${where}`}>
+        A short note on the board, such as who picks up and when.
+      </DialogHead>
       <div className="grid gap-1.5">
         <Label htmlFor="delivery-note-body">Note</Label>
         <Textarea
@@ -2792,14 +2750,7 @@ function NoteForm({
           ))}
         </RadioGroup>
       </fieldset>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!trimmed || saving}>
-          Save note
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onCancel} save="Save note" disabled={!trimmed || saving} />
     </form>
   );
 }
@@ -2846,14 +2797,15 @@ function CourierForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>
-          {dayTripName(trip)} on {dayText(trip.tripDate)}
-        </DialogTitle>
-        <DialogDescription>
-          Who carries it. Leave it empty if nobody is booked yet.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            {dayTripName(trip)} on {dayText(trip.tripDate)}
+          </>
+        }
+      >
+        Who carries it. Leave it empty if nobody is booked yet.
+      </DialogHead>
       <div className="grid gap-1.5">
         <Label htmlFor="delivery-courier-carrier">Carrier</Label>
         <Input
@@ -2864,14 +2816,7 @@ function CourierForm({
           onChange={(e) => setCarrier(e.target.value)}
         />
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onCancel} save="Save" disabled={saving} />
     </form>
   );
 }

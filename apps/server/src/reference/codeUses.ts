@@ -2,6 +2,7 @@ import { type ReferenceCodeKind, ReferenceCodeUse } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /** Records that hold a code and go on using it: what they are called, and which of them count. */
 interface Holder {
@@ -84,10 +85,8 @@ const NAMED_BY: Partial<Record<ReferenceCodeKind, string>> = {
   tax_code: "taxCode",
 };
 
-const decodeColumns = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ table: Schema.String, column: Schema.String })),
-);
-const decodeUses = Schema.decodeUnknownEffect(Schema.Array(ReferenceCodeUse));
+const readColumns = rowsOf({ table: Schema.String, column: Schema.String });
+const readUses = rowsAs(ReferenceCodeUse);
 
 /**
  * What still uses a code, most first; none when it can be retired without anyone noticing. The
@@ -108,7 +107,7 @@ export const codeUses = (sql: SqlClient.SqlClient) =>
         AND held.attnum = con.conkey[array_position(con.confkey, rc.attnum)]
       WHERE con.contype = 'f' AND con.confrelid = 'reference_codes'::regclass
         AND pg_get_expr(made.adbin, made.adrelid) = quote_literal(${kind}::text) || '::text'
-    `.pipe(Effect.flatMap(decodeColumns), Effect.orDie);
+    `.pipe(readColumns);
     const counts = columns.flatMap(({ table, column }) => {
       const holder = HOLDERS[table];
       if (holder === undefined) return [];
@@ -131,5 +130,5 @@ export const codeUses = (sql: SqlClient.SqlClient) =>
       SELECT one, many, sum(count)::int AS count
       FROM (${counts.reduce((all, next) => sql`${all} UNION ALL ${next}`)}) used
       GROUP BY one, many HAVING sum(count) > 0 ORDER BY sum(count) DESC, many
-    `.pipe(Effect.flatMap(decodeUses), Effect.orDie);
+    `.pipe(readUses);
   });

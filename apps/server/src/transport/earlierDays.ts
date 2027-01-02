@@ -1,11 +1,11 @@
 import { DRIVER_CHANGE_MINUTES, LEFT_LOADS_DAYS, LeftFromDay } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { offTripSql, signedAtSql } from "./stopDeliveries.ts";
 
-const decodeLeft = Schema.decodeUnknownEffect(Schema.Array(LeftFromDay));
+const readLeft = rowsAs(LeftFromDay);
 
 /**
  * Whether trip `r` still has to be made: it is out, or it never left with something on it for the
@@ -46,7 +46,7 @@ export const leftBefore = (sql: SqlClient.SqlClient, today: string) =>
     ) q
     GROUP BY q.date
     ORDER BY q.date DESC
-  `.pipe(Effect.flatMap(decodeLeft), Effect.orDie, Effect.withSpan("leftBefore"));
+  `.pipe(readLeft, Effect.withSpan("leftBefore"));
 
 /**
  * The trips `r` a driver has to make on `date`. When that is `today`, those of earlier days not

@@ -1,6 +1,7 @@
 /** Customer and prospect accounts, their contacts and delivery addresses. */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { rowsOf } from "../shared/rows.ts";
 import { accountCode, accountTaxCode, creditStatus, num, parseAddress, text } from "./mapping.ts";
 import { ensureCode, importContacts } from "./master.ts";
 import {
@@ -21,15 +22,13 @@ import {
 } from "./Run.ts";
 import type { Customer, Prospect } from "./Snapshot.ts";
 
-const decodeAddresses = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
-);
+const readAddresses = rowsOf({ key: Schema.String, id: Schema.Int });
 
 export const loadDeliveryAddresses = (run: Run) =>
   Effect.gen(function* () {
     const rows = yield* run.sql`
       SELECT customer_code || '/' || number AS key, id FROM delivery_addresses
-    `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+    `.pipe(readAddresses);
     for (const r of rows) run.ids.deliveryAddresses.set(r.key, r.id);
   });
 

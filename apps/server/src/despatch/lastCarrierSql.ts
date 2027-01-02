@@ -2,6 +2,7 @@ import { type DeliveryMethod, LastCarrier } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * The carrier order `orderNo`'s last BOL went by, to delivery address `addressId` (SQL
@@ -20,9 +21,7 @@ export const LAST_CARRIER = (orderNo: string, addressId: string) => `(
       AND ln.delivery_address_id IS NOT DISTINCT FROM ${addressId}
     ORDER BY ln.despatch_no DESC LIMIT 1) x)`;
 
-const decodeLast = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ last: Schema.NullOr(LastCarrier) })),
-);
+const readLast = rowsOf({ last: Schema.NullOr(LastCarrier) });
 
 /**
  * `LAST_CARRIER` for a new BOL of `orderNos` to `addressId`: only when it is of one order, and
@@ -40,6 +39,6 @@ export const lastCarrierFor = Effect.fn("lastCarrierFor")(function* (
   const [row] = yield* sql`
     SELECT ${sql.literal(LAST_CARRIER("o.no", "o.address"))} AS last
     FROM (SELECT ${orderNo}::int AS no, ${addressId}::int AS address) o
-  `.pipe(Effect.flatMap(decodeLast), Effect.orDie);
+  `.pipe(readLast);
   return row?.last ?? null;
 });

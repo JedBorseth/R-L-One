@@ -2,28 +2,21 @@ import { type ListVoidInvoicesPayload, VoidInvoice } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(VoidInvoice));
+const readRows = rowsAs(VoidInvoice);
 
 /**
  * Invoice and credit note numbers that are void, and why: an auditor asks about every number
  * missing from what was posted.
  */
-export class VoidInvoices extends Context.Service<
-  VoidInvoices,
-  {
-    readonly list: (input: ListVoidInvoicesPayload) => Effect.Effect<ReadonlyArray<VoidInvoice>>;
-  }
->()("rl-one/finance/VoidInvoices") {
-  static readonly layer = Layer.effect(
-    VoidInvoices,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+export class VoidInvoices extends Context.Service<VoidInvoices>()("rl-one/finance/VoidInvoices", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-      const list = Effect.fn("VoidInvoices.list")(function* (input: ListVoidInvoicesPayload) {
-        return yield* sql`
+    const list = Effect.fn("VoidInvoices.list")(function* (input: ListVoidInvoicesPayload) {
+      return yield* sql`
           SELECT i.invoice_no AS "invoiceNo", i.type, i.invoice_date::text AS "invoiceDate",
                  i.customer_code AS "customerCode", c.name AS "customerName",
                  i.total::float8 AS total, i.currency_code AS "currencyCode",
@@ -40,10 +33,11 @@ export class VoidInvoices extends Context.Service<
             ...(input.to === undefined ? [] : [sql`i.invoice_date <= ${input.to}::date`]),
           ])}
           ORDER BY i.invoice_no
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
-      });
+        `.pipe(readRows);
+    });
 
-      return VoidInvoices.of({ list });
-    }),
-  );
+    return { list };
+  }),
+}) {
+  static readonly layer = Layer.effect(VoidInvoices, VoidInvoices.make);
 }

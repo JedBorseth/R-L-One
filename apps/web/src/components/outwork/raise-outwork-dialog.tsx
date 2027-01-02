@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { FieldShell, useAppForm, useFieldContext, useFormDirty } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { dayPassedText } from "@/components/purchasing/order-checks";
@@ -19,7 +20,6 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -339,31 +339,22 @@ function RaiseOutworkForm({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {step ? "Purchase order for outwork" : "Buy the whole item from a supplier"}
-        </DialogTitle>
-        <DialogDescription>
-          {target.kind === "step" ? (
-            <>
-              Step {target.seq} of job {target.woNo}, {formatInteger(target.quantity)} to do. The
-              step comes off the plan, and is complete when the work is received on this order.
-            </>
-          ) : (
-            <>
-              Order {target.orderNo}, line {target.lineNo}. The goods come into stock for this line
-              {target.hasJob ? ", and its job comes off the plan." : "."}
-            </>
-          )}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead
+        title={step ? "Purchase order for outwork" : "Buy the whole item from a supplier"}
+      >
+        {target.kind === "step" ? (
+          <>
+            Step {target.seq} of job {target.woNo}, {formatInteger(target.quantity)} to do. The step
+            comes off the plan, and is complete when the work is received on this order.
+          </>
+        ) : (
+          <>
+            Order {target.orderNo}, line {target.lineNo}. The goods come into stock for this line
+            {target.hasJob ? ", and its job comes off the plan." : "."}
+          </>
+        )}
+      </DialogHead>
 
       <div className="grid gap-4">
         {quoted !== null && (

@@ -2,10 +2,10 @@ import { useAtomSet } from "@effect/atom-react";
 import type { PalletBalance, PalletCollection, PalletCreditDue } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -15,14 +15,7 @@ import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -352,14 +345,15 @@ function SettleDialog({
         className="sm:max-w-md"
         dirty={creditNoteNo.trim() !== "" || reason !== suggested}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {qty(c.quantity)} {c.quantity === 1 ? "pallet" : "pallets"} back on BOL {c.despatchNo}
-          </DialogTitle>
-          <DialogDescription>
-            {c.customerName}, {c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              {qty(c.quantity)} {c.quantity === 1 ? "pallet" : "pallets"} back on BOL {c.despatchNo}
+            </>
+          }
+        >
+          {c.customerName}, {c.sizes.map((s) => `${s.quantity} × ${s.size}`).join(", ")}
+        </DialogHead>
         <div className="grid gap-4">
           <CreditDue collection={c} />
           <div className="grid gap-2 text-sm">
@@ -414,15 +408,7 @@ function SettleDialog({
           )}
         </div>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Save
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} locked={busy} save="Save" busy={busy} onSave={run} />
       </DialogContent>
     </Dialog>
   );

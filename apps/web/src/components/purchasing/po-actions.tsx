@@ -8,23 +8,16 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -100,18 +93,17 @@ export function MarkSentDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {more.length === 0
+        <DialogHead
+          title={
+            more.length === 0
               ? `Mark PO ${order.poNo} as sent`
-              : `Mark ${more.length + 1} POs as sent`}
-          </DialogTitle>
-          <DialogDescription>
-            {more.length === 0
-              ? `Record how it went to ${endOn(order.supplierName)} Your name and the time are kept with it.`
-              : `Record how POs ${[order, ...more].map((o) => o.poNo).join(", ")} went to their suppliers. Your name and the time are kept with each.`}
-          </DialogDescription>
-        </DialogHeader>
+              : `Mark ${more.length + 1} POs as sent`
+          }
+        >
+          {more.length === 0
+            ? `Record how it went to ${endOn(order.supplierName)} Your name and the time are kept with it.`
+            : `Record how POs ${[order, ...more].map((o) => o.poNo).join(", ")} went to their suppliers. Your name and the time are kept with each.`}
+        </DialogHead>
         {open && <MarkSentForm orders={[order, ...more]} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -184,16 +176,14 @@ function MarkSentForm({
           </Select>
         </Field>
         {orders.length === 1 && (
-          <Field>
-            <FieldLabel htmlFor={ids.to}>To</FieldLabel>
-            <Input
-              id={ids.to}
-              autoComplete="off"
-              placeholder={method === "email" ? "Email address" : "Name or number"}
-              value={sentTo}
-              onChange={(e) => setSentTo(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id={ids.to}
+            label="To"
+            autoComplete="off"
+            placeholder={method === "email" ? "Email address" : "Name or number"}
+            value={sentTo}
+            onValue={setSentTo}
+          />
         )}
       </div>
       <Field>
@@ -208,15 +198,13 @@ function MarkSentForm({
         ),
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Back
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Mark as sent
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        cancel="Back"
+        save="Mark as sent"
+        busy={busy}
+        onSave={submit}
+      />
     </div>
   );
 }
@@ -417,15 +405,12 @@ function CancelPoBody({
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Cancel PO {order.poNo}?</DialogTitle>
-        <DialogDescription>
-          {receipts.length === 0
-            ? "Every line is struck off the order and nothing more is expected from "
-            : `Goods have already come in on this PO (${grns}). Nothing more is expected from `}
-          {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Cancel PO {order.poNo}?</>}>
+        {receipts.length === 0
+          ? "Every line is struck off the order and nothing more is expected from "
+          : `Goods have already come in on this PO (${grns}). Nothing more is expected from `}
+        {endOn(order.supplierName)} Tell the supplier if the order has gone to them.
+      </DialogHead>
       {receipts.length > 0 && (
         <RadioGroup
           aria-label="The goods that came"
@@ -450,15 +435,14 @@ function CancelPoBody({
         </RadioGroup>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Keep PO
-        </Button>
-        <Button type="button" variant="destructive" disabled={busy} onClick={run}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Cancel PO
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        cancel="Keep PO"
+        save="Cancel PO"
+        destructive
+        busy={busy}
+        onSave={run}
+      />
     </>
   );
 }
@@ -524,23 +508,18 @@ export function UnlockPoDialog({
       }}
     >
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Unlock PO {order.poNo}?</DialogTitle>
-          <DialogDescription>
-            It was printed for {order.supplierName}, so it is locked against changes. Unlock it to
-            change it, then print it and send it again so the supplier has the new version.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Unlock PO {order.poNo}?</>}>
+          It was printed for {order.supplierName}, so it is locked against changes. Unlock it to
+          change it, then print it and send it again so the supplier has the new version.
+        </DialogHead>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep locked
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Unlock PO
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep locked"
+          save="Unlock PO"
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -596,49 +575,39 @@ export function CancelReceiptDialog({
       }}
     >
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Cancel GRN {grnNo}?</DialogTitle>
-          <DialogDescription>
-            {directToCustomer ? (
-              <>
-                For goods the customer didn't get, or a receipt on the wrong PO. Its quantities come
-                off PO {poNo}, which is expected again. It put nothing into stock, so no stock
-                changes. The receipt is kept, marked cancelled.
-              </>
-            ) : (
-              <>
-                For a receipt booked by mistake. The stock it put away is taken back out, its
-                quantities come off PO {poNo}, which is expected again, and any outwork step it
-                completed is reopened. The receipt is kept, marked cancelled.
-              </>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor={id}>Reason</FieldLabel>
-          <Input
-            id={id}
-            autoComplete="off"
-            placeholder="e.g. Booked to the wrong PO"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
+        <DialogHead title={<>Cancel GRN {grnNo}?</>}>
+          {directToCustomer ? (
+            <>
+              For goods the customer didn't get, or a receipt on the wrong PO. Its quantities come
+              off PO {poNo}, which is expected again. It put nothing into stock, so no stock
+              changes. The receipt is kept, marked cancelled.
+            </>
+          ) : (
+            <>
+              For a receipt booked by mistake. The stock it put away is taken back out, its
+              quantities come off PO {poNo}, which is expected again, and any outwork step it
+              completed is reopened. The receipt is kept, marked cancelled.
+            </>
+          )}
+        </DialogHead>
+        <InputField
+          id={id}
+          label="Reason"
+          autoComplete="off"
+          placeholder="e.g. Booked to the wrong PO"
+          value={reason}
+          onValue={setReason}
+        />
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep receipt
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={busy || (directToCustomer && reason.trim() === "")}
-            onClick={run}
-          >
-            {busy && <Loader2Icon className="animate-spin" />}
-            Cancel receipt
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep receipt"
+          save="Cancel receipt"
+          destructive
+          busy={busy}
+          disabled={directToCustomer && reason.trim() === ""}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

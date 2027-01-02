@@ -5,6 +5,8 @@ import * as Exit from "effect/Exit";
 import { CalculatorIcon, DownloadIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { submits } from "@/components/dialog-parts";
 import { AccountingExportsSection } from "@/components/finance/accounting-exports";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
@@ -18,13 +20,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, monthKey, todayIso } from "@/lib/format";
@@ -117,14 +112,7 @@ function ExportPage() {
     >
       <SetupGaps show={["incomeAccounts"]} />
       <Section title="Extract invoice details">
-        <form
-          noValidate
-          className="grid max-w-xl gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void download();
-          }}
-        >
+        <form noValidate className="grid max-w-xl gap-4" onSubmit={submits(download)}>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="grid gap-2">
               <Label htmlFor="export-from">From</Label>
@@ -148,15 +136,16 @@ function ExportPage() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="export-date-used">Date used</Label>
-              <Select value={dateUsed} onValueChange={(v) => setDateUsed(v as DateUsed)}>
-                <SelectTrigger id="export-date-used" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="invoice">Invoice date</SelectItem>
-                  <SelectItem value="posting">Posting date</SelectItem>
-                </SelectContent>
-              </Select>
+              <Choice
+                value={dateUsed}
+                onChange={setDateUsed}
+                options={[
+                  ["invoice", "Invoice date"],
+                  ["posting", "Posting date"],
+                ]}
+                id="export-date-used"
+                className="w-full"
+              />
             </div>
           </div>
           <PeriodFilter

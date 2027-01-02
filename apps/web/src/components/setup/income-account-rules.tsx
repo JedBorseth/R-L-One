@@ -8,11 +8,12 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { cellWithNote } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -23,14 +24,7 @@ import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -287,15 +281,14 @@ function OwnAccounts() {
       </QueryView>
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {editing === null || editing === "new" ? "An item's own accounts" : editing.partNo}
-            </DialogTitle>
-            <DialogDescription>
-              Leave an account empty to follow the item's style. With all three empty the item comes
-              off this list.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead
+            title={
+              editing === null || editing === "new" ? "An item's own accounts" : editing.partNo
+            }
+          >
+            Leave an account empty to follow the item's style. With all three empty the item comes
+            off this list.
+          </DialogHead>
           {editing !== null && (
             <OwnAccountsForm
               item={editing === "new" ? null : editing}
@@ -349,14 +342,7 @@ function OwnAccountsForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       {item === null && (
         <div className="grid gap-1.5">
           <Label htmlFor="own-accounts-part">Item</Label>
@@ -392,15 +378,7 @@ function OwnAccountsForm({
         </div>
       ))}
       {error && <ErrorMessage message={error} />}
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} />
     </form>
   );
 }

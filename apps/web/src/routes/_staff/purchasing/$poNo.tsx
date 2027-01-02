@@ -39,6 +39,7 @@ import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/pa
 import { RecordTabs } from "@/components/app/record-tabs";
 import { AskStaff } from "@/components/asks/ask-staff";
 import { type Column, DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { KeepOpen } from "@/components/keep-open";
 import { CustomerLink, JobLink, OrderLink, SpecLink } from "@/components/links";
@@ -770,13 +771,7 @@ function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
     );
   };
   return (
-    <form
-      className="flex items-center justify-between gap-4 py-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run();
-      }}
-    >
+    <form className="flex items-center justify-between gap-4 py-2" onSubmit={submits(run)}>
       <dt className="text-muted-foreground shrink-0">
         <label htmlFor={id}>Supplier's order no.</label>
       </dt>

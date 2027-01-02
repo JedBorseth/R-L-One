@@ -28,20 +28,13 @@ import {
   locationText,
   movedPin,
 } from "@/components/delivery/location-field";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -212,16 +205,11 @@ export function DeliveryAddressDialog({
         </DialogTrigger>
       )}
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {editing ? `Edit address ${address.number}` : "New delivery address"}
-          </DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "A change goes onto every BOL that hasn't gone out yet. One already out keeps where it was sent."
-              : `Another place ${customerCode}'s goods can be delivered.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={editing ? `Edit address ${address.number}` : "New delivery address"}>
+          {editing
+            ? "A change goes onto every BOL that hasn't gone out yet. One already out keeps where it was sent."
+            : `Another place ${customerCode}'s goods can be delivered.`}
+        </DialogHead>
         {open && (
           <AddressFields
             customerCode={customerCode}
@@ -541,14 +529,11 @@ function AddressFields({
       </div>
       {shared.notice}
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{address === undefined ? "Add address" : "Save"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

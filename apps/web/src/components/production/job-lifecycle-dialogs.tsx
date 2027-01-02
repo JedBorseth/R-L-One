@@ -10,25 +10,17 @@ import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Loader2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { issuedQty, issueUnit } from "@/components/production/issue-units";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { useSure } from "@/components/sure";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
@@ -100,12 +92,9 @@ export function ReopenJobDialog({
       }}
     >
       <DialogContent className="sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>Reopen job</DialogTitle>
-          <DialogDescription>
-            <JobLine job={job} />
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Reopen job">
+          <JobLine job={job} />
+        </DialogHead>
         <div className="grid gap-3 text-sm">
           <p>
             The job goes back in progress. Its last step, and any step completing the job ticked, is
@@ -126,15 +115,12 @@ export function ReopenJobDialog({
           )}
         </div>
         <Refusal message={serverError} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" onClick={onConfirm} disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Reopen job
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          save="Reopen job"
+          busy={busy}
+          onSave={onConfirm}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -247,19 +233,10 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
 
   useDirtyDialog(shared.dirty);
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Edit job</DialogTitle>
-        <DialogDescription>
-          <JobLine job={job} />
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Edit job">
+        <JobLine job={job} />
+      </DialogHead>
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-4">
           <form.AppField name="quantity">
@@ -285,14 +262,11 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
       </div>
       {shared.notice}
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -483,20 +457,11 @@ function EditBookingForm({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Edit booking</DialogTitle>
-        <DialogDescription>
-          Step {booking.seq} on {booking.machineCode} · booked {formatDateTime(booking.bookedAt)}
-          {booking.operatorCode ? ` by ${booking.operatorCode}` : ""}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Edit booking">
+        Step {booking.seq} on {booking.machineCode} · booked {formatDateTime(booking.bookedAt)}
+        {booking.operatorCode ? ` by ${booking.operatorCode}` : ""}
+      </DialogHead>
       <div className="grid gap-4">
         <p className="text-muted-foreground text-sm">
           Enter what the booking should have been. The difference is booked as a correction and the
@@ -519,14 +484,11 @@ function EditBookingForm({
       </div>
       <Refusal message={serverError} />
       {sure.notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save correction</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -605,19 +567,10 @@ function ReturnIssueForm({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Return to stock</DialogTitle>
-        <DialogDescription>
-          {describePartNo(issue.partNo)}, issued {formatDateTime(issue.issuedAt)}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Return to stock">
+        {describePartNo(issue.partNo)}, issued {formatDateTime(issue.issuedAt)}
+      </DialogHead>
       <div className="grid gap-3">
         <form.AppField name="quantity">
           {(f) => (
@@ -632,14 +585,11 @@ function ReturnIssueForm({
         </form.AppField>
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Return to stock</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

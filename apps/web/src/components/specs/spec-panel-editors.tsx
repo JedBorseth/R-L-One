@@ -13,7 +13,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { type RouteOp, RouteOpsEditor } from "@/components/estimating/route-ops-editor";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
@@ -21,22 +23,8 @@ import { useSharedEdit } from "@/components/shared-edit";
 import { CadPricesNote, RaisedPricesNote } from "@/components/specs/break-price";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -209,21 +197,11 @@ function QtyBreaksForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Price breaks</DialogTitle>
-        <DialogDescription>
-          The price at each quantity, up to 10 breaks. An order takes the price of the highest break
-          at or below its quantity.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title="Price breaks">
+        The price at each quantity, up to 10 breaks. An order takes the price of the highest break
+        at or below its quantity.
+      </DialogHead>
       <CadPricesNote spec={spec} />
       <RaisedPricesNote prices={spec.qtyBreaks} />
       {(spec.status === "approved" || spec.status === "live") && <OnSaleNote spec={spec} />}
@@ -376,13 +354,10 @@ export function SpecRouteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>Route of item {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
-          <DialogDescription>
-            The machines its jobs go through. New jobs copy this route; jobs already raised keep
-            theirs.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Route of item {itemNumber(spec.specNo, spec.versionNo)}</>}>
+          The machines its jobs go through. New jobs copy this route; jobs already raised keep
+          theirs.
+        </DialogHead>
         {open && <SpecRouteForm spec={spec} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -569,22 +544,12 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
   ];
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Additional charges</DialogTitle>
-        <DialogDescription>
-          Plates, dies and other one-off costs the customer pays. Orders for this item carry them.
-          {breakQtys.length > 0 &&
-            " Give an amount at a quantity break when the charge changes with the quantity; left blank, the break takes the price."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title="Additional charges">
+        Plates, dies and other one-off costs the customer pays. Orders for this item carry them.
+        {breakQtys.length > 0 &&
+          " Give an amount at a quantity break when the charge changes with the quantity; left blank, the break takes the price."}
+      </DialogHead>
       <div className="overflow-hidden rounded-md border">
         <Table>
           <TableHeader>
@@ -622,21 +587,13 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                   />
                 </TableCell>
                 <TableCell>
-                  <Select
+                  <Choice
                     value={row.unitCode}
-                    onValueChange={(unitCode) => change(row.key, { unitCode })}
-                  >
-                    <SelectTrigger className="w-full" aria-label={`Charge ${i + 1} charged`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {unitOptions(row.unitCode).map((u) => (
-                        <SelectItem key={u.value} value={u.value}>
-                          {u.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={(unitCode) => change(row.key, { unitCode })}
+                    options={unitOptions(row.unitCode).map((u) => [u.value, u.label])}
+                    className="w-full"
+                    aria-label={`Charge ${i + 1} charged`}
+                  />
                 </TableCell>
                 <TableCell>
                   <PriceInput

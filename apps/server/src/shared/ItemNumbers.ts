@@ -6,13 +6,15 @@ import {
   itemNumber,
   NO_CUSTOMER_PREFIX,
   suggestItemPrefix,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "./refusals.ts";
+import { rowsOf } from "./rows.ts";
 
 const decodePrefixes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ prefix: Schema.String })),
@@ -29,10 +31,8 @@ const decodeCustomers = Schema.decodeUnknownEffect(
     }),
   ),
 );
-const decodeNumbers = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
-const decodeDrafts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, n: Schema.Int })),
-);
+const readNumbers = rowsOf({ n: Schema.Int });
+const readDrafts = rowsOf({ id: Schema.Int, n: Schema.Int });
 
 /** The letters an account code starts with (`accountPrefix` in the domain, in SQL). */
 const ACCOUNT_PREFIX = `nullif(substring(code from '^([A-Z]{2,5})[0-9]*$'), '${NO_CUSTOMER_PREFIX}')`;
@@ -151,14 +151,10 @@ export class ItemNumbers extends Context.Service<
       const prefix = (input ?? "").trim().toUpperCase();
       if (prefix === "") return null;
       if (prefix === NO_CUSTOMER_PREFIX) {
-        return yield* new ValidationFailed({
-          message: "XXX is kept for quotes with no customer: pick other letters",
-        });
+        return yield* invalid("XXX is kept for quotes with no customer: pick other letters");
       }
       if (!isCustomerItemPrefix(prefix)) {
-        return yield* new ValidationFailed({
-          message: "The item letters are two to five letters, like CPP",
-        });
+        return yield* invalid("The item letters are two to five letters, like CPP");
       }
       yield* lock;
       // Letters the customer already has stay its own, even with one of its items moved away.
@@ -225,7 +221,7 @@ export class ItemNumbers extends Context.Service<
         const [row] = yield* sql`
           UPDATE customers SET next_item_no = next_item_no + 1 WHERE code = ${customerCode}
           RETURNING next_item_no - 1 AS n
-        `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+        `.pipe(readNumbers);
         const itemNo = `${prefix}${row!.n}`;
         if (!(yield* inUse(itemNo))) return itemNo;
       }
@@ -240,7 +236,7 @@ export class ItemNumbers extends Context.Service<
           (SELECT max(v.version_no) FROM spec_versions v JOIN specs s ON s.id = v.spec_id
            WHERE s.item_no = ${itemNo}),
           (SELECT max(item_version) FROM quotes WHERE item_no = ${itemNo})) AS n
-      `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+      `.pipe(readNumbers);
       let version = row!.n;
       // An old item can be numbered like another's version (MSL5.3 beside MSL5).
       while (yield* inUse(itemNumber(itemNo, version))) version += 1;
@@ -259,7 +255,7 @@ export class ItemNumbers extends Context.Service<
           -- One that rebuilds an item is that item's next version, whatever its letters.
           AND rebuild_spec_version_id IS NULL AND substring(item_no from '^[A-Z]+') <> ${prefix}
         ORDER BY id FOR UPDATE
-      `.pipe(Effect.flatMap(decodeDrafts), Effect.orDie);
+      `.pipe(readDrafts);
       for (const draft of drafts) {
         const same = `${prefix}${draft.n}`;
         const itemNo = (yield* inUse(same)) ? yield* next(customerCode) : same;
@@ -275,9 +271,7 @@ export class ItemNumbers extends Context.Service<
     }) {
       const { itemNo, specId, customerCode } = input;
       if (itemNo.startsWith(NO_CUSTOMER_PREFIX)) {
-        return yield* new ValidationFailed({
-          message: "XXX is kept for quotes with no customer: pick other letters",
-        });
+        return yield* invalid("XXX is kept for quotes with no customer: pick other letters");
       }
       yield* lock;
       const numbers = input.versionNos.map((v) => itemNumber(itemNo, v));
@@ -299,9 +293,7 @@ export class ItemNumbers extends Context.Service<
       `.pipe(Effect.orDie);
       if (taken) {
         const had = taken.what === "item" ? "Another item has or had" : `A ${taken.what} has`;
-        return yield* new ValidationFailed({
-          message: `${had} the number ${taken.number}: pick another`,
-        });
+        return yield* invalid(`${had} the number ${taken.number}: pick another`);
       }
       const letters = /^[A-Z]+/.exec(itemNo)?.[0];
       if (letters !== undefined && (yield* customerOf(customerCode))?.prefix !== letters) {

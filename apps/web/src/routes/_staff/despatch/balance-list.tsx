@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { ListHead, TableFrame } from "@/components/data-table/frozen";
 import {
@@ -23,13 +24,6 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
@@ -127,25 +121,27 @@ function BalanceListScreen() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={addressId}>Delivery address</Label>
-            <Select
+            <Choice
               value={search.address ?? "__all"}
-              onValueChange={(next) => setSearch({ address: next === "__all" ? undefined : next })}
+              onChange={(next) => setSearch({ address: next === "__all" ? undefined : next })}
+              options={[
+                ["__all", "All addresses"],
+                ["account", "Account address"],
+                ...addresses.map(
+                  (a) =>
+                    [
+                      String(a.id),
+                      <>
+                        {a.name.trim() || `Address ${a.number}`}
+                        {a.city ? ` · ${a.city}` : ""}
+                      </>,
+                    ] as const,
+                ),
+              ]}
               disabled={!customer}
-            >
-              <SelectTrigger id={addressId} className="w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">All addresses</SelectItem>
-                <SelectItem value="account">Account address</SelectItem>
-                {addresses.map((a) => (
-                  <SelectItem key={a.id} value={String(a.id)}>
-                    {a.name.trim() || `Address ${a.number}`}
-                    {a.city ? ` · ${a.city}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              id={addressId}
+              className="w-56"
+            />
           </div>
           <DateFilter
             label="Due by"

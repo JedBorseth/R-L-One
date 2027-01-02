@@ -11,11 +11,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { shipmentPromisedOn } from "../sales/deliveries.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { ARRIVAL_JOINS, ARRIVED_ON, SHIPMENT_TIMING } from "./onTime.ts";
 import { carriedOverCount, onTimeDeliveries } from "./onTimeDeliveries.ts";
 import { WHY_NOT_ON_TIME } from "./whyNotOnTime.ts";
 
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
+const readLines = rowsAs(DespatchHistoryLine);
 const decodeTiming = Schema.decodeUnknownEffect(Schema.Array(DespatchTimingCounts));
 
 /** When the line was first promised, whatever it was moved to since (docs/sales.md, "Moved dates"). */
@@ -29,22 +30,10 @@ const FIRST_DAY = "1900-01-01" as IsoDate;
  * The despatch history line by line (SOPe018): what went, against which order and PO, when it
  * was promised, and whether it got there early, on time, late or not at all (`onTime.ts`).
  */
-export class DespatchHistory extends Context.Service<
-  DespatchHistory,
+export class DespatchHistory extends Context.Service<DespatchHistory>()(
+  "rl-one/despatch/DespatchHistory",
   {
-    readonly list: (
-      input: ListDespatchHistoryPayload,
-    ) => Effect.Effect<ReadonlyArray<DespatchHistoryLine>>;
-    /**
-     * How many of those lines were early, on time, late and not delivered, every one counted, and
-     * the share of deliveries on time as the On-time shipping report has it for the same filters.
-     */
-    readonly timing: (input: ListDespatchHistoryPayload) => Effect.Effect<DespatchTimingCounts>;
-  }
->()("rl-one/despatch/DespatchHistory") {
-  static readonly layer = Layer.effect(
-    DespatchHistory,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const historyFrom = sql`
@@ -108,6 +97,10 @@ export class DespatchHistory extends Context.Service<
                 ...itemFiltersOf(input),
               ])}`;
 
+      /**
+       * How many of those lines were early, on time, late and not delivered, every one counted, and
+       * the share of deliveries on time as the On-time shipping report has it for the same filters.
+       */
       const timing = (input: ListDespatchHistoryPayload) =>
         sql`
           WITH ${onTimeDeliveries(sql, input.from ?? FIRST_DAY, input.to)}
@@ -170,10 +163,12 @@ export class DespatchHistory extends Context.Service<
           WHERE ${filtersOf(input)}
           ORDER BY ${order}
           LIMIT ${Math.min(input.limit ?? 200, 1000)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie, Effect.withSpan("DespatchHistory.list"));
+        `.pipe(readLines, Effect.withSpan("DespatchHistory.list"));
       };
 
-      return DespatchHistory.of({ list, timing });
+      return { list, timing };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DespatchHistory, DespatchHistory.make);
 }

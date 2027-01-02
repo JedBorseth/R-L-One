@@ -42,43 +42,37 @@ const ValetObservations = Schema.Struct({
   ),
 });
 
-export class BankOfCanada extends Context.Service<
-  BankOfCanada,
-  {
+export class BankOfCanada extends Context.Service<BankOfCanada>()("rl-one/quoting/BankOfCanada", {
+  make: Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.acceptJson),
+      HttpClient.filterStatusOk,
+      HttpClient.retryTransient({ schedule: Schedule.exponential("500 millis"), times: 2 }),
+    );
+    const unreachable = (detail: string) =>
+      new BankOfCanadaUnavailable({ message: `Couldn't reach the Bank of Canada: ${detail}` });
+
     /** The latest published USD/CAD rate. */
-    readonly latestUsdCad: Effect.Effect<BankRate, BankOfCanadaUnavailable>;
-  }
->()("rl-one/quoting/BankOfCanada") {
-  /** Over any `HttpClient`. */
-  static readonly layer = Layer.effect(
-    BankOfCanada,
-    Effect.gen(function* () {
-      const client = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.mapRequest(HttpClientRequest.acceptJson),
-        HttpClient.filterStatusOk,
-        HttpClient.retryTransient({ schedule: Schedule.exponential("500 millis"), times: 2 }),
+    const latestUsdCad = Effect.gen(function* () {
+      const response = yield* client.get(VALET_USDCAD_URL).pipe(
+        Effect.timeout("15 seconds"),
+        Effect.mapError((error) => unreachable(error.message)),
       );
-      const unreachable = (detail: string) =>
-        new BankOfCanadaUnavailable({ message: `Couldn't reach the Bank of Canada: ${detail}` });
+      const body = yield* HttpClientResponse.schemaBodyJson(ValetObservations)(response).pipe(
+        Effect.mapError((error) =>
+          unreachable(`its answer is not a USD/CAD rate (${error.message})`),
+        ),
+      );
+      const latest = body.observations.toSorted((a, b) => b.d.localeCompare(a.d))[0];
+      if (latest === undefined) return yield* unreachable("it sent no USD/CAD rate");
+      return { rateDate: latest.d, rate: latest.FXUSDCAD.v } satisfies BankRate;
+    }).pipe(Effect.withSpan("BankOfCanada.latestUsdCad"));
 
-      const latestUsdCad = Effect.gen(function* () {
-        const response = yield* client.get(VALET_USDCAD_URL).pipe(
-          Effect.timeout("15 seconds"),
-          Effect.mapError((error) => unreachable(error.message)),
-        );
-        const body = yield* HttpClientResponse.schemaBodyJson(ValetObservations)(response).pipe(
-          Effect.mapError((error) =>
-            unreachable(`its answer is not a USD/CAD rate (${error.message})`),
-          ),
-        );
-        const latest = body.observations.toSorted((a, b) => b.d.localeCompare(a.d))[0];
-        if (latest === undefined) return yield* unreachable("it sent no USD/CAD rate");
-        return { rateDate: latest.d, rate: latest.FXUSDCAD.v } satisfies BankRate;
-      }).pipe(Effect.withSpan("BankOfCanada.latestUsdCad"));
-
-      return BankOfCanada.of({ latestUsdCad });
-    }),
-  );
+    return { latestUsdCad };
+  }),
+}) {
+  /** Over any `HttpClient`. */
+  static readonly layer = Layer.effect(BankOfCanada, BankOfCanada.make);
 
   /** Over the runtime's `fetch` (Workers and Node alike). */
   static readonly layerLive = BankOfCanada.layer.pipe(Layer.provide(FetchHttpClient.layer));

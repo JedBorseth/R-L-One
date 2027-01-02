@@ -9,9 +9,7 @@
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import type { Path } from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
@@ -51,7 +49,7 @@ import {
   SPEC_SIZE_WARNING,
 } from "./Run.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
-import { readSnapshot, type Snapshot, type SnapshotError } from "./Snapshot.ts";
+import { readSnapshot, type Snapshot } from "./Snapshot.ts";
 import {
   advanceSequences,
   reconciliationTotals,
@@ -164,17 +162,10 @@ const steps: ReadonlyArray<(run: Run) => Effect.Effect<unknown, SqlError>> = [
   mergePalletSizes,
 ];
 
-export class OrderlineImport extends Context.Service<
-  OrderlineImport,
+export class OrderlineImport extends Context.Service<OrderlineImport>()(
+  "rl-one/orderline-import/OrderlineImport",
   {
-    readonly run: (
-      options: ImportOptions,
-    ) => Effect.Effect<ImportReport, SnapshotError | OrderlineImportError, FileSystem | Path>;
-  }
->()("rl-one/orderline-import/OrderlineImport") {
-  static readonly layer = Layer.effect(
-    OrderlineImport,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const itemNumbers = yield* ItemNumbers.make;
 
@@ -223,9 +214,11 @@ export class OrderlineImport extends Context.Service<
         return report(options, state, result!);
       });
 
-      return OrderlineImport.of({ run });
+      return { run };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OrderlineImport, OrderlineImport.make);
 }
 
 interface LoadResult {

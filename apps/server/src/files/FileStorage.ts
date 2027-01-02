@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 
 /** A file's content as kept in storage: its length and a stream of its bytes. */
 export interface StoredFile {
@@ -108,9 +109,7 @@ export const newStorageKey = (kind: StoredKind): string => `${kind}/${crypto.ran
 export const readAll = (file: StoredFile): Effect.Effect<Uint8Array> =>
   Effect.promise(async () => new Uint8Array(await new Response(file.body).arrayBuffer()));
 
-const decodeDue = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ storageKey: Schema.String })),
-);
+const readDue = rowsOf({ storageKey: Schema.String });
 
 /** How many queued deletes one call works through, so no request does much at once. */
 const PURGE_BATCH = 50;
@@ -128,7 +127,7 @@ export const purgeDueFiles = Effect.fn("FileStorage.purgeDueFiles")(function* (
   const due = yield* sql`
     SELECT storage_key AS "storageKey" FROM file_purges
     WHERE purge_after <= now() ORDER BY purge_after LIMIT ${PURGE_BATCH}
-  `.pipe(Effect.flatMap(decodeDue), Effect.orDie);
+  `.pipe(readDue);
   if (due.length === 0) return;
   const keys = due.map((row) => row.storageKey);
   yield* storage.value.remove(keys);

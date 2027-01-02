@@ -7,17 +7,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
 import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -103,20 +96,11 @@ function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: (
     }
   };
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>{toolName(tool)} needs repair</DialogTitle>
-        <DialogDescription>
-          Every open order and job whose item uses it shows a warning, and it goes on Tooling to
-          order and the dashboard, until it is marked repaired.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(submit)} className="grid gap-5">
+      <DialogHead title={<>{toolName(tool)} needs repair</>}>
+        Every open order and job whose item uses it shows a warning, and it goes on Tooling to order
+        and the dashboard, until it is marked repaired.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor="repair-note">What needs repairing</Label>
         <Textarea
@@ -129,14 +113,11 @@ function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: (
         />
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {tool.repair ? "Save" : "Flag for repair"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={tool.repair ? "Save" : "Flag for repair"}
+        disabled={busy}
+      />
     </form>
   );
 }
@@ -194,20 +175,11 @@ function RepairedBody({
     }
   };
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>{toolName(tool)} repaired?</DialogTitle>
-        <DialogDescription>
-          {tool.repair?.note ? `It was flagged for: ${tool.repair.note}. ` : ""}Orders and jobs stop
-          warning about it. The flag stays in its repair history.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(submit)} className="grid gap-5">
+      <DialogHead title={<>{toolName(tool)} repaired?</>}>
+        {tool.repair?.note ? `It was flagged for: ${tool.repair.note}. ` : ""}Orders and jobs stop
+        warning about it. The flag stays in its repair history.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor="repaired-note">What was done</Label>
         <Textarea
@@ -220,14 +192,7 @@ function RepairedBody({
         />
       </div>
       <Refusal message={serverError} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Repaired
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Repaired" disabled={busy} />
     </form>
   );
 }

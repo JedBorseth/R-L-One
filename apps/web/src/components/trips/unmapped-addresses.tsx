@@ -12,6 +12,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { locationHelp } from "@/components/delivery/location-field";
+import { submits } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -193,13 +194,7 @@ function UnmappedAddress({
         {waiting && <span className="text-muted-foreground text-xs">{waiting}</span>}
       </div>
       {canCall(place.deliveryAddressId == null ? "updateCustomer" : "updateDeliveryAddress") && (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
+        <form className="flex gap-2" onSubmit={submits(save)}>
           <Input
             aria-label={`Place on the map for ${name}`}
             placeholder="Paste the Google Maps link"

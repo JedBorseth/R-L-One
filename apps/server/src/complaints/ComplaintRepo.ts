@@ -5,14 +5,9 @@ import {
   type ComplaintLinkKind,
   Complaint as ComplaintSchema,
   type CreateComplaintInput,
-  type CurrentUser,
-  InvalidState,
   type LinkComplaintInput,
   type ListComplaintsInput,
-  NotFound,
-  type UnknownReference,
   type UpdateComplaintInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -264,11 +259,11 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
           );
         }
         if (found.status === "cancelled" || found.status === "void") {
-          return yield* new InvalidState({
+          return yield* invalidState(
             entity,
-            key: String(no),
-            message: `${name} ${no} is ${found.status}: there is nothing to link`,
-          });
+            no,
+            `${name} ${no} is ${found.status}: there is nothing to link`,
+          );
         }
         const by = yield* actorId;
         yield* sql`

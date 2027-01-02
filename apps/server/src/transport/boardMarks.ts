@@ -6,12 +6,13 @@ import {
   type DeliveryWindow,
   deliveryPlanOf,
   startsBlind,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * SQL for `BoardMarks`: what the delivery board says of order line `line`'s instalment `seq` (0
@@ -42,7 +43,7 @@ export const OWED_BOARD_MARKS = (l: string) => `
 export const appointmentJson = (a: DeliveryAppointment | null) =>
   a === null ? null : JSON.stringify(a);
 
-const decodeMarks = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ marks: BoardMarks })));
+const readMarks = rowsOf({ marks: BoardMarks });
 
 /** The plan for the order lines (and their instalments) going on one BOL. */
 export const boardPlan = (
@@ -56,8 +57,7 @@ export const boardPlan = (
       lines.map((l) => ({ id: l.salesOrderLineId, seq: l.seq })),
     )}::jsonb) AS l (id integer, seq integer)
   `.pipe(
-    Effect.flatMap(decodeMarks),
-    Effect.orDie,
+    readMarks,
     Effect.map((rows) =>
       deliveryPlanOf(
         usual,
@@ -83,9 +83,9 @@ export const blindOf = (
   const addressNamed = addressName !== "";
   const blind = asked ?? startsBlind({ tagged: plan.blind, alwaysBlind, addressNamed });
   return blind === "address_needs_name"
-    ? Effect.fail(new ValidationFailed({ message: BLIND_TAG_NEEDS_ADDRESS }))
+    ? Effect.fail(invalid(BLIND_TAG_NEEDS_ADDRESS))
     : blind && !addressNamed
-      ? Effect.fail(new ValidationFailed({ message: BLIND_NEEDS_ADDRESS }))
+      ? Effect.fail(invalid(BLIND_NEEDS_ADDRESS))
       : Effect.succeed(blind);
 };
 

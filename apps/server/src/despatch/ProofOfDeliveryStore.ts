@@ -1,12 +1,7 @@
 import {
-  type CurrentUser,
-  InvalidState,
-  NotFound,
   PROOF_MAX_BYTES,
   ProofOfDelivery,
-  type ProofOfDeliveryFile,
   type UploadProofOfDeliveryPayload,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,21 +11,17 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/FileStorage.ts";
 import { looksLike } from "../files/fileTypes.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { IS_DRIVERS_RECEIPT, receiptName } from "../transport/DeliveryRecords.ts";
 
-const decodeProofs = Schema.decodeUnknownEffect(Schema.Array(ProofOfDelivery));
-const decodeFiles = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      ...ProofOfDelivery.fields,
-      storageKey: Schema.NullOr(Schema.String),
-      content: Schema.NullOr(Schema.Uint8Array),
-    }),
-  ),
-);
-const decodeStatus = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ status: Schema.String })),
-);
+const readProofs = rowsAs(ProofOfDelivery);
+const readFiles = rowsOf({
+  ...ProofOfDelivery.fields,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
+const readStatus = rowsOf({ status: Schema.String });
 
 const decodeOnFile = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -54,41 +45,10 @@ const PROOF_COLUMNS = `
  * R2 bucket; in the row without one), capped at `PROOF_MAX_BYTES`; only `get` reads its
  * content.
  */
-export class ProofOfDeliveryStore extends Context.Service<
-  ProofOfDeliveryStore,
+export class ProofOfDeliveryStore extends Context.Service<ProofOfDeliveryStore>()(
+  "rl-one/despatch/ProofOfDeliveryStore",
   {
-    readonly upload: (
-      input: UploadProofOfDeliveryPayload,
-    ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** Their signed copies are kept on paper, or are not after all; the BOLs this changed. */
-    readonly setOnFile: (
-      despatchNos: ReadonlyArray<number>,
-      onFile: boolean,
-    ) => Effect.Effect<
-      { readonly changed: ReadonlyArray<number> },
-      NotFound | InvalidState,
-      CurrentUser
-    >;
-    /** Shows an uploaded proof on the customer's order-status page, or takes it off. */
-    readonly setForCustomer: (
-      despatchNo: number,
-      customerMaySee: boolean,
-    ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState>;
-    /** `forCustomer`: our driver's receipt as the customer's copy, never the photo or note. */
-    readonly get: (
-      despatchNo: number,
-      forCustomer?: boolean,
-    ) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
-    /** The signed receipt kept with delivery record `id` when it was changed. */
-    readonly pastReceipt: (
-      despatchNo: number,
-      id: number,
-    ) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
-  }
->()("rl-one/despatch/ProofOfDeliveryStore") {
-  static readonly layer = Layer.effect(
-    ProofOfDeliveryStore,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const read = (despatchNo: number) =>
@@ -96,37 +56,35 @@ export class ProofOfDeliveryStore extends Context.Service<
           SELECT ${sql.literal(PROOF_COLUMNS)}
           FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
           WHERE p.despatch_no = ${despatchNo}
-        `.pipe(Effect.flatMap(decodeProofs), Effect.orDie);
+        `.pipe(readProofs);
 
       const upload = Effect.fn("ProofOfDeliveryStore.upload")(function* (
         input: UploadProofOfDeliveryPayload,
       ) {
         const size = input.data.byteLength;
         if (size === 0) {
-          return yield* new ValidationFailed({ message: "The file is empty" });
+          return yield* invalid("The file is empty");
         }
         if (size > PROOF_MAX_BYTES) {
-          return yield* new ValidationFailed({
-            message: `The file is ${(size / 1024 / 1024).toFixed(1)} MB; a proof of delivery can be at most ${PROOF_MAX_BYTES / 1024 / 1024} MB`,
-          });
+          return yield* invalid(
+            `The file is ${(size / 1024 / 1024).toFixed(1)} MB; a proof of delivery can be at most ${PROOF_MAX_BYTES / 1024 / 1024} MB`,
+          );
         }
         if (!looksLike(input.contentType, input.data)) {
-          return yield* new ValidationFailed({
-            message: "The file is not the PDF, JPEG, PNG or WebP it says it is",
-          });
+          return yield* invalid("The file is not the PDF, JPEG, PNG or WebP it says it is");
         }
         const [despatch] = yield* sql`
           SELECT status FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
-        `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
+        `.pipe(readStatus);
         if (!despatch) {
-          return yield* new NotFound({ entity: "Despatch", key: String(input.despatchNo) });
+          return yield* notFound("Despatch", input.despatchNo);
         }
         if (despatch.status !== "confirmed") {
-          return yield* new InvalidState({
-            entity: "Despatch",
-            key: String(input.despatchNo),
-            message: "The shipment is cancelled: nothing was delivered on it",
-          });
+          return yield* invalidState(
+            "Despatch",
+            input.despatchNo,
+            "The shipment is cancelled: nothing was delivered on it",
+          );
         }
         const uploadedBy = yield* actorId;
         const kept = yield* keepBytes("proofs", input.data);
@@ -149,6 +107,7 @@ export class ProofOfDeliveryStore extends Context.Service<
         return proof!;
       });
 
+      /** Their signed copies are kept on paper, or are not after all; the BOLs this changed. */
       const setOnFile = Effect.fn("ProofOfDeliveryStore.setOnFile")(
         function* (despatchNos: ReadonlyArray<number>, onFile: boolean) {
           const by = yield* actorId;
@@ -164,15 +123,15 @@ export class ProofOfDeliveryStore extends Context.Service<
           const found = new Set(rows.map((r) => r.despatchNo));
           const unknown = asked.find((no) => !found.has(no));
           if (unknown !== undefined) {
-            return yield* new NotFound({ entity: "Despatch", key: String(unknown) });
+            return yield* notFound("Despatch", unknown);
           }
           const cancelled = rows.find((r) => r.status !== "confirmed");
           if (onFile && cancelled !== undefined) {
-            return yield* new InvalidState({
-              entity: "Despatch",
-              key: String(cancelled.despatchNo),
-              message: `BOL ${cancelled.despatchNo} is cancelled: nothing was delivered on it`,
-            });
+            return yield* invalidState(
+              "Despatch",
+              cancelled.despatchNo,
+              `BOL ${cancelled.despatchNo} is cancelled: nothing was delivered on it`,
+            );
           }
           const changed = rows
             .filter((r) => r.onFile !== onFile && !(onFile && r.uploaded))
@@ -191,21 +150,21 @@ export class ProofOfDeliveryStore extends Context.Service<
         Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die }),
       );
 
+      /** Shows an uploaded proof on the customer's order-status page, or takes it off. */
       const setForCustomer = Effect.fn("ProofOfDeliveryStore.setForCustomer")(function* (
         despatchNo: number,
         customerMaySee: boolean,
       ) {
         const [proof] = yield* read(despatchNo);
         if (!proof) {
-          return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });
+          return yield* notFound("ProofOfDelivery", despatchNo);
         }
         if (proof.customerMaySee === null) {
-          return yield* new InvalidState({
-            entity: "ProofOfDelivery",
-            key: String(despatchNo),
-            message:
-              "This is our driver's receipt: the customer sees their own copy of it, without the photo",
-          });
+          return yield* invalidState(
+            "ProofOfDelivery",
+            despatchNo,
+            "This is our driver's receipt: the customer sees their own copy of it, without the photo",
+          );
         }
         yield* sql`
           UPDATE despatch_proofs SET customer_may_see = ${customerMaySee}
@@ -214,6 +173,7 @@ export class ProofOfDeliveryStore extends Context.Service<
         return (yield* read(despatchNo))[0] ?? proof;
       });
 
+      /** `forCustomer`: our driver's receipt as the customer's copy, never the photo or note. */
       const get = Effect.fn("ProofOfDeliveryStore.get")(function* (
         despatchNo: number,
         forCustomer = false,
@@ -222,7 +182,7 @@ export class ProofOfDeliveryStore extends Context.Service<
           SELECT ${sql.literal(PROOF_COLUMNS)}, p.storage_key AS "storageKey", p.content
           FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
           WHERE p.despatch_no = ${despatchNo}
-        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        `.pipe(readFiles);
         const file =
           forCustomer && kept?.fileName === receiptName(despatchNo)
             ? (yield* sql`
@@ -231,16 +191,17 @@ export class ProofOfDeliveryStore extends Context.Service<
                        c.created_at AS "uploadedAt", c.storage_key AS "storageKey", c.content,
                        NULL::boolean AS "customerMaySee"
                 FROM delivery_customer_copies c WHERE c.despatch_no = ${despatchNo}
-              `.pipe(Effect.flatMap(decodeFiles), Effect.orDie))[0]
+              `.pipe(readFiles))[0]
             : kept;
         const data = file ? yield* readBytes(file) : undefined;
         if (!file || !data) {
-          return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });
+          return yield* notFound("ProofOfDelivery", despatchNo);
         }
         const { storageKey: _, content: __, ...proof } = file;
         return { ...proof, data };
       });
 
+      /** The signed receipt kept with delivery record `id` when it was changed. */
       const pastReceipt = Effect.fn("ProofOfDeliveryStore.pastReceipt")(function* (
         despatchNo: number,
         id: number,
@@ -253,16 +214,18 @@ export class ProofOfDeliveryStore extends Context.Service<
                  NULL::boolean AS "customerMaySee"
           FROM delivery_history h LEFT JOIN auth_user u ON u.id = h.recorded_by
           WHERE h.id = ${id} AND h.despatch_no = ${despatchNo} AND h.size_bytes IS NOT NULL
-        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        `.pipe(readFiles);
         const data = file ? yield* readBytes(file) : undefined;
         if (!file || !data) {
-          return yield* new NotFound({ entity: "ProofOfDelivery", key: `${despatchNo} ${id}` });
+          return yield* notFound("ProofOfDelivery", `${despatchNo} ${id}`);
         }
         const { storageKey: _, content: __, ...receipt } = file;
         return { ...receipt, data };
       });
 
-      return ProofOfDeliveryStore.of({ upload, setOnFile, setForCustomer, get, pastReceipt });
+      return { upload, setOnFile, setForCustomer, get, pastReceipt };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ProofOfDeliveryStore, ProofOfDeliveryStore.make);
 }

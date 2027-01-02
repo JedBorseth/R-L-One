@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
@@ -31,14 +32,7 @@ import { printTable } from "@/components/report/report-print";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -699,13 +693,10 @@ function NotesBody({
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Notes on order {line.orderNo}</DialogTitle>
-        <DialogDescription>
-          {line.customerName}
-          {line.customerPo ? ` · PO ${line.customerPo}` : ""}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Notes on order {line.orderNo}</>}>
+        {line.customerName}
+        {line.customerPo ? ` · PO ${line.customerPo}` : ""}
+      </DialogHead>
       <div className="grid max-h-64 gap-2 overflow-y-auto">
         {list === undefined ? (
           <p className="text-muted-foreground text-sm">Loading…</p>
@@ -734,16 +725,13 @@ function NotesBody({
           />
         </div>
       )}
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
+      <DialogButtons quiet onCancel={onClose} cancel="Close">
         {canAdd && (
           <Button onClick={() => void submit()} disabled={busy || text.trim() === ""}>
             Add note
           </Button>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </>
   );
 }

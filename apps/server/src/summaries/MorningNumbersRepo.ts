@@ -3,7 +3,6 @@ import {
   type DowntimeLine,
   efficiencyOf,
   type IsoDate,
-  type MorningNumbers,
   type OnTimeDeliveriesInput,
   OnTimeDelivery,
   onTimeRate,
@@ -19,6 +18,7 @@ import { WHY_NOT_ON_TIME } from "../despatch/whyNotOnTime.ts";
 import { addDays } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
 import { wonBetween } from "../quoting/wonSql.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { monthOf, weekStart } from "./SummaryRepo.ts";
 
 const round = (value: number, places: number) => {
@@ -68,7 +68,7 @@ export const weekDowntime = (from: IsoDate, lines: ReadonlyArray<DowntimeLine>):
   ),
 });
 
-const decodeDeliveries = Schema.decodeUnknownEffect(Schema.Array(OnTimeDelivery));
+const readDeliveries = rowsAs(OnTimeDelivery);
 
 const Counts = Schema.Struct({
   delivered: Schema.Int,
@@ -93,17 +93,10 @@ const decodeRow = Schema.decodeUnknownEffect(
  * The owner's morning numbers (rl-erp's home screen), unredacted: the handler blanks the
  * sections a user may not see.
  */
-export class MorningNumbersRepo extends Context.Service<
-  MorningNumbersRepo,
+export class MorningNumbersRepo extends Context.Service<MorningNumbersRepo>()(
+  "rl-one/summaries/MorningNumbersRepo",
   {
-    readonly get: (input: DashboardSummaryInput) => Effect.Effect<MorningNumbers>;
-    /** The deliveries its on-time shipping counts, one by one, the earliest due first. */
-    readonly onTime: (input: OnTimeDeliveriesInput) => Effect.Effect<ReadonlyArray<OnTimeDelivery>>;
-  }
->()("rl-one/summaries/MorningNumbersRepo") {
-  static readonly layer = Layer.effect(
-    MorningNumbersRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const reports = yield* ProductionReportRepo;
 
@@ -139,7 +132,7 @@ export class MorningNumbersRepo extends Context.Service<
           LEFT JOIN sales_order_call_offs co ON co.id = j.call_off_id
           WHERE ${customerCode === undefined ? sql`true` : sql`so.customer_code = ${customerCode}`}
           ORDER BY j.due_on, l.order_no, l.line_no, co.seq
-        `.pipe(Effect.flatMap(decodeDeliveries), Effect.orDie);
+        `.pipe(readDeliveries);
       });
 
       const get = Effect.fn("MorningNumbersRepo.get")(function* (input: DashboardSummaryInput) {
@@ -242,7 +235,12 @@ export class MorningNumbersRepo extends Context.Service<
         };
       });
 
-      return MorningNumbersRepo.of({ get, onTime: listOnTime });
+      return {
+        get /** The deliveries its on-time shipping counts, one by one, the earliest due first. */,
+        onTime: listOnTime,
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(MorningNumbersRepo, MorningNumbersRepo.make);
 }

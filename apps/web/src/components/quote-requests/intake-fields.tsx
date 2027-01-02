@@ -1,14 +1,8 @@
 import { INTAKE_REPEAT_LABELS, type QuoteIntake } from "@rl-one/domain";
 import { useId } from "react";
+import { Choice } from "@/components/choice";
+import { InputField } from "@/components/field-box";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { readTyped } from "@/lib/typed-number";
 
 /** The intake as typed: a text box each. */
@@ -73,24 +67,23 @@ export function IntakeFields({
 }) {
   const id = useId();
   const box = (key: keyof IntakeDraft, label: string, maxLength: number, placeholder?: string) => (
-    <Field key={key}>
-      <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-      <Input
-        id={`${id}-${key}`}
-        reads={
-          !(NUMBERS as ReadonlyArray<string>).includes(key)
-            ? undefined
-            : key.endsWith("Quantity")
-              ? "whole"
-              : "size"
-        }
-        autoComplete="off"
-        value={value[key]}
-        maxLength={maxLength}
-        placeholder={placeholder}
-        onChange={(e) => onChange({ [key]: e.target.value })}
-      />
-    </Field>
+    <InputField
+      key={key}
+      id={`${id}-${key}`}
+      label={label}
+      reads={
+        !(NUMBERS as ReadonlyArray<string>).includes(key)
+          ? undefined
+          : key.endsWith("Quantity")
+            ? "whole"
+            : "size"
+      }
+      autoComplete="off"
+      value={value[key]}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      onValue={(value) => onChange({ [key]: value })}
+    />
   );
   return (
     <fieldset className="grid gap-3 rounded-md border p-3">
@@ -114,22 +107,13 @@ export function IntakeFields({
         {box("deliveryLimits", "Delivery limits", 500, "No dock, pallet height, hours…")}
         <Field>
           <FieldLabel htmlFor={`${id}-repeat`}>One time or repeat</FieldLabel>
-          <Select
+          <Choice
             value={value.repeat === "" ? NOT_SAID : value.repeat}
-            onValueChange={(v) => onChange({ repeat: v === NOT_SAID ? "" : v })}
-          >
-            <SelectTrigger id={`${id}-repeat`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NOT_SAID}>Not said</SelectItem>
-              {Object.entries(INTAKE_REPEAT_LABELS).map(([key, label]) => (
-                <SelectItem key={key} value={key}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(v) => onChange({ repeat: v === NOT_SAID ? "" : v })}
+            options={[[NOT_SAID, "Not said"], ...Object.entries(INTAKE_REPEAT_LABELS)]}
+            id={`${id}-repeat`}
+            className="w-full"
+          />
         </Field>
         {box("budget", "Budget", 100)}
         {box("currentPrice", "What they pay now", 100)}

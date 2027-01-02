@@ -10,30 +10,16 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { date, todayIso } from "@/lib/format";
@@ -186,37 +172,29 @@ function NewPurchaseOrderBody({
 
   return (
     <div className="grid min-w-0 gap-6">
-      <DialogHeader>
-        <DialogTitle>New purchase order</DialogTitle>
-        <DialogDescription>
-          Sundries, stocked products, stock board sheets, or steel dies and print plates. Board for
-          a job is ordered from Board to order, back-to-back orders from the sales order, and the
-          dies and plates won quotes need from Tooling to order.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="New purchase order">
+        Sundries, stocked products, stock board sheets, or steel dies and print plates. Board for a
+        job is ordered from Board to order, back-to-back orders from the sales order, and the dies
+        and plates won quotes need from Tooling to order.
+      </DialogHead>
 
       <div className="grid gap-4">
         <Field>
           <FieldLabel htmlFor={ids.type}>Type</FieldLabel>
-          <Select
+          <Choice
             value={type}
-            onValueChange={(v) => {
+            onChange={(v) => {
               const next = v as EnteredPoType;
               setType(next);
               setCategory(defaultCategory[next]);
             }}
-          >
-            <SelectTrigger id={ids.type} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(typeLabels) as Array<EnteredPoType>).map((t) => (
-                <SelectItem key={t} value={t}>
-                  {typeLabels[t]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={(Object.keys(typeLabels) as Array<EnteredPoType>).map((t) => [
+              t,
+              typeLabels[t],
+            ])}
+            id={ids.type}
+            className="w-full"
+          />
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
@@ -241,62 +219,58 @@ function NewPurchaseOrderBody({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor={ids.category}>Category</FieldLabel>
-            <Select value={category} onValueChange={(v) => setCategory(v as PurchaseOrderCategory)}>
-              <SelectTrigger id={ids.category} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(poCategoryLabels) as Array<PurchaseOrderCategory>).map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {poCategoryLabels[c]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={ids.orderDate}>Order date</FieldLabel>
-            <Input
-              id={ids.orderDate}
-              type="date"
-              value={orderDate}
-              aria-invalid={!isIsoDate(orderDate)}
-              onChange={(e) => setOrderDate(e.target.value)}
+            <Choice
+              value={category}
+              onChange={(v) => setCategory(v as PurchaseOrderCategory)}
+              options={(Object.keys(poCategoryLabels) as Array<PurchaseOrderCategory>).map((c) => [
+                c,
+                poCategoryLabels[c],
+              ])}
+              id={ids.category}
+              className="w-full"
             />
           </Field>
+          <InputField
+            id={ids.orderDate}
+            label="Order date"
+            type="date"
+            value={orderDate}
+            aria-invalid={!isIsoDate(orderDate)}
+            onValue={setOrderDate}
+          />
           {type === "sundry" && (
-            <Field>
-              <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
-              <Input
-                reads="text"
-                id={ids.salesOrder}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="Optional"
-                value={salesOrder}
-                onChange={(e) => setSalesOrder(e.target.value)}
-              />
-              <FieldDescription>The order this is bought for, if any.</FieldDescription>
-            </Field>
+            <InputField
+              id={ids.salesOrder}
+              label="Sales order"
+              hint="The order this is bought for, if any."
+              reads="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Optional"
+              value={salesOrder}
+              onValue={setSalesOrder}
+            />
           )}
           {foreign && (
-            <Field>
-              <FieldLabel htmlFor={ids.rate}>
-                Exchange rate ({HOME_CURRENCY} per {supplier.currencyCode})
-              </FieldLabel>
-              <Input
-                id={ids.rate}
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="e.g. 1.36"
-                value={rate}
-                onChange={(e) => setRate(e.target.value)}
-              />
-              <FieldDescription>
-                {typedRate === null && bankRate ? `${bankRateHint(bankRate)}. ` : ""}
-                Optional; lines then show their value in {HOME_CURRENCY}.
-              </FieldDescription>
-            </Field>
+            <InputField
+              id={ids.rate}
+              label={
+                <>
+                  Exchange rate ({HOME_CURRENCY} per {supplier.currencyCode})
+                </>
+              }
+              hint={
+                <>
+                  {typedRate === null && bankRate ? `${bankRateHint(bankRate)}. ` : ""}
+                  Optional; lines then show their value in {HOME_CURRENCY}.
+                </>
+              }
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="e.g. 1.36"
+              value={rate}
+              onValue={setRate}
+            />
           )}
         </div>
         <Field>
@@ -315,15 +289,7 @@ function NewPurchaseOrderBody({
       </div>
 
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Raise PO
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Raise PO" busy={busy} onSave={submit} />
     </div>
   );
 }
@@ -347,19 +313,24 @@ export function OrderAddressField({
   return (
     <Field>
       <FieldLabel htmlFor={id}>Order address</FieldLabel>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={OWN_ADDRESS}>The supplier's own address</SelectItem>
-          {addresses.map((a) => (
-            <SelectItem key={a.id} value={String(a.id)}>
-              {a.number} · {a.name || "Unnamed"}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice
+        value={value}
+        onChange={onChange}
+        options={[
+          [OWN_ADDRESS, "The supplier's own address"],
+          ...addresses.map(
+            (a) =>
+              [
+                String(a.id),
+                <>
+                  {a.number} · {a.name || "Unnamed"}
+                </>,
+              ] as const,
+          ),
+        ]}
+        id={id}
+        className="w-full"
+      />
     </Field>
   );
 }

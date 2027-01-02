@@ -6,8 +6,6 @@ import {
   type DashboardSummaryInput,
   InvoiceMonth,
   InvoiceQueue,
-  type InvoiceRegisterSummary,
-  type InvoiceSummary,
   type InvoiceSummaryInput,
   InvoiceTypeMonth,
   type IsoDate,
@@ -35,6 +33,7 @@ import { shippedOut } from "../production/shippedOut.ts";
 import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { orderTaken } from "../sales/orderTaken.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { sameDaysLastMonth } from "../shared/sameDays.ts";
 
 /**
@@ -91,7 +90,7 @@ const decodeInvoiceSummary = Schema.decodeUnknownEffect(
   }),
 );
 
-const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
+const readInvoices = rowsAs(StoredSummary);
 
 const Taken = Schema.Struct({ count: Schema.Int, value: Schema.Number });
 const decodeDashboard = Schema.decodeUnknownEffect(
@@ -128,37 +127,25 @@ const everyMonth = <A extends { readonly month: string }>(
  * The figures the overview screens show, each in one statement, so a screen asks once
  * instead of listing every order or invoice and adding them up in the browser.
  */
-export class SummaryRepo extends Context.Service<
-  SummaryRepo,
-  {
-    readonly dashboard: (input: DashboardSummaryInput) => Effect.Effect<DashboardSummary>;
-    readonly orderBook: (input: SummaryInput) => Effect.Effect<OrderBookSummary>;
-    readonly invoices: (input: InvoiceSummaryInput) => Effect.Effect<InvoiceRegisterSummary>;
-    readonly invoiceRegister: (from: IsoDate) => Effect.Effect<ReadonlyArray<InvoiceSummary>>;
-  }
->()("rl-one/SummaryRepo") {
-  static readonly layer = Layer.effect(
-    SummaryRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const lineValue = sql.literal(LINE_VALUE);
-      /**
-       * A document's money in Canadian dollars: × the rate it was entered at, for an order
-       * (`so`) or invoice (`i`) in US dollars (docs/sales.md, "Orders in US dollars"). The
-       * figures here add documents up, so one in another currency is never added as it is.
-       */
-      const toCad = (alias: "so" | "i") => sql.literal(`coalesce(${alias}.exchange_rate, 1)`);
+export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const lineValue = sql.literal(LINE_VALUE);
+    /**
+     * A document's money in Canadian dollars: × the rate it was entered at, for an order
+     * (`so`) or invoice (`i`) in US dollars (docs/sales.md, "Orders in US dollars"). The
+     * figures here add documents up, so one in another currency is never added as it is.
+     */
+    const toCad = (alias: "so" | "i") => sql.literal(`coalesce(${alias}.exchange_rate, 1)`);
 
-      const dashboard = Effect.fn("SummaryRepo.dashboard")(function* (
-        input: DashboardSummaryInput,
-      ) {
-        const asOf = input.asOf;
-        const week = weekStart(asOf);
-        const month = firstDay(monthOf(asOf));
-        // Orders from the earlier of the two (a week can start in the previous month).
-        const since = [week, month].sort()[0] ?? month;
-        const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
-        const rows = yield* sql`
+    const dashboard = Effect.fn("SummaryRepo.dashboard")(function* (input: DashboardSummaryInput) {
+      const asOf = input.asOf;
+      const week = weekStart(asOf);
+      const month = firstDay(monthOf(asOf));
+      // Orders from the earlier of the two (a week can start in the previous month).
+      const since = [week, month].sort()[0] ?? month;
+      const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
+      const rows = yield* sql`
           WITH outstanding_jobs AS (
             SELECT w.wo_no, w.status, w.part_id,
                    job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS sales_order_line_id,
@@ -253,33 +240,33 @@ export class SummaryRepo extends Context.Service<
                GROUP BY load_on
              ) x) AS load
         `.pipe(Effect.orDie);
-        const row = yield* decodeDashboard(rows[0]).pipe(Effect.orDie);
-        const loadByDay = new Map(row.load.map((d) => [d.day, d.jobs]));
-        return {
-          lateJobs: { count: row.lateJobCount, oldest: row.lateJobs },
-          lateLines: { count: row.lateLineCount, value: row.lateLineValue, oldest: row.lateLines },
-          ordersTaken: {
-            today: OrdersTaken.make({ from: asOf, ...row.today }),
-            week: OrdersTaken.make({ from: week, ...row.week }),
-            month: OrdersTaken.make({ from: month, ...row.month }),
-          },
-          openBook: row.openBook,
-          jobs: {
-            inProgress: row.inProgress,
-            open: row.open,
-            load: Array.from({ length: DASHBOARD_LOAD_DAYS }, (_, i) => {
-              const day = addDays(asOf, i);
-              return { day, jobs: loadByDay.get(day) ?? 0 };
-            }),
-          },
-        } satisfies DashboardSummary;
-      });
+      const row = yield* decodeDashboard(rows[0]).pipe(Effect.orDie);
+      const loadByDay = new Map(row.load.map((d) => [d.day, d.jobs]));
+      return {
+        lateJobs: { count: row.lateJobCount, oldest: row.lateJobs },
+        lateLines: { count: row.lateLineCount, value: row.lateLineValue, oldest: row.lateLines },
+        ordersTaken: {
+          today: OrdersTaken.make({ from: asOf, ...row.today }),
+          week: OrdersTaken.make({ from: week, ...row.week }),
+          month: OrdersTaken.make({ from: month, ...row.month }),
+        },
+        openBook: row.openBook,
+        jobs: {
+          inProgress: row.inProgress,
+          open: row.open,
+          load: Array.from({ length: DASHBOARD_LOAD_DAYS }, (_, i) => {
+            const day = addDays(asOf, i);
+            return { day, jobs: loadByDay.get(day) ?? 0 };
+          }),
+        },
+      } satisfies DashboardSummary;
+    });
 
-      const orderBook = Effect.fn("SummaryRepo.orderBook")(function* (input: SummaryInput) {
-        const keys = monthsTo(input.asOf, input.months);
-        const start = firstDay(keys[0] ?? monthOf(input.asOf));
-        const asOf = input.asOf;
-        const rows = yield* sql`
+    const orderBook = Effect.fn("SummaryRepo.orderBook")(function* (input: SummaryInput) {
+      const keys = monthsTo(input.asOf, input.months);
+      const start = firstDay(keys[0] ?? monthOf(input.asOf));
+      const asOf = input.asOf;
+      const rows = yield* sql`
           WITH orders AS (
             SELECT so.order_no, so.customer_po, so.customer_code, c.name AS customer_name, so.order_date,
                    so.status,
@@ -342,27 +329,27 @@ export class SummaryRepo extends Context.Service<
              ) d
              WHERE l.status = 'open' AND d.late_qty > 0) AS "overdueLines"
         `.pipe(Effect.orDie);
-        const row = yield* decodeOrderBook(rows[0]).pipe(Effect.orDie);
-        return {
-          months: everyMonth(
-            keys,
-            row.months,
-            (month): OrderMonth => ({ month, orders: 0, intakeValue: 0 }),
-          ),
-          lastMonthToDate: row.lastMonthToDate,
-          open: row.open,
-          late: { count: row.lateCount, oldest: row.lateOldest },
-          dueThisWeek: row.dueThisWeek,
-          overdueLines: row.overdueLines,
-        };
-      });
+      const row = yield* decodeOrderBook(rows[0]).pipe(Effect.orDie);
+      return {
+        months: everyMonth(
+          keys,
+          row.months,
+          (month): OrderMonth => ({ month, orders: 0, intakeValue: 0 }),
+        ),
+        lastMonthToDate: row.lastMonthToDate,
+        open: row.open,
+        late: { count: row.lateCount, oldest: row.lateOldest },
+        dueThisWeek: row.dueThisWeek,
+        overdueLines: row.overdueLines,
+      };
+    });
 
-      const invoices = Effect.fn("SummaryRepo.invoices")(function* (input: InvoiceSummaryInput) {
-        const keys = monthsTo(input.asOf, input.months);
-        const asOf = input.asOf;
-        const start = firstDay(keys[0] ?? monthOf(asOf));
-        const thisMonth = firstDay(monthOf(asOf));
-        const rows = yield* sql`
+    const invoices = Effect.fn("SummaryRepo.invoices")(function* (input: InvoiceSummaryInput) {
+      const keys = monthsTo(input.asOf, input.months);
+      const asOf = input.asOf;
+      const start = firstDay(keys[0] ?? monthOf(asOf));
+      const thisMonth = firstDay(monthOf(asOf));
+      const rows = yield* sql`
           WITH docs AS (
             SELECT i.type, i.status, i.customer_code, c.name AS customer_name, i.invoice_date,
                    (i.goods_total * ${toCad("i")})::float8 AS goods,
@@ -419,31 +406,28 @@ export class SummaryRepo extends Context.Service<
                LIMIT ${input.topCustomers}
              ) x) AS "topCustomers"
         `.pipe(Effect.orDie);
-        const row = yield* decodeInvoiceSummary(rows[0]).pipe(Effect.orDie);
-        return {
-          ...row,
-          months: everyMonth(
-            keys,
-            row.months,
-            (month): InvoiceMonth => ({ month, invoiced: 0, credited: 0 }),
-          ),
-        };
-      });
+      const row = yield* decodeInvoiceSummary(rows[0]).pipe(Effect.orDie);
+      return {
+        ...row,
+        months: everyMonth(
+          keys,
+          row.months,
+          (month): InvoiceMonth => ({ month, invoiced: 0, credited: 0 }),
+        ),
+      };
+    });
 
-      // `InvoiceStore`'s summary columns, so the register matches `listInvoices`.
-      const invoiceRegister = (from: IsoDate) =>
-        sql`
+    // `InvoiceStore`'s summary columns, so the register matches `listInvoices`.
+    const invoiceRegister = (from: IsoDate) =>
+      sql`
           SELECT ${sql.literal(INVOICE_SUMMARY_COLUMNS)}
           FROM ${sql.literal(INVOICE_SUMMARY_FROM)}
           WHERE i.invoice_date >= ${from}::date OR i.status IN ('pending', 'issued')
           ORDER BY i.invoice_date DESC, i.created_at DESC, i.invoice_no DESC
-        `.pipe(
-          Effect.flatMap(decodeInvoices),
-          Effect.orDie,
-          Effect.withSpan("SummaryRepo.invoiceRegister"),
-        );
+        `.pipe(readInvoices, Effect.withSpan("SummaryRepo.invoiceRegister"));
 
-      return SummaryRepo.of({ dashboard, orderBook, invoices, invoiceRegister });
-    }),
-  );
+    return { dashboard, orderBook, invoices, invoiceRegister };
+  }),
+}) {
+  static readonly layer = Layer.effect(SummaryRepo, SummaryRepo.make);
 }

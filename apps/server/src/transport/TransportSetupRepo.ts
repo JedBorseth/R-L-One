@@ -1,20 +1,18 @@
 import {
   AlreadyExists,
   Driver,
-  InvalidState,
-  NotFound,
   type SaveDriverPayload,
   type SaveTruckPayload,
   TransportSettings,
   Truck,
   type UpdateTransportSettingsPayload,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 
 const decodeDrivers = Schema.decodeUnknownEffect(Schema.Array(Driver));
 const decodeTrucks = Schema.decodeUnknownEffect(Schema.Array(Truck));
@@ -32,31 +30,10 @@ const TRUCK_SELECT = `
   FROM trucks t LEFT JOIN drivers d ON d.code = t.usual_driver_code`;
 
 /** Drivers, trucks and trip timings (docs/transport.md). */
-export class TransportSetupRepo extends Context.Service<
-  TransportSetupRepo,
+export class TransportSetupRepo extends Context.Service<TransportSetupRepo>()(
+  "rl-one/transport/TransportSetupRepo",
   {
-    readonly listDrivers: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Driver>>;
-    readonly saveDriver: (
-      input: SaveDriverPayload,
-    ) => Effect.Effect<Driver, AlreadyExists | ValidationFailed>;
-    readonly setDriverActive: (
-      code: string,
-      active: boolean,
-    ) => Effect.Effect<Driver, NotFound | InvalidState>;
-    readonly listTrucks: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Truck>>;
-    readonly saveTruck: (
-      input: SaveTruckPayload,
-    ) => Effect.Effect<Truck, AlreadyExists | ValidationFailed>;
-    readonly setTruckActive: (code: string, active: boolean) => Effect.Effect<Truck, NotFound>;
-    readonly settings: Effect.Effect<TransportSettings>;
-    readonly updateSettings: (
-      input: UpdateTransportSettingsPayload,
-    ) => Effect.Effect<TransportSettings>;
-  }
->()("rl-one/transport/TransportSetupRepo") {
-  static readonly layer = Layer.effect(
-    TransportSetupRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const driver = (code: string) =>
@@ -83,7 +60,7 @@ export class TransportSetupRepo extends Context.Service<
         input: SaveDriverPayload,
       ) {
         const name = (input.name ?? (yield* driver(input.code))?.name ?? "").trim();
-        if (name === "") return yield* new ValidationFailed({ message: "The driver needs a name" });
+        if (name === "") return yield* invalid("The driver needs a name");
         const email = input.email === undefined ? undefined : (input.email?.toLowerCase() ?? null);
         if (email) {
           const [other] = yield* sql`
@@ -91,9 +68,9 @@ export class TransportSetupRepo extends Context.Service<
             WHERE email = ${email} AND code <> ${input.code}
           `.pipe(Effect.flatMap(decodeDrivers), Effect.orDie);
           if (other) {
-            return yield* new ValidationFailed({
-              message: `${email} already signs in as driver ${other.code} (${other.name})`,
-            });
+            return yield* invalid(
+              `${email} already signs in as driver ${other.code} (${other.name})`,
+            );
           }
         }
         if (input.create) {
@@ -124,18 +101,18 @@ export class TransportSetupRepo extends Context.Service<
         active: boolean,
       ) {
         const found = yield* driver(code);
-        if (!found) return yield* new NotFound({ entity: "Driver", key: code });
+        if (!found) return yield* notFound("Driver", code);
         if (!active) {
           const usual = yield* sql`
             ${sql.literal(TRUCK_SELECT)} WHERE t.usual_driver_code = ${code} AND t.active
             ORDER BY t.code
           `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie);
           if (usual.length > 0) {
-            return yield* new InvalidState({
-              entity: "Driver",
-              key: code,
-              message: `${found.name} is the usual driver of ${usual.map((t) => t.name).join(", ")}: choose another driver for it first`,
-            });
+            return yield* invalidState(
+              "Driver",
+              code,
+              `${found.name} is the usual driver of ${usual.map((t) => t.name).join(", ")}: choose another driver for it first`,
+            );
           }
         }
         yield* sql`UPDATE drivers SET active = ${active}, updated_at = now() WHERE code = ${code}`.pipe(
@@ -156,20 +133,16 @@ export class TransportSetupRepo extends Context.Service<
       ) {
         const before = input.create ? undefined : yield* truck(input.code);
         const name = (input.name ?? before?.name ?? "").trim();
-        if (name === "") return yield* new ValidationFailed({ message: "The truck needs a name" });
+        if (name === "") return yield* invalid("The truck needs a name");
         const floorSpots = input.floorSpots ?? before?.floorSpots;
         const maxWeightLb = input.maxWeightLb ?? before?.maxWeightLb;
         if (floorSpots === undefined || maxWeightLb === undefined) {
-          return yield* new ValidationFailed({
-            message: "The truck needs its floor spots and the most it may carry",
-          });
+          return yield* invalid("The truck needs its floor spots and the most it may carry");
         }
         if (input.usualDriverCode) {
           const usual = yield* driver(input.usualDriverCode);
           if (!usual?.active) {
-            return yield* new ValidationFailed({
-              message: `${input.usualDriverCode} is not an active driver`,
-            });
+            return yield* invalid(`${input.usualDriverCode} is not an active driver`);
           }
         }
         if (input.create) {
@@ -232,7 +205,7 @@ export class TransportSetupRepo extends Context.Service<
           UPDATE trucks SET active = ${active}, updated_at = now() WHERE code = ${code}
           RETURNING code
         `.pipe(Effect.orDie);
-        if (rows.length === 0) return yield* new NotFound({ entity: "Truck", key: code });
+        if (rows.length === 0) return yield* notFound("Truck", code);
         return (yield* truck(code))!;
       });
 
@@ -271,7 +244,7 @@ export class TransportSetupRepo extends Context.Service<
         return yield* settings;
       });
 
-      return TransportSetupRepo.of({
+      return {
         listDrivers,
         saveDriver,
         setDriverActive,
@@ -280,7 +253,9 @@ export class TransportSetupRepo extends Context.Service<
         setTruckActive,
         settings,
         updateSettings,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(TransportSetupRepo, TransportSetupRepo.make);
 }

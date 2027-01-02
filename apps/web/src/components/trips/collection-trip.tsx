@@ -13,19 +13,13 @@ import * as Schema from "effect/Schema";
 import { ArrowDownIcon, ArrowUpIcon, LayersIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
 import { date, formatNumber, formatPlace, qty } from "@/lib/format";
@@ -82,16 +76,15 @@ export function CollectionTripDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit"
+        <DialogHead
+          title={
+            target?.kind === "edit"
               ? `Edit ${tripLabel(target.trip.tripNo)}`
-              : "New collection trip"}
-          </DialogTitle>
-          <DialogDescription>
-            A run to fetch goods from suppliers. A new trip starts with the truck's usual driver.
-          </DialogDescription>
-        </DialogHeader>
+              : "New collection trip"
+          }
+        >
+          A run to fetch goods from suppliers. A new trip starts with the truck's usual driver.
+        </DialogHead>
         {target && (
           <TripFields
             target={target}
@@ -178,14 +171,7 @@ function TripFields({
       : []),
   ];
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <form.AppField name="tripDate">
         {(f) => <f.TextField label="Day" type="date" />}
       </form.AppField>
@@ -208,14 +194,11 @@ function TripFields({
         {(f) => <f.TextareaField label="Notes" rows={2} />}
       </form.AppField>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onDone()}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={() => onDone()}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -271,12 +254,9 @@ function PalletTypesDialog({
       }}
     >
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Pallets for {collection ? lineName(collection) : ""}</DialogTitle>
-          <DialogDescription>
-            How many of each pallet type the line goes on. The line's pallets are their total.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Pallets for {collection ? lineName(collection) : ""}</>}>
+          How many of each pallet type the line goes on. The line's pallets are their total.
+        </DialogHead>
         {types.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             There are no pallet types yet. Add them on Setup &gt; Codes.

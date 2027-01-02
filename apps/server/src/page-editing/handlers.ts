@@ -2,10 +2,9 @@ import { CurrentUser, EDITING_LAPSES_MS, PageEditingRpcs, PageEditor } from "@rl
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 
-const decodeEditors = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ userId: Schema.String, name: Schema.String })),
-);
+const readEditors = rowsOf({ userId: Schema.String, name: Schema.String });
 
 /** Who is editing which page (docs/live-updates.md). Requires `SqlClient`. */
 export const PageEditingHandlers = PageEditingRpcs.toLayer(
@@ -20,7 +19,7 @@ export const PageEditingHandlers = PageEditingRpcs.toLayer(
           FROM page_editors e JOIN auth_user u ON u.id = e.user_id
           WHERE e.page = ${page} AND e.user_id <> ${user.id} AND e.seen_at > ${lapsed}
           GROUP BY u.id
-          ORDER BY min(e.started_at), u.id`.pipe(Effect.flatMap(decodeEditors), Effect.orDie);
+          ORDER BY min(e.started_at), u.id`.pipe(readEditors);
         return rows.map((row) => new PageEditor(row));
       }),
       setPageEditing: Effect.fn("setPageEditing")(function* ({ page, tab, editing }) {

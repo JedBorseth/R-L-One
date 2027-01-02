@@ -15,8 +15,11 @@ import * as Schema from "effect/Schema";
 import { CheckIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog, useSavingDialog } from "@/components/confirm";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
@@ -24,15 +27,7 @@ import { useSharedForm } from "@/components/shared-edit";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,14 +35,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
@@ -191,28 +178,22 @@ export function FollowUpFields({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor={`${id}-type`}>Follow-up type</FieldLabel>
-            <Select value={value.taskTypeCode} onValueChange={(v) => set({ taskTypeCode: v })}>
-              <SelectTrigger id={`${id}-type`} className="w-full">
-                <SelectValue placeholder="Choose a type" />
-              </SelectTrigger>
-              <SelectContent>
-                {typeOptions(types, value.taskTypeCode).map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-due`}>Follow-up due</FieldLabel>
-            <Input
-              id={`${id}-due`}
-              type="date"
-              value={value.dueOn}
-              onChange={(e) => set({ dueOn: e.target.value })}
+            <Choice
+              value={value.taskTypeCode}
+              onChange={(v) => set({ taskTypeCode: v })}
+              options={typeOptions(types, value.taskTypeCode).map((o) => [o.value, o.label])}
+              placeholder="Choose a type"
+              id={`${id}-type`}
+              className="w-full"
             />
           </Field>
+          <InputField
+            id={`${id}-due`}
+            label="Follow-up due"
+            type="date"
+            value={value.dueOn}
+            onValue={(value) => set({ dueOn: value })}
+          />
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={`${id}-assignee`}>Follow-up assigned to</FieldLabel>
             <StaffInput
@@ -298,14 +279,11 @@ export function NewCrmTaskDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>New task</DialogTitle>
-          <DialogDescription>
-            {customer
-              ? `A follow-up on ${endOn(customer.name)}`
-              : "A follow-up on an account, or on one of its items."}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="New task">
+          {customer
+            ? `A follow-up on ${endOn(customer.name)}`
+            : "A follow-up on an account, or on one of its items."}
+        </DialogHead>
         {open && <TaskFields customer={customer} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -325,15 +303,12 @@ function EditCrmTaskDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit task</DialogTitle>
-          <DialogDescription>
-            {task.customerName}
-            {task.specNo ? ` · item ${task.specNo}` : ""}
-            {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
-            {formatDate(task.createdAt)}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Edit task">
+          {task.customerName}
+          {task.specNo ? ` · item ${task.specNo}` : ""}
+          {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
+          {formatDate(task.createdAt)}
+        </DialogHead>
         {open && <TaskFields task={task} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -424,14 +399,7 @@ function TaskFields({
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
         {!editing && !customer && (
           <form.Field name="customerCode">
@@ -523,14 +491,11 @@ function TaskFields({
       </div>
       {shared.notice}
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{editing ? "Save task" : "Add task"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -589,15 +554,12 @@ function CompleteCrmTaskDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Complete task</DialogTitle>
-          <DialogDescription>
-            {task.taskType} for {task.customerName}
-            {task.specNo ? ` · item ${task.specNo}` : ""}
-            {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
-            {formatDate(task.dueOn)}. A completed task can no longer be changed.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Complete task">
+          {task.taskType} for {task.customerName}
+          {task.specNo ? ` · item ${task.specNo}` : ""}
+          {task.quoteReference ? ` · quote ${task.quoteReference}` : ""}, due{" "}
+          {formatDate(task.dueOn)}. A completed task can no longer be changed.
+        </DialogHead>
         {open && <CompleteFields task={task} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -718,14 +680,7 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(submit)} className="grid gap-5">
       <Field>
         <FieldLabel htmlFor={`${id}-note`}>Outcome</FieldLabel>
         <Textarea
@@ -740,47 +695,34 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
       {thenOptions.length > 1 && (
         <Field>
           <FieldLabel htmlFor={`${id}-then`}>Then</FieldLabel>
-          <Select value={then} onValueChange={(v) => setThen(v as ThenAction)}>
-            <SelectTrigger id={`${id}-then`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {thenOptions.map((o) => (
-                <SelectItem key={o} value={o}>
-                  {o === "none" && task.quoteNo !== null ? STILL_OPEN : thenLabels[o]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={then}
+            onChange={setThen}
+            options={thenOptions.map((o) => [
+              o,
+              o === "none" && task.quoteNo !== null ? STILL_OPEN : thenLabels[o],
+            ])}
+            id={`${id}-then`}
+            className="w-full"
+          />
         </Field>
       )}
       {reasonNeeded && (
         <Field>
           <FieldLabel htmlFor={`${id}-lost`}>Lost reason</FieldLabel>
-          <Select value={lostReason} onValueChange={setLostReason}>
-            <SelectTrigger id={`${id}-lost`} className="w-full">
-              <SelectValue placeholder="Choose a reason" />
-            </SelectTrigger>
-            <SelectContent>
-              {reasons.map((r) => (
-                <SelectItem key={r.code} value={r.code}>
-                  {r.description || r.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={lostReason}
+            onChange={setLostReason}
+            options={reasons.map((r) => [r.code, r.description || r.code])}
+            placeholder="Choose a reason"
+            id={`${id}-lost`}
+            className="w-full"
+          />
         </Field>
       )}
       <FollowUpFields value={followUp} onChange={setFollowUp} />
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Complete task
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Complete task" disabled={saving} />
     </form>
   );
 }

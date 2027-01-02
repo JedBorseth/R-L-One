@@ -2,27 +2,25 @@ import {
   CommissionSettings,
   RepInvoice,
   type RepSales,
-  type SalesByRep,
   type SalesByRepPayload,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 const QueriedInvoice = Schema.Struct({
   ...RepInvoice.fields,
   repName: Schema.String,
   commissionPct: Schema.NullOr(Schema.Number),
 });
-const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(QueriedInvoice));
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CommissionSettings));
+const readInvoices = rowsAs(QueriedInvoice);
+const readSettings = rowsAs(CommissionSettings);
 
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String })),
-);
+const readCodes = rowsOf({ code: Schema.String });
 
 const cents = (value: number) => Math.round(value * 100);
 
@@ -63,23 +61,15 @@ const byRep = (invoices: ReadonlyArray<typeof QueriedInvoice.Type>): ReadonlyArr
 };
 
 /** Sales by rep, from the rep kept on each invoice at issue (docs/finance.md). */
-export class SalesByRepRepo extends Context.Service<
-  SalesByRepRepo,
+export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
+  "rl-one/finance/SalesByRepRepo",
   {
-    readonly report: (input: SalesByRepPayload) => Effect.Effect<SalesByRep, ValidationFailed>;
-    readonly settings: Effect.Effect<CommissionSettings>;
-    readonly updateSettings: (input: CommissionSettings) => Effect.Effect<CommissionSettings>;
-  }
->()("rl-one/finance/SalesByRepRepo") {
-  static readonly layer = Layer.effect(
-    SalesByRepRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`commission_excluded_words AS "excludedWords"`;
 
       const settings = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        Effect.flatMap(decodeSettings),
-        Effect.orDie,
+        readSettings,
         Effect.map((rows) => rows[0]!),
       );
 
@@ -93,7 +83,7 @@ export class SalesByRepRepo extends Context.Service<
           ON CONFLICT (id) DO UPDATE
           SET commission_excluded_words = excluded.commission_excluded_words, updated_at = now()
           RETURNING ${columns}
-        `.pipe(Effect.flatMap(decodeSettings), Effect.orDie);
+        `.pipe(readSettings);
         return row!;
       });
 
@@ -102,7 +92,7 @@ export class SalesByRepRepo extends Context.Service<
         to,
       }: SalesByRepPayload) {
         if (from > to) {
-          return yield* new ValidationFailed({ message: "The from date is after the to date" });
+          return yield* invalid("The from date is after the to date");
         }
         const { excludedWords } = yield* settings;
         const pattern = wordPattern(excludedWords);
@@ -151,12 +141,12 @@ export class SalesByRepRepo extends Context.Service<
           JOIN customers c ON c.code = i.customer_code
           LEFT JOIN reference_codes r ON r.kind = 'rep' AND r.code = i.rep_code
           ORDER BY i.rep_code IS NULL, "repName", i.rep_code, i.invoice_date, i.invoice_no
-        `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+        `.pipe(readInvoices);
         const items = yield* sql`
           SELECT code FROM reference_codes
           WHERE kind = 'charge_type' AND attributes @> '{"noCommission": true}'
           ORDER BY code
-        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+        `.pipe(readCodes);
         return {
           reps: byRep(rows),
           invoices: rows.map(({ repName: _name, commissionPct: _pct, ...invoice }) => invoice),
@@ -165,7 +155,9 @@ export class SalesByRepRepo extends Context.Service<
         };
       });
 
-      return SalesByRepRepo.of({ report, settings, updateSettings });
+      return { report, settings, updateSettings };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SalesByRepRepo, SalesByRepRepo.make);
 }

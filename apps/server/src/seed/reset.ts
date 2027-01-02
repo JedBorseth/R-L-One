@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 import {
   customerCodes,
   kitPartNos,
@@ -12,7 +13,7 @@ import {
 import { seedRequestCompany } from "./quoteRequests.ts";
 import { seedPriceBookCodes } from "./quoting.ts";
 
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
+const readCount = rowsOf({ n: Schema.Number });
 
 /** How many of the seed's customer and supplier accounts exist. */
 export const countSeeded = Effect.gen(function* () {
@@ -20,7 +21,7 @@ export const countSeeded = Effect.gen(function* () {
   const rows = yield* sql`
     SELECT ((SELECT count(*) FROM customers WHERE code IN ${sql.in(customerCodes)})
           + (SELECT count(*) FROM suppliers WHERE code IN ${sql.in(supplierCodes)}))::float8 AS n
-  `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
+  `.pipe(readCount);
   return rows[0]?.n ?? 0;
 });
 

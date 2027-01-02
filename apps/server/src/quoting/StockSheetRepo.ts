@@ -34,15 +34,10 @@ const SheetRow = Schema.Struct({
   unitCost: Schema.NullOr(Schema.Number),
 });
 
-export class StockSheetRepo extends Context.Service<
-  StockSheetRepo,
+export class StockSheetRepo extends Context.Service<StockSheetRepo>()(
+  "rl-one/quoting/StockSheetRepo",
   {
-    readonly list: (query: StockSheetQuery) => Effect.Effect<ReadonlyArray<StockSheet>>;
-  }
->()("rl-one/quoting/StockSheetRepo") {
-  static readonly layer = Layer.effect(
-    StockSheetRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const list = Effect.fn("StockSheetRepo.list")(function* (query: StockSheetQuery) {
@@ -96,5 +91,7 @@ export class StockSheetRepo extends Context.Service<
 
       return { list };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockSheetRepo, StockSheetRepo.make);
 }

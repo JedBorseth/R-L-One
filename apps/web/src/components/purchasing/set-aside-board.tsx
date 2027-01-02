@@ -4,20 +4,13 @@ import * as Exit from "effect/Exit";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { boardDecisionKeys } from "@/rpc/board-decisions";
@@ -75,39 +68,26 @@ export function AcceptBoardButton({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <form
-            className="grid gap-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Accept {formatInteger(sheets)} sheets as they came</DialogTitle>
-              <DialogDescription>
-                PO {poNo}: {note}. Accept them only if the job can be made from them. They then
-                count as the board that was ordered and can be issued.
-              </DialogDescription>
-            </DialogHeader>
-            <Field>
-              <FieldLabel htmlFor="accept-board-why">Why they will do</FieldLabel>
-              <Input
-                id="accept-board-why"
-                value={why}
-                onChange={(e) => setWhy(e.target.value)}
-                placeholder="e.g. Blank still fits, trimmed on the slitter"
-              />
-              <FieldDescription>Optional. Kept in the stock history.</FieldDescription>
-            </Field>
+          <form className="grid gap-5" onSubmit={submits(submit)}>
+            <DialogHead title={<>Accept {formatInteger(sheets)} sheets as they came</>}>
+              PO {poNo}: {note}. Accept them only if the job can be made from them. They then count
+              as the board that was ordered and can be issued.
+            </DialogHead>
+            <InputField
+              id="accept-board-why"
+              label="Why they will do"
+              hint="Optional. Kept in the stock history."
+              value={why}
+              placeholder="e.g. Blank still fits, trimmed on the slitter"
+              onValue={setWhy}
+            />
             <Refusal message={error} />
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                Accept board
-              </Button>
-            </DialogFooter>
+            <DialogButtons
+              quiet
+              onCancel={() => setOpen(false)}
+              save="Accept board"
+              disabled={saving}
+            />
           </form>
         </DialogContent>
       </Dialog>

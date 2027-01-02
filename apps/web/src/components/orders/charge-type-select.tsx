@@ -1,13 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Choice } from "@/components/choice";
 import { chargeItemsAtom } from "@/rpc/invoices";
 
 const TYPED = "__typed";
@@ -58,25 +52,19 @@ export function ChargeTypeSelect({
   const items = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   if (items.length === 0 && charge.chargeType === "") return null;
   return (
-    <Select
+    <Choice
       value={charge.chargeType || TYPED}
+      onChange={(code) => onChange(withChargeType(charge, code === TYPED ? "" : code, items))}
+      options={[
+        [TYPED, "Other charge"],
+        charge.chargeType !== "" &&
+          !items.some((i) => i.code === charge.chargeType) &&
+          charge.chargeType,
+        ...items.map((i) => [i.code, i.description || i.code] as const),
+      ]}
       disabled={disabled}
-      onValueChange={(code) => onChange(withChargeType(charge, code === TYPED ? "" : code, items))}
-    >
-      <SelectTrigger className="w-40" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={TYPED}>Other charge</SelectItem>
-        {charge.chargeType !== "" && !items.some((i) => i.code === charge.chargeType) && (
-          <SelectItem value={charge.chargeType}>{charge.chargeType}</SelectItem>
-        )}
-        {items.map((i) => (
-          <SelectItem key={i.code} value={i.code}>
-            {i.description || i.code}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      className="w-40"
+      aria-label={label}
+    />
   );
 }

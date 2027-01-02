@@ -8,18 +8,12 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton, useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -247,21 +241,12 @@ function SupplierPriceFormBody({
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {price ? `${price.grade} from ${price.supplierCode}` : "Add supplier price"}
-        </DialogTitle>
-        <DialogDescription>
-          Price per 1000 ft², by the area of board on the order.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead
+        title={price ? `${price.grade} from ${price.supplierCode}` : "Add supplier price"}
+      >
+        Price per 1000 ft², by the area of board on the order.
+      </DialogHead>
 
       <div className="grid gap-4">
         {!fixedMaterial && (

@@ -1,19 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { LeftoverDisposition, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -117,12 +110,9 @@ function CompleteJobForm({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>{alreadyComplete ? "Close out job" : "Complete job"}</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={alreadyComplete ? "Close out job" : "Complete job"}>
+        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+      </DialogHead>
 
       <div className="grid gap-4 text-sm">
         {problems.length > 0 && (
@@ -215,15 +205,12 @@ function CompleteJobForm({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={onConfirm} disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          {alreadyComplete ? "Close out" : "Complete job"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={alreadyComplete ? "Close out" : "Complete job"}
+        busy={busy}
+        onSave={onConfirm}
+      />
     </div>
   );
 }

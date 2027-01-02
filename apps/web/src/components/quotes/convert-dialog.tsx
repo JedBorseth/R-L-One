@@ -34,8 +34,10 @@ import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { CreditStatusBadge, creditStatusHint } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import {
   ClosedDayHint,
@@ -58,7 +60,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -768,11 +769,7 @@ function ConvertForm({
     return (
       <>
         <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">{blocked}</p>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} cancel="Close" />
       </>
     );
   }
@@ -877,24 +874,18 @@ function ConvertForm({
   const palletTypeField = making && preview !== null && (
     <div className="grid content-start gap-1.5">
       <Label htmlFor={ids.palletType}>Pallet type</Label>
-      <Select
+      <Choice
         value={palletType ?? "none"}
-        onValueChange={(v) => setPalletType(v === "none" ? null : v)}
-      >
-        <SelectTrigger id={ids.palletType} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">Not set</SelectItem>
-          {palletTypes
+        onChange={(v) => setPalletType(v === "none" ? null : v)}
+        options={[
+          ["none", "Not set"],
+          ...palletTypes
             .filter((t) => t.active || t.code === palletType)
-            .map((t) => (
-              <SelectItem key={t.code} value={t.code}>
-                {t.description || t.code}
-              </SelectItem>
-            ))}
-        </SelectContent>
-      </Select>
+            .map((t) => [t.code, t.description || t.code] as const),
+        ]}
+        id={ids.palletType}
+        className="w-full"
+      />
       {palletType === null && (
         <p className="text-muted-foreground text-xs">
           {preview.palletSize !== "" && preview.suggestedPalletType === null
@@ -908,23 +899,16 @@ function ConvertForm({
   const supplyField = (
     <div className="grid gap-1.5 sm:col-span-2">
       <Label htmlFor={ids.supply}>Supply</Label>
-      <Select
+      <Choice
         value={askSupply ? (supplyPicked ?? "") : supply}
-        onValueChange={(v) => {
+        onChange={(v) => {
           if (v !== "") setSupply(v as Supply);
         }}
-      >
-        <SelectTrigger id={ids.supply} className="w-full">
-          <SelectValue placeholder="Made here, or bought in?" />
-        </SelectTrigger>
-        <SelectContent>
-          {(Object.keys(supplyLabels) as Array<Supply>).map((k) => (
-            <SelectItem key={k} value={k}>
-              {supplyLabels[k]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={(Object.keys(supplyLabels) as Array<Supply>).map((k) => [k, supplyLabels[k]])}
+        placeholder="Made here, or bought in?"
+        id={ids.supply}
+        className="w-full"
+      />
       {making ? (
         askSupply && (
           <p className="text-muted-foreground text-xs">
@@ -1029,10 +1013,7 @@ function ConvertForm({
       // A column, not a grid: a field that spans both columns under "Change" is asked for here too,
       // and in a grid it would make a second column of everything.
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
+      onSubmit={submits(go)}
     >
       {quote.specNo !== null && (
         <p className="bg-info-soft text-info-ink rounded-md px-3 py-2 text-sm">
@@ -1171,18 +1152,16 @@ function ConvertForm({
       {twoPrices !== null && (
         <div className="grid gap-1.5">
           <Label htmlFor={ids.way}>Which price the customer took</Label>
-          <Select
+          <Choice
             value={otherPrice ? "other" : "own"}
-            onValueChange={(v) => setOther(v === "other")}
-          >
-            <SelectTrigger id={ids.way} className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
-              <SelectItem value="other">{twoPrices.label}</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(v) => setOther(v === "other")}
+            options={[
+              ["own", twoPrices.ownLabel],
+              ["other", twoPrices.label],
+            ]}
+            id={ids.way}
+            className="w-full sm:w-72"
+          />
           <p className="text-muted-foreground text-xs">
             The item, its route and the order are made at this price.
           </p>
@@ -1639,10 +1618,7 @@ function ConvertForm({
           {problem}
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onClose} locked={pending}>
         <Button
           type="submit"
           // What the quote leaves open is known once it is read.
@@ -1657,7 +1633,7 @@ function ConvertForm({
                 ? "Create order"
                 : "Create item"}
         </Button>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

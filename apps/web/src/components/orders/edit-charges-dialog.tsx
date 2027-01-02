@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { SalesOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { palletsOfLines, RateCardFreight } from "@/components/freight/rate-card-freight";
 import { ChargeTypeSelect } from "@/components/orders/charge-type-select";
 import { PriceInput } from "@/components/price-input";
@@ -11,14 +12,7 @@ import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoneyIn } from "@/lib/format";
@@ -59,12 +53,9 @@ export function EditChargesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Charges on order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            Billed on the order's invoices: once, with the next shipment, or with every shipment.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Charges on order {order.orderNo}</>}>
+          Billed on the order's invoices: once, with the next shipment, or with every shipment.
+        </DialogHead>
         {open && <ChargesForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -140,14 +131,7 @@ function ChargesForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       {invoiced.length > 0 && (
         <div className="grid gap-1.5">
           <p className="text-muted-foreground text-xs font-medium">
@@ -256,15 +240,7 @@ function ChargesForm({
 
       <Refusal message={error} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save charges
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save charges" busy={busy} />
     </form>
   );
 }

@@ -11,14 +11,12 @@ import {
   type DecideBoardSourcingInput,
   dateText,
   describePartNo,
-  type InsufficientStock,
-  InvalidState,
+  type InvalidState,
   type IssueDecidedBoardInput,
   inchesText,
   type MaterialIssue,
-  NotFound,
+  type NotFound,
   otherComponentName,
-  type PurchaseOrder,
   partitionsOnSheet,
   permissionsFor,
   poRefText,
@@ -28,7 +26,7 @@ import {
   StockBoardSheet,
   UnknownReference,
   type UseStockBoardInput,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -53,6 +51,8 @@ import {
   CUSTOMER_DUE_ON,
 } from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
@@ -69,57 +69,43 @@ const DecisionRow = Schema.Struct({
   ...BoardDecision.fields,
   events: Schema.optionalKey(Schema.Array(BoardDecisionEvent)),
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(DecisionRow));
-const decodeEvents = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ decisionId: Schema.Int, ...BoardDecisionEvent.fields })),
-);
-const decodeLock = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, woNo: Schema.Int, status: Schema.String })),
-);
-const decodeJob = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      status: Schema.String,
-      blankWidth16ths: Schema.Int,
-      blankLength16ths: Schema.Int,
-      dieCut: Schema.Boolean,
-      partition: Schema.NullOr(SpecPartition),
-      blanks: Schema.Number,
-    }),
-  ),
-);
-const decodeStockPart = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      partNo: Schema.String,
-      kind: Schema.String,
-      deckle16ths: Schema.NullOr(Schema.Int),
-      chop16ths: Schema.NullOr(Schema.Int),
-      free: Schema.Number,
-    }),
-  ),
-);
+const readRows = rowsAs(DecisionRow);
+const readEvents = rowsOf({ decisionId: Schema.Int, ...BoardDecisionEvent.fields });
+const readLock = rowsOf({ id: Schema.Int, woNo: Schema.Int, status: Schema.String });
+const readJob = rowsOf({
+  status: Schema.String,
+  blankWidth16ths: Schema.Int,
+  blankLength16ths: Schema.Int,
+  dieCut: Schema.Boolean,
+  partition: Schema.NullOr(SpecPartition),
+  blanks: Schema.Number,
+});
+const readStockPart = rowsOf({
+  partNo: Schema.String,
+  kind: Schema.String,
+  deckle16ths: Schema.NullOr(Schema.Int),
+  chop16ths: Schema.NullOr(Schema.Int),
+  free: Schema.Number,
+});
 
-const decodeSheetsOnJobSheet = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ partId: Schema.Int, partNo: Schema.String, sheets: Schema.Number })),
-);
+const readSheetsOnJobSheet = rowsOf({
+  partId: Schema.Int,
+  partNo: Schema.String,
+  sheets: Schema.Number,
+});
 
-const decodeSheets = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      partId: Schema.Int,
-      partNo: Schema.String,
-      description: Schema.String,
-      grade: Schema.String,
-      fluteCode: Schema.NullOr(Schema.String),
-      deckle16ths: Schema.Int,
-      chop16ths: Schema.Int,
-      free: Schema.Number,
-      unitCost: Schema.Number,
-      isTrim: Schema.Boolean,
-    }),
-  ),
-);
+const readSheets = rowsOf({
+  partId: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  deckle16ths: Schema.Int,
+  chop16ths: Schema.Int,
+  free: Schema.Number,
+  unitCost: Schema.Number,
+  isTrim: Schema.Boolean,
+});
 
 /** A sheet, width × length in inches, as staff read it: "37.625 × 46 in". */
 const sizeText = (width16ths: number | null, length16ths: number | null) =>
@@ -129,14 +115,10 @@ const sizeText = (width16ths: number | null, length16ths: number | null) =>
 
 const count = (n: number) => n.toLocaleString("en-CA");
 
-const decodePeople = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      sentBy: Schema.NullOr(Schema.String),
-      returnedBy: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const readPeople = rowsOf({
+  sentBy: Schema.NullOr(Schema.String),
+  returnedBy: Schema.NullOr(Schema.String),
+});
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
@@ -178,62 +160,10 @@ export const decisionSummary = (d: BoardDecision): string => {
  * raised through `BoardPurchasing.raise`, the same path as Board to order, so a job whose
  * board is already covered is never ordered twice.
  */
-export class BoardDecisions extends Context.Service<
-  BoardDecisions,
+export class BoardDecisions extends Context.Service<BoardDecisions>()(
+  "rl-one/purchasing/BoardDecisions",
   {
-    readonly list: (input: ListBoardDecisionsInput) => Effect.Effect<ReadonlyArray<BoardDecision>>;
-    readonly get: (id: number) => Effect.Effect<BoardDecision, NotFound>;
-    readonly send: (input: {
-      readonly woNo: number;
-      readonly note?: string;
-    }) => Effect.Effect<BoardDecision, NotFound | InvalidState, CurrentUser>;
-    readonly options: (id: number) => Effect.Effect<BoardDecisionOptions, NotFound>;
-    readonly decide: (
-      input: DecideBoardSourcingInput,
-    ) => Effect.Effect<BoardDecision, DecideErrors, CurrentUser>;
-    readonly sendBack: (input: {
-      readonly id: number;
-      readonly note: string;
-    }) => Effect.Effect<BoardDecision, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /**
-     * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
-     * a refused issue leaves the decision waiting to be processed.
-     */
-    readonly process: (input: {
-      readonly id: number;
-      readonly issue?: IssueDecidedBoardInput;
-      readonly addToPoNo?: number;
-    }) => Effect.Effect<
-      {
-        readonly decision: BoardDecision;
-        readonly purchaseOrder: PurchaseOrder | null;
-        readonly otherOrders: ReadonlyArray<PurchaseOrder>;
-        readonly issuedSheets: number;
-      },
-      DecideErrors | InsufficientStock,
-      CurrentUser
-    >;
-    readonly cancel: (input: {
-      readonly id: number;
-      readonly reason?: string;
-    }) => Effect.Effect<BoardDecision, NotFound | InvalidState, CurrentUser>;
-    /**
-     * Every stock board sheet with free stock, of any grade, for the stock board picker: what is
-     * left of it past the jobs it is promised to, but for job `woNo`'s own.
-     */
-    readonly stockSheets: (woNo?: number) => Effect.Effect<ReadonlyArray<StockBoardSheet>>;
-    /**
-     * Board to order's "Use stock board": sends the job for a decision when it has none open
-     * (or sends a returned one again), then decides stock sheets on it.
-     */
-    readonly useStock: (
-      input: UseStockBoardInput,
-    ) => Effect.Effect<BoardDecision, DecideErrors, CurrentUser>;
-  }
->()("rl-one/purchasing/BoardDecisions") {
-  static readonly layer = Layer.effect(
-    BoardDecisions,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const board = yield* BoardPurchasing;
       const notifications = yield* NotificationRepo;
@@ -304,7 +234,7 @@ export class BoardDecisions extends Context.Service<
           ${select} WHERE ${where}
           ORDER BY ${order === "newest" ? sql`d.sent_at DESC, d.id DESC` : sql`d.id`}
           LIMIT 500
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         if (rows.length === 0) return [];
         const events = yield* sql`
           SELECT e.decision_id AS "decisionId", e.action, e.summary, e.note,
@@ -312,7 +242,7 @@ export class BoardDecisions extends Context.Service<
           FROM board_decision_events e LEFT JOIN auth_user u ON u.id = e.created_by
           WHERE e.decision_id IN ${sql.in(rows.map((r) => r.id))}
           ORDER BY e.id
-        `.pipe(Effect.flatMap(decodeEvents), Effect.orDie);
+        `.pipe(readEvents);
         return rows.map(
           (r) =>
             new BoardDecision({
@@ -340,7 +270,7 @@ export class BoardDecisions extends Context.Service<
 
       const get = Effect.fn("BoardDecisions.get")(function* (id: number) {
         const [decision] = yield* fetch(sql`d.id = ${id}`, "oldest");
-        if (!decision) return yield* new NotFound({ entity: "BoardDecision", key: String(id) });
+        if (!decision) return yield* notFound("BoardDecision", id);
         return decision;
       });
 
@@ -376,7 +306,7 @@ export class BoardDecisions extends Context.Service<
         const [people] = yield* sql`
           SELECT sent_by AS "sentBy", returned_by AS "returnedBy"
           FROM board_decisions WHERE id = ${id}
-        `.pipe(Effect.flatMap(decodePeople), Effect.orDie);
+        `.pipe(readPeople);
         const userId = who === "sender" ? people?.sentBy : people?.returnedBy;
         if (!userId || userId === user.id) return;
         const [staff] = yield* staffWhere(sql, sql`u.id = ${userId}`);
@@ -408,8 +338,8 @@ export class BoardDecisions extends Context.Service<
       ) {
         const [row] = yield* sql`
           SELECT id, wo_no AS "woNo", status FROM board_decisions WHERE id = ${id} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeLock), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "BoardDecision", key: String(id) });
+        `.pipe(readLock);
+        if (!row) return yield* notFound("BoardDecision", id);
         if (!allowed.includes(row.status as BoardDecisionStatus)) {
           const now: Record<string, string> = {
             awaiting_decision: "is still waiting for a decision",
@@ -418,11 +348,11 @@ export class BoardDecisions extends Context.Service<
             processed: "has been processed",
             cancelled: "was cancelled",
           };
-          return yield* new InvalidState({
-            entity: "BoardDecision",
-            key: String(id),
-            message: `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status] ?? row.status}`,
-          });
+          return yield* invalidState(
+            "BoardDecision",
+            id,
+            `Can't ${doing}: the board decision for job ${row.woNo} ${now[row.status] ?? row.status}`,
+          );
         }
         return row;
       });
@@ -433,36 +363,35 @@ export class BoardDecisions extends Context.Service<
           const [job] = yield* sql`
             SELECT w.status FROM works_orders w WHERE w.wo_no = ${input.woNo} FOR UPDATE
           `.pipe(Effect.orDie);
-          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
+          if (!job) return yield* notFound("WorksOrder", input.woNo);
           if (job.status !== "open" && job.status !== "in_progress") {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(input.woNo),
-              message: `Job ${input.woNo} is ${job.status === "cancelled" ? "cancelled" : "complete"}: it needs no board decision`,
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              input.woNo,
+              `Job ${input.woNo} is ${job.status === "cancelled" ? "cancelled" : "complete"}: it needs no board decision`,
+            );
           }
           const [open] = yield* sql`
             SELECT id, wo_no AS "woNo", status FROM board_decisions
             WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeLock), Effect.orDie);
+          `.pipe(readLock);
           if (open && open.status !== "returned") {
-            return yield* new InvalidState({
-              entity: "BoardDecision",
-              key: String(open.id),
-              message:
-                open.status === "decided"
-                  ? `Job ${input.woNo}'s board is decided and waiting to be processed`
-                  : `Job ${input.woNo} is already waiting for a board decision`,
-            });
+            return yield* invalidState(
+              "BoardDecision",
+              open.id,
+              open.status === "decided"
+                ? `Job ${input.woNo}'s board is decided and waiting to be processed`
+                : `Job ${input.woNo} is already waiting for a board decision`,
+            );
           }
           const proposal = yield* board.forDecision(input.woNo);
           if (proposal === null) {
-            return yield* new InvalidState({
-              entity: "WorksOrder",
-              key: String(input.woNo),
-              message: `Job ${input.woNo} takes no board to buy: its item names a stock sheet or no board grade, is bought in, or it is a kit`,
-            });
+            return yield* invalidState(
+              "WorksOrder",
+              input.woNo,
+              `Job ${input.woNo} takes no board to buy: its item names a stock sheet or no board grade, is bought in, or it is a kit`,
+            );
           }
           const note = input.note?.trim() ?? "";
           if (open) {
@@ -513,7 +442,7 @@ export class BoardDecisions extends Context.Service<
                  ${sql.literal(DECIDED_STOCK_SHEETS)} AS sheets
           FROM works_orders w JOIN parts p ON p.id = ${sql.literal(DECIDED_STOCK_PART)}
           WHERE w.wo_no = ${woNo}
-        `.pipe(Effect.flatMap(decodeSheetsOnJobSheet), Effect.orDie);
+        `.pipe(readSheetsOnJobSheet);
         return row ?? null;
       });
 
@@ -555,7 +484,7 @@ export class BoardDecisions extends Context.Service<
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
           WHERE w.wo_no = ${woNo}
-        `.pipe(Effect.flatMap(decodeJob), Effect.orDie);
+        `.pipe(readJob);
         return job!;
       });
 
@@ -601,18 +530,18 @@ export class BoardDecisions extends Context.Service<
           if (input.wasDecidedAt !== undefined) {
             const now = yield* get(input.id);
             if ((now.decidedAt?.getTime() ?? null) !== (input.wasDecidedAt?.getTime() ?? null)) {
-              return yield* new InvalidState({
-                entity: "BoardDecision",
-                key: String(input.id),
-                message: `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
-              });
+              return yield* invalidState(
+                "BoardDecision",
+                input.id,
+                `${now.decidedByName ?? "Somebody else"} has just decided the board for job ${row.woNo}. Close this to see it, then change it if you need to`,
+              );
             }
           }
           const job = yield* jobFacts(row.woNo);
           const note = input.note?.trim() ?? "";
           if (input.choice === "stock") {
             if (input.stockPartId === undefined) {
-              return yield* new ValidationFailed({ message: "Choose the stock sheet to use" });
+              return yield* invalid("Choose the stock sheet to use");
             }
             // One decision on a sheet at a time, so two cannot both take the last of it.
             yield* sql`
@@ -626,7 +555,7 @@ export class BoardDecisions extends Context.Service<
                                  AND pl.works_order_no IS NULL
                                  AND pl.not_as_ordered IS NULL), 0)::float8 AS free
               FROM parts p WHERE p.id = ${input.stockPartId}
-            `.pipe(Effect.flatMap(decodeStockPart), Effect.orDie);
+            `.pipe(readStockPart);
             if (!part) {
               return yield* new UnknownReference({
                 field: "stockPartId",
@@ -634,21 +563,18 @@ export class BoardDecisions extends Context.Service<
               });
             }
             if (part.kind !== "board" || !part.deckle16ths || !part.chop16ths) {
-              return yield* new ValidationFailed({
-                message: `${part.partNo} is not a board sheet with a size`,
-              });
+              return yield* invalid(`${part.partNo} is not a board sheet with a size`);
             }
             const promises = yield* stockPromises(sql, [input.stockPartId]);
             const promised = promisedToOthers(promises, input.stockPartId, row.woNo);
             const left = Math.max(part.free - promised, 0);
             if (input.sheets > left) {
               const to = promises.filter((p) => p.woNo !== row.woNo).map((p) => p.woNo);
-              return yield* new ValidationFailed({
-                message:
-                  promised > 0
-                    ? `Only ${count(left)} free sheets of ${describePartNo(part.partNo)} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
-                    : `Only ${count(part.free)} free sheets of ${describePartNo(part.partNo)} are in stock`,
-              });
+              return yield* invalid(
+                promised > 0
+                  ? `Only ${count(left)} free sheets of ${describePartNo(part.partNo)} are left: ${count(part.free)} are in stock and ${count(promised)} are promised to ${jobsText(to)}`
+                  : `Only ${count(part.free)} free sheets of ${describePartNo(part.partNo)} are in stock`,
+              );
             }
             const fit =
               partitionsOnSheet(job.partition, part.deckle16ths / 16, part.chop16ths / 16) ??
@@ -660,9 +586,9 @@ export class BoardDecisions extends Context.Service<
                 job.dieCut,
               );
             if (job.blankWidth16ths > 0 && job.blankLength16ths > 0 && fit.up <= 0) {
-              return yield* new ValidationFailed({
-                message: `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
-              });
+              return yield* invalid(
+                `The job's ${job.partition ? "partition" : "blank"} does not fit on ${describePartNo(part.partNo)}`,
+              );
             }
             yield* sql`
               UPDATE board_decisions
@@ -677,27 +603,23 @@ export class BoardDecisions extends Context.Service<
             `.pipe(Effect.orDie, voidingSheet(row.woNo));
           } else {
             if (input.supplierCode === undefined) {
-              return yield* new ValidationFailed({ message: "Choose the supplier to order from" });
+              return yield* invalid("Choose the supplier to order from");
             }
             const proposal = yield* board.forDecision(row.woNo);
             if (proposal === null) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(row.woNo),
-                message: `Job ${row.woNo} takes no board to buy: use stock sheets instead`,
-              });
+              return yield* invalidState(
+                "WorksOrder",
+                row.woNo,
+                `Job ${row.woNo} takes no board to buy: use stock sheets instead`,
+              );
             }
             if (proposal.problem !== null) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(row.woNo),
-                message: proposal.problem,
-              });
+              return yield* invalidState("WorksOrder", row.woNo, proposal.problem);
             }
             if (!proposal.suppliers.some((s) => s.supplierCode === input.supplierCode)) {
-              return yield* new ValidationFailed({
-                message: `${input.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
-              });
+              return yield* invalid(
+                `${input.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
+              );
             }
             yield* sql`
               UPDATE board_decisions
@@ -730,9 +652,7 @@ export class BoardDecisions extends Context.Service<
           const by = yield* actorId;
           const note = input.note.trim();
           if (note === "") {
-            return yield* new ValidationFailed({
-              message: "Say what the office needs to answer or change",
-            });
+            return yield* invalid("Say what the office needs to answer or change");
           }
           const row = yield* lock(input.id, ["awaiting_decision", "decided"], "send it back");
           yield* sql`
@@ -754,8 +674,7 @@ export class BoardDecisions extends Context.Service<
         decision: BoardDecision,
         { wasDecidedAt, ...issue }: IssueDecidedBoardInput,
       ) {
-        const refused = (message: string) =>
-          new InvalidState({ entity: "BoardDecision", key: String(decision.id), message });
+        const refused = (message: string) => invalidState("BoardDecision", decision.id, message);
         if (decision.decidedAt?.getTime() !== wasDecidedAt?.getTime()) {
           return yield* refused(
             `The board decision for job ${decision.woNo} has just been changed: check its sheets, then process it`,
@@ -780,6 +699,10 @@ export class BoardDecisions extends Context.Service<
         });
       });
 
+      /**
+       * With `issue`, a stock decision's sheets are issued to the job in the same transaction, so
+       * a refused issue leaves the decision waiting to be processed.
+       */
       const process = Effect.fn("BoardDecisions.process")(
         function* (input: {
           readonly id: number;
@@ -899,6 +822,10 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Every stock board sheet with free stock, of any grade, for the stock board picker: what is
+       * left of it past the jobs it is promised to, but for job `woNo`'s own.
+       */
       const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* (woNo?: number) {
         const rows = yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", coalesce(p.description, '') AS description,
@@ -917,7 +844,7 @@ export class BoardDecisions extends Context.Service<
           WHERE p.kind = 'board' AND (p.is_stock_board OR p.trim_tracked) AND p.active
             AND f.free > 0 AND p.deckle_16ths > 0 AND p.chop_16ths > 0
           ORDER BY m.grade, p.trim_tracked DESC, p.part_no
-        `.pipe(Effect.flatMap(decodeSheets), Effect.orDie);
+        `.pipe(readSheets);
         const promises = yield* stockPromises(
           sql,
           rows.map((r) => r.partId),
@@ -944,13 +871,17 @@ export class BoardDecisions extends Context.Service<
         });
       });
 
+      /**
+       * Board to order's "Use stock board": sends the job for a decision when it has none open
+       * (or sends a returned one again), then decides stock sheets on it.
+       */
       const useStock = Effect.fn("BoardDecisions.useStock")(
         function* (input: UseStockBoardInput) {
           const [open] = yield* sql`
             SELECT id, wo_no AS "woNo", status FROM board_decisions
             WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
             ORDER BY id DESC LIMIT 1
-          `.pipe(Effect.flatMap(decodeLock), Effect.orDie);
+          `.pipe(readLock);
           const id =
             open && open.status !== "returned"
               ? open.id
@@ -968,7 +899,7 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return BoardDecisions.of({
+      return {
         stockSheets,
         useStock,
         list,
@@ -979,7 +910,12 @@ export class BoardDecisions extends Context.Service<
         sendBack,
         process,
         cancel,
-      });
+      };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer), Layer.provide(BookingService.layer));
+  },
+) {
+  static readonly layer = Layer.effect(BoardDecisions, BoardDecisions.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+    Layer.provide(BookingService.layer),
+  );
 }

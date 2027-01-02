@@ -1,11 +1,8 @@
 import {
-  type CurrentUser,
   type IsoDate,
-  NotFound,
   PlanningSettings,
   type SetWorkingWeekDayInput,
   type UpdatePlanningSettingsInput,
-  ValidationFailed,
   WorkingWeek,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -14,6 +11,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /** Pure date arithmetic on ISO dates (UTC, so no daylight-saving surprises). */
 export const isoDate = (date: Date): IsoDate => date.toISOString().slice(0, 10) as IsoDate;
@@ -119,12 +118,10 @@ const CalendarRow = Schema.Struct({
   catchUp: Schema.Boolean,
   holiday: Schema.Boolean,
 });
-const decodeCalendarRows = Schema.decodeUnknownEffect(Schema.Array(CalendarRow));
+const readCalendarRows = rowsAs(CalendarRow);
 const decodeWorkingWeek = Schema.decodeUnknownEffect(WorkingWeek);
-const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(PlanningSettings));
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String })),
-);
+const readSettings = rowsAs(PlanningSettings);
+const readCodes = rowsOf({ code: Schema.String });
 
 /**
  * The working calendar of a machine, and the working week it follows. A day's hours come
@@ -133,54 +130,13 @@ const decodeCodes = Schema.decodeUnknownEffect(
  * Each can mark the day as a catch-up day: it has hours and planners can plan onto it by
  * hand, but suggestions and automatic pushes go to normal working days only.
  */
-export class ProductionCalendar extends Context.Service<
-  ProductionCalendar,
+export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
+  "rl-one/production/ProductionCalendar",
   {
-    /** The resolved calendars of `machineCodes`, with dated rows from `from` to `to`. */
-    readonly view: (
-      machineCodes: ReadonlyArray<string>,
-      from: IsoDate,
-      to: IsoDate,
-    ) => Effect.Effect<CalendarView>;
-    /** Each day from `from` to `to` inclusive for several machines, in two queries. */
-    readonly daysByMachine: (
-      machineCodes: ReadonlyArray<string>,
-      from: IsoDate,
-      to: IsoDate,
-    ) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>>;
-    /**
-     * The first normal working day of the machine on or after `day` (strictly after with
-     * `after: true`). If none is found within a year, `day` itself.
-     */
-    readonly nextWorkingDay: (
-      machineCode: string,
-      day: IsoDate,
-      options?: { readonly after?: boolean },
-    ) => Effect.Effect<IsoDate>;
-    /**
-     * The day an operation planned by hand on `day` lands on: `day` itself when the machine
-     * works then (a catch-up day included), else the next normal working day.
-     */
-    readonly planDay: (machineCode: string, day: IsoDate) => Effect.Effect<IsoDate>;
-    readonly workingWeek: (machineCode?: string) => Effect.Effect<WorkingWeek, NotFound>;
-    readonly setWorkingWeekDay: (
-      input: SetWorkingWeekDayInput,
-    ) => Effect.Effect<WorkingWeek, NotFound | ValidationFailed>;
-    readonly clearWorkingWeekDay: (
-      machineCode: string,
-      weekday: number,
-    ) => Effect.Effect<WorkingWeek, NotFound>;
-    readonly settings: () => Effect.Effect<PlanningSettings>;
-    readonly updateSettings: (
-      input: UpdatePlanningSettingsInput,
-    ) => Effect.Effect<PlanningSettings, never, CurrentUser>;
-  }
->()("rl-one/production/ProductionCalendar") {
-  static readonly layer = Layer.effect(
-    ProductionCalendar,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
+      /** The resolved calendars of `machineCodes`, with dated rows from `from` to `to`. */
       const view = Effect.fn("ProductionCalendar.view")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -203,7 +159,7 @@ export class ProductionCalendar extends Context.Service<
                      coalesce(day_class = 'holiday', false) AND hours = 0 AS holiday
               FROM calendar_days
               WHERE ${owner} AND day BETWEEN ${from}::date AND ${to}::date
-            `.pipe(Effect.flatMap(decodeCalendarRows), Effect.orDie),
+            `.pipe(readCalendarRows),
           ],
           { concurrency: "unbounded" },
         );
@@ -232,6 +188,7 @@ export class ProductionCalendar extends Context.Service<
         return { day } satisfies CalendarView as CalendarView;
       });
 
+      /** Each day from `from` to `to` inclusive for several machines, in two queries. */
       const daysByMachine = Effect.fn("ProductionCalendar.daysByMachine")(function* (
         machineCodes: ReadonlyArray<string>,
         from: IsoDate,
@@ -252,6 +209,10 @@ export class ProductionCalendar extends Context.Service<
         return result as ReadonlyMap<string, ReadonlyArray<DayInfo & { readonly day: IsoDate }>>;
       });
 
+      /**
+       * The first normal working day of the machine on or after `day` (strictly after with
+       * `after: true`). If none is found within a year, `day` itself.
+       */
       const nextWorkingDay = Effect.fn("ProductionCalendar.nextWorkingDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -261,6 +222,10 @@ export class ProductionCalendar extends Context.Service<
         return nextNormalDay(calendar, machineCode, day, options?.after ?? false);
       });
 
+      /**
+       * The day an operation planned by hand on `day` lands on: `day` itself when the machine
+       * works then (a catch-up day included), else the next normal working day.
+       */
       const planDay = Effect.fn("ProductionCalendar.planDay")(function* (
         machineCode: string,
         day: IsoDate,
@@ -273,12 +238,9 @@ export class ProductionCalendar extends Context.Service<
 
       const requireMachine = (code: string) =>
         sql`SELECT code FROM machines WHERE code = ${code}`.pipe(
-          Effect.flatMap(decodeCodes),
-          Effect.orDie,
+          readCodes,
           Effect.flatMap((rows) =>
-            rows.length === 0
-              ? Effect.fail(new NotFound({ entity: "Machine", key: code }))
-              : Effect.void,
+            rows.length === 0 ? Effect.fail(notFound("Machine", code)) : Effect.void,
           ),
         );
 
@@ -316,7 +278,7 @@ export class ProductionCalendar extends Context.Service<
         if (input.machineCode !== undefined) yield* requireMachine(input.machineCode);
         const catchUp = input.catchUp ?? false;
         if (catchUp && input.hours <= 0) {
-          return yield* new ValidationFailed({ message: "A catch-up day needs hours" });
+          return yield* invalid("A catch-up day needs hours");
         }
         yield* sql`
           INSERT INTO working_week_days (machine_code, weekday, hours, catch_up)
@@ -342,7 +304,7 @@ export class ProductionCalendar extends Context.Service<
         const rows = yield* sql`
           SELECT buffer_days AS "bufferDays", board_lead_days AS "boardLeadDays"
           FROM planning_settings WHERE id = 1
-        `.pipe(Effect.flatMap(decodeSettings), Effect.orDie);
+        `.pipe(readSettings);
         return rows[0] ?? new PlanningSettings({ bufferDays: 1, boardLeadDays: 3 });
       });
 
@@ -369,7 +331,7 @@ export class ProductionCalendar extends Context.Service<
         return yield* settings();
       });
 
-      return ProductionCalendar.of({
+      return {
         view,
         daysByMachine,
         nextWorkingDay,
@@ -379,7 +341,9 @@ export class ProductionCalendar extends Context.Service<
         clearWorkingWeekDay,
         settings,
         updateSettings,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ProductionCalendar, ProductionCalendar.make);
 }

@@ -4,15 +4,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { RecordReturnDialog } from "@/components/despatch/customer-returns";
+import { DialogHead } from "@/components/dialog-parts";
 import { BolPicker } from "@/components/orders/number-pickers";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -64,12 +59,9 @@ export function StartReturnButton({
       </Button>
       <Dialog open={open && bol === null} onOpenChange={(next) => !next && close()}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record a return</DialogTitle>
-            <DialogDescription>
-              A return is recorded against the BOL the goods shipped on.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Record a return">
+            A return is recorded against the BOL the goods shipped on.
+          </DialogHead>
           <Field>
             <FieldLabel htmlFor={id}>BOL</FieldLabel>
             <BolPicker
@@ -116,12 +108,9 @@ function ReturnOnBol({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Record a return on BOL {despatchNo}</DialogTitle>
-          <DialogDescription>
-            {failed ? "The BOL couldn't be loaded. Close this and try again." : "Loading the BOL…"}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Record a return on BOL {despatchNo}</>}>
+          {failed ? "The BOL couldn't be loaded. Close this and try again." : "Loading the BOL…"}
+        </DialogHead>
       </DialogContent>
     </Dialog>
   );

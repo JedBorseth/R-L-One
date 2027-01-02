@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 import {
   addDays,
   type CalendarView,
@@ -211,7 +212,7 @@ const KitStepRow = Schema.Struct({
   machineHours: Schema.Number,
 });
 const decodeKitSteps = Schema.decodeUnknownEffect(Schema.Array(KitStepRow));
-const decodeOperationRows = Schema.decodeUnknownEffect(Schema.Array(OperationRow));
+const readOperationRows = rowsAs(OperationRow);
 
 /** Machine hours still to do on an operation `o`: setup plus remaining at the run speed. */
 const MACHINE_HOURS = `(o.setup_minutes / 60.0
@@ -228,38 +229,10 @@ const LOOK_AHEAD = 240;
  * A new job is planned on them as it is made (`plan`, owner decision 2026-12-16); for steps
  * still unplanned they are offered to the planner and saved when accepted.
  */
-export class PlanSuggestions extends Context.Service<
-  PlanSuggestions,
+export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
+  "rl-one/production/PlanSuggestions",
   {
-    readonly suggest: (input: PlanSuggestionsInput) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
-    /** Plans each listed operation on its current suggestion; returns those applied. */
-    readonly accept: (
-      input: AcceptPlanSuggestionsInput,
-    ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
-    /**
-     * Plans a job's unplanned machine steps on their suggestions (only `operationIds`, when
-     * given); returns those applied. Joins the caller's transaction: used as a job is made.
-     */
-    readonly plan: (
-      woNo: number,
-      operationIds?: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
-    /**
-     * Plans a new kit's steps again once its parts' jobs are planned, when they leave it no time:
-     * it is put together after the last of them. Joins the caller's transaction.
-     */
-    readonly planAfterParts: (kitWoNo: number) => Effect.Effect<void>;
-    /**
-     * The days a job's machine steps still to do would go on worked back from its due date
-     * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
-     * dates stay, and bound the steps around them. Saves nothing.
-     */
-    readonly afresh: (woNo: number) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
-  }
->()("rl-one/production/PlanSuggestions") {
-  static readonly layer = Layer.effect(
-    PlanSuggestions,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const calendar = yield* ProductionCalendar;
 
@@ -302,7 +275,7 @@ export class PlanSuggestions extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY w.due_on, w.wo_no, o.seq
           ${lock ? sql`FOR UPDATE OF o` : sql``}
-        `.pipe(Effect.flatMap(decodeOperationRows), Effect.orDie);
+        `.pipe(readOperationRows);
         if (rows.length === 0) return [];
 
         const jobs = new Map<
@@ -391,6 +364,7 @@ export class PlanSuggestions extends Context.Service<
               WHERE o.id = x.id AND o.planned_on IS NULL
             `.pipe(Effect.asVoid);
 
+      /** Plans each listed operation on its current suggestion; returns those applied. */
       const accept = Effect.fn("PlanSuggestions.accept")(function* (
         input: AcceptPlanSuggestionsInput,
       ) {
@@ -403,6 +377,10 @@ export class PlanSuggestions extends Context.Service<
         }).pipe(sql.withTransaction, Effect.orDie);
       });
 
+      /**
+       * Plans a job's unplanned machine steps on their suggestions (only `operationIds`, when
+       * given); returns those applied. Joins the caller's transaction: used as a job is made.
+       */
       const plan = Effect.fn("PlanSuggestions.plan")(function* (
         woNo: number,
         operationIds?: ReadonlyArray<number>,
@@ -416,6 +394,10 @@ export class PlanSuggestions extends Context.Service<
         return applied;
       });
 
+      /**
+       * Plans a new kit's steps again once its parts' jobs are planned, when they leave it no time:
+       * it is put together after the last of them. Joins the caller's transaction.
+       */
       const planAfterParts = Effect.fn("PlanSuggestions.planAfterParts")(function* (
         kitWoNo: number,
       ) {
@@ -428,11 +410,18 @@ export class PlanSuggestions extends Context.Service<
         if (planned.length > 0) yield* plan(kitWoNo);
       });
 
+      /**
+       * The days a job's machine steps still to do would go on worked back from its due date
+       * afresh, whatever days they have now (`replanWorksOrder` with no start day). Only locked
+       * dates stay, and bound the steps around them. Saves nothing.
+       */
       const afresh = Effect.fn("PlanSuggestions.afresh")(function* (woNo: number) {
         return yield* compute({ woNo, afresh: true }, false);
       });
 
-      return PlanSuggestions.of({ suggest, accept, plan, planAfterParts, afresh });
+      return { suggest, accept, plan, planAfterParts, afresh };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PlanSuggestions, PlanSuggestions.make);
 }

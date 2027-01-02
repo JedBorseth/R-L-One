@@ -2,7 +2,6 @@ import {
   businessDate,
   type ConvertProspectInput,
   type CreateCustomerInput,
-  type CurrentUser,
   Customer,
   type CustomerCode,
   CustomerCodeTaken,
@@ -12,8 +11,6 @@ import {
   CustomerSummary,
   countryOfRegion,
   type customerSorts,
-  InvalidState,
-  type ItemPrefixTaken,
   type ListCustomersInput,
   type OnboardingCheck,
   type PageCustomersInput,
@@ -22,9 +19,7 @@ import {
   type RenameCustomerInput,
   regionCountryMismatch,
   regionProblem,
-  type UnknownReference,
   type UpdateCustomerInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { pipelineStages } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
@@ -37,7 +32,9 @@ import { actorId } from "../shared/Actor.ts";
 import { withPin } from "../shared/addressPin.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { sameDaysLastMonth } from "../shared/sameDays.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
@@ -53,7 +50,7 @@ const decodeCustomers = (rows: unknown) =>
   Schema.decodeUnknownEffect(Schema.Array(CustomerRow))(rows).pipe(
     Effect.map((decoded) => decoded.map((row) => new Customer(row))),
   );
-const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(CustomerSummary));
+const readSummaries = rowsAs(CustomerSummary);
 const decodeListSummary = Schema.decodeUnknownEffect(CustomerListSummary);
 
 /** The last time anyone was in touch with the account, from its contact log. */
@@ -134,15 +131,11 @@ const customersFirst: ReadonlyArray<SortKey<CustomerSummary>> = [
   },
   ...customerSortKeys.createdAt.map((key) => ({ ...key, desc: true })),
 ];
-const decodeProspects = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      accountType: Schema.String,
-      newCustomerForm: Schema.Boolean,
-      creditApplication: Schema.Boolean,
-    }),
-  ),
-);
+const readProspects = rowsOf({
+  accountType: Schema.String,
+  newCustomerForm: Schema.Boolean,
+  creditApplication: Schema.Boolean,
+});
 
 /** The columns that record each check. */
 const checkColumns: Record<OnboardingCheck, { readonly on: string; readonly by: string }> = {
@@ -156,67 +149,13 @@ type AccountFields = Omit<UpdateCustomerInput, "code" | "name" | "moveFollowUps"
  * Customer and prospect accounts. Written against the generic `SqlClient`, so the same
  * code runs on the Cloudflare worker (Hyperdrive) and in Node tests.
  */
-export class CustomerRepo extends Context.Service<
-  CustomerRepo,
-  {
-    readonly list: (input: ListCustomersInput) => Effect.Effect<ReadonlyArray<CustomerSummary>>;
-    readonly page: (input: PageCustomersInput) => Effect.Effect<ListPageOf<CustomerSummary>>;
-    readonly summary: () => Effect.Effect<CustomerListSummary>;
-    readonly get: (code: CustomerCode) => Effect.Effect<Customer, CustomerNotFound>;
-    readonly create: (
-      input: CreateCustomerInput,
-    ) => Effect.Effect<
-      Customer,
-      CustomerCodeTaken | UnknownReference | ValidationFailed | ItemPrefixTaken,
-      CurrentUser
-    >;
-    readonly update: (
-      input: UpdateCustomerInput,
-    ) => Effect.Effect<
-      Customer,
-      CustomerNotFound | InvalidState | UnknownReference | ValidationFailed | ItemPrefixTaken
-    >;
-    /** Change the code; foreign keys cascade it to every record that uses it. */
-    readonly rename: (
-      input: RenameCustomerInput,
-    ) => Effect.Effect<Customer, CustomerNotFound | CustomerCodeTaken>;
-    /**
-     * Prospect to customer, optionally under a new code. Refuses while a check is missing
-     * unless the input overrides it, and records who converted it and whether they did.
-     */
-    readonly convertProspect: (
-      input: ConvertProspectInput,
-    ) => Effect.Effect<
-      Customer,
-      | CustomerNotFound
-      | InvalidState
-      | CustomerCodeTaken
-      | ProspectChecksMissing
-      | UnknownReference,
-      CurrentUser
-    >;
-    /** Record (or clear) when the new customer form or credit application came in. */
-    readonly recordCheck: (
-      input: RecordOnboardingCheckInput,
-    ) => Effect.Effect<Customer, CustomerNotFound, CurrentUser>;
-    /**
-     * Fails unless the account exists. With `lock`, holds the account row until the
-     * transaction ends (to number its delivery addresses safely).
-     */
-    readonly ensureExists: (
-      code: CustomerCode,
-      lock?: boolean,
-    ) => Effect.Effect<void, CustomerNotFound>;
-  }
->()("rl-one/CustomerRepo") {
-  static readonly layer = Layer.effect(
-    CustomerRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const references = yield* References;
-      const itemNumbers = yield* ItemNumbers;
+export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/CustomerRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const references = yield* References;
+    const itemNumbers = yield* ItemNumbers;
 
-      const select = sql`
+    const select = sql`
         SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
                address_lines AS "addressLines",
                city, region, country, postcode, phone, fax, email, rep_code AS "repCode",
@@ -285,7 +224,7 @@ export class CustomerRepo extends Context.Service<
         FROM customers
       `;
 
-      const summarySelect = sql`
+    const summarySelect = sql`
         SELECT code, name, account_type AS "accountType", pipeline_stage AS "pipelineStage",
                address_lines AS "addressLines",
                city, region, country, postcode, phone, rep_code AS "repCode",
@@ -302,161 +241,159 @@ export class CustomerRepo extends Context.Service<
         FROM customers
       `;
 
-      /** A duplicate merged into another account is on no list: its records are the survivor's. */
-      const notMerged = sql`merged_into_code IS NULL`;
+    /** A duplicate merged into another account is on no list: its records are the survivor's. */
+    const notMerged = sql`merged_into_code IS NULL`;
 
-      const find = (code: string) =>
-        sql`${select} WHERE code = ${code}`.pipe(
-          Effect.flatMap(decodeCustomers),
-          Effect.map((rows) => rows[0]),
-          Effect.orDie,
-        );
+    const find = (code: string) =>
+      sql`${select} WHERE code = ${code}`.pipe(
+        Effect.flatMap(decodeCustomers),
+        Effect.map((rows) => rows[0]),
+        Effect.orDie,
+      );
 
-      /** Every code a create or update names must be an active reference code. */
-      const checkCodes = Effect.fn("CustomerRepo.checkCodes")(function* (fields: AccountFields) {
-        yield* references.checkAll([
-          ["repCode", "rep", fields.repCode],
-          ["areaCode", "area", fields.areaCode],
-          ["classificationCode", "classification", fields.classificationCode],
-          ["marketCode", "market", fields.marketCode],
-          ["sectorCode", "sector", fields.sectorCode],
-          ["enquirySourceCode", "enquiry_source", fields.enquirySourceCode],
-          ["deliveryCode", "delivery_code", fields.deliveryCode],
-          ["zoneCode", "zone", fields.zoneCode],
-          ["taxCode", "tax_code", fields.taxCode],
-          ["currencyCode", "currency", fields.currencyCode],
-          ["lapsedReasonCode", "lapsed_reason", fields.lapsedReasonCode],
-        ]);
-      });
+    /** Every code a create or update names must be an active reference code. */
+    const checkCodes = Effect.fn("CustomerRepo.checkCodes")(function* (fields: AccountFields) {
+      yield* references.checkAll([
+        ["repCode", "rep", fields.repCode],
+        ["areaCode", "area", fields.areaCode],
+        ["classificationCode", "classification", fields.classificationCode],
+        ["marketCode", "market", fields.marketCode],
+        ["sectorCode", "sector", fields.sectorCode],
+        ["enquirySourceCode", "enquiry_source", fields.enquirySourceCode],
+        ["deliveryCode", "delivery_code", fields.deliveryCode],
+        ["zoneCode", "zone", fields.zoneCode],
+        ["taxCode", "tax_code", fields.taxCode],
+        ["currencyCode", "currency", fields.currencyCode],
+        ["lapsedReasonCode", "lapsed_reason", fields.lapsedReasonCode],
+      ]);
+    });
 
-      /** Account fields (and `name`, `accountType`) as columns. */
-      const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
-        columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps", "opened"]);
+    /** Account fields (and `name`, `accountType`) as columns. */
+    const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
+      columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps", "opened"]);
 
-      /**
-       * An account put on pro forma with no number of orders given keeps the one it has, or takes
-       * the company's. Null is given only on purpose: every order.
-       */
-      const prepayDefault = Effect.fnUntraced(function* (
-        input: Pick<AccountFields, "creditStatus" | "prepayOrders">,
-        current: Pick<Customer, "creditStatus" | "prepayOrders"> | null,
+    /**
+     * An account put on pro forma with no number of orders given keeps the one it has, or takes
+     * the company's. Null is given only on purpose: every order.
+     */
+    const prepayDefault = Effect.fnUntraced(function* (
+      input: Pick<AccountFields, "creditStatus" | "prepayOrders">,
+      current: Pick<Customer, "creditStatus" | "prepayOrders"> | null,
+    ) {
+      if (
+        input.creditStatus !== "pro_forma" ||
+        input.prepayOrders !== undefined ||
+        current?.creditStatus === "pro_forma" ||
+        (current?.prepayOrders ?? null) !== null
       ) {
-        if (
-          input.creditStatus !== "pro_forma" ||
-          input.prepayOrders !== undefined ||
-          current?.creditStatus === "pro_forma" ||
-          (current?.prepayOrders ?? null) !== null
-        ) {
-          return {};
-        }
-        const [company] = yield* sql<{ orders: number }>`
+        return {};
+      }
+      const [company] = yield* sql<{ orders: number }>`
           SELECT prepay_orders_default AS orders FROM company_settings WHERE id
         `;
-        return { prepay_orders: company!.orders };
-      });
+      return { prepay_orders: company!.orders };
+    });
 
-      /**
-       * A province or state and the country it is in go together: a new account in a US state
-       * with no country given is in the US (not the CA default), and a state given with the
-       * other country is refused rather than taxed as the wrong one. So are two letters that are
-       * no province or state ("BR", from a name cut short).
-       */
-      const placeCountry = (
-        input: { readonly region?: string | undefined; readonly country?: string | undefined },
-        creating: boolean,
-      ) => {
-        const region = input.region ?? "";
-        const unknown = regionProblem(region, input.country ?? "");
-        if (unknown !== null) return Effect.fail(new ValidationFailed({ message: unknown }));
-        if (input.country === undefined) {
-          return Effect.succeed(
-            creating && countryOfRegion(region) === "US" ? { country: "US" } : {},
-          );
-        }
-        const mismatch = regionCountryMismatch(region, input.country);
-        return mismatch === null
-          ? Effect.succeed({})
-          : Effect.fail(new ValidationFailed({ message: mismatch }));
-      };
+    /**
+     * A province or state and the country it is in go together: a new account in a US state
+     * with no country given is in the US (not the CA default), and a state given with the
+     * other country is refused rather than taxed as the wrong one. So are two letters that are
+     * no province or state ("BR", from a name cut short).
+     */
+    const placeCountry = (
+      input: { readonly region?: string | undefined; readonly country?: string | undefined },
+      creating: boolean,
+    ) => {
+      const region = input.region ?? "";
+      const unknown = regionProblem(region, input.country ?? "");
+      if (unknown !== null) return Effect.fail(invalid(unknown));
+      if (input.country === undefined) {
+        return Effect.succeed(
+          creating && countryOfRegion(region) === "US" ? { country: "US" } : {},
+        );
+      }
+      const mismatch = regionCountryMismatch(region, input.country);
+      return mismatch === null ? Effect.succeed({}) : Effect.fail(invalid(mismatch));
+    };
 
-      const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
-        const { limit, offset } = pageOf(input);
-        const where = [notMerged];
-        if (input.search?.trim()) {
-          const pattern = containsPattern(input.search);
-          where.push(
-            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern} OR postcode ILIKE ${pattern})`,
-          );
-        }
-        if (input.accountType) where.push(sql`account_type = ${input.accountType}`);
-        if (input.repCode) where.push(sql`rep_code = ${input.repCode}`);
-        if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
-        if (input.houseAccount !== undefined) {
-          where.push(sql`house_account = ${input.houseAccount}`);
-        }
-        return yield* sql`
+    const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
+      const { limit, offset } = pageOf(input);
+      const where = [notMerged];
+      if (input.search?.trim()) {
+        const pattern = containsPattern(input.search);
+        where.push(
+          sql`(code ILIKE ${pattern} OR name ILIKE ${pattern} OR postcode ILIKE ${pattern})`,
+        );
+      }
+      if (input.accountType) where.push(sql`account_type = ${input.accountType}`);
+      if (input.repCode) where.push(sql`rep_code = ${input.repCode}`);
+      if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+      if (input.houseAccount !== undefined) {
+        where.push(sql`house_account = ${input.houseAccount}`);
+      }
+      return yield* sql`
           ${summarySelect}
           WHERE ${sql.and(where)}
           ORDER BY created_at DESC, code
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
-      });
+        `.pipe(readSummaries);
+    });
 
-      const page = Effect.fn("CustomerRepo.page")(function* (input: PageCustomersInput) {
-        const where: Array<Statement.Fragment> = [notMerged];
-        if (input.search?.trim()) {
-          const pattern = containsPattern(input.search);
-          where.push(
-            // Each branch has a trigram index: code and name in `customers_search_trgm_idx`, the
-            // whole address (postcode included) in `customers_address_trgm_idx`.
-            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern}
+    const page = Effect.fn("CustomerRepo.page")(function* (input: PageCustomersInput) {
+      const where: Array<Statement.Fragment> = [notMerged];
+      if (input.search?.trim()) {
+        const pattern = containsPattern(input.search);
+        where.push(
+          // Each branch has a trigram index: code and name in `customers_search_trgm_idx`, the
+          // whole address (postcode included) in `customers_address_trgm_idx`.
+          sql`(code ILIKE ${pattern} OR name ILIKE ${pattern}
                  OR customer_address_text(address_lines, city, region, postcode) ILIKE ${pattern})`,
-          );
-        }
-        if (input.accountTypes?.length) {
-          where.push(sql`account_type IN ${sql.in(input.accountTypes)}`);
-        }
-        if (input.repCodes?.length) {
-          where.push(sql`coalesce(rep_code, '') IN ${sql.in(input.repCodes)}`);
-        }
-        const analysis = [
-          ["area_code", input.areaCodes],
-          ["classification_code", input.classificationCodes],
-          ["market_code", input.marketCodes],
-          ["sector_code", input.sectorCodes],
-        ] as const;
-        for (const [column, codes] of analysis) {
-          if (codes?.length) {
-            where.push(sql`coalesce(${sql.literal(column)}, '') IN ${sql.in(codes)}`);
-          }
-        }
-        if (input.creditStatuses?.length) {
-          where.push(sql`credit_status IN ${sql.in(input.creditStatuses)}`);
-        }
-        if (input.pipelineStages?.length) {
-          where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
-        }
-        if (input.taxProblems?.length) {
-          where.push(sql`${sql.literal(TAX_PROBLEM)} IN ${sql.in(input.taxProblems)}`);
-        }
-        if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
-        const paging = keysetPage(
-          sql,
-          input.sort ? customerSortKeys[input.sort.by] : customersFirst,
-          { after: input.after, limit: input.limit, flip: input.sort?.desc ?? false },
         );
-        if (paging.where) where.push(paging.where);
-        const rows = yield* sql`
+      }
+      if (input.accountTypes?.length) {
+        where.push(sql`account_type IN ${sql.in(input.accountTypes)}`);
+      }
+      if (input.repCodes?.length) {
+        where.push(sql`coalesce(rep_code, '') IN ${sql.in(input.repCodes)}`);
+      }
+      const analysis = [
+        ["area_code", input.areaCodes],
+        ["classification_code", input.classificationCodes],
+        ["market_code", input.marketCodes],
+        ["sector_code", input.sectorCodes],
+      ] as const;
+      for (const [column, codes] of analysis) {
+        if (codes?.length) {
+          where.push(sql`coalesce(${sql.literal(column)}, '') IN ${sql.in(codes)}`);
+        }
+      }
+      if (input.creditStatuses?.length) {
+        where.push(sql`credit_status IN ${sql.in(input.creditStatuses)}`);
+      }
+      if (input.pipelineStages?.length) {
+        where.push(sql`coalesce(pipeline_stage, '') IN ${sql.in(input.pipelineStages)}`);
+      }
+      if (input.taxProblems?.length) {
+        where.push(sql`${sql.literal(TAX_PROBLEM)} IN ${sql.in(input.taxProblems)}`);
+      }
+      if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+      const paging = keysetPage(
+        sql,
+        input.sort ? customerSortKeys[input.sort.by] : customersFirst,
+        { after: input.after, limit: input.limit, flip: input.sort?.desc ?? false },
+      );
+      if (paging.where) where.push(paging.where);
+      const rows = yield* sql`
           ${summarySelect}
           WHERE ${sql.and(where)}
           ORDER BY ${paging.orderBy}
           LIMIT ${paging.limit}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
-        return paging.page(rows);
-      });
+        `.pipe(readSummaries);
+      return paging.page(rows);
+    });
 
-      const summary = Effect.fn("CustomerRepo.summary")(function* () {
-        const [row] = yield* sql`
+    const summary = Effect.fn("CustomerRepo.summary")(function* () {
+      const [row] = yield* sql`
           WITH months AS (
             SELECT to_char(date_trunc('month', now()) - make_interval(months => n), 'YYYY-MM')
                      AS month
@@ -481,161 +418,156 @@ export class CustomerRepo extends Context.Service<
           FROM customers
           WHERE ${notMerged}
         `.pipe(Effect.orDie);
-        return yield* decodeListSummary(row).pipe(Effect.orDie);
-      });
+      return yield* decodeListSummary(row).pipe(Effect.orDie);
+    });
 
-      const get = Effect.fn("CustomerRepo.get")(function* (code: CustomerCode) {
-        const customer = yield* find(code);
-        if (!customer) return yield* new CustomerNotFound({ code });
-        return customer;
-      });
+    const get = Effect.fn("CustomerRepo.get")(function* (code: CustomerCode) {
+      const customer = yield* find(code);
+      if (!customer) return yield* new CustomerNotFound({ code });
+      return customer;
+    });
 
-      const create = Effect.fn("CustomerRepo.create")(
-        function* (input: CreateCustomerInput) {
-          yield* checkCodes(input);
-          const createdBy = yield* actorId;
-          const columns: Record<string, unknown> = {
-            ...accountColumns(input),
-            ...(yield* prepayDefault(input, null)),
-            ...(yield* placeCountry(input, true)),
-          };
-          if (input.itemPrefix !== undefined) {
-            columns.item_prefix = yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
-          }
-          yield* sql`INSERT INTO customers ${sql.insert({ code: input.code, ...columns, created_by: createdBy })}`.pipe(
-            Effect.catchIf(
-              (error) => error.reason._tag === "UniqueViolation",
-              () => new CustomerCodeTaken({ code: input.code }),
-            ),
+    const create = Effect.fn("CustomerRepo.create")(
+      function* (input: CreateCustomerInput) {
+        yield* checkCodes(input);
+        const createdBy = yield* actorId;
+        const columns: Record<string, unknown> = {
+          ...accountColumns(input),
+          ...(yield* prepayDefault(input, null)),
+          ...(yield* placeCountry(input, true)),
+        };
+        if (input.itemPrefix !== undefined) {
+          columns.item_prefix = yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
+        }
+        yield* sql`INSERT INTO customers ${sql.insert({ code: input.code, ...columns, created_by: createdBy })}`.pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "UniqueViolation",
+            () => new CustomerCodeTaken({ code: input.code }),
+          ),
+        );
+        return (yield* find(input.code))!;
+      },
+      sql.withTransaction,
+      Effect.catchTag("SqlError", Effect.die),
+    );
+
+    const update = Effect.fn("CustomerRepo.update")(
+      function* (input: UpdateCustomerInput) {
+        yield* sql`SELECT code FROM customers WHERE code = ${input.code} FOR UPDATE`;
+        const current = yield* find(input.code);
+        if (current) {
+          yield* refuseChanged({ entity: "Customer", key: input.code }, input, {
+            ...current,
+            ...current.sales,
+          });
+        }
+        if (current?.mergedInto) {
+          return yield* invalid(
+            `${input.code} was merged into ${current.mergedInto}: change that account instead`,
           );
-          return (yield* find(input.code))!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const update = Effect.fn("CustomerRepo.update")(
-        function* (input: UpdateCustomerInput) {
-          yield* sql`SELECT code FROM customers WHERE code = ${input.code} FOR UPDATE`;
-          const current = yield* find(input.code);
-          if (current) {
-            yield* refuseChanged({ entity: "Customer", key: input.code }, input, {
-              ...current,
-              ...current.sales,
-            });
-          }
-          if (current?.mergedInto) {
-            return yield* new ValidationFailed({
-              message: `${input.code} was merged into ${current.mergedInto}: change that account instead`,
-            });
-          }
-          yield* checkCodes(input);
-          yield* placeCountry(input, false);
-          const columns: Record<string, unknown> = {
-            ...accountColumns(withPin(input, current)),
-            ...(yield* prepayDefault(input, current ?? null)),
-          };
-          const itemPrefix =
-            input.itemPrefix === undefined
-              ? undefined
-              : yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
-          if (itemPrefix !== undefined) columns.item_prefix = itemPrefix;
-          if (input.houseAccount === true) {
-            // At most one house account (a partial unique index backs this up).
-            const [other] = yield* sql<{ code: string }>`
+        }
+        yield* checkCodes(input);
+        yield* placeCountry(input, false);
+        const columns: Record<string, unknown> = {
+          ...accountColumns(withPin(input, current)),
+          ...(yield* prepayDefault(input, current ?? null)),
+        };
+        const itemPrefix =
+          input.itemPrefix === undefined
+            ? undefined
+            : yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
+        if (itemPrefix !== undefined) columns.item_prefix = itemPrefix;
+        if (input.houseAccount === true) {
+          // At most one house account (a partial unique index backs this up).
+          const [other] = yield* sql<{ code: string }>`
               SELECT code FROM customers WHERE house_account AND code <> ${input.code}
             `;
-            if (other) {
-              return yield* new ValidationFailed({
-                message: `${other.code} is the house account; clear it there first`,
-              });
-            }
+          if (other) {
+            return yield* invalid(`${other.code} is the house account; clear it there first`);
           }
-          if (Object.keys(columns).length > 0) {
-            yield* sql`
+        }
+        if (Object.keys(columns).length > 0) {
+          yield* sql`
               UPDATE customers SET ${sql.update(columns)}, updated_at = now()
               WHERE code = ${input.code}
             `.pipe(
-              Effect.catchIf(
-                (error) => error.reason._tag === "UniqueViolation",
-                () => new ValidationFailed({ message: "Another account is the house account" }),
-              ),
-            );
-          }
-          const customer = yield* find(input.code);
-          if (!customer) return yield* new CustomerNotFound({ code: input.code });
-          if (itemPrefix) yield* itemNumbers.followCustomer(input.code, itemPrefix);
-          return customer;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => invalid("Another account is the house account"),
+            ),
+          );
+        }
+        const customer = yield* find(input.code);
+        if (!customer) return yield* new CustomerNotFound({ code: input.code });
+        if (itemPrefix) yield* itemNumbers.followCustomer(input.code, itemPrefix);
+        return customer;
+      },
+      sql.withTransaction,
+      Effect.catchTag("SqlError", Effect.die),
+    );
 
-      const rename = Effect.fn("CustomerRepo.rename")(
-        function* (input: RenameCustomerInput) {
-          const rows =
-            yield* sql`SELECT code FROM customers WHERE code = ${input.code} FOR UPDATE`.pipe(
-              Effect.orDie,
-            );
-          if (rows.length === 0) return yield* new CustomerNotFound({ code: input.code });
-          if (input.newCode !== input.code) {
-            yield* sql`
+    /** Change the code; foreign keys cascade it to every record that uses it. */
+    const rename = Effect.fn("CustomerRepo.rename")(
+      function* (input: RenameCustomerInput) {
+        const rows =
+          yield* sql`SELECT code FROM customers WHERE code = ${input.code} FOR UPDATE`.pipe(
+            Effect.orDie,
+          );
+        if (rows.length === 0) return yield* new CustomerNotFound({ code: input.code });
+        if (input.newCode !== input.code) {
+          yield* sql`
               UPDATE customers SET code = ${input.newCode}, updated_at = now()
               WHERE code = ${input.code}
             `.pipe(
-              Effect.catchIf(
-                (error) => error.reason._tag === "UniqueViolation",
-                () => new CustomerCodeTaken({ code: input.newCode }),
-              ),
-            );
-          }
-          return (yield* find(input.newCode))!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => new CustomerCodeTaken({ code: input.newCode }),
+            ),
+          );
+        }
+        return (yield* find(input.newCode))!;
+      },
+      sql.withTransaction,
+      Effect.catchTag("SqlError", Effect.die),
+    );
 
-      const convertProspect = Effect.fn("CustomerRepo.convertProspect")(
-        function* (input: ConvertProspectInput) {
-          const { code } = input;
-          yield* references.checkAll([
-            ["taxCode", "tax_code", input.taxCode],
-            ["currencyCode", "currency", input.currencyCode],
-          ]);
-          const rows = yield* sql`
+    /**
+     * Prospect to customer, optionally under a new code. Refuses while a check is missing
+     * unless the input overrides it, and records who converted it and whether they did.
+     */
+    const convertProspect = Effect.fn("CustomerRepo.convertProspect")(
+      function* (input: ConvertProspectInput) {
+        const { code } = input;
+        yield* references.checkAll([
+          ["taxCode", "tax_code", input.taxCode],
+          ["currencyCode", "currency", input.currencyCode],
+        ]);
+        const rows = yield* sql`
             SELECT account_type AS "accountType",
                    new_customer_form_on IS NOT NULL AS "newCustomerForm",
                    credit_application_on IS NOT NULL AS "creditApplication"
             FROM customers WHERE code = ${code}
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeProspects), Effect.orDie);
-          const [row] = rows;
-          if (!row) return yield* new CustomerNotFound({ code });
-          if (row.accountType !== "prospect") {
-            return yield* new InvalidState({
-              entity: "Customer",
-              key: code,
-              message: "The account is already a customer",
-            });
-          }
-          const merged = (yield* find(code))?.mergedInto;
-          if (merged) {
-            return yield* new InvalidState({
-              entity: "Customer",
-              key: code,
-              message: `The account was merged into ${merged}`,
-            });
-          }
-          const missing: Array<OnboardingCheck> = [];
-          if (!row.newCustomerForm) missing.push("new_customer_form");
-          if (!row.creditApplication) missing.push("credit_application");
-          if (missing.length > 0 && input.overrideMissingChecks !== true) {
-            return yield* new ProspectChecksMissing({ code, missing });
-          }
-          const newCode = input.newCode ?? code;
-          const convertedBy = yield* actorId;
-          const terms = columnsOf({ taxCode: input.taxCode, currencyCode: input.currencyCode });
-          yield* sql`
+          `.pipe(readProspects);
+        const [row] = rows;
+        if (!row) return yield* new CustomerNotFound({ code });
+        if (row.accountType !== "prospect") {
+          return yield* invalidState("Customer", code, "The account is already a customer");
+        }
+        const merged = (yield* find(code))?.mergedInto;
+        if (merged) {
+          return yield* invalidState("Customer", code, `The account was merged into ${merged}`);
+        }
+        const missing: Array<OnboardingCheck> = [];
+        if (!row.newCustomerForm) missing.push("new_customer_form");
+        if (!row.creditApplication) missing.push("credit_application");
+        if (missing.length > 0 && input.overrideMissingChecks !== true) {
+          return yield* new ProspectChecksMissing({ code, missing });
+        }
+        const newCode = input.newCode ?? code;
+        const convertedBy = yield* actorId;
+        const terms = columnsOf({ taxCode: input.taxCode, currencyCode: input.currencyCode });
+        yield* sql`
             UPDATE customers
             SET code = ${newCode}, account_type = 'customer', pipeline_stage = NULL,
                 converted_at = now(),
@@ -643,61 +575,67 @@ export class CustomerRepo extends Context.Service<
                 converted_without_checks = ${missing.length > 0}, updated_at = now()
             WHERE code = ${code}
           `.pipe(
-            Effect.catchIf(
-              (error) => error.reason._tag === "UniqueViolation",
-              () => new CustomerCodeTaken({ code: newCode }),
-            ),
-          );
-          if (Object.keys(terms).length > 0) {
-            yield* sql`UPDATE customers SET ${sql.update(terms)} WHERE code = ${newCode}`;
-          }
-          return (yield* find(newCode))!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          Effect.catchIf(
+            (error) => error.reason._tag === "UniqueViolation",
+            () => new CustomerCodeTaken({ code: newCode }),
+          ),
+        );
+        if (Object.keys(terms).length > 0) {
+          yield* sql`UPDATE customers SET ${sql.update(terms)} WHERE code = ${newCode}`;
+        }
+        return (yield* find(newCode))!;
+      },
+      sql.withTransaction,
+      Effect.catchTag("SqlError", Effect.die),
+    );
 
-      const recordCheck = Effect.fn("CustomerRepo.recordCheck")(
-        function* (input: RecordOnboardingCheckInput) {
-          const columns = checkColumns[input.check];
-          const recordedBy = input.receivedOn === null ? null : yield* actorId;
-          yield* sql`
+    /** Record (or clear) when the new customer form or credit application came in. */
+    const recordCheck = Effect.fn("CustomerRepo.recordCheck")(
+      function* (input: RecordOnboardingCheckInput) {
+        const columns = checkColumns[input.check];
+        const recordedBy = input.receivedOn === null ? null : yield* actorId;
+        yield* sql`
             UPDATE customers
             SET ${sql.update({ [columns.on]: input.receivedOn, [columns.by]: recordedBy })},
                 updated_at = now()
             WHERE code = ${input.code}
           `;
-          const customer = yield* find(input.code);
-          if (!customer) return yield* new CustomerNotFound({ code: input.code });
-          return customer;
-        },
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        const customer = yield* find(input.code);
+        if (!customer) return yield* new CustomerNotFound({ code: input.code });
+        return customer;
+      },
+      Effect.catchTag("SqlError", Effect.die),
+    );
 
-      const ensureExists = Effect.fn("CustomerRepo.ensureExists")(function* (
-        code: CustomerCode,
-        lock = false,
-      ) {
-        const rows = yield* (
-          lock
-            ? sql`SELECT code FROM customers WHERE code = ${code} FOR UPDATE`
-            : sql`SELECT code FROM customers WHERE code = ${code}`
-        ).pipe(Effect.orDie);
-        if (rows.length === 0) return yield* new CustomerNotFound({ code });
-      });
+    /**
+     * Fails unless the account exists. With `lock`, holds the account row until the
+     * transaction ends (to number its delivery addresses safely).
+     */
+    const ensureExists = Effect.fn("CustomerRepo.ensureExists")(function* (
+      code: CustomerCode,
+      lock = false,
+    ) {
+      const rows = yield* (
+        lock
+          ? sql`SELECT code FROM customers WHERE code = ${code} FOR UPDATE`
+          : sql`SELECT code FROM customers WHERE code = ${code}`
+      ).pipe(Effect.orDie);
+      if (rows.length === 0) return yield* new CustomerNotFound({ code });
+    });
 
-      return CustomerRepo.of({
-        list,
-        page,
-        summary,
-        get,
-        create,
-        update,
-        rename,
-        convertProspect,
-        recordCheck,
-        ensureExists,
-      });
-    }),
-  );
+    return {
+      list,
+      page,
+      summary,
+      get,
+      create,
+      update,
+      rename,
+      convertProspect,
+      recordCheck,
+      ensureExists,
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(CustomerRepo, CustomerRepo.make);
 }

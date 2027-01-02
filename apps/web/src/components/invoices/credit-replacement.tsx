@@ -4,17 +4,11 @@ import * as Exit from "effect/Exit";
 import { Link2Icon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -98,22 +92,13 @@ function ReplacementBody({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(Number(number.trim()));
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Which invoice replaces it?</DialogTitle>
-        <DialogDescription>
-          {invoice.creditedInvoiceNo === null
-            ? "The invoice raised in place of the one credited"
-            : `The invoice raised in place of invoice ${invoice.creditedInvoiceNo}`}
-          . Each then shows the other. No amount changes.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-4" onSubmit={submits(() => run(Number(number.trim())))}>
+      <DialogHead title="Which invoice replaces it?">
+        {invoice.creditedInvoiceNo === null
+          ? "The invoice raised in place of the one credited"
+          : `The invoice raised in place of invoice ${invoice.creditedInvoiceNo}`}
+        . Each then shows the other. No amount changes.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor={id}>Invoice number</Label>
         <Input

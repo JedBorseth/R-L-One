@@ -17,6 +17,7 @@ import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
 import { KeepOpen } from "@/components/confirm";
 import { kindLabel, RequestStatusBadge } from "@/components/customer-requests/model";
 import { DetailList } from "@/components/detail-list";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, OrderLink, QuoteLink, SpecLink } from "@/components/links";
 import {
   ClosedDayHint,
@@ -29,14 +30,7 @@ import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -278,13 +272,10 @@ function AcceptQuoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Create a quote from request {request.id}</DialogTitle>
-          <DialogDescription>
-            Pick the type of quote. It starts for {request.customerName}, titled with what they
-            asked for and with the request in its internal notes; price it and send it as usual.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Create a quote from request {request.id}</>}>
+          Pick the type of quote. It starts for {request.customerName}, titled with what they asked
+          for and with the request in its internal notes; price it and send it as usual.
+        </DialogHead>
         <CarriedOver request={request} />
         <ReplyField value={reply} onChange={setReply} />
         <QuoteTypePicker onPick={pick} pending={pending} />
@@ -367,14 +358,11 @@ function AcceptOrderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <KeepOpen while={pending} />
-        <DialogHeader>
-          <DialogTitle>Create an order from request {request.id}</DialogTitle>
-          <DialogDescription>
-            Enters a sales order for {request.customerName}: item {request.specNo} at its price on
-            file, with a job, as order entry does. Accounts on stop, unapproved items and lines
-            below the minimum order value are refused as usual.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Create an order from request {request.id}</>}>
+          Enters a sales order for {request.customerName}: item {request.specNo} at its price on
+          file, with a job, as order entry does. Accounts on stop, unapproved items and lines below
+          the minimum order value are refused as usual.
+        </DialogHead>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -417,19 +405,12 @@ function AcceptOrderDialog({
             <DuplicatePoWarning customerCode={request.customerCode} customerPo={customerPo} />
           </div>
           <ReplyField value={reply} onChange={setReply} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={pending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending || !valid}>
-              {pending ? "Entering…" : "Enter order"}
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => onOpenChange(false)}
+            locked={pending}
+            save={pending ? "Entering…" : "Enter order"}
+            disabled={pending || !valid}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -465,22 +446,20 @@ function DeclineDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Decline request {request.id}?</DialogTitle>
-          <DialogDescription>
-            The customer sees it declined on their status page, with your reply. RL One sends no
-            email, so call or write to them if they need to know sooner.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Decline request {request.id}?</>}>
+          The customer sees it declined on their status page, with your reply. RL One sends no
+          email, so call or write to them if they need to know sooner.
+        </DialogHead>
         <ReplyField value={reply} onChange={setReply} required />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
-            Keep it
-          </Button>
-          <Button variant="destructive" onClick={submit} disabled={pending || reply.trim() === ""}>
-            {pending ? "Declining…" : "Decline request"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          locked={pending}
+          cancel="Keep it"
+          save={pending ? "Declining…" : "Decline request"}
+          destructive
+          disabled={pending || reply.trim() === ""}
+          onSave={submit}
+        />
       </DialogContent>
     </Dialog>
   );

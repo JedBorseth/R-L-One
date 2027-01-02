@@ -1,46 +1,25 @@
-import {
-  NotFound,
-  ProvinceTaxCode,
-  ShipToTax,
-  type TaxPlaceKey,
-  taxPlaces,
-  type UnknownReference,
-} from "@rl-one/domain";
+import { ProvinceTaxCode, ShipToTax, type TaxPlaceKey, taxPlaces } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
+import { notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { chosenTaxCodeProblem } from "./chosenTaxCode.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ProvinceTaxCode));
-const decodeTax = Schema.decodeUnknownEffect(Schema.Array(ShipToTax));
+const readRows = rowsAs(ProvinceTaxCode);
+const readTax = rowsAs(ShipToTax);
 
 /**
  * Setup > Tax by province: the tax code goods delivered to each province take. What a delivery
  * takes is worked out in the database, by `tax_for_place` and `ship_to_tax_code`, for shipments,
  * invoices and freight alike.
  */
-export class ProvinceTaxRepo extends Context.Service<
-  ProvinceTaxRepo,
+export class ProvinceTaxRepo extends Context.Service<ProvinceTaxRepo>()(
+  "rl-one/reference/ProvinceTaxRepo",
   {
-    readonly list: Effect.Effect<ReadonlyArray<ProvinceTaxCode>>;
-    readonly save: (
-      codes: ReadonlyArray<{ readonly place: TaxPlaceKey; readonly taxCode: string | null }>,
-      by: string,
-    ) => Effect.Effect<ReadonlyArray<ProvinceTaxCode>, UnknownReference>;
-    readonly forShipTo: (input: {
-      readonly customerCode: string;
-      readonly region: string;
-      readonly country: string;
-      readonly taxCode?: string;
-    }) => Effect.Effect<ShipToTax, NotFound>;
-  }
->()("rl-one/reference/ProvinceTaxRepo") {
-  static readonly layer = Layer.effect(
-    ProvinceTaxRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -49,8 +28,7 @@ export class ProvinceTaxRepo extends Context.Service<
         FROM province_tax_codes p
         LEFT JOIN auth_user u ON u.id = p.updated_by
       `.pipe(
-        Effect.flatMap(decodeRows),
-        Effect.orDie,
+        readRows,
         Effect.map((rows) =>
           rows.toSorted((a, b) => taxPlaces.indexOf(a.place) - taxPlaces.indexOf(b.place)),
         ),
@@ -97,12 +75,14 @@ export class ProvinceTaxRepo extends Context.Service<
           CROSS JOIN LATERAL
             tax_code_problem(coalesce(o.code, t.code), ${region}, ${country}) p
           WHERE c.code = ${input.customerCode}
-        `.pipe(Effect.flatMap(decodeTax), Effect.orDie);
-        if (!tax) return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+        `.pipe(readTax);
+        if (!tax) return yield* notFound("Customer", input.customerCode);
         return tax;
       });
 
-      return ProvinceTaxRepo.of({ list, save, forShipTo });
+      return { list, save, forShipTo };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ProvinceTaxRepo, ProvinceTaxRepo.make);
 }

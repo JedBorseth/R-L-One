@@ -1,15 +1,9 @@
 import { type BoardLot, MAX_BOARD_OVERAGE_PCT, poRefText } from "@rl-one/domain";
 import { CheckIcon } from "lucide-react";
 import { useId } from "react";
+import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -180,24 +174,25 @@ export function PoLotSelect({
   readonly label: string;
 }) {
   return (
-    <Select
+    <Choice
       value={poValue(value)}
-      onValueChange={(v) => onChange(v === OLDEST_PO ? undefined : v === UNKNOWN_PO ? null : v)}
-    >
-      <SelectTrigger size="sm" className="h-7 w-auto text-xs" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={OLDEST_PO}>
-          Oldest PO first ({poRefText(pos[0]?.poRef ?? null)})
-        </SelectItem>
-        {pos.map((p) => (
-          <SelectItem key={poValue(p.poRef)} value={poValue(p.poRef)}>
-            {poRefText(p.poRef)} · {formatNumber(p.sheets)}
-            {p.held > 0 ? " (held for this job)" : ""}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(v) => onChange(v === OLDEST_PO ? undefined : v === UNKNOWN_PO ? null : v)}
+      options={[
+        [OLDEST_PO, <>Oldest PO first ({poRefText(pos[0]?.poRef ?? null)})</>],
+        ...pos.map(
+          (p) =>
+            [
+              poValue(p.poRef),
+              <>
+                {poRefText(p.poRef)} · {formatNumber(p.sheets)}
+                {p.held > 0 ? " (held for this job)" : ""}
+              </>,
+            ] as const,
+        ),
+      ]}
+      size="sm"
+      className="h-7 w-auto text-xs"
+      aria-label={label}
+    />
   );
 }

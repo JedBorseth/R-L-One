@@ -7,21 +7,14 @@ import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { useSure } from "@/components/sure";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
@@ -392,19 +385,10 @@ function BookProductionForm({
   }));
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Book production</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Book production">
+        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+      </DialogHead>
 
       {bookable.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -745,16 +729,13 @@ function BookProductionForm({
       <Refusal message={serverError} />
       {sure.notice}
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onDone()}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={() => onDone()}>
         {bookable.length > 0 && (
           <form.AppForm>
             <form.SubmitButton>Book</form.SubmitButton>
           </form.AppForm>
         )}
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

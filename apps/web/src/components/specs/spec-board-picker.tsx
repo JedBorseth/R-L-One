@@ -1,14 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Choice } from "@/components/choice";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
@@ -56,19 +50,17 @@ export function SpecBoardPicker({
     <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
       <Field>
         <FieldLabel htmlFor="board-source">Board from</FieldLabel>
-        <Select
+        <Choice
           value={value.source}
-          onValueChange={(source) => onChange({ ...value, source: source as BoardSource })}
-        >
-          <SelectTrigger id="board-source" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">No board yet</SelectItem>
-            <SelectItem value="mill">A mill</SelectItem>
-            <SelectItem value="stock">Stock sheets</SelectItem>
-          </SelectContent>
-        </Select>
+          onChange={(source) => onChange({ ...value, source: source as BoardSource })}
+          options={[
+            ["none", "No board yet"],
+            ["mill", "A mill"],
+            ["stock", "Stock sheets"],
+          ]}
+          id="board-source"
+          className="w-full"
+        />
       </Field>
       {value.source === "mill" && (
         <Field>

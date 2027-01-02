@@ -5,17 +5,11 @@ import { CheckIcon, TruckIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { Code } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
@@ -403,14 +397,11 @@ function PickLines({
 
   return (
     <div>
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Ship order {orderText(target)}</DialogTitle>
-        <DialogDescription>
-          <span className="text-foreground font-medium">{pressed.customerName}</span>, to{" "}
-          <span className="text-foreground">{pressed.deliverTo}</span>. Tick the lines going on this
-          BOL; next, set the quantities and pallets loaded.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead framed title={<>Ship order {orderText(target)}</>}>
+        <span className="text-foreground font-medium">{pressed.customerName}</span>, to{" "}
+        <span className="text-foreground">{pressed.deliverTo}</span>. Tick the lines going on this
+        BOL; next, set the quantities and pallets loaded.
+      </DialogHead>
       <div className="relative grid max-h-[60vh] gap-3 overflow-y-auto px-6 py-5">
         <fieldset className="overflow-hidden rounded-lg border">
           <legend className="sr-only">Lines on this BOL</legend>
@@ -489,14 +480,16 @@ function PickLines({
           </p>
         )}
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={() => setStep("ship")}>
-          Next: quantities ({chosen.length} {chosen.length === 1 ? "line" : "lines"})
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        framed
+        onCancel={onClose}
+        save={
+          <>
+            Next: quantities ({chosen.length} {chosen.length === 1 ? "line" : "lines"})
+          </>
+        }
+        onSave={() => setStep("ship")}
+      />
     </div>
   );
 }
@@ -504,10 +497,9 @@ function PickLines({
 function Loading({ target }: { readonly target: ShipTarget }) {
   return (
     <div className="grid gap-4 p-6">
-      <DialogHeader>
-        <DialogTitle>Ship order {orderText(target)}</DialogTitle>
-        <DialogDescription>Loading what is ready to ship…</DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Ship order {orderText(target)}</>}>
+        Loading what is ready to ship…
+      </DialogHead>
       <Skeleton className="h-24 w-full" />
     </div>
   );
@@ -526,16 +518,10 @@ function Message({
 }) {
   return (
     <div className="grid gap-4 p-6">
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{message}</DialogDescription>
-      </DialogHeader>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
+      <DialogHead title={title}>{message}</DialogHead>
+      <DialogButtons quiet onCancel={onClose} cancel="Close">
         {action}
-      </DialogFooter>
+      </DialogButtons>
     </div>
   );
 }

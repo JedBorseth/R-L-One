@@ -13,7 +13,7 @@ import {
   GoodsReceiptLine,
   GoodsReceiptSummary,
   HOME_CURRENCY,
-  InvalidState,
+  type InvalidState,
   type IsoDate,
   ItemNo,
   isBeyondOverReceiptTolerance,
@@ -23,7 +23,7 @@ import {
   LB_PER_TON,
   maxReceivableQty,
   type NewPurchaseOrderLine,
-  NotFound,
+  type NotFound,
   NotLatestSpecVersion,
   OverReceiptRefused,
   type PagePurchaseOrdersInput,
@@ -55,7 +55,7 @@ import {
   type ToolingLineInput,
   type ToolingReceiptInput,
   type UnknownReference,
-  ValidationFailed,
+  type ValidationFailed,
   withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -85,8 +85,9 @@ import { BY_CANCELLED_BOL } from "../shared/cancelledShipments.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
@@ -554,141 +555,10 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * (whose quantity is pounds), per unit per-value otherwise (a unit with per-value 0, e.g.
  * LOT, prices the whole line).
  */
-export class PurchasingRepo extends Context.Service<
-  PurchasingRepo,
+export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
+  "rl-one/purchasing/PurchasingRepo",
   {
-    readonly listPurchaseOrders: (
-      input: ListPurchaseOrdersInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseOrderSummary>>;
-    readonly pagePurchaseOrders: (
-      input: PagePurchaseOrdersInput,
-    ) => Effect.Effect<ListPageOf<PurchaseOrderSummary>>;
-    readonly listPurchaseOrderLines: (
-      input: ListPurchaseOrderLinesInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>>;
-    /** One order-book line, by id. */
-    readonly getBookLine: (id: number) => Effect.Effect<PurchaseOrderBookLine, NotFound>;
-    readonly setLineAcknowledged: (input: {
-      readonly id: number;
-      readonly acknowledged: boolean;
-    }) => Effect.Effect<PurchaseOrderBookLine, NotFound, CurrentUser>;
-    readonly setLineExpectedValue: (input: {
-      readonly id: number;
-      readonly expectedValue: number | null;
-    }) => Effect.Effect<PurchaseOrderBookLine, NotFound>;
-    readonly getPurchaseOrder: (poNo: number) => Effect.Effect<PurchaseOrder, NotFound>;
-    readonly createPurchaseOrder: (
-      input: CreatePurchaseOrderInput,
-    ) => Effect.Effect<PurchaseOrder, LineErrors, CurrentUser>;
-    readonly updatePurchaseOrder: (
-      input: UpdatePurchaseOrderInput,
-    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | ValidationFailed>;
-    /** Every charge the PO is to have, in place of what it has. */
-    readonly setPurchaseOrderCharges: (
-      poNo: number,
-      charges: ReadonlyArray<PurchaseOrderChargeInput>,
-      opened?: Readonly<Record<string, unknown>>,
-    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState | UnknownReference, CurrentUser>;
-    readonly addPurchaseOrderLine: (
-      poNo: number,
-      line: PurchaseOrderLineToRaise,
-    ) => Effect.Effect<PurchaseOrderLine, LineErrors, CurrentUser>;
-    readonly updatePurchaseOrderLine: (
-      input: UpdatePurchaseOrderLineInput,
-    ) => Effect.Effect<PurchaseOrderLine, Errors, CurrentUser>;
-    readonly completePurchaseOrderLine: (
-      id: number,
-      /** Ask the supplier for what is missing when it closes well short. Default true. */
-      askForRest?: boolean,
-    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
-    readonly cancelPurchaseOrderLine: (
-      id: number,
-    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
-    /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
-    readonly cancelPurchaseOrder: (
-      poNo: number,
-      goods?: "keep" | "cancel_receipts",
-    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
-    /** The supplier's own number for the order: on no document, and it locks nothing. */
-    readonly setSupplierOrderNo: (input: {
-      readonly poNo: number;
-      readonly supplierOrderNo: string;
-    }) => Effect.Effect<PurchaseOrder, NotFound>;
-    /** Logs that the PO went to the supplier. */
-    readonly listToPrint: (
-      input: ListPurchaseOrdersToPrintInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseOrder>>;
-    /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
-    readonly listBoardOrdersToPrint: (input: {
-      readonly kind: BoardOrderKind;
-      readonly printed?: boolean;
-    }) => Effect.Effect<ReadonlyArray<BoardOrderToPrint>, never, CurrentUser>;
-    readonly markPrinted: (
-      poNos: ReadonlyArray<number>,
-    ) => Effect.Effect<number, NotFound, CurrentUser>;
-    readonly unlock: (
-      poNo: number,
-    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
-    readonly cancelLines: (
-      ids: ReadonlyArray<number>,
-    ) => Effect.Effect<number, NotFound | InvalidState, CurrentUser>;
-    /**
-     * Calls a job step off against an open outwork PO of the supplier (its blanket PO): the
-     * line is added whether or not the order is printed, since the blanket is there for it.
-     */
-    readonly addCallOffLine: (input: {
-      readonly poNo: number;
-      readonly supplierCode: string;
-      readonly line: PurchaseOrderLineToRaise;
-    }) => Effect.Effect<
-      PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly recordSent: (input: {
-      readonly poNo: number;
-      readonly method: PurchaseOrderSendMethod;
-      readonly sentTo?: string;
-      readonly note?: string;
-      /** The files that went with it; without this, every file but old revisions. */
-      readonly attachmentIds?: ReadonlyArray<number>;
-    }) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
-    /** Cancels a goods receipt whose stock is untouched, undoing what it did. */
-    readonly cancelGoodsReceipt: (input: {
-      readonly grnNo: number;
-      readonly reason?: string;
-    }) => Effect.Effect<GoodsReceipt, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly receiveGoods: (
-      input: ReceiveGoodsInput,
-    ) => Effect.Effect<GoodsReceipt, Errors | OverReceiptRefused, CurrentUser>;
-    /** One delivery note over several POs of a supplier: a GRN per PO, all or none. */
-    readonly receiveSupplierDelivery: (
-      input: ReceiveSupplierDeliveryInput,
-    ) => Effect.Effect<ReadonlyArray<GoodsReceipt>, Errors | OverReceiptRefused, CurrentUser>;
-    readonly listGoodsReceipts: (
-      input: ListGoodsReceiptsInput,
-    ) => Effect.Effect<ReadonlyArray<GoodsReceiptSummary>>;
-    readonly getGoodsReceipt: (grnNo: number) => Effect.Effect<GoodsReceipt, NotFound>;
-    readonly listPurchaseFollowUps: (
-      input: ListPurchaseFollowUpsInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseFollowUp>>;
-    readonly clearPurchaseFollowUp: (input: {
-      readonly id: number;
-      readonly note?: string;
-    }) => Effect.Effect<PurchaseFollowUp, NotFound | InvalidState, CurrentUser>;
-    readonly acceptReceivedBoard: (input: {
-      readonly grnLineId: number;
-      readonly note?: string;
-    }) => Effect.Effect<
-      { readonly sheets: number; readonly worksOrderNo: number | null },
-      NotFound | InvalidState,
-      CurrentUser
-    >;
-  }
->()("rl-one/purchasing/PurchasingRepo") {
-  static readonly layer = Layer.effect(
-    PurchasingRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const sequences = yield* Sequences;
@@ -937,9 +807,7 @@ export class PurchasingRepo extends Context.Service<
           Effect.flatMap(decodeLines),
           Effect.orDie,
           Effect.flatMap(([line]) =>
-            line
-              ? Effect.succeed(line)
-              : Effect.fail(new NotFound({ entity: "PurchaseOrderLine", key: String(id) })),
+            line ? Effect.succeed(line) : Effect.fail(notFound("PurchaseOrderLine", id)),
           ),
         );
 
@@ -1065,7 +933,7 @@ export class PurchasingRepo extends Context.Service<
         poNo: number,
       ) {
         const [order] = yield* purchaseOrdersWhere(sql`po.po_no = ${poNo}`);
-        if (!order) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        if (!order) return yield* notFound("PurchaseOrder", poNo);
         return order;
       });
 
@@ -1365,9 +1233,10 @@ export class PurchasingRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
       });
 
+      /** One order-book line, by id. */
       const getBookLine = Effect.fn("PurchasingRepo.getBookLine")(function* (id: number) {
         const [line] = yield* listPurchaseOrderLines({ id, limit: 1 });
-        if (!line) return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
+        if (!line) return yield* notFound("PurchaseOrderLine", id);
         return line;
       });
 
@@ -1385,7 +1254,7 @@ export class PurchasingRepo extends Context.Service<
           RETURNING id
         `.pipe(Effect.orDie);
           if (rows.length === 0) {
-            return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(input.id) });
+            return yield* notFound("PurchaseOrderLine", input.id);
           }
           return yield* getBookLine(input.id);
         },
@@ -1399,7 +1268,7 @@ export class PurchasingRepo extends Context.Service<
           RETURNING id
         `.pipe(Effect.orDie);
           if (rows.length === 0) {
-            return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(input.id) });
+            return yield* notFound("PurchaseOrderLine", input.id);
           }
           return yield* getBookLine(input.id);
         },
@@ -1438,9 +1307,9 @@ export class PurchasingRepo extends Context.Service<
           Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.Int, cancelled: Schema.Boolean }))),
           Effect.orDie,
         );
-        if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!job) return yield* notFound("WorksOrder", woNo);
         if (job.cancelled) {
-          return yield* new ValidationFailed({ message: `Job ${woNo} is cancelled` });
+          return yield* invalid(`Job ${woNo} is cancelled`);
         }
       });
 
@@ -1482,7 +1351,7 @@ export class PurchasingRepo extends Context.Service<
           SELECT order_no AS id FROM sales_orders WHERE order_no = ${orderNo}
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+          return yield* notFound("SalesOrder", orderNo);
         }
       });
 
@@ -1495,7 +1364,7 @@ export class PurchasingRepo extends Context.Service<
           Effect.orDie,
         );
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "DeliveryAddress", key: String(id) });
+          return yield* notFound("DeliveryAddress", id);
         }
       });
 
@@ -1520,20 +1389,18 @@ export class PurchasingRepo extends Context.Service<
             : [];
         if (addressId === null) {
           if (order) return null;
-          return yield* new ValidationFailed({
-            message: "Delivering to the customer needs the customer's delivery address",
-          });
+          return yield* invalid("Delivering to the customer needs the customer's delivery address");
         }
         const [address] = yield* sql`
           SELECT customer_code AS "customerCode" FROM delivery_addresses WHERE id = ${addressId}
         `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
         if (!address) {
-          return yield* new NotFound({ entity: "DeliveryAddress", key: String(addressId) });
+          return yield* notFound("DeliveryAddress", addressId);
         }
         if (order && address.customerCode !== order.customerCode) {
-          return yield* new ValidationFailed({
-            message: `That delivery address is not one of the customer's on order ${salesOrderNo}`,
-          });
+          return yield* invalid(
+            `That delivery address is not one of the customer's on order ${salesOrderNo}`,
+          );
         }
         return addressId;
       });
@@ -1547,9 +1414,7 @@ export class PurchasingRepo extends Context.Service<
           SELECT id FROM supplier_addresses WHERE id = ${id} AND supplier_code = ${supplierCode}
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         if (rows.length === 0) {
-          return yield* new ValidationFailed({
-            message: `Supplier address ${id} is not an address of ${supplierCode}`,
-          });
+          return yield* invalid(`Supplier address ${id} is not an address of ${supplierCode}`);
         }
       });
 
@@ -1641,7 +1506,7 @@ export class PurchasingRepo extends Context.Service<
                    material_id AS "materialId"
             FROM parts WHERE id = ${line.partId}
           `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
-          if (!part) return yield* new NotFound({ entity: "Part", key: String(line.partId) });
+          if (!part) return yield* notFound("Part", line.partId);
         }
         let soLine: typeof SalesOrderLineRow.Type | undefined;
         if (line.salesOrderLineId !== undefined) {
@@ -1650,13 +1515,10 @@ export class PurchasingRepo extends Context.Service<
             FROM sales_order_lines WHERE id = ${line.salesOrderLineId}
           `.pipe(Effect.flatMap(decodeSalesOrderLines), Effect.orDie);
           if (!soLine) {
-            return yield* new NotFound({
-              entity: "SalesOrderLine",
-              key: String(line.salesOrderLineId),
-            });
+            return yield* notFound("SalesOrderLine", line.salesOrderLineId);
           }
         }
-        const refuse = (message: string) => Effect.fail(new ValidationFailed({ message }));
+        const refuse = (message: string) => Effect.fail(invalid(message));
 
         if (type !== "tooling" && line.tooling !== undefined) {
           return yield* refuse("Only tooling PO lines buy a die or print plates");
@@ -1955,7 +1817,7 @@ export class PurchasingRepo extends Context.Service<
                  to_char(printed_at, 'YYYY-MM-DD') AS "printedAt"
           FROM purchase_orders WHERE po_no = ${poNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeHeaderLocks), Effect.orDie);
-        if (!header) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        if (!header) return yield* notFound("PurchaseOrder", poNo);
         return header;
       });
 
@@ -2031,7 +1893,7 @@ export class PurchasingRepo extends Context.Service<
 
       const lockLine = Effect.fn("PurchasingRepo.lockLine")(function* (id: number) {
         const [line] = yield* lockLines([id]);
-        if (!line) return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
+        if (!line) return yield* notFound("PurchaseOrderLine", id);
         return line;
       });
 
@@ -2040,11 +1902,11 @@ export class PurchasingRepo extends Context.Service<
         printedAt === null
           ? Effect.void
           : Effect.fail(
-              new InvalidState({
-                entity: "PurchaseOrder",
-                key: String(poNo),
-                message: `PO ${poNo} was printed on ${printedAt} and is locked: unlock it before changing it`,
-              }),
+              invalidState(
+                "PurchaseOrder",
+                poNo,
+                `PO ${poNo} was printed on ${printedAt} and is locked: unlock it before changing it`,
+              ),
             );
 
       /** Refuses a save of a PO's own fields or charges made over a colleague's (`Opened`). */
@@ -2068,14 +1930,10 @@ export class PurchasingRepo extends Context.Service<
             FROM suppliers WHERE code = ${input.supplierCode}
           `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
           if (!supplier) {
-            return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+            return yield* notFound("Supplier", input.supplierCode);
           }
           if (supplier.inactive) {
-            return yield* new InvalidState({
-              entity: "Supplier",
-              key: supplier.code,
-              message: "The supplier is inactive",
-            });
+            return yield* invalidState("Supplier", supplier.code, "The supplier is inactive");
           }
           yield* checkSupplierAddress(supplier.code, input.supplierAddressId);
           const deliverTo = input.deliverTo ?? "company";
@@ -2084,9 +1942,7 @@ export class PurchasingRepo extends Context.Service<
           const currencyCode = input.currencyCode ?? supplier.currencyCode;
           yield* references.check("currencyCode", "currency", currencyCode);
           if (input.exchangeRate !== undefined && currencyCode === HOME_CURRENCY) {
-            return yield* new ValidationFailed({
-              message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
-            });
+            return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
           }
 
           const order: LineOrder = {
@@ -2110,9 +1966,7 @@ export class PurchasingRepo extends Context.Service<
           }
           const needIds = needsOf.flat();
           if (new Set(needIds).size !== needIds.length) {
-            return yield* new ValidationFailed({
-              message: "The same tooling to order is on two lines",
-            });
+            return yield* invalid("The same tooling to order is on two lines");
           }
 
           // Decided once the lines have named the sales order a back-to-back PO is for.
@@ -2161,12 +2015,11 @@ export class PurchasingRepo extends Context.Service<
         header: typeof HeaderLockRow.Type,
         code: string,
       ) {
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "PurchaseOrder", key: String(header.poNo), message });
+        const refuse = (message: string) => invalidState("PurchaseOrder", header.poNo, message);
         const [supplier] = yield* sql`
           SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
-        if (!supplier) return yield* new NotFound({ entity: "Supplier", key: code });
+        if (!supplier) return yield* notFound("Supplier", code);
         if (supplier.inactive) return yield* refuse(`${supplier.code} is inactive`);
         const order = yield* getPurchaseOrder(header.poNo);
         const lines = order.lines.filter((l) => l.status !== "cancelled");
@@ -2259,9 +2112,7 @@ export class PurchasingRepo extends Context.Service<
           if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
           if (input.exchangeRate !== undefined) {
             if (input.exchangeRate !== null && currencyCode === HOME_CURRENCY) {
-              return yield* new ValidationFailed({
-                message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
-              });
+              return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
             }
             patch.exchange_rate = input.exchangeRate;
           }
@@ -2278,11 +2129,11 @@ export class PurchasingRepo extends Context.Service<
               ORDER BY pi.id LIMIT 1
             `.pipe(Effect.orDie);
             if (counted) {
-              return yield* new InvalidState({
-                entity: "PurchaseOrder",
-                key: String(input.poNo),
-                message: `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
-              });
+              return yield* invalidState(
+                "PurchaseOrder",
+                input.poNo,
+                `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
+              );
             }
           }
           if (Object.keys(patch).length > 0) {
@@ -2297,6 +2148,7 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Every charge the PO is to have, in place of what it has. */
       const setPurchaseOrderCharges = Effect.fn("PurchasingRepo.setPurchaseOrderCharges")(
         function* (
           poNo: number,
@@ -2306,8 +2158,7 @@ export class PurchasingRepo extends Context.Service<
           const header = yield* lockHeader(poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
           yield* refuseOrderChanged(poNo, { opened });
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "PurchaseOrder", key: String(poNo), message });
+          const refuse = (message: string) => invalidState("PurchaseOrder", poNo, message);
           if (header.status === "cancelled") {
             return yield* refuse(`PO ${poNo} is cancelled: it takes no charges`);
           }
@@ -2319,7 +2170,7 @@ export class PurchasingRepo extends Context.Service<
           const kept = charges.map((charge) => had.find((c) => c.id === charge.id));
           const missing = charges.find((c, i) => c.id !== undefined && !kept[i]);
           if (missing) {
-            return yield* new NotFound({ entity: "PurchaseOrderCharge", key: String(missing.id) });
+            return yield* notFound("PurchaseOrderCharge", missing.id);
           }
           for (const old of had) {
             if (old.invoiceNo === null) continue;
@@ -2445,31 +2296,25 @@ export class PurchasingRepo extends Context.Service<
             );
           }
           if (line.status === "cancelled") {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key,
-              message: "The line is cancelled",
-            });
+            return yield* invalidState("PurchaseOrderLine", key, "The line is cancelled");
           }
           if (
             line.jobOperationId !== null &&
             input.worksOrderNo !== undefined &&
             input.worksOrderNo !== line.worksOrderNo
           ) {
-            return yield* new ValidationFailed({
-              message: "An outwork line stays with the job it was raised for",
-            });
+            return yield* invalid("An outwork line stays with the job it was raised for");
           }
           const patch: Record<string, unknown> = {};
           const quantity = input.quantity ?? line.quantity;
           if (input.quantity !== undefined) {
             if (input.quantity < line.receivedQty) {
-              return yield* new ValidationFailed({
-                message: `The quantity cannot go below the ${line.receivedQty} already received`,
-              });
+              return yield* invalid(
+                `The quantity cannot go below the ${line.receivedQty} already received`,
+              );
             }
             if (line.partKind === "board" && !Number.isInteger(input.quantity)) {
-              return yield* new ValidationFailed({ message: "Board is ordered in whole sheets" });
+              return yield* invalid("Board is ordered in whole sheets");
             }
             patch.quantity = input.quantity;
           }
@@ -2477,12 +2322,11 @@ export class PurchasingRepo extends Context.Service<
             // Changing the quantity of a complete line never reopens it by accident.
             if (input.quantity !== undefined || input.reopen) {
               if (!input.reopen || quantity <= line.receivedQty) {
-                return yield* new InvalidState({
-                  entity: "PurchaseOrderLine",
+                return yield* invalidState(
+                  "PurchaseOrderLine",
                   key,
-                  message:
-                    "The line is complete: pass reopen with a quantity above the received quantity",
-                });
+                  "The line is complete: pass reopen with a quantity above the received quantity",
+                );
               }
               patch.status = line.receivedQty > 0 ? "part_received" : "open";
               patch.completed_at = null;
@@ -2502,27 +2346,21 @@ export class PurchasingRepo extends Context.Service<
           }
           if (input.sheetFt2 !== undefined) {
             if (line.priceBasis !== "per_msf") {
-              return yield* new ValidationFailed({
-                message: "Only lines priced per MSF have a sheet area",
-              });
+              return yield* invalid("Only lines priced per MSF have a sheet area");
             }
             patch.sheet_ft2 = input.sheetFt2;
           }
           if (line.priceBasis === "per_ton") {
             if (input.unitCode !== undefined && input.unitCode !== ROLL_UNIT) {
-              return yield* new ValidationFailed({
-                message: "Rolls are ordered by weight, in pounds (LB)",
-              });
+              return yield* invalid("Rolls are ordered by weight, in pounds (LB)");
             }
             if (input.worksOrderNo !== undefined && input.worksOrderNo !== null) {
-              return yield* new ValidationFailed({
-                message: "Rolls go to general stock, not to one job",
-              });
+              return yield* invalid("Rolls go to general stock, not to one job");
             }
           }
           if (input.discountPct !== undefined) {
             if (input.discountPct > 100) {
-              return yield* new ValidationFailed({ message: "A discount cannot exceed 100%" });
+              return yield* invalid("A discount cannot exceed 100%");
             }
             patch.discount_pct = input.discountPct;
           }
@@ -2534,18 +2372,16 @@ export class PurchasingRepo extends Context.Service<
           for (const [column, value] of Object.entries(expense)) {
             if (value === undefined) continue;
             if (!takesExpenseCoding(line.poType) && value.trim() !== "") {
-              return yield* new ValidationFailed({
-                message: "Only sundry lines carry expense coding",
-              });
+              return yield* invalid("Only sundry lines carry expense coding");
             }
             patch[column] = value.trim();
           }
           if (input.packSize !== undefined || input.supplierRef !== undefined) {
             const setting = (input.packSize ?? null) !== null || (input.supplierRef ?? "") !== "";
             if (setting && !takesPackDetails(line.poType)) {
-              return yield* new ValidationFailed({
-                message: "Only bought-in product lines carry a pack size or supplier ref",
-              });
+              return yield* invalid(
+                "Only bought-in product lines carry a pack size or supplier ref",
+              );
             }
             if (input.packSize !== undefined) patch.pack_size = input.packSize;
             if (input.supplierRef !== undefined) patch.supplier_ref = input.supplierRef.trim();
@@ -2562,9 +2398,7 @@ export class PurchasingRepo extends Context.Service<
             input.unitCode !== line.unitCode
           ) {
             if (line.receivedQty > 0) {
-              return yield* new ValidationFailed({
-                message: "The unit cannot change once work has come back",
-              });
+              return yield* invalid("The unit cannot change once work has come back");
             }
             patch.step_qty_each = (line.quantity * line.stepQtyEach) / quantity;
           }
@@ -2595,25 +2429,22 @@ export class PurchasingRepo extends Context.Service<
           }
           if (input.withMillScores !== undefined) {
             if (millScores.length === 0) {
-              return yield* new ValidationFailed({
-                message:
-                  "This line's sheets have no mill scores to order with: only a board line for a job whose item has mill scores does",
-              });
+              return yield* invalid(
+                "This line's sheets have no mill scores to order with: only a board line for a job whose item has mill scores does",
+              );
             }
             patch.with_mill_scores = input.withMillScores;
           }
           if (input.tooling !== undefined) {
             if (line.poType !== "tooling") {
-              return yield* new ValidationFailed({
-                message: "Only tooling PO lines buy a die or print plates",
-              });
+              return yield* invalid("Only tooling PO lines buy a die or print plates");
             }
             if (line.receivedQty > 0) {
-              return yield* new InvalidState({
-                entity: "PurchaseOrderLine",
+              return yield* invalidState(
+                "PurchaseOrderLine",
                 key,
-                message: "The die or plates came in already: change the tooling record instead",
-              });
+                "The die or plates came in already: change the tooling record instead",
+              );
             }
             const tooling = yield* resolveToolingLine(sql, input.tooling, line.id);
             Object.assign(patch, tooling.columns);
@@ -2642,11 +2473,7 @@ export class PurchasingRepo extends Context.Service<
         function* (id: number, askForRest = true) {
           const line = yield* lockLine(id);
           if (line.status === "cancelled") {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(id),
-              message: "The line is cancelled",
-            });
+            return yield* invalidState("PurchaseOrderLine", id, "The line is cancelled");
           }
           if (line.status !== "complete") {
             yield* sql`
@@ -2676,11 +2503,11 @@ export class PurchasingRepo extends Context.Service<
         function* (id: number) {
           const line = yield* lockLine(id);
           if (line.receivedQty > 0) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(id),
-              message: `${line.receivedQty} has been received; complete the line instead`,
-            });
+            return yield* invalidState(
+              "PurchaseOrderLine",
+              id,
+              `${line.receivedQty} has been received; complete the line instead`,
+            );
           }
           if (line.status !== "cancelled") {
             yield* sql`
@@ -2702,7 +2529,7 @@ export class PurchasingRepo extends Context.Service<
           Effect.flatMap(decodeReceiptSummaries),
           Effect.orDie,
         );
-        if (!summary) return yield* new NotFound({ entity: "GoodsReceipt", key: String(grnNo) });
+        if (!summary) return yield* notFound("GoodsReceipt", grnNo);
         const lines = yield* sql`
           SELECT gl.id, gl.po_line_id AS "poLineId", l.line_no AS "lineNo",
                  l.part_id AS "partId", pt.part_no AS "partNo", l.description,
@@ -2747,9 +2574,9 @@ export class PurchasingRepo extends Context.Service<
         const [existing] = yield* findGrnByKey(key);
         if (!existing) return undefined;
         if (existing.poNo !== poNo) {
-          return yield* new ValidationFailed({
-            message: `Idempotency key already used for a receipt on PO ${existing.poNo}`,
-          });
+          return yield* invalid(
+            `Idempotency key already used for a receipt on PO ${existing.poNo}`,
+          );
         }
         return yield* getGoodsReceipt(existing.grnNo).pipe(Effect.orDie);
       });
@@ -2777,11 +2604,11 @@ export class PurchasingRepo extends Context.Service<
               `.pipe(Effect.flatMap(decodeRates), Effect.orDie)
             : [];
         if (!daily) {
-          return yield* new InvalidState({
-            entity: "PurchaseOrder",
-            key: String(poNo),
-            message: `PO ${poNo} is in ${po.currencyCode} and has no exchange rate: enter the rate on the PO before booking goods in, or the stock would be costed as if ${po.currencyCode} were ${HOME_CURRENCY}`,
-          });
+          return yield* invalidState(
+            "PurchaseOrder",
+            poNo,
+            `PO ${poNo} is in ${po.currencyCode} and has no exchange rate: enter the rate on the PO before booking goods in, or the stock would be costed as if ${po.currencyCode} were ${HOME_CURRENCY}`,
+          );
         }
         yield* sql`
           UPDATE purchase_orders SET exchange_rate = ${daily.rate}, updated_at = now()
@@ -2798,20 +2625,18 @@ export class PurchasingRepo extends Context.Service<
         const header = yield* lockHeader(input.poNo);
         const direct = input.directToCustomer === true;
         if (direct && header.deliverTo !== "customer") {
-          return yield* new ValidationFailed({
-            message: `PO ${input.poNo} delivers to us, not to the customer: receive its goods into stock`,
-          });
+          return yield* invalid(
+            `PO ${input.poNo} delivers to us, not to the customer: receive its goods into stock`,
+          );
         }
         yield* settleExchangeRate(input.poNo);
 
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {
-          return yield* new ValidationFailed({ message: "A PO line appears twice" });
+          return yield* invalid("A PO line appears twice");
         }
         if (input.receivedOn !== undefined && input.receivedOn > businessDate()) {
-          return yield* new ValidationFailed({
-            message: "Goods can't be received on a date still to come",
-          });
+          return yield* invalid("Goods can't be received on a date still to come");
         }
         yield* requireOpenDay(sql, input.receivedOn, "The receipt", {
           entity: "PurchaseOrder",
@@ -2823,30 +2648,21 @@ export class PurchasingRepo extends Context.Service<
         for (const request of input.lines) {
           const line = byId.get(request.poLineId);
           if (!line) {
-            return yield* new NotFound({
-              entity: "PurchaseOrderLine",
-              key: String(request.poLineId),
-            });
+            return yield* notFound("PurchaseOrderLine", request.poLineId);
           }
           if (line.poNo !== input.poNo) {
-            return yield* new ValidationFailed({
-              message: `Line ${line.id} is on PO ${line.poNo}, not ${input.poNo}`,
-            });
+            return yield* invalid(`Line ${line.id} is on PO ${line.poNo}, not ${input.poNo}`);
           }
           if (line.status === "cancelled") {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(line.id),
-              message: "The line is cancelled",
-            });
+            return yield* invalidState("PurchaseOrderLine", line.id, "The line is cancelled");
           }
           // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
           if (line.status === "complete" && request.acceptCompleteLine !== true) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(line.id),
-              message: `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
-            });
+            return yield* invalidState(
+              "PurchaseOrderLine",
+              line.id,
+              `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
+            );
           }
           // What is still to come is the order's: part of a sheet on it, as some old POs have, may
           // be received.
@@ -2879,65 +2695,60 @@ export class PurchasingRepo extends Context.Service<
             });
           }
           if (isOverReceived(line.quantity, total) && request.acceptOverReceipt !== true) {
-            return yield* new ValidationFailed({
-              message:
-                `Line ${line.lineNo}: ${request.quantity} is more than the ` +
+            return yield* invalid(
+              `Line ${line.lineNo}: ${request.quantity} is more than the ` +
                 `${qty(Math.max(line.quantity - line.receivedQty, 0))} outstanding; ` +
                 "confirm the over-receipt to book it",
-            });
+            );
           }
           if (request.damagedQty !== undefined && request.damagedQty > request.quantity) {
-            return yield* new ValidationFailed({
-              message: `Line ${line.lineNo}: the damaged quantity is more than was received`,
-            });
+            return yield* invalid(
+              `Line ${line.lineNo}: the damaged quantity is more than was received`,
+            );
           }
           if (request.damageNote?.trim() && request.damagedQty === undefined) {
-            return yield* new ValidationFailed({
-              message: `Line ${line.lineNo}: give the damaged quantity with the damage note`,
-            });
+            return yield* invalid(
+              `Line ${line.lineNo}: give the damaged quantity with the damage note`,
+            );
           }
           if (request.notAsOrdered !== undefined) {
             if (request.notAsOrdered.trim() === "") {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo}: say what came instead of what was ordered`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo}: say what came instead of what was ordered`,
+              );
             }
             if (line.partKind !== "board" || direct) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo} is not board received into stock: only board can be set aside as not what was ordered`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo} is not board received into stock: only board can be set aside as not what was ordered`,
+              );
             }
           }
           if (request.pallets !== undefined && direct) {
-            return yield* new ValidationFailed({
-              message: `Line ${line.lineNo} went straight to the customer: it takes no pallets`,
-            });
+            return yield* invalid(
+              `Line ${line.lineNo} went straight to the customer: it takes no pallets`,
+            );
           }
           if (request.locationCode !== undefined) {
             if (line.partId === null || line.partKind === "board" || direct) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo} goes to no stock location: only stock kept on pallets does`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo} goes to no stock location: only stock kept on pallets does`,
+              );
             }
             yield* references.check("locationCode", "location", request.locationCode);
           }
           if (request.pallets !== undefined) {
             if (line.partId === null) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo} is not stocked and takes no pallets`,
-              });
+              return yield* invalid(`Line ${line.lineNo} is not stocked and takes no pallets`);
             }
             if (Math.abs(sum(request.pallets.map((p) => p.quantity)) - request.quantity) > 1e-6) {
-              return yield* new ValidationFailed({
-                message: `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
-              });
+              return yield* invalid(
+                `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
+              );
             }
             // Stock is kept to two decimals: a finer figure would round on each pallet alone
             // and leave the pallets holding more or less than the receipt.
             if (request.pallets.some((p) => Math.abs(p.quantity - qty(p.quantity)) > 1e-9)) {
-              return yield* new ValidationFailed({
-                message: `The pallets of line ${line.lineNo} take at most 2 decimals`,
-              });
+              return yield* invalid(`The pallets of line ${line.lineNo} take at most 2 decimals`);
             }
             // Board is received by the sheet: one total per receipt, no pallets or locations
             // (docs/departures.md, "Board is tracked by the sheet, by PO").
@@ -2946,9 +2757,9 @@ export class PurchasingRepo extends Context.Service<
               (request.pallets.length > 1 ||
                 request.pallets.some((p) => p.locationCode !== undefined))
             ) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.lineNo} is board: receive it as one total of sheets, with no pallets or location`,
-              });
+              return yield* invalid(
+                `Line ${line.lineNo} is board: receive it as one total of sheets, with no pallets or location`,
+              );
             }
             yield* references.checkAll(
               request.pallets.flatMap((pallet) => [
@@ -3141,7 +2952,7 @@ export class PurchasingRepo extends Context.Service<
       ) {
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {
-          return yield* new ValidationFailed({ message: "A PO line appears twice" });
+          return yield* invalid("A PO line appears twice");
         }
         const owners = yield* sql`
           SELECT l.id, l.po_no AS "poNo", po.supplier_code AS "supplierCode"
@@ -3153,15 +2964,12 @@ export class PurchasingRepo extends Context.Service<
         for (const line of input.lines) {
           const owner = poOf.get(line.poLineId);
           if (!owner) {
-            return yield* new NotFound({
-              entity: "PurchaseOrderLine",
-              key: String(line.poLineId),
-            });
+            return yield* notFound("PurchaseOrderLine", line.poLineId);
           }
           if (owner.supplierCode !== input.supplierCode) {
-            return yield* new ValidationFailed({
-              message: `PO ${owner.poNo} is from ${owner.supplierCode}, not ${input.supplierCode}`,
-            });
+            return yield* invalid(
+              `PO ${owner.poNo} is from ${owner.supplierCode}, not ${input.supplierCode}`,
+            );
           }
           byPo.set(owner.poNo, [...(byPo.get(owner.poNo) ?? []), line]);
         }
@@ -3184,6 +2992,7 @@ export class PurchasingRepo extends Context.Service<
         return receipts;
       });
 
+      /** One delivery note over several POs of a supplier: a GRN per PO, all or none. */
       const receiveSupplierDelivery = (input: ReceiveSupplierDeliveryInput) => {
         const once = receiveDeliveryInTransaction(input).pipe(sql.withTransaction);
         return once.pipe(
@@ -3224,9 +3033,7 @@ export class PurchasingRepo extends Context.Service<
           Effect.flatMap(decodeFollowUps),
           Effect.orDie,
           Effect.flatMap(([row]) =>
-            row
-              ? Effect.succeed(row)
-              : Effect.fail(new NotFound({ entity: "PurchaseFollowUp", key: String(id) })),
+            row ? Effect.succeed(row) : Effect.fail(notFound("PurchaseFollowUp", id)),
           ),
         );
 
@@ -3256,11 +3063,11 @@ export class PurchasingRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           const followUp = yield* findFollowUp(input.id);
           if (cleared.length === 0) {
-            return yield* new InvalidState({
-              entity: "PurchaseFollowUp",
-              key: String(input.id),
-              message: "The follow-up has already been cleared",
-            });
+            return yield* invalidState(
+              "PurchaseFollowUp",
+              input.id,
+              "The follow-up has already been cleared",
+            );
           }
           return followUp;
         },
@@ -3272,7 +3079,7 @@ export class PurchasingRepo extends Context.Service<
           const [line] = yield* sql`
             SELECT id FROM goods_receipt_lines WHERE id = ${input.grnLineId} FOR UPDATE
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          if (!line) return yield* new NotFound({ entity: "GoodsReceiptLine", key });
+          if (!line) return yield* notFound("GoodsReceiptLine", key);
           const pallets = yield* sql`
             UPDATE pallets p SET not_as_ordered = NULL
             FROM pallets was
@@ -3282,11 +3089,11 @@ export class PurchasingRepo extends Context.Service<
                       was.not_as_ordered AS note
           `.pipe(Effect.flatMap(decodeSetAside), Effect.orDie);
           if (pallets.length === 0) {
-            return yield* new InvalidState({
-              entity: "GoodsReceiptLine",
+            return yield* invalidState(
+              "GoodsReceiptLine",
               key,
-              message: "These sheets are not set aside: somebody has accepted or returned them",
-            });
+              "These sheets are not set aside: somebody has accepted or returned them",
+            );
           }
           const said = input.note?.trim();
           for (const pallet of pallets) {
@@ -3321,11 +3128,11 @@ export class PurchasingRepo extends Context.Service<
             SELECT status AS id FROM purchase_orders WHERE po_no = ${input.poNo}
           `.pipe(Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.String }))), Effect.orDie);
           if (status?.id === "cancelled") {
-            return yield* new InvalidState({
-              entity: "PurchaseOrder",
-              key: String(input.poNo),
-              message: `PO ${input.poNo} is cancelled: there is nothing to send`,
-            });
+            return yield* invalidState(
+              "PurchaseOrder",
+              input.poNo,
+              `PO ${input.poNo} is cancelled: there is nothing to send`,
+            );
           }
           // The files that go with it, as they are now: those named, or all, but old revisions.
           const named =
@@ -3372,18 +3179,16 @@ export class PurchasingRepo extends Context.Service<
           const { grnNo } = input;
           const key = String(grnNo);
           const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "GoodsReceipt", key, message }));
+            Effect.fail(invalidState("GoodsReceipt", key, message));
           const [grn] = yield* sql`
             SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled,
                    direct_to_customer AS "directToCustomer"
             FROM goods_receipts WHERE grn_no = ${grnNo} FOR UPDATE
           `.pipe(Effect.flatMap(decodeGrnLocks), Effect.orDie);
-          if (!grn) return yield* new NotFound({ entity: "GoodsReceipt", key });
+          if (!grn) return yield* notFound("GoodsReceipt", key);
           if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
           if (grn.directToCustomer && !input.reason?.trim()) {
-            return yield* new ValidationFailed({
-              message: "Say why this receipt is being cancelled",
-            });
+            return yield* invalid("Say why this receipt is being cancelled");
           }
           yield* lockHeader(grn.poNo);
           // Returns and supplier invoices hang off its lines: they go first.
@@ -3543,11 +3348,11 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
       const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
         function* (poNo: number, goods?: "keep" | "cancel_receipts") {
           const key = String(poNo);
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "PurchaseOrder", key, message });
+          const refuse = (message: string) => invalidState("PurchaseOrder", key, message);
           // Receipts first, as cancelling one locks it, then the order.
           const receipts = yield* sql`
             SELECT grn_no AS id FROM goods_receipts
@@ -3608,6 +3413,7 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** The supplier's own number for the order: on no document, and it locks nothing. */
       const setSupplierOrderNo = Effect.fn("PurchasingRepo.setSupplierOrderNo")(function* (input: {
         readonly poNo: number;
         readonly supplierOrderNo: string;
@@ -3619,11 +3425,12 @@ export class PurchasingRepo extends Context.Service<
           RETURNING po_no AS id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "PurchaseOrder", key: String(input.poNo) });
+          return yield* notFound("PurchaseOrder", input.poNo);
         }
         return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
       });
 
+      /** Logs that the PO went to the supplier. */
       const listToPrint = Effect.fn("PurchasingRepo.listToPrint")(function* (
         input: ListPurchaseOrdersToPrintInput,
       ) {
@@ -3656,6 +3463,7 @@ export class PurchasingRepo extends Context.Service<
           : yield* purchaseOrdersWhere(sql`po.po_no IN ${sql.in(rows.map((row) => row.value))}`);
       });
 
+      /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
       const listBoardOrdersToPrint = Effect.fn("PurchasingRepo.listBoardOrdersToPrint")(
         function* (input: { readonly kind: BoardOrderKind; readonly printed?: boolean }) {
           const kind =
@@ -3706,7 +3514,7 @@ export class PurchasingRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
           const missing = poNos.find((no) => !found.some((row) => row.value === no));
           if (missing !== undefined) {
-            return yield* new NotFound({ entity: "PurchaseOrder", key: String(missing) });
+            return yield* notFound("PurchaseOrder", missing);
           }
           const marked = yield* sql`
             UPDATE purchase_orders SET printed_at = now(), printed_by = ${yield* actorId}
@@ -3724,11 +3532,11 @@ export class PurchasingRepo extends Context.Service<
         function* (poNo: number) {
           const header = yield* lockHeader(poNo);
           if (header.printedAt === null) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrder",
-              key: String(poNo),
-              message: `PO ${poNo} is not printed, so it is not locked`,
-            });
+            return yield* invalidState(
+              "PurchaseOrder",
+              poNo,
+              `PO ${poNo} is not printed, so it is not locked`,
+            );
           }
           yield* sql`
             UPDATE purchase_orders
@@ -3748,15 +3556,15 @@ export class PurchasingRepo extends Context.Service<
           const lines = yield* lockLines(unique);
           const missing = unique.find((id) => !lines.some((line) => line.id === id));
           if (missing !== undefined) {
-            return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(missing) });
+            return yield* notFound("PurchaseOrderLine", missing);
           }
           const received = lines.find((line) => line.receivedQty > 0);
           if (received) {
-            return yield* new InvalidState({
-              entity: "PurchaseOrderLine",
-              key: String(received.id),
-              message: `PO ${received.poNo} line ${received.lineNo}: ${received.receivedQty} has been received; complete the line instead`,
-            });
+            return yield* invalidState(
+              "PurchaseOrderLine",
+              received.id,
+              `PO ${received.poNo} line ${received.lineNo}: ${received.receivedQty} has been received; complete the line instead`,
+            );
           }
           const toCancel = lines.filter((line) => line.status !== "cancelled");
           for (const line of toCancel) yield* cancelPurchaseOrderLine(line.id);
@@ -3766,6 +3574,10 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Calls a job step off against an open outwork PO of the supplier (its blanket PO): the
+       * line is added whether or not the order is printed, since the blanket is there for it.
+       */
       const addCallOffLine = Effect.fn("PurchasingRepo.addCallOffLine")(
         function* (input: {
           readonly poNo: number;
@@ -3773,8 +3585,7 @@ export class PurchasingRepo extends Context.Service<
           readonly line: PurchaseOrderLineToRaise;
         }) {
           const header = yield* lockHeader(input.poNo);
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "PurchaseOrder", key: String(input.poNo), message });
+          const refuse = (message: string) => invalidState("PurchaseOrder", input.poNo, message);
           if (header.supplierCode !== input.supplierCode) {
             return yield* refuse(`PO ${input.poNo} is from ${header.supplierCode}`);
           }
@@ -3804,7 +3615,7 @@ export class PurchasingRepo extends Context.Service<
         Effect.catchTag(["SqlError", "NotLatestSpecVersion"], Effect.die),
       );
 
-      return PurchasingRepo.of({
+      return {
         setPurchaseOrderCharges,
         listToPrint,
         listBoardOrdersToPrint,
@@ -3836,9 +3647,11 @@ export class PurchasingRepo extends Context.Service<
         listPurchaseFollowUps,
         clearPurchaseFollowUp,
         acceptReceivedBoard,
-      });
+      };
     }),
-  ).pipe(
+  },
+) {
+  static readonly layer = Layer.effect(PurchasingRepo, PurchasingRepo.make).pipe(
     Layer.provide([
       QuotingSetupRepo.layer.pipe(Layer.provide(QuoteEngines.layer)),
       InvoiceStore.layer,

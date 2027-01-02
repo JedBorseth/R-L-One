@@ -16,6 +16,7 @@ import { customerColumn } from "@/components/account-column";
 import { SupplierFilter } from "@/components/account-filter";
 import { NeedsRole } from "@/components/app/needs-role";
 import { type Column, DataTable } from "@/components/data-table";
+import { submits } from "@/components/dialog-parts";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -515,14 +516,7 @@ function DeliveryForm({
   ];
 
   return (
-    <form
-      noValidate
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void book(false);
-      }}
-    >
+    <form noValidate className="space-y-4" onSubmit={submits(() => book(false))}>
       {canReceive && (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5">

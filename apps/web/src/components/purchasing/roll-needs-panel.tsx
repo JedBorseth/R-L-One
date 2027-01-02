@@ -17,7 +17,9 @@ import { CircleAlertIcon, CylinderIcon, Loader2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
+import { InputField } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
@@ -31,14 +33,6 @@ import {
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -176,18 +170,14 @@ function RollNeedsView({
       description="Bought by the ton for general stock; each width is the one that trims least"
       action={
         needs.breaks.length > 1 ? (
-          <Select value={String(needs.breakSeq)} onValueChange={(v) => onBreak(Number(v))}>
-            <SelectTrigger size="sm" aria-label="Quantity the rolls are for" className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {needs.breaks.map((b) => (
-                <SelectItem key={b.seq} value={String(b.seq)}>
-                  {formatInteger(b.quantity)} off
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={String(needs.breakSeq)}
+            onChange={(v) => onBreak(Number(v))}
+            options={needs.breaks.map((b) => [String(b.seq), <>{formatInteger(b.quantity)} off</>])}
+            size="sm"
+            aria-label="Quantity the rolls are for"
+            className="w-36"
+          />
         ) : undefined
       }
       contentClassName="space-y-5"
@@ -293,17 +283,15 @@ function RaiseRollPo({
           onChange={(e) => setTypedPerTon(e.target.value === "" ? null : e.target.valueAsNumber)}
         />
       </Field>
-      <Field>
-        <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
-        <Input
-          id={ids.due}
-          type="date"
-          min={todayIso()}
-          className="bg-background"
-          value={dueOn}
-          onChange={(e) => setDueOn(e.target.value)}
-        />
-      </Field>
+      <InputField
+        id={ids.due}
+        label="Due"
+        type="date"
+        min={todayIso()}
+        className="bg-background"
+        value={dueOn}
+        onValue={setDueOn}
+      />
       <Button onClick={submit} disabled={busy || needs.rolls.length === 0}>
         {busy ? <Loader2Icon className="animate-spin" /> : <CylinderIcon />}
         Raise roll PO

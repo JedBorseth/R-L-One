@@ -1,12 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Choice } from "@/components/choice";
 import { machinesAtom } from "@/rpc/production";
 
 /**
@@ -43,21 +37,13 @@ export function CurrentMachineSelect({
 }) {
   const options = useCurrentMachineOptions(value);
   return (
-    <Select
+    <Choice
       value={value ?? "__all"}
-      onValueChange={(next) => onChange(next === "__all" ? undefined : next)}
-    >
-      <SelectTrigger size="sm" className="h-8 w-48" aria-label="Current machine">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="__all">Any current machine</SelectItem>
-        {options.map(([code, label]) => (
-          <SelectItem key={code} value={code}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(next) => onChange(next === "__all" ? undefined : next)}
+      options={[["__all", "Any current machine"], ...options]}
+      size="sm"
+      className="h-8 w-48"
+      aria-label="Current machine"
+    />
   );
 }

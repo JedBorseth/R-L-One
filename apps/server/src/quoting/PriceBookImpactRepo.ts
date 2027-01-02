@@ -1,6 +1,5 @@
 import {
   businessDate,
-  NotFound,
   PriceBook,
   PriceBookImpact,
   type PriceBookImpactInput,
@@ -8,7 +7,6 @@ import {
   type QuoteTypeId,
   QuotingRatesImpact,
   type QuotingRatesImpactInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { marginOf, type QuotingContext, r2, r4, withQuoteRates } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -17,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 import { PriceBookRepo } from "./PriceBookRepo.ts";
 import { raiseBookBody } from "./PriceIncreaseRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
@@ -83,18 +82,10 @@ const decodeBook = Schema.decodeUnknownEffect(PriceBook);
  * its margin worked out at the price it sells at now: the item's quantity breaks, or the
  * quote's saved prices. Nothing is changed.
  */
-export class PriceBookImpactRepo extends Context.Service<
-  PriceBookImpactRepo,
+export class PriceBookImpactRepo extends Context.Service<PriceBookImpactRepo>()(
+  "rl-one/quoting/PriceBookImpactRepo",
   {
-    readonly impact: (input: PriceBookImpactInput) => Effect.Effect<PriceBookImpact, NotFound>;
-    readonly rates: (
-      input: QuotingRatesImpactInput,
-    ) => Effect.Effect<QuotingRatesImpact, NotFound | ValidationFailed>;
-  }
->()("rl-one/quoting/PriceBookImpactRepo") {
-  static readonly layer = Layer.effect(
-    PriceBookImpactRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const books = yield* PriceBookRepo;
       const setup = yield* QuotingSetupRepo;
@@ -117,10 +108,7 @@ export class PriceBookImpactRepo extends Context.Service<
             (w) => w.id === input.scheduledId,
           );
           if (!waiting) {
-            return yield* new NotFound({
-              entity: "ScheduledPriceBook",
-              key: String(input.scheduledId),
-            });
+            return yield* notFound("ScheduledPriceBook", input.scheduledId);
           }
           const { body, currency, effectiveDate } = waiting;
           return { before: book, after: new PriceBook({ ...book, body, currency, effectiveDate }) };
@@ -138,7 +126,7 @@ export class PriceBookImpactRepo extends Context.Service<
             WHERE pi.id = ${input.increaseId} AND pi.kind = 'supplier' AND NOT pi.record_only
           `);
           if (!increase || increase.bookCode !== book.code) {
-            return yield* new NotFound({ entity: "PriceIncrease", key: String(input.increaseId) });
+            return yield* notFound("PriceIncrease", input.increaseId);
           }
           const effectiveDate = increase.effectiveDate as PriceBook["effectiveDate"];
           if (increase.raised) {
@@ -323,19 +311,14 @@ export class PriceBookImpactRepo extends Context.Service<
         if (scheduledId !== undefined) {
           const waiting = yield* schedule.get(scheduledId);
           if (waiting.ratesKey !== ratesKey) {
-            return yield* new NotFound({
-              entity: "ScheduledQuotingRates",
-              key: String(scheduledId),
-            });
+            return yield* notFound("ScheduledQuotingRates", scheduledId);
           }
           const { changes, effectiveDate } = waiting;
           return { before: today, after: { ...today, ...changes }, effectiveDate, past: false };
         }
         if (value !== undefined) {
           if (!isTable(value)) {
-            return yield* new ValidationFailed({
-              message: `The ${ratesKey} rate table must be an object`,
-            });
+            return yield* invalid(`The ${ratesKey} rate table must be an object`);
           }
           return { before: today, after: value, effectiveDate: businessDate(), past: false };
         }
@@ -349,9 +332,7 @@ export class PriceBookImpactRepo extends Context.Service<
       ) {
         const { ratesKey } = input;
         if (!engines.ratesKeys().has(ratesKey)) {
-          return yield* new ValidationFailed({
-            message: `No quote type uses a rate table called "${ratesKey}"`,
-          });
+          return yield* invalid(`No quote type uses a rate table called "${ratesKey}"`);
         }
         const target = yield* targetOf(input.targetMarginPct);
         const change = yield* tables(input);
@@ -383,9 +364,11 @@ export class PriceBookImpactRepo extends Context.Service<
         });
       });
 
-      return PriceBookImpactRepo.of({ impact, rates });
+      return { impact, rates };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PriceBookImpactRepo, PriceBookImpactRepo.make);
 
   /** With what it reads through; needs `SqlClient`. */
   static readonly live = PriceBookImpactRepo.layer.pipe(

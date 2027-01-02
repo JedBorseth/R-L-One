@@ -1,4 +1,4 @@
-import { type IsoDate, type JobSheet, NotFound, OrderLineJob } from "@rl-one/domain";
+import { type IsoDate, OrderLineJob } from "@rl-one/domain";
 import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -6,6 +6,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_JOBS_FROM, BOARD_LAST_DUE_ON, boardState } from "../queues/boardSql.ts";
+import { notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { type CalendarView, isOpenDay, PLANT, ProductionCalendar } from "./Calendar.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { LATE_FINISH_JSON } from "./lateSteps.ts";
@@ -14,9 +16,7 @@ import { MADE_QTY, ORDER_SHIPPED } from "./rows.ts";
 import { NEXT_PLACE, NEXT_STARTED } from "./stepSql.ts";
 
 const LastMachine = Schema.Struct({ code: Schema.String, name: Schema.String });
-const decodeJobs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...OrderLineJob.fields, lastMachine: Schema.NullOr(LastMachine) })),
-);
+const readJobs = rowsOf({ ...OrderLineJob.fields, lastMachine: Schema.NullOr(LastMachine) });
 
 /**
  * Whether nothing can finish on the day a job is due, by the calendar planning goes by
@@ -42,17 +42,10 @@ const dueOnClosedDay = (
  * A job belongs to the order when it is made for one of its lines, is split from a job that is,
  * or is a component job of a kit job that is.
  */
-export class OrderLineJobs extends Context.Service<
-  OrderLineJobs,
+export class OrderLineJobs extends Context.Service<OrderLineJobs>()(
+  "rl-one/production/OrderLineJobs",
   {
-    readonly list: (orderNo: number, asOf: IsoDate) => Effect.Effect<ReadonlyArray<OrderLineJob>>;
-    /** The job's sheet, if the job is the order's; NotFound otherwise, as for no job at all. */
-    readonly sheet: (orderNo: number, woNo: number) => Effect.Effect<JobSheet, NotFound>;
-  }
->()("rl-one/production/OrderLineJobs") {
-  static readonly layer = Layer.effect(
-    OrderLineJobs,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const sheets = yield* JobSheetRepo;
       const calendar = yield* ProductionCalendar;
@@ -90,7 +83,7 @@ export class OrderLineJobs extends Context.Service<
           JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
           WHERE l.order_no = ${orderNo}
           ORDER BY l.line_no, w.kit_wo_no NULLS FIRST, w.split_from_wo_no NULLS FIRST, w.wo_no
-        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        `.pipe(readJobs);
         if (jobs.length === 0) return [];
         const due = jobs.map((job) => job.dueOn).sort();
         const view = yield* calendar.view(
@@ -104,6 +97,7 @@ export class OrderLineJobs extends Context.Service<
         );
       });
 
+      /** The job's sheet, if the job is the order's; NotFound otherwise, as for no job at all. */
       const sheet = Effect.fn("OrderLineJobs.sheet")(function* (orderNo: number, woNo: number) {
         const [row] = yield* sql`
           SELECT 1 AS found FROM works_orders w
@@ -111,11 +105,13 @@ export class OrderLineJobs extends Context.Service<
           JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
           WHERE w.wo_no = ${woNo} AND l.order_no = ${orderNo}
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!row) return yield* notFound("WorksOrder", woNo);
         return yield* sheets.get(woNo);
       });
 
       return { list, sheet };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OrderLineJobs, OrderLineJobs.make);
 }

@@ -6,7 +6,6 @@ import {
   innerNumberOut,
   innerSleeveOf,
   JobSheet,
-  NotFound,
   orderSheetOf,
   orderSheetsNeeded,
   partitionsOnSheet,
@@ -23,6 +22,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { ITEM_GAPS } from "../specs/itemGaps.ts";
 import { HELD_PALLETS, HELD_QTY, PURCHASE_LINES } from "./kitRows.ts";
 import { isSundryLine } from "./outworkSql.ts";
@@ -146,7 +147,7 @@ const BoardRow = Schema.Struct({
   chop16ths: Schema.NullOr(Schema.Int),
   boardCombination: Schema.NullOr(BoardCombination),
 });
-const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
+const readBoard = rowsAs(BoardRow);
 
 /** A board decision that put the job on stock sheets (decided or processed), the latest. */
 const StockDecisionRow = Schema.Struct({
@@ -161,7 +162,7 @@ const StockDecisionRow = Schema.Struct({
   rest: Schema.Int,
   boardCombination: Schema.NullOr(BoardCombination),
 });
-const decodeStockDecision = Schema.decodeUnknownEffect(Schema.Array(StockDecisionRow));
+const readStockDecision = rowsAs(StockDecisionRow);
 
 const OperationFacts = Schema.Struct({
   capabilities: Schema.Array(Schema.String),
@@ -211,13 +212,10 @@ const KIT_OF = `(
   LEFT JOIN LATERAL job_design(kp.spec_version_id, kw.kept_design) kv ON true
   WHERE kw.wo_no = w.kit_wo_no)`;
 
-export class JobSheetRepo extends Context.Service<
-  JobSheetRepo,
-  { readonly get: (woNo: number) => Effect.Effect<JobSheet, NotFound> }
->()("rl-one/production/JobSheetRepo") {
-  static readonly layer = Layer.effect(
-    JobSheetRepo,
-    Effect.gen(function* () {
+export class JobSheetRepo extends Context.Service<JobSheetRepo>()(
+  "rl-one/production/JobSheetRepo",
+  {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const get = Effect.fn("JobSheetRepo.get")(function* (woNo: number) {
@@ -322,7 +320,7 @@ export class JobSheetRepo extends Context.Service<
           LEFT JOIN reference_codes pt ON pt.kind = 'pallet_type' AND pt.code = v.pallet_type_code
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
-        if (!header) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        if (!header) return yield* notFound("WorksOrder", woNo);
         const versionId = header.versionId as number | null;
         const lineId = header.salesOrderLineId as number | null;
 
@@ -421,7 +419,7 @@ export class JobSheetRepo extends Context.Service<
                 JOIN supplier_materials sm ON sm.id = v.${material}
                 JOIN materials m ON m.id = sm.material_id
                 JOIN suppliers su ON su.code = sm.supplier_code
-              `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
+              `.pipe(readBoard);
         };
         const boards = yield* boardsOf(false);
         // A board decision to cut the job from stock sheets takes the place of the item's board.
@@ -444,7 +442,7 @@ export class JobSheetRepo extends Context.Service<
           JOIN materials bm ON bm.id = bp.material_id
           WHERE d.wo_no = ${woNo} AND d.choice = 'stock' AND d.status IN ('decided', 'processed')
           ORDER BY d.id DESC LIMIT 1
-        `.pipe(Effect.flatMap(decodeStockDecision), Effect.orDie);
+        `.pipe(readStockDecision);
         const innerBoards = facts.innerSleeve ? yield* boardsOf(true) : [];
 
         const boardOrders = yield* sql`
@@ -789,5 +787,7 @@ export class JobSheetRepo extends Context.Service<
 
       return { get };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(JobSheetRepo, JobSheetRepo.make);
 }

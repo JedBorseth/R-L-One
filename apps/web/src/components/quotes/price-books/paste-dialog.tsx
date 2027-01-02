@@ -1,15 +1,8 @@
 import { useId, useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
-import { Button } from "@/components/ui/button";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -77,14 +70,11 @@ export function PasteDialog({
       }}
     >
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Paste new prices — {book.name}</DialogTitle>
-          <DialogDescription>
-            In Excel, select the price block — grade names in the first column and one column per
-            tier, in the same order as below — copy, and paste here. A header row is fine. Blank
-            cells become “price on request”.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Paste new prices — {book.name}</>}>
+          In Excel, select the price block — grade names in the first column and one column per
+          tier, in the same order as below — copy, and paste here. A header row is fine. Blank cells
+          become “price on request”.
+        </DialogHead>
         <p className="text-muted-foreground text-xs">
           {book.name} tiers: {book.body.tiers.map((t) => t.label).join(" · ")}
         </p>
@@ -238,18 +228,13 @@ export function PasteDialog({
             </div>
           </div>
         )}
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={!grid.rows.length || grid.refused.length > 0 || saving}
-            onClick={apply}
-          >
-            {saving ? "Saving…" : "Apply and save"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={() => onOpenChange(false)}
+          save={saving ? "Saving…" : "Apply and save"}
+          disabled={!grid.rows.length || grid.refused.length > 0 || saving}
+          onSave={apply}
+        />
       </DialogContent>
     </Dialog>
   );

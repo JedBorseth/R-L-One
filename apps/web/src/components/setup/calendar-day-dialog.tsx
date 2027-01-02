@@ -5,17 +5,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { date, todayIso } from "@/lib/format";
 import { allMachinesAtom, calendarKey, setCalendarDayMutation } from "@/rpc/setup";
@@ -145,21 +138,12 @@ function CalendarDayFormBody({
   ];
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{isNew ? "Set a day's hours" : `Change ${date(day.day)}`}</DialogTitle>
-        <DialogDescription>
-          {isNew
-            ? "A holiday, a closed day, a short day or overtime. A machine's day overrides the plant's."
-            : `Working hours for ${day.machineCode ?? "the whole plant"}. A machine's day overrides the plant's.`}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={isNew ? "Set a day's hours" : `Change ${date(day.day)}`}>
+        {isNew
+          ? "A holiday, a closed day, a short day or overtime. A machine's day overrides the plant's."
+          : `Working hours for ${day.machineCode ?? "the whole plant"}. A machine's day overrides the plant's.`}
+      </DialogHead>
 
       <div className="grid gap-5 px-6 py-5">
         {isNew && (
@@ -216,14 +200,11 @@ function CalendarDayFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save day</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

@@ -5,6 +5,7 @@ import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { submits } from "@/components/dialog-parts";
 import { OrderingFields } from "@/components/quotes/ordering-fields";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
@@ -77,13 +78,7 @@ export function SpecOrdering({
           <dd className="text-right">{ordering.reorderFrequency || none}</dd>
         </dl>
       ) : (
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit(draft);
-          }}
-        >
+        <form className="grid gap-3" onSubmit={submits(() => submit(draft))}>
           <OrderingFields value={draft} onChange={setDraft} disabled={pending} />
           <div className="flex justify-end gap-2">
             <Button

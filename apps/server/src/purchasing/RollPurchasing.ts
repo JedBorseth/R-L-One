@@ -1,20 +1,14 @@
 import {
   AlreadyExists,
-  type CurrentUser,
   convertPrice,
   HOME_PRICE_CURRENCY,
-  InvalidState,
   type IsoDate,
   LB_PER_TON,
-  type NotFound,
-  type PurchaseOrder,
   type QuoteTypeId,
   RollNeed,
   RollNeeds,
   RollNeedsBreak,
   roundPrice,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import type { CalcColumn, RollOrder } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -24,6 +18,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { type RollGradeRow, rollGradeNamed } from "../stock/rollGrades.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
@@ -52,12 +48,10 @@ const RollPartRow = Schema.Struct({
   freeLbs: Schema.Number,
   onOrderLbs: Schema.Number,
 });
-const decodeQuoteNos = Schema.decodeUnknownEffect(Schema.Array(QuoteNoRow));
-const decodeGrades = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ grade: Schema.String })),
-);
-const decodeQuantities = Schema.decodeUnknownEffect(Schema.Array(QuantityRow));
-const decodeRollParts = Schema.decodeUnknownEffect(Schema.Array(RollPartRow));
+const readQuoteNos = rowsAs(QuoteNoRow);
+const readGrades = rowsOf({ grade: Schema.String });
+const readQuantities = rowsAs(QuantityRow);
+const readRollParts = rowsAs(RollPartRow);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -111,24 +105,10 @@ const groupRolls = (rolls: ReadonlyArray<RollOrder>) => {
  * bought by the ton and go to general stock; each roll part's width and basis weight turn
  * the MSF the job needs into pounds to order.
  */
-export class RollPurchasing extends Context.Service<
-  RollPurchasing,
+export class RollPurchasing extends Context.Service<RollPurchasing>()(
+  "rl-one/purchasing/RollPurchasing",
   {
-    readonly needs: (
-      input: RollSourceInput,
-    ) => Effect.Effect<RollNeeds, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly raise: (
-      input: RaiseRollPurchaseOrderInput,
-    ) => Effect.Effect<
-      PurchaseOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/purchasing/RollPurchasing") {
-  static readonly layer = Layer.effect(
-    RollPurchasing,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const quotes = yield* QuoteRepo;
       const engines = yield* QuoteEngines;
@@ -137,20 +117,20 @@ export class RollPurchasing extends Context.Service<
 
       const quoteNoOf = Effect.fn("RollPurchasing.quoteNoOf")(function* (input: RollSourceInput) {
         if ((input.quoteNo === undefined) === (input.specNo === undefined)) {
-          return yield* new ValidationFailed({ message: "Give either a quote or an item" });
+          return yield* invalid("Give either a quote or an item");
         }
         if (input.quoteNo !== undefined) return input.quoteNo;
         const [row] = yield* sql`
           SELECT q.quote_no AS "quoteNo" FROM quotes q JOIN specs s ON s.id = q.spec_id
           WHERE s.item_no = ${input.specNo!}
           ORDER BY q.quote_no DESC LIMIT 1
-        `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
+        `.pipe(readQuoteNos);
         if (!row) {
-          return yield* new InvalidState({
-            entity: "Spec",
-            key: input.specNo!,
-            message: "The item was not made from a quote: order its rolls from purchasing",
-          });
+          return yield* invalidState(
+            "Spec",
+            input.specNo!,
+            "The item was not made from a quote: order its rolls from purchasing",
+          );
         }
         return row.quoteNo;
       });
@@ -172,8 +152,7 @@ export class RollPurchasing extends Context.Service<
           ORDER BY p.active DESC, p.id
           LIMIT 1
         `.pipe(
-          Effect.flatMap(decodeRollParts),
-          Effect.orDie,
+          readRollParts,
           Effect.map((rows) => rows[0]),
         );
 
@@ -198,7 +177,7 @@ export class RollPurchasing extends Context.Service<
                 JOIN roll_grades g ON g.active AND lower(g.code) = lower(m.grade)
                 WHERE s.item_no = ${specNo}
                 ORDER BY v.version_no DESC LIMIT 1
-              `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+              `.pipe(readGrades);
         return yield* rollGradeNamed(sql, item?.grade ?? quoted);
       });
 
@@ -207,11 +186,7 @@ export class RollPurchasing extends Context.Service<
         const quote = yield* quotes.get(quoteNo);
         const key = quote.reference;
         if (quote.status !== "won") {
-          return yield* new InvalidState({
-            entity: "Quote",
-            key,
-            message: "Mark the quote won before ordering its rolls",
-          });
+          return yield* invalidState("Quote", key, "Mark the quote won before ordering its rolls");
         }
         const columns: ReadonlyArray<CalcColumn> =
           isRecord(quote.results) && Array.isArray(quote.results.columns)
@@ -219,20 +194,14 @@ export class RollPurchasing extends Context.Service<
             : [];
         const breaks = quote.breaks.filter((b) => columns[b.seq - 1] !== undefined);
         if (breaks.length === 0) {
-          return yield* new InvalidState({
-            entity: "Quote",
-            key,
-            message: "The quote has no priced breaks",
-          });
+          return yield* invalidState("Quote", key, "The quote has no priced breaks");
         }
 
         let chosen = breaks[0]!;
         if (input.breakSeq !== undefined) {
           const b = breaks.find((x) => x.seq === input.breakSeq);
           if (!b) {
-            return yield* new ValidationFailed({
-              message: `The quote has no break ${input.breakSeq}`,
-            });
+            return yield* invalid(`The quote has no break ${input.breakSeq}`);
           }
           chosen = b;
         } else if (quote.salesOrderNo !== null) {
@@ -240,7 +209,7 @@ export class RollPurchasing extends Context.Service<
           const [line] = yield* sql`
             SELECT quantity::float8 AS quantity FROM sales_order_lines
             WHERE order_no = ${quote.salesOrderNo} ORDER BY line_no LIMIT 1
-          `.pipe(Effect.flatMap(decodeQuantities), Effect.orDie);
+          `.pipe(readQuantities);
           if (line) {
             chosen = breaks.reduce((best, b) =>
               Math.abs(b.quantity - line.quantity) < Math.abs(best.quantity - line.quantity)
@@ -256,12 +225,11 @@ export class RollPurchasing extends Context.Service<
         const draft = engines.toSpec(quoteType, run.inputs, columns[chosen.seq - 1]!, ctx);
         const groups = groupRolls(draft?.rolls ?? []);
         if (groups.length === 0) {
-          return yield* new InvalidState({
-            entity: "Quote",
+          return yield* invalidState(
+            "Quote",
             key,
-            message:
-              "The quote needs no rolls: only a chipboard partition, a sheeter quote or a pad on roll stock is cut from them",
-          });
+            "The quote needs no rolls: only a chipboard partition, a sheeter quote or a pad on roll stock is cut from them",
+          );
         }
 
         const rolls: Array<RollNeed> = [];
@@ -324,9 +292,9 @@ export class RollPurchasing extends Context.Service<
                     (e): e is AlreadyExists => e instanceof AlreadyExists,
                     (e) =>
                       Effect.fail(
-                        new ValidationFailed({
-                          message: `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                        }),
+                        invalid(
+                          `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
+                        ),
                       ),
                   ),
                 );
@@ -335,9 +303,9 @@ export class RollPurchasing extends Context.Service<
             const price =
               input.pricePerTon ?? convertPrice(roll.quotedPerTon, HOME_PRICE_CURRENCY, currency);
             if (price === null) {
-              return yield* new ValidationFailed({
-                message: `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
-              });
+              return yield* invalid(
+                `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
+              );
             }
             lines.push({
               partId,
@@ -371,7 +339,9 @@ export class RollPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return RollPurchasing.of({ needs, raise });
+      return { needs, raise };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(RollPurchasing, RollPurchasing.make);
 }

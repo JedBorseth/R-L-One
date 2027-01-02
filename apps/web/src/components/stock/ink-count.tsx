@@ -5,6 +5,8 @@ import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
+import { submits } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { pailsLabel, pailsText } from "@/components/stock/ink-model";
 import { useSure } from "@/components/sure";
@@ -12,13 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { countInkAtom, inkKeys } from "@/rpc/ink";
@@ -189,14 +184,7 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
   };
 
   return (
-    <form
-      className="grid gap-3"
-      aria-label={`Count ${ink.colour}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form className="grid gap-3" aria-label={`Count ${ink.colour}`} onSubmit={submits(save)}>
       <div>
         <div className="font-medium">Count {ink.colour}</div>
         <div className="text-muted-foreground text-xs">
@@ -219,18 +207,14 @@ function CountForm({ ink, onDone }: { readonly ink: CountableInk; readonly onDon
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-part`}>Part pail</Label>
-            <Select value={part} onValueChange={setPart}>
-              <SelectTrigger id={`${id}-part`} className="w-full" aria-label="Part pail">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PART_PAILS.map((p) => (
-                  <SelectItem key={p} value={String(p)}>
-                    {partPailLabels[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={part}
+              onChange={setPart}
+              options={PART_PAILS.map((p) => [String(p), partPailLabels[p]])}
+              id={`${id}-part`}
+              className="w-full"
+              aria-label="Part pail"
+            />
           </div>
           <div className="text-muted-foreground col-span-2 text-xs" aria-live="polite">
             {Number.isNaN(quantity)

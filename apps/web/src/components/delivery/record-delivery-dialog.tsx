@@ -11,7 +11,7 @@ import {
   type StopLine,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { ClipboardCheckIcon, Loader2Icon } from "lucide-react";
+import { ClipboardCheckIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -19,19 +19,13 @@ import {
   ProofCustomerTick,
 } from "@/components/despatch/proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "@/components/despatch/proof-upload";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { drawReceipt } from "@/components/driver/receipt";
 import { goodsLines } from "@/components/driver/receipt-lines";
 import { SignaturePad, type SignaturePadHandle } from "@/components/driver/signature-pad";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -173,15 +167,12 @@ function RecordDeliveryForm({
       className="max-h-[92dvh] overflow-y-auto sm:max-w-lg"
       dirty={receiver !== "" || note !== "" || inked || file !== null}
     >
-      <DialogHeader>
-        <DialogTitle>Record the delivery of BOL {d.despatchNo}</DialogTitle>
-        <DialogDescription>
-          {pickup
-            ? `${d.customerName} picked it up. They can sign here on the screen.`
-            : `${d.haulier || "A carrier"} took it to ${endOn(d.customerName)}`}{" "}
-          Nobody is emailed.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Record the delivery of BOL {d.despatchNo}</>}>
+        {pickup
+          ? `${d.customerName} picked it up. They can sign here on the screen.`
+          : `${d.haulier || "A carrier"} took it to ${endOn(d.customerName)}`}{" "}
+        Nobody is emailed.
+      </DialogHead>
       <div
         className="grid grid-cols-2 gap-2"
         role="radiogroup"
@@ -273,15 +264,13 @@ function RecordDeliveryForm({
         </div>
       )}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={() => void save()}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save delivery
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={busy}
+        save="Save delivery"
+        busy={busy}
+        onSave={() => void save()}
+      />
     </DialogContent>
   );
 }

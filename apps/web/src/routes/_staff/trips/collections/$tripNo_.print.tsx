@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
+import { Choice } from "@/components/choice";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
 import {
   DocumentSkeleton,
@@ -14,13 +15,6 @@ import {
 import { tripPdfTitle } from "@/components/trips/pdf/trip-pdf-doc";
 import { useTripPdf } from "@/components/trips/pdf/use-trip-pdf";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { recordNo } from "@/lib/record-no";
 import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
@@ -106,22 +100,14 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
     void navigate({ search: next === undefined ? {} : { supplier: next }, replace: true });
   // A supplier no longer on the trip is no choice: the select then shows none chosen.
   const sheetFor = suppliers.length > 1 && (
-    <Select
+    <Choice
       value={known ? (supplier ?? WHOLE_TRIP) : ""}
-      onValueChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
-    >
-      <SelectTrigger className="w-64" aria-label="Sheet for">
-        <SelectValue placeholder="Sheet for…" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
-        {suppliers.map(([supplierCode, supplierName]) => (
-          <SelectItem key={supplierCode} value={supplierCode}>
-            {supplierName}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(v) => showSheetFor(v === WHOLE_TRIP ? undefined : v)}
+      options={[[WHOLE_TRIP, "Whole trip"], ...suppliers]}
+      placeholder="Sheet for…"
+      className="w-64"
+      aria-label="Sheet for"
+    />
   );
   if (trip.collections.length === 0 || !known) {
     return (

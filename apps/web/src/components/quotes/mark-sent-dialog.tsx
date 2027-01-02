@@ -4,15 +4,9 @@ import * as Exit from "effect/Exit";
 import { SendIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -141,25 +135,15 @@ function MarkSentForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <LoadQuoteContact quotes={drafts} onContact={setContact} />
-      <DialogHeader>
-        <DialogTitle>
-          {asked ? `Did ${named(drafts)} go to the customer?` : `Mark ${named(drafts)} sent`}
-        </DialogTitle>
-        <DialogDescription>
-          {asked && (drafts.length === 1 ? "It is still a draft. " : "They are still drafts. ")}
-          Marking {drafts.length === 1 ? "it" : "them"} sent keeps the prices as they went and
-          raises the follow-ups.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={asked ? `Did ${named(drafts)} go to the customer?` : `Mark ${named(drafts)} sent`}
+      >
+        {asked && (drafts.length === 1 ? "It is still a draft. " : "They are still drafts. ")}
+        Marking {drafts.length === 1 ? "it" : "them"} sent keeps the prices as they went and raises
+        the follow-ups.
+      </DialogHead>
       {drafts.map((q) => (
         <QuotePriceCautions key={q.quoteNo} quote={q} sent named={drafts.length > 1} />
       ))}
@@ -183,14 +167,13 @@ function MarkSentForm({
           ))}
         </ul>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-          {asked ? "Not yet" : "Cancel"}
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Marking…" : "Mark sent"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        locked={pending}
+        cancel={asked ? "Not yet" : "Cancel"}
+        save={pending ? "Marking…" : "Mark sent"}
+        disabled={pending}
+      />
     </form>
   );
 }

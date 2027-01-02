@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
+import { Choice } from "@/components/choice";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { ExportRowsButton } from "@/components/data-table/export-csv-button";
 import { ListHead } from "@/components/data-table/frozen";
@@ -23,13 +24,6 @@ import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { jobCsvColumns } from "@/components/exports/list-columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   FollowFilterControls,
@@ -155,21 +149,14 @@ function JobListToolbar({
           className="h-8 pl-8"
         />
       </div>
-      <Select
+      <Choice
         value={state.view}
-        onValueChange={(view) => onChange({ ...state, view: view as JobListView })}
-      >
-        <SelectTrigger size="sm" className="h-8 w-48" aria-label="Show">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {jobListViews.map((view) => (
-            <SelectItem key={view} value={view}>
-              {viewLabel[view]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        onChange={(view) => onChange({ ...state, view: view as JobListView })}
+        options={jobListViews.map((view) => [view, viewLabel[view]])}
+        size="sm"
+        className="h-8 w-48"
+        aria-label="Show"
+      />
       <CurrentMachineSelect
         value={state.machine}
         onChange={(machine) => onChange({ ...state, machine })}

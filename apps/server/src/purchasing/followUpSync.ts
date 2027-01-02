@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * Supplier follow-ups that settle themselves: the goods came, went back or were cancelled, so
@@ -9,15 +10,9 @@ import { actorId } from "../shared/Actor.ts";
  * supplier invoices change, in the same transaction.
  */
 
-const decodeFollowUps = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, reason: Schema.String, quantity: Schema.Number })),
-);
-const decodeWaiting = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ poLineId: Schema.Int, waiting: Schema.Number })),
-);
-const decodeQuantity = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ quantity: Schema.Number })),
-);
+const readFollowUps = rowsOf({ id: Schema.Int, reason: Schema.String, quantity: Schema.Number });
+const readWaiting = rowsOf({ poLineId: Schema.Int, waiting: Schema.Number });
+const readQuantity = rowsOf({ quantity: Schema.Number });
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -64,13 +59,13 @@ export const syncBilledAhead = Effect.fn("purchasing.syncBilledAhead")(function*
         SELECT 1 FROM purchase_follow_ups f WHERE f.po_line_id = l.id
           AND f.reason = 'billed_not_received' AND f.cleared_at IS NULL))
     ORDER BY l.id
-  `.pipe(Effect.flatMap(decodeWaiting), Effect.orDie);
+  `.pipe(readWaiting);
   for (const { poLineId, waiting } of rows) {
     const open = yield* sql`
       SELECT id, reason, quantity::float8 AS quantity FROM purchase_follow_ups
       WHERE po_line_id = ${poLineId} AND reason = 'billed_not_received' AND cleared_at IS NULL
       ORDER BY id FOR UPDATE
-    `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+    `.pipe(readFollowUps);
     const [first, ...others] = open;
     const gone = waiting > 0 ? others : open;
     if (gone.length > 0) {
@@ -111,7 +106,7 @@ export const settleWithReturn = Effect.fn("purchasing.settleWithReturn")(functio
     WHERE grn_line_id = ${input.grnLineId} AND cleared_at IS NULL
       AND reason IN ${sql.in(REPLACED_BY_RETURN)}
     ORDER BY id FOR UPDATE
-  `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+  `.pipe(readFollowUps);
   for (const reason of REPLACED_BY_RETURN) {
     let left = input.quantity;
     for (const followUp of open.filter((f) => f.reason === reason)) {
@@ -150,7 +145,7 @@ export const settleWithReturn = Effect.fn("purchasing.settleWithReturn")(functio
              - coalesce((SELECT sum(r.credited_quantity) FROM supplier_returns r
                          WHERE r.grn_line_id = ${input.grnLineId} AND r.cancelled_at IS NULL), 0),
              0)::float8 AS quantity
-  `.pipe(Effect.flatMap(decodeQuantity), Effect.orDie);
+  `.pipe(readQuantity);
   return Math.min(credited?.quantity ?? 0, input.quantity);
 });
 

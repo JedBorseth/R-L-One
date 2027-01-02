@@ -6,12 +6,12 @@ import {
   PieceMeasures,
   type PriceUnit,
   unpriceable,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
+import { invalid } from "../shared/refusals.ts";
 
 /**
  * Price units on a line (docs/sales.md, "How a line is priced"): lines are kept per a number of
@@ -78,9 +78,9 @@ export const requirePieceUnit = Effect.fn("priceUnits.requirePieceUnit")(functio
   code: string,
 ) {
   if (PIECE_UNITS.has(code) || isPieceUnit(yield* findUnit(sql, code))) return;
-  return yield* new ValidationFailed({
-    message: `An item is priced each, per hundred, per 1,000 or as a lot, not per ${code}`,
-  });
+  return yield* invalid(
+    `An item is priced each, per hundred, per 1,000 or as a lot, not per ${code}`,
+  );
 });
 
 /**
@@ -124,9 +124,7 @@ export const typedLinePrice = Effect.fn("priceUnits.typedLinePrice")(function* (
   const measures = isPieceUnit(unit) ? NO_MEASURES : yield* partMeasures(sql, typed.partId);
   const priced = linePriceFrom(typed.price, unit, measures);
   if (priced === null) {
-    return yield* new ValidationFailed({
-      message: `${typed.where}: ${unpriceable(unit, typed.partNo)}`,
-    });
+    return yield* invalid(`${typed.where}: ${unpriceable(unit, typed.partNo)}`);
   }
   return priced;
 });

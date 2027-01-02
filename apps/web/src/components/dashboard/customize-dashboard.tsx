@@ -5,16 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { PANELS, panelsAllowed } from "@/components/dashboard/layout";
 import { DASHBOARDS, type DashboardId, type PanelId } from "@/components/dashboard/views";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { setMyDashboardMutation, staffKey } from "@/rpc/access";
@@ -114,12 +108,9 @@ function CustomizeForm({
 
   return (
     <div className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>Customize your {name} dashboard</DialogTitle>
-        <DialogDescription>
-          Tick the panels you want and move them up or down. Only you see this.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Customize your {name} dashboard</>}>
+        Tick the panels you want and move them up or down. Only you see this.
+      </DialogHead>
       <ol aria-label="Panels" className="-mx-1 max-h-[60vh] space-y-1 overflow-y-auto px-1">
         {order.map((id, index) => {
           const panel = PANELS[id];
@@ -168,15 +159,13 @@ function CustomizeForm({
         })}
       </ol>
       {error && <p className="text-destructive text-sm">{error}</p>}
-      <DialogFooter className="gap-2 sm:justify-between">
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={pending || !custom}
-          onClick={() => submit(null)}
-        >
-          Reset to the {name} default
-        </Button>
+      <DialogButtons
+        className="gap-2 sm:justify-between"
+        quiet
+        onCancel={() => submit(null)}
+        locked={pending || !custom}
+        cancel={<>Reset to the {name} default</>}
+      >
         <div className="flex gap-2">
           <Button type="button" variant="outline" disabled={pending} onClick={onDone}>
             Cancel
@@ -189,7 +178,7 @@ function CustomizeForm({
             Save
           </Button>
         </div>
-      </DialogFooter>
+      </DialogButtons>
     </div>
   );
 }

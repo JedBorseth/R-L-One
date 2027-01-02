@@ -1,7 +1,6 @@
 import {
   CurrentUser,
   DocumentEmail,
-  type DocumentEmailing,
   EMAILED_DOCUMENT_SIGHT,
   type EmailedDocument,
   type EmailRecipient,
@@ -9,10 +8,10 @@ import {
   emailedAcknowledgementsName,
   emailedPurchaseOrdersName,
   Forbidden,
-  InvalidState,
+  type InvalidState,
   InvoiceStatus,
-  NotFound,
-  ValidationFailed,
+  type NotFound,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -27,6 +26,7 @@ import { SupplierRequests } from "../purchasing/SupplierRequests.ts";
 import { AcknowledgementRepo } from "../sales/AcknowledgementRepo.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import {
   checkedMessage,
   copyAddressOf,
@@ -148,23 +148,10 @@ const DOCUMENTS: {
 /** Lowest first and without repeats: the order rows are locked in, always the same. */
 const inOrder = (numbers: ReadonlyArray<number>) => [...new Set(numbers)].sort((a, b) => a - b);
 
-export class DocumentEmails extends Context.Service<
-  DocumentEmails,
+export class DocumentEmails extends Context.Service<DocumentEmails>()(
+  "rl-one/mail/DocumentEmails",
   {
-    readonly emailing: (input: Emailed) => Effect.Effect<DocumentEmailing, NotFound, CurrentUser>;
-    readonly invoices: (input: InvoicesInput) => Sending;
-    readonly acknowledgements: (
-      input: WithPdf & { readonly orderNos: ReadonlyArray<number> },
-    ) => Sending;
-    readonly purchaseOrders: (input: PurchaseOrdersInput) => Sending;
-    readonly pickup: (input: Typed & { readonly despatchNo: number }) => Sending;
-    readonly supplierRequest: (input: SupplierRequestInput) => Sending;
-    readonly priceLetter: (input: LetterInput) => Sending;
-  }
->()("rl-one/mail/DocumentEmails") {
-  static readonly layer = Layer.effect(
-    DocumentEmails,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const orderAcks = yield* AcknowledgementRepo;
       const purchasing = yield* PurchasingRepo;
@@ -300,7 +287,7 @@ export class DocumentEmails extends Context.Service<
         `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
         const missing = invoiceNos.find((n) => !rows.some((row) => row.invoiceNo === n));
         if (missing !== undefined) {
-          return yield* new NotFound({ entity: "Invoice", key: String(missing) });
+          return yield* notFound("Invoice", missing);
         }
         return rows;
       });
@@ -313,7 +300,7 @@ export class DocumentEmails extends Context.Service<
           SELECT ${sql(key)} AS number FROM ${sql(table)} WHERE ${sql.in(key, numbers)}
         `.pipe(Effect.orDie);
         const missing = numbers.find((n) => !found.some((row) => row.number === n));
-        if (missing !== undefined) return yield* new NotFound({ entity, key: String(missing) });
+        if (missing !== undefined) return yield* notFound(entity, missing);
         const contacts = seesContacts(user);
         const emails = yield* emailsWhere(
           sql`es.document_type = ${document} AND ${sql.in("es.document_id", numbers)}
@@ -341,7 +328,7 @@ export class DocumentEmails extends Context.Service<
       });
 
       const refuse = (document: EmailedDocument, number: number, message: string) =>
-        new InvalidState({ entity: DOCUMENTS[document].entity, key: String(number), message });
+        invalidState(DOCUMENTS[document].entity, number, message);
 
       /** Refuses a sender who can't see all their own browser puts in the document. */
       const seesAllOf = Effect.fn("DocumentEmails.seesAllOf")(function* (
@@ -365,9 +352,7 @@ export class DocumentEmails extends Context.Service<
           input,
         );
         if (facts.some((f) => f.customerCode !== facts[0]!.customerCode)) {
-          return yield* new ValidationFailed({
-            message: "One email goes to one customer: these invoices are for several",
-          });
+          return yield* invalid("One email goes to one customer: these invoices are for several");
         }
         for (const f of facts) {
           const no = (why: string) => refuse("invoice", f.invoiceNo, why);
@@ -427,12 +412,10 @@ export class DocumentEmails extends Context.Service<
         `.pipe(Effect.flatMap(decodeSalesOrders), Effect.orDie);
         const missing = orderNos.find((n) => !orders.some((o) => o.orderNo === n));
         if (missing !== undefined) {
-          return yield* new NotFound({ entity: "SalesOrder", key: String(missing) });
+          return yield* notFound("SalesOrder", missing);
         }
         if (orders.some((o) => o.customerCode !== orders[0]!.customerCode)) {
-          return yield* new ValidationFailed({
-            message: "One email goes to one customer: these orders are for several",
-          });
+          return yield* invalid("One email goes to one customer: these orders are for several");
         }
         const ids = yield* emailDocument(sql, {
           documentType: "acknowledgement" satisfies EmailedDocument,
@@ -464,9 +447,9 @@ export class DocumentEmails extends Context.Service<
           ORDER BY a.po_no, a.uploaded_at, a.id
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
         if (files.length !== new Set(ids).size) {
-          return yield* new ValidationFailed({
-            message: `One of the files is no longer on ${where}, or is an old revision of a drawing: check them again`,
-          });
+          return yield* invalid(
+            `One of the files is no longer on ${where}, or is an old revision of a drawing: check them again`,
+          );
         }
         return files.map(
           (f): EmailFile => ({
@@ -476,9 +459,7 @@ export class DocumentEmails extends Context.Service<
             read: readBytes(f).pipe(
               Effect.flatMap((content) =>
                 content === undefined
-                  ? Effect.fail(
-                      new ValidationFailed({ message: `The file ${f.name} couldn't be read` }),
-                    )
+                  ? Effect.fail(invalid(`The file ${f.name} couldn't be read`))
                   : Effect.succeed(content),
               ),
             ),
@@ -502,12 +483,10 @@ export class DocumentEmails extends Context.Service<
         `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
         const missing = poNos.find((n) => !orders.some((o) => o.poNo === n));
         if (missing !== undefined) {
-          return yield* new NotFound({ entity: "PurchaseOrder", key: String(missing) });
+          return yield* notFound("PurchaseOrder", missing);
         }
         if (orders.some((o) => o.supplierCode !== orders[0]!.supplierCode)) {
-          return yield* new ValidationFailed({
-            message: "One email goes to one supplier: these POs are for several",
-          });
+          return yield* invalid("One email goes to one supplier: these POs are for several");
         }
         const files = yield* recordFiles(sql.in("a.po_no", poNos), "its PO", attachmentIds);
         const ids = yield* emailDocument(sql, {
@@ -546,7 +525,7 @@ export class DocumentEmails extends Context.Service<
                    AS delivered
           FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.flatMap(decodePickups), Effect.orDie);
-        if (!bol) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        if (!bol) return yield* notFound("Despatch", despatchNo);
         if (bol.status !== "confirmed") return yield* no("The shipment is cancelled");
         if (bol.deliveryMethod !== "pickup") {
           return yield* no(`BOL ${despatchNo} is not a customer pickup`);
@@ -601,7 +580,7 @@ export class DocumentEmails extends Context.Service<
                     AND c.pct <> 0) AS "customerName"
           FROM price_increases pi WHERE pi.id = ${id} AND pi.kind = 'customer'
         `.pipe(Effect.flatMap(decodeIncreases), Effect.orDie);
-        if (!increase) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+        if (!increase) return yield* notFound("PriceIncrease", id);
         const no = (why: string) => refuse("price_increase", id, why);
         if (increase.customerName === null || increase.recordOnly) {
           return yield* no("The increase changes no price of this customer's: there is no letter");
@@ -621,7 +600,7 @@ export class DocumentEmails extends Context.Service<
         return yield* kept(ids);
       });
 
-      return DocumentEmails.of({
+      return {
         emailing,
         invoices,
         acknowledgements,
@@ -629,7 +608,9 @@ export class DocumentEmails extends Context.Service<
         pickup,
         supplierRequest,
         priceLetter,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DocumentEmails, DocumentEmails.make);
 }

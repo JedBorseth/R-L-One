@@ -4,16 +4,13 @@ import {
   AcknowledgementSpecDocument,
   AckSnapshot,
   acknowledgementChanges,
-  type CurrentUser,
   IsoDate,
   type ListOrderAcknowledgementsInput,
   MAX_ACKNOWLEDGEMENT_BATCH,
-  NotFound,
   OrderAcknowledgement,
   PrintedAddress,
   SalesOrderCharge,
   SalesOrderStatus,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -23,6 +20,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { CONTACT_NAME } from "../shared/contactName.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 
@@ -58,17 +57,13 @@ const Header = Schema.Struct({
     }),
   ),
 });
-const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(Header));
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementLine));
-const decodeDocuments = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementSpecDocument));
-const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
-const decodeQuoteNos = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ reference: Schema.String })),
-);
-const decodeSettings = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.Unknown })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readHeaders = rowsAs(Header);
+const readLines = rowsAs(AcknowledgementLine);
+const readDocuments = rowsAs(AcknowledgementSpecDocument);
+const readCharges = rowsAs(SalesOrderCharge);
+const readQuoteNos = rowsOf({ reference: Schema.String });
+const readSettings = rowsOf({ value: Schema.Unknown });
+const readIds = rowsOf({ id: Schema.Int });
 
 /** The part of an acknowledgement a later one is compared with. */
 const snapshotOf = (
@@ -108,26 +103,10 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  * customer ordered at what price, when it ships, against which PO and quote, and the one-time
  * charges billed on the first invoice. Marking it sent records when and by whom.
  */
-export class AcknowledgementRepo extends Context.Service<
-  AcknowledgementRepo,
+export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
+  "rl-one/sales/AcknowledgementRepo",
   {
-    readonly get: (orderNo: number) => Effect.Effect<OrderAcknowledgement, NotFound>;
-    readonly markSent: (
-      orderNo: number,
-    ) => Effect.Effect<OrderAcknowledgement, NotFound, CurrentUser>;
-    /** A batch run over a range of orders (`PCKp033`), lowest number first. */
-    readonly list: (
-      input: ListOrderAcknowledgementsInput,
-    ) => Effect.Effect<ReadonlyArray<OrderAcknowledgement>, ValidationFailed>;
-    /** Marks each order's acknowledgement sent, in one transaction. */
-    readonly markAllSent: (
-      orderNos: ReadonlyArray<number>,
-    ) => Effect.Effect<ReadonlyArray<OrderAcknowledgement>, NotFound, CurrentUser>;
-  }
->()("rl-one/sales/AcknowledgementRepo") {
-  static readonly layer = Layer.effect(
-    AcknowledgementRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const get = Effect.fn("AcknowledgementRepo.get")(function* (orderNo: number) {
@@ -152,7 +131,7 @@ export class AcknowledgementRepo extends Context.Service<
           LEFT JOIN auth_user u ON u.id = so.ack_sent_by
           LEFT JOIN contacts ct ON ct.id = so.contact_id
           WHERE so.order_no = ${orderNo}
-        `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+        `.pipe(readHeaders);
 
         const linesQuery = sql`
           SELECT l.line_no AS "lineNo", p.part_no AS "partNo",
@@ -200,7 +179,7 @@ export class AcknowledgementRepo extends Context.Service<
           -- A cancelled order's says what was cancelled.
           WHERE l.order_no = ${orderNo} AND (l.status <> 'cancelled' OR so.status = 'cancelled')
           ORDER BY l.line_no
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+        `.pipe(readLines);
 
         // Documents on the lines' specs marked to remind staff on the acknowledgement
         // (PCKt001g), once each with the lines they are for.
@@ -215,30 +194,30 @@ export class AcknowledgementRepo extends Context.Service<
             AND d.remind_on_acknowledgement
           GROUP BY d.id
           ORDER BY min(l.line_no), d.id
-        `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
+        `.pipe(readDocuments);
 
         const chargesQuery = sql`
           SELECT id, description, value::float8 AS value, charge_type AS "chargeType", recurring,
                  invoiced
           FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
-        `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+        `.pipe(readCharges);
 
         // The quote that raised the order, and the one each item version was last quoted on.
         const quotesQuery = sql`
           ${sql.literal(ORDER_QUOTES(String(Number(orderNo))))}
           ORDER BY q.quote_no
-        `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
+        `.pipe(readQuoteNos);
 
         const settingsQuery = sql`
           SELECT value FROM quoting_settings WHERE id = 1
-        `.pipe(Effect.flatMap(decodeSettings), Effect.orDie);
+        `.pipe(readSettings);
 
         // Independent reads: side by side rather than six round trips one after another.
         const [[header], lines, documents, charges, quotes, [settingsRow]] = yield* Effect.all(
           [headerQuery, linesQuery, documentsQuery, chargesQuery, quotesQuery, settingsQuery],
           { concurrency: "unbounded" },
         );
-        if (!header) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+        if (!header) return yield* notFound("SalesOrder", orderNo);
         const overUnderPct = quotingSettings(settingsRow?.value ?? {}).overUnderPct;
 
         const cancelled = header.status === "cancelled";
@@ -298,6 +277,7 @@ export class AcknowledgementRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** A batch run over a range of orders (`PCKp033`), lowest number first. */
       const list = Effect.fn("AcknowledgementRepo.list")(function* (
         input: ListOrderAcknowledgementsInput,
       ) {
@@ -314,9 +294,7 @@ export class AcknowledgementRepo extends Context.Service<
         }
         if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
         if (where.length === 1 && input.orderNos === undefined) {
-          return yield* new ValidationFailed({
-            message: "Give a range of order numbers or order dates",
-          });
+          return yield* invalid("Give a range of order numbers or order dates");
         }
         if (input.awaitingOnly) {
           where.push(sql`so.status = 'open'`);
@@ -327,11 +305,11 @@ export class AcknowledgementRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY so.order_no
           LIMIT ${MAX_ACKNOWLEDGEMENT_BATCH + 1}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (rows.length > MAX_ACKNOWLEDGEMENT_BATCH) {
-          return yield* new ValidationFailed({
-            message: `More than ${MAX_ACKNOWLEDGEMENT_BATCH} orders are in this range: narrow it down`,
-          });
+          return yield* invalid(
+            `More than ${MAX_ACKNOWLEDGEMENT_BATCH} orders are in this range: narrow it down`,
+          );
         }
         // A few orders at a time: each read is already several queries side by side.
         return yield* Effect.forEach(rows, (row) => get(row.id).pipe(Effect.orDie), {
@@ -339,6 +317,7 @@ export class AcknowledgementRepo extends Context.Service<
         });
       });
 
+      /** Marks each order's acknowledgement sent, in one transaction. */
       const markAllSent = Effect.fn("AcknowledgementRepo.markAllSent")(
         function* (orderNos: ReadonlyArray<number>) {
           const unique = [...new Set(orderNos)].sort((a, b) => a - b);
@@ -348,7 +327,9 @@ export class AcknowledgementRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return AcknowledgementRepo.of({ get, markSent, list, markAllSent });
+      return { get, markSent, list, markAllSent };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(AcknowledgementRepo, AcknowledgementRepo.make);
 }

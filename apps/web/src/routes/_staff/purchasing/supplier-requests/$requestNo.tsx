@@ -32,7 +32,9 @@ import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
@@ -75,23 +77,9 @@ import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
@@ -832,10 +820,7 @@ function DialogShell({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={wide ? "max-h-[90vh] overflow-y-auto sm:max-w-lg" : "sm:max-w-md"}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{description}</DialogHead>
         {children}
       </DialogContent>
     </Dialog>
@@ -885,33 +870,23 @@ function MarkSentDialog({
       >
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-method`}>How</Label>
-          <Select value={method} onValueChange={(v) => setMethod(v as PurchaseOrderSendMethod)}>
-            <SelectTrigger id={`${id}-method`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => (
-                <SelectItem key={m} value={m}>
-                  {sendMethodLabels[m]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={method}
+            onChange={(v) => setMethod(v as PurchaseOrderSendMethod)}
+            options={(Object.keys(sendMethodLabels) as Array<PurchaseOrderSendMethod>).map((m) => [
+              m,
+              sendMethodLabels[m],
+            ])}
+            id={`${id}-method`}
+            className="w-full"
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-to`}>To</Label>
           <Input id={`${id}-to`} value={sentTo} onChange={(e) => setSentTo(e.target.value)} />
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Mark as sent
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} save="Mark as sent" busy={busy} />
       </form>
     </DialogShell>
   );
@@ -973,15 +948,11 @@ function AskOthersDialog({
           />
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Make {codes.length > 1 ? `${codes.length} requests` : "request"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          save={<>Make {codes.length > 1 ? `${codes.length} requests` : "request"}</>}
+          busy={busy}
+        />
       </form>
     </DialogShell>
   );
@@ -1074,15 +1045,7 @@ function EditDialog({
           </div>
         )}
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Save
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} save="Save" busy={busy} />
       </form>
     </DialogShell>
   );
@@ -1103,32 +1066,27 @@ function CancelDialog({
       description="It is kept, marked cancelled. Tell the supplier if it has gone to them."
       onClose={onClose}
     >
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Keep request
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const exit = await cancel({
-              payload: { requestNo: request.requestNo },
-              reactivityKeys: [supplierRequestsKey],
-            });
-            setBusy(false);
-            if (Exit.isSuccess(exit)) {
-              toast.success(`Request ${request.requestNo} cancelled`);
-              onClose();
-              return;
-            }
-            toast.error("Couldn't cancel it", { description: describeExit(exit) });
-          }}
-        >
-          Cancel request
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        cancel="Keep request"
+        save="Cancel request"
+        destructive
+        disabled={busy}
+        onSave={async () => {
+          setBusy(true);
+          const exit = await cancel({
+            payload: { requestNo: request.requestNo },
+            reactivityKeys: [supplierRequestsKey],
+          });
+          setBusy(false);
+          if (Exit.isSuccess(exit)) {
+            toast.success(`Request ${request.requestNo} cancelled`);
+            onClose();
+            return;
+          }
+          toast.error("Couldn't cancel it", { description: describeExit(exit) });
+        }}
+      />
     </DialogShell>
   );
 }

@@ -1,10 +1,7 @@
 import {
   businessDate,
-  type CurrentUser,
   dateText,
-  InvalidState,
   ItemNo,
-  NotFound,
   PriceIncrease,
   type PriceIncreaseDraft,
   PriceIncreaseGradeChange,
@@ -16,7 +13,6 @@ import {
   type PriceIncreaseRounding,
   type SavePriceIncreaseInput,
   UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings, r2, r4 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
@@ -28,6 +24,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { accountCurrency, HOME_CURRENCY, piecePriceIn } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 
 /**
  * Price increases (docs/quoting.md, rl-erp `legacy/js/modules/increases.js`, CONTRACT-8;
@@ -355,36 +352,10 @@ const lettered = (items: ReadonlyArray<LetterItem>, accountCurrency: string) => 
   return items.filter((i) => (i.basis === "break" ? breaks.includes(i) : !saysNothingMore(i)));
 };
 
-export class PriceIncreaseRepo extends Context.Service<
-  PriceIncreaseRepo,
+export class PriceIncreaseRepo extends Context.Service<PriceIncreaseRepo>()(
+  "rl-one/quoting/PriceIncreaseRepo",
   {
-    readonly list: (filter: PriceIncreaseFilter) => Effect.Effect<ReadonlyArray<PriceIncrease>>;
-    readonly save: (
-      input: SavePriceIncreaseInput,
-    ) => Effect.Effect<
-      PriceIncrease,
-      NotFound | InvalidState | UnknownReference | ValidationFailed,
-      CurrentUser
-    >;
-    readonly remove: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
-    readonly impact: (id: number) => Effect.Effect<PriceIncreaseImpact, NotFound>;
-    readonly apply: (
-      id: number,
-    ) => Effect.Effect<PriceIncrease, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly undo: (
-      id: number,
-    ) => Effect.Effect<PriceIncrease, NotFound | InvalidState, CurrentUser>;
-    /** Raises the books of approved supplier increases whose day is `day` or earlier. */
-    readonly applyDue: (day: string) => Effect.Effect<number>;
-    readonly letters: (
-      id: number,
-      customerCode?: string,
-    ) => Effect.Effect<ReadonlyArray<PriceIncreaseLetter>, NotFound>;
-  }
->()("rl-one/quoting/PriceIncreaseRepo") {
-  static readonly layer = Layer.effect(
-    PriceIncreaseRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -439,7 +410,7 @@ export class PriceIncreaseRepo extends Context.Service<
       const byId = (id: number) =>
         Effect.gen(function* () {
           const [row] = yield* decodeIncreases(sql`${select} WHERE pi.id = ${id}`);
-          if (!row) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          if (!row) return yield* notFound("PriceIncrease", id);
           return row;
         });
 
@@ -449,7 +420,7 @@ export class PriceIncreaseRepo extends Context.Service<
           const [row] = yield* decodeHeaders(sql`
             SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id} FOR UPDATE
           `);
-          if (!row) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          if (!row) return yield* notFound("PriceIncrease", id);
           return row;
         });
 
@@ -583,7 +554,7 @@ export class PriceIncreaseRepo extends Context.Service<
         });
 
       const stateError = (h: Header, message: string) =>
-        new InvalidState({ entity: "PriceIncrease", key: String(h.id), message });
+        invalidState("PriceIncrease", h.id, message);
 
       // -- Reading ----------------------------------------------------------------------
 
@@ -600,44 +571,41 @@ export class PriceIncreaseRepo extends Context.Service<
       const save = Effect.fn("PriceIncreaseRepo.save")(function* (input: SavePriceIncreaseInput) {
         const name = input.name.trim();
         if (name === "") {
-          return yield* new ValidationFailed({ message: "Enter a name for the price increase" });
+          return yield* invalid("Enter a name for the price increase");
         }
         const defaultProblem = pctProblem(input.defaultPct, "Increase");
-        if (defaultProblem) return yield* new ValidationFailed({ message: defaultProblem });
+        if (defaultProblem) return yield* invalid(defaultProblem);
         const supplier = input.kind === "supplier";
         const bookCode = supplier ? (input.bookCode ?? null) : null;
         if (supplier && bookCode === null) {
-          return yield* new ValidationFailed({
-            message: "A supplier increase needs the price book it raises",
-          });
+          return yield* invalid("A supplier increase needs the price book it raises");
         }
         const customers = supplier ? [] : (input.customers ?? []);
         const codes = customers.map((c) => c.customerCode);
         if (new Set(codes).size !== codes.length) {
-          return yield* new ValidationFailed({ message: "A customer is listed twice" });
+          return yield* invalid("A customer is listed twice");
         }
         for (const c of customers) {
           const problem = pctProblem(c.pct, c.customerCode);
-          if (problem) return yield* new ValidationFailed({ message: problem });
+          if (problem) return yield* invalid(problem);
         }
         const missing = customers.filter(
           (c) => differs(c.pct, input.defaultPct) && c.reason.trim() === "",
         );
         if (missing.length > 0) {
-          return yield* new ValidationFailed({
-            message: `Give a reason for every customer not at the default %: ${missing
+          return yield* invalid(
+            `Give a reason for every customer not at the default %: ${missing
               .map((c) => c.customerCode)
               .join(", ")}`,
-          });
+          );
         }
 
         const gradeIds = supplier ? [...new Set(input.gradeIds ?? [])] : [];
         const includeSetup = supplier ? (input.includeSetup ?? false) : false;
         if (gradeIds.length > 0 && includeSetup) {
-          return yield* new ValidationFailed({
-            message:
-              "Set-up charges belong to the whole book: raise every grade to include them, or leave them out",
-          });
+          return yield* invalid(
+            "Set-up charges belong to the whole book: raise every grade to include them, or leave them out",
+          );
         }
         const styleNo = supplier ? null : input.styleNo?.trim().toUpperCase() || null;
         const includeProspects = supplier ? false : (input.includeProspects ?? false);
@@ -703,9 +671,9 @@ export class PriceIncreaseRepo extends Context.Service<
               }
               const prospects = codes.filter((c) => found.get(c) === "prospect");
               if (prospects.length > 0 && !includeProspects) {
-                return yield* new ValidationFailed({
-                  message: `Tick "Include prospects" to cover prospects: ${prospects.join(", ")}`,
-                });
+                return yield* invalid(
+                  `Tick "Include prospects" to cover prospects: ${prospects.join(", ")}`,
+                );
               }
             }
             const columns = {
@@ -933,7 +901,7 @@ export class PriceIncreaseRepo extends Context.Service<
         const [header] = yield* decodeHeaders(sql`
           SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id}
         `);
-        if (!header) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+        if (!header) return yield* notFound("PriceIncrease", id);
         const fx = yield* fxUSDCAD;
         // With limits, only the goods of the items they let through bring anything in.
         const goods =
@@ -1017,13 +985,13 @@ export class PriceIncreaseRepo extends Context.Service<
         Effect.gen(function* () {
           if (h.recordOnly) return;
           if (!differs(h.defaultPct, 0)) {
-            return yield* new ValidationFailed({ message: "Enter the increase %" });
+            return yield* invalid("Enter the increase %");
           }
           const [book] = yield* decodeBooks(sql`
             SELECT code, name, supplier_code AS "supplierCode", body
             FROM board_price_books WHERE code = ${h.bookCode} FOR UPDATE
           `);
-          if (!book) return yield* new NotFound({ entity: "PriceBook", key: String(h.bookCode) });
+          if (!book) return yield* notFound("PriceBook", h.bookCode);
           const [history] = yield* decodeIds(sql`
             INSERT INTO board_price_book_history (book_code, effective_date, body, reason, created_by)
             SELECT code, effective_date, body, ${reasonFor(h.name)}, ${by}
@@ -1066,9 +1034,7 @@ export class PriceIncreaseRepo extends Context.Service<
             SELECT count(*)::int AS n FROM price_increase_customers WHERE increase_id = ${h.id}
           `);
           if (covered!.n === 0) {
-            return yield* new ValidationFailed({
-              message: "Add the customers the increase covers",
-            });
+            return yield* invalid("Add the customers the increase covers");
           }
           const [unexplained] = yield* decodeCounts(sql`
             SELECT count(*)::int AS n FROM price_increase_customers c
@@ -1076,12 +1042,10 @@ export class PriceIncreaseRepo extends Context.Service<
             WHERE c.increase_id = ${h.id} AND c.pct <> pi.default_pct AND btrim(c.reason) = ''
           `);
           if (unexplained!.n > 0) {
-            return yield* new ValidationFailed({
-              message: "Give a reason for every customer not at the default %",
-            });
+            return yield* invalid("Give a reason for every customer not at the default %");
           }
           const prospects = yield* prospectProblem(h);
-          if (prospects !== null) return yield* new ValidationFailed({ message: prospects });
+          if (prospects !== null) return yield* invalid(prospects);
           // Record only: an increase the prices already include (one from before RL One).
           // It changes no price, so it has no place in `price_on`'s date order.
           if (h.recordOnly) return;
@@ -1192,7 +1156,7 @@ export class PriceIncreaseRepo extends Context.Service<
             const waits =
               h.kind === "supplier" && !h.recordOnly && h.effectiveDate > businessDate();
             if (waits && !differs(h.defaultPct, 0)) {
-              return yield* new ValidationFailed({ message: "Enter the increase %" });
+              return yield* invalid("Enter the increase %");
             }
             if (h.kind === "customer") yield* applyCustomer(h, by);
             else if (!waits) yield* applySupplier(h, by);
@@ -1206,6 +1170,7 @@ export class PriceIncreaseRepo extends Context.Service<
         return yield* byId(id);
       });
 
+      /** Raises the books of approved supplier increases whose day is `day` or earlier. */
       const applyDue = Effect.fn("PriceIncreaseRepo.applyDue")(function* (day: string) {
         return yield* transaction(
           Effect.gen(function* () {
@@ -1480,7 +1445,7 @@ export class PriceIncreaseRepo extends Context.Service<
           SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id}
         `);
         if (h?.kind !== "customer") {
-          return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          return yield* notFound("PriceIncrease", id);
         }
         // A record-only increase changes no price, so there is nothing to tell anyone.
         if (h.recordOnly) return [];
@@ -1530,7 +1495,7 @@ export class PriceIncreaseRepo extends Context.Service<
         return letters.filter((letter) => letter.items.length > 0);
       });
 
-      return PriceIncreaseRepo.of({
+      return {
         list,
         save,
         remove,
@@ -1539,7 +1504,9 @@ export class PriceIncreaseRepo extends Context.Service<
         undo,
         applyDue,
         letters,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PriceIncreaseRepo, PriceIncreaseRepo.make);
 }

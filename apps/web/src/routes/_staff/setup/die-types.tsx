@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -14,14 +15,7 @@ import { Refusal } from "@/components/refusal";
 import { ToolingKeepTimeForm } from "@/components/setup/tooling-keep-time";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -251,22 +245,12 @@ function DieTypeForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{type ? `Rename ${type.name}` : "New die type"}</DialogTitle>
-        <DialogDescription>
-          {type
-            ? "Every die of this type shows the new name."
-            : "It goes to the end of the list; move it where you want it."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title={type ? `Rename ${type.name}` : "New die type"}>
+        {type
+          ? "Every die of this type shows the new name."
+          : "It goes to the end of the list; move it where you want it."}
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor="die-type-name">Name</Label>
         <Input

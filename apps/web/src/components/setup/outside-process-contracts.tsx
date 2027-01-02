@@ -3,6 +3,7 @@ import { type OutsideProcessContract, unitChoice, unitsOnce } from "@rl-one/doma
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { SupplierLink } from "@/components/links";
@@ -15,13 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates, useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -226,18 +220,17 @@ function ContractForm({
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
         <div className="grid gap-2 sm:w-48">
           <Label htmlFor="contract-process">Process</Label>
-          <Select value={draft.processCode} onValueChange={(processCode) => set({ processCode })}>
-            <SelectTrigger id="contract-process" className="w-full">
-              <SelectValue placeholder="Choose" />
-            </SelectTrigger>
-            <SelectContent>
-              {processes.map((p) => (
-                <SelectItem key={p.code} value={p.code}>
-                  {p.description ? `${p.code} · ${p.description}` : p.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={draft.processCode}
+            onChange={(processCode) => set({ processCode })}
+            options={processes.map((p) => [
+              p.code,
+              p.description ? `${p.code} · ${p.description}` : p.code,
+            ])}
+            placeholder="Choose"
+            id="contract-process"
+            className="w-full"
+          />
         </div>
         <div className="grid gap-2 sm:w-64">
           <Label htmlFor="contract-supplier">Supplier</Label>
@@ -259,18 +252,13 @@ function ContractForm({
         </div>
         <div className="grid gap-2 sm:w-40">
           <Label htmlFor="contract-unit">Per</Label>
-          <Select value={draft.unitCode} onValueChange={(unitCode) => set({ unitCode })}>
-            <SelectTrigger id="contract-unit" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {unitsOnce(units, draft.unitCode).map((u) => (
-                <SelectItem key={u.code} value={u.code}>
-                  {unitChoice(u)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={draft.unitCode}
+            onChange={(unitCode) => set({ unitCode })}
+            options={unitsOnce(units, draft.unitCode).map((u) => [u.code, unitChoice(u)])}
+            id="contract-unit"
+            className="w-full"
+          />
         </div>
         <div className="grid gap-2 sm:w-36">
           <Label htmlFor="contract-blanket">Blanket PO</Label>

@@ -1,14 +1,7 @@
-import {
-  BoardLot,
-  BoardLotRpcs,
-  BoardTrace,
-  CurrentUser,
-  InvalidState,
-  JobTrim,
-  TrimMove,
-} from "@rl-one/domain";
+import { BoardLot, BoardLotRpcs, BoardTrace, CurrentUser, JobTrim, TrimMove } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { invalidState } from "../shared/refusals.ts";
 import { BoardLotRepo } from "./BoardLotRepo.ts";
 import { eachOf, withCosts } from "./redact.ts";
 
@@ -36,12 +29,11 @@ export const BoardLotHandlers = BoardLotRpcs.toLayer(
         Effect.gen(function* () {
           // Stock board moved to trim is written off: that is a stock adjustment.
           if (input.source === "stock" && !(yield* CurrentUser).can("stock.adjust")) {
-            return yield* new InvalidState({
-              entity: "Part",
-              key: String(input.fromPartId ?? ""),
-              message:
-                "Moving stock board to trim writes it off: it needs the permission to adjust stock",
-            });
+            return yield* invalidState(
+              "Part",
+              input.fromPartId ?? "",
+              "Moving stock board to trim writes it off: it needs the permission to adjust stock",
+            );
           }
           return yield* repo.moveToTrim(input);
         }).pipe(withCosts(blankMove)),

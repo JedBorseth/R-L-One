@@ -1,7 +1,7 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { ROLL_FOR_JOB } from "../queues/boardSql.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { FIRST_SHEETS } from "./jobBoardSql.ts";
 import { SECOND_COMPONENT_SHEETS, SECOND_SHEET_CHOP, SECOND_SHEET_DECKLE } from "./pieces.ts";
 import {
@@ -25,7 +25,7 @@ const MillBoardNeed = Schema.Struct({
   sheets: Schema.Number,
 });
 export type MillBoardNeed = typeof MillBoardNeed.Type;
-const decodeNeeds = Schema.decodeUnknownEffect(Schema.Array(MillBoardNeed));
+const readNeeds = rowsAs(MillBoardNeed);
 
 /** Job `w`'s board of its own grade issued so far, of its second component's sheet or not. */
 const issued = (second: boolean) => `coalesce((
@@ -68,4 +68,4 @@ export const millBoardNeeds = (sql: SqlClient.SqlClient) =>
         AND NOT ${sql.literal(ROLL_FOR_JOB)}
     ) x
     WHERE x.sheets > 0 AND x.width > 0 AND x.length > 0
-  `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
+  `.pipe(readNeeds);

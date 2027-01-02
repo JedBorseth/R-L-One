@@ -14,21 +14,14 @@ import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -298,13 +291,10 @@ export function ConfirmDraftBody({
 
   return (
     <div className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>Confirm {draftLabel(draft.draftNo)}</DialogTitle>
-        <DialogDescription>
-          Enter what was loaded, and off which pallets. This makes the BOL, takes the stock off
-          those pallets and raises the invoice.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Confirm {draftLabel(draft.draftNo)}</>}>
+        Enter what was loaded, and off which pallets. This makes the BOL, takes the stock off those
+        pallets and raises the invoice.
+      </DialogHead>
       <ShippingStops rules={draft} answers={answers} onChange={setAnswers} />
       <SupplierNotSent unsent={unsent} has={supplierHasOrder} onChange={setSupplierHasOrder} />
       <div className="overflow-x-auto rounded-lg border">
@@ -496,14 +486,15 @@ export function ConfirmDraftBody({
           </p>
         )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button variant="ghost" onClick={onCancel} disabled={busy}>
-          {cancelLabel}
-        </Button>
-        <Button onClick={() => void submit()} disabled={busy}>
-          Ship and invoice
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onCancel}
+        locked={busy}
+        cancel={cancelLabel}
+        save="Ship and invoice"
+        disabled={busy}
+        onSave={() => void submit()}
+      />
     </div>
   );
 }

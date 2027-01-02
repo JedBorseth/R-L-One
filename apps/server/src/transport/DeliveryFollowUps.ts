@@ -2,11 +2,8 @@ import {
   CurrentUser,
   DELIVERY_OUTCOME_LABELS,
   DeliveryOutcome,
-  InvalidState,
-  NotFound,
   ProblemHandled,
   type StaffUser,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,70 +19,42 @@ import {
 import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
 import { withoutContacts } from "../shared/Contacts.ts";
 import { findRecords } from "../shared/recordNames.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 import { DELIVERY_PROBLEM } from "./deliveryProblems.ts";
 
-const decodeProblems = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      outcome: DeliveryOutcome,
-      note: Schema.String,
-      handled: Schema.NullOr(ProblemHandled),
-      returnsToCredit: Schema.Array(Schema.Int),
-    }),
-  ),
-);
+const readProblems = rowsOf({
+  outcome: DeliveryOutcome,
+  note: Schema.String,
+  handled: Schema.NullOr(ProblemHandled),
+  returnsToCredit: Schema.Array(Schema.Int),
+});
 /** What deals with a problem already, when someone says nothing more is needed. */
 const DEALT_WITH_BY = {
   return: "A customer return",
   credit: "A credit note",
   invoice: "A lower quantity on its invoice",
 } as const;
-const decodeHeads = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      status: Schema.String,
-      deliveryMethod: Schema.String,
-      ready: Schema.Boolean,
-      delivered: Schema.Boolean,
-    }),
-  ),
-);
+const readHeads = rowsOf({
+  status: Schema.String,
+  deliveryMethod: Schema.String,
+  ready: Schema.Boolean,
+  delivered: Schema.Boolean,
+});
 
 /**
  * What follows a BOL's delivery (docs/transport.md): who is told that one went wrong, marking a
  * problem as needing nothing more, and saying that a customer pickup is ready.
  */
-export class DeliveryFollowUps extends Context.Service<
-  DeliveryFollowUps,
+export class DeliveryFollowUps extends Context.Service<DeliveryFollowUps>()(
+  "rl-one/transport/DeliveryFollowUps",
   {
-    /**
-     * After a delivery is recorded: when it is a problem, tells the customer's rep and whoever
-     * entered its orders. Whoever watches the BOL or an order on it hears of it from
-     * `ChangeNotices` already. With none of them, the whole order desk is told.
-     */
-    readonly tellOfProblem: (despatchNo: number) => Effect.Effect<void, never, CurrentUser>;
-    /** The delivery was recorded afresh: what someone decided about the old record is void. */
-    readonly reopen: (despatchNo: number) => Effect.Effect<void>;
-    /** `resolveDeliveryProblem`: nothing more is needed (`note`), or open again (null). */
-    readonly resolve: (
-      despatchNo: number,
-      note: string | null,
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** `setReadyForPickup`: the first time it is ready, the people above and watchers are told. */
-    readonly setReady: (
-      despatchNo: number,
-      ready: boolean,
-    ) => Effect.Effect<void, NotFound | InvalidState, CurrentUser>;
-  }
->()("rl-one/transport/DeliveryFollowUps") {
-  static readonly layer = Layer.effect(
-    DeliveryFollowUps,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
       const refuse = (despatchNo: number, message: string) =>
-        new InvalidState({ entity: "Despatch", key: String(despatchNo), message });
+        invalidState("Despatch", despatchNo, message);
 
       const staff = (where: Statement.Fragment) =>
         staffWhere(sql, where).pipe(
@@ -153,11 +122,15 @@ export class DeliveryFollowUps extends Context.Service<
           FROM despatch_notes d CROSS JOIN LATERAL ${sql.literal(DELIVERY_PROBLEM)} p
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(
-          Effect.flatMap(decodeProblems),
-          Effect.orDie,
+          readProblems,
           Effect.map((rows) => rows[0] ?? null),
         );
 
+      /**
+       * After a delivery is recorded: when it is a problem, tells the customer's rep and whoever
+       * entered its orders. Whoever watches the BOL or an order on it hears of it from
+       * `ChangeNotices` already. With none of them, the whole order desk is told.
+       */
       const tellOfProblem = Effect.fn("DeliveryFollowUps.tellOfProblem")(function* (
         despatchNo: number,
       ) {
@@ -178,6 +151,7 @@ export class DeliveryFollowUps extends Context.Service<
         });
       });
 
+      /** The delivery was recorded afresh: what someone decided about the old record is void. */
       const reopen = (despatchNo: number) =>
         sql`DELETE FROM delivery_problem_resolutions WHERE despatch_no = ${despatchNo}`.pipe(
           Effect.orDie,
@@ -193,19 +167,19 @@ export class DeliveryFollowUps extends Context.Service<
                    AS delivered
           FROM despatch_notes d WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE
-        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        `.pipe(readHeads);
+        if (!row) return yield* notFound("Despatch", despatchNo);
         return row;
       });
 
+      /** `resolveDeliveryProblem`: nothing more is needed (`note`), or open again (null). */
       const resolve = Effect.fn("DeliveryFollowUps.resolve")(
         function* (despatchNo: number, note: string | null) {
           const user = yield* CurrentUser;
           yield* head(despatchNo);
           if (note === null) return yield* reopen(despatchNo);
           const why = note.trim();
-          if (why === "")
-            return yield* new ValidationFailed({ message: "Say why nothing more is needed" });
+          if (why === "") return yield* invalid("Say why nothing more is needed");
           const problem = yield* problemOf(despatchNo);
           if (problem === null)
             return yield* refuse(despatchNo, `BOL ${despatchNo} has no delivery problem`);
@@ -230,6 +204,7 @@ export class DeliveryFollowUps extends Context.Service<
         Effect.catchTag("SqlError", (e) => Effect.die(e)),
       );
 
+      /** `setReadyForPickup`: the first time it is ready, the people above and watchers are told. */
       const setReady = Effect.fn("DeliveryFollowUps.setReady")(
         function* (despatchNo: number, ready: boolean) {
           const user = yield* CurrentUser;
@@ -263,7 +238,11 @@ export class DeliveryFollowUps extends Context.Service<
         Effect.catchTag("SqlError", (e) => Effect.die(e)),
       );
 
-      return DeliveryFollowUps.of({ tellOfProblem, reopen, resolve, setReady });
+      return { tellOfProblem, reopen, resolve, setReady };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(DeliveryFollowUps, DeliveryFollowUps.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

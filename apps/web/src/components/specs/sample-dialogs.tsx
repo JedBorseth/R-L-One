@@ -16,6 +16,7 @@ import { CheckIcon, ChevronsUpDownIcon, PackageCheckIcon, PackageXIcon } from "l
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -28,14 +29,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   Field,
   FieldContent,
@@ -217,24 +211,14 @@ function NewSampleForm({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>New sample request</DialogTitle>
-        <DialogDescription>
-          {quote
-            ? `A sample of quote ${quote.reference}, which goes on its item once it is converted.`
-            : spec
-              ? `A sample of item ${spec.specNo} for the customer to approve or reject.`
-              : "A sample of an item for the customer to approve or reject."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="New sample request">
+        {quote
+          ? `A sample of quote ${quote.reference}, which goes on its item once it is converted.`
+          : spec
+            ? `A sample of item ${spec.specNo} for the customer to approve or reject.`
+            : "A sample of an item for the customer to approve or reject."}
+      </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-2">
         {quote ? null : spec ? (
@@ -326,14 +310,11 @@ function NewSampleForm({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons quiet onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Request sample</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -587,24 +568,14 @@ function EditSampleFields({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Change sample request</DialogTitle>
-        <DialogDescription>
-          Sample {sample.sampleNo} of {sampleSubject(sample)}, requested {date(sample.requestedOn)}.
-          {sample.job !== null &&
-            (sample.job.status === "complete"
-              ? ` Job ${sample.job.woNo} has made it, so its quantity and due date no longer change.`
-              : ` Job ${sample.job.woNo} follows a new due date, and a new quantity until work starts on it.`)}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Change sample request">
+        Sample {sample.sampleNo} of {sampleSubject(sample)}, requested {date(sample.requestedOn)}.
+        {sample.job !== null &&
+          (sample.job.status === "complete"
+            ? ` Job ${sample.job.woNo} has made it, so its quantity and due date no longer change.`
+            : ` Job ${sample.job.woNo} follows a new due date, and a new quantity until work starts on it.`)}
+      </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="quantity">
@@ -621,14 +592,11 @@ function EditSampleFields({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons quiet onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save changes</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }
@@ -713,22 +681,12 @@ function SampleReplyFields({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>Record reply</DialogTitle>
-        <DialogDescription>
-          Sample {sample.sampleNo} of {sampleSubject(sample)}
-          {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
-          {date(sample.requestedOn)}.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title="Record reply">
+        Sample {sample.sampleNo} of {sampleSubject(sample)}
+        {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
+        {date(sample.requestedOn)}.
+      </DialogHead>
 
       {(sample.job?.status === "open" || sample.job?.status === "in_progress") && (
         <p role="status" className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
@@ -788,14 +746,11 @@ function SampleReplyFields({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons quiet onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save reply</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

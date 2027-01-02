@@ -1,9 +1,11 @@
-import { InvalidState, NotFound, ScheduledQuotingRates, ValidationFailed } from "@rl-one/domain";
+import { ScheduledQuotingRates } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic } from "../shared/rows.ts";
 
 type RateTable = Readonly<Record<string, unknown>>;
 
@@ -35,34 +37,16 @@ export const rateChanges = (current: unknown, table: RateTable): RateTable => {
  * from it before its day and a table saved meanwhile keeps its other figures; `applyDue` then
  * puts it in (`DuePrices`).
  */
-export class RatesSchedule extends Context.Service<
-  RatesSchedule,
+export class RatesSchedule extends Context.Service<RatesSchedule>()(
+  "rl-one/quoting/RatesSchedule",
   {
-    /** Changes waiting for their day, soonest first. */
-    readonly list: () => Effect.Effect<ReadonlyArray<ScheduledQuotingRates>>;
-    readonly get: (id: number) => Effect.Effect<ScheduledQuotingRates, NotFound>;
-    readonly cancel: (id: number) => Effect.Effect<void, NotFound>;
-    /** Keeps `changes` for `effectiveDate`, in place of the waiting ones they were edited from. */
-    readonly keep: (input: {
-      readonly ratesKey: string;
-      readonly effectiveDate: string;
-      readonly changes: RateTable;
-      readonly scheduledId?: number | undefined;
-      readonly actor: string | null;
-    }) => Effect.Effect<void, InvalidState | NotFound | ValidationFailed>;
-    /** Puts in the changes whose day is `day` or earlier; how many went in. */
-    readonly applyDue: (day: string) => Effect.Effect<number>;
-  }
->()("rl-one/quoting/RatesSchedule") {
-  static readonly layer = Layer.effect(
-    RatesSchedule,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const decode = decodeRows(ScheduledQuotingRates);
       const select = sql.literal(scheduledSelect);
-      const missing = (id: number) =>
-        new NotFound({ entity: "ScheduledQuotingRates", key: String(id) });
+      const missing = (id: number) => notFound("ScheduledQuotingRates", id);
 
+      /** Changes waiting for their day, soonest first. */
       const list = Effect.fn("RatesSchedule.list")(function* () {
         return yield* decode(sql`
           SELECT ${select} FROM quoting_rates_scheduled s ORDER BY s.effective_date, s.rates_key
@@ -83,6 +67,7 @@ export class RatesSchedule extends Context.Service<
         if (gone.length === 0) return yield* missing(id);
       });
 
+      /** Keeps `changes` for `effectiveDate`, in place of the waiting ones they were edited from. */
       const keep = Effect.fn("RatesSchedule.keep")(function* (input: {
         readonly ratesKey: string;
         readonly effectiveDate: string;
@@ -92,9 +77,9 @@ export class RatesSchedule extends Context.Service<
       }) {
         const { ratesKey, effectiveDate, changes, scheduledId, actor } = input;
         if (Object.keys(changes).length === 0) {
-          return yield* new ValidationFailed({
-            message: "These are today's rates: change a figure to save it for a later date",
-          });
+          return yield* invalid(
+            "These are today's rates: change a figure to save it for a later date",
+          );
         }
         const waiting = yield* decode(sql`
           SELECT ${select} FROM quoting_rates_scheduled s WHERE s.rates_key = ${ratesKey} FOR UPDATE
@@ -105,11 +90,11 @@ export class RatesSchedule extends Context.Service<
         if (other !== undefined) {
           // The same save sent again after a lost connection.
           if (scheduledId === undefined && canonical(other.changes) === canonical(changes)) return;
-          return yield* new InvalidState({
-            entity: "QuotingRates",
-            key: ratesKey,
-            message: `Rates already wait for ${effectiveDate}: open those to change them, or pick another date`,
-          });
+          return yield* invalidState(
+            "QuotingRates",
+            ratesKey,
+            `Rates already wait for ${effectiveDate}: open those to change them, or pick another date`,
+          );
         }
         if (scheduledId === undefined) {
           yield* sql`
@@ -127,15 +112,15 @@ export class RatesSchedule extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
-      const applyDue = Effect.fn("RatesSchedule.applyDue")(
-        function* (day: string) {
-          // Taken off the waiting list first, so two runs at once never put one in twice.
-          const due = yield* sql<{
-            readonly ratesKey: string;
-            readonly effectiveDate: string;
-            readonly changes: string;
-            readonly createdBy: string | null;
-          }>`
+      /** Puts in the changes whose day is `day` or earlier; how many went in. */
+      const applyDue = Effect.fn("RatesSchedule.applyDue")(function* (day: string) {
+        // Taken off the waiting list first, so two runs at once never put one in twice.
+        const due = yield* sql<{
+          readonly ratesKey: string;
+          readonly effectiveDate: string;
+          readonly changes: string;
+          readonly createdBy: string | null;
+        }>`
             WITH due AS (
               DELETE FROM quoting_rates_scheduled WHERE effective_date <= ${day}::date
               RETURNING rates_key, effective_date, changes, created_by
@@ -144,8 +129,8 @@ export class RatesSchedule extends Context.Service<
                    changes::text AS changes, created_by AS "createdBy"
             FROM due ORDER BY effective_date, rates_key
           `.pipe(Effect.orDie);
-          for (const next of due) {
-            yield* sql`
+        for (const next of due) {
+          yield* sql`
               INSERT INTO quoting_rates (rates_key, value, previous, effective_date, updated_by)
               VALUES (${next.ratesKey}, ${next.changes}::jsonb, '{}'::jsonb,
                       ${next.effectiveDate}, ${next.createdBy})
@@ -154,13 +139,13 @@ export class RatesSchedule extends Context.Service<
                   effective_date = excluded.effective_date, updated_at = now(),
                   updated_by = excluded.updated_by
             `.pipe(Effect.orDie);
-          }
-          return due.length;
-        },
-        (effect) => effect.pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die)),
-      );
+        }
+        return due.length;
+      }, atomic(sql));
 
-      return RatesSchedule.of({ list, get, cancel, keep, applyDue });
+      return { list, get, cancel, keep, applyDue };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(RatesSchedule, RatesSchedule.make);
 }

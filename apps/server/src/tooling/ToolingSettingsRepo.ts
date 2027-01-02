@@ -2,27 +2,20 @@ import { ToolingSettings } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ToolingSettings));
+const readRows = rowsAs(ToolingSettings);
 
 /** How long a die or plate is kept unused (`system_parameters`): what the disposal list lists. */
-export class ToolingSettingsRepo extends Context.Service<
-  ToolingSettingsRepo,
+export class ToolingSettingsRepo extends Context.Service<ToolingSettingsRepo>()(
+  "rl-one/tooling/ToolingSettingsRepo",
   {
-    readonly get: Effect.Effect<ToolingSettings>;
-    readonly set: (input: { readonly keepMonths: number }) => Effect.Effect<ToolingSettings>;
-  }
->()("rl-one/tooling/ToolingSettingsRepo") {
-  static readonly layer = Layer.effect(
-    ToolingSettingsRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`tooling_keep_months AS "keepMonths"`;
       const get = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        Effect.flatMap(decodeRows),
-        Effect.orDie,
+        readRows,
         Effect.map((rows) => rows[0]!),
       );
       const set = Effect.fn("ToolingSettingsRepo.set")(function* (input: {
@@ -34,10 +27,12 @@ export class ToolingSettingsRepo extends Context.Service<
           ON CONFLICT (id) DO UPDATE
           SET tooling_keep_months = excluded.tooling_keep_months, updated_at = now()
           RETURNING ${columns}
-        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        `.pipe(readRows);
         return row!;
       });
-      return ToolingSettingsRepo.of({ get, set });
+      return { get, set };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ToolingSettingsRepo, ToolingSettingsRepo.make);
 }

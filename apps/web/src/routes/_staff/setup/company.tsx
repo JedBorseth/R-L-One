@@ -10,6 +10,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
+import { submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -189,12 +190,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   });
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form onSubmit={submits(() => form.handleSubmit())}>
       <SavedFormGuard form={form} values={values} what="The company details have" />
       {/* Read-only for staff who can't change them (`updateCompanySettings`). */}
       {!canEdit && (

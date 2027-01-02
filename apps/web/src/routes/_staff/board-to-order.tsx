@@ -44,6 +44,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -82,14 +83,7 @@ import { PartitionWorking } from "@/components/specs/spec-partition";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -1489,14 +1483,11 @@ function UseStockBoardDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[860px]">
-        <DialogHeader>
-          <DialogTitle>Use stock board for job {p.worksOrderNo}</DialogTitle>
-          <DialogDescription>
-            Cut the job from stock sheets instead of ordering board. Any stock board can be chosen;
-            one that is not the item's board is marked. The office then processes it on Board
-            decisions and the job sheet prints the stock sheet.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Use stock board for job {p.worksOrderNo}</>}>
+          Cut the job from stock sheets instead of ordering board. Any stock board can be chosen;
+          one that is not the item's board is marked. The office then processes it on Board
+          decisions and the job sheet prints the stock sheet.
+        </DialogHead>
         <div className="grid gap-4">
           <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
             <span>{qty(p.jobQuantity)} off</span>
@@ -1552,15 +1543,16 @@ function UseStockBoardDialog({
             />
           </Field>
           <Refusal message={error} />
-          <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
-            <Button variant="outline" onClick={onClose} disabled={busy}>
-              Back
-            </Button>
-            <Button onClick={submit} disabled={busy || !use}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Use stock sheets
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            className="bg-background sticky bottom-0 z-10 border-t py-3"
+            onCancel={onClose}
+            locked={busy}
+            cancel="Back"
+            save="Use stock sheets"
+            busy={busy}
+            disabled={!use}
+            onSave={submit}
+          />
         </div>
       </DialogContent>
     </Dialog>

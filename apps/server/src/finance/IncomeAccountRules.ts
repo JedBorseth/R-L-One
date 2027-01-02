@@ -1,12 +1,8 @@
 import {
-  type CurrentUser,
   earnsIncome,
   IncomeAccountRule,
   keepsStock,
-  NotFound,
   type SetIncomeAccountRulePayload,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -15,17 +11,15 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeSaved = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      incomeAccount: Schema.NullOr(Schema.String),
-      assetAccount: Schema.String,
-      costAccount: Schema.String,
-    }),
-  ),
-);
-const decodeRules = Schema.decodeUnknownEffect(Schema.Array(IncomeAccountRule));
+const readSaved = rowsOf({
+  incomeAccount: Schema.NullOr(Schema.String),
+  assetAccount: Schema.String,
+  costAccount: Schema.String,
+});
+const readRules = rowsAs(IncomeAccountRule);
 
 /**
  * Which income account an invoice line is charged to when nobody chose one: by the style of the
@@ -35,22 +29,10 @@ const decodeRules = Schema.decodeUnknownEffect(Schema.Array(IncomeAccountRule));
  * one it is charged to once sold: the stock valuation and the invoice export give those. An item
  * with accounts of its own (`item_accounts`) keeps to them.
  */
-export class IncomeAccountRules extends Context.Service<
-  IncomeAccountRules,
+export class IncomeAccountRules extends Context.Service<IncomeAccountRules>()(
+  "rl-one/finance/IncomeAccountRules",
   {
-    readonly list: Effect.Effect<ReadonlyArray<IncomeAccountRule>>;
-    readonly set: (
-      input: SetIncomeAccountRulePayload,
-    ) => Effect.Effect<
-      ReadonlyArray<IncomeAccountRule>,
-      NotFound | UnknownReference | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/finance/IncomeAccountRules") {
-  static readonly layer = Layer.effect(
-    IncomeAccountRules,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -80,35 +62,30 @@ export class IncomeAccountRules extends Context.Service<
           ON r.applies_to = x.applies_to AND r.style_no = x.style_no
         LEFT JOIN reference_codes a ON a.kind = r.income_account_k AND a.code = r.income_account
         ORDER BY x.seq, x.style_no
-      `.pipe(Effect.flatMap(decodeRules), Effect.orDie, Effect.withSpan("IncomeAccountRules.list"));
+      `.pipe(readRules, Effect.withSpan("IncomeAccountRules.list"));
 
       const set = Effect.fn("IncomeAccountRules.set")(
         function* (input: SetIncomeAccountRulePayload) {
           const styleNo = input.styleNo?.trim().toUpperCase() ?? "";
           if ((input.appliesTo === "style") !== (styleNo !== "")) {
-            return yield* new ValidationFailed({
-              message:
-                styleNo === "" ? "Say which style" : "Only a style's account names a style number",
-            });
+            return yield* invalid(
+              styleNo === "" ? "Say which style" : "Only a style's account names a style number",
+            );
           }
           if (input.appliesTo === "style") {
             const found =
               yield* sql`SELECT 1 AS ok FROM styles WHERE style_no = ${styleNo} LIMIT 1`.pipe(
                 Effect.orDie,
               );
-            if (found.length === 0) return yield* new NotFound({ entity: "Style", key: styleNo });
+            if (found.length === 0) return yield* notFound("Style", styleNo);
           }
           if (input.incomeAccount && !earnsIncome(input.appliesTo)) {
-            return yield* new ValidationFailed({
-              message: "Stock that is no item has no income account",
-            });
+            return yield* invalid("Stock that is no item has no income account");
           }
           const assetAccount = input.assetAccount?.trim();
           const costAccount = input.costAccount?.trim();
           if ((assetAccount || costAccount) && !keepsStock(input.appliesTo)) {
-            return yield* new ValidationFailed({
-              message: "A line that is not an item has no stock or cost account",
-            });
+            return yield* invalid("A line that is not an item has no stock or cost account");
           }
           const [saved] = yield* sql`
           SELECT income_account AS "incomeAccount", asset_account AS "assetAccount",
@@ -116,7 +93,7 @@ export class IncomeAccountRules extends Context.Service<
           FROM income_account_rules
           WHERE applies_to = ${input.appliesTo} AND style_no = ${styleNo}
           FOR UPDATE
-        `.pipe(Effect.flatMap(decodeSaved), Effect.orDie);
+        `.pipe(readSaved);
           const next = {
             incomeAccount:
               input.incomeAccount === undefined
@@ -152,7 +129,9 @@ export class IncomeAccountRules extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return IncomeAccountRules.of({ list, set });
+      return { list, set };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(IncomeAccountRules, IncomeAccountRules.make);
 }

@@ -3,33 +3,26 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { DEPOSIT_LEFT, DEPOSIT_LEFT_TAX } from "../shared/DepositValue.ts";
+import { rowsOf } from "../shared/rows.ts";
 import type { InvoiceLineInput } from "./InvoiceStore.ts";
 
 const cents = (value: number) => Math.round(value * 100);
 
-const decodeTaken = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ depositId: Schema.Int, orderNo: Schema.Int, goods: Schema.Number })),
-);
-const decodeBilled = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ orderNo: Schema.Int, goods: Schema.Number, tax: Schema.Number })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeDeposits = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      invoiceNo: Schema.Int,
-      orderNo: Schema.Int,
-      goods: Schema.Number,
-      tax: Schema.Number,
-      customerPo: Schema.String,
-      taxCode: Schema.NullOr(Schema.String),
-      taxRatePct: Schema.Number,
-      incomeAccount: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeNext = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ lineNo: Schema.Int })));
+const readTaken = rowsOf({ depositId: Schema.Int, orderNo: Schema.Int, goods: Schema.Number });
+const readBilled = rowsOf({ orderNo: Schema.Int, goods: Schema.Number, tax: Schema.Number });
+const readIds = rowsOf({ id: Schema.Int });
+const readDeposits = rowsOf({
+  id: Schema.Int,
+  invoiceNo: Schema.Int,
+  orderNo: Schema.Int,
+  goods: Schema.Number,
+  tax: Schema.Number,
+  customerPo: Schema.String,
+  taxCode: Schema.NullOr(Schema.String),
+  taxRatePct: Schema.Number,
+  incomeAccount: Schema.NullOr(Schema.String),
+});
+const readNext = rowsOf({ lineNo: Schema.Int });
 
 /**
  * Takes the deposits of the orders a pending invoice bills off it, a line each, oldest deposit
@@ -46,7 +39,7 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
     SELECT deposit_invoice_id AS "depositId", sales_order_no AS "orderNo",
            -goods_value::float8 AS goods
     FROM invoice_lines WHERE invoice_id = ${invoiceId} AND deposit_invoice_id IS NOT NULL
-  `.pipe(Effect.flatMap(decodeTaken), Effect.orDie);
+  `.pipe(readTaken);
   // A deposit's own invoice, and a line no order is named for, take nothing off.
   const billed = yield* sql`
     SELECT o."orderNo", sum(o.goods)::float8 AS goods, sum(o.tax)::float8 AS tax
@@ -57,7 +50,7 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
             AND i.deposit_order_no IS NULL AND i.type <> 'credit_note') o
     WHERE o."orderNo" IS NOT NULL
     GROUP BY o."orderNo" ORDER BY o."orderNo"
-  `.pipe(Effect.flatMap(decodeBilled), Effect.orDie);
+  `.pipe(readBilled);
   if (billed.length === 0 && taken.length === 0) return;
 
   // Locked first, then read in a statement of its own, which sees what an invoice committed
@@ -86,7 +79,7 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
       ])}
     ORDER BY d.id
     FOR UPDATE
-  `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+  `.pipe(readIds);
   if (taken.length > 0) {
     yield* sql`
       DELETE FROM invoice_lines WHERE invoice_id = ${invoiceId} AND deposit_invoice_id IS NOT NULL
@@ -105,11 +98,11 @@ export const applyDeposits = Effect.fn("applyDeposits")(function* (
       held.map((d) => d.id),
     )}
     ORDER BY d.id
-  `.pipe(Effect.flatMap(decodeDeposits), Effect.orDie);
+  `.pipe(readDeposits);
   const [next] = yield* sql`
     SELECT coalesce(max(line_no), 0)::int + 1 AS "lineNo" FROM invoice_lines
     WHERE invoice_id = ${invoiceId}
-  `.pipe(Effect.flatMap(decodeNext), Effect.orDie);
+  `.pipe(readNext);
   let lineNo = next!.lineNo;
   const left = new Map(
     deposits.map((d) => [d.id, { goods: cents(d.goods), tax: cents(d.tax) }] as const),

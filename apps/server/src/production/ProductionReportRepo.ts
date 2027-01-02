@@ -1,23 +1,18 @@
 import {
   CUSTOMER_RETURN_REASON_LABELS,
   type CustomerReturnReason,
-  type DowntimeLine,
   EfficiencyLine,
   type IsoDate,
   type JobProfitInput,
   JobProfitLine,
   type MachineOee,
   PRODUCTION_REPORT_MAX_DAYS,
-  type ProductionEfficiency,
   type ProductionEfficiencyInput,
-  type ProductionOee,
   type ProductionReportInput,
   type ProductionReportLine,
   type ProductionValuationInput,
-  type ProductionWaste,
   RedoCostLine,
   type RedoCostsInput,
-  ValidationFailed,
   type ValuationLine,
   WasteLine,
 } from "@rl-one/domain";
@@ -27,6 +22,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { followFilters } from "../shared/followFilters.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
 import {
   ALL_COMPLETE,
@@ -56,7 +53,7 @@ const BookedLine = Schema.Struct({
   runSpeed: Schema.Number,
 });
 type BookedLine = typeof BookedLine.Type;
-const decodeBookedLines = Schema.decodeUnknownEffect(Schema.Array(BookedLine));
+const readBookedLines = rowsAs(BookedLine);
 
 const round = (value: number, places: number) => {
   const factor = 10 ** places;
@@ -65,13 +62,10 @@ const round = (value: number, places: number) => {
 
 const checkRange = (input: { readonly from: IsoDate; readonly to: IsoDate }) => {
   const days = daysBetween(input.from, input.to);
-  if (days < 0)
-    return Effect.fail(new ValidationFailed({ message: "The first date is after the last date" }));
+  if (days < 0) return Effect.fail(invalid("The first date is after the last date"));
   if (days >= PRODUCTION_REPORT_MAX_DAYS) {
     return Effect.fail(
-      new ValidationFailed({
-        message: `a production report covers at most ${PRODUCTION_REPORT_MAX_DAYS} days`,
-      }),
+      invalid(`a production report covers at most ${PRODUCTION_REPORT_MAX_DAYS} days`),
     );
   }
   return Effect.void;
@@ -114,16 +108,16 @@ const DowntimeRow = Schema.Struct({
   downCost: Schema.Number,
   noLabourRate: Schema.Boolean,
 });
-const decodeDowntimeRows = Schema.decodeUnknownEffect(Schema.Array(DowntimeRow));
-const decodeRedoCosts = Schema.decodeUnknownEffect(Schema.Array(RedoCostLine));
+const readDowntimeRows = rowsAs(DowntimeRow);
+const readRedoCosts = rowsAs(RedoCostLine);
 
 /** A redo's reason in words: a return keeps a code, a complaint its description. */
 export const redoReason = (redo: { readonly source: string; readonly reason: string }) =>
   redo.source === "return"
     ? CUSTOMER_RETURN_REASON_LABELS[redo.reason as CustomerReturnReason]
     : redo.reason;
-const decodeJobProfitLines = Schema.decodeUnknownEffect(Schema.Array(JobProfitLine));
-const decodeWasteLines = Schema.decodeUnknownEffect(Schema.Array(WasteLine));
+const readJobProfitLines = rowsAs(JobProfitLine);
+const readWasteLines = rowsAs(WasteLine);
 
 /** The calendar of one machine over a report's range, day by day. */
 type CalendarDays = ReadonlyArray<{
@@ -291,42 +285,10 @@ export const valueLines = (
  * and under the operator, of the booking it corrects (following chains of corrections), so
  * a past period's figures include every later correction to them.
  */
-export class ProductionReportRepo extends Context.Service<
-  ProductionReportRepo,
+export class ProductionReportRepo extends Context.Service<ProductionReportRepo>()(
+  "rl-one/production/ProductionReportRepo",
   {
-    readonly report: (
-      input: ProductionReportInput,
-    ) => Effect.Effect<ReadonlyArray<ProductionReportLine>, ValidationFailed>;
-    readonly efficiency: (
-      input: ProductionEfficiencyInput,
-    ) => Effect.Effect<ProductionEfficiency, ValidationFailed>;
-    readonly valuation: (
-      input: ProductionValuationInput,
-    ) => Effect.Effect<ReadonlyArray<ValuationLine>, ValidationFailed>;
-    /** What each job completed in the range sold for and cost (redacted by the handler). */
-    readonly jobProfit: (
-      input: JobProfitInput & { readonly viewerId: string },
-    ) => Effect.Effect<ReadonlyArray<JobProfitLine>, ValidationFailed>;
-    /** Material issued to jobs that make goods again, by job and week. */
-    readonly redoCosts: (
-      input: RedoCostsInput,
-    ) => Effect.Effect<ReadonlyArray<RedoCostLine>, ValidationFailed>;
-    /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
-    readonly downtime: (
-      input: ProductionReportInput,
-    ) => Effect.Effect<
-      ReadonlyArray<DowntimeLine & { readonly downCost: number }>,
-      ValidationFailed
-    >;
-    readonly waste: (
-      input: ProductionReportInput,
-    ) => Effect.Effect<ProductionWaste, ValidationFailed>;
-    readonly oee: (input: ProductionReportInput) => Effect.Effect<ProductionOee, ValidationFailed>;
-  }
->()("rl-one/production/ProductionReportRepo") {
-  static readonly layer = Layer.effect(
-    ProductionReportRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const calendar = yield* ProductionCalendar;
 
@@ -439,7 +401,7 @@ export class ProductionReportRepo extends Context.Service<
                  OR l.run_hours <> 0 OR l.down_hours <> 0)
           ORDER BY l.day, o.machine_code, l.operator_code NULLS LAST, o.wo_no, o.seq,
                    l.crew_size NULLS FIRST
-        `.pipe(Effect.flatMap(decodeBookedLines), Effect.orDie);
+        `.pipe(readBookedLines);
         return rows;
       });
 
@@ -522,6 +484,7 @@ export class ProductionReportRepo extends Context.Service<
       const machineFilter = (input: ProductionReportInput) =>
         input.machineCode === undefined ? sql`true` : sql`o.machine_code = ${input.machineCode}`;
 
+      /** Down hours by day, machine, reason and job, with their cost (redacted by the handler). */
       const downtime = Effect.fn("ProductionReportRepo.downtime")(function* (
         input: ProductionReportInput,
       ) {
@@ -556,7 +519,7 @@ export class ProductionReportRepo extends Context.Service<
           WHERE ${machineFilter(input)} AND l.down_hours <> 0
           ORDER BY l.day, o.machine_code, l.reason NULLS LAST, l.operator_code NULLS LAST,
                    o.wo_no, o.seq
-        `.pipe(Effect.flatMap(decodeDowntimeRows), Effect.orDie);
+        `.pipe(readDowntimeRows);
         return rows.map((row) => ({ ...row, day: row.day as IsoDate }));
       });
 
@@ -594,7 +557,7 @@ export class ProductionReportRepo extends Context.Service<
             WHERE ${machineFilter(input)} AND l.scrap_qty <> 0
             ORDER BY l.day, o.machine_code, l.reason NULLS LAST, l.operator_code NULLS LAST,
                      o.wo_no, o.seq
-          `.pipe(Effect.flatMap(decodeWasteLines), Effect.orDie),
+          `.pipe(readWasteLines),
           booked(input),
         ]);
         const machines = new Map<
@@ -636,6 +599,7 @@ export class ProductionReportRepo extends Context.Service<
         return { machines, plantOee: plantOee(machines) };
       });
 
+      /** What each job completed in the range sold for and cost (redacted by the handler). */
       const jobProfit = Effect.fn("ProductionReportRepo.jobProfit")(function* (
         input: JobProfitInput & { readonly viewerId: string },
       ) {
@@ -674,9 +638,10 @@ export class ProductionReportRepo extends Context.Service<
             WHERE ${sql.and(where)}
           ) j
           ORDER BY j."completedOn", j."woNo"
-        `.pipe(Effect.flatMap(decodeJobProfitLines), Effect.orDie);
+        `.pipe(readJobProfitLines);
       });
 
+      /** Material issued to jobs that make goods again, by job and week. */
       const redoCosts = Effect.fn("ProductionReportRepo.redoCosts")(function* (
         input: RedoCostsInput,
       ) {
@@ -715,11 +680,11 @@ export class ProductionReportRepo extends Context.Service<
           JOIN customers c ON c.code = redo.customer_code
           JOIN parts p ON p.id = redo.part_id
           ORDER BY weeks.week_of, redo.wo_no
-        `.pipe(Effect.flatMap(decodeRedoCosts), Effect.orDie);
+        `.pipe(readRedoCosts);
         return rows.map((line) => ({ ...line, reason: redoReason(line) }));
       });
 
-      return ProductionReportRepo.of({
+      return {
         report,
         efficiency,
         valuation,
@@ -728,7 +693,9 @@ export class ProductionReportRepo extends Context.Service<
         downtime,
         waste,
         oee,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ProductionReportRepo, ProductionReportRepo.make);
 }

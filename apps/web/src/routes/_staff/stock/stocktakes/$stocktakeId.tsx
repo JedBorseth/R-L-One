@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -44,22 +46,8 @@ import {
 } from "@/components/stock/stocktake-sheets";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -493,22 +481,19 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         actions={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {stocktake.sheets > 1 && (
-              <Select
+              <Choice
                 value={sheet === undefined ? "all" : String(sheet)}
-                onValueChange={(value) => setSheet(value === "all" ? undefined : Number(value))}
-              >
-                <SelectTrigger size="sm" className="w-40" aria-label="Count sheet">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Every sheet</SelectItem>
-                  {Array.from({ length: stocktake.sheets }, (_, i) => i + 1).map((n) => (
-                    <SelectItem key={n} value={String(n)}>
-                      Sheet {n}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(value) => setSheet(value === "all" ? undefined : Number(value))}
+                options={[
+                  ["all", "Every sheet"],
+                  ...Array.from({ length: stocktake.sheets }, (_, i) => i + 1).map(
+                    (n) => [String(n), <>Sheet {n}</>] as const,
+                  ),
+                ]}
+                size="sm"
+                className="w-40"
+                aria-label="Count sheet"
+              />
             )}
             <ToggleGroup
               type="single"
@@ -705,14 +690,11 @@ function PostDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Post adjustments</DialogTitle>
-          <DialogDescription>
-            Sets stock on every counted line to its count, from the stock there now, as stocktake
-            movements in the stock audit. This cannot be undone; a later stocktake or adjustment
-            corrects it.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Post adjustments">
+          Sets stock on every counted line to its count, from the stock there now, as stocktake
+          movements in the stock audit. This cannot be undone; a later stocktake or adjustment
+          corrects it.
+        </DialogHead>
         <div className="space-y-3 text-sm">
           <p>
             {qty(stocktake.varianceLines)}{" "}
@@ -791,15 +773,18 @@ function PostDialog({
           )}
           <Refusal message={error} />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Keep counting
-          </Button>
-          <Button onClick={() => void submit()} disabled={saving || !moved.every(isTicked)}>
-            <CheckCheckIcon />
-            Post {qty(stocktake.varianceLines + (zeroUncounted ? zeroed.length : 0))} adjustments
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={onClose}
+          cancel="Keep counting"
+          save={
+            <>
+              <CheckCheckIcon />
+              Post {qty(stocktake.varianceLines + (zeroUncounted ? zeroed.length : 0))} adjustments
+            </>
+          }
+          disabled={saving || !moved.every(isTicked)}
+          onSave={() => void submit()}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -11,19 +11,12 @@ import {
   tripLabel,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +26,6 @@ import {
   deliveryRecordKeys,
   recordNotDeliveredMutation,
 } from "@/rpc/trips";
-
 import {
   countLines,
   EmptyPalletFields,
@@ -88,12 +80,9 @@ export function NotDeliveredDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && close()}>
       <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Not delivered: BOL {despatchNo}</DialogTitle>
-          <DialogDescription>
-            The load for {customerName} comes back to the plant, and the BOL waits for another trip.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Not delivered: BOL {despatchNo}</>}>
+          The load for {customerName} comes back to the plant, and the BOL waits for another trip.
+        </DialogHead>
         <div className="flex flex-wrap gap-2">
           {NOT_DELIVERED_REASONS.map((r) => (
             <Button
@@ -120,15 +109,13 @@ export function NotDeliveredDialog({
           />
         </div>
         <Refusal message={error} plain />
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button disabled={busy} onClick={() => void save()}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Save as not delivered
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={close}
+          locked={busy}
+          save="Save as not delivered"
+          busy={busy}
+          onSave={() => void save()}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -292,14 +279,11 @@ function ChangeDeliveryForm({
 
   return (
     <DialogContent className="sm:max-w-md" dirty={changed || reason !== ""}>
-      <DialogHeader>
-        <DialogTitle>Change the delivery of BOL {despatchNo}</DialogTitle>
-        <DialogDescription>
-          Put right what was recorded
-          {delivery.tripNo !== null && ` on ${tripLabel(delivery.tripNo)}`}. The record as it was is
-          kept on the BOL.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Change the delivery of BOL {despatchNo}</>}>
+        Put right what was recorded
+        {delivery.tripNo !== null && ` on ${tripLabel(delivery.tripNo)}`}. The record as it was is
+        kept on the BOL.
+      </DialogHead>
       <div
         className="grid grid-cols-2 gap-2"
         role="radiogroup"
@@ -379,15 +363,14 @@ function ChangeDeliveryForm({
         </p>
       )}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={busy || !changed} onClick={() => void save()}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save change
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={busy}
+        save="Save change"
+        busy={busy}
+        disabled={!changed}
+        onSave={() => void save()}
+      />
     </DialogContent>
   );
 }

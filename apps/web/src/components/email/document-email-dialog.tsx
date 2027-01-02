@@ -15,6 +15,7 @@ import { ClipboardCopyIcon, LinkIcon, MailWarningIcon, SendIcon } from "lucide-r
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { submits } from "@/components/dialog-parts";
 import { type PdfState, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { recipientsOf } from "@/components/quotes/sent-how";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -236,13 +237,7 @@ function EmailForm({
   };
 
   return (
-    <form
-      className="grid min-w-0 gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="grid min-w-0 gap-4" onSubmit={submits(submit)}>
       <div className={cn("grid min-w-0 gap-4", pdf && "lg:grid-cols-2")}>
         <div className="grid min-w-0 content-start gap-4">
           {lastSent && (

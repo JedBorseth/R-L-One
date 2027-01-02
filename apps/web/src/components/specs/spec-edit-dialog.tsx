@@ -37,6 +37,7 @@ import { PencilIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
@@ -1029,14 +1030,7 @@ function SpecDesignFields({
   ];
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className={WIDE_FORM}
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className={WIDE_FORM}>
       <WideFormBody className="min-[106rem]:grid-cols-4">
         <FormColumn>
           <FormSection title="Product" help={HELP.product}>

@@ -14,18 +14,12 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
+import { DialogHead } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
@@ -288,12 +282,9 @@ export function DespatchFreightDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Freight on BOL {despatch.despatchNo}</DialogTitle>
-          <DialogDescription>
-            The freight line on invoice {despatch.invoiceNo}, while it is still pending.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Freight on BOL {despatch.despatchNo}</>}>
+          The freight line on invoice {despatch.invoiceNo}, while it is still pending.
+        </DialogHead>
         {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>

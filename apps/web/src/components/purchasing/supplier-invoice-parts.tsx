@@ -3,16 +3,10 @@ import type { PriceCurrency, ReferenceCode } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { Choice } from "@/components/choice";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cadTwin } from "@/lib/price-twin";
 import { taxCodesAtom } from "@/rpc/suppliers";
 
@@ -153,21 +147,19 @@ export function TaxFields({
         const worked = taxOf({ ...row, value: "" }, base, codes);
         return (
           <div key={row.key} className="flex flex-wrap items-center gap-2">
-            <Select value={row.code} onValueChange={(code) => set(row.key, { code })}>
-              <SelectTrigger className="w-64" aria-label={`Tax code, ${i + 1}`}>
-                <SelectValue placeholder="Tax code" />
-              </SelectTrigger>
-              <SelectContent>
-                {row.code !== "" && !codes.some((c) => c.code === row.code) && (
-                  <SelectItem value={row.code}>{row.code}</SelectItem>
-                )}
-                {codes.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.description ? `${c.code} · ${c.description}` : c.code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={row.code}
+              onChange={(code) => set(row.key, { code })}
+              options={[
+                row.code !== "" && !codes.some((c) => c.code === row.code) && row.code,
+                ...codes.map(
+                  (c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const,
+                ),
+              ]}
+              placeholder="Tax code"
+              className="w-64"
+              aria-label={`Tax code, ${i + 1}`}
+            />
             <PriceInput
               twin={cadTwin(currency)}
               decimals={2}
@@ -240,19 +232,17 @@ export function ChargeForFields({
 }) {
   return (
     <>
-      <Select
+      <Choice
         value={value.for}
-        onValueChange={(next) => onChange({ for: next as ChargeFor["for"], forNo: "" })}
-      >
-        <SelectTrigger className="w-36" aria-label={`What ${name} is for`}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">No PO or job</SelectItem>
-          <SelectItem value="po">For PO</SelectItem>
-          <SelectItem value="job">For job</SelectItem>
-        </SelectContent>
-      </Select>
+        onChange={(next) => onChange({ for: next as ChargeFor["for"], forNo: "" })}
+        options={[
+          ["none", "No PO or job"],
+          ["po", "For PO"],
+          ["job", "For job"],
+        ]}
+        className="w-36"
+        aria-label={`What ${name} is for`}
+      />
       {value.for !== "none" && (
         <Input
           reads="text"

@@ -3,17 +3,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { RepeatIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { linesToRepeat } from "@/components/orders/entry/repeat-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
@@ -50,13 +44,10 @@ export function RepeatOrderButton({ order }: { readonly order: SalesOrder }) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Repeat order {order.orderNo}</DialogTitle>
-            <DialogDescription>
-              Tick the lines to order again. You set the quantities, dates and PO next, and prices
-              are worked out as they are today.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Repeat order {order.orderNo}</>}>
+            Tick the lines to order again. You set the quantities, dates and PO next, and prices are
+            worked out as they are today.
+          </DialogHead>
           {open && <PickLines order={order} lines={lines} onCancel={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
@@ -119,14 +110,15 @@ function PickLines({
           </li>
         ))}
       </ul>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={picked.size === 0}>
-          Repeat {picked.size} {picked.size === 1 ? "line" : "lines"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        save={
+          <>
+            Repeat {picked.size} {picked.size === 1 ? "line" : "lines"}
+          </>
+        }
+        disabled={picked.size === 0}
+      />
     </form>
   );
 }

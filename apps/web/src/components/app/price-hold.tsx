@@ -3,15 +3,9 @@ import * as Exit from "effect/Exit";
 import { HandCoinsIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
@@ -93,10 +87,7 @@ export function PriceHoldDialog<A, E>({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{children}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={title}>{children}</DialogHead>
         {open && <HoldForm hold={hold} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -145,14 +136,12 @@ function HoldForm<A, E>({
           autoFocus
         />
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || reason.trim() === ""}>
-          {pending ? "Holding…" : "Put on hold"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Holding…" : "Put on hold"}
+        disabled={pending || reason.trim() === ""}
+      />
     </form>
   );
 }

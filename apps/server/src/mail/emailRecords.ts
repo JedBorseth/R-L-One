@@ -3,7 +3,7 @@ import {
   EmailOutcome,
   goesAsLink,
   type StaffUser,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,6 +12,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { SqlError } from "effect/sql/SqlError";
 import { forgetBytes, type KeptBytes, keepBytes } from "../files/FileStorage.ts";
 import { afterCommit, holdAfterCommit } from "../shared/afterCommit.ts";
+import { invalid } from "../shared/refusals.ts";
 import { type EmailLink, keepLinks, linkWorksUntil, newLink } from "./EmailLinks.ts";
 import { MAIL_FROM, type MailAttachment, Mailer, type MailResult } from "./Mailer.ts";
 
@@ -31,7 +32,7 @@ const MAX_RECIPIENTS = 50;
 const MAX_SUBJECT = 255;
 const MAX_BODY = 100_000;
 
-const refused = (message: string) => new ValidationFailed({ message });
+const refused = (message: string) => invalid(message);
 
 /**
  * Who an email goes to as typed, trimmed and without repeats. An address that isn't an email

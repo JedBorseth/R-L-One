@@ -3,6 +3,7 @@ import type { Machine, SpecRouteOpInput, StyleRouteOp, StyleRouteOpInput } from 
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
 import { insertSeq } from "@/components/production/route-editor";
@@ -339,40 +340,25 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                     </Select>
                   </TableCell>
                   <TableCell>
-                    <Select
+                    <Choice
                       value={row.operationCode}
-                      onValueChange={(operationCode) => change(row.key, { operationCode })}
-                    >
-                      <SelectTrigger className="w-full" aria-label={`${step} operation`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {operationOptions(row.operationCode).map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(operationCode) => change(row.key, { operationCode })}
+                      options={operationOptions(row.operationCode).map((o) => [o.value, o.label])}
+                      className="w-full"
+                      aria-label={`${step} operation`}
+                    />
                   </TableCell>
                   <TableCell>
-                    <Select
+                    <Choice
                       value={row.outsideProcessCode}
-                      onValueChange={(outsideProcessCode) =>
-                        change(row.key, { outsideProcessCode })
-                      }
-                    >
-                      <SelectTrigger className="w-full" aria-label={`${step} done by`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {processOptions(row.outsideProcessCode).map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(outsideProcessCode) => change(row.key, { outsideProcessCode })}
+                      options={processOptions(row.outsideProcessCode).map((o) => [
+                        o.value,
+                        o.label,
+                      ])}
+                      className="w-full"
+                      aria-label={`${step} done by`}
+                    />
                   </TableCell>
                   <TableCell>
                     <Input

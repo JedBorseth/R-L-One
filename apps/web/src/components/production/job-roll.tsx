@@ -15,19 +15,13 @@ import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { OneLine } from "@/components/one-line";
 import { isOutstanding } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -384,26 +378,22 @@ function PickRollForm({
   };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>
-          {plan ? `Change roll #${plan.palletId}` : "Pick the roll"} for job {job.woNo}
-        </DialogTitle>
-        <DialogDescription>
-          {job.grade} rolls in stock. {formatInteger(job.sheets)} sheets
-          {job.sheetWidthIn && job.sheetLengthIn
-            ? ` ${formatRollWidth(job.sheetWidthIn)} × ${formatRollWidth(job.sheetLengthIn)}`
-            : ""}
-          , tried both ways across the roll{job.directional ? " (directional: never turned)" : ""}.
-          The width that wastes least comes first.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(save)}>
+      <DialogHead
+        framed
+        title={
+          <>
+            {plan ? `Change roll #${plan.palletId}` : "Pick the roll"} for job {job.woNo}
+          </>
+        }
+      >
+        {job.grade} rolls in stock. {formatInteger(job.sheets)} sheets
+        {job.sheetWidthIn && job.sheetLengthIn
+          ? ` ${formatRollWidth(job.sheetWidthIn)} × ${formatRollWidth(job.sheetLengthIn)}`
+          : ""}
+        , tried both ways across the roll{job.directional ? " (directional: never turned)" : ""}.
+        The width that wastes least comes first.
+      </DialogHead>
       <div className="grid gap-4 px-6 py-5">
         <div className="max-h-72 overflow-auto rounded-lg border">
           <table className="w-full text-sm sm:whitespace-nowrap" aria-label="Rolls in stock">
@@ -483,14 +473,12 @@ function PickRollForm({
         )}
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy || !chosen}>
-          {plan ? "Save roll" : "Plan roll"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        framed
+        onCancel={onDone}
+        save={plan ? "Save roll" : "Plan roll"}
+        disabled={busy || !chosen}
+      />
     </form>
   );
 }

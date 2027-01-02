@@ -19,6 +19,7 @@ import { AlertTriangleIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink } from "@/components/links";
@@ -35,13 +36,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { useReportEditing } from "@/lib/editing";
@@ -623,18 +617,14 @@ function SupplierInks({
             {addable.length > 0 && (
               <div className="grid gap-1.5">
                 <Label htmlFor={`${id}-add`}>Add an ink</Label>
-                <Select value="" onValueChange={(v) => setAdded((prev) => [...prev, Number(v)])}>
-                  <SelectTrigger id={`${id}-add`} className="h-8 w-56">
-                    <SelectValue placeholder="Top up with another ink" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {addable.map((i) => (
-                      <SelectItem key={i.partId} value={String(i.partId)}>
-                        {i.colour}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Choice
+                  value=""
+                  onChange={(v) => setAdded((prev) => [...prev, Number(v)])}
+                  options={addable.map((i) => [String(i.partId), i.colour])}
+                  placeholder="Top up with another ink"
+                  id={`${id}-add`}
+                  className="h-8 w-56"
+                />
               </div>
             )}
             {proposal.supplierCode === null && (

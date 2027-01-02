@@ -16,20 +16,14 @@ import * as Schema from "effect/Schema";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { PartNo } from "@/components/stock/part-no";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -662,19 +656,13 @@ function IssueMaterialForm({
   });
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
+      onSubmit={submits(() => form.handleSubmit())}
       // One column that is never wider than the dialog: a phone's screen is all there is.
       className="grid min-w-0 grid-cols-1 gap-5"
     >
-      <DialogHeader>
-        <DialogTitle>Issue material</DialogTitle>
-        <DialogDescription>
-          Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Issue material">
+        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+      </DialogHead>
 
       <div className="grid min-w-0 grid-cols-1 gap-4">
         {!sampleChooser && (
@@ -882,14 +870,11 @@ function IssueMaterialForm({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Issue</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

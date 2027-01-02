@@ -8,6 +8,7 @@ import {
 } from "@rl-one/domain/quoting";
 import { PencilRulerIcon, RotateCcwIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import {
   BlankDrawing,
@@ -24,14 +25,7 @@ import {
   scoreRowsError,
 } from "@/components/specs/spec-scores-editor";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -184,13 +178,10 @@ function ScoreEditorBody({
   };
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Scores and sheet size</DialogTitle>
-        <DialogDescription>
-          Starts from the scores and blank worked out from the sizes. Saved changes stay on the
-          quote in place of them, and go on the sheet order and the item it becomes.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Scores and sheet size">
+        Starts from the scores and blank worked out from the sizes. Saved changes stay on the quote
+        in place of them, and go on the sheet order and the item it becomes.
+      </DialogHead>
       <div className="grid gap-5">
         <div className="grid gap-2" data-testid="quote-sheet-size">
           <CalcState
@@ -295,15 +286,16 @@ function ScoreEditorBody({
           </div>
         </div>
       </div>
-      <DialogFooter className="gap-2 sm:justify-between">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setDraft({ ...draft, ...scoresOf(worked) })}
-        >
-          <RotateCcwIcon />
-          Use worked-out scores
-        </Button>
+      <DialogButtons
+        className="gap-2 sm:justify-between"
+        onCancel={() => setDraft({ ...draft, ...scoresOf(worked) })}
+        cancel={
+          <>
+            <RotateCcwIcon />
+            Use worked-out scores
+          </>
+        }
+      >
         <div className="flex gap-2">
           <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
@@ -316,7 +308,7 @@ function ScoreEditorBody({
             Save scores
           </Button>
         </div>
-      </DialogFooter>
+      </DialogButtons>
     </>
   );
 }

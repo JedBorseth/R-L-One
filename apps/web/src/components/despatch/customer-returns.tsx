@@ -14,12 +14,14 @@ import { customerReturnDispositions, customerReturnReasons } from "@rl-one/domai
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import {
   CustomerLink,
@@ -34,26 +36,11 @@ import { CancelReturnDialog, cancelledText } from "@/components/purchasing/suppl
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
@@ -264,13 +251,10 @@ export function RecordReturnDialog({
         className="sm:max-w-3xl"
         dirty={chosen.length > 0 || reason !== "" || notes.trim() !== "" || reopen}
       >
-        <DialogHeader>
-          <DialogTitle>Record a return on BOL {d.despatchNo}</DialogTitle>
-          <DialogDescription>
-            Goods {d.customerName} sent back. Each line goes back into stock on a new pallet at what
-            it cost when it was shipped, or is scrapped as a loss.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Record a return on BOL {d.despatchNo}</>}>
+          Goods {d.customerName} sent back. Each line goes back into stock on a new pallet at what
+          it cost when it was shipped, or is scrapped as a loss.
+        </DialogHead>
         <div className="grid gap-4">
           <div className="overflow-x-auto rounded-lg border">
             <table className={cn("w-full text-sm", condensedTable)}>
@@ -326,27 +310,19 @@ export function RecordReturnDialog({
                         />
                       </td>
                       <td className="px-3 py-2">
-                        <Select
+                        <Choice
                           value={draft.disposition}
-                          onValueChange={(value) =>
+                          onChange={(value) =>
                             setDraft(line.id, { disposition: value as CustomerReturnDisposition })
                           }
+                          options={customerReturnDispositions.map((value) => [
+                            value,
+                            CUSTOMER_RETURN_DISPOSITION_LABELS[value],
+                          ])}
                           disabled={left <= 0}
-                        >
-                          <SelectTrigger
-                            className="w-36"
-                            aria-label={`What happens to ${line.partNo}`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {customerReturnDispositions.map((value) => (
-                              <SelectItem key={value} value={value}>
-                                {CUSTOMER_RETURN_DISPOSITION_LABELS[value]}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          className="w-36"
+                          aria-label={`What happens to ${line.partNo}`}
+                        />
                       </td>
                     </tr>
                   );
@@ -357,21 +333,17 @@ export function RecordReturnDialog({
           <div className="grid gap-3 sm:grid-cols-3">
             <Field>
               <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
-              <Select
+              <Choice
                 value={reason}
-                onValueChange={(value) => setReason(value as CustomerReturnReason)}
-              >
-                <SelectTrigger id={`${id}-reason`} aria-label="Reason">
-                  <SelectValue placeholder="Pick a reason" />
-                </SelectTrigger>
-                <SelectContent>
-                  {customerReturnReasons.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {CUSTOMER_RETURN_REASON_LABELS[value]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={setReason}
+                options={customerReturnReasons.map((value) => [
+                  value,
+                  CUSTOMER_RETURN_REASON_LABELS[value],
+                ])}
+                placeholder="Pick a reason"
+                id={`${id}-reason`}
+                aria-label="Reason"
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor={`${id}-on`}>Returned on</FieldLabel>
@@ -387,21 +359,18 @@ export function RecordReturnDialog({
             </Field>
             <Field>
               <FieldLabel htmlFor={`${id}-location`}>Restock to</FieldLabel>
-              <Select value={locationCode} onValueChange={setLocationCode} disabled={!restocks}>
-                <SelectTrigger id={`${id}-location`} aria-label="Restock to">
-                  <SelectValue placeholder="Warehouse" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(locations.some((l) => l.code === "WHSE")
-                    ? locations
-                    : [{ code: "WHSE", description: "Warehouse" }, ...locations]
-                  ).map((l) => (
-                    <SelectItem key={l.code} value={l.code}>
-                      {l.description || l.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Choice
+                value={locationCode}
+                onChange={setLocationCode}
+                options={(locations.some((l) => l.code === "WHSE")
+                  ? locations
+                  : [{ code: "WHSE", description: "Warehouse" }, ...locations]
+                ).map((l) => [l.code, l.description || l.code])}
+                placeholder="Warehouse"
+                disabled={!restocks}
+                id={`${id}-location`}
+                aria-label="Restock to"
+              />
             </Field>
           </div>
           <Field>
@@ -451,29 +420,26 @@ export function RecordReturnDialog({
                 </Label>
               </div>
               {remake && (
-                <Field className="w-44">
-                  <FieldLabel htmlFor={`${id}-remake-by`}>Job due</FieldLabel>
-                  <Input
-                    id={`${id}-remake-by`}
-                    type="date"
-                    value={remakeBy}
-                    onChange={(e) => setRemakeBy(e.target.value)}
-                  />
-                </Field>
+                <InputField
+                  id={`${id}-remake-by`}
+                  label="Job due"
+                  fieldClass="w-44"
+                  type="date"
+                  value={remakeBy}
+                  onValue={setRemakeBy}
+                />
               )}
             </div>
           )}
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Record return
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Close"
+          save="Record return"
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -521,12 +487,9 @@ export function MakeAgainDialog({
       }}
     >
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Make the scrapped goods again</DialogTitle>
-          <DialogDescription>
-            Raises a job for each, on the order line it came back from, and tells Production.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Make the scrapped goods again">
+          Raises a job for each, on the order line it came back from, and tells Production.
+        </DialogHead>
         <ul className="grid gap-1 text-sm">
           {ret.lines
             .filter((l) => l.toReplace > 0)
@@ -537,25 +500,22 @@ export function MakeAgainDialog({
               </li>
             ))}
         </ul>
-        <Field className="w-44">
-          <FieldLabel htmlFor={`${id}-due`}>Job due</FieldLabel>
-          <Input
-            id={`${id}-due`}
-            type="date"
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id={`${id}-due`}
+          label="Job due"
+          fieldClass="w-44"
+          type="date"
+          value={dueOn}
+          onValue={setDueOn}
+        />
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Raise job
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Close"
+          save="Raise job"
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -674,16 +634,13 @@ export function CreditReturnDialog({
       }}
     >
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Credit return {ret.returnNo}</DialogTitle>
-          <DialogDescription>
-            {ret.invoiceNo === null
-              ? "The BOL has no invoice: link a credit note raised by hand."
-              : pending
-                ? `Invoice ${ret.invoiceNo} is not issued yet, so there is nothing to credit. Take what came back off it with Edit on the invoice, which settles this return. Or issue the invoice first, and credit the return after.`
-                : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Credit return {ret.returnNo}</>}>
+          {ret.invoiceNo === null
+            ? "The BOL has no invoice: link a credit note raised by hand."
+            : pending
+              ? `Invoice ${ret.invoiceNo} is not issued yet, so there is nothing to credit. Take what came back off it with Edit on the invoice, which settles this return. Or issue the invoice first, and credit the return after.`
+              : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
+        </DialogHead>
         <div className="grid gap-4">
           <div className="grid gap-2 text-sm">
             <label className="flex items-center gap-2">
@@ -754,28 +711,25 @@ export function CreditReturnDialog({
               )}
             </>
           ) : (
-            <Field>
-              <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
-              <Input
-                reads="text"
-                id={`${id}-credit`}
-                inputMode="numeric"
-                value={creditNoteNo}
-                onChange={(e) => setCreditNoteNo(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id={`${id}-credit`}
+              label="Credit note number"
+              reads="text"
+              inputMode="numeric"
+              value={creditNoteNo}
+              onValue={setCreditNoteNo}
+            />
           )}
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button type="button" disabled={busy || (mode === "raise" && loading)} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {mode === "raise" ? "Raise credit note" : "Link credit note"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Close"
+          save={mode === "raise" ? "Raise credit note" : "Link credit note"}
+          busy={busy}
+          disabled={mode === "raise" && loading}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

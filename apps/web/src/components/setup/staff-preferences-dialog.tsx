@@ -9,27 +9,14 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import { setStaffPreferencesMutation, staffKey, staffPreferencesAtom } from "@/rpc/access";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -104,25 +91,19 @@ function CodeChoice({
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Select
+      <Choice
         value={value === "" ? NONE : value}
-        onValueChange={(v) => onChange(v === NONE ? "" : v)}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE}>None</SelectItem>
-          {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
-          {codes
+        onChange={(v) => onChange(v === NONE ? "" : v)}
+        options={[
+          [NONE, "None"],
+          value !== "" && !known && value,
+          ...codes
             .filter((c) => c.active || c.code === value)
-            .map((c) => (
-              <SelectItem key={c.code} value={c.code}>
-                {c.description ? `${c.code} · ${c.description}` : c.code}
-              </SelectItem>
-            ))}
-        </SelectContent>
-      </Select>
+            .map((c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const),
+        ]}
+        id={id}
+        className="w-full"
+      />
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
     </div>
   );
@@ -182,12 +163,9 @@ function PreferencesForm({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Preferences for {who}</DialogTitle>
-        <DialogDescription>
-          Where their screens start from, whose customers are theirs, and when they may use RL One.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Preferences for {who}</>}>
+        Where their screens start from, whose customers are theirs, and when they may use RL One.
+      </DialogHead>
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <CodeChoice
           id="pref-location"
@@ -206,22 +184,16 @@ function PreferencesForm({
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>
-          <Select
+          <Choice
             value={pageSize === null ? NONE : String(pageSize)}
-            onValueChange={(v) => setPageSize(v === NONE ? null : (Number(v) as ListPageSize))}
-          >
-            <SelectTrigger id="pref-page-size" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Standard (50)</SelectItem>
-              {LIST_PAGE_SIZES.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(v) => setPageSize(v === NONE ? null : (Number(v) as ListPageSize))}
+            options={[
+              [NONE, "Standard (50)"],
+              ...LIST_PAGE_SIZES.map((size) => [String(size), size] as const),
+            ]}
+            id="pref-page-size"
+            className="w-full"
+          />
           <p className="text-muted-foreground text-xs">
             How many rows a list shows at first, and adds each time they scroll near its end. The
             longest lists (orders, customers, items) always load 100.
@@ -301,14 +273,13 @@ function PreferencesForm({
         )}
       </fieldset>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={submit} disabled={pending}>
-          Save preferences
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        quiet
+        onCancel={onDone}
+        save="Save preferences"
+        disabled={pending}
+        onSave={submit}
+      />
     </div>
   );
 }

@@ -3,24 +3,18 @@ import type { IsoDate, PurchaseOrderBookLine } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, SearchIcon, Trash2Icon } from "lucide-react";
+import { SearchIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { SupplierCell } from "@/components/purchasing/cells";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -275,23 +269,19 @@ function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Delete {lines.length} board order lines?</DialogTitle>
-          <DialogDescription>
-            The lines on {poCount} {poCount === 1 ? "PO" : "POs"} are cancelled: nothing more is
-            expected from the suppliers. They stay on record.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Delete {lines.length} board order lines?</>}>
+          The lines on {poCount} {poCount === 1 ? "PO" : "POs"} are cancelled: nothing more is
+          expected from the suppliers. They stay on record.
+        </DialogHead>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep them
-          </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Delete lines
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep them"
+          save="Delete lines"
+          destructive
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -5,6 +5,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { StepLine } from "@/components/production/job-step";
@@ -12,16 +14,7 @@ import { stepSentence } from "@/components/production/job-step-text";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -162,13 +155,10 @@ function ArrearsForm({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Reschedule overdue steps</DialogTitle>
-        <DialogDescription>
-          Operations still to do that were planned before today. The ones ticked move to one day, on
-          each machine's next working day when it is closed then; each job's later steps follow.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Reschedule overdue steps">
+        Operations still to do that were planned before today. The ones ticked move to one day, on
+        each machine's next working day when it is closed then; each job's later steps follow.
+      </DialogHead>
       <div className="max-h-[50vh] overflow-y-auto">
         <Table aria-label="Overdue steps" className={condensedTable}>
           <TableHeader>
@@ -228,16 +218,15 @@ function ArrearsForm({
           </TableBody>
         </Table>
       </div>
-      <Field className="max-w-48">
-        <FieldLabel htmlFor="arrears-day">Move to</FieldLabel>
-        <Input
-          id="arrears-day"
-          type="date"
-          min={today}
-          value={day}
-          onChange={(e) => setDay(e.target.value || null)}
-        />
-      </Field>
+      <InputField
+        id="arrears-day"
+        label="Move to"
+        fieldClass="max-w-48"
+        type="date"
+        min={today}
+        value={day}
+        onValue={(value) => setDay(value || null)}
+      />
       {[...moved].some(([on]) => on !== day) && (
         <ul aria-label="Closed that day" className="text-warning-ink -mt-2 text-xs font-medium">
           {[...moved].sort().map(
@@ -253,17 +242,16 @@ function ArrearsForm({
         </ul>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          disabled={busy || picked.length === 0 || !canCall("rescheduleArrears")}
-          onClick={() => void submit()}
-        >
-          Move {picked.length} to {words}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={
+          <>
+            Move {picked.length} to {words}
+          </>
+        }
+        disabled={busy || picked.length === 0 || !canCall("rescheduleArrears")}
+        onSave={() => void submit()}
+      />
     </div>
   );
 }

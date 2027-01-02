@@ -9,6 +9,7 @@ import {
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { PhoneIcon } from "lucide-react";
+import { InputField } from "@/components/field-box";
 import { useFieldContext } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -230,16 +231,14 @@ export function DeliveryTermsField({ dense = false }: { readonly dense?: boolean
       )}
       {!dense && callAhead}
       {d.callAhead && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-note`}>Call-ahead note</FieldLabel>
-          <Input
-            id={`${id}-note`}
-            value={d.callAheadNote}
-            maxLength={500}
-            placeholder="Who to call and when, e.g. the dock, 30 min out"
-            onChange={(e) => set({ callAheadNote: e.target.value })}
-          />
-        </Field>
+        <InputField
+          id={`${id}-note`}
+          label="Call-ahead note"
+          value={d.callAheadNote}
+          maxLength={500}
+          placeholder="Who to call and when, e.g. the dock, 30 min out"
+          onValue={(value) => set({ callAheadNote: value })}
+        />
       )}
     </div>
   );

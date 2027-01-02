@@ -1,12 +1,4 @@
-import {
-  type AmendJobReceiptInput,
-  type CurrentUser,
-  InvalidState,
-  type JobReceipt,
-  NotFound,
-  type ReverseJobReceiptInput,
-  ValidationFailed,
-} from "@rl-one/domain";
+import type { AmendJobReceiptInput, ReverseJobReceiptInput } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { BY_CANCELLED_BOL, ON_LIVE_BOL } from "../shared/cancelledShipments.ts";
 import { returnEmptyPallets, useEmptyPallets } from "../shared/EmptyPalletUse.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { freeOvers } from "./madeStock.ts";
 import { decodeReceipts, RECEIPT_COLUMNS, receiptReference } from "./rows.ts";
@@ -71,20 +64,10 @@ const EPSILON = 0.000_001;
  * negative quantity pointing at it, which takes the stock back off the pallets it made; only
  * while nothing else has happened to those pallets, so the stock and its history agree.
  */
-export class StockReceipts extends Context.Service<
-  StockReceipts,
+export class StockReceipts extends Context.Service<StockReceipts>()(
+  "rl-one/production/StockReceipts",
   {
-    readonly reverse: (
-      input: ReverseJobReceiptInput,
-    ) => Effect.Effect<JobReceipt, NotFound | InvalidState, CurrentUser>;
-    readonly amend: (
-      input: AmendJobReceiptInput,
-    ) => Effect.Effect<JobReceipt, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/production/StockReceipts") {
-  static readonly layer = Layer.effect(
-    StockReceipts,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
 
@@ -121,7 +104,7 @@ export class StockReceipts extends Context.Service<
           FOR UPDATE OF r, w
         `.pipe(Effect.flatMap(decodeReceiptLocks));
         if (!receipt) {
-          return yield* new NotFound({ entity: "JobReceipt", key: String(receiptId) });
+          return yield* notFound("JobReceipt", receiptId);
         }
         return receipt;
       });
@@ -129,8 +112,7 @@ export class StockReceipts extends Context.Service<
       const reverse = Effect.fn("StockReceipts.reverse")(function* (input: ReverseJobReceiptInput) {
         const id = yield* Effect.gen(function* () {
           const receipt = yield* lockReceipt(input.receiptId);
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "JobReceipt", key: String(receipt.id), message });
+          const refuse = (message: string) => invalidState("JobReceipt", receipt.id, message);
           if (receipt.reversalOf !== null) {
             return yield* refuse(`it reverses receipt ${receipt.reversalOf}; it can't be reversed`);
           }
@@ -223,8 +205,7 @@ export class StockReceipts extends Context.Service<
       const amend = Effect.fn("StockReceipts.amend")(function* (input: AmendJobReceiptInput) {
         const id = yield* Effect.gen(function* () {
           const receipt = yield* lockReceipt(input.receiptId);
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "JobReceipt", key: String(receipt.id), message });
+          const refuse = (message: string) => invalidState("JobReceipt", receipt.id, message);
           if (receipt.reversalOf !== null) {
             return yield* refuse(`it reverses receipt ${receipt.reversalOf}; it can't be amended`);
           }
@@ -238,9 +219,7 @@ export class StockReceipts extends Context.Service<
           if (receipt.jobStatus === "cancelled") return yield* refuse("the job is cancelled");
           const change = Math.round((input.quantity - receipt.netQuantity) * 100) / 100;
           if (Math.abs(change) <= EPSILON) {
-            return yield* new ValidationFailed({
-              message: `the receipt already put ${receipt.netQuantity} into stock`,
-            });
+            return yield* invalid(`the receipt already put ${receipt.netQuantity} into stock`);
           }
 
           const pallets = yield* sql`
@@ -331,9 +310,11 @@ export class StockReceipts extends Context.Service<
         return yield* read(id);
       });
 
-      return StockReceipts.of({ reverse, amend });
+      return { reverse, amend };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockReceipts, StockReceipts.make);
 }
 
 const palletsText = (ids: ReadonlyArray<number>) =>

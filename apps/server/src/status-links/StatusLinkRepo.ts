@@ -2,10 +2,7 @@ import {
   BUSINESS_TIME_ZONE,
   businessDate,
   type CreateStatusLinkInput,
-  type CurrentUser,
-  InvalidState,
   IsoDate,
-  NotFound,
   OrderStatusCallOff,
   OrderStatusLine,
   OrderStatusOrder,
@@ -35,6 +32,8 @@ import { actorId } from "../shared/Actor.ts";
 import { AT_CUSTOMER_LOCATION } from "../shared/customerLocations.ts";
 import { FREE_STOCK_READY } from "../shared/freeStock.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { LINE_STAGE_JOINS } from "../summaries/lineStageSql.ts";
 import { IS_DRIVERS_RECEIPT } from "../transport/DeliveryRecords.ts";
 import { describeLine, latest, plannedReadyOn } from "./progress.ts";
@@ -65,35 +64,23 @@ const linkSelect = `
   LEFT JOIN auth_user cu ON cu.id = sl.created_by
   LEFT JOIN auth_user ru ON ru.id = sl.revoked_by`;
 
-const decodeLinks = Schema.decodeUnknownEffect(Schema.Array(StatusLink));
-const decodeOrderRef = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String, status: SalesOrderStatus })),
-);
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String })),
-);
-const decodeReplaceable = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      customerCode: Schema.String,
-      orderNo: Schema.NullOr(Schema.Int),
-      expiresOn: Schema.NullOr(Schema.String),
-      allowRequests: Schema.Boolean,
-      state: Schema.String,
-      orderStatus: Schema.NullOr(SalesOrderStatus),
-    }),
-  ),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeGrant = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      customerCode: Schema.String,
-      orderNo: Schema.NullOr(Schema.Int),
-      allowRequests: Schema.Boolean,
-    }),
-  ),
-);
+const readLinks = rowsAs(StatusLink);
+const readOrderRef = rowsOf({ customerCode: Schema.String, status: SalesOrderStatus });
+const readCodes = rowsOf({ code: Schema.String });
+const readReplaceable = rowsOf({
+  customerCode: Schema.String,
+  orderNo: Schema.NullOr(Schema.Int),
+  expiresOn: Schema.NullOr(Schema.String),
+  allowRequests: Schema.Boolean,
+  state: Schema.String,
+  orderStatus: Schema.NullOr(SalesOrderStatus),
+});
+const readIds = rowsOf({ id: Schema.Int });
+const readGrant = rowsOf({
+  customerCode: Schema.String,
+  orderNo: Schema.NullOr(Schema.Int),
+  allowRequests: Schema.Boolean,
+});
 
 const LineRow = Schema.Struct({
   lineNo: Schema.Int,
@@ -136,16 +123,12 @@ const OrderRow = Schema.Struct({
   status: SalesOrderStatus,
   lines: Schema.Unknown,
 });
-const decodeProof = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      contentType: ProofContentType,
-      storageKey: Schema.NullOr(Schema.String),
-      content: Schema.NullOr(Schema.Uint8Array),
-    }),
-  ),
-);
-const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
+const readProof = rowsOf({
+  contentType: ProofContentType,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
+const readOrders = rowsAs(OrderRow);
 const decodeLines = decodeJsonRows(LineRow);
 
 /**
@@ -236,41 +219,16 @@ const linesJson = jsonRows(
 const invalid = new StatusLinkInvalid();
 
 /** Order-status links: staff manage them; the token opens the customer's read-only page. */
-export class StatusLinkRepo extends Context.Service<
-  StatusLinkRepo,
+export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
+  "rl-one/status-links/StatusLinkRepo",
   {
-    readonly list: (
-      scope: StatusLinkScope,
-    ) => Effect.Effect<ReadonlyArray<StatusLink>, ValidationFailed>;
-    readonly create: (
-      input: CreateStatusLinkInput,
-    ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly revoke: (id: number) => Effect.Effect<StatusLink, NotFound, CurrentUser>;
-    /** Revokes an active link and creates its successor (same scope and expiry) together. */
-    readonly replace: (
-      id: number,
-    ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState, CurrentUser>;
-    /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
-    readonly view: (token: string) => Effect.Effect<OrderStatusView, StatusLinkInvalid>;
-    /** The customer's copy of a signed delivery on one of the link's orders. */
-    readonly proof: (
-      token: string,
-      despatchNo: number,
-    ) => Effect.Effect<OrderStatusProof, StatusLinkInvalid>;
-    /** Counts one view of the link; nothing for a token that doesn't open a page. */
-    readonly countView: (token: string) => Effect.Effect<void>;
-  }
->()("rl-one/status-links/StatusLinkRepo") {
-  static readonly layer = Layer.effect(
-    StatusLinkRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const calendar = yield* ProductionCalendar;
 
       const one = (id: number) =>
         sql`${sql.literal(linkSelect)} WHERE sl.id = ${id}`.pipe(
-          Effect.flatMap(decodeLinks),
-          Effect.orDie,
+          readLinks,
           Effect.map((rows) => rows[0]),
         );
 
@@ -297,7 +255,7 @@ export class StatusLinkRepo extends Context.Service<
           VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${link.customerCode},
                   ${link.orderNo}, ${link.expiresOn}, ${by}, ${link.allowRequests})
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         const created = yield* one(row!.id);
         return new StatusLinkCreated({ link: created!, token });
       });
@@ -310,7 +268,7 @@ export class StatusLinkRepo extends Context.Service<
             : sql`sl.customer_code = ${scope.customerCode!} AND sl.order_no IS NULL`;
         return yield* sql`
           ${sql.literal(linkSelect)} WHERE ${where} ORDER BY sl.created_at DESC, sl.id DESC
-        `.pipe(Effect.flatMap(decodeLinks), Effect.orDie);
+        `.pipe(readLinks);
       });
 
       const create = Effect.fn("StatusLinkRepo.create")(function* (input: CreateStatusLinkInput) {
@@ -328,24 +286,20 @@ export class StatusLinkRepo extends Context.Service<
           const [order] = yield* sql`
             SELECT customer_code AS "customerCode", status FROM sales_orders
             WHERE order_no = ${input.orderNo}
-          `.pipe(Effect.flatMap(decodeOrderRef), Effect.orDie);
+          `.pipe(readOrderRef);
           if (!order) {
-            return yield* new NotFound({ entity: "SalesOrder", key: String(input.orderNo) });
+            return yield* notFound("SalesOrder", input.orderNo);
           }
           if (order.status === "cancelled") {
-            return yield* new InvalidState({
-              entity: "SalesOrder",
-              key: String(input.orderNo),
-              message: "the order is cancelled",
-            });
+            return yield* invalidState("SalesOrder", input.orderNo, "the order is cancelled");
           }
           customerCode = order.customerCode;
         } else {
           const [customer] = yield* sql`
             SELECT code FROM customers WHERE code = ${input.customerCode!}
-          `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+          `.pipe(readCodes);
           if (!customer) {
-            return yield* new NotFound({ entity: "Customer", key: input.customerCode! });
+            return yield* notFound("Customer", input.customerCode!);
           }
           customerCode = customer.code;
         }
@@ -358,6 +312,7 @@ export class StatusLinkRepo extends Context.Service<
         });
       });
 
+      /** Revokes an active link and creates its successor (same scope and expiry) together. */
       const replace = Effect.fn("StatusLinkRepo.replace")(function* (id: number) {
         const by = yield* actorId;
         return yield* Effect.gen(function* () {
@@ -373,21 +328,13 @@ export class StatusLinkRepo extends Context.Service<
             LEFT JOIN sales_orders so ON so.order_no = sl.order_no
             WHERE sl.id = ${id}
             FOR UPDATE OF sl
-          `.pipe(Effect.flatMap(decodeReplaceable), Effect.orDie);
-          if (!old) return yield* new NotFound({ entity: "StatusLink", key: String(id) });
+          `.pipe(readReplaceable);
+          if (!old) return yield* notFound("StatusLink", id);
           if (old.state !== "active") {
-            return yield* new InvalidState({
-              entity: "StatusLink",
-              key: String(id),
-              message: `link is already ${old.state}`,
-            });
+            return yield* invalidState("StatusLink", id, `link is already ${old.state}`);
           }
           if (old.orderStatus === "cancelled") {
-            return yield* new InvalidState({
-              entity: "SalesOrder",
-              key: String(old.orderNo),
-              message: "order is cancelled",
-            });
+            return yield* invalidState("SalesOrder", old.orderNo, "order is cancelled");
           }
           yield* sql`
             UPDATE status_links SET revoked_at = now(), revoked_by = ${by} WHERE id = ${id}
@@ -403,7 +350,7 @@ export class StatusLinkRepo extends Context.Service<
           WHERE id = ${id} AND revoked_at IS NULL
         `.pipe(Effect.orDie);
         const link = yield* one(id);
-        if (!link) return yield* new NotFound({ entity: "StatusLink", key: String(id) });
+        if (!link) return yield* notFound("StatusLink", id);
         return link;
       });
 
@@ -412,6 +359,7 @@ export class StatusLinkRepo extends Context.Service<
         "revoked_at IS NULL AND (expires_on IS NULL OR expires_on >= current_date)",
       );
 
+      /** Counts one view of the link; nothing for a token that doesn't open a page. */
       const countView = Effect.fn("StatusLinkRepo.countView")(function* (token: string) {
         if (!isTokenShaped(token)) return;
         const tokenHash = yield* hashToken(token);
@@ -430,7 +378,7 @@ export class StatusLinkRepo extends Context.Service<
           SELECT customer_code AS "customerCode", order_no AS "orderNo",
                  allow_requests AS "allowRequests"
           FROM status_links WHERE token_hash = ${tokenHash} AND ${opens}
-        `.pipe(Effect.flatMap(decodeGrant), Effect.orDie);
+        `.pipe(readGrant);
         if (!grant) return yield* invalid;
 
         // Every order is also filtered by the link's customer, so a link can only ever read
@@ -442,6 +390,7 @@ export class StatusLinkRepo extends Context.Service<
         return { grant, where };
       });
 
+      /** The customer's copy of a signed delivery on one of the link's orders. */
       const proof = Effect.fn("StatusLinkRepo.proof")(function* (
         token: string,
         despatchNo: number,
@@ -468,13 +417,14 @@ export class StatusLinkRepo extends Context.Service<
             WHERE dl.despatch_no = f.despatch_no AND l.status <> 'cancelled' AND ${where})
           ORDER BY f.place
           LIMIT 1
-        `.pipe(Effect.flatMap(decodeProof), Effect.orDie);
+        `.pipe(readProof);
         const data = file ? yield* readBytes(file) : undefined;
         return file && data
           ? new OrderStatusProof({ contentType: file.contentType, data })
           : yield* invalid;
       });
 
+      /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
       const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {
         const { grant, where } = yield* grantOf(token);
         const rows = yield* sql`
@@ -485,7 +435,7 @@ export class StatusLinkRepo extends Context.Service<
           WHERE ${where}
           ORDER BY so.order_no DESC
           LIMIT ${MAX_ORDERS}
-        `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+        `.pipe(readOrders);
 
         const today = businessDate();
         const decoded = [];
@@ -553,7 +503,9 @@ export class StatusLinkRepo extends Context.Service<
         });
       });
 
-      return StatusLinkRepo.of({ list, create, revoke, replace, view, proof, countView });
+      return { list, create, revoke, replace, view, proof, countView };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StatusLinkRepo, StatusLinkRepo.make);
 }

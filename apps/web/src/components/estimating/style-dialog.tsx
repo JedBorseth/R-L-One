@@ -8,17 +8,11 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
@@ -253,23 +247,12 @@ function StyleFormBody({
   useDirtyDialog(dirty || components !== openedComponents);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {style ? `Edit style ${style.styleNo} ${style.fluteCode}` : "New style"}
-        </DialogTitle>
-        <DialogDescription>
-          {style
-            ? "New items of this style take these settings."
-            : "A box style in one flute. The same style number can exist in several flutes."}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title={style ? `Edit style ${style.styleNo} ${style.fluteCode}` : "New style"}>
+        {style
+          ? "New items of this style take these settings."
+          : "A box style in one flute. The same style number can exist in several flutes."}
+      </DialogHead>
 
       <div className="grid gap-4">
         {!style && (
@@ -408,14 +391,11 @@ function StyleFormBody({
 
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{style ? "Save style" : "Add style"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

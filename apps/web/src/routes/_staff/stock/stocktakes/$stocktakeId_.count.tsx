@@ -8,6 +8,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, Loader2Icon, ScanBarcodeIcon, WifiOffIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { useCatchUp } from "@/components/floor/live";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -378,10 +379,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         // The next part is scanned while this count saves.
         data-next-at-once=""
         className="bg-card space-y-4 rounded-xl border p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
+        onSubmit={submits(submit)}
       >
         <div className="grid gap-2">
           <Label htmlFor="count-code" className="text-base">

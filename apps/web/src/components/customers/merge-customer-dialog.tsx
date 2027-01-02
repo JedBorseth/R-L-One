@@ -10,23 +10,16 @@ import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { Loader2Icon, MergeIcon } from "lucide-react";
+import { MergeIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { recodeCustomerRecents } from "@/components/app/recent-records";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { formatInteger } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
@@ -36,7 +29,6 @@ import {
   customersListKey,
   mergeCustomersMutation,
 } from "@/rpc/customers";
-
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 /** What each kind of record is called, one and many. */
@@ -78,16 +70,17 @@ export function MergeCustomerDialog({ customer }: { readonly customer: Customer 
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            Merge {customer.name} ({customer.code}) into another customer
-          </DialogTitle>
-          <DialogDescription>
-            For a customer entered twice. Its orders, quotes, items, invoices, contacts, addresses
-            and CRM records move to the customer you pick, with their history. {customer.code} stays
-            on file, inactive. This can't be undone.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Merge {customer.name} ({customer.code}) into another customer
+            </>
+          }
+        >
+          For a customer entered twice. Its orders, quotes, items, invoices, contacts, addresses and
+          CRM records move to the customer you pick, with their history. {customer.code} stays on
+          file, inactive. This can't be undone.
+        </DialogHead>
         {open && (
           <MergeFields
             customer={customer}
@@ -173,15 +166,15 @@ function MergeFields({
         picked && <MergePreview into={intoCode} preview={preview} />
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={pending} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" variant="destructive" disabled={pending || !ready} onClick={submit}>
-          {pending && <Loader2Icon className="animate-spin" />}
-          Merge customers
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save="Merge customers"
+        destructive
+        busy={pending}
+        disabled={!ready}
+        onSave={submit}
+      />
     </div>
   );
 }

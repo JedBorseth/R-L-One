@@ -6,8 +6,10 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -16,22 +18,8 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -234,13 +222,10 @@ function AddOverrideDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add credit override</DialogTitle>
-          <DialogDescription>
-            Lets one order or one shipment through for an account on stop. It is used by the next
-            one and kept with it.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Add credit override">
+          Lets one order or one shipment through for an account on stop. It is used by the next one
+          and kept with it.
+        </DialogHead>
         {open && (
           <AddOverrideForm initialCustomer={initialCustomer} onDone={() => onOpenChange(false)} />
         )}
@@ -294,14 +279,7 @@ function AddOverrideForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid grid-cols-1 gap-4" onSubmit={submits(submit)}>
       {/* Customer has the dialog's width, so its name shows beside the code; a longer one is cut short. */}
       <div className="grid grid-cols-1 gap-2">
         <Label htmlFor="override-customer">Customer</Label>
@@ -316,15 +294,16 @@ function AddOverrideForm({
       </div>
       <div className="grid gap-2">
         <Label htmlFor="override-kind">Lets through</Label>
-        <Select value={kind} onValueChange={(v) => setKind(v as CreditOverrideKind)}>
-          <SelectTrigger id="override-kind" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="order">One order</SelectItem>
-            <SelectItem value="despatch">One shipment</SelectItem>
-          </SelectContent>
-        </Select>
+        <Choice
+          value={kind}
+          onChange={setKind}
+          options={[
+            ["order", "One order"],
+            ["despatch", "One shipment"],
+          ]}
+          id="override-kind"
+          className="w-full"
+        />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="override-reason">Reason</Label>
@@ -336,14 +315,7 @@ function AddOverrideForm({
         />
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Add override
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Add override" disabled={busy} />
     </form>
   );
 }

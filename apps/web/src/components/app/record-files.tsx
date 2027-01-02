@@ -33,7 +33,10 @@ import { type DragEvent, type FormEvent, type ReactNode, useRef, useState } from
 import { toast } from "sonner";
 import { DrawingBadge, drawingNames, hasCadExtension } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -47,14 +50,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -664,23 +659,18 @@ function EditFileForm({
 
   return (
     <form onSubmit={(e) => void submit(e)} className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>{drawings ? "Change file" : "Rename or add a note"}</DialogTitle>
-        <DialogDescription>
-          {file.updatedAt
-            ? `Last changed by ${file.updatedBy ?? "someone"} on ${endOn(dateTime(file.updatedAt))}`
-            : "Keep the file's ending, such as .pdf, when renaming it."}
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor={`file-name-${file.id}`}>Name</FieldLabel>
-        <Input
-          id={`file-name-${file.id}`}
-          value={fileName}
-          maxLength={200}
-          onChange={(e) => setFileName(e.target.value)}
-        />
-      </Field>
+      <DialogHead title={drawings ? "Change file" : "Rename or add a note"}>
+        {file.updatedAt
+          ? `Last changed by ${file.updatedBy ?? "someone"} on ${endOn(dateTime(file.updatedAt))}`
+          : "Keep the file's ending, such as .pdf, when renaming it."}
+      </DialogHead>
+      <InputField
+        id={`file-name-${file.id}`}
+        label="Name"
+        value={fileName}
+        maxLength={200}
+        onValue={setFileName}
+      />
       <Field>
         <FieldLabel htmlFor={`file-note-${file.id}`}>Note</FieldLabel>
         <Textarea
@@ -694,28 +684,27 @@ function EditFileForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor={`file-drawing-${file.id}`}>What it is</FieldLabel>
-            <Select value={drawing} onValueChange={setDrawing}>
-              <SelectTrigger id={`file-drawing-${file.id}`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NOT_A_DRAWING}>Another file</SelectItem>
-                <SelectItem value="cad">{drawingNames.cad} (die)</SelectItem>
-                <SelectItem value="artwork">{drawingNames.artwork} (plates)</SelectItem>
-              </SelectContent>
-            </Select>
+            <Choice
+              value={drawing}
+              onChange={setDrawing}
+              options={[
+                [NOT_A_DRAWING, "Another file"],
+                ["cad", <>{drawingNames.cad} (die)</>],
+                ["artwork", <>{drawingNames.artwork} (plates)</>],
+              ]}
+              id={`file-drawing-${file.id}`}
+              className="w-full"
+            />
           </Field>
           {drawing !== NOT_A_DRAWING && (
-            <Field>
-              <FieldLabel htmlFor={`file-revision-${file.id}`}>Revision</FieldLabel>
-              <Input
-                id={`file-revision-${file.id}`}
-                value={revision}
-                maxLength={20}
-                placeholder="e.g. B"
-                onChange={(e) => setRevision(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id={`file-revision-${file.id}`}
+              label="Revision"
+              value={revision}
+              maxLength={20}
+              placeholder="e.g. B"
+              onValue={setRevision}
+            />
           )}
           {drawing !== NOT_A_DRAWING && (
             <div className="flex items-center gap-2 text-sm sm:col-span-2">
@@ -735,30 +724,20 @@ function EditFileForm({
       {poLines && poLines.length > 0 && (
         <Field>
           <FieldLabel htmlFor={`file-line-${file.id}`}>Goes with</FieldLabel>
-          <Select value={poLine} onValueChange={setPoLine}>
-            <SelectTrigger id={`file-line-${file.id}`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={WHOLE_PO}>The whole PO</SelectItem>
-              {poLines.map((l) => (
-                <SelectItem key={l.id} value={String(l.id)}>
-                  Line {l.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={poLine}
+            onChange={setPoLine}
+            options={[
+              [WHOLE_PO, "The whole PO"],
+              ...poLines.map((l) => [String(l.id), <>Line {l.label}</>] as const),
+            ]}
+            id={`file-line-${file.id}`}
+            className="w-full"
+          />
         </Field>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save" disabled={saving} />
     </form>
   );
 }

@@ -4,15 +4,9 @@ import { wonNote } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,12 +33,9 @@ export function WonQuoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Mark quote {quote.reference} won</DialogTitle>
-          <DialogDescription>
-            It goes to To convert, for whoever makes the item and the order. Its follow-ups close.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Mark quote {quote.reference} won</>}>
+          It goes to To convert, for whoever makes the item and the order. Its follow-ups close.
+        </DialogHead>
         {open && <QuotePriceCautions quote={quote} />}
         {open && <WonForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
       </DialogContent>
@@ -96,13 +87,7 @@ function WonForm({
     toast.error("Couldn't mark the quote won", { description: describeExit(exit) });
   };
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(submit)}>
       <p className="text-muted-foreground text-sm">
         Fill in what they told you: the order starts from it. Leave out what you don't know.
       </p>
@@ -151,14 +136,12 @@ function WonForm({
           placeholder="Anything else whoever makes the order should know…"
         />
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || badQuantity}>
-          {pending ? "Saving…" : "Mark won"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={pending ? "Saving…" : "Mark won"}
+        disabled={pending || badQuantity}
+      />
     </form>
   );
 }

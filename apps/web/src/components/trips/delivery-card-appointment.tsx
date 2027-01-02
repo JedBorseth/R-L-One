@@ -10,15 +10,9 @@ import * as Exit from "effect/Exit";
 import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -153,14 +147,11 @@ function AppointmentForm({
       }}
       className="flex flex-col gap-4"
     >
-      <DialogHeader>
-        <DialogTitle>Appointment for order {orderText(card)}</DialogTitle>
-        <DialogDescription>
-          {endOn(card.customerName)} A delivery time or window the customer booked.
-          {card.deliveryWindow !== "any" &&
-            ` They usually take deliveries: ${deliveryWindowLabel(card.deliveryWindow)}.`}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Appointment for order {orderText(card)}</>}>
+        {endOn(card.customerName)} A delivery time or window the customer booked.
+        {card.deliveryWindow !== "any" &&
+          ` They usually take deliveries: ${deliveryWindowLabel(card.deliveryWindow)}.`}
+      </DialogHead>
       <RadioGroup
         value={kind}
         onValueChange={(v) => setKind(v as Kind)}
@@ -235,14 +226,7 @@ function AppointmentForm({
           />
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!ready || saving}>
-          Save appointment
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save appointment" disabled={!ready || saving} />
     </form>
   );
 }

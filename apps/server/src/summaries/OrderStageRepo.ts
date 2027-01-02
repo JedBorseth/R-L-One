@@ -12,13 +12,10 @@ const decodeRow = Schema.decodeUnknownEffect(OrdersByStage);
  * Open sales orders by stage (`OrdersByStage` in the domain says which is which), each order
  * once: the numbers add up to the order book's open orders.
  */
-export class OrderStageRepo extends Context.Service<
-  OrderStageRepo,
-  { readonly get: (input: OrdersByStageInput) => Effect.Effect<OrdersByStage> }
->()("rl-one/summaries/OrderStageRepo") {
-  static readonly layer = Layer.effect(
-    OrderStageRepo,
-    Effect.gen(function* () {
+export class OrderStageRepo extends Context.Service<OrderStageRepo>()(
+  "rl-one/summaries/OrderStageRepo",
+  {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const get = Effect.fn("OrderStageRepo.get")(function* ({ customerCode }: OrdersByStageInput) {
@@ -42,7 +39,9 @@ export class OrderStageRepo extends Context.Service<
         return yield* decodeRow(rows[0]).pipe(Effect.orDie);
       });
 
-      return OrderStageRepo.of({ get });
+      return { get };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OrderStageRepo, OrderStageRepo.make);
 }

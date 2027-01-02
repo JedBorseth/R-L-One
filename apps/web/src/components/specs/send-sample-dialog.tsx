@@ -13,17 +13,11 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
@@ -140,16 +134,11 @@ function SendSampleBody({
   );
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {sample.sentOn === null ? "Mark sample as sent" : "Correct sending"}
-        </DialogTitle>
-        <DialogDescription>
-          Sample {sample.sampleNo} of {sampleSubject(sample)}
-          {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
-          {date(sample.requestedOn)}.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={sample.sentOn === null ? "Mark sample as sent" : "Correct sending"}>
+        Sample {sample.sampleNo} of {sampleSubject(sample)}
+        {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
+        {date(sample.requestedOn)}.
+      </DialogHead>
       {AsyncResult.isInitial(customer) || AsyncResult.isInitial(addresses) ? (
         <div role="status" aria-busy="true" aria-label="Loading">
           <Skeleton className="h-56 rounded-lg" />
@@ -223,14 +212,7 @@ function SendSampleFields({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="sentOn">
           {(f) => <f.TextField label="Sent on" type="date" />}

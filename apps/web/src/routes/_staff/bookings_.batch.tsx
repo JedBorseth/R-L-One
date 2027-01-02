@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { submits } from "@/components/dialog-parts";
 import { countDoubt } from "@/components/floor/count-check";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -455,13 +456,7 @@ function BatchBookingsPage() {
           </p>
         )}
         {/* A form of its own, for the question's button to send. */}
-        <form
-          className="mb-3 empty:hidden"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
+        <form className="mb-3 empty:hidden" onSubmit={submits(submit)}>
           {sure.notice}
         </form>
         {(missingOperator || invalid) && (

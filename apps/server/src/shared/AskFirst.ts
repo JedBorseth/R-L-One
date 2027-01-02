@@ -11,7 +11,6 @@ import {
   SANE,
   tooManyOvers,
   tooMuchForOneLine,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { oversWordOf, storedOneTime, unpricedColumns } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -19,6 +18,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { purchaseValueSql } from "../purchasing/purchaseValues.ts";
 import { LINE_VALUE } from "./LineValue.ts";
+import { invalid } from "./refusals.ts";
 
 /**
  * "Is that right?", asked by the server (docs/surprising-numbers.md): a save that holds a number
@@ -108,7 +108,7 @@ const refuseTooMuch = (standing: Standing) =>
     standing.lines,
     (line) => {
       const why = tooMuchForOneLine(line.quantity, line.each, line.value);
-      return why === null ? Effect.void : new ValidationFailed({ message: why });
+      return why === null ? Effect.void : invalid(why);
     },
     { discard: true },
   );
@@ -241,7 +241,7 @@ export const askAboutQuote = <E, R, E2, R2>(
       raisedOvers(before, saved) ?? 0,
       oversWordOf(saved.quoteType, saved.inputs),
     );
-    if (tooMany !== null) return yield* new ValidationFailed({ message: tooMany });
+    if (tooMany !== null) return yield* invalid(tooMany);
     const user = yield* CurrentUser;
     yield* askFirst(doubtsOnQuote(before, saved, user.can("prices.view")));
     return saved;

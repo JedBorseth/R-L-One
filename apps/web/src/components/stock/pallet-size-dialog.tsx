@@ -4,19 +4,12 @@ import * as Exit from "effect/Exit";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -165,22 +158,12 @@ function PalletSizeForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{size ? `Pallet size ${size.description}` : "New pallet size"}</DialogTitle>
-        <DialogDescription>
-          {size
-            ? `Code ${size.code}${size.partNo ? `, stock part ${size.partNo}` : ""}. Items pick it as their pallet.`
-            : "A pallet size items can be packed on. Stocked sizes are counted, used up and ordered."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
+      <DialogHead title={size ? `Pallet size ${size.description}` : "New pallet size"}>
+        {size
+          ? `Code ${size.code}${size.partNo ? `, stock part ${size.partNo}` : ""}. Items pick it as their pallet.`
+          : "A pallet size items can be packed on. Stocked sizes are counted, used up and ordered."}
+      </DialogHead>
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <Field id={`${id}-size`} label="Size" hint="Width x length in inches, e.g. 40 x 48.">
@@ -295,14 +278,7 @@ function PalletSizeForm({
         )}
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {size ? "Save" : "Add size"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons quiet onCancel={onDone} save={size ? "Save" : "Add size"} disabled={busy} />
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 import {
   HAS_SECOND_COMPONENT,
   PARTITION_WITHOUT_PIECES,
@@ -167,9 +168,7 @@ export interface StockPromise {
   readonly woNo: number;
   readonly sheets: number;
 }
-const decodePromises = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ partId: Schema.Int, woNo: Schema.Int, sheets: Schema.Number })),
-);
+const readPromises = rowsOf({ partId: Schema.Int, woNo: Schema.Int, sheets: Schema.Number });
 
 /** What open jobs are promised of these board parts' free stock, first promised first. */
 export const stockPromises = Effect.fn("stockPromises")(function* (
@@ -182,7 +181,7 @@ export const stockPromises = Effect.fn("stockPromises")(function* (
     FROM parts p CROSS JOIN LATERAL (${sql.literal(BOARD_NEEDS)}) n
     WHERE p.id IN ${sql.in(partIds)} AND n.need > n.covered
     ORDER BY p.id, n.promised_at, n.wo_no
-  `.pipe(Effect.flatMap(decodePromises), Effect.orDie);
+  `.pipe(readPromises);
 });
 
 /** Sheets of part `partId` promised to jobs other than `woNo` (every job when it is not given). */

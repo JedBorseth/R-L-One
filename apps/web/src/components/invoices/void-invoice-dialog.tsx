@@ -1,22 +1,14 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceSummary } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { ClosedDocumentNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoneyIn } from "@/lib/format";
@@ -81,18 +73,19 @@ export function VoidInvoiceDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            Void {label} {invoice.invoiceNo}?
-          </DialogTitle>
-          <DialogDescription>
-            It keeps its number but no longer counts towards sales or what the customer owes, and it
-            never goes to accounting.
-            {invoice.status === "issued" &&
-              " The customer already has the issued copy, so tell them it no longer stands. Goods it put back into stock come out again."}{" "}
-            Voiding cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Void {label} {invoice.invoiceNo}?
+            </>
+          }
+        >
+          It keeps its number but no longer counts towards sales or what the customer owes, and it
+          never goes to accounting.
+          {invoice.status === "issued" &&
+            " The customer already has the issued copy, so tell them it no longer stands. Goods it put back into stock come out again."}{" "}
+          Voiding cannot be undone.
+        </DialogHead>
 
         <div className="bg-muted/40 flex items-center gap-3 rounded-lg border px-3 py-2 text-sm">
           <Code>{invoice.invoiceNo}</Code>
@@ -121,15 +114,14 @@ export function VoidInvoiceDialog({
 
         <Refusal message={error} />
 
-        <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={confirm} disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Void {label}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={close}
+          locked={busy}
+          save={<>Void {label}</>}
+          destructive
+          busy={busy}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

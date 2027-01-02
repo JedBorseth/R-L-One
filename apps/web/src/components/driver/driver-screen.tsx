@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { restrictionLabels } from "@/components/customers/delivery-restrictions";
 import {
   countLines,
@@ -72,13 +73,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
@@ -572,19 +566,13 @@ function DriverPicker({
   const drivers = AsyncResult.getOrElse(useAtomValue(driversAtom(false)), () => []);
   const MINE = "__mine";
   return (
-    <Select value={value ?? MINE} onValueChange={(v) => onChange(v === MINE ? undefined : v)}>
-      <SelectTrigger className="h-9 w-48" aria-label="Driver">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={MINE}>My own trips</SelectItem>
-        {drivers.map((d) => (
-          <SelectItem key={d.code} value={d.code}>
-            {d.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Choice
+      value={value ?? MINE}
+      onChange={(v) => onChange(v === MINE ? undefined : v)}
+      options={[[MINE, "My own trips"], ...drivers.map((d) => [d.code, d.name] as const)]}
+      className="h-9 w-48"
+      aria-label="Driver"
+    />
   );
 }
 

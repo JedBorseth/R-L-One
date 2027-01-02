@@ -21,28 +21,16 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { PurchaseOrderLink } from "@/components/links";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -163,16 +151,17 @@ export function PickupDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.pickup ? "Edit collection stop" : "Add a collection stop"}
-            {target && ` · ${tripLabel(target.trip.tripNo)}`}
-          </DialogTitle>
-          <DialogDescription>
-            Pick up purchase order lines from a supplier on the way. The driver taps Collected
-            there, and the goods are booked in when the truck is back, as on a collection trip.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              {target?.pickup ? "Edit collection stop" : "Add a collection stop"}
+              {target && ` · ${tripLabel(target.trip.tripNo)}`}
+            </>
+          }
+        >
+          Pick up purchase order lines from a supplier on the way. The driver taps Collected there,
+          and the goods are booked in when the truck is back, as on a collection trip.
+        </DialogHead>
         {target && <PickupFields target={target} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -245,22 +234,25 @@ function PickupFields({
       {!pickup && (
         <div className="grid gap-1.5">
           <Label htmlFor="pickup-after">Where on the trip</Label>
-          <Select value={after} onValueChange={setAfter}>
-            <SelectTrigger id="pickup-after" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {trip.stops.length > 0 && <SelectItem value="0">Before the first drop</SelectItem>}
-              {trip.stops.slice(0, -1).map((s) => (
-                <SelectItem key={s.despatchNo} value={String(s.seq)}>
-                  After drop {s.seq}, {s.customerName}
-                </SelectItem>
-              ))}
-              <SelectItem value={LAST}>
-                {trip.stops.length === 0 ? "On the trip" : "After the last drop"}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <Choice
+            value={after}
+            onChange={setAfter}
+            options={[
+              trip.stops.length > 0 && ["0", "Before the first drop"],
+              ...trip.stops.slice(0, -1).map(
+                (s) =>
+                  [
+                    String(s.seq),
+                    <>
+                      After drop {s.seq}, {s.customerName}
+                    </>,
+                  ] as const,
+              ),
+              [LAST, trip.stops.length === 0 ? "On the trip" : "After the last drop"],
+            ]}
+            id="pickup-after"
+            className="w-full"
+          />
         </div>
       )}
       {supplierCode !== "" &&
@@ -287,14 +279,12 @@ function PickupFields({
         />
       </div>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={busy} onClick={() => void submit()}>
-          {pickup ? "Save" : "Add collection stop"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={pickup ? "Save" : "Add collection stop"}
+        disabled={busy}
+        onSave={() => void submit()}
+      />
     </div>
   );
 }
@@ -317,20 +307,25 @@ function AddressSelect({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor="pickup-address">Collect from</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id="pickup-address" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={OWN}>The supplier's own address</SelectItem>
-          {addresses.map((a) => (
-            <SelectItem key={a.id} value={String(a.id)}>
-              {place(a) || `Address ${a.number}`}
-              {a.location ? "" : " (not on the map)"}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice
+        value={value}
+        onChange={onChange}
+        options={[
+          [OWN, "The supplier's own address"],
+          ...addresses.map(
+            (a) =>
+              [
+                String(a.id),
+                <>
+                  {place(a) || `Address ${a.number}`}
+                  {a.location ? "" : " (not on the map)"}
+                </>,
+              ] as const,
+          ),
+        ]}
+        id="pickup-address"
+        className="w-full"
+      />
     </div>
   );
 }

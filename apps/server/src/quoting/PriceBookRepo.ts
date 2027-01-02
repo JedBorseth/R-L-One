@@ -1,14 +1,11 @@
 import {
   businessDate,
-  InvalidState,
-  NotFound,
   PriceBook,
   type PriceBookBody,
   PriceBookVersion,
   ScheduledPriceBook,
   UnknownReference,
   type UpsertPriceBookInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import { unknownFlutes, unknownFlutesText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -18,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { canonical } from "../shared/canonical.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 
 /**
  * Board price books (docs/quoting.md, "Board"): one row per supplier list, its body kept as
@@ -77,32 +75,10 @@ const bookSelect = `
   body, active, starts_on::text AS "startsOn", updated_at AS "updatedAt", updated_by AS "updatedBy"
 `;
 
-export class PriceBookRepo extends Context.Service<
-  PriceBookRepo,
+export class PriceBookRepo extends Context.Service<PriceBookRepo>()(
+  "rl-one/quoting/PriceBookRepo",
   {
-    readonly list: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<PriceBook>>;
-    readonly get: (code: string) => Effect.Effect<PriceBook, NotFound>;
-    /** Creates or replaces a book; `actor` is the auth_user id stamped on it (null for imports). */
-    readonly upsert: (
-      input: UpsertPriceBookInput,
-      actor: string | null,
-    ) => Effect.Effect<PriceBook, InvalidState | UnknownReference | ValidationFailed>;
-    readonly history: (code: string) => Effect.Effect<ReadonlyArray<PriceBookVersion>, NotFound>;
-    readonly restore: (
-      code: string,
-      versionId: number,
-      actor: string | null,
-    ) => Effect.Effect<PriceBook, NotFound>;
-    /** Prices waiting for their day, soonest first. */
-    readonly scheduled: (code?: string) => Effect.Effect<ReadonlyArray<ScheduledPriceBook>>;
-    readonly cancelScheduled: (id: number) => Effect.Effect<void, NotFound>;
-    /** Puts in the prices whose day is `day` or earlier; how many books changed. */
-    readonly applyDue: (day: string) => Effect.Effect<number>;
-  }
->()("rl-one/quoting/PriceBookRepo") {
-  static readonly layer = Layer.effect(
-    PriceBookRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const decodeBooks = decodeRows(PriceBook);
       const decodeVersions = decodeRows(PriceBookVersion);
@@ -130,7 +106,7 @@ export class PriceBookRepo extends Context.Service<
 
       const get = Effect.fn("PriceBookRepo.get")(function* (code: string) {
         const book = yield* find(code);
-        if (!book) return yield* new NotFound({ entity: "PriceBook", key: code });
+        if (!book) return yield* notFound("PriceBook", code);
         return book;
       });
 
@@ -143,12 +119,11 @@ export class PriceBookRepo extends Context.Service<
         `.pipe(Effect.orDie);
 
       const stale = (code: string) =>
-        new InvalidState({
-          entity: "PriceBook",
-          key: code,
-          message:
-            "Someone else saved this price book while you were editing it, so yours was not saved",
-        });
+        invalidState(
+          "PriceBook",
+          code,
+          "Someone else saved this price book while you were editing it, so yours was not saved",
+        );
 
       /** Keeps `input`'s prices for their day, in place of the waiting ones they were edited from. */
       const schedule = Effect.fn("PriceBookRepo.schedule")(function* (
@@ -164,11 +139,11 @@ export class PriceBookRepo extends Context.Service<
           (w) => w.effectiveDate === what.effectiveDate && w.id !== input.scheduledId,
         );
         if (other) {
-          return yield* new InvalidState({
-            entity: "PriceBook",
-            key: input.code,
-            message: `Prices already wait for ${what.effectiveDate}: open those to change them, or pick another date`,
-          });
+          return yield* invalidState(
+            "PriceBook",
+            input.code,
+            `Prices already wait for ${what.effectiveDate}: open those to change them, or pick another date`,
+          );
         }
         const values = {
           effective_date: what.effectiveDate,
@@ -192,16 +167,17 @@ export class PriceBookRepo extends Context.Service<
         }
       });
 
+      /** Creates or replaces a book; `actor` is the auth_user id stamped on it (null for imports). */
       const upsert = Effect.fn("PriceBookRepo.upsert")(function* (
         input: UpsertPriceBookInput,
         actor: string | null,
       ) {
         const name = input.name.trim();
         if (name === "") {
-          return yield* new ValidationFailed({ message: "Enter a name for the price book." });
+          return yield* invalid("Enter a name for the price book.");
         }
         const problem = priceBookProblem(input.body);
-        if (problem) return yield* new ValidationFailed({ message: problem });
+        if (problem) return yield* invalid(problem);
         const body = JSON.stringify(input.body);
         return yield* transaction(
           Effect.gen(function* () {
@@ -221,7 +197,7 @@ export class PriceBookRepo extends Context.Service<
               sql`SELECT code, board_flutes AS "boardFlutes" FROM flutes`,
             );
             const strange = unknownFlutesText(unknownFlutes(input.body, flutes, existing?.body));
-            if (strange !== null) return yield* new ValidationFailed({ message: strange });
+            if (strange !== null) return yield* invalid(strange);
             const ahead =
               input.effectiveDate !== undefined && input.effectiveDate > businessDate()
                 ? input.effectiveDate
@@ -359,17 +335,13 @@ export class PriceBookRepo extends Context.Service<
         return yield* transaction(
           Effect.gen(function* () {
             const book = yield* find(code, true);
-            if (!book) return yield* new NotFound({ entity: "PriceBook", key: code });
+            if (!book) return yield* notFound("PriceBook", code);
             const [version] = yield* decodeVersions(sql`
               SELECT id, book_code AS "bookCode", effective_date::text AS "effectiveDate", body,
                      reason, created_at AS "createdAt", created_by AS "createdBy"
               FROM board_price_book_history WHERE id = ${versionId} AND book_code = ${code}
             `);
-            if (!version)
-              return yield* new NotFound({
-                entity: "PriceBookVersion",
-                key: `${code} #${versionId}`,
-              });
+            if (!version) return yield* notFound("PriceBookVersion", `${code} #${versionId}`);
             yield* keepVersion(book, `Before restoring version #${versionId}`, actor);
             yield* sql`
               UPDATE board_price_books SET
@@ -384,6 +356,7 @@ export class PriceBookRepo extends Context.Service<
         );
       });
 
+      /** Prices waiting for their day, soonest first. */
       const scheduled = Effect.fn("PriceBookRepo.scheduled")(function* (code?: string) {
         return yield* decodeScheduled(sql`
           SELECT ${sql.literal(scheduledSelect)} FROM board_price_book_scheduled
@@ -398,10 +371,11 @@ export class PriceBookRepo extends Context.Service<
             Effect.orDie,
           );
         if (gone.length === 0) {
-          return yield* new NotFound({ entity: "ScheduledPriceBook", key: String(id) });
+          return yield* notFound("ScheduledPriceBook", id);
         }
       });
 
+      /** Puts in the prices whose day is `day` or earlier; how many books changed. */
       const applyDue = Effect.fn("PriceBookRepo.applyDue")(function* (day: string) {
         return yield* transaction(
           Effect.gen(function* () {
@@ -436,7 +410,7 @@ export class PriceBookRepo extends Context.Service<
         );
       });
 
-      return PriceBookRepo.of({
+      return {
         list,
         get,
         upsert,
@@ -445,7 +419,9 @@ export class PriceBookRepo extends Context.Service<
         scheduled,
         cancelScheduled,
         applyDue,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PriceBookRepo, PriceBookRepo.make);
 }

@@ -37,8 +37,11 @@ import {
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { OrderJobSheetPanel } from "@/components/orders/line-jobs";
@@ -74,7 +77,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -88,13 +90,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -1066,19 +1061,15 @@ function NoteDialog({
           />
         </Field>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => close(false)} disabled={busy}>
-            Back
-          </Button>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            onClick={submit}
-            disabled={busy}
-          >
-            {busy && <Loader2Icon className="animate-spin" />}
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => close(false)}
+          locked={busy}
+          cancel="Back"
+          save={confirmLabel}
+          destructive={destructive}
+          busy={busy}
+          onSave={submit}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -1131,13 +1122,10 @@ export function DecideDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[860px]">
-        <DialogHeader>
-          <DialogTitle>Board for job {woNo}</DialogTitle>
-          <DialogDescription>
-            Use stock sheets on hand, or order board for the job. The office then raises the PO or
-            prints the job sheet.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Board for job {woNo}</>}>
+          Use stock sheets on hand, or order board for the job. The office then raises the PO or
+          prints the job sheet.
+        </DialogHead>
         {AsyncResult.isSuccess(result) ? (
           <DecideForm options={result.value} onClose={onClose} />
         ) : AsyncResult.isFailure(result) ? (
@@ -1321,11 +1309,7 @@ function DecideForm({
     return (
       <div className="grid gap-4">
         <ErrorLine message={problem ?? "This job takes no board to decide on."} />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={onClose} cancel="Close" />
       </div>
     );
   }
@@ -1532,25 +1516,24 @@ function DecideForm({
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
-              <Select
+              <Choice
                 value={supplierCode}
-                onValueChange={(code) => {
+                onChange={(code) => {
                   setSupplierCode(code);
                   setPrice(undefined);
                 }}
-              >
-                <SelectTrigger id={`${id}-supplier`} className="w-full" aria-label="Supplier">
-                  <SelectValue placeholder="Choose a supplier" />
-                </SelectTrigger>
-                <SelectContent>
-                  {p.suppliers.map((s) => (
-                    <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                      {s.supplierName}
-                      {supplierNote(s)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={p.suppliers.map((s) => [
+                  s.supplierCode,
+                  <>
+                    {s.supplierName}
+                    {supplierNote(s)}
+                  </>,
+                ])}
+                placeholder="Choose a supplier"
+                id={`${id}-supplier`}
+                className="w-full"
+                aria-label="Supplier"
+              />
             </Field>
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}-order-sheets`}>Sheets</FieldLabel>
@@ -1592,15 +1575,14 @@ function DecideForm({
                 />
               </Field>
             )}
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor={`${id}-due`}>Due</FieldLabel>
-              <Input
-                id={`${id}-due`}
-                type="date"
-                value={dueOn}
-                onChange={(e) => setDueOn(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id={`${id}-due`}
+              label="Due"
+              fieldClass="gap-1.5"
+              type="date"
+              value={dueOn}
+              onValue={setDueOn}
+            />
           </div>
           {[manyTimesText(orderSheets, p.sheets || p.neededSheets), dayPassedText(dueOn)]
             .filter((text) => text !== null)
@@ -1671,15 +1653,15 @@ function DecideForm({
         />
       </Field>
       <Refusal message={error} />
-      <DialogFooter className="bg-background sticky bottom-0 z-10 border-t py-3">
-        <Button variant="outline" onClick={onClose} disabled={busy}>
-          Back
-        </Button>
-        <Button onClick={submit} disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          {choice === "stock" ? "Use stock sheets" : "Order board"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        className="bg-background sticky bottom-0 z-10 border-t py-3"
+        onCancel={onClose}
+        locked={busy}
+        cancel="Back"
+        save={choice === "stock" ? "Use stock sheets" : "Order board"}
+        busy={busy}
+        onSave={submit}
+      />
     </div>
   );
 }

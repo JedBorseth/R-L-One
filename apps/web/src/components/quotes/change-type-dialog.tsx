@@ -10,23 +10,10 @@ import { unitPriceText } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -60,15 +47,16 @@ export function ChangeQuoteTypeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            Change the type of {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`}
-          </DialogTitle>
-          <DialogDescription>
-            {one ? "The quote keeps its" : "Each quote keeps its"} number, customer, title, notes,
-            tooling, files and comments, and every price somebody typed.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Change the type of {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`}
+            </>
+          }
+        >
+          {one ? "The quote keeps its" : "Each quote keeps its"} number, customer, title, notes,
+          tooling, files and comments, and every price somebody typed.
+        </DialogHead>
         {open && (
           <ChangeTypeForm quotes={quotes} onCancel={() => onOpenChange(false)} onDone={onDone} />
         )}
@@ -163,30 +151,20 @@ function ChangeTypeForm({
   };
 
   return (
-    <form
-      className="grid min-w-0 gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="grid min-w-0 gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-2">
         <Label htmlFor={typeId}>Move to</Label>
-        <Select value={choice} onValueChange={setChoice} disabled={pending}>
-          <SelectTrigger id={typeId} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={BY_STYLE}>
-              {given.length === 1 ? "What its style says" : "What each one's style says"}
-            </SelectItem>
-            {QuoteMoveType.literals.map((type) => (
-              <SelectItem key={type} value={type}>
-                {quoteTypeTitle(type)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Choice
+          value={choice}
+          onChange={setChoice}
+          options={[
+            [BY_STYLE, given.length === 1 ? "What its style says" : "What each one's style says"],
+            ...QuoteMoveType.literals.map((type) => [type, quoteTypeTitle(type)] as const),
+          ]}
+          disabled={pending}
+          id={typeId}
+          className="w-full"
+        />
       </div>
       {failed !== null ? (
         <p role="alert" className="text-critical-ink text-sm">
@@ -214,18 +192,18 @@ function ChangeTypeForm({
           </ul>
         </div>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || movable.length === 0}>
-          {pending
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={
+          pending
             ? "Changing…"
             : given.length === 1
               ? "Change type"
-              : `Change ${movable.length} ${movable.length === 1 ? "quote" : "quotes"}`}
-        </Button>
-      </DialogFooter>
+              : `Change ${movable.length} ${movable.length === 1 ? "quote" : "quotes"}`
+        }
+        disabled={pending || movable.length === 0}
+      />
     </form>
   );
 }

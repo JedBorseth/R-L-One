@@ -12,20 +12,13 @@ import {
   locationText,
   movedPin,
 } from "@/components/delivery/location-field";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -82,12 +75,9 @@ export function AddSupplierAddressDialog({
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Add address</DialogTitle>
-          <DialogDescription>
-            An order or collection address for {endOn(supplierName)} It takes the next number.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Add address">
+          An order or collection address for {endOn(supplierName)} It takes the next number.
+        </DialogHead>
         {open && (
           <AddressFields
             supplierCode={supplierCode}
@@ -132,10 +122,7 @@ export function SupplierAddressActions({ address }: { readonly address: Supplier
       </DropdownMenu>
       <Dialog open={dialog === "edit"} onOpenChange={setOpen("edit")}>
         <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Edit address</DialogTitle>
-            <DialogDescription>{label}</DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Edit address">{label}</DialogHead>
           {dialog === "edit" && (
             <AddressFields
               supplierCode={address.supplierCode}
@@ -147,12 +134,9 @@ export function SupplierAddressActions({ address }: { readonly address: Supplier
       </Dialog>
       <Dialog open={dialog === "delete"} onOpenChange={setOpen("delete")}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete address {address.number}?</DialogTitle>
-            <DialogDescription>
-              An address a purchase order uses can't be deleted; make it inactive instead.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title={<>Delete address {address.number}?</>}>
+            An address a purchase order uses can't be deleted; make it inactive instead.
+          </DialogHead>
           {dialog === "delete" && (
             <DeleteAddressFields address={address} onDone={() => setDialog(null)} />
           )}
@@ -191,14 +175,7 @@ function DeleteAddressFields({
   return (
     <div className="grid gap-5">
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" variant="destructive" disabled={busy} onClick={remove}>
-          Delete
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Delete" destructive disabled={busy} onSave={remove} />
     </div>
   );
 }
@@ -271,14 +248,7 @@ function AddressFields({
   const shared = useSharedForm(form, { record: address, valuesOf });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4">
         <form.AppField name="name">
           {(f) => <f.TextField label="Name" autoFocus autoComplete="off" />}
@@ -352,14 +322,11 @@ function AddressFields({
       </div>
       {shared.notice}
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{address ? "Save" : "Add address"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

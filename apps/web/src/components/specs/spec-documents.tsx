@@ -7,21 +7,15 @@ import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -208,30 +202,23 @@ function DocumentForm({
 
   return (
     <form onSubmit={(e) => void submit(e)} className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>{document === null ? "Add document" : "Edit document"}</DialogTitle>
-        <DialogDescription>
-          A link to where the document is kept: a web address or a file-share path.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="doc-reference">Reference</FieldLabel>
-        <Input
-          id="doc-reference"
-          value={reference}
-          maxLength={60}
-          onChange={(e) => setReference(e.target.value)}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="doc-url">Link</FieldLabel>
-        <Input
-          id="doc-url"
-          value={url}
-          placeholder="https://… or \\server\share\…"
-          onChange={(e) => setUrl(e.target.value)}
-        />
-      </Field>
+      <DialogHead title={document === null ? "Add document" : "Edit document"}>
+        A link to where the document is kept: a web address or a file-share path.
+      </DialogHead>
+      <InputField
+        id="doc-reference"
+        label="Reference"
+        value={reference}
+        maxLength={60}
+        onValue={setReference}
+      />
+      <InputField
+        id="doc-url"
+        label="Link"
+        value={url}
+        placeholder="https://… or \\server\share\…"
+        onValue={setUrl}
+      />
       <Field>
         <FieldLabel htmlFor="doc-notes">Notes</FieldLabel>
         <Textarea id="doc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -249,14 +236,11 @@ function DocumentForm({
         <FieldLabel htmlFor="doc-ack">Remind on acknowledgement</FieldLabel>
       </Field>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {document === null ? "Add document" : "Save document"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={document === null ? "Add document" : "Save document"}
+        disabled={saving}
+      />
     </form>
   );
 }

@@ -15,6 +15,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { customerColumn } from "@/components/account-column";
 import { SupplierFilter } from "@/components/account-filter";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { OrderLink, PurchaseOrderLink } from "@/components/links";
@@ -368,9 +369,9 @@ function CollectionSchedulePage() {
         const value = pending[l.id] ?? l.collectionStatus;
         if (!canSetStatus) return COLLECTION_STATUS_LABELS[l.collectionStatus];
         return (
-          <Select
+          <Choice
             value={value}
-            onValueChange={(next) =>
+            onChange={(next) =>
               setPending((p) => {
                 const { [l.id]: _, ...rest } = p;
                 return next === l.collectionStatus
@@ -378,22 +379,11 @@ function CollectionSchedulePage() {
                   : { ...rest, [l.id]: next as CollectionStatus };
               })
             }
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-28"
-              aria-label={`Collection status for PO ${l.poNo}/${l.lineNo}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CollectionStatus.literals.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {COLLECTION_STATUS_LABELS[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={CollectionStatus.literals.map((s) => [s, COLLECTION_STATUS_LABELS[s]])}
+            size="sm"
+            className="w-28"
+            aria-label={`Collection status for PO ${l.poNo}/${l.lineNo}`}
+          />
         );
       },
     },

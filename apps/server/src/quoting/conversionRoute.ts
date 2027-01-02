@@ -1,9 +1,4 @@
-import {
-  ConversionStep,
-  type SpecRouteOpInput,
-  type StepMachineChoice,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { ConversionStep, type SpecRouteOpInput, type StepMachineChoice } from "@rl-one/domain";
 import {
   type MachineSlot,
   machineSlotOf,
@@ -18,6 +13,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { outsideMachine } from "../production/outsideMachine.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid } from "../shared/refusals.ts";
 import type { QuoteEngines } from "./QuoteEngines.ts";
 
 /**
@@ -44,9 +40,7 @@ export const pickedMachines = Effect.fn("pickedMachines")(function* (
 ) {
   for (const c of choices ?? []) {
     if (!known.has(c.machineCode)) {
-      return yield* new ValidationFailed({
-        message: `${c.machineCode} is not an active machine: pick another for the step`,
-      });
+      return yield* invalid(`${c.machineCode} is not an active machine: pick another for the step`);
     }
   }
   return new Map((choices ?? []).map((c) => [c.step, c.machineCode]));

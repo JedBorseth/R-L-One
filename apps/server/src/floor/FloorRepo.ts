@@ -6,8 +6,6 @@ import {
   FloorMachine,
   FloorNotice,
   FloorOutput,
-  InvalidState,
-  NotFound,
   ProductionTimer,
 } from "@rl-one/domain";
 import { shopFloorNotes } from "@rl-one/domain/quoting";
@@ -30,40 +28,30 @@ import {
 } from "../production/rows.ts";
 import { shippedOut } from "../production/shippedOut.ts";
 import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
+import { invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
-const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
+const readTimers = rowsAs(ProductionTimer);
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
-const decodeOutput = Schema.decodeUnknownEffect(Schema.Array(FloorOutput));
-const decodeNotices = Schema.decodeUnknownEffect(Schema.Array(FloorNotice));
-const decodeDay = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      woNo: Schema.Int,
-      plannedOn: Schema.String,
-      sequenceOnDay: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
-const decodeLine = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ code: Schema.String, description: Schema.String, head: Schema.Boolean }),
-  ),
-);
-const decodeSteps = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      machineCode: Schema.String,
-      complete: Schema.Boolean,
-      jobStatus: Schema.String,
-      /** A supplier does the step. */
-      outside: Schema.Boolean,
-      wholeItemPoNo: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
+const readOutput = rowsAs(FloorOutput);
+const readNotices = rowsAs(FloorNotice);
+const readDay = rowsOf({
+  id: Schema.Int,
+  woNo: Schema.Int,
+  plannedOn: Schema.String,
+  sequenceOnDay: Schema.NullOr(Schema.Int),
+});
+const readLine = rowsOf({ code: Schema.String, description: Schema.String, head: Schema.Boolean });
+const readSteps = rowsOf({
+  id: Schema.Int,
+  machineCode: Schema.String,
+  complete: Schema.Boolean,
+  jobStatus: Schema.String,
+  /** A supplier does the step. */
+  outside: Schema.Boolean,
+  wholeItemPoNo: Schema.NullOr(Schema.Int),
+});
 
 /** A floor notice `n` still on the tablets that have not closed it: under a week old. */
 export const SHOWING = `n.withdrawn_at IS NULL
@@ -139,39 +127,12 @@ export interface FloorLine {
 }
 
 /** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
-export class FloorRepo extends Context.Service<
-  FloorRepo,
-  {
-    readonly machine: (code: string) => Effect.Effect<FloorMachine, NotFound>;
-    /** A job by its number, as the step the machine has still to do on it. */
-    readonly job: (
-      machineCode: string,
-      woNo: number,
-    ) => Effect.Effect<FloorJob, NotFound | InvalidState>;
-    readonly timer: (id: number) => Effect.Effect<ProductionTimer, NotFound>;
-    /** Every timer on a machine, paused ones included, oldest first. */
-    readonly running: Effect.Effect<ReadonlyArray<ProductionTimer>>;
-    /** The machines of a machine's planning line, its own first; NotFound for no machine. */
-    readonly line: (machineCode: string) => Effect.Effect<FloorLine, NotFound>;
-    /** The timers on the machines of one line, paused ones included, oldest first. */
-    readonly runningOn: (line: FloorLine) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
-    /**
-     * The operator's run order for today: `operationIds` first, in that order, then the rest of
-     * the day's list as it was. The whole list is planned for today, behind ones included.
-     */
-    readonly reorder: (
-      machineCode: string,
-      operationIds: ReadonlyArray<number>,
-    ) => Effect.Effect<void, NotFound | InvalidState>;
-  }
->()("rl-one/floor/FloorRepo") {
-  static readonly layer = Layer.effect(
-    FloorRepo,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
+export class FloorRepo extends Context.Service<FloorRepo>()("rl-one/floor/FloorRepo", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
 
-      const timers = (where: ReturnType<typeof sql.and>) =>
-        sql`
+    const timers = (where: ReturnType<typeof sql.and>) =>
+      sql`
           SELECT t.id, t.machine_code AS "machineCode", m.description AS "machineDescription",
                  o.id AS "operationId", o.wo_no AS "woNo", o.seq, p.part_no AS "partNo",
                  c.name AS "customerName", o.planned_qty::float8 AS "plannedQty",
@@ -201,10 +162,10 @@ export class FloorRepo extends Context.Service<
             ON dr.kind = 'downtime_reason' AND dr.code = t.downtime_reason_code
           WHERE ${where}
           ORDER BY t.started_at, t.id
-        `.pipe(Effect.flatMap(decodeTimers), Effect.orDie);
+        `.pipe(readTimers);
 
-      const jobs = (where: ReturnType<typeof sql.and>) =>
-        sql`
+    const jobs = (where: ReturnType<typeof sql.and>) =>
+      sql`
           SELECT ${sql.literal(FLOOR_JOB_COLUMNS)}
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
@@ -213,62 +174,64 @@ export class FloorRepo extends Context.Service<
           WHERE ${where}
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
         `.pipe(
-          Effect.flatMap(decodeJobs),
-          Effect.map((found) =>
-            found.map((job) => new FloorJob({ ...job, jobNotes: shopFloorNotes(job.jobNotes) })),
-          ),
-          Effect.orDie,
-        );
+        Effect.flatMap(decodeJobs),
+        Effect.map((found) =>
+          found.map((job) => new FloorJob({ ...job, jobNotes: shopFloorNotes(job.jobNotes) })),
+        ),
+        Effect.orDie,
+      );
 
-      const line = Effect.fn("FloorRepo.line")(function* (code: string) {
-        // One level, as the planning board draws it: a machine is on its resource's line.
-        const rows = yield* sql`
+    /** The machines of a machine's planning line, its own first; NotFound for no machine. */
+    const line = Effect.fn("FloorRepo.line")(function* (code: string) {
+      // One level, as the planning board draws it: a machine is on its resource's line.
+      const rows = yield* sql`
           SELECT m.code, m.description, m.code = r.resource AS head
           FROM (SELECT coalesce(planning_resource_code, code) AS resource
                 FROM machines WHERE code = ${code}) r
           JOIN machines m ON coalesce(m.planning_resource_code, m.code) = r.resource
           ORDER BY m.code = r.resource DESC, m.planning_seq NULLS LAST, m.code
-        `.pipe(Effect.flatMap(decodeLine), Effect.orDie);
-        const head = rows.find((r) => r.head);
-        if (!head) return yield* new NotFound({ entity: "Machine", key: code });
-        return {
-          code: head.code,
-          description: head.description,
-          machines: rows.map(({ code, description }) => ({ code, description })),
-        } satisfies FloorLine;
-      });
+        `.pipe(readLine);
+      const head = rows.find((r) => r.head);
+      if (!head) return yield* notFound("Machine", code);
+      return {
+        code: head.code,
+        description: head.description,
+        machines: rows.map(({ code, description }) => ({ code, description })),
+      } satisfies FloorLine;
+    });
 
-      const codesOf = (found: FloorLine) => sql.in(found.machines.map((m) => m.code));
+    const codesOf = (found: FloorLine) => sql.in(found.machines.map((m) => m.code));
 
-      const runningOn = (found: FloorLine) =>
-        timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code IN ${codesOf(found)}`]));
+    /** The timers on the machines of one line, paused ones included, oldest first. */
+    const runningOn = (found: FloorLine) =>
+      timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code IN ${codesOf(found)}`]));
 
-      const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
-        const today = businessDate();
-        // One round of queries: the timed jobs are found by the running timers' operations,
-        // not by waiting for the timers first.
-        const found = yield* line(code);
-        const [running, timed, planned, [output], notices] = yield* Effect.all(
-          [
-            runningOn(found),
-            jobs(
-              sql.and([
-                // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job
-                // step there has ever been, where an array is looked up in the primary key.
-                sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
+    const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
+      const today = businessDate();
+      // One round of queries: the timed jobs are found by the running timers' operations,
+      // not by waiting for the timers first.
+      const found = yield* line(code);
+      const [running, timed, planned, [output], notices] = yield* Effect.all(
+        [
+          runningOn(found),
+          jobs(
+            sql.and([
+              // Not `o.id IN (SELECT …)`: with this many joins Postgres then reads every job
+              // step there has ever been, where an array is looked up in the primary key.
+              sql`o.id = ANY(ARRAY(SELECT job_operation_id FROM production_timers
                              WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL))`,
-              ]),
-            ),
-            jobs(
-              sql.and([
-                sql`o.machine_code IN ${codesOf(found)}`,
-                sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
-                sql`o.completed_at IS NULL`,
-                sql`w.status IN ('open', 'in_progress')`,
-                sql.literal(IN_HOUSE),
-              ]),
-            ),
-            sql`
+            ]),
+          ),
+          jobs(
+            sql.and([
+              sql`o.machine_code IN ${codesOf(found)}`,
+              sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
+              sql`o.completed_at IS NULL`,
+              sql`w.status IN ('open', 'in_progress')`,
+              sql.literal(IN_HOUSE),
+            ]),
+          ),
+          sql`
               WITH steps AS (
                 SELECT o.wo_no, sum(b.good_qty) AS good, sum(b.scrap_qty) AS scrap,
                        sum(b.setup_hours) AS setup, sum(b.run_hours) AS run, sum(b.down_hours) AS down
@@ -293,8 +256,8 @@ export class FloorRepo extends Context.Service<
                         AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
                      )::int AS finished
               FROM steps
-            `.pipe(Effect.flatMap(decodeOutput), Effect.orDie),
-            sql`
+            `.pipe(readOutput),
+          sql`
               SELECT ${sql.literal(NOTICE_COLUMNS)}
               FROM floor_notices n
               LEFT JOIN auth_user u ON u.id = n.sent_by
@@ -303,91 +266,94 @@ export class FloorRepo extends Context.Service<
                 AND NOT EXISTS (SELECT 1 FROM floor_notice_reads r
                                 WHERE r.notice_id = n.id AND r.machine_code = ${found.code})
               ORDER BY n.sent_at, n.id
-            `.pipe(Effect.flatMap(decodeNotices), Effect.orDie),
-          ],
-          { concurrency: "unbounded" },
-        );
-        const timedJobs = running.flatMap((t) =>
-          timed.filter((j) => j.operationId === t.operationId),
-        );
-        const timer = running[0] ?? null;
-        return new FloorMachine({
-          machineCode: found.code,
-          machineDescription: found.description,
-          machines: found.machines,
-          today,
-          timer,
-          timedJob: timer === null ? null : (timedJobs[0] ?? null),
-          timers: running,
-          timedJobs,
-          jobs: shippedLast(planned.filter((j) => j.plannedOn! <= today)),
-          upcoming: shippedLast(planned.filter((j) => j.plannedOn! > today)),
-          output: output!,
-          notices,
-        });
+            `.pipe(readNotices),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const timedJobs = running.flatMap((t) =>
+        timed.filter((j) => j.operationId === t.operationId),
+      );
+      const timer = running[0] ?? null;
+      return new FloorMachine({
+        machineCode: found.code,
+        machineDescription: found.description,
+        machines: found.machines,
+        today,
+        timer,
+        timedJob: timer === null ? null : (timedJobs[0] ?? null),
+        timers: running,
+        timedJobs,
+        jobs: shippedLast(planned.filter((j) => j.plannedOn! <= today)),
+        upcoming: shippedLast(planned.filter((j) => j.plannedOn! > today)),
+        output: output!,
+        notices,
       });
+    });
 
-      const job = Effect.fn("FloorRepo.job")(function* (machineCode: string, woNo: number) {
-        const found = yield* line(machineCode);
-        const onLine = (code: string) => found.machines.some((m) => m.code === code);
-        const name = found.code;
-        const steps = yield* sql`
+    /** A job by its number, as the step the machine has still to do on it. */
+    const job = Effect.fn("FloorRepo.job")(function* (machineCode: string, woNo: number) {
+      const found = yield* line(machineCode);
+      const onLine = (code: string) => found.machines.some((m) => m.code === code);
+      const name = found.code;
+      const steps = yield* sql`
           SELECT o.id, o.machine_code AS "machineCode", o.completed_at IS NOT NULL AS complete,
                  w.status AS "jobStatus", o.outside_process_code IS NOT NULL AS outside,
                  ${sql.literal(WHOLE_ITEM_PO)} AS "wholeItemPoNo"
           FROM works_orders w JOIN job_operations o ON o.wo_no = w.wo_no
           WHERE w.wo_no = ${woNo} ORDER BY o.seq
-        `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
-        const [first] = steps;
-        if (!first) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "WorksOrder", key: String(woNo), message });
-        if (first.jobStatus === "complete" || first.jobStatus === "cancelled") {
-          return yield* refuse(`job ${woNo} is ${first.jobStatus}`);
-        }
-        if (first.wholeItemPoNo !== null) {
-          return yield* refuse(
-            `the whole item of job ${woNo} is being bought on PO ${first.wholeItemPoNo}`,
-          );
-        }
-        // A supplier's steps keep the machine they were routed to, but do not run on it.
-        const ours = steps.filter((s) => !s.outside);
-        const here = ours.filter((s) => onLine(s.machineCode));
-        const next = here.find((s) => !s.complete);
-        if (next) return (yield* jobs(sql.and([sql`o.id = ${next.id}`])))[0]!;
-        if (here.length > 0) return yield* refuse(`job ${woNo} is finished on ${name}`);
-        if (steps.some((s) => s.outside && !s.complete && onLine(s.machineCode))) {
-          return yield* refuse(`a supplier does that step of job ${woNo}`);
-        }
-        const elsewhere = [...new Set(ours.filter((s) => !s.complete).map((s) => s.machineCode))];
+        `.pipe(readSteps);
+      const [first] = steps;
+      if (!first) return yield* notFound("WorksOrder", woNo);
+      const refuse = (message: string) => invalidState("WorksOrder", woNo, message);
+      if (first.jobStatus === "complete" || first.jobStatus === "cancelled") {
+        return yield* refuse(`job ${woNo} is ${first.jobStatus}`);
+      }
+      if (first.wholeItemPoNo !== null) {
         return yield* refuse(
-          `job ${woNo} does not run on ${name}${
-            elsewhere.length > 0 ? `; it is routed to ${elsewhere.join(", ")}` : ""
-          }`,
+          `the whole item of job ${woNo} is being bought on PO ${first.wholeItemPoNo}`,
         );
-      });
+      }
+      // A supplier's steps keep the machine they were routed to, but do not run on it.
+      const ours = steps.filter((s) => !s.outside);
+      const here = ours.filter((s) => onLine(s.machineCode));
+      const next = here.find((s) => !s.complete);
+      if (next) return (yield* jobs(sql.and([sql`o.id = ${next.id}`])))[0]!;
+      if (here.length > 0) return yield* refuse(`job ${woNo} is finished on ${name}`);
+      if (steps.some((s) => s.outside && !s.complete && onLine(s.machineCode))) {
+        return yield* refuse(`a supplier does that step of job ${woNo}`);
+      }
+      const elsewhere = [...new Set(ours.filter((s) => !s.complete).map((s) => s.machineCode))];
+      return yield* refuse(
+        `job ${woNo} does not run on ${name}${
+          elsewhere.length > 0 ? `; it is routed to ${elsewhere.join(", ")}` : ""
+        }`,
+      );
+    });
 
-      const timer = Effect.fn("FloorRepo.timer")(function* (id: number) {
-        const [row] = yield* timers(sql.and([sql`t.id = ${id}`]));
-        if (!row) return yield* new NotFound({ entity: "ProductionTimer", key: String(id) });
-        return row;
-      });
+    const timer = Effect.fn("FloorRepo.timer")(function* (id: number) {
+      const [row] = yield* timers(sql.and([sql`t.id = ${id}`]));
+      if (!row) return yield* notFound("ProductionTimer", id);
+      return row;
+    });
 
-      const reorder = Effect.fn("FloorRepo.reorder")(function* (
-        machineCode: string,
-        operationIds: ReadonlyArray<number>,
-      ) {
-        const today = businessDate();
-        const found = yield* line(machineCode);
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "Machine", key: found.code, message });
-        if (new Set(operationIds).size !== operationIds.length) {
-          return yield* refuse("a job is listed more than once");
-        }
-        yield* Effect.gen(function* () {
-          // Today's list as the tablet shows it: still to do, planned today or behind. Locked in
-          // id order, as planning locks steps, so neither holds what the other waits for.
-          const day = yield* sql`
+    /**
+     * The operator's run order for today: `operationIds` first, in that order, then the rest of
+     * the day's list as it was. The whole list is planned for today, behind ones included.
+     */
+    const reorder = Effect.fn("FloorRepo.reorder")(function* (
+      machineCode: string,
+      operationIds: ReadonlyArray<number>,
+    ) {
+      const today = businessDate();
+      const found = yield* line(machineCode);
+      const refuse = (message: string) => invalidState("Machine", found.code, message);
+      if (new Set(operationIds).size !== operationIds.length) {
+        return yield* refuse("a job is listed more than once");
+      }
+      yield* Effect.gen(function* () {
+        // Today's list as the tablet shows it: still to do, planned today or behind. Locked in
+        // id order, as planning locks steps, so neither holds what the other waits for.
+        const day = yield* sql`
             WITH locked AS (
               SELECT o.id, o.wo_no AS "woNo", o.seq, o.planned_on::text AS "plannedOn",
                      o.sequence_on_day AS "sequenceOnDay"
@@ -400,40 +366,42 @@ export class FloorRepo extends Context.Service<
               FOR UPDATE OF o
             )
             SELECT * FROM locked ORDER BY "plannedOn", "sequenceOnDay" NULLS LAST, "woNo", seq
-          `.pipe(Effect.flatMap(decodeDay), Effect.orDie);
-          const byId = new Map(day.map((row) => [row.id, row]));
-          const missing = operationIds.find((id) => !byId.has(id));
-          if (missing !== undefined) {
-            return yield* refuse(
-              `that job is no longer on today's list for ${found.code}; the list has changed, so look again. Other days are planning's`,
-            );
-          }
-          const given = new Set(operationIds);
-          const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
-          // The list is sorted by day before its order, so the whole list is planned for today:
-          // otherwise a job left from an earlier day would jump back ahead of the order saved.
-          const changed = order
-            .map((id, i) => ({ id, place: i + 1, was: byId.get(id)! }))
-            .filter((r) => r.was.plannedOn !== today || r.was.sequenceOnDay !== r.place);
-          if (changed.length === 0) return;
-          yield* sql`
+          `.pipe(readDay);
+        const byId = new Map(day.map((row) => [row.id, row]));
+        const missing = operationIds.find((id) => !byId.has(id));
+        if (missing !== undefined) {
+          return yield* refuse(
+            `that job is no longer on today's list for ${found.code}; the list has changed, so look again. Other days are planning's`,
+          );
+        }
+        const given = new Set(operationIds);
+        const order = [...operationIds, ...day.filter((r) => !given.has(r.id)).map((r) => r.id)];
+        // The list is sorted by day before its order, so the whole list is planned for today:
+        // otherwise a job left from an earlier day would jump back ahead of the order saved.
+        const changed = order
+          .map((id, i) => ({ id, place: i + 1, was: byId.get(id)! }))
+          .filter((r) => r.was.plannedOn !== today || r.was.sequenceOnDay !== r.place);
+        if (changed.length === 0) return;
+        yield* sql`
             UPDATE job_operations o SET planned_on = ${today}::date, sequence_on_day = x.place
             FROM unnest(${changed.map((r) => r.id)}::int[],
                         ${changed.map((r) => r.place)}::int[]) AS x(id, place)
             WHERE o.id = x.id
           `.pipe(Effect.orDie);
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-      });
+      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+    });
 
-      return FloorRepo.of({
-        reorder,
-        machine,
-        job,
-        timer,
-        running: timers(sql.and([sql`t.stopped_at IS NULL`])),
-        line,
-        runningOn,
-      });
-    }),
-  );
+    return {
+      reorder,
+      machine,
+      job,
+      timer,
+      /** Every timer on a machine, paused ones included, oldest first. */
+      running: timers(sql.and([sql`t.stopped_at IS NULL`])),
+      line,
+      runningOn,
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(FloorRepo, FloorRepo.make);
 }

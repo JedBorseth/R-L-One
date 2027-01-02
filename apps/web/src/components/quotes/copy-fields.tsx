@@ -8,17 +8,11 @@ import {
 } from "@rl-one/domain";
 import type { OtherPrice } from "@rl-one/domain/quoting";
 import { useId } from "react";
+import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
@@ -112,37 +106,29 @@ export function CustomerCopyFields({
         <FieldRow>
           <ValidityFields value={header} onChange={onHeaderChange} readOnly={readOnly} />
           <QField label="Price per" htmlFor={f("priceUnit")} className={span(3)}>
-            <Select
+            <Choice
               value={value.priceUnit}
+              onChange={(v) => onChange({ priceUnit: v as QuotePriceUnit })}
+              options={["each", ["per_m", "per M (1,000)"], ["per_set", "per set"]]}
               disabled={readOnly}
-              onValueChange={(v) => onChange({ priceUnit: v as QuotePriceUnit })}
-            >
-              <SelectTrigger id={f("priceUnit")} className="h-9 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="each">each</SelectItem>
-                <SelectItem value="per_m">per M (1,000)</SelectItem>
-                <SelectItem value="per_set">per set</SelectItem>
-              </SelectContent>
-            </Select>
+              id={f("priceUnit")}
+              className="h-9 w-full"
+            />
           </QField>
           {twoPrices !== null && (
             <QField label="Prices on the copy" htmlFor={f("prices")} className={span(3)}>
-              <Select
+              <Choice
                 value={value.prices}
+                onChange={(v) => onChange({ prices: v as QuoteCopyPrices })}
+                options={[
+                  ["both", "Both prices"],
+                  ["own", <>{twoPrices.ownLabel} only</>],
+                  ["other", <>{twoPrices.label} only</>],
+                ]}
                 disabled={readOnly}
-                onValueChange={(v) => onChange({ prices: v as QuoteCopyPrices })}
-              >
-                <SelectTrigger id={f("prices")} className="h-9 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="both">Both prices</SelectItem>
-                  <SelectItem value="own">{twoPrices.ownLabel} only</SelectItem>
-                  <SelectItem value="other">{twoPrices.label} only</SelectItem>
-                </SelectContent>
-              </Select>
+                id={f("prices")}
+                className="h-9 w-full"
+              />
             </QField>
           )}
           {hasFreight && (
@@ -226,25 +212,17 @@ export function CustomerCopyFields({
             <Input {...text("ourRef")} placeholder="the quote number" />
           </QField>
           <QField label="Join" htmlFor={f("join")} className={span(4)}>
-            <Select
+            <Choice
               value={value.join === "" ? NO_JOIN : value.join}
+              onChange={(v) => onChange({ join: v === NO_JOIN ? "" : v })}
+              options={[
+                [NO_JOIN, joinDefault === "" ? "—" : `${joinDefault} (from the quote)`],
+                ...joins,
+              ]}
               disabled={readOnly}
-              onValueChange={(v) => onChange({ join: v === NO_JOIN ? "" : v })}
-            >
-              <SelectTrigger id={f("join")} className="h-9 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_JOIN}>
-                  {joinDefault === "" ? "—" : `${joinDefault} (from the quote)`}
-                </SelectItem>
-                {joins.map((j) => (
-                  <SelectItem key={j} value={j}>
-                    {j}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              id={f("join")}
+              className="h-9 w-full"
+            />
           </QField>
           <QField label="Printed" htmlFor={f("printed")} className={span(4)}>
             <Input {...text("printed")} placeholder={printedDefault} />

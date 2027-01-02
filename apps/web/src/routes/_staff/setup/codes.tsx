@@ -9,6 +9,7 @@ import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { type FormEvent, useState } from "react";
+import { Choice } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
@@ -31,13 +32,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { changedFields } from "@/lib/changed-fields";
@@ -214,24 +208,16 @@ function CodesPage() {
       <FilterBar>
         <div className="grid gap-1.5">
           <Label htmlFor="code-kind">Code table</Label>
-          <Select
+          <Choice
             value={kind}
-            onValueChange={(next) => {
+            onChange={(next) => {
               setDraft(emptyDraft);
               setSearch({ kind: next as Kind });
             }}
-          >
-            <SelectTrigger id="code-kind" className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {kindOptions.map(([value, text]) => (
-                <SelectItem key={value} value={value}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={kindOptions}
+            id="code-kind"
+            className="w-56"
+          />
         </div>
         <CheckboxFilter
           label="Include retired"

@@ -371,17 +371,10 @@ class Catalogue {
   }
 }
 
-export class StockImport extends Context.Service<
-  StockImport,
+export class StockImport extends Context.Service<StockImport>()(
+  "rl-one/inventory-import/StockImport",
   {
-    readonly run: (
-      options: StockImportOptions,
-    ) => Effect.Effect<StockImportReport, StockImportError>;
-  }
->()("rl-one/inventory-import/StockImport") {
-  static readonly layer = Layer.effect(
-    StockImport,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
 
@@ -807,7 +800,9 @@ export class StockImport extends Context.Service<
         );
       });
 
-      return StockImport.of({ run });
+      return { run };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockImport, StockImport.make);
 }

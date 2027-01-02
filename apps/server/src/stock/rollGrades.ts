@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 const RollGradeRow = Schema.Struct({
   code: Schema.String,
@@ -14,8 +15,8 @@ const RollGradeRow = Schema.Struct({
   canAdd: Schema.Boolean,
 });
 export type RollGradeRow = typeof RollGradeRow.Type;
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(RollGradeRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readRows = rowsAs(RollGradeRow);
+const readIds = rowsOf({ id: Schema.Int });
 
 const exactly = (s: string) => s.trim().toLowerCase();
 /** "40pt Chipboard", "40 pt. chip" and "40PT CHIP" are one grade. */
@@ -63,7 +64,7 @@ export const rollGradeNamed = Effect.fn("rollGradeNamed")(function* (
       LIMIT 1
     ) own ON true
     WHERE g.active
-  `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+  `.pipe(readRows);
   const same = rows.find((r) => exactly(r.code) === exactly(quoted));
   if (same) return same;
   const alike = rows.filter((r) => loosely(r.code) === loosely(quoted));
@@ -88,7 +89,7 @@ export const supplierMaterialOf = Effect.fn("supplierMaterialOf")(function* (
         description: grade.description,
         lbs_per_msf: grade.lbPerMsf,
       })} RETURNING id
-    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+    `.pipe(readIds);
     materialId = material!.id;
   }
   const [row] = yield* sql`
@@ -96,6 +97,6 @@ export const supplierMaterialOf = Effect.fn("supplierMaterialOf")(function* (
     SELECT ${materialId}::int, su.code, su.currency_code
     FROM suppliers su WHERE su.code = ${grade.supplierCode}
     RETURNING id
-  `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+  `.pipe(readIds);
   return row!.id;
 });

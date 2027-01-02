@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import {
@@ -60,15 +61,7 @@ import {
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { afterPress } from "@/lib/after-press";
@@ -573,24 +566,18 @@ function ReceiveGoodsBody({
   return (
     <form
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
+      onSubmit={submits(() => form.handleSubmit())}
       onChange={clearMessages}
       className="grid min-w-0 gap-6"
     >
-      <DialogHeader>
-        <DialogTitle>Receive goods</DialogTitle>
-        <DialogDescription>
-          PO <span className="font-mono">{order.poNo}</span> from {endOn(order.supplierName)} Enter
-          what arrived, or press “Receive all” if everything did; tick “Close” to finish a line that
-          came in short. Up to {tolerancePct}% over the ordered quantity can be received; whole
-          rolls can go over once you confirm.
-          {formLines.some((l) => l.shown && splits(l.line)) &&
-            " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Receive goods">
+        PO <span className="font-mono">{order.poNo}</span> from {endOn(order.supplierName)} Enter
+        what arrived, or press “Receive all” if everything did; tick “Close” to finish a line that
+        came in short. Up to {tolerancePct}% over the ordered quantity can be received; whole rolls
+        can go over once you confirm.
+        {formLines.some((l) => l.shown && splits(l.line)) &&
+          " An item goes in on pallets of its usual quantity, anything else stocked as one pallet; you can change that under the line."}
+      </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="supplierAdviceNo">

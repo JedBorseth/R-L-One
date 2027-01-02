@@ -12,16 +12,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { SettingsIcon, TagIcon, TagsIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -33,13 +28,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { useSaveInTurn } from "@/lib/save-in-turn";
@@ -208,21 +196,14 @@ export function DeliveryTagsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Delivery board tags</DialogTitle>
-          <DialogDescription>
-            Tags go on delivery cards, such as Rush or Morning. Removing a tag takes it off every
-            card. A <strong>blind ship</strong> tag makes the delivery's BOL start blind (no RL
-            Packaging name, logo or address), wherever it is made. A <strong>morning</strong> or{" "}
-            <strong>afternoon</strong> tag is its delivery window on the BOL and for the driver.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Delivery board tags">
+          Tags go on delivery cards, such as Rush or Morning. Removing a tag takes it off every
+          card. A <strong>blind ship</strong> tag makes the delivery's BOL start blind (no RL
+          Packaging name, logo or address), wherever it is made. A <strong>morning</strong> or{" "}
+          <strong>afternoon</strong> tag is its delivery window on the BOL and for the driver.
+        </DialogHead>
         {open && <TagList />}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
-        </DialogFooter>
+        <DialogButtons onCancel={() => onOpenChange(false)} cancel="Done" />
       </DialogContent>
     </Dialog>
   );
@@ -298,10 +279,7 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
 
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSave();
-      }}
+      onSubmit={submits(onSave)}
       className={cn(
         "flex flex-wrap items-center gap-2",
         tag === null && "border-t pt-3 [&_label]:sr-only",
@@ -321,39 +299,26 @@ function TagRow({ tag }: { readonly tag: DeliveryTag | null }) {
         onChange={(e) => setName(e.target.value)}
         className="h-8 w-40"
       />
-      <Select value={colour} onValueChange={(v) => setColour(v as DeliveryTagColour)}>
-        <SelectTrigger
-          size="sm"
-          aria-label={tag ? `Colour: ${tag.name}` : "New tag colour"}
-          className="w-28"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {COLOURS.map((c) => (
-            <SelectItem key={c} value={c}>
-              {DELIVERY_TAG_COLOURS[c]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
+      <Choice
+        value={colour}
+        onChange={setColour}
+        options={COLOURS.map((c) => [c, DELIVERY_TAG_COLOURS[c]])}
+        size="sm"
+        aria-label={tag ? `Colour: ${tag.name}` : "New tag colour"}
+        className="w-28"
+      />
+      <Choice
         value={window ?? "none"}
-        onValueChange={(v) => setWindow(v === "none" ? null : (v as TagWindow))}
-      >
-        <SelectTrigger
-          size="sm"
-          aria-label={tag ? `Delivery window: ${tag.name}` : "New tag delivery window"}
-          className="w-28"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">Any time</SelectItem>
-          <SelectItem value="am">Morning</SelectItem>
-          <SelectItem value="pm">Afternoon</SelectItem>
-        </SelectContent>
-      </Select>
+        onChange={(v) => setWindow(v === "none" ? null : (v as TagWindow))}
+        options={[
+          ["none", "Any time"],
+          ["am", "Morning"],
+          ["pm", "Afternoon"],
+        ]}
+        size="sm"
+        aria-label={tag ? `Delivery window: ${tag.name}` : "New tag delivery window"}
+        className="w-28"
+      />
       <span className="flex items-center gap-1.5 text-xs">
         <Checkbox
           id={`tag-blind-${tag?.tagId ?? "new"}`}

@@ -14,19 +14,12 @@ import * as Exit from "effect/Exit";
 import { CalculatorIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { QueryView } from "@/components/query-view";
 import { RaisedPricesNote } from "@/components/specs/break-price";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -73,15 +66,17 @@ export function DeliverToPricingButton({ price }: { readonly price: CustomerPric
         </Button>
       </DialogTrigger>
       <DialogContent className="gap-0 p-0 sm:max-w-[720px]">
-        <DialogHeader className="border-b px-6 pt-6 pb-4">
-          <DialogTitle>
-            Margins for {price.partNo}, deliver to {deliverToLabel(price)}
-          </DialogTitle>
-          <DialogDescription>
-            Costs come from the item's costed quantity breaks. Set each price by allowance, margin
-            or price, recost onto today's cost, and approve.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          framed
+          title={
+            <>
+              Margins for {price.partNo}, deliver to {deliverToLabel(price)}
+            </>
+          }
+        >
+          Costs come from the item's costed quantity breaks. Set each price by allowance, margin or
+          price, recost onto today's cost, and approve.
+        </DialogHead>
         {open && (
           <QueryView atom={deliverToPricingAtom(price.id)}>
             {(pricing) => (
@@ -232,32 +227,28 @@ function PricingBody({
         </p>
         {error && <p className="text-destructive text-sm">{error}</p>}
       </div>
-      <DialogFooter className="border-t px-6 py-4">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!pricing.bands.some((b) => b.approvedCostEach !== null && b.costEach !== null)}
-          onClick={() =>
-            setPrices(
-              pricing.bands.map((b, i) =>
-                b.approvedCostEach !== null && b.costEach !== null
-                  ? String(
-                      shownPriceEach(
-                        recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach }),
-                        pricing.priceUnitPer,
-                      ),
-                    )
-                  : (prices[i] ?? ""),
-              ),
-            )
-          }
-        >
-          Recost
-        </Button>
-        <Button type="button" disabled={saving} onClick={() => void onApprove()}>
-          Approve prices
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        className="border-t px-6 py-4"
+        onCancel={() =>
+          setPrices(
+            pricing.bands.map((b, i) =>
+              b.approvedCostEach !== null && b.costEach !== null
+                ? String(
+                    shownPriceEach(
+                      recostedPrice({ ...b, priceEach: parsed[i] ?? b.priceEach }),
+                      pricing.priceUnitPer,
+                    ),
+                  )
+                : (prices[i] ?? ""),
+            ),
+          )
+        }
+        locked={!pricing.bands.some((b) => b.approvedCostEach !== null && b.costEach !== null)}
+        cancel="Recost"
+        save="Approve prices"
+        disabled={saving}
+        onSave={() => void onApprove()}
+      />
     </>
   );
 }

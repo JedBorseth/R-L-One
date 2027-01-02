@@ -17,13 +17,12 @@ import {
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
 import { activeWith, type StaffRow, staffWhere } from "../notifications/recipients.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /** What accepting a request of each kind needs; declining it needs the same. */
 export const decidePermission = { quote: "estimating.edit", order: "orders.edit" } as const;
 
-const decodeAccounts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ name: Schema.String, repCode: Schema.NullOr(Schema.String) })),
-);
+const readAccounts = rowsOf({ name: Schema.String, repCode: Schema.NullOr(Schema.String) });
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
@@ -39,28 +38,21 @@ const pathOf = (id: number) => `/customer-requests/${id}`;
  * in Sales who isn't linked to a rep code and whoever an admin put on it. While that is nobody,
  * the managers and admins.
  */
-export class RequestNotices extends Context.Service<
-  RequestNotices,
+export class RequestNotices extends Context.Service<RequestNotices>()(
+  "rl-one/portal-requests/RequestNotices",
   {
-    /** Joins the caller's transaction. */
-    readonly sent: (customerCode: string, request: PortalRequestView) => Effect.Effect<void>;
-    /** Takes back the unread notices of a request a colleague has decided. */
-    readonly decided: (id: number) => Effect.Effect<void>;
-  }
->()("rl-one/portal-requests/RequestNotices") {
-  static readonly layer = Layer.effect(
-    RequestNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
+      /** Joins the caller's transaction. */
       const sent = Effect.fn("RequestNotices.sent")(function* (
         customerCode: string,
         request: PortalRequestView,
       ) {
         const [account] = yield* sql`
           SELECT name, rep_code AS "repCode" FROM customers WHERE code = ${customerCode}
-        `.pipe(Effect.flatMap(decodeAccounts), Effect.orDie);
+        `.pipe(readAccounts);
         if (!account) return;
         const linked = sql`SELECT p.user_id FROM staff_preferences p WHERE p.rep_code`;
         const able = (staff: ReadonlyArray<StaffRow>) => staff.filter(mayDecide(request.kind));
@@ -110,6 +102,7 @@ export class RequestNotices extends Context.Service<
         );
       });
 
+      /** Takes back the unread notices of a request a colleague has decided. */
       const decided = Effect.fn("RequestNotices.decided")(function* (id: number) {
         yield* sql`
           DELETE FROM notifications
@@ -119,5 +112,9 @@ export class RequestNotices extends Context.Service<
 
       return { sent, decided };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(RequestNotices, RequestNotices.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

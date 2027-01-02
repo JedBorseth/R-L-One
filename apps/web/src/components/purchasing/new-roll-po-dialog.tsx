@@ -20,7 +20,10 @@ import * as Schema from "effect/Schema";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -32,23 +35,9 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
@@ -193,29 +182,24 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
 
   return (
     <div className="grid min-w-0 gap-6">
-      <DialogHeader>
-        <DialogTitle>New roll PO</DialogTitle>
-        <DialogDescription>
-          Chipboard rolls for stock, bought by weight and priced per ton. Type the quantity in tons,
-          MSF or linear feet; it is ordered in pounds at the roll's basis weight.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="New roll PO">
+        Chipboard rolls for stock, bought by weight and priced per ton. Type the quantity in tons,
+        MSF or linear feet; it is ordered in pounds at the roll's basis weight.
+      </DialogHead>
 
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
         <Field>
           <FieldLabel htmlFor={ids.supplier}>Supplier</FieldLabel>
           <SupplierSelect id={ids.supplier} value={supplierCode} onChange={setSupplierCode} />
         </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
-          <Input
-            id={ids.due}
-            type="date"
-            min={todayIso()}
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id={ids.due}
+          label="Due"
+          type="date"
+          min={todayIso()}
+          value={dueOn}
+          onValue={setDueOn}
+        />
       </div>
 
       <div className="grid gap-3">
@@ -232,21 +216,19 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
           return (
             <div key={line.key} className="grid gap-2 rounded-lg border p-3">
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_6.5rem_8rem_auto]">
-                <Select
+                <Choice
                   value={line.partId}
-                  onValueChange={(partId) => setLine(line.key, { partId })}
-                >
-                  <SelectTrigger aria-label={`Roll on line ${i + 1}`} className="w-full">
-                    <SelectValue placeholder="Choose a roll" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {rolls.map((r) => (
-                      <SelectItem key={r.id} value={String(r.id)}>
-                        {r.partNo} · {r.grade ?? "roll"} {formatRollWidth(r.rollWidthIn)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(partId) => setLine(line.key, { partId })}
+                  options={rolls.map((r) => [
+                    String(r.id),
+                    <>
+                      {r.partNo} · {r.grade ?? "roll"} {formatRollWidth(r.rollWidthIn)}
+                    </>,
+                  ])}
+                  placeholder="Choose a roll"
+                  aria-label={`Roll on line ${i + 1}`}
+                  className="w-full"
+                />
                 <Input
                   type="number"
                   inputMode="decimal"
@@ -261,21 +243,16 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                     })
                   }
                 />
-                <Select
+                <Choice
                   value={line.unit}
-                  onValueChange={(unit) => setLine(line.key, { unit: unit as OrderUnit })}
-                >
-                  <SelectTrigger aria-label={`Unit on line ${i + 1}`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(unitLabels) as Array<OrderUnit>).map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {unitLabels[u]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(unit) => setLine(line.key, { unit: unit as OrderUnit })}
+                  options={(Object.keys(unitLabels) as Array<OrderUnit>).map((u) => [
+                    u,
+                    unitLabels[u],
+                  ])}
+                  aria-label={`Unit on line ${i + 1}`}
+                  className="w-full"
+                />
                 <PriceInput
                   twin={cadTwin(currency)}
                   type="number"

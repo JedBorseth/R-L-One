@@ -13,17 +13,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { ORDERS_MAILBOX } from "@/components/email/document-email-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -85,16 +79,17 @@ export function SendQuoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {first ? "Send" : "Log another send of"} quote {quote.reference}
-          </DialogTitle>
-          <DialogDescription>
-            Email it from {ORDERS_MAILBOX} here, or give it to the customer yourself (from your own
-            mailbox, in person or by phone) and record how it went. The prices as sent are kept with
-            the record.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              {first ? "Send" : "Log another send of"} quote {quote.reference}
+            </>
+          }
+        >
+          Email it from {ORDERS_MAILBOX} here, or give it to the customer yourself (from your own
+          mailbox, in person or by phone) and record how it went. The prices as sent are kept with
+          the record.
+        </DialogHead>
         {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
         {open && (
           // Dated today, the quote text to send is written again.
@@ -288,13 +283,7 @@ function SendForm({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-    >
+    <form className="grid gap-4" onSubmit={submits(submit)}>
       <LoadQuoteContact quotes={[quote]} onContact={setContact} />
       <LoadPdfInput quote={quote} onInput={setPdfInput} />
       <Tabs

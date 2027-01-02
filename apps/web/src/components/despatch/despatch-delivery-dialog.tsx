@@ -18,20 +18,13 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { FreightReason, needsFreightReason } from "@/components/freight/freight-reason";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { endOn } from "@/lib/sentence";
 import { despatchKey, setDespatchDeliveryAtom } from "@/rpc/despatch";
 
@@ -55,13 +48,10 @@ export function DespatchDeliveryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Delivery for BOL {despatch.despatchNo}</DialogTitle>
-          <DialogDescription>
-            How these goods reach {endOn(despatch.customerName)} The customer's own terms don't
-            change.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Delivery for BOL {despatch.despatchNo}</>}>
+          How these goods reach {endOn(despatch.customerName)} The customer's own terms don't
+          change.
+        </DialogHead>
         {open && <DeliveryFields despatch={despatch} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -140,14 +130,7 @@ function DeliveryFields({
     },
   });
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(() => form.handleSubmit())}>
       <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
       <form.AppField name="haulier">
         {(f) => (
@@ -175,14 +158,11 @@ function DeliveryFields({
       </form.Subscribe>
       {edit.notice}
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

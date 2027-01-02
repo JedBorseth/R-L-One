@@ -9,17 +9,11 @@ import { ClipboardCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { KeepOpen } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { accountCode, LocationFilter } from "@/components/report/stock-filters";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -100,20 +94,11 @@ export function NewStocktakeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
         <KeepOpen while={saving} />
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New stocktake</DialogTitle>
-            <DialogDescription>
-              Freezes the book stock of every part in scope, per location, as the count list. Avoid
-              moving that stock until the count is posted.
-            </DialogDescription>
-          </DialogHeader>
+        <form className="grid gap-4" onSubmit={submits(submit)}>
+          <DialogHead title="New stocktake">
+            Freezes the book stock of every part in scope, per location, as the count list. Avoid
+            moving that stock until the count is posted.
+          </DialogHead>
           <div className="grid gap-1.5">
             <Label>Count</Label>
             <ToggleGroup
@@ -184,15 +169,16 @@ export function NewStocktakeDialog({
             />
           )}
           <Refusal message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              <ClipboardCheckIcon />
-              Freeze count list
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={() => onOpenChange(false)}
+            save={
+              <>
+                <ClipboardCheckIcon />
+                Freeze count list
+              </>
+            }
+            disabled={saving}
+          />
         </form>
       </DialogContent>
     </Dialog>

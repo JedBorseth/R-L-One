@@ -18,18 +18,11 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import {
   createMaterialAtom,
@@ -191,21 +184,12 @@ function MaterialFormBody({
   useDirtyDialog(shared.dirty);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
-      <DialogHeader>
-        <DialogTitle>{material ? `Edit ${material.grade}` : "New board grade"}</DialogTitle>
-        <DialogDescription>
-          {material
-            ? "Items and board orders that use this grade show the change."
-            : "A grade of board you buy in. Add what each supplier charges for it afterwards."}
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
+      <DialogHead title={material ? `Edit ${material.grade}` : "New board grade"}>
+        {material
+          ? "Items and board orders that use this grade show the change."
+          : "A grade of board you buy in. Add what each supplier charges for it afterwards."}
+      </DialogHead>
 
       <div className="grid gap-4">
         {!material && (
@@ -321,14 +305,11 @@ function MaterialFormBody({
       {shared.notice}
       <Refusal message={serverError} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{material ? "Save grade" : "Add grade"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

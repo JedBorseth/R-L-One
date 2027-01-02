@@ -10,30 +10,17 @@ import {
 import * as Exit from "effect/Exit";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -173,22 +160,12 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{ink ? ink.colour : "New ink"}</DialogTitle>
-        <DialogDescription>
-          {ink
-            ? `Part ${ink.partNo}. Stock is received in goods in and booked against jobs.`
-            : "An ink colour you buy. Link plate colours to it on Tooling, Printing plates."}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
+      <DialogHead title={ink ? ink.colour : "New ink"}>
+        {ink
+          ? `Part ${ink.partNo}. Stock is received in goods in and booked against jobs.`
+          : "An ink colour you buy. Link plate colours to it on Tooling, Printing plates."}
+      </DialogHead>
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id={`${id}-colour`} label="Colour" hint="As staff and suppliers name it.">
@@ -202,15 +179,16 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
             />
           </Field>
           <Field id={`${id}-type`} label="Type">
-            <Select value={inkType} onValueChange={(v) => setInkType(v as InkType)}>
-              <SelectTrigger id={`${id}-type`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="stock">Stock ink: always kept, with a minimum</SelectItem>
-                <SelectItem value="customer">Customer ink: ordered as jobs need it</SelectItem>
-              </SelectContent>
-            </Select>
+            <Choice
+              value={inkType}
+              onChange={setInkType}
+              options={[
+                ["stock", "Stock ink: always kept, with a minimum"],
+                ["customer", "Customer ink: ordered as jobs need it"],
+              ]}
+              id={`${id}-type`}
+              className="w-full"
+            />
           </Field>
         </div>
         {!ink && (
@@ -276,18 +254,13 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field id={`${id}-unit`} label="Stocked in">
-            <Select value={unitCode} onValueChange={changeUnit}>
-              <SelectTrigger id={`${id}-unit`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {inkUnitOptions.map((u) => (
-                  <SelectItem key={u.value} value={u.value}>
-                    {u.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={unitCode}
+              onChange={changeUnit}
+              options={inkUnitOptions.map((u) => [u.value, u.label])}
+              id={`${id}-unit`}
+              className="w-full"
+            />
           </Field>
           <Field
             id={`${id}-pail`}
@@ -367,14 +340,7 @@ function InkForm({ ink, onDone }: { readonly ink: Ink | null; readonly onDone: (
         </Label>
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {ink ? "Save" : "Add ink"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save={ink ? "Save" : "Add ink"} disabled={busy} />
     </form>
   );
 }

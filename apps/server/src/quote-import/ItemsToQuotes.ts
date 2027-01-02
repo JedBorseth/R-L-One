@@ -1,4 +1,4 @@
-import { AiConfidence, type CurrentUser } from "@rl-one/domain";
+import { AiConfidence } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -71,25 +71,14 @@ export const fromNotes = (notes: string) => ({
     .join("\n"),
 });
 
-export class ItemsToQuotes extends Context.Service<
-  ItemsToQuotes,
-  {
-    /** Moves every item the import loaded, or only `itemNos`; `dryRun` rolls each back. */
-    readonly run: (input: {
-      readonly dryRun: boolean;
-      readonly itemNos?: ReadonlyArray<string>;
-    }) => Effect.Effect<ReadonlyArray<MovedItem>, never, CurrentUser>;
-  }
->()("rl-one/ItemsToQuotes") {
-  static readonly layer = Layer.effect(
-    ItemsToQuotes,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const quotes = yield* QuoteRepo;
-      const deletions = yield* SpecDeletionRepo;
+export class ItemsToQuotes extends Context.Service<ItemsToQuotes>()("rl-one/ItemsToQuotes", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const quotes = yield* QuoteRepo;
+    const deletions = yield* SpecDeletionRepo;
 
-      const loaded = (itemNos: ReadonlyArray<string> | undefined) =>
-        sql`
+    const loaded = (itemNos: ReadonlyArray<string> | undefined) =>
+      sql`
           SELECT s.id AS "specId", s.item_no AS "itemNo", s.customer_code AS "customerCode",
                  v.description, v.customer_ref AS "customerRef",
                  ltrim(st.style_no, '0') AS "styleNo", m.grade AS board,
@@ -139,56 +128,56 @@ export class ItemsToQuotes extends Context.Service<
           ORDER BY s.id
         `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(LoadedItem))), Effect.orDie);
 
-      const move = Effect.fn("ItemsToQuotes.move")(function* (
-        item: LoadedItem,
-        ctx: Effect.Success<ReturnType<typeof quotes.context>>,
-      ) {
-        const read = fromNotes(item.notes);
-        const shape = oldQuoteShape(
-          {
-            styleNo: item.styleNo,
-            description: item.description,
-            length: item.length,
-            width: item.width,
-            depth: item.depth,
-            dieCut: item.dieCut,
-            dieRef: item.dieRef,
-            printed: item.printed,
-            printRef: item.printRef,
-            board: item.board ?? read.board,
-            cellLayout: read.cellLayout,
-            breaks: item.breaks,
-            priceUnitCode: item.priceUnitCode,
+    const move = Effect.fn("ItemsToQuotes.move")(function* (
+      item: LoadedItem,
+      ctx: Effect.Success<ReturnType<typeof quotes.context>>,
+    ) {
+      const read = fromNotes(item.notes);
+      const shape = oldQuoteShape(
+        {
+          styleNo: item.styleNo,
+          description: item.description,
+          length: item.length,
+          width: item.width,
+          depth: item.depth,
+          dieCut: item.dieCut,
+          dieRef: item.dieRef,
+          printed: item.printed,
+          printRef: item.printRef,
+          board: item.board ?? read.board,
+          cellLayout: read.cellLayout,
+          breaks: item.breaks,
+          priceUnitCode: item.priceUnitCode,
+        },
+        ctx,
+      );
+      yield* saveImportUser(sql);
+      const quote = yield* quotes.importOld(
+        {
+          itemNo: item.itemNo,
+          customerCode: item.customerCode,
+          title: item.description,
+          yourRef: item.customerRef,
+          quoteDate: read.quoteDate,
+          customerNotes: item.externalNotes,
+          aiConversion: {
+            sourceFile: item.sourceFile,
+            confidence: item.confidence,
+            notes: clipNotes([read.kept, ...shape.notes].filter(Boolean).join("\n")),
           },
-          ctx,
-        );
-        yield* saveImportUser(sql);
-        const quote = yield* quotes.importOld(
-          {
-            itemNo: item.itemNo,
-            customerCode: item.customerCode,
-            title: item.description,
-            yourRef: item.customerRef,
-            quoteDate: read.quoteDate,
-            customerNotes: item.externalNotes,
-            aiConversion: {
-              sourceFile: item.sourceFile,
-              confidence: item.confidence,
-              notes: clipNotes([read.kept, ...shape.notes].filter(Boolean).join("\n")),
-            },
-            convertedAt: item.convertedAt,
-            shape: {
-              ...shape,
-              internalNotes: [item.internalNotes, shape.internalNotes].filter(Boolean).join("\n"),
-            },
+          convertedAt: item.convertedAt,
+          shape: {
+            ...shape,
+            internalNotes: [item.internalNotes, shape.internalNotes].filter(Boolean).join("\n"),
           },
-          ctx,
-        );
-        // Moved, not copied, and before the item goes: deleting it deletes what is left on it.
-        // One statement: a run is a thousand items, each many trips to a distant database.
-        const from = item.itemNo.toUpperCase();
-        const to = String(quote.quoteNo);
-        yield* sql`
+        },
+        ctx,
+      );
+      // Moved, not copied, and before the item goes: deleting it deletes what is left on it.
+      // One statement: a run is a thousand items, each many trips to a distant database.
+      const from = item.itemNo.toUpperCase();
+      const to = String(quote.quoteNo);
+      yield* sql`
           WITH history AS (
             UPDATE spec_price_history SET spec_id = NULL, quote_id = ${quote.id}
             WHERE spec_id = ${item.specId}
@@ -206,40 +195,42 @@ export class ItemsToQuotes extends Context.Service<
           SET record_kind = 'quote', record_key = ${to}, path = ${`/quotes/${to}`}
           WHERE record_kind = 'spec' AND record_key = ${from}
         `;
-        const gone = yield* deletions.remove({ specNos: [item.itemNo], reason: REASON });
-        if (!gone.includes(item.itemNo)) {
-          const [why] = yield* deletions.check([item.itemNo]);
-          return yield* Effect.die(why?.refusal ?? "The item could not be deleted");
-        }
-        return shape.quoteType;
-      });
+      const gone = yield* deletions.remove({ specNos: [item.itemNo], reason: REASON });
+      if (!gone.includes(item.itemNo)) {
+        const [why] = yield* deletions.check([item.itemNo]);
+        return yield* Effect.die(why?.refusal ?? "The item could not be deleted");
+      }
+      return shape.quoteType;
+    });
 
-      const run = Effect.fn("ItemsToQuotes.run")(function* (input: {
-        readonly dryRun: boolean;
-        readonly itemNos?: ReadonlyArray<string>;
-      }) {
-        const items = yield* loaded(input.itemNos);
-        const ctx = yield* quotes.context();
-        const out: Array<MovedItem> = [];
-        for (const item of items) {
-          const about = { itemNo: item.itemNo, customerCode: item.customerCode };
-          if (item.keep !== "") {
-            out.push({ ...about, outcome: "left as an item", detail: item.keep });
-            continue;
-          }
-          const moved = yield* eachAlone(sql, input.dryRun, move(item, ctx));
-          out.push(
-            "failed" in moved
-              ? { ...about, outcome: "failed", detail: moved.failed }
-              : { ...about, outcome: "moved", detail: moved.value },
-          );
+    /** Moves every item the import loaded, or only `itemNos`; `dryRun` rolls each back. */
+    const run = Effect.fn("ItemsToQuotes.run")(function* (input: {
+      readonly dryRun: boolean;
+      readonly itemNos?: ReadonlyArray<string>;
+    }) {
+      const items = yield* loaded(input.itemNos);
+      const ctx = yield* quotes.context();
+      const out: Array<MovedItem> = [];
+      for (const item of items) {
+        const about = { itemNo: item.itemNo, customerCode: item.customerCode };
+        if (item.keep !== "") {
+          out.push({ ...about, outcome: "left as an item", detail: item.keep });
+          continue;
         }
-        return out;
-      });
+        const moved = yield* eachAlone(sql, input.dryRun, move(item, ctx));
+        out.push(
+          "failed" in moved
+            ? { ...about, outcome: "failed", detail: moved.failed }
+            : { ...about, outcome: "moved", detail: moved.value },
+        );
+      }
+      return out;
+    });
 
-      return ItemsToQuotes.of({ run });
-    }),
-  ).pipe(
+    return { run };
+  }),
+}) {
+  static readonly layer = Layer.effect(ItemsToQuotes, ItemsToQuotes.make).pipe(
     Layer.provide(SpecDeletionRepo.layer),
     Layer.provide(QuoteRepo.layer),
     Layer.provide(QuotingSetupRepo.layer),

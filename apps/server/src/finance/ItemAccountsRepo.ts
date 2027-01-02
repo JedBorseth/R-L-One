@@ -1,10 +1,4 @@
-import {
-  type CurrentUser,
-  ItemAccounts,
-  NotFound,
-  type SetItemAccountsPayload,
-  type UnknownReference,
-} from "@rl-one/domain";
+import { ItemAccounts, type SetItemAccountsPayload } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,34 +6,24 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
+import { notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ItemAccounts));
-const decodeParts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      specId: Schema.NullOr(Schema.Int),
-      incomeAccount: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const readRows = rowsAs(ItemAccounts);
+const readParts = rowsOf({
+  specId: Schema.NullOr(Schema.Int),
+  incomeAccount: Schema.NullOr(Schema.String),
+});
 
 /**
  * The accounts of items and stock parts that have their own, over their style's
  * (`income_account_rules`): the exceptions, most of them kept from the accounting system's item
  * list when its stock was loaded. An item's belong to the item, whichever version is made.
  */
-export class ItemAccountsRepo extends Context.Service<
-  ItemAccountsRepo,
+export class ItemAccountsRepo extends Context.Service<ItemAccountsRepo>()(
+  "rl-one/finance/ItemAccountsRepo",
   {
-    readonly list: Effect.Effect<ReadonlyArray<ItemAccounts>>;
-    readonly set: (
-      input: SetItemAccountsPayload,
-    ) => Effect.Effect<ReadonlyArray<ItemAccounts>, NotFound | UnknownReference, CurrentUser>;
-  }
->()("rl-one/finance/ItemAccountsRepo") {
-  static readonly layer = Layer.effect(
-    ItemAccountsRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
@@ -64,7 +48,7 @@ export class ItemAccountsRepo extends Context.Service<
         ) x
         ORDER BY x.differs DESC, x."partNo"
         LIMIT 5000
-      `.pipe(Effect.flatMap(decodeRows), Effect.orDie, Effect.withSpan("ItemAccountsRepo.list"));
+      `.pipe(readRows, Effect.withSpan("ItemAccountsRepo.list"));
 
       const set = Effect.fn("ItemAccountsRepo.set")(
         function* (input: SetItemAccountsPayload) {
@@ -74,8 +58,8 @@ export class ItemAccountsRepo extends Context.Service<
             JOIN part_accounts pa ON pa.part_id = p.id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE p.id = ${input.partId}
-          `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
-          if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+          `.pipe(readParts);
+          if (!part) return yield* notFound("Part", input.partId);
           // The one it has may have been retired since.
           if (input.incomeAccount !== part.incomeAccount) {
             yield* references.check("incomeAccount", "income_account", input.incomeAccount);
@@ -104,7 +88,9 @@ export class ItemAccountsRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return ItemAccountsRepo.of({ list, set });
+      return { list, set };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(ItemAccountsRepo, ItemAccountsRepo.make);
 }

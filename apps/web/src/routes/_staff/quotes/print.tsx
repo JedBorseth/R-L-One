@@ -3,6 +3,7 @@ import type { Quote } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
+import { Choice } from "@/components/choice";
 import { ExpiredNotice } from "@/components/quotes/expired-notice";
 import { QuoteCustomerCopy } from "@/components/quotes/pdf/quote-pdf-view";
 import { MAX_PRINT_QUOTES } from "@/components/quotes/workflow/print-limit";
@@ -17,13 +18,6 @@ import {
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { onlyParams } from "@/lib/search-params";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
@@ -216,19 +210,18 @@ function AddQuote({
     );
   }
   return (
-    <Select value="" onValueChange={(v) => v && onAdd(Number(v))}>
-      <SelectTrigger className="w-full sm:w-96" aria-label="Add another quote">
-        <SelectValue
-          placeholder={`Add another quote for this customer (${options.length} more)…`}
-        />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((q) => (
-          <SelectItem key={q.quoteNo} value={String(q.quoteNo)}>
-            {q.reference} · {q.title || q.description || "Untitled"} ({q.status})
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Choice
+      value=""
+      onChange={(v) => v && onAdd(Number(v))}
+      options={options.map((q) => [
+        String(q.quoteNo),
+        <>
+          {q.reference} · {q.title || q.description || "Untitled"} ({q.status})
+        </>,
+      ])}
+      placeholder={`Add another quote for this customer (${options.length} more)…`}
+      className="w-full sm:w-96"
+      aria-label="Add another quote"
+    />
   );
 }

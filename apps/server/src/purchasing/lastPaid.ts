@@ -2,18 +2,15 @@ import { type BoardSupplierOption, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { rowsOf } from "../shared/rows.ts";
 
-const decodePaid = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      materialId: Schema.Int,
-      supplierCode: Schema.String,
-      pricePerMsf: Schema.Number,
-      poNo: Schema.Int,
-      on: IsoDate,
-    }),
-  ),
-);
+const readPaid = rowsOf({
+  materialId: Schema.Int,
+  supplierCode: Schema.String,
+  pricePerMsf: Schema.Number,
+  poNo: Schema.Int,
+  on: IsoDate,
+});
 
 /**
  * What each supplier was last paid per MSF for these grades, in its own currency: the price of
@@ -38,7 +35,7 @@ export const lastPaidPrices = Effect.fn("lastPaidPrices")(function* (
       AND ol.status <> 'cancelled' AND ol.price > 0
       AND po.currency_code = su.currency_code
     ORDER BY bp.material_id, po.supplier_code, po.order_date DESC, po.po_no DESC, ol.id DESC
-  `.pipe(Effect.flatMap(decodePaid), Effect.orDie);
+  `.pipe(readPaid);
   return (
     supplierCode: string,
     materialId: number,

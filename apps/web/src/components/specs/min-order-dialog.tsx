@@ -3,16 +3,9 @@ import type { SpecDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useCustomerCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
@@ -83,15 +76,12 @@ export function MinOrderDialog({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Minimum order values</DialogTitle>
-          <DialogDescription>
-            The smallest order value (quantity × price) taken at each break. An order line below it
-            needs someone to accept it. Leave a break blank for no minimum.
-            {spec.currencyCode !== "CAD" &&
-              ` In Canadian dollars; a ${spec.currencyCode} order is held to it at its own rate.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Minimum order values">
+          The smallest order value (quantity × price) taken at each break. An order line below it
+          needs someone to accept it. Leave a break blank for no minimum.
+          {spec.currencyCode !== "CAD" &&
+            ` In Canadian dollars; a ${spec.currencyCode} order is held to it at its own rate.`}
+        </DialogHead>
         <div className="space-y-2">
           {spec.qtyBreaks.map((b) => (
             <div key={b.seq} className="flex items-center justify-between gap-4 text-sm">
@@ -110,14 +100,14 @@ export function MinOrderDialog({
           ))}
         </div>
         {error && <p className="text-critical-ink text-sm">{error}</p>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => change(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button onClick={confirm} disabled={pending || invalid}>
-            {pending ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          quiet
+          onCancel={() => change(false)}
+          locked={pending}
+          save={pending ? "Saving…" : "Save"}
+          disabled={pending || invalid}
+          onSave={confirm}
+        />
       </DialogContent>
     </Dialog>
   );

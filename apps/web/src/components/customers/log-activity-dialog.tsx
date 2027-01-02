@@ -12,18 +12,11 @@ import {
   followUpPayload,
   followUpProblem,
 } from "@/components/crm/crm-task-dialogs";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import {
@@ -66,12 +59,9 @@ export function LogActivityDialog({
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Log activity</DialogTitle>
-          <DialogDescription>
-            A call, visit, email or meeting with {endOn(customerName)}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Log activity">
+          A call, visit, email or meeting with {endOn(customerName)}
+        </DialogHead>
         {open && <ActivityFields customerCode={customerCode} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -133,14 +123,7 @@ function ActivityFields({
   });
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <form.AppField name="occurredOn">
           {(f) => <f.TextField label="Date" type="date" max={todayIso()} />}
@@ -190,14 +173,11 @@ function ActivityFields({
       </div>
       <FollowUpFields value={followUp} onChange={setFollowUp} />
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Log activity</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

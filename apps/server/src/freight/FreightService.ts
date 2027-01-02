@@ -6,15 +6,12 @@ import {
   type FreightLineMethod,
   type FreightMethod,
   type FreightProposalResult,
-  type FreightRateCard,
   type FreightServiceLevel,
   FreightSettings,
   FreightTerms,
   FreightZone,
   freightZoneText,
-  InvalidState,
   LB_PER_TON,
-  NotFound,
   normaliseCity,
   normalisePostCode,
   othersPayFreight,
@@ -23,9 +20,7 @@ import {
   type ProposeFreightPayload,
   type SaveDeliveryPostCodePayload,
   type SaveFreightZonePayload,
-  type UnknownReference,
   type UpdateFreightSettingsPayload,
-  ValidationFailed,
   zoneFreight,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -36,6 +31,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { amountIn, isForeign } from "../sales/currency.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"): the freight method and default
@@ -62,7 +59,7 @@ const POST_CODE_SELECT = `
   FROM delivery_post_codes p
   LEFT JOIN reference_codes z ON z.kind = 'zone' AND z.code = p.zone_code`;
 
-const decodeZones = Schema.decodeUnknownEffect(Schema.Array(FreightZone));
+const readZones = rowsAs(FreightZone);
 const ZONE_SELECT = `
   SELECT f.zone_code AS "zoneCode", coalesce(z.description, '') AS "zoneName",
          f.rate_per AS "ratePer", f.minimum::float8 AS minimum, f.cities,
@@ -85,7 +82,7 @@ const Shipment = Schema.Struct({
   postcode: Schema.String,
   city: Schema.String,
 });
-const decodeShipments = Schema.decodeUnknownEffect(Schema.Array(Shipment));
+const readShipments = rowsAs(Shipment);
 
 const PricedCode = Schema.Struct({
   code: Schema.String,
@@ -101,12 +98,10 @@ const Unit = Schema.Struct({
   unitType: Schema.NullOr(Schema.String),
   perValue: Schema.NullOr(Schema.Number),
 });
-const decodeUnits = Schema.decodeUnknownEffect(Schema.Array(Unit));
+const readUnits = rowsAs(Unit);
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeWalls = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ doubleWall: Schema.Boolean })),
-);
+const readWalls = rowsOf({ doubleWall: Schema.Boolean });
 
 const StoredDespatch = Schema.Struct({
   status: Schema.String,
@@ -132,13 +127,11 @@ const StoredDespatch = Schema.Struct({
     }),
   ),
 });
-const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredDespatch));
+const readStored = rowsAs(StoredDespatch);
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;
 /** The currency and rate of the orders a despatch ships (`SaleCurrency`). */
-const decodeCurrencies = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, rate: Schema.NullOr(Schema.Number) })),
-);
+const readCurrencies = rowsOf({ code: Schema.String, rate: Schema.NullOr(Schema.Number) });
 const money = (value: number) => value.toFixed(2);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-CA")} ${value === 1 ? one : many}`;
@@ -196,44 +189,10 @@ export interface WorkedFreight {
   readonly reason: string;
 }
 
-export class FreightService extends Context.Service<
-  FreightService,
+export class FreightService extends Context.Service<FreightService>()(
+  "rl-one/freight/FreightService",
   {
-    readonly settings: Effect.Effect<FreightSettings>;
-    readonly updateSettings: (
-      input: UpdateFreightSettingsPayload,
-    ) => Effect.Effect<FreightSettings>;
-    readonly listPostCodes: Effect.Effect<ReadonlyArray<DeliveryPostCode>>;
-    readonly savePostCode: (
-      input: SaveDeliveryPostCodePayload,
-    ) => Effect.Effect<DeliveryPostCode, AlreadyExists | UnknownReference | ValidationFailed>;
-    readonly deletePostCode: (postcode: string) => Effect.Effect<void, NotFound>;
-    readonly rateCard: Effect.Effect<FreightRateCard>;
-    readonly saveZone: (
-      input: SaveFreightZonePayload,
-    ) => Effect.Effect<FreightZone, UnknownReference | ValidationFailed>;
-    readonly deleteZone: (zoneCode: string) => Effect.Effect<void, NotFound>;
-    /** The rate card's freight for a delivery to a customer, whatever the freight method. */
-    readonly estimate: (input: ProposeFreightPayload) => Effect.Effect<FreightEstimate, NotFound>;
-    /** The freight the settings give for a despatch about to be made. */
-    readonly propose: (input: ProposalInput) => Effect.Effect<WorkedFreight, NotFound>;
-    /**
-     * Put a freight line on a despatch's pending invoice, replacing any it has: `freight` as
-     * given, null for none, undefined for what the settings give. On a new despatch
-     * (`creating`) a despatch without an invoice is skipped; otherwise it is refused. On a load
-     * whose freight somebody else pays (`othersPayFreight`) it needs a `reason`, and a new one gets
-     * none from the settings.
-     */
-    readonly applyToDespatch: (
-      despatchNo: number,
-      freight: FreightLineInput | null | undefined,
-      options?: { readonly creating?: boolean; readonly reason?: string },
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed>;
-  }
->()("rl-one/freight/FreightService") {
-  static readonly layer = Layer.effect(
-    FreightService,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const invoices = yield* InvoiceStore;
@@ -283,20 +242,18 @@ export class FreightService extends Context.Service<
       ) {
         const code = normalisePostCode(input.postcode);
         if (code.length === 0 || code.length > 10) {
-          return yield* new ValidationFailed({ message: "Give a post code of 1 to 10 letters" });
+          return yield* invalid("Give a post code of 1 to 10 letters");
         }
         const existing = yield* postCode(code);
         const price = input.price === undefined ? (existing?.price ?? null) : input.price;
         const priceUnit =
           input.priceUnit === undefined ? (existing?.priceUnit ?? null) : input.priceUnit;
         if ((price === null) !== (priceUnit === null)) {
-          return yield* new ValidationFailed({
-            message: "Give the price with the unit it is per, or neither",
-          });
+          return yield* invalid("Give the price with the unit it is per, or neither");
         }
         const zoneCode = input.zoneCode ?? existing?.zoneCode;
         if (zoneCode === undefined) {
-          return yield* new ValidationFailed({ message: "Pick the zone" });
+          return yield* invalid("Pick the zone");
         }
         yield* references.checkAll([
           ["zoneCode", "zone", zoneCode],
@@ -332,14 +289,11 @@ export class FreightService extends Context.Service<
           DELETE FROM delivery_post_codes WHERE postcode = ${code} RETURNING postcode
         `.pipe(Effect.orDie);
         if (rows.length === 0) {
-          return yield* new NotFound({ entity: "DeliveryPostCode", key: code });
+          return yield* notFound("DeliveryPostCode", code);
         }
       });
 
-      const zones = sql`${sql.literal(ZONE_SELECT)} ORDER BY f.zone_code`.pipe(
-        Effect.flatMap(decodeZones),
-        Effect.orDie,
-      );
+      const zones = sql`${sql.literal(ZONE_SELECT)} ORDER BY f.zone_code`.pipe(readZones);
 
       const rateCard = Effect.gen(function* () {
         return { fuelPct: (yield* settings).fuelPct, zones: yield* zones };
@@ -351,12 +305,10 @@ export class FreightService extends Context.Service<
         yield* references.checkAll([["zoneCode", "zone", input.zoneCode]]);
         const bands = new Set(input.rates.map((r) => r.fromPallets));
         if (bands.size !== input.rates.length) {
-          return yield* new ValidationFailed({
-            message: "Two rows start at the same number of pallets",
-          });
+          return yield* invalid("Two rows start at the same number of pallets");
         }
         if (input.rates.some((r) => r.standard === null && r.heavy === null && r.rush === null)) {
-          return yield* new ValidationFailed({ message: "Give each row at least one rate" });
+          return yield* invalid("Give each row at least one rate");
         }
         const cities = new Map(
           input.cities.map((c) => [normaliseCity(c), c.trim()] as const).filter(([key]) => key),
@@ -367,9 +319,7 @@ export class FreightService extends Context.Service<
               ? undefined
               : other.cities.find((c) => cities.has(normaliseCity(c)));
           if (taken !== undefined) {
-            return yield* new ValidationFailed({
-              message: `${taken} is already in zone ${other.zoneCode}`,
-            });
+            return yield* invalid(`${taken} is already in zone ${other.zoneCode}`);
           }
         }
         yield* Effect.gen(function* () {
@@ -400,7 +350,7 @@ export class FreightService extends Context.Service<
         const rows = yield* sql`
           DELETE FROM freight_zones WHERE zone_code = ${zoneCode} RETURNING zone_code
         `.pipe(Effect.orDie);
-        if (rows.length === 0) return yield* new NotFound({ entity: "FreightZone", key: zoneCode });
+        if (rows.length === 0) return yield* notFound("FreightZone", zoneCode);
       });
 
       const pricedCode = (kind: "delivery_code" | "zone", code: string) =>
@@ -445,7 +395,7 @@ export class FreightService extends Context.Service<
                 SELECT code, description, attributes->>'unitType' AS "unitType",
                        unit_per(code)::float8 AS "perValue"
                 FROM reference_codes WHERE kind = 'unit' AND code = ${unitCode}
-              `.pipe(Effect.flatMap(decodeUnits), Effect.orDie);
+              `.pipe(readUnits);
         const per = `${money(price)}${unit ? ` per ${unit.description || unit.code}` : ""}`;
         // No unit, a lot unit (per-value 0) or a unit we can't measure the load in: once per
         // despatch.
@@ -511,10 +461,10 @@ export class FreightService extends Context.Service<
           FROM customers c
           LEFT JOIN delivery_addresses a ON a.id = ${addressId} AND a.customer_code = c.code
           WHERE c.code = ${customerCode}
-        `.pipe(Effect.flatMap(decodeShipments), Effect.orDie);
-        if (!shipment) return yield* new NotFound({ entity: "Customer", key: customerCode });
+        `.pipe(readShipments);
+        if (!shipment) return yield* notFound("Customer", customerCode);
         if (addressId !== null && !shipment.addressFound) {
-          return yield* new NotFound({ entity: "DeliveryAddress", key: String(addressId) });
+          return yield* notFound("DeliveryAddress", addressId);
         }
         return shipment;
       });
@@ -568,6 +518,7 @@ export class FreightService extends Context.Service<
             };
       });
 
+      /** The rate card's freight for a delivery to a customer, whatever the freight method. */
       const estimate = Effect.fn("FreightService.estimate")(function* (
         input: ProposeFreightPayload,
       ) {
@@ -735,7 +686,7 @@ export class FreightService extends Context.Service<
               LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
               LEFT JOIN materials m ON m.id = sm.material_id
               WHERE sol.id IN ${sql.in(ids)}
-            `.pipe(Effect.flatMap(decodeWalls), Effect.orDie);
+            `.pipe(readWalls);
             const double = wall?.doubleWall ?? false;
             const cost = double ? current.doubleWallCost : current.singleWallCost;
             const label = double ? "double wall" : "single wall";
@@ -764,7 +715,7 @@ export class FreightService extends Context.Service<
           FROM sales_order_lines sol JOIN sales_orders so ON so.order_no = sol.order_no
           WHERE sol.id IN ${sql.in(input.lines.map((l) => l.salesOrderLineId))}
           ORDER BY so.order_no DESC LIMIT 1
-        `.pipe(Effect.flatMap(decodeCurrencies), Effect.orDie);
+        `.pipe(readCurrencies);
         if (!isForeign(currency)) return worked;
         const amount = amountIn(worked.line.amount, currency);
         return {
@@ -777,6 +728,13 @@ export class FreightService extends Context.Service<
         } satisfies WorkedFreight;
       });
 
+      /**
+       * Put a freight line on a despatch's pending invoice, replacing any it has: `freight` as
+       * given, null for none, undefined for what the settings give. On a new despatch
+       * (`creating`) a despatch without an invoice is skipped; otherwise it is refused. On a load
+       * whose freight somebody else pays (`othersPayFreight`) it needs a `reason`, and a new one gets
+       * none from the settings.
+       */
       const applyToDespatch = Effect.fn("FreightService.applyToDespatch")(function* (
         despatchNo: number,
         freight: FreightLineInput | null | undefined,
@@ -803,14 +761,12 @@ export class FreightService extends Context.Service<
                               AND i.status <> 'void'
           WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE OF d
-        `.pipe(Effect.flatMap(decodeStored), Effect.orDie);
-        if (!stored) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        `.pipe(readStored);
+        if (!stored) return yield* notFound("Despatch", despatchNo);
         const refuse = (message: string) =>
           options.creating
             ? Effect.void
-            : Effect.fail(
-                new InvalidState({ entity: "Despatch", key: String(despatchNo), message }),
-              );
+            : Effect.fail(invalidState("Despatch", despatchNo, message));
         if (stored.status !== "confirmed") return yield* refuse("The shipment is cancelled");
         if (stored.invoiceId === null) {
           return yield* refuse("The shipment raised no invoice, so it has no freight to bill");
@@ -853,9 +809,9 @@ export class FreightService extends Context.Service<
           };
         }
         if (freight && freight.amount > 0 && othersPay && reason === "") {
-          return yield* new ValidationFailed({
-            message: `${othersPayFreightText(stored.freightTerms)}: say why it is billed all the same, or leave it off`,
-          });
+          return yield* invalid(
+            `${othersPayFreightText(stored.freightTerms)}: say why it is billed all the same, or leave it off`,
+          );
         }
         // Nothing to bill and nothing billed: leave a new despatch as it is.
         if (line === null && stored.freightLineId === null && options.creating) return;
@@ -905,7 +861,7 @@ export class FreightService extends Context.Service<
         yield* invoices.applyDeposits(stored.invoiceId);
       });
 
-      return FreightService.of({
+      return {
         settings,
         updateSettings,
         listPostCodes,
@@ -917,9 +873,11 @@ export class FreightService extends Context.Service<
         estimate,
         propose,
         applyToDespatch,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(FreightService, FreightService.make);
 }
 
 /** The proposal as the RPC returns it, amounts blanked without `prices.view`. */

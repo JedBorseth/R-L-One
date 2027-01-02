@@ -5,19 +5,13 @@ import * as Schema from "effect/Schema";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { JobLink, OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { CustomerTold, moveReasonText } from "@/components/orders/new-date";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -240,22 +234,12 @@ function StepForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Next step</DialogTitle>
-        <DialogDescription>
-          {line.orderNo}/{line.lineNo} for {line.customerName}: {line.description || line.partNo}.
-          Promised {formatDate(line.dateMove.promisedOn)}, now {formatDate(line.dateMove.dueOn)}.
-          {contact !== "" && ` Ordered by ${contact}.`}
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title="Next step">
+        {line.orderNo}/{line.lineNo} for {line.customerName}: {line.description || line.partNo}.
+        Promised {formatDate(line.dateMove.promisedOn)}, now {formatDate(line.dateMove.dueOn)}.
+        {contact !== "" && ` Ordered by ${contact}.`}
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-step`}>Next step</Label>
         <Input
@@ -280,14 +264,12 @@ function StepForm({
           <p className="text-critical-ink text-sm">Pick a person, or type their work email.</p>
         )}
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={badOwner || pending}>
-          {pending ? "Saving…" : "Save next step"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save next step"}
+        disabled={badOwner || pending}
+      />
     </form>
   );
 }

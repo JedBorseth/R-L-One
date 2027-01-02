@@ -1,5 +1,4 @@
 import {
-  InvalidState,
   IsoDate,
   JobRollChoice,
   JobRollPlan,
@@ -7,12 +6,10 @@ import {
   JobRolls,
   type JobRollUsed,
   linFtToLbs,
-  NotFound,
   type PlanJobRollInput,
   planJobRolls,
   rollFigures,
   rollFitAt,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -25,6 +22,7 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 
 /**
  * The roll a job is sheeted off (Trello card 99, docs/roll-stock.md "Planning a job's roll").
@@ -286,7 +284,7 @@ const rollsOf = (sql: SqlClient.SqlClient, grade: string, woNo: number) =>
 export const loadJobRolls = Effect.fn("jobRolls.load")(
   function* (sql: SqlClient.SqlClient, woNo: number) {
     const [facts] = yield* jobFacts(sql, [woNo]);
-    if (!facts) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+    if (!facts) return yield* notFound("WorksOrder", woNo);
     const all = yield* planRows(sql, woNo);
     const open = all.filter((p) => p.usedOn === null && OPEN.includes(p.jobStatus));
     // Feet other jobs hold on each roll.
@@ -451,8 +449,7 @@ export const loadJobRolls = Effect.fn("jobRolls.load")(
   Effect.catchTag("SchemaError", Effect.die),
 );
 
-const jobState = (woNo: number, message: string) =>
-  new InvalidState({ entity: "WorksOrder", key: String(woNo), message });
+const jobState = (woNo: number, message: string) => invalidState("WorksOrder", woNo, message);
 
 /** Locks an open job for a change to its rolls. */
 const lockOpenJob = Effect.fn("jobRolls.lockOpenJob")(
@@ -467,7 +464,7 @@ const lockOpenJob = Effect.fn("jobRolls.lockOpenJob")(
       ),
     );
     const [job] = rows;
-    if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+    if (!job) return yield* notFound("WorksOrder", woNo);
     if (!OPEN.includes(job.status)) return yield* jobState(woNo, `job is ${job.status}`);
   },
   Effect.catchTag("SqlError", Effect.die),
@@ -489,24 +486,24 @@ export const planJobRoll = Effect.fn("jobRolls.plan")(
       FROM pallets pl JOIN parts p ON p.id = pl.part_id
       WHERE pl.id = ${input.palletId}
     `.pipe(Effect.flatMap(decodePallet));
-      if (!pallet) return yield* new NotFound({ entity: "Pallet", key: String(input.palletId) });
+      if (!pallet) return yield* notFound("Pallet", input.palletId);
       if (pallet.kind !== "roll") {
-        return yield* new ValidationFailed({ message: `#${pallet.id} is not a roll` });
+        return yield* invalid(`#${pallet.id} is not a roll`);
       }
       if (!sameGrade(pallet.grade, facts.grade)) {
-        return yield* new ValidationFailed({
-          message: `Roll #${pallet.id} is ${pallet.grade}; the job runs off ${facts.grade}`,
-        });
+        return yield* invalid(
+          `Roll #${pallet.id} is ${pallet.grade}; the job runs off ${facts.grade}`,
+        );
       }
       if (!(pallet.lbs > 0)) {
-        return yield* new ValidationFailed({ message: `Roll #${pallet.id} has nothing left` });
+        return yield* invalid(`Roll #${pallet.id} has nothing left`);
       }
       if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== input.woNo) {
-        return yield* new InvalidState({
-          entity: "Pallet",
-          key: String(pallet.id),
-          message: `roll is allocated to job ${pallet.worksOrderNo}`,
-        });
+        return yield* invalidState(
+          "Pallet",
+          pallet.id,
+          `roll is allocated to job ${pallet.worksOrderNo}`,
+        );
       }
       const linFt = input.linFt ?? null;
       // The roll already planned for the job (unused): that plan changes instead.
@@ -522,14 +519,14 @@ export const planJobRoll = Effect.fn("jobRolls.plan")(
         FOR UPDATE OF jr
       `.pipe(Effect.flatMap(decodeOwned));
         if (!owned || owned.woNo !== input.woNo) {
-          return yield* new NotFound({ entity: "JobRoll", key: String(input.planId) });
+          return yield* notFound("JobRoll", input.planId);
         }
         if (owned.used) {
-          return yield* new InvalidState({
-            entity: "JobRoll",
-            key: String(owned.id),
-            message: "the roll has been used; book a correction on Roll stock",
-          });
+          return yield* invalidState(
+            "JobRoll",
+            owned.id,
+            "the roll has been used; book a correction on Roll stock",
+          );
         }
         if (same && same.id !== owned.id) {
           // Moved onto a roll the job already has: the two become one.
@@ -567,13 +564,13 @@ export const removeJobRoll = Effect.fn("jobRolls.remove")(
       WHERE jr.id = ${planId}
       FOR UPDATE OF jr
     `.pipe(Effect.flatMap(decodeOwned));
-      if (!owned) return yield* new NotFound({ entity: "JobRoll", key: String(planId) });
+      if (!owned) return yield* notFound("JobRoll", planId);
       if (owned.used) {
-        return yield* new InvalidState({
-          entity: "JobRoll",
-          key: String(planId),
-          message: "the roll has been used; book a correction on Roll stock",
-        });
+        return yield* invalidState(
+          "JobRoll",
+          planId,
+          "the roll has been used; book a correction on Roll stock",
+        );
       }
       yield* sql`DELETE FROM job_rolls WHERE id = ${planId}`;
       return owned.woNo;
@@ -628,9 +625,7 @@ export const rollsToUse = Effect.fn("jobRolls.toUse")(
     const byPlan = new Map(given.map((g) => [g.planId, g.linFt]));
     for (const g of given) {
       if (!job.plans.some((p) => p.id === g.planId)) {
-        return yield* new ValidationFailed({
-          message: `Roll plan ${g.planId} is not a roll still planned for job ${woNo}`,
-        });
+        return yield* invalid(`Roll plan ${g.planId} is not a roll still planned for job ${woNo}`);
       }
     }
     const lbOf = new Map(

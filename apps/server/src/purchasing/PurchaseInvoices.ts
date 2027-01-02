@@ -2,14 +2,10 @@ import {
   BilledNotReceived,
   BUSINESS_TIME_ZONE,
   businessDate,
-  type CurrentUser,
   dueDate,
-  InvalidState,
   type IsoDate,
   LandedCost,
-  NotFound,
   PostingException,
-  type PostingTotals,
   PURCHASE_INVOICE_TOLERANCE,
   PurchaseInvoice,
   PurchaseInvoiceExportRow,
@@ -24,9 +20,7 @@ import {
   ReceivedNotInvoiced,
   UnallocatedReceipt,
   UnbilledPurchaseCharge,
-  type UnknownReference,
   type UpdatePurchaseInvoicePayload,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -45,6 +39,8 @@ import { type PostingLine, postingTotals } from "../finance/postingTotals.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { syncBilledAhead } from "./followUpSync.ts";
 import { purchaseValueSql } from "./purchaseValues.ts";
 
@@ -245,7 +241,7 @@ const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(sch
   Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeSuppliers = rowsOf(SupplierRow);
 const decodeHeaders = rowsOf(HeaderRow);
-const decodeTotals = Schema.decodeUnknownEffect(Schema.Array(PurchaseInvoiceTotals));
+const readTotals = rowsAs(PurchaseInvoiceTotals);
 const decodeInvoiceLocks = rowsOf(InvoiceLockRow);
 const decodeReceiptLocks = rowsOf(ReceiptLockRow);
 const decodeOrderLines = rowsOf(OrderLineRow);
@@ -282,86 +278,10 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
  * supplier's credit notes are kept with them, below zero. Nothing here talks to an accounting
  * system.
  */
-export class PurchaseInvoices extends Context.Service<
-  PurchaseInvoices,
+export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
+  "rl-one/purchasing/PurchaseInvoices",
   {
-    readonly unallocated: (
-      input: ListUnallocatedReceiptsInput,
-    ) => Effect.Effect<ReadonlyArray<UnallocatedReceipt>>;
-    readonly receivedNotInvoiced: (input: {
-      readonly supplierCode?: string;
-      readonly asOf?: IsoDate;
-    }) => Effect.Effect<ReceivedNotInvoiced>;
-    /** Goods on supplier invoices that are not here: not come, or sent back and not credited. */
-    readonly billedNotReceived: (input: {
-      readonly supplierCode?: string;
-      readonly asOf?: IsoDate;
-    }) => Effect.Effect<BilledNotReceived>;
-    readonly variances: (
-      input: ListPurchaseVariancesInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseVariance>>;
-    readonly allocate: (
-      input: AllocatePurchaseInvoiceInput,
-    ) => Effect.Effect<
-      PurchaseInvoice,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /** Record a supplier's credit note, clearing the follow-ups it settles. */
-    readonly recordCredit: (
-      input: RecordSupplierCreditInput,
-    ) => Effect.Effect<
-      PurchaseInvoice,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /** Charges on POs that no supplier invoice bills yet. */
-    readonly unbilledCharges: (
-      input: ListUnbilledChargesInput,
-    ) => Effect.Effect<ReadonlyArray<UnbilledPurchaseCharge>>;
-    /** POs with charges on them, and what their goods cost to land. */
-    readonly landedCosts: (input: ListLandedCostsInput) => Effect.Effect<ReadonlyArray<LandedCost>>;
-    /** Correct an entered invoice. Its triggers keep what each value was (History). */
-    readonly update: (
-      input: UpdatePurchaseInvoicePayload,
-    ) => Effect.Effect<
-      PurchaseInvoice,
-      NotFound | InvalidState | ValidationFailed | UnknownReference
-    >;
-    readonly removeLine: (
-      id: number,
-    ) => Effect.Effect<PurchaseInvoice | null, NotFound | InvalidState, CurrentUser>;
-    readonly list: (
-      input: ListPurchaseInvoicesInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>>;
-    /** How many invoices `list` finds and what they come to, by currency. */
-    readonly totals: (input: ListPurchaseInvoicesInput) => Effect.Effect<PurchaseInvoiceTotals>;
-    /** Every line of the invoices `list` finds, with the invoice's values, oldest first. */
-    readonly exportLines: (
-      input: ListPurchaseInvoicesInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceExportRow>, ValidationFailed>;
-    /** Counts and totals of the invoices `exportLines` gives. */
-    readonly postingTotals: (input: ListPurchaseInvoicesInput) => Effect.Effect<PostingTotals>;
-    readonly get: (id: number) => Effect.Effect<PurchaseInvoice, NotFound>;
-    readonly markPosted: (
-      ids: ReadonlyArray<number>,
-      postingRef: string,
-    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    /** Accounting is given them in a file; `corrected`: their changes are in QuickBooks too. */
-    readonly markExported: (
-      ids: ReadonlyArray<number>,
-      corrected: boolean,
-    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound, CurrentUser>;
-    /** Posted ones wait for posting again, and can change; why, who and when are kept. */
-    readonly undoPosted: (
-      ids: ReadonlyArray<number>,
-      reason: string,
-    ) => Effect.Effect<ReadonlyArray<PurchaseInvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-  }
->()("rl-one/purchasing/PurchaseInvoices") {
-  static readonly layer = Layer.effect(
-    PurchaseInvoices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const { receiptWorth, receivedValue, unitCost, worthOf } = purchaseValueSql(sql);
@@ -465,6 +385,7 @@ export class PurchaseInvoices extends Context.Service<
         },
       );
 
+      /** Goods on supplier invoices that are not here: not come, or sent back and not credited. */
       const billedNotReceived = Effect.fn("PurchaseInvoices.billedNotReceived")(function* (input: {
         readonly supplierCode?: string;
         readonly asOf?: IsoDate;
@@ -655,6 +576,7 @@ export class PurchaseInvoices extends Context.Service<
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
       });
 
+      /** How many invoices `list` finds and what they come to, by currency. */
       const totals = Effect.fn("PurchaseInvoices.totals")(function* (
         input: ListPurchaseInvoicesInput,
       ) {
@@ -686,10 +608,11 @@ export class PurchaseInvoices extends Context.Service<
                      : sql`(SELECT count(*)::int FROM purchase_invoices pi
                             WHERE pi.due_date IS NULL AND ${matching(others)})`
                  } AS undated
-        `.pipe(Effect.flatMap(decodeTotals), Effect.orDie);
+        `.pipe(readTotals);
         return row!;
       });
 
+      /** Every line of the invoices `list` finds, with the invoice's values, oldest first. */
       const exportLines = Effect.fn("PurchaseInvoices.exportLines")(function* (
         input: ListPurchaseInvoicesInput,
       ) {
@@ -738,9 +661,9 @@ export class PurchaseInvoices extends Context.Service<
           LIMIT ${EXPORT_ROW_LIMIT + 1}
         `.pipe(Effect.flatMap(decodeExport), Effect.orDie);
         if (rows.length > EXPORT_ROW_LIMIT) {
-          return yield* new ValidationFailed({
-            message: `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
-          });
+          return yield* invalid(
+            `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
+          );
         }
         return rows;
       });
@@ -750,7 +673,7 @@ export class PurchaseInvoices extends Context.Service<
           Effect.flatMap(decodeSummaries),
           Effect.orDie,
         );
-        if (!summary) return yield* new NotFound({ entity: "PurchaseInvoice", key: String(id) });
+        if (!summary) return yield* notFound("PurchaseInvoice", id);
         const [detail] = yield* sql`
           SELECT pi.credited_invoice_id AS "creditedInvoiceId",
                  (SELECT ci.invoice_no FROM purchase_invoices ci
@@ -797,7 +720,7 @@ export class PurchaseInvoices extends Context.Service<
       ) {
         if (taxes === undefined) return;
         if (new Set(taxes.map((t) => t.taxCode)).size !== taxes.length) {
-          return yield* new ValidationFailed({ message: "A tax code appears twice" });
+          return yield* invalid("A tax code appears twice");
         }
         const had = yield* sql<{ code: string }>`
           SELECT tax_code AS code FROM purchase_invoice_taxes WHERE invoice_id = ${invoiceId}
@@ -852,16 +775,14 @@ export class PurchaseInvoices extends Context.Service<
         readonly worksOrderNo?: number;
       }) {
         if (line.poNo !== undefined && line.worksOrderNo !== undefined) {
-          return yield* new ValidationFailed({
-            message: `"${line.description.trim()}" is for a PO or for a job, not both`,
-          });
+          return yield* invalid(`"${line.description.trim()}" is for a PO or for a job, not both`);
         }
         if (line.poNo !== undefined) {
           const found = yield* sql`
             SELECT po_no AS id FROM purchase_orders WHERE po_no = ${line.poNo}
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (found.length === 0) {
-            return yield* new NotFound({ entity: "PurchaseOrder", key: String(line.poNo) });
+            return yield* notFound("PurchaseOrder", line.poNo);
           }
         }
         if (line.worksOrderNo !== undefined) {
@@ -869,7 +790,7 @@ export class PurchaseInvoices extends Context.Service<
             SELECT wo_no AS id FROM works_orders WHERE wo_no = ${line.worksOrderNo}
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (found.length === 0) {
-            return yield* new NotFound({ entity: "Job", key: String(line.worksOrderNo) });
+            return yield* notFound("Job", line.worksOrderNo);
           }
         }
       });
@@ -879,27 +800,24 @@ export class PurchaseInvoices extends Context.Service<
           const invoiceNo = input.invoiceNo.trim();
           const charges = input.charges ?? [];
           if (invoiceNo === "") {
-            return yield* new ValidationFailed({ message: "Give the supplier's invoice number" });
+            return yield* invalid("Give the supplier's invoice number");
           }
           const orderLines = input.orderLines ?? [];
           if (input.receipts.length === 0 && charges.length === 0 && orderLines.length === 0) {
-            return yield* new ValidationFailed({
-              message: "Tick at least one receipt, or add a charge",
-            });
+            return yield* invalid("Tick at least one receipt, or add a charge");
           }
           if (new Set(orderLines.map((l) => l.poLineId)).size !== orderLines.length) {
-            return yield* new ValidationFailed({ message: "A PO line appears twice" });
+            return yield* invalid("A PO line appears twice");
           }
           const ids = input.receipts.map((r) => r.grnLineId);
           if (new Set(ids).size !== ids.length) {
-            return yield* new ValidationFailed({ message: "A receipt appears twice" });
+            return yield* invalid("A receipt appears twice");
           }
           const [supplier] = yield* sql`
             SELECT currency_code AS "currencyCode", payment_terms AS "paymentTerms"
             FROM suppliers WHERE code = ${input.supplierCode}
           `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
-          if (!supplier)
-            return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+          if (!supplier) return yield* notFound("Supplier", input.supplierCode);
 
           const [existing] = yield* sql`
             SELECT id, type, status, currency_code AS "currencyCode" FROM purchase_invoices
@@ -910,32 +828,32 @@ export class PurchaseInvoices extends Context.Service<
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeInvoiceLocks), Effect.orDie);
           if (existing?.status === "posted") {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(existing.id),
-              message: `Invoice ${invoiceNo} has been posted to accounting: it can no longer change`,
-            });
+            return yield* invalidState(
+              "PurchaseInvoice",
+              existing.id,
+              `Invoice ${invoiceNo} has been posted to accounting: it can no longer change`,
+            );
           }
           if (existing?.type === "credit_note") {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(existing.id),
-              message: `${invoiceNo} is a credit note from ${input.supplierCode}, not an invoice`,
-            });
+            return yield* invalidState(
+              "PurchaseInvoice",
+              existing.id,
+              `${invoiceNo} is a credit note from ${input.supplierCode}, not an invoice`,
+            );
           }
           yield* openPeriodStart(sql);
           if (existing) {
             const day = yield* closedOn(existing.id);
             if (day !== null) {
-              return yield* new InvalidState({
-                entity: "PurchaseInvoice",
-                key: String(existing.id),
-                message: closedMessage(
+              return yield* invalidState(
+                "PurchaseInvoice",
+                existing.id,
+                closedMessage(
                   `Invoice ${invoiceNo}`,
                   day,
                   `nothing more goes on it. Enter the rest under a number of its own (${invoiceNo}-2), which counts in the open period`,
                 ),
-              });
+              );
             }
           }
           const currencyCode = existing?.currencyCode ?? supplier.currencyCode;
@@ -957,9 +875,9 @@ export class PurchaseInvoices extends Context.Service<
                 ),
             );
             if (repeated) {
-              return yield* new ValidationFailed({
-                message: `Invoice ${invoiceNo} already has the charge "${repeated.description.trim()}" of ${round2(repeated.value).toFixed(2)}: it has been entered before`,
-              });
+              return yield* invalid(
+                `Invoice ${invoiceNo} already has the charge "${repeated.description.trim()}" of ${round2(repeated.value).toFixed(2)}: it has been entered before`,
+              );
             }
           }
 
@@ -1039,24 +957,20 @@ export class PurchaseInvoices extends Context.Service<
           for (const request of input.receipts) {
             const row = byId.get(request.grnLineId);
             if (!row) {
-              return yield* new NotFound({
-                entity: "GoodsReceiptLine",
-                key: String(request.grnLineId),
-              });
+              return yield* notFound("GoodsReceiptLine", request.grnLineId);
             }
             const what = `GRN ${row.grnNo} (PO ${row.poNo} line ${row.lineNo})`;
             if (row.supplierCode !== input.supplierCode) {
-              return yield* new ValidationFailed({
-                message: `${what} is from ${row.supplierCode}, not ${input.supplierCode}`,
-              });
+              return yield* invalid(
+                `${what} is from ${row.supplierCode}, not ${input.supplierCode}`,
+              );
             }
             if (row.currencyCode !== currencyCode) {
-              return yield* new ValidationFailed({
-                message: `${what} is in ${row.currencyCode}; the invoice is in ${currencyCode}`,
-              });
+              return yield* invalid(
+                `${what} is in ${row.currencyCode}; the invoice is in ${currencyCode}`,
+              );
             }
-            const refuse = (message: string) =>
-              new InvalidState({ entity: "GoodsReceiptLine", key: String(row.id), message });
+            const refuse = (message: string) => invalidState("GoodsReceiptLine", row.id, message);
             if (row.cancelled) return yield* refuse(`${what} is cancelled`);
             const available = Math.max(round2(row.available), 0);
             const asked = round2(request.quantity ?? available);
@@ -1123,23 +1037,16 @@ export class PurchaseInvoices extends Context.Service<
           for (const request of orderLines) {
             const row = lineRows.find((l) => l.id === request.poLineId);
             if (!row) {
-              return yield* new NotFound({
-                entity: "PurchaseOrderLine",
-                key: String(request.poLineId),
-              });
+              return yield* notFound("PurchaseOrderLine", request.poLineId);
             }
             const what = `PO ${row.poNo} line ${row.lineNo}`;
             if (row.supplierCode !== input.supplierCode || row.currencyCode !== currencyCode) {
-              return yield* new ValidationFailed({
-                message: `${what} is from ${row.supplierCode} in ${row.currencyCode}; the invoice is from ${input.supplierCode} in ${currencyCode}`,
-              });
+              return yield* invalid(
+                `${what} is from ${row.supplierCode} in ${row.currencyCode}; the invoice is from ${input.supplierCode} in ${currencyCode}`,
+              );
             }
             if (row.cancelled) {
-              return yield* new InvalidState({
-                entity: "PurchaseOrderLine",
-                key: String(row.id),
-                message: `${what} is cancelled`,
-              });
+              return yield* invalidState("PurchaseOrderLine", row.id, `${what} is cancelled`);
             }
             const quantity = round2(request.quantity);
             const receiptValue = yield* orderWorth(row.id, quantity);
@@ -1164,9 +1071,9 @@ export class PurchaseInvoices extends Context.Service<
                 AND il.po_line_id IN ${sql.in(ahead.map((l) => l.poLineId))}
             `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
             if (already.length > 0) {
-              return yield* new ValidationFailed({
-                message: `Invoice ${invoiceNo} already bills goods of PO ${already[0]!.id} that have not come: it has been entered before`,
-              });
+              return yield* invalid(
+                `Invoice ${invoiceNo} already bills goods of PO ${already[0]!.id} that have not come: it has been entered before`,
+              );
             }
           }
           const chargeLines: Array<{
@@ -1180,7 +1087,7 @@ export class PurchaseInvoices extends Context.Service<
           }> = [];
           const poChargeIds = charges.flatMap((c) => c.poChargeId ?? []);
           if (new Set(poChargeIds).size !== poChargeIds.length) {
-            return yield* new ValidationFailed({ message: "A PO charge appears twice" });
+            return yield* invalid("A PO charge appears twice");
           }
           // Locked, then read in a later statement, so two invoices can't both bill one.
           if (poChargeIds.length > 0) {
@@ -1220,26 +1127,23 @@ export class PurchaseInvoices extends Context.Service<
             }
             const found = poCharges.find((c) => c.id === charge.poChargeId);
             if (!found) {
-              return yield* new NotFound({
-                entity: "PurchaseOrderCharge",
-                key: String(charge.poChargeId),
-              });
+              return yield* notFound("PurchaseOrderCharge", charge.poChargeId);
             }
             const what = `"${found.description}" on PO ${found.poNo}`;
             if (found.supplierCode !== input.supplierCode || found.currencyCode !== currencyCode) {
-              return yield* new ValidationFailed({
-                message: `${what} is from ${found.supplierCode} in ${found.currencyCode}; the invoice is from ${input.supplierCode} in ${currencyCode}`,
-              });
+              return yield* invalid(
+                `${what} is from ${found.supplierCode} in ${found.currencyCode}; the invoice is from ${input.supplierCode} in ${currencyCode}`,
+              );
             }
             if (found.invoiceNo !== null) {
-              return yield* new InvalidState({
-                entity: "PurchaseOrderCharge",
-                key: String(found.id),
-                message: `${what} is already on supplier invoice ${found.invoiceNo}`,
-              });
+              return yield* invalidState(
+                "PurchaseOrderCharge",
+                found.id,
+                `${what} is already on supplier invoice ${found.invoiceNo}`,
+              );
             }
             if (charge.worksOrderNo !== undefined || (charge.poNo ?? found.poNo) !== found.poNo) {
-              return yield* new ValidationFailed({ message: `${what} is for that PO` });
+              return yield* invalid(`${what} is for that PO`);
             }
             if (Math.abs(value - found.value) > PURCHASE_INVOICE_TOLERANCE) {
               variances.push(`${what}: ${value.toFixed(2)} against ${found.value.toFixed(2)}`);
@@ -1255,15 +1159,13 @@ export class PurchaseInvoices extends Context.Service<
             });
           }
           if (variances.length > 0 && input.acceptVariance !== true) {
-            return yield* new ValidationFailed({
-              message: `The invoice differs from the PO price on ${variances.join("; ")}: accept the difference to allocate it`,
-            });
+            return yield* invalid(
+              `The invoice differs from the PO price on ${variances.join("; ")}: accept the difference to allocate it`,
+            );
           }
 
           if (input.dueDate && input.dueDate < input.invoiceDate) {
-            return yield* new ValidationFailed({
-              message: "The due date is before the invoice date",
-            });
+            return yield* invalid("The due date is before the invoice date");
           }
 
           const by = yield* actorId;
@@ -1336,24 +1238,23 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Record a supplier's credit note, clearing the follow-ups it settles. */
       const recordCredit = Effect.fn("PurchaseInvoices.recordCredit")(
         function* (input: RecordSupplierCreditInput) {
           const creditNo = input.creditNo.trim();
           if (creditNo === "") {
-            return yield* new ValidationFailed({
-              message: "Give the supplier's credit note number",
-            });
+            return yield* invalid("Give the supplier's credit note number");
           }
           const [supplier] = yield* sql`
             SELECT currency_code AS "currencyCode", payment_terms AS "paymentTerms"
             FROM suppliers WHERE code = ${input.supplierCode}
           `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
           if (!supplier) {
-            return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+            return yield* notFound("Supplier", input.supplierCode);
           }
-          const taken = new ValidationFailed({
-            message: `${input.supplierCode} already has an invoice or credit note numbered ${creditNo}`,
-          });
+          const taken = invalid(
+            `${input.supplierCode} already has an invoice or credit note numbered ${creditNo}`,
+          );
           const twin = yield* sql`
             SELECT id FROM purchase_invoices
             WHERE supplier_code = ${input.supplierCode}
@@ -1374,22 +1275,17 @@ export class PurchaseInvoices extends Context.Service<
               Effect.orDie,
             );
             if (!credited) {
-              return yield* new NotFound({
-                entity: "PurchaseInvoice",
-                key: String(input.creditedInvoiceId),
-              });
+              return yield* notFound("PurchaseInvoice", input.creditedInvoiceId);
             }
             if (credited.type !== "invoice" || credited.supplierCode !== input.supplierCode) {
-              return yield* new ValidationFailed({
-                message: `A credit note corrects an invoice from ${input.supplierCode}`,
-              });
+              return yield* invalid(`A credit note corrects an invoice from ${input.supplierCode}`);
             }
             currencyCode = credited.currencyCode;
           }
 
           const followUpIds = input.lines.flatMap((l) => l.followUpId ?? []);
           if (new Set(followUpIds).size !== followUpIds.length) {
-            return yield* new ValidationFailed({ message: "A follow-up appears twice" });
+            return yield* invalid("A follow-up appears twice");
           }
           if (followUpIds.length > 0) {
             yield* sql`
@@ -1434,27 +1330,24 @@ export class PurchaseInvoices extends Context.Service<
             if (line.followUpId !== undefined) {
               const followUp = followUps.find((f) => f.id === line.followUpId);
               if (!followUp) {
-                return yield* new NotFound({
-                  entity: "PurchaseFollowUp",
-                  key: String(line.followUpId),
-                });
+                return yield* notFound("PurchaseFollowUp", line.followUpId);
               }
               if (followUp.supplierCode !== input.supplierCode) {
-                return yield* new ValidationFailed({
-                  message: `The follow-up on PO ${followUp.poNo} is with ${followUp.supplierCode}, not ${input.supplierCode}`,
-                });
+                return yield* invalid(
+                  `The follow-up on PO ${followUp.poNo} is with ${followUp.supplierCode}, not ${input.supplierCode}`,
+                );
               }
               if (followUp.reason === "short") {
-                return yield* new ValidationFailed({
-                  message: `The follow-up on PO ${followUp.poNo} asks for goods still to come, not for credit`,
-                });
+                return yield* invalid(
+                  `The follow-up on PO ${followUp.poNo} asks for goods still to come, not for credit`,
+                );
               }
               if (followUp.cleared) {
-                return yield* new InvalidState({
-                  entity: "PurchaseFollowUp",
-                  key: String(followUp.id),
-                  message: `The follow-up on PO ${followUp.poNo} is already cleared`,
-                });
+                return yield* invalidState(
+                  "PurchaseFollowUp",
+                  followUp.id,
+                  `The follow-up on PO ${followUp.poNo} is already cleared`,
+                );
               }
               nominal ??= followUp.nominal;
               yield* sql`
@@ -1485,6 +1378,7 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Correct an entered invoice. Its triggers keep what each value was (History). */
       const update = Effect.fn("PurchaseInvoices.update")(
         function* (input: UpdatePurchaseInvoicePayload) {
           const [invoice] = yield* sql`
@@ -1494,22 +1388,22 @@ export class PurchaseInvoices extends Context.Service<
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
           if (!invoice) {
-            return yield* new NotFound({ entity: "PurchaseInvoice", key: String(input.id) });
+            return yield* notFound("PurchaseInvoice", input.id);
           }
           if (invoice.status === "posted") {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(invoice.id),
-              message: "The invoice has been posted to accounting: it can no longer change",
-            });
+            return yield* invalidState(
+              "PurchaseInvoice",
+              invoice.id,
+              "The invoice has been posted to accounting: it can no longer change",
+            );
           }
           const invoiceNo = input.invoiceNo?.trim();
           if (invoiceNo === "") {
-            return yield* new ValidationFailed({ message: "Give the supplier's invoice number" });
+            return yield* invalid("Give the supplier's invoice number");
           }
-          const taken = new ValidationFailed({
-            message: `Another invoice from ${invoice.supplierCode} already has the number ${invoiceNo}`,
-          });
+          const taken = invalid(
+            `Another invoice from ${invoice.supplierCode} already has the number ${invoiceNo}`,
+          );
           if (invoiceNo !== undefined) {
             const twin = yield* sql`
               SELECT id FROM purchase_invoices
@@ -1526,22 +1420,20 @@ export class PurchaseInvoices extends Context.Service<
           if (input.taxes !== undefined) {
             const day = yield* closedOn(invoice.id);
             if (day !== null && (yield* taxesDiffer(invoice.id, input.taxes))) {
-              return yield* new InvalidState({
-                entity: "PurchaseInvoice",
-                key: String(invoice.id),
-                message: closedMessage(
+              return yield* invalidState(
+                "PurchaseInvoice",
+                invoice.id,
+                closedMessage(
                   `Invoice ${invoice.invoiceNo}`,
                   day,
                   "its tax stays as it is. Enter the difference as a supplier credit, or as another invoice, which counts in the open period",
                 ),
-              });
+              );
             }
           }
           const due = input.dueDate === undefined ? invoice.dueDate : input.dueDate;
           if (due !== null && due < invoiceDate) {
-            return yield* new ValidationFailed({
-              message: "The due date is before the invoice date",
-            });
+            return yield* invalid("The due date is before the invoice date");
           }
           yield* sql`
             UPDATE purchase_invoices SET
@@ -1565,9 +1457,7 @@ export class PurchaseInvoices extends Context.Service<
               RETURNING id
             `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
             if (found.length === 0) {
-              return yield* new ValidationFailed({
-                message: "A line is no longer on the invoice: open it again",
-              });
+              return yield* invalid("A line is no longer on the invoice: open it again");
             }
           }
           yield* setTaxes(invoice.id, input.taxes, invoice.type === "credit_note" ? -1 : 1);
@@ -1585,27 +1475,26 @@ export class PurchaseInvoices extends Context.Service<
             WHERE il.id = ${id}
             FOR UPDATE OF pi
           `.pipe(Effect.flatMap(decodeInvoiceLocks), Effect.orDie);
-          if (!invoice)
-            return yield* new NotFound({ entity: "PurchaseInvoiceLine", key: String(id) });
+          if (!invoice) return yield* notFound("PurchaseInvoiceLine", id);
           if (invoice.status === "posted") {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(invoice.id),
-              message: "The invoice has been posted to accounting: it can no longer change",
-            });
+            return yield* invalidState(
+              "PurchaseInvoice",
+              invoice.id,
+              "The invoice has been posted to accounting: it can no longer change",
+            );
           }
           yield* openPeriodStart(sql);
           const day = yield* closedOn(invoice.id);
           if (day !== null) {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(invoice.id),
-              message: closedMessage(
+            return yield* invalidState(
+              "PurchaseInvoice",
+              invoice.id,
+              closedMessage(
                 "It",
                 day,
                 "its lines stay as they are. Enter a supplier credit, which counts in the open period",
               ),
-            });
+            );
           }
           const [line] = yield* sql`
             SELECT l.id AS "poLineId",
@@ -1623,12 +1512,11 @@ export class PurchaseInvoices extends Context.Service<
             WHERE il.id = ${id}
           `.pipe(Effect.flatMap(decodeInvoicedLines), Effect.orDie);
           if (line?.credited) {
-            return yield* new InvalidState({
-              entity: "PurchaseInvoice",
-              key: String(invoice.id),
-              message:
-                "The supplier has credited these goods, billed and not received: take that credit note's line off first",
-            });
+            return yield* invalidState(
+              "PurchaseInvoice",
+              invoice.id,
+              "The supplier has credited these goods, billed and not received: take that credit note's line off first",
+            );
           }
           const [settled] = yield* sql`
             SELECT f.po_line_id AS id FROM purchase_invoice_lines il
@@ -1682,13 +1570,9 @@ export class PurchaseInvoices extends Context.Service<
           const found = new Map(locked.map((row) => [row.id, row]));
           for (const id of unique) {
             const row = found.get(id);
-            if (!row) return yield* new NotFound({ entity: "PurchaseInvoice", key: String(id) });
+            if (!row) return yield* notFound("PurchaseInvoice", id);
             if (row.status === "posted") {
-              return yield* new InvalidState({
-                entity: "PurchaseInvoice",
-                key: String(id),
-                message: "The invoice is already posted",
-              });
+              return yield* invalidState("PurchaseInvoice", id, "The invoice is already posted");
             }
           }
           yield* sql`
@@ -1712,6 +1596,7 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Charges on POs that no supplier invoice bills yet. */
       const unbilledCharges = Effect.fn("PurchaseInvoices.unbilledCharges")(function* (
         input: ListUnbilledChargesInput,
       ) {
@@ -1746,6 +1631,7 @@ export class PurchaseInvoices extends Context.Service<
         `.pipe(Effect.flatMap(decodeUnbilled), Effect.orDie);
       });
 
+      /** POs with charges on them, and what their goods cost to land. */
       const landedCosts = Effect.fn("PurchaseInvoices.landedCosts")(function* (
         input: ListLandedCostsInput,
       ) {
@@ -1864,6 +1750,7 @@ export class PurchaseInvoices extends Context.Service<
         return postingTotals(lines, { documentTaxes: taxes }, changed);
       });
 
+      /** Accounting is given them in a file; `corrected`: their changes are in QuickBooks too. */
       const markExported = Effect.fn("PurchaseInvoices.markExported")(
         function* (ids: ReadonlyArray<number>, corrected: boolean) {
           const unique = [...new Set(ids)];
@@ -1872,7 +1759,7 @@ export class PurchaseInvoices extends Context.Service<
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           const missing = unique.find((id) => !locked.some((row) => row.id === id));
           if (missing !== undefined) {
-            return yield* new NotFound({ entity: "PurchaseInvoice", key: String(missing) });
+            return yield* notFound("PurchaseInvoice", missing);
           }
           // Another file keeps what the first one gave, so what changed since is still to be
           // corrected in QuickBooks.
@@ -1897,6 +1784,7 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** Posted ones wait for posting again, and can change; why, who and when are kept. */
       const undoPosted = Effect.fn("PurchaseInvoices.undoPosted")(
         function* (ids: ReadonlyArray<number>, reason: string) {
           const unique = [...new Set(ids)];
@@ -1907,13 +1795,9 @@ export class PurchaseInvoices extends Context.Service<
           const found = new Map(locked.map((row) => [row.id, row]));
           for (const id of unique) {
             const row = found.get(id);
-            if (!row) return yield* new NotFound({ entity: "PurchaseInvoice", key: String(id) });
+            if (!row) return yield* notFound("PurchaseInvoice", id);
             if (row.status !== "posted") {
-              return yield* new InvalidState({
-                entity: "PurchaseInvoice",
-                key: String(id),
-                message: "The invoice is not posted",
-              });
+              return yield* invalidState("PurchaseInvoice", id, "The invoice is not posted");
             }
           }
           yield* sql`
@@ -1932,13 +1816,14 @@ export class PurchaseInvoices extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return PurchaseInvoices.of({
+      return {
         unallocated,
         receivedNotInvoiced,
         billedNotReceived,
         variances,
         unbilledCharges,
         landedCosts,
+        /** Counts and totals of the invoices `exportLines` gives. */
         postingTotals: controlTotals,
         recordCredit,
         allocate,
@@ -1951,7 +1836,9 @@ export class PurchaseInvoices extends Context.Service<
         markPosted,
         markExported,
         undoPosted,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(PurchaseInvoices, PurchaseInvoices.make);
 }

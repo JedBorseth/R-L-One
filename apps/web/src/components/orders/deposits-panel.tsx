@@ -3,11 +3,12 @@ import type { OrderDeposit, OrderDeposits, SalesOrder } from "@rl-one/domain";
 import { roundMoney, toCents } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
@@ -18,14 +19,7 @@ import { InvoiceLink, OrderLink } from "@/components/links";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -211,20 +205,11 @@ function NewDeposit({
   };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>New deposit on order {order.orderNo}</DialogTitle>
-        <DialogDescription>
-          Raises an invoice for the deposit now. The order's own invoices bill what ships, and take
-          the deposit off until it is used up.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-4" onSubmit={submits(save)}>
+      <DialogHead title={<>New deposit on order {order.orderNo}</>}>
+        Raises an invoice for the deposit now. The order's own invoices bill what ships, and take
+        the deposit off until it is used up.
+      </DialogHead>
       <ToggleGroup
         type="single"
         variant="outline"
@@ -276,15 +261,7 @@ function NewDeposit({
         </div>
       )}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Raise deposit invoice
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onClose} locked={busy} save="Raise deposit invoice" busy={busy} />
     </form>
   );
 }
@@ -324,20 +301,11 @@ function MoveDeposit({
     onClose();
   };
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Move what is left of deposit {deposit.invoiceNo}</DialogTitle>
-        <DialogDescription>
-          {formatMoneyIn(deposit.left, order)} is taken off the invoices of another open order of
-          the same customer instead. Invoices that took some off already keep it.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-4" onSubmit={submits(save)}>
+      <DialogHead title={<>Move what is left of deposit {deposit.invoiceNo}</>}>
+        {formatMoneyIn(deposit.left, order)} is taken off the invoices of another open order of the
+        same customer instead. Invoices that took some off already keep it.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor={id}>Order number</Label>
         <Input
@@ -350,15 +318,7 @@ function MoveDeposit({
         />
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Move deposit
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onClose} locked={busy} save="Move deposit" busy={busy} />
     </form>
   );
 }

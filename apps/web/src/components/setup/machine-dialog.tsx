@@ -8,31 +8,19 @@ import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { LoadingRows, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
@@ -496,20 +484,11 @@ function MachineFormBody({
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>{isNew ? "New machine" : `Machine ${opened.code}`}</DialogTitle>
-        <DialogDescription>
-          Speeds, crew and hourly rates, what the machine can do, and where it sits on the planning
-          board.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
+      <DialogHead framed title={isNew ? "New machine" : `Machine ${opened.code}`}>
+        Speeds, crew and hourly rates, what the machine can do, and where it sits on the planning
+        board.
+      </DialogHead>
 
       <div className="grid gap-6 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
@@ -727,26 +706,19 @@ function MachineFormBody({
                         key={i}
                         className="grid grid-cols-[1fr_7rem_7rem_auto] items-center gap-2"
                       >
-                        <Select
+                        <Choice
                           value={row.machineCode}
-                          onValueChange={(machineCode) =>
+                          onChange={(machineCode) =>
                             set(rows.map((r, j) => (j === i ? { ...r, machineCode } : r)))
                           }
-                        >
-                          <SelectTrigger
-                            className="w-full"
-                            aria-label={`Alternate ${i + 1} machine`}
-                          >
-                            <SelectValue placeholder="Machine" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {choices.map((m) => (
-                              <SelectItem key={m.code} value={m.code}>
-                                {m.description ? `${m.code} · ${m.description}` : m.code}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          options={choices.map((m) => [
+                            m.code,
+                            m.description ? `${m.code} · ${m.description}` : m.code,
+                          ])}
+                          placeholder="Machine"
+                          className="w-full"
+                          aria-label={`Alternate ${i + 1} machine`}
+                        />
                         <Input
                           aria-label={`Alternate ${i + 1} width from`}
                           placeholder="Width from"
@@ -868,14 +840,11 @@ function MachineFormBody({
         <Refusal message={serverError} />
       </div>
 
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons framed onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>{isNew ? "Add machine" : "Save machine"}</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

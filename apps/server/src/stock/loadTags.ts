@@ -1,10 +1,10 @@
 import { LoadTag } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeTags = Schema.decodeUnknownEffect(Schema.Array(LoadTag));
+const readTags = rowsAs(LoadTag);
 
 /**
  * What the load tags of `palletIds` say (`LoadTag`), in that order. A pallet's order is its
@@ -51,8 +51,7 @@ export const loadTags = (sql: SqlClient.SqlClient, palletIds: ReadonlyArray<numb
     LEFT JOIN delivery_addresses da ON da.id = ${sql.literal(LINE_SHIP_TO())}
     WHERE pl.id IN ${sql.in(palletIds)}
   `.pipe(
-    Effect.flatMap(decodeTags),
-    Effect.orDie,
+    readTags,
     Effect.map((tags) => palletIds.flatMap((id) => tags.filter((t) => t.palletId === id))),
     Effect.withSpan("loadTags"),
   );

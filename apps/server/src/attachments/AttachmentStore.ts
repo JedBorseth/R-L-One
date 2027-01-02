@@ -15,7 +15,6 @@ import {
   ORIGINAL_QUOTE_VIEW,
   type UpdateAttachmentPayload,
   type UploadAttachmentParams,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -32,38 +31,26 @@ import {
 } from "../files/FileStorage.ts";
 import { type CallerVia, nameActor } from "../history/session.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { copiedFromSql, copyFilesSql, drawingStatusSql } from "./drawingSql.ts";
 
-const decodeAttachments = Schema.decodeUnknownEffect(Schema.Array(Attachment));
-const decodeFiles = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      ...Attachment.fields,
-      storageKey: Schema.NullOr(Schema.String),
-      content: Schema.NullOr(Schema.Uint8Array),
-    }),
-  ),
-);
-const decodeKeys = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ value: Schema.Union([Schema.String, Schema.Int]) })),
-);
-const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
-const decodeKinds = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ kind: AttachmentKind, originalQuote: Schema.Boolean })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeDrawingRows = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      kind: AttachmentKind,
-      drawing: Schema.NullOr(Schema.String),
-      poNo: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
-const decodeLineOwners = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ poNo: Schema.Int })),
-);
+const readAttachments = rowsAs(Attachment);
+const readFiles = rowsOf({
+  ...Attachment.fields,
+  storageKey: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(Schema.Uint8Array),
+});
+const readKeys = rowsOf({ value: Schema.Union([Schema.String, Schema.Int]) });
+const readCounts = rowsOf({ count: Schema.Int });
+const readKinds = rowsOf({ kind: AttachmentKind, originalQuote: Schema.Boolean });
+const readIds = rowsOf({ id: Schema.Int });
+const readDrawingRows = rowsOf({
+  kind: AttachmentKind,
+  drawing: Schema.NullOr(Schema.String),
+  poNo: Schema.NullOr(Schema.Int),
+});
+const readLineOwners = rowsOf({ poNo: Schema.Int });
 
 /**
  * Where each kind of record is named in `attachments`, and how to find the record from the
@@ -292,48 +279,10 @@ const fromRow = (content: Uint8Array): StoredFile => ({
  * not. Only `open` reads a file's content. The content goes to `FileStorage` (the R2
  * bucket); without one, as in the demo seed, it is kept in the row, up to 10 MB.
  */
-export class AttachmentStore extends Context.Service<
-  AttachmentStore,
+export class AttachmentStore extends Context.Service<AttachmentStore>()(
+  "rl-one/attachments/AttachmentStore",
   {
-    readonly list: (
-      kind: AttachmentKind,
-      key: string,
-    ) => Effect.Effect<ReadonlyArray<Attachment>, NotFound | Forbidden, CurrentUser>;
-    /**
-     * How many documents a record has: its files, and an item's linked documents. 0 when there
-     * is no such record. The caller checks the user may see the kind's files.
-     */
-    readonly countDocuments: (
-      kind: AttachmentKind,
-      key: string,
-      /** Count an item's original quote files: the user may see them. */
-      originalQuotes?: boolean,
-    ) => Effect.Effect<number>;
-    readonly upload: (
-      input: AttachmentUpload,
-    ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
-    readonly open: (
-      id: number,
-    ) => Effect.Effect<OpenedAttachment, NotFound | Forbidden, CurrentUser>;
-    readonly update: (
-      input: UpdateAttachmentPayload,
-    ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
-    readonly remove: (id: number) => Effect.Effect<void, NotFound | Forbidden, CurrentUser>;
-    readonly copy: (input: {
-      readonly kind: AttachmentKind;
-      readonly key: string;
-      readonly ids: ReadonlyArray<number>;
-      readonly poLineId?: number | undefined;
-    }) => Effect.Effect<
-      ReadonlyArray<Attachment>,
-      NotFound | ValidationFailed | Forbidden,
-      CurrentUser
-    >;
-  }
->()("rl-one/attachments/AttachmentStore") {
-  static readonly layer = Layer.effect(
-    AttachmentStore,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       /**
@@ -374,9 +323,7 @@ export class AttachmentStore extends Context.Service<
         const notFound = new NotFound({ entity: ATTACHMENT_KIND_ACCESS[kind].label, key });
         const param = lookupKey(kind, key);
         if (param === null) return yield* notFound;
-        const [row] = yield* sql
-          .unsafe(spec.lookup, [param])
-          .pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+        const [row] = yield* sql.unsafe(spec.lookup, [param]).pipe(readKeys);
         if (!row) return yield* notFound;
         return { column: spec.column, value: row.value };
       });
@@ -386,9 +333,9 @@ export class AttachmentStore extends Context.Service<
         DRAWING_KINDS.includes(kind)
           ? Effect.void
           : Effect.fail(
-              new ValidationFailed({
-                message: `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
-              }),
+              invalid(
+                `Files on a ${ATTACHMENT_KIND_ACCESS[kind].label} can't be marked as a CAD or artwork`,
+              ),
             );
 
       /** Refuses a PO line that is not on the purchase order `poNo` the file is on. */
@@ -397,18 +344,17 @@ export class AttachmentStore extends Context.Service<
         poNo: string | number | null,
         poLineId: number,
       ) {
-        const refuse = new ValidationFailed({ message: "That line is not on this purchase order" });
+        const refuse = invalid("That line is not on this purchase order");
         if (kind !== "purchaseOrder" || poNo === null) return yield* refuse;
         const [line] = yield* sql`
           SELECT po_no AS "poNo" FROM purchase_order_lines WHERE id = ${poLineId}
-        `.pipe(Effect.flatMap(decodeLineOwners), Effect.orDie);
+        `.pipe(readLineOwners);
         if (!line || line.poNo !== Number(poNo)) return yield* refuse;
       });
 
       const read = (id: number) =>
         sql`SELECT ${sql.literal(COLUMNS)} FROM ${sql.literal(FROM)} WHERE a.id = ${id}`.pipe(
-          Effect.flatMap(decodeAttachments),
-          Effect.orDie,
+          readAttachments,
         );
 
       /** The row's kind, after checking the user may `action` it. */
@@ -419,7 +365,7 @@ export class AttachmentStore extends Context.Service<
         const [row] = yield* sql`
           SELECT ${sql.literal(KIND_SQL)} AS kind, a.original_quote AS "originalQuote"
           FROM attachments a WHERE a.id = ${id}
-        `.pipe(Effect.flatMap(decodeKinds), Effect.orDie);
+        `.pipe(readKinds);
         if (!row) return yield* new NotFound({ entity: "File", key: String(id) });
         // Someone who may not see an original quote file is told it isn't there.
         const user = yield* CurrentUser;
@@ -439,9 +385,13 @@ export class AttachmentStore extends Context.Service<
           WHERE ${sql.literal(`a.${column}`)} = ${value}
             AND ${originals ? sql`true` : sql`NOT a.original_quote`}
           ORDER BY a.uploaded_at DESC, a.id DESC
-        `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
+        `.pipe(readAttachments);
       });
 
+      /**
+       * How many documents a record has: its files, and an item's linked documents. 0 when there
+       * is no such record. The caller checks the user may see the kind's files.
+       */
       const countDocuments = Effect.fn("AttachmentStore.countDocuments")(function* (
         kind: AttachmentKind,
         key: string,
@@ -463,48 +413,42 @@ export class AttachmentStore extends Context.Service<
              FROM (${lookup}) r`,
             [param],
           )
-          .pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+          .pipe(readCounts);
         return row?.count ?? 0;
       });
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
         const originalQuote = input.originalQuote === "true" || input.sourcePath !== undefined;
         if (originalQuote && input.kind !== "spec" && input.kind !== "quote") {
-          return yield* new ValidationFailed({
-            message: "Only an item or a quote keeps original quote files",
-          });
+          return yield* invalid("Only an item or a quote keeps original quote files");
         }
         yield* allowed(input.kind, "upload", originalQuote);
         const storage = yield* Effect.serviceOption(FileStorage);
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);
         if (fileName === "" || !type) {
-          return yield* new ValidationFailed({
-            message: `${fileName || "The file"} is not a kind of file RL One keeps: use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP`,
-          });
+          return yield* invalid(
+            `${fileName || "The file"} is not a kind of file RL One keeps: use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP`,
+          );
         }
         const size = input.size;
-        if (size === 0) return yield* new ValidationFailed({ message: "The file is empty" });
+        if (size === 0) return yield* invalid("The file is empty");
         const limit = storage._tag === "Some" ? ATTACHMENT_MAX_BYTES : ROW_MAX_BYTES;
         if (size > limit) {
-          return yield* new ValidationFailed({
-            message: `${fileName} is ${megabytes(size)}; a file can be at most ${megabytes(limit)}`,
-          });
+          return yield* invalid(
+            `${fileName} is ${megabytes(size)}; a file can be at most ${megabytes(limit)}`,
+          );
         }
         const { column, value } = yield* record(input.kind, input.key);
         const drawing = input.drawing ?? null;
         if (drawing !== null) yield* drawingAllowed(input.kind);
         if (drawing !== null && originalQuote) {
-          return yield* new ValidationFailed({
-            message: "An original quote file can't be marked as a CAD or artwork",
-          });
+          return yield* invalid("An original quote file can't be marked as a CAD or artwork");
         }
         const poLineId = input.poLineId === undefined ? null : Number(input.poLineId);
         if (poLineId !== null) yield* lineOnPo(input.kind, value, poLineId);
         const approvedBy = drawing !== null && input.approved === "1" ? yield* actorId : null;
-        const notWhatItSays = new ValidationFailed({
-          message: `${fileName} is not the kind of file its name says it is`,
-        });
+        const notWhatItSays = invalid(`${fileName} is not the kind of file its name says it is`);
 
         // Where the content goes: a new object in storage, or the row itself.
         let stored: { readonly storage_key: string } | { readonly content: Uint8Array };
@@ -523,7 +467,7 @@ export class AttachmentStore extends Context.Service<
               ? input.body
               : yield* readAll({ size, body: input.body });
           if (content.byteLength !== size) {
-            return yield* new ValidationFailed({ message: `${fileName} did not arrive whole` });
+            return yield* invalid(`${fileName} did not arrive whole`);
           }
           if (!looksLike(type.contentType, content)) return yield* notWhatItSays;
           stored = { content };
@@ -575,7 +519,7 @@ export class AttachmentStore extends Context.Service<
           SELECT ${sql.literal(COLUMNS)}, a.storage_key AS "storageKey", a.content
           FROM ${sql.literal(FROM)}
           WHERE a.id = ${id}
-        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        `.pipe(readFiles);
         const missing = new NotFound({ entity: "File", key: String(id) });
         if (!found) return yield* missing;
         const { storageKey, content, ...file } = found;
@@ -599,9 +543,9 @@ export class AttachmentStore extends Context.Service<
           const type = attachmentFileType(fileName);
           if (fileName === "" || type?.contentType !== current.contentType) {
             const ending = /\.[^.]+$/.exec(current.fileName)?.[0] ?? "";
-            return yield* new ValidationFailed({
-              message: `Keep the file's ending (${ending || current.contentType}) when renaming it`,
-            });
+            return yield* invalid(
+              `Keep the file's ending (${ending || current.contentType}) when renaming it`,
+            );
           }
           patch.file_name = fileName;
         }
@@ -609,14 +553,12 @@ export class AttachmentStore extends Context.Service<
         const [row] = yield* sql`
           SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
           FROM attachments a WHERE a.id = ${input.id}
-        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        `.pipe(readDrawingRows);
         const drawing = input.drawing === undefined ? (row?.drawing ?? null) : input.drawing;
         if (input.drawing !== undefined) {
           if (input.drawing !== null) yield* drawingAllowed(current.kind);
           if (input.drawing !== null && current.originalQuote) {
-            return yield* new ValidationFailed({
-              message: "An original quote file can't be marked as a CAD or artwork",
-            });
+            return yield* invalid("An original quote file can't be marked as a CAD or artwork");
           }
           patch.drawing = input.drawing;
           if (input.drawing === null) {
@@ -629,9 +571,7 @@ export class AttachmentStore extends Context.Service<
           patch.revision = input.revision.trim();
         if (input.approved !== undefined) {
           if (drawing === null && input.approved) {
-            return yield* new ValidationFailed({
-              message: "Mark the file as a CAD or artwork before approving it",
-            });
+            return yield* invalid("Mark the file as a CAD or artwork before approving it");
           }
           if (input.approved) {
             patch.approved_at = new Date();
@@ -679,7 +619,7 @@ export class AttachmentStore extends Context.Service<
         const sources = yield* sql`
           SELECT ${sql.literal(KIND_SQL)} AS kind, a.drawing, a.po_no AS "poNo"
           FROM attachments a WHERE a.id IN ${sql.in(ids)}
-        `.pipe(Effect.flatMap(decodeDrawingRows), Effect.orDie);
+        `.pipe(readDrawingRows);
         if (sources.length !== ids.length) {
           return yield* new NotFound({ entity: "File", key: ids.join(", ") });
         }
@@ -696,7 +636,7 @@ export class AttachmentStore extends Context.Service<
             ),
             [value, input.poLineId ?? null, JSON.stringify(ids)],
           )
-          .pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          .pipe(readIds);
         const saved: Array<Attachment> = [];
         for (const { id } of copied) {
           const [file] = yield* read(id);
@@ -705,7 +645,9 @@ export class AttachmentStore extends Context.Service<
         return saved;
       });
 
-      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove, copy });
+      return { list, countDocuments, upload, open, update, remove, copy };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(AttachmentStore, AttachmentStore.make);
 }

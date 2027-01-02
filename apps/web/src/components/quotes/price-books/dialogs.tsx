@@ -2,15 +2,8 @@ import type { PriceBook } from "@rl-one/domain";
 import { DEFAULT_BOARD_GRADE, gradeLabel } from "@rl-one/domain/quoting";
 import { type ReactNode, useId, useState } from "react";
 import { KeepOpen } from "@/components/confirm";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { type DraftBody, type DraftBook, emptyBody, newId, parseList } from "./draft";
@@ -75,15 +68,9 @@ export function SaveDialog({
         <KeepOpen while={saving} />
         <form
           className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSave(reason.trim() || defaultReason);
-          }}
+          onSubmit={submits(() => onSave(reason.trim() || defaultReason))}
         >
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
+          <DialogHead title={title}>{description}</DialogHead>
           {withReason && (
             <Field label="Reason" hint="Kept with the previous version in the book's history.">
               {(id) => (
@@ -96,14 +83,12 @@ export function SaveDialog({
               )}
             </Field>
           )}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : confirm}
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            quiet
+            onCancel={() => onOpenChange(false)}
+            save={saving ? "Saving…" : confirm}
+            disabled={saving}
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -199,12 +184,9 @@ function AddGradeForm({
         onClose();
       }}
     >
-      <DialogHeader>
-        <DialogTitle>Add grade to {book.name}</DialogTitle>
-        <DialogDescription>
-          Prices start empty (price on request): type them in the grid or paste a grid afterwards.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Add grade to {book.name}</>}>
+        Prices start empty (price on request): type them in the grid or paste a grid afterwards.
+      </DialogHead>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Grade">
           {(id) => (
@@ -297,14 +279,7 @@ function AddGradeForm({
           {(id) => <Input id={id} value={code} onChange={(e) => setCode(e.target.value)} />}
         </Field>
       </div>
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!realKey}>
-          Add grade
-        </Button>
-      </DialogFooter>
+      <DialogButtons quiet onCancel={onClose} save="Add grade" disabled={!realKey} />
     </form>
   );
 }
@@ -370,14 +345,11 @@ export function NewBookDialog({
             });
           }}
         >
-          <DialogHeader>
-            <DialogTitle>New price book</DialogTitle>
-            <DialogDescription>
-              One book per supplier list. Add grades and adders after it is created. It is in use at
-              once: Auto (cheapest) takes its prices as soon as you save them. Deactivate it if they
-              are only a trial.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="New price book">
+            One book per supplier list. Add grades and adders after it is created. It is in use at
+            once: Auto (cheapest) takes its prices as soon as you save them. Deactivate it if they
+            are only a trial.
+          </DialogHead>
           <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">
             <Field
               label="Code"
@@ -450,14 +422,12 @@ export function NewBookDialog({
               <Textarea id={id} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
             )}
           </Field>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!codeOk || !name.trim() || saving}>
-              {saving ? "Creating…" : "Create book"}
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            quiet
+            onCancel={() => onOpenChange(false)}
+            save={saving ? "Creating…" : "Create book"}
+            disabled={!codeOk || !name.trim() || saving}
+          />
         </form>
       </DialogContent>
     </Dialog>

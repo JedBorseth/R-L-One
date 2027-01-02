@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { ItemNumberField } from "@/components/kits/item-number-field";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { describeFailure } from "@/components/production/status";
@@ -17,14 +18,7 @@ import { Refusal } from "@/components/refusal";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -439,14 +433,11 @@ function EditComponents({
 
   return (
     <div className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Kit components</DialogTitle>
-        <DialogDescription>
-          The items and bought-in parts that go into one {spec.description || `item ${spec.specNo}`}
-          , and how many of each. Ordering the kit makes each item on its own job, proposes a
-          purchase order for bought-in parts, or takes them from stock.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title="Kit components">
+        The items and bought-in parts that go into one {spec.description || `item ${spec.specNo}`},
+        and how many of each. Ordering the kit makes each item on its own job, proposes a purchase
+        order for bought-in parts, or takes them from stock.
+      </DialogHead>
 
       <div className="grid gap-2">
         <div className="text-muted-foreground grid grid-cols-[minmax(10rem,1.4fr)_5.5rem_1fr_2.25rem] gap-2 text-xs font-medium">
@@ -577,14 +568,7 @@ function EditComponents({
 
       <Refusal message={error} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={onSave} disabled={saving}>
-          Save components
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save components" disabled={saving} onSave={onSave} />
     </div>
   );
 }

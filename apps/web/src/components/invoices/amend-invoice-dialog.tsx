@@ -13,27 +13,20 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { ClosedDateNote, ClosedDocumentNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -108,21 +101,22 @@ export function AmendInvoiceDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-7xl">
-        <DialogHeader>
-          <DialogTitle>
-            Amend {credit ? "credit note" : "invoice"} {invoice.invoiceNo}
-          </DialogTitle>
-          <DialogDescription>
-            Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
-            total are worked out again.{" "}
-            {credit && invoice.onAccount
-              ? "It is on account, so nothing checks what it credits against an invoice. A quantity of 0 takes a line off."
-              : credit
-                ? "A line can't credit more than its invoice line has left. A quantity of 0 takes a line off. Only a price credit's price can change."
-                : "A new quantity changes what is billed, not the BOL or stock. A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces."}{" "}
-            The customer already has the issued copy, so send them the amended one.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            <>
+              Amend {credit ? "credit note" : "invoice"} {invoice.invoiceNo}
+            </>
+          }
+        >
+          Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
+          total are worked out again.{" "}
+          {credit && invoice.onAccount
+            ? "It is on account, so nothing checks what it credits against an invoice. A quantity of 0 takes a line off."
+            : credit
+              ? "A line can't credit more than its invoice line has left. A quantity of 0 takes a line off. Only a price credit's price can change."
+              : "A new quantity changes what is billed, not the BOL or stock. A price per 1,000 ft², pound or pallet is saved as a price per 1,000 pieces."}{" "}
+          The customer already has the issued copy, so send them the amended one.
+        </DialogHead>
         <ClosedDocumentNote date={invoice.invoiceDate}>
           {`Its date, quantities, prices and tax stay as they are: ${
             credit
@@ -341,10 +335,7 @@ function AmendForm({
       noValidate
       className="grid gap-4"
       onChange={() => setError(null)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
+      onSubmit={submits(submit)}
     >
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="grid gap-2">
@@ -474,31 +465,21 @@ function AmendForm({
                         {unitChoice(line.priceUnitCode)}
                       </span>
                     ) : (
-                      <Select
+                      <Choice
                         value={draft.priceUnitCode}
+                        onChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
+                        options={[
+                          !units.some((u) => u.code === line.priceUnitCode) && [
+                            line.priceUnitCode,
+                            unitChoice(line.priceUnitCode),
+                          ],
+                          ...unitsFor(line).map((u) => [u.code, unitChoice(u)] as const),
+                        ]}
                         disabled={locked.unitAndTax}
-                        onValueChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
-                      >
-                        <SelectTrigger
-                          aria-label={`Per, line ${line.lineNo}`}
-                          size="sm"
-                          className="w-24"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {!units.some((u) => u.code === line.priceUnitCode) && (
-                            <SelectItem value={line.priceUnitCode}>
-                              {unitChoice(line.priceUnitCode)}
-                            </SelectItem>
-                          )}
-                          {unitsFor(line).map((u) => (
-                            <SelectItem key={u.code} value={u.code}>
-                              {unitChoice(u)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        aria-label={`Per, line ${line.lineNo}`}
+                        size="sm"
+                        className="w-24"
+                      />
                     )}
                   </td>
                   <td>
@@ -619,15 +600,7 @@ function AmendForm({
       </div>
 
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save amendment
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save amendment" busy={busy} />
     </form>
   );
 }

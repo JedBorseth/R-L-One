@@ -1,48 +1,39 @@
-import { GoodsReceiptTag, GoodsReceiptTags, IsoDate, NotFound } from "@rl-one/domain";
+import { GoodsReceiptTag, GoodsReceiptTags, IsoDate } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeReceipts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      grnNo: Schema.Int,
-      poNo: Schema.Int,
-      supplierName: Schema.String,
-      receivedOn: IsoDate,
-    }),
-  ),
-);
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(GoodsReceiptTag));
+const readReceipts = rowsOf({
+  grnNo: Schema.Int,
+  poNo: Schema.Int,
+  supplierName: Schema.String,
+  receivedOn: IsoDate,
+});
+const readLines = rowsAs(GoodsReceiptTag);
 
 /**
  * What the load tags of received pallets, and of received stacks of board, say. A finished pallet's tag comes from its job; goods
  * bought in may have no job, so this reads what the PO line knows of whose they are: its order
  * line, else its job's, else the customer of the item itself.
  */
-export class ReceiptTags extends Context.Service<
-  ReceiptTags,
-  {
-    readonly tags: (grnNo: number) => Effect.Effect<GoodsReceiptTags, NotFound>;
-  }
->()("rl-one/purchasing/ReceiptTags") {
-  static readonly layer = Layer.effect(
-    ReceiptTags,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const tags = Effect.fn("ReceiptTags.tags")(function* (grnNo: number) {
-        const [receipt] = yield* sql`
+export class ReceiptTags extends Context.Service<ReceiptTags>()("rl-one/purchasing/ReceiptTags", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const tags = Effect.fn("ReceiptTags.tags")(function* (grnNo: number) {
+      const [receipt] = yield* sql`
           SELECT g.grn_no AS "grnNo", g.po_no AS "poNo", su.name AS "supplierName",
                  g.received_on::text AS "receivedOn"
           FROM goods_receipts g
           JOIN purchase_orders po ON po.po_no = g.po_no
           JOIN suppliers su ON su.code = po.supplier_code
           WHERE g.grn_no = ${grnNo}
-        `.pipe(Effect.flatMap(decodeReceipts), Effect.orDie);
-        if (!receipt) return yield* new NotFound({ entity: "GoodsReceipt", key: String(grnNo) });
-        const lines = yield* sql`
+        `.pipe(readReceipts);
+      if (!receipt) return yield* notFound("GoodsReceipt", grnNo);
+      const lines = yield* sql`
           SELECT gl.id AS "grnLineId", l.line_no AS "lineNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
@@ -81,10 +72,11 @@ export class ReceiptTags extends Context.Service<
                  OR (p.kind = 'board' AND gl.quantity > 0 AND g.cancelled_at IS NULL
                      AND NOT g.direct_to_customer))
           ORDER BY l.line_no, gl.id
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        return new GoodsReceiptTags({ ...receipt, lines });
-      });
-      return ReceiptTags.of({ tags });
-    }),
-  );
+        `.pipe(readLines);
+      return new GoodsReceiptTags({ ...receipt, lines });
+    });
+    return { tags };
+  }),
+}) {
+  static readonly layer = Layer.effect(ReceiptTags, ReceiptTags.make);
 }

@@ -38,17 +38,11 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
+import { DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, todayIso } from "@/lib/format";
@@ -607,12 +601,11 @@ function ProofViewer({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>
-            {past ? `Receipt signed ${dateTime(past.capturedAt)}` : "Proof of delivery"}
-          </DialogTitle>
-          <DialogDescription>BOL {despatchNo}</DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={past ? `Receipt signed ${dateTime(past.capturedAt)}` : "Proof of delivery"}
+        >
+          BOL {despatchNo}
+        </DialogHead>
         {open && <ProofFile despatchNo={despatchNo} past={past} />}
       </DialogContent>
     </Dialog>

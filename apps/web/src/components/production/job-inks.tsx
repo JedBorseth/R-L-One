@@ -13,29 +13,17 @@ import { DropletIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { bigButton, card } from "@/components/floor/touch";
 import { PurchaseOrderLink } from "@/components/links";
 import { isOutstanding } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -251,35 +239,21 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Book ink used on job {job.woNo}</DialogTitle>
-        <DialogDescription>
-          The ink comes out of stock and is costed to the job. Return any by its line under Material
-          issued.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+      <DialogHead title={<>Book ink used on job {job.woNo}</>}>
+        The ink comes out of stock and is costed to the job. Return any by its line under Material
+        issued.
+      </DialogHead>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-ink`}>Ink</Label>
-        <Select value={partId} onValueChange={setPartId}>
-          <SelectTrigger id={`${id}-ink`} className="w-full">
-            <SelectValue placeholder="Choose the ink" />
-          </SelectTrigger>
-          <SelectContent>
-            {choices.map((c) => (
-              <SelectItem key={c.partId} value={String(c.partId)}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Choice
+          value={partId}
+          onChange={setPartId}
+          options={choices.map((c) => [String(c.partId), c.label])}
+          placeholder="Choose the ink"
+          id={`${id}-ink`}
+          className="w-full"
+        />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-qty`}>Used ({unitCount(picked?.unitCode ?? "LTR")})</Label>
@@ -302,14 +276,7 @@ function BookInkForm({ job, onDone }: { readonly job: JobInks; readonly onDone: 
         />
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Book ink
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Book ink" disabled={busy} />
     </form>
   );
 }

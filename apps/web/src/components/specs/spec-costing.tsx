@@ -14,6 +14,7 @@ import { CalculatorIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { DialogHead } from "@/components/dialog-parts";
 import { withBreakGp, withBreakValue, withoutBreak } from "@/components/quotes/editor/breaks";
 import { ExtrasFields } from "@/components/quotes/editor/extras-fields";
 import { PricePanel, type RememberedColumns } from "@/components/quotes/editor/price-panel";
@@ -23,14 +24,7 @@ import { QUOTE_TYPE_UI } from "@/components/quotes/types";
 import { useQuotingContext } from "@/components/quotes/use-quoting";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { useCustomerCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
@@ -148,16 +142,13 @@ function CostingDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>Cost {spec.specNo}</DialogTitle>
-          <DialogDescription>
-            {setsBlank && !isSpecEditable(spec)
-              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: each quantity's cost and price go on the item. Its blank and scores stay as they are. Pinned prices stay.`
-              : setsBlank
-                ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
-                : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Cost {spec.specNo}</>}>
+          {setsBlank && !isSpecEditable(spec)
+            ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: each quantity's cost and price go on the item. Its blank and scores stay as they are. Pinned prices stay.`
+            : setsBlank
+              ? `${engine.title}: the item's sizes, style and board as a quote. Pick the board's grade, liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and each quantity's cost and price go on the item. Pinned prices stay.`
+              : `${engine.title}: what its quote was costed from, at today's prices and rates. Apply puts each quantity's cost and price on the item; its sizes, board and route stay as they are, so change those on the item. Pinned prices stay.`}
+        </DialogHead>
         {notes.length > 0 && (
           <ul className="bg-warning-soft text-warning-ink grid gap-1 rounded-lg px-3 py-2.5 text-sm">
             {notes.map((n) => (

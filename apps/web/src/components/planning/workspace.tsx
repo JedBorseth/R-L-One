@@ -32,18 +32,12 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useSetCadReady } from "@/components/production/cad-ready";
 import { HoldJobDialog, useReleaseJob } from "@/components/production/job-hold";
 import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
@@ -863,24 +857,23 @@ function FollowersDialog({
       <DialogContent className="sm:max-w-md">
         {asked && (
           <>
-            <DialogHeader>
-              <DialogTitle>
-                Move job {asked.item.woNo} to {asked.machineCode}, {formatDate(asked.day)}?
-              </DialogTitle>
-              <DialogDescription>
-                Its later step{asked.followed.length === 1 ? " moves" : "s move"} too, to run after
-                it{past > 0 ? ", and the job would finish after it is due" : ""}.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead
+              title={
+                <>
+                  Move job {asked.item.woNo} to {asked.machineCode}, {formatDate(asked.day)}?
+                </>
+              }
+            >
+              Its later step{asked.followed.length === 1 ? " moves" : "s move"} too, to run after it
+              {past > 0 ? ", and the job would finish after it is due" : ""}.
+            </DialogHead>
             <ShiftList shifts={asked.followed} className="text-sm" />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onAnswer(false)}>
-                Leave it where it was
-              </Button>
-              <Button type="button" onClick={() => onAnswer(true)}>
-                Move {asked.followed.length === 1 ? "both" : "them all"}
-              </Button>
-            </DialogFooter>
+            <DialogButtons
+              onCancel={() => onAnswer(false)}
+              cancel="Leave it where it was"
+              save={<>Move {asked.followed.length === 1 ? "both" : "them all"}</>}
+              onSave={() => onAnswer(true)}
+            />
           </>
         )}
       </DialogContent>

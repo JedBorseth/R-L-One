@@ -10,19 +10,13 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useContext, useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { ConfirmButton } from "@/components/confirm";
 import { holdText } from "@/components/production/job-hold-text";
 import { sampleText } from "@/components/production/job-sample";
 import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { addDays, formatDate, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -223,19 +217,14 @@ function Unscheduled({
             className="h-8 pl-8 text-xs"
           />
         </div>
-        <Select value={machine} onValueChange={setMachine}>
-          <SelectTrigger aria-label="Machine" size="sm" className="h-8 w-24 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All</SelectItem>
-            {resources.map((code) => (
-              <SelectItem key={code} value={code}>
-                {code}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Choice
+          value={machine}
+          onChange={setMachine}
+          options={[[ALL, "All"], ...resources]}
+          aria-label="Machine"
+          size="sm"
+          className="h-8 w-24 text-xs"
+        />
       </div>
       {visibleSuggestions.length > 0 && !unplanning && (
         <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">

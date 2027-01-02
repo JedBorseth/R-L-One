@@ -22,17 +22,11 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { BoardCombinationEditor } from "@/components/estimating/board-combination";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -73,20 +67,19 @@ export function AddBoardDialog(props: AddBoardDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {listOnly
+        <DialogHead
+          title={
+            listOnly
               ? "Add it to the board list"
               : board.custom
                 ? "Change the board"
-                : "Add a board"}
-          </DialogTitle>
-          <DialogDescription>
-            {listOnly
-              ? "For everyone: the grade, the supplier's price for it, and the supplier's price list. The quote's price stays as it is."
-              : "Your quote stays open behind this and picks the new board."}
-          </DialogDescription>
-        </DialogHeader>
+                : "Add a board"
+          }
+        >
+          {listOnly
+            ? "For everyone: the grade, the supplier's price for it, and the supplier's price list. The quote's price stays as it is."
+            : "Your quote stays open behind this and picks the new board."}
+        </DialogHead>
         {open && <AddBoardForm {...props} />}
       </DialogContent>
     </Dialog>
@@ -447,14 +440,11 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
         </RadioGroup>
       )}
       <Refusal message={problem} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Adding…" : listOnly ? "Add to the board list" : "Use this board"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={() => onOpenChange(false)}
+        save={pending ? "Adding…" : listOnly ? "Add to the board list" : "Use this board"}
+        disabled={pending}
+      />
     </form>
   );
 }

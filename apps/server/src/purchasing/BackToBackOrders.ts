@@ -1,12 +1,7 @@
 import {
   BackToBackLineRefused,
   BackToBackOrder,
-  type CurrentUser,
   type EnterBackToBackOrderInput,
-  type InvalidState,
-  type NotFound,
-  type UnknownReference,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,11 +9,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { OrderEntry } from "../sales/OrderEntry.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 const JobRow = Schema.Struct({ lineId: Schema.Int, woNo: Schema.Int });
-const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+const readJobs = rowsAs(JobRow);
 
 /**
  * Back-to-back orders (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's
@@ -26,21 +22,10 @@ const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
  * line n. A line that gets a job hands it to the PO, as buying a line whole does: the job comes
  * off the plan and completes when the goods are in.
  */
-export class BackToBackOrders extends Context.Service<
-  BackToBackOrders,
+export class BackToBackOrders extends Context.Service<BackToBackOrders>()(
+  "rl-one/purchasing/BackToBackOrders",
   {
-    readonly enter: (
-      input: EnterBackToBackOrderInput,
-    ) => Effect.Effect<
-      BackToBackOrder,
-      NotFound | UnknownReference | InvalidState | ValidationFailed | BackToBackLineRefused,
-      CurrentUser
-    >;
-  }
->()("rl-one/purchasing/BackToBackOrders") {
-  static readonly layer = Layer.effect(
-    BackToBackOrders,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const entry = yield* OrderEntry;
       const purchasing = yield* PurchasingRepo;
@@ -79,7 +64,7 @@ export class BackToBackOrders extends Context.Service<
             SELECT sales_order_line_id AS "lineId", wo_no AS "woNo" FROM works_orders
             WHERE sales_order_line_id IN ${sql.in(lines.map((l) => l.id))}
               AND status <> 'cancelled'
-          `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+          `.pipe(readJobs);
           const jobOf = new Map(jobs.map((j) => [j.lineId, j.woNo]));
           const purchaseOrder = yield* purchasing
             .createPurchaseOrder({
@@ -109,7 +94,9 @@ export class BackToBackOrders extends Context.Service<
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
-      return BackToBackOrders.of({ enter });
+      return { enter };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(BackToBackOrders, BackToBackOrders.make);
 }

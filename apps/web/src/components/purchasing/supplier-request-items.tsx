@@ -8,18 +8,12 @@ import {
 import { parseInches } from "@rl-one/domain/quoting";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId } from "react";
+import { Choice } from "@/components/choice";
 import { GradePicker } from "@/components/stock/grade-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { parseQuantityList } from "@/lib/quantity";
 import { inchText } from "@/lib/units";
 
@@ -312,26 +306,18 @@ export function RequestItemsEditor({
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={`${field}-per`}>Price per</Label>
-                <Select
+                <Choice
                   value={item.priceUnitCode}
-                  onValueChange={(priceUnitCode) =>
+                  onChange={(priceUnitCode) =>
                     set(item.key, {
                       priceUnitCode,
                       unitCode: quantityUnit(priceUnitCode, item.isBoard),
                     })
                   }
-                >
-                  <SelectTrigger id={`${field}-per`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unitChoices(item).map(([code, name]) => (
-                      <SelectItem key={code} value={code}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={unitChoices(item)}
+                  id={`${field}-per`}
+                  className="w-full"
+                />
               </div>
             </div>
           </fieldset>

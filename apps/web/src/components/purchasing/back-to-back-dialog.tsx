@@ -15,12 +15,15 @@ import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { Loader2Icon, MapPinPlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { MapPinPlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { ItemBox, itemSize, StockItemBadge } from "@/components/orders/entry/item-picker";
 import { parseNumber, parseQuantity } from "@/components/orders/entry/line-draft";
@@ -29,23 +32,10 @@ import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
@@ -121,13 +111,10 @@ export function BackToBackOrderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>New back-to-back order</DialogTitle>
-          <DialogDescription>
-            Sell bought-in items to a customer and order them from the supplier in one go: the sales
-            order and its PO are made together.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="New back-to-back order">
+          Sell bought-in items to a customer and order them from the supplier in one go: the sales
+          order and its PO are made together.
+        </DialogHead>
         {open && <BackToBackForm onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -281,15 +268,13 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             />
           </div>
         </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.customerPo}>Customer's PO</FieldLabel>
-          <Input
-            id={ids.customerPo}
-            autoComplete="off"
-            value={customerPo}
-            onChange={(e) => setCustomerPo(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id={ids.customerPo}
+          label="Customer's PO"
+          autoComplete="off"
+          value={customerPo}
+          onValue={setCustomerPo}
+        />
         <Field className="sm:col-span-2">
           <FieldLabel htmlFor={ids.address}>Delivery address</FieldLabel>
           {found && code !== null ? (
@@ -341,18 +326,12 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
         </Field>
         <Field>
           <FieldLabel htmlFor={ids.deliverTo}>Supplier delivers to</FieldLabel>
-          <Select value={deliverTo} onValueChange={(v) => setDeliverTo(v as PurchaseDeliverTo)}>
-            <SelectTrigger id={ids.deliverTo}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {deliverToChoices.map((choice) => (
-                <SelectItem key={choice} value={choice}>
-                  {deliverToLabel[choice]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={deliverTo}
+            onChange={setDeliverTo}
+            options={deliverToChoices.map((choice) => [choice, deliverToLabel[choice]])}
+            id={ids.deliverTo}
+          />
           {deliverTo === "customer" && (
             <FieldDescription>
               The PO prints the delivery address above, and the line can ship direct from the
@@ -360,17 +339,15 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
             </FieldDescription>
           )}
         </Field>
-        <Field>
-          <FieldLabel htmlFor={ids.orderDate}>Order date</FieldLabel>
-          <Input
-            id={ids.orderDate}
-            type="date"
-            value={orderDate}
-            aria-invalid={!isIsoDate(orderDate)}
-            onChange={(e) => setOrderDate(e.target.value)}
-          />
-          <FieldDescription>On the sales order and its PO.</FieldDescription>
-        </Field>
+        <InputField
+          id={ids.orderDate}
+          label="Order date"
+          hint="On the sales order and its PO."
+          type="date"
+          value={orderDate}
+          aria-invalid={!isIsoDate(orderDate)}
+          onValue={setOrderDate}
+        />
       </div>
 
       <div className="grid gap-2">
@@ -429,15 +406,7 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
       </Field>
 
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Enter order and PO
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Enter order and PO" busy={busy} onSave={submit} />
     </div>
   );
 }

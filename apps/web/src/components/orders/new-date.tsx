@@ -9,28 +9,16 @@ import {
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useSavingDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { OneLine } from "@/components/one-line";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -70,26 +58,20 @@ export function MoveReasonFields({
   const id = useId();
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <Select
+      <Choice
         value={value.reason ?? ""}
-        onValueChange={(reason) =>
+        onChange={(reason) =>
           onChange({
             reason: reason as OrderDateReason,
             told: reason === "customer" ? true : value.told,
           })
         }
-      >
-        <SelectTrigger size="sm" className="w-52" aria-label="Why it moves">
-          <SelectValue placeholder="Why it moves" />
-        </SelectTrigger>
-        <SelectContent>
-          {ORDER_DATE_REASONS.map((reason) => (
-            <SelectItem key={reason} value={reason}>
-              {ORDER_DATE_REASON_LABELS[reason]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={ORDER_DATE_REASONS.map((reason) => [reason, ORDER_DATE_REASON_LABELS[reason]])}
+        placeholder="Why it moves"
+        size="sm"
+        className="w-52"
+        aria-label="Why it moves"
+      />
       <span className="flex items-center gap-2">
         <Checkbox
           id={`${id}-told`}
@@ -178,22 +160,12 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>New due date</DialogTitle>
-        <DialogDescription>
-          {line.name}, due {formatDate(line.dueOn)}. The order line and its job move. Unless the
-          customer asked or the date was wrong, on-time shipping still counts from the day first
-          promised.
-        </DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
+      <DialogHead title="New due date">
+        {line.name}, due {formatDate(line.dueOn)}. The order line and its job move. Unless the
+        customer asked or the date was wrong, on-time shipping still counts from the day first
+        promised.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-due`}>New due date</Label>
         <Input
@@ -218,14 +190,12 @@ function NewDateForm({ line, onDone }: { readonly line: DatedLine; readonly onDo
         />
       </div>
       <WhyNotSaved missing={missing} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!ready || pending}>
-          {pending ? "Saving…" : "Save new date"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save new date"}
+        disabled={!ready || pending}
+      />
     </form>
   );
 }

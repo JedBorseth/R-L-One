@@ -1,11 +1,9 @@
 import {
-  NotFound,
   type SaveSheetSizeSettingsPayload,
   type SaveSupplierSheetLimitPayload,
   SheetSizeSetup,
   SupplierSheetLimit,
   UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -13,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 
 /**
  * Setup > Supplier sheet limits (Trello card 101; docs/sheet-sizes.md): the smallest and largest
@@ -29,24 +28,10 @@ const Settings = Schema.Struct({
   updatedAt: Schema.String,
 });
 
-export class SheetSizeRepo extends Context.Service<
-  SheetSizeRepo,
+export class SheetSizeRepo extends Context.Service<SheetSizeRepo>()(
+  "rl-one/sheet-sizes/SheetSizeRepo",
   {
-    readonly setup: Effect.Effect<SheetSizeSetup>;
-    readonly saveLimit: (
-      input: SaveSupplierSheetLimitPayload,
-      userId: string,
-    ) => Effect.Effect<SheetSizeSetup, UnknownReference | ValidationFailed>;
-    readonly removeLimit: (supplierCode: string) => Effect.Effect<SheetSizeSetup, NotFound>;
-    readonly saveSettings: (
-      input: SaveSheetSizeSettingsPayload,
-      userId: string,
-    ) => Effect.Effect<SheetSizeSetup, ValidationFailed>;
-  }
->()("rl-one/sheet-sizes/SheetSizeRepo") {
-  static readonly layer = Layer.effect(
-    SheetSizeRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const decodeLimits = decodeRows(SupplierSheetLimit);
       const decodeSettings = decodeRows(Settings);
@@ -89,19 +74,13 @@ export class SheetSizeRepo extends Context.Service<
         userId: string,
       ) {
         if (!(input.maxWidth16ths > 0 && input.maxLength16ths > 0)) {
-          return yield* new ValidationFailed({
-            message: "Give the largest width and length the supplier makes",
-          });
+          return yield* invalid("Give the largest width and length the supplier makes");
         }
         if (input.minWidth16ths > input.maxWidth16ths) {
-          return yield* new ValidationFailed({
-            message: "The minimum width is more than the maximum width",
-          });
+          return yield* invalid("The minimum width is more than the maximum width");
         }
         if (input.minLength16ths > input.maxLength16ths) {
-          return yield* new ValidationFailed({
-            message: "The minimum length is more than the maximum length",
-          });
+          return yield* invalid("The minimum length is more than the maximum length");
         }
         const supplier = yield* sql`
           SELECT code FROM suppliers WHERE code = ${input.supplierCode}
@@ -132,7 +111,7 @@ export class SheetSizeRepo extends Context.Service<
           RETURNING supplier_code
         `.pipe(Effect.orDie);
         if (removed.length === 0) {
-          return yield* new NotFound({ entity: "Supplier sheet limits", key: supplierCode });
+          return yield* notFound("Supplier sheet limits", supplierCode);
         }
         return yield* setup;
       });
@@ -142,9 +121,7 @@ export class SheetSizeRepo extends Context.Service<
         userId: string,
       ) {
         if (!(input.targetWidth16ths > 0 && input.targetLength16ths > 0)) {
-          return yield* new ValidationFailed({
-            message: "Give the order sheet to aim for a width and a length",
-          });
+          return yield* invalid("Give the order sheet to aim for a width and a length");
         }
         yield* sql`
           INSERT INTO sheet_size_settings (id, target_width_16ths, target_length_16ths,
@@ -162,5 +139,7 @@ export class SheetSizeRepo extends Context.Service<
 
       return { setup, saveLimit, removeLimit, saveSettings };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SheetSizeRepo, SheetSizeRepo.make);
 }

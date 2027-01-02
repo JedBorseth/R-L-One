@@ -3,12 +3,14 @@ import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PrinterIcon, Undo2Icon } from "lucide-react";
+import { PrinterIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
@@ -16,14 +18,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -138,32 +133,27 @@ export function ReturnToSupplierDialog({
       }}
     >
       <DialogContent className="sm:max-w-md" dirty={quantity.trim() !== "" || reason.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Return to supplier</DialogTitle>
-          <DialogDescription>
-            GRN {grnNo}, PO line {line.lineNo}: {line.description || line.partNo} (
-            {qty(line.quantity)} received). The goods come off the receipt's pallets and off the PO
-            line, unless they stay in stock. What the supplier has billed already is asked back as a
-            credit note.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Return to supplier">
+          GRN {grnNo}, PO line {line.lineNo}: {line.description || line.partNo} (
+          {qty(line.quantity)} received). The goods come off the receipt's pallets and off the PO
+          line, unless they stay in stock. What the supplier has billed already is asked back as a
+          credit note.
+        </DialogHead>
         {open && !retain && line.partId !== null && can("stock.view") && (
           <WhereTheGoodsAre partId={line.partId} palletIds={line.palletIds} />
         )}
         <div className="grid gap-4">
           <div className="grid grid-cols-2 gap-3">
-            <Field>
-              <FieldLabel htmlFor={`${id}-qty`}>Quantity returned</FieldLabel>
-              <Input
-                id={`${id}-qty`}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id={`${id}-qty`}
+              label="Quantity returned"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={quantity}
+              onValue={setQuantity}
+            />
             <Field>
               <FieldLabel htmlFor={`${id}-on`}>Returned on</FieldLabel>
               <Input
@@ -219,15 +209,13 @@ export function ReturnToSupplierDialog({
           </div>
         </div>
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-          <Button type="button" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Return goods
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Close"
+          save="Return goods"
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -283,30 +271,24 @@ export function CancelReturnDialog({
       }}
     >
       <DialogContent className="sm:max-w-md" dirty={reason.trim() !== ""}>
-        <DialogHeader>
-          <DialogTitle>Cancel return {returnNo}?</DialogTitle>
-          <DialogDescription>{children}</DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor={id}>Reason</FieldLabel>
-          <Input
-            id={id}
-            autoComplete="off"
-            placeholder="e.g. Wrong quantity entered"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
+        <DialogHead title={<>Cancel return {returnNo}?</>}>{children}</DialogHead>
+        <InputField
+          id={id}
+          label="Reason"
+          autoComplete="off"
+          placeholder="e.g. Wrong quantity entered"
+          value={reason}
+          onValue={setReason}
+        />
         <Refusal message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Keep return
-          </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={run}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Cancel return
-          </Button>
-        </DialogFooter>
+        <DialogButtons
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep return"
+          save="Cancel return"
+          destructive
+          busy={busy}
+          onSave={run}
+        />
       </DialogContent>
     </Dialog>
   );

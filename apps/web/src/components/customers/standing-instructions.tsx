@@ -6,18 +6,11 @@ import { ClipboardListIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -139,10 +132,7 @@ function EditStandingInstructions({ customer }: { readonly customer: Customer })
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Standing instructions</DialogTitle>
-          <DialogDescription>{customer.name}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Standing instructions">{customer.name}</DialogHead>
         {open && <InstructionsFields customer={customer} onDone={() => setOpen(false)} />}
       </DialogContent>
     </Dialog>
@@ -176,14 +166,7 @@ function InstructionsFields({
     },
   });
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        form.handleSubmit();
-      }}
-      className="grid gap-5"
-    >
+    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
       <form.AppField name="instructions">
         {(f) => (
           <f.TextareaField
@@ -196,14 +179,11 @@ function InstructionsFields({
         )}
       </form.AppField>
       <Refusal message={formError} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
+      <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>
         </form.AppForm>
-      </DialogFooter>
+      </DialogButtons>
     </form>
   );
 }

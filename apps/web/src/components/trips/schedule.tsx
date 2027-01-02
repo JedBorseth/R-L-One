@@ -3,19 +3,13 @@ import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-
 import * as Exit from "effect/Exit";
 import { ArrowUpRightIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { NameCell } from "@/components/purchasing/cells";
 import type { ReportColumn } from "@/components/report/report";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { StarButton } from "@/components/watching/stars";
 import { describeExit } from "@/lib/errors";
 import { formatDate, qty, todayIso } from "@/lib/format";
@@ -120,9 +114,9 @@ function TripSelect({
 }) {
   const plan = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   return (
-    <Select
+    <Choice
       value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
-      onValueChange={async (value) => {
+      onChange={async (value) => {
         const tripNo = value === NOT_PLANNED ? null : Number(value);
         const exit = await plan({
           payload: { tripNo, salesOrderLineIds: [row.salesOrderLineId] },
@@ -136,26 +130,24 @@ function TripSelect({
           );
         else toast.error(describeExit(exit) ?? "Could not plan it");
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        className="h-8 w-32 in-data-fit-tight:w-30"
-        aria-label={`Trip for order ${orderText(row)}`}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NOT_PLANNED}>Not planned</SelectItem>
-        {row.tripNo !== null && !trips.some((t) => t.tripNo === row.tripNo) && (
-          <SelectItem value={String(row.tripNo)}>{tripText(row)}</SelectItem>
-        )}
-        {trips.map((t) => (
-          <SelectItem key={t.tripNo} value={String(t.tripNo)}>
-            {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      options={[
+        [NOT_PLANNED, "Not planned"],
+        row.tripNo !== null &&
+          !trips.some((t) => t.tripNo === row.tripNo) && [String(row.tripNo), tripText(row)],
+        ...trips.map(
+          (t) =>
+            [
+              String(t.tripNo),
+              <>
+                {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
+              </>,
+            ] as const,
+        ),
+      ]}
+      size="sm"
+      className="h-8 w-32 in-data-fit-tight:w-30"
+      aria-label={`Trip for order ${orderText(row)}`}
+    />
   );
 }
 

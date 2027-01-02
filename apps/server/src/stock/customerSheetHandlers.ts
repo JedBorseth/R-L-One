@@ -1,25 +1,16 @@
-import {
-  CustomerSheetReceipt,
-  CustomerSheetRpcs,
-  InvalidState,
-  JobCustomerSheets,
-  NotFound,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { CustomerSheetReceipt, CustomerSheetRpcs, JobCustomerSheets } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeJobs = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ woNo: Schema.Int, status: Schema.String, labourOnly: Schema.Boolean }),
-  ),
-);
-const decodeReceipts = Schema.decodeUnknownEffect(Schema.Array(CustomerSheetReceipt));
-const decodeRemoved = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
+const readJobs = rowsOf({ woNo: Schema.Int, status: Schema.String, labourOnly: Schema.Boolean });
+const readReceipts = rowsAs(CustomerSheetReceipt);
+const readRemoved = rowsOf({ woNo: Schema.Int });
 
 /** A customer's own sheets for a labour-only job: received against it, never into stock. */
 export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
@@ -38,8 +29,8 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
         JOIN parts p ON p.id = w.part_id
         LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
         WHERE w.wo_no = ${woNo}
-      `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
-      if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+      `.pipe(readJobs);
+      if (!job) return yield* notFound("WorksOrder", woNo);
       return job;
     });
 
@@ -52,7 +43,7 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
         FROM customer_sheet_receipts r
         WHERE r.wo_no = ${woNo} AND r.removed_at IS NULL
         ORDER BY r.received_on, r.id
-      `.pipe(Effect.flatMap(decodeReceipts), Effect.orDie);
+      `.pipe(readReceipts);
       return new JobCustomerSheets({
         woNo,
         labourOnly: job.labourOnly,
@@ -65,8 +56,7 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
       jobCustomerSheets: ({ woNo }) => read(woNo),
       receiveCustomerSheets: Effect.fn("receiveCustomerSheets")(function* (input) {
         const job = yield* findJob(input.woNo);
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "WorksOrder", key: String(job.woNo), message });
+        const refuse = (message: string) => invalidState("WorksOrder", job.woNo, message);
         if (job.status !== "open" && job.status !== "in_progress") {
           return yield* refuse(`job is ${job.status}`);
         }
@@ -85,9 +75,9 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
           FROM (SELECT coalesce(${input.receivedOn ?? null}::date, current_date) AS day) d
           WHERE d.day <= current_date
           RETURNING wo_no AS "woNo"
-        `.pipe(Effect.flatMap(decodeRemoved), Effect.orDie);
+        `.pipe(readRemoved);
         if (rows.length === 0) {
-          return yield* new ValidationFailed({ message: "The date received can't be after today" });
+          return yield* invalid("The date received can't be after today");
         }
         return yield* read(job.woNo);
       }),
@@ -96,8 +86,8 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
           UPDATE customer_sheet_receipts SET removed_at = now(), removed_by = ${yield* actorId}
           WHERE id = ${id} AND removed_at IS NULL
           RETURNING wo_no AS "woNo"
-        `.pipe(Effect.flatMap(decodeRemoved), Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "CustomerSheetReceipt", key: String(id) });
+        `.pipe(readRemoved);
+        if (!row) return yield* notFound("CustomerSheetReceipt", id);
         return yield* read(row.woNo);
       }),
     };

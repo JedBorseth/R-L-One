@@ -10,7 +10,6 @@ import {
   Forbidden,
   ShippingCustomer,
   type StaffUser,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -34,6 +33,7 @@ import {
 } from "../shared/Contacts.ts";
 import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
+import { invalid } from "../shared/refusals.ts";
 import { DeliveryFollowUps } from "../transport/DeliveryFollowUps.ts";
 import { DeliveryRequirements } from "./DeliveryRequirements.ts";
 import { DespatchHistory } from "./DespatchHistory.ts";
@@ -320,7 +320,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
         Effect.gen(function* () {
           // Production may move a promised date, as whoever ships may, but only saying why.
           if (input.reason === undefined && !(yield* CurrentUser).can("orders.edit")) {
-            return yield* new ValidationFailed({ message: "say why the date moves" });
+            return yield* invalid("say why the date moves");
           }
           return { moved: yield* requirements.reschedule(input) };
         }),

@@ -7,19 +7,12 @@ import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
 import { useSharedEdit } from "@/components/shared-edit";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -52,12 +45,9 @@ export function LineDetailsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Details of line {line.lineNo}</DialogTitle>
-          <DialogDescription>
-            <Code>{line.partNo}</Code> Printed on the documents raised from now on.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Details of line {line.lineNo}</>}>
+          <Code>{line.partNo}</Code> Printed on the documents raised from now on.
+        </DialogHead>
         {open && (
           <DetailsForm
             line={line}
@@ -184,14 +174,7 @@ function DetailsForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form noValidate className="grid gap-5" onSubmit={submits(save)}>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-po`}>Line PO</Label>
         <Input
@@ -282,14 +265,12 @@ function DetailsForm({
         />
       </fieldset>
       {edit.notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || (canPrice && palletPrice === undefined)}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save"}
+        disabled={pending || (canPrice && palletPrice === undefined)}
+      />
     </form>
   );
 }

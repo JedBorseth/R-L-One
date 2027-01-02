@@ -17,13 +17,12 @@ import {
   type CreateStyleInput,
   cleanCombination,
   Flute,
-  InvalidState,
   type IsoDate,
   Machine,
   type MachineAlternate,
   type MachineCapability,
   Material,
-  NotFound,
+  type NotFound,
   type SetCalendarDaysInput,
   Style,
   StyleComponent,
@@ -37,7 +36,7 @@ import {
   type UpdateMaterialInput,
   type UpdateStyleInput,
   type UpsertSupplierMaterialInput,
-  ValidationFailed,
+  type ValidationFailed,
   wallOfFlute,
 } from "@rl-one/domain";
 import * as Arr from "effect/Array";
@@ -49,6 +48,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { copyStyle } from "./copyStyle.ts";
 import { replaceBands } from "./priceHistory.ts";
@@ -238,100 +238,10 @@ type Errors = NotFound | UnknownReference | ValidationFailed;
  * Estimating master data: flutes, styles and their standard routes, board materials and
  * supplier prices, machines, and the plant/machine calendar.
  */
-export class EstimatingRepo extends Context.Service<
-  EstimatingRepo,
+export class EstimatingRepo extends Context.Service<EstimatingRepo>()(
+  "rl-one/estimating/EstimatingRepo",
   {
-    readonly listFlutes: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Flute>>;
-    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute, AlreadyExists | InvalidState>;
-
-    readonly listStyles: (query: {
-      readonly styleNo?: string;
-      readonly fluteCode?: string;
-      readonly includeRetired?: boolean;
-    }) => Effect.Effect<ReadonlyArray<Style>>;
-    readonly getStyle: (id: number) => Effect.Effect<StyleDetail, NotFound>;
-    readonly createStyle: (
-      input: CreateStyleInput,
-    ) => Effect.Effect<StyleDetail, AlreadyExists | Errors>;
-    readonly updateStyle: (input: UpdateStyleInput) => Effect.Effect<StyleDetail, NotFound>;
-    readonly setStyleRoute: (
-      id: number,
-      route: ReadonlyArray<StyleRouteOpInput>,
-      seen?: ReadonlyArray<StyleRouteOpInput>,
-    ) => Effect.Effect<StyleDetail, Errors>;
-    readonly cloneStyle: (input: {
-      readonly id: number;
-      readonly styleNo: string;
-      readonly fluteCode: string;
-      readonly description?: string;
-    }) => Effect.Effect<StyleDetail, AlreadyExists | NotFound>;
-
-    readonly listMaterials: (query: {
-      readonly search?: string;
-      readonly fluteCode?: string;
-      readonly includeInactive?: boolean;
-    }) => Effect.Effect<ReadonlyArray<Material>>;
-    readonly createMaterial: (
-      input: CreateMaterialInput,
-    ) => Effect.Effect<Material, AlreadyExists | NotFound>;
-    readonly updateMaterial: (
-      input: UpdateMaterialInput,
-    ) => Effect.Effect<Material, AlreadyExists | InvalidState | NotFound>;
-    readonly addStandardMaterials: (
-      input: AddStandardMaterialsInput,
-    ) => Effect.Effect<ReadonlyArray<Material>, NotFound | ValidationFailed>;
-
-    readonly listSupplierMaterials: (query: {
-      readonly materialId?: number;
-      readonly supplierCode?: string;
-      readonly includeInactive?: boolean;
-    }) => Effect.Effect<ReadonlyArray<SupplierMaterial>>;
-    readonly upsertSupplierMaterial: (
-      input: UpsertSupplierMaterialInput,
-    ) => Effect.Effect<SupplierMaterial, Errors>;
-    readonly deleteSupplierMaterial: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
-
-    readonly listMachines: (query: {
-      readonly includeInactive?: boolean;
-      readonly capability?: MachineCapability;
-      readonly planningResourcesOnly?: boolean;
-    }) => Effect.Effect<ReadonlyArray<Machine>>;
-    readonly getMachine: (code: string) => Effect.Effect<Machine, NotFound>;
-    readonly createMachine: (
-      input: CreateMachineInput,
-    ) => Effect.Effect<Machine, AlreadyExists | Errors>;
-    readonly updateMachine: (
-      input: UpdateMachineInput,
-    ) => Effect.Effect<Machine, Errors | InvalidState>;
-
-    readonly listCalendarDays: (
-      query: CalendarQuery,
-    ) => Effect.Effect<ReadonlyArray<CalendarDay>, NotFound>;
-    readonly setCalendarDay: (
-      input: CalendarDayInput,
-    ) => Effect.Effect<CalendarDay, NotFound | ValidationFailed>;
-    readonly deleteCalendarDay: (id: number) => Effect.Effect<void, NotFound>;
-    readonly setCalendarDays: (
-      input: SetCalendarDaysInput,
-    ) => Effect.Effect<CalendarRangeResult, NotFound | ValidationFailed>;
-    readonly clearCalendarDays: (input: {
-      readonly machineCode?: string;
-      readonly from: IsoDate;
-      readonly to: IsoDate;
-    }) => Effect.Effect<CalendarRangeResult, NotFound | ValidationFailed>;
-    readonly copyMachineCalendar: (input: {
-      readonly machineCode: string;
-      readonly from?: IsoDate;
-      readonly includeWorkingWeek?: boolean;
-    }) => Effect.Effect<CopyMachineCalendarResult, NotFound>;
-    readonly applyMachineStandards: (
-      code: string,
-    ) => Effect.Effect<ApplyMachineStandardsResult, NotFound>;
-  }
->()("rl-one/estimating/EstimatingRepo") {
-  static readonly layer = Layer.effect(
-    EstimatingRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const routeOps = yield* RouteOps;
@@ -377,7 +287,7 @@ export class EstimatingRepo extends Context.Service<
 
       const requireFlute = Effect.fn("EstimatingRepo.requireFlute")(function* (code: string) {
         const found = yield* exists(sql`SELECT 1 FROM flutes WHERE code = ${code}`);
-        if (!found) return yield* new NotFound({ entity: "Flute", key: code });
+        if (!found) return yield* notFound("Flute", code);
       });
 
       const upsertFlute = Effect.fn("EstimatingRepo.upsertFlute")(function* (input: FlutePatch) {
@@ -436,7 +346,7 @@ export class EstimatingRepo extends Context.Service<
 
       const getStyle = Effect.fn("EstimatingRepo.getStyle")(function* (id: number) {
         const [style] = yield* decodeStyles(sql`${styleSelect} WHERE id = ${id}`);
-        if (!style) return yield* new NotFound({ entity: "Style", key: String(id) });
+        if (!style) return yield* notFound("Style", id);
         const route = yield* decodeRouteOps(sql`
           SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
                  cost_centre_code AS "costCentreCode",
@@ -559,7 +469,7 @@ export class EstimatingRepo extends Context.Service<
             const found = yield* exists(
               sql`SELECT 1 FROM styles WHERE id = ${input.id} FOR UPDATE`,
             );
-            if (!found) return yield* new NotFound({ entity: "Style", key: String(input.id) });
+            if (!found) return yield* notFound("Style", input.id);
             if (Object.keys(patch).length > 0) {
               yield* sql`UPDATE styles SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
                 Effect.orDie,
@@ -580,7 +490,7 @@ export class EstimatingRepo extends Context.Service<
         const id = yield* transaction(
           Effect.gen(function* () {
             const source = yield* exists(sql`SELECT 1 FROM styles WHERE id = ${input.id}`);
-            if (!source) return yield* new NotFound({ entity: "Style", key: String(input.id) });
+            if (!source) return yield* notFound("Style", input.id);
             yield* requireFlute(input.fluteCode);
             const taken = yield* exists(sql`
               SELECT 1 FROM styles
@@ -608,16 +518,15 @@ export class EstimatingRepo extends Context.Service<
         yield* transaction(
           Effect.gen(function* () {
             const found = yield* exists(sql`SELECT 1 FROM styles WHERE id = ${id} FOR UPDATE`);
-            if (!found) return yield* new NotFound({ entity: "Style", key: String(id) });
+            if (!found) return yield* notFound("Style", id);
             if (seen !== undefined) {
               const now = (yield* getStyle(id)).route;
               if (!isRoute(now, seen)) {
                 // The same save sent again: it is already in.
                 if (isRoute(now, route)) return;
-                return yield* new ValidationFailed({
-                  message:
-                    "Someone else changed this route since you opened it. Close this and open it again to see their steps.",
-                });
+                return yield* invalid(
+                  "Someone else changed this route since you opened it. Close this and open it again to see their steps.",
+                );
               }
             }
             yield* writeStyleRoute(id, route);
@@ -652,7 +561,7 @@ export class EstimatingRepo extends Context.Service<
 
       const getMaterial = Effect.fn("EstimatingRepo.getMaterial")(function* (id: number) {
         const [material] = yield* decodeMaterials(sql`${materialSelect} WHERE id = ${id}`);
-        if (!material) return yield* new NotFound({ entity: "Material", key: String(id) });
+        if (!material) return yield* notFound("Material", id);
         return material;
       });
 
@@ -694,9 +603,9 @@ export class EstimatingRepo extends Context.Service<
           for (const key of new Set(input.keys)) {
             const test = BOARD_TESTS.find((t) => t.key === key && t.wall === wall);
             if (!test) {
-              return yield* new ValidationFailed({
-                message: `${key} is not a standard ${wall === "DW" ? "double" : "single"} wall grade`,
-              });
+              return yield* invalid(
+                `${key} is not a standard ${wall === "DW" ? "double" : "single"} wall grade`,
+              );
             }
             const grade = boardGradeName(test, input.fluteCode);
             const rows = yield* decodeIds(sql`
@@ -775,15 +684,11 @@ export class EstimatingRepo extends Context.Service<
         if (bands) {
           for (const [i, band] of bands.entries()) {
             if (band.toFt2 < band.fromFt2) {
-              return yield* new ValidationFailed({
-                message: `Price band ${i + 1}: to ft² is below from ft²`,
-              });
+              return yield* invalid(`Price band ${i + 1}: to ft² is below from ft²`);
             }
             const previous = bands[i - 1];
             if (previous && band.fromFt2 < previous.toFt2) {
-              return yield* new ValidationFailed({
-                message: `Price band ${i + 1} overlaps band ${i}: bands must ascend`,
-              });
+              return yield* invalid(`Price band ${i + 1} overlaps band ${i}: bands must ascend`);
             }
           }
         }
@@ -795,7 +700,7 @@ export class EstimatingRepo extends Context.Service<
               WHERE code = ${input.supplierCode}
             `);
             if (!supplier) {
-              return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+              return yield* notFound("Supplier", input.supplierCode);
             }
             yield* references.check("currencyCode", "currency", input.currencyCode);
             const priced = yield* exists(sql`
@@ -803,9 +708,9 @@ export class EstimatingRepo extends Context.Service<
               WHERE material_id = ${input.materialId} AND supplier_code = ${input.supplierCode}
             `);
             if (input.create && priced) {
-              return yield* new ValidationFailed({
-                message: `${input.supplierCode} already has a price for this grade: open it to change it`,
-              });
+              return yield* invalid(
+                `${input.supplierCode} already has a price for this grade: open it to change it`,
+              );
             }
             const patch = toColumns(input, {
               supplierRef: "supplier_ref",
@@ -857,9 +762,8 @@ export class EstimatingRepo extends Context.Service<
         const [found] = yield* decodeSupplierMaterials(
           sql`${supplierMaterialSelect} WHERE sm.id = ${id}`,
         );
-        if (!found) return yield* new NotFound({ entity: "SupplierMaterial", key: String(id) });
-        const inUse = (message: string) =>
-          new InvalidState({ entity: "SupplierMaterial", key: String(id), message });
+        if (!found) return yield* notFound("SupplierMaterial", id);
+        const inUse = (message: string) => invalidState("SupplierMaterial", id, message);
         const [use] = yield* decodeCounts(sql`
             SELECT count(DISTINCT v.spec_id)::int AS n FROM spec_versions v
             WHERE v.supplier_material_id = ${id} OR v.inner_supplier_material_id = ${id}
@@ -923,7 +827,7 @@ export class EstimatingRepo extends Context.Service<
 
       const getMachine = Effect.fn("EstimatingRepo.getMachine")(function* (code: string) {
         const [machine] = yield* decodeMachines(sql`${machineSelect} WHERE code = ${code}`);
-        if (!machine) return yield* new NotFound({ entity: "Machine", key: code });
+        if (!machine) return yield* notFound("Machine", code);
         return machine;
       });
 
@@ -938,9 +842,7 @@ export class EstimatingRepo extends Context.Service<
         const resource = input.planningResourceCode;
         if (resource !== undefined && resource !== null) {
           if (resource === code) {
-            return yield* new ValidationFailed({
-              message: "A machine cannot be its own planning resource",
-            });
+            return yield* invalid("A machine cannot be its own planning resource");
           }
           yield* getMachine(resource);
         }
@@ -955,9 +857,7 @@ export class EstimatingRepo extends Context.Service<
         ];
         for (const [name, min, max] of limits) {
           if (min != null && max != null && min > max) {
-            return yield* new ValidationFailed({
-              message: `The smallest ${name} is larger than the largest`,
-            });
+            return yield* invalid(`The smallest ${name} is larger than the largest`);
           }
         }
         const alternates = input.alternates;
@@ -965,21 +865,17 @@ export class EstimatingRepo extends Context.Service<
           const seen = new Set<string>();
           for (const alt of alternates) {
             if (alt.machineCode === code) {
-              return yield* new ValidationFailed({
-                message: "A machine cannot be its own alternate",
-              });
+              return yield* invalid("A machine cannot be its own alternate");
             }
             if (seen.has(alt.machineCode)) {
-              return yield* new ValidationFailed({
-                message: `${alt.machineCode} is listed twice as an alternate`,
-              });
+              return yield* invalid(`${alt.machineCode} is listed twice as an alternate`);
             }
             seen.add(alt.machineCode);
             const { minSheetWidth16ths: min, maxSheetWidth16ths: max } = alt;
             if (min != null && max != null && min > max) {
-              return yield* new ValidationFailed({
-                message: `The smallest board width for ${alt.machineCode} is larger than the largest`,
-              });
+              return yield* invalid(
+                `The smallest board width for ${alt.machineCode} is larger than the largest`,
+              );
             }
             yield* getMachine(alt.machineCode);
           }
@@ -1071,25 +967,23 @@ export class EstimatingRepo extends Context.Service<
       }) {
         const catchUp = input.catchUp ?? false;
         if (catchUp && input.hours <= 0) {
-          return yield* new ValidationFailed({ message: "A catch-up day needs hours" });
+          return yield* invalid("A catch-up day needs hours");
         }
         if (input.dayClass !== undefined && catchUp && input.dayClass !== "catch_up") {
-          return yield* new ValidationFailed({
-            message: `A ${input.dayClass} day cannot also be a catch-up day`,
-          });
+          return yield* invalid(`A ${input.dayClass} day cannot also be a catch-up day`);
         }
         const dayClass: CalendarDayClass =
           input.dayClass ?? (input.hours <= 0 ? "closed" : catchUp ? "catch_up" : "normal");
         const closed = dayClass === "closed" || dayClass === "holiday";
         if (closed && input.hours > 0) {
-          return yield* new ValidationFailed({
-            message: `A ${dayClass === "holiday" ? "holiday" : "closed day"} has no hours`,
-          });
+          return yield* invalid(
+            `A ${dayClass === "holiday" ? "holiday" : "closed day"} has no hours`,
+          );
         }
         if (!closed && input.hours <= 0) {
-          return yield* new ValidationFailed({
-            message: `A ${dayClass === "catch_up" ? "catch-up" : dayClass} day needs hours`,
-          });
+          return yield* invalid(
+            `A ${dayClass === "catch_up" ? "catch-up" : dayClass} day needs hours`,
+          );
         }
         return dayClass;
       });
@@ -1097,12 +991,9 @@ export class EstimatingRepo extends Context.Service<
       /** Checks a date range: in order and at most a year long. */
       const checkRange = (from: string, to: string) => {
         const days = rangeDays(from, to);
-        if (days < 0)
-          return Effect.fail(new ValidationFailed({ message: "The range ends before it starts" }));
+        if (days < 0) return Effect.fail(invalid("The range ends before it starts"));
         if (days >= MAX_RANGE_DAYS) {
-          return Effect.fail(
-            new ValidationFailed({ message: "Set at most a year (366 days) at once" }),
-          );
+          return Effect.fail(invalid("Set at most a year (366 days) at once"));
         }
         return Effect.succeed(days);
       };
@@ -1290,11 +1181,11 @@ export class EstimatingRepo extends Context.Service<
           sql`DELETE FROM calendar_days WHERE id = ${id} RETURNING id`,
         );
         if (deleted.length === 0) {
-          return yield* new NotFound({ entity: "CalendarDay", key: String(id) });
+          return yield* notFound("CalendarDay", id);
         }
       });
 
-      return EstimatingRepo.of({
+      return {
         setCalendarDays,
         clearCalendarDays,
         copyMachineCalendar,
@@ -1321,7 +1212,9 @@ export class EstimatingRepo extends Context.Service<
         listCalendarDays,
         setCalendarDay,
         deleteCalendarDay,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(EstimatingRepo, EstimatingRepo.make);
 }

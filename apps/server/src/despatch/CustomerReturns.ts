@@ -5,16 +5,12 @@ import {
   CustomerReturn,
   CustomerReturnLine,
   CustomerReturnReason,
-  InvalidState,
   type IsoDate,
   isWholeEnough,
   type ListCustomerReturnsPayload,
   laterDate,
-  NotFound,
   type RecordCustomerReturnPayload,
   ReturnNoCredit,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -31,6 +27,8 @@ import { withoutContacts } from "../shared/Contacts.ts";
 import { BACK_ON_CREDITS, CAME_BACK, COST_SHIPPED, palletCost } from "../shared/GoodsBack.ts";
 import { References } from "../shared/References.ts";
 import { findRecords } from "../shared/recordNames.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { RETURN_TO_CREDIT } from "./returnsToCredit.ts";
@@ -49,8 +47,8 @@ const HeadRow = CustomerReturn.mapFields(({ lines, totalQuantity, scrappedValue,
   noCredit: Schema.NullOr(Schema.toCodecJson(ReturnNoCredit)),
 }));
 const LineRow = Schema.Struct({ ...CustomerReturnLine.fields, returnId: Schema.Int });
-const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(HeadRow));
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const readHeads = rowsAs(HeadRow);
+const readLines = rowsAs(LineRow);
 
 const DespatchRow = Schema.Struct({
   despatchNo: Schema.Int,
@@ -58,7 +56,7 @@ const DespatchRow = Schema.Struct({
   customerCode: Schema.String,
   despatchDate: Schema.String,
 });
-const decodeDespatch = Schema.decodeUnknownEffect(Schema.Array(DespatchRow));
+const readDespatch = rowsAs(DespatchRow);
 
 const ReturnableRow = Schema.Struct({
   id: Schema.Int,
@@ -73,7 +71,7 @@ const ReturnableRow = Schema.Struct({
   unitCost: Schema.Number,
   lineStatus: Schema.String,
 });
-const decodeReturnable = Schema.decodeUnknownEffect(Schema.Array(ReturnableRow));
+const readReturnable = rowsAs(ReturnableRow);
 
 const ReturnRow = Schema.Struct({
   id: Schema.Int,
@@ -87,7 +85,7 @@ const ReturnRow = Schema.Struct({
   /** The invoice its goods came off before issue: a credit would give the money back twice. */
   takenOffInvoiceNo: Schema.NullOr(Schema.Int),
 });
-const decodeReturnRows = Schema.decodeUnknownEffect(Schema.Array(ReturnRow));
+const readReturnRows = rowsAs(ReturnRow);
 const alreadyOff = (ret: typeof ReturnRow.Type) =>
   `Return ${ret.id} came off invoice ${ret.takenOffInvoiceNo} before it was issued, so a credit would give the money back twice. If it is owed one, press Needs a credit after all first`;
 
@@ -99,15 +97,15 @@ const InvoiceRow = Schema.Struct({
   customerCode: Schema.String,
   restocked: Schema.Boolean,
 });
-const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(InvoiceRow));
+const readInvoices = rowsAs(InvoiceRow);
 
 const CreditLineRow = Schema.Struct({
   lineNo: Schema.Int,
   quantity: Schema.Number,
   invoiceLineId: Schema.NullOr(Schema.Int),
 });
-const decodeCreditLines = Schema.decodeUnknownEffect(Schema.Array(CreditLineRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readCreditLines = rowsAs(CreditLineRow);
+const readIds = rowsOf({ id: Schema.Int });
 
 /** A line of a return being cancelled, with its order line as it stands now. */
 const CancelLineRow = Schema.Struct({
@@ -122,7 +120,7 @@ const CancelLineRow = Schema.Struct({
   /** The last live BOL that shipped the order line after the return was recorded. */
   shippedAgainOn: Schema.NullOr(Schema.Int),
 });
-const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLineRow));
+const readCancelLines = rowsAs(CancelLineRow);
 
 const ToReplaceRow = Schema.Struct({
   id: Schema.Int,
@@ -131,7 +129,7 @@ const ToReplaceRow = Schema.Struct({
   quantity: Schema.Number,
   ownWoNo: Schema.NullOr(Schema.Int),
 });
-const decodeToReplace = Schema.decodeUnknownEffect(Schema.Array(ToReplaceRow));
+const readToReplace = rowsAs(ToReplaceRow);
 
 /** The live job making again what return line `l` scrapped. */
 const REPLACEMENT_WO_NO = `(SELECT max(rw.wo_no) FROM works_orders rw
@@ -167,46 +165,10 @@ const qty = (value: number) => Math.round(value * 100) / 100;
  * (`creditCustomerReturn`) or an existing one linked to it. One recorded by mistake is cancelled,
  * which reverses all of that, until it is credited.
  */
-export class CustomerReturns extends Context.Service<
-  CustomerReturns,
+export class CustomerReturns extends Context.Service<CustomerReturns>()(
+  "rl-one/despatch/CustomerReturns",
   {
-    readonly record: (
-      input: RecordCustomerReturnPayload,
-    ) => Effect.Effect<
-      CustomerReturn,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
-      CurrentUser
-    >;
-    /** Raises a job for each scrapped line still wanted, due `dueOn`. */
-    readonly replace: (
-      returnNo: number,
-      dueOn: IsoDate,
-    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState, CurrentUser>;
-    readonly list: (
-      input: ListCustomerReturnsPayload,
-    ) => Effect.Effect<ReadonlyArray<CustomerReturn>>;
-    readonly get: (returnNo: number) => Effect.Effect<CustomerReturn, NotFound>;
-    readonly credit: (
-      input: CreditCustomerReturnInput,
-    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly linkCredit: (
-      returnNo: number,
-      creditNoteNo: number | null,
-    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed>;
-    /** It needs no credit, and why; null puts it back on the list of returns to credit. */
-    readonly setNoCredit: (
-      returnNo: number,
-      reason: string | null,
-    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly cancel: (
-      returnNo: number,
-      reason: string,
-    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/despatch/CustomerReturns") {
-  static readonly layer = Layer.effect(
-    CustomerReturns,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
       const references = yield* References;
@@ -299,7 +261,7 @@ export class CustomerReturns extends Context.Service<
             JOIN parts p ON p.id = l.part_id
             WHERE l.return_id IN ${sql.in(heads.map((h) => h.returnNo))}
             ORDER BY l.return_id, sol.order_no, sol.line_no, l.id
-          `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+          `.pipe(readLines);
           return heads.map((head): CustomerReturn => {
             const own = lines
               .filter((l) => l.returnId === head.returnNo)
@@ -342,34 +304,28 @@ export class CustomerReturns extends Context.Service<
           ${selectHeads} WHERE ${sql.and(where)}
           ORDER BY r.returned_on DESC, r.id DESC
           LIMIT ${Math.min(input.limit ?? 500, 2000)} OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        `.pipe(readHeads);
         return yield* withLines(heads);
       });
 
       const get = Effect.fn("CustomerReturns.get")(function* (returnNo: number) {
-        const heads = yield* sql`${selectHeads} WHERE r.id = ${returnNo}`.pipe(
-          Effect.flatMap(decodeHeads),
-          Effect.orDie,
-        );
+        const heads = yield* sql`${selectHeads} WHERE r.id = ${returnNo}`.pipe(readHeads);
         const [found] = yield* withLines(heads);
-        if (!found) return yield* new NotFound({ entity: "CustomerReturn", key: String(returnNo) });
+        if (!found) return yield* notFound("CustomerReturn", returnNo);
         return found;
       });
 
       const record = Effect.fn("CustomerReturns.record")(
         function* (input: RecordCustomerReturnPayload) {
           const key = String(input.despatchNo);
-          const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "Despatch", key, message }));
+          const refuse = (message: string) => Effect.fail(invalidState("Despatch", key, message));
           const ids = input.lines.map((l) => l.despatchLineId);
           if (new Set(ids).size !== ids.length) {
-            return yield* new ValidationFailed({ message: "A BOL line is listed more than once" });
+            return yield* invalid("A BOL line is listed more than once");
           }
           const restocks = input.lines.some((l) => l.disposition === "restock");
           if (!restocks && input.locationCode !== undefined) {
-            return yield* new ValidationFailed({
-              message: "A location is only given when goods go back into stock",
-            });
+            return yield* invalid("A location is only given when goods go back into stock");
           }
           const locationCode = restocks ? (input.locationCode ?? "WHSE") : null;
           yield* references.check("locationCode", "location", locationCode);
@@ -380,8 +336,8 @@ export class CustomerReturns extends Context.Service<
                    despatch_date::text AS "despatchDate"
             FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeDespatch), Effect.orDie);
-          if (!despatch) return yield* new NotFound({ entity: "Despatch", key });
+          `.pipe(readDespatch);
+          if (!despatch) return yield* notFound("Despatch", key);
           if (despatch.status === "cancelled") {
             return yield* refuse(
               `BOL ${input.despatchNo} is cancelled: nothing went out to return`,
@@ -389,15 +345,13 @@ export class CustomerReturns extends Context.Service<
           }
           if (input.returnedOn !== undefined) {
             if (input.returnedOn < despatch.despatchDate) {
-              return yield* new ValidationFailed({
-                message: `BOL ${input.despatchNo} shipped on ${despatch.despatchDate}: the goods can't have come back before that`,
-              });
+              return yield* invalid(
+                `BOL ${input.despatchNo} shipped on ${despatch.despatchDate}: the goods can't have come back before that`,
+              );
             }
             yield* requireOpenDay(sql, input.returnedOn, "The return", { entity: "Despatch", key });
             if (input.returnedOn > businessDate()) {
-              return yield* new ValidationFailed({
-                message: "The return date can't be in the future",
-              });
+              return yield* invalid("The return date can't be in the future");
             }
           }
           // Each line with what has come back of it, on returns and on credit notes that took
@@ -415,25 +369,25 @@ export class CustomerReturns extends Context.Service<
             WHERE dl.despatch_no = ${input.despatchNo}
             ORDER BY sol.id, dl.id
             FOR UPDATE OF sol
-          `.pipe(Effect.flatMap(decodeReturnable), Effect.orDie);
+          `.pipe(readReturnable);
           const byId = new Map(rows.map((row) => [row.id, row]));
           for (const line of input.lines) {
             const row = byId.get(line.despatchLineId);
             if (!row) {
-              return yield* new ValidationFailed({
-                message: `Line ${line.despatchLineId} is not on BOL ${input.despatchNo}`,
-              });
+              return yield* invalid(
+                `Line ${line.despatchLineId} is not on BOL ${input.despatchNo}`,
+              );
             }
             if (qty(line.quantity) <= 0) {
-              return yield* new ValidationFailed({
-                message: `Order ${row.orderNo}/${row.lineNo}: enter a quantity of at least 0.01`,
-              });
+              return yield* invalid(
+                `Order ${row.orderNo}/${row.lineNo}: enter a quantity of at least 0.01`,
+              );
             }
             const left = qty(row.quantity - row.returned);
             if (!isWholeEnough(line.quantity, left)) {
-              return yield* new ValidationFailed({
-                message: `Order ${row.orderNo}/${row.lineNo}: enter a whole number of boxes returned`,
-              });
+              return yield* invalid(
+                `Order ${row.orderNo}/${row.lineNo}: enter a whole number of boxes returned`,
+              );
             }
             if (qty(line.quantity) > left) {
               const credited =
@@ -460,7 +414,7 @@ export class CustomerReturns extends Context.Service<
                     coalesce(${input.returnedOn ?? null}::date, current_date), ${input.reason},
                     ${input.notes?.trim() ?? ""}, ${locationCode}, ${reopen}, ${yield* actorId})
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           const returnNo = made!.id;
           const reference = `Return ${returnNo} / BOL ${input.despatchNo}`;
 
@@ -545,11 +499,12 @@ export class CustomerReturns extends Context.Service<
             LEFT JOIN invoices ti ON ti.id = r.taken_off_invoice_id
             WHERE r.id = ${returnNo}
             FOR UPDATE OF r
-          `.pipe(Effect.flatMap(decodeReturnRows), Effect.orDie);
-          if (!row) return yield* new NotFound({ entity: "CustomerReturn", key: String(returnNo) });
+          `.pipe(readReturnRows);
+          if (!row) return yield* notFound("CustomerReturn", returnNo);
           return row;
         });
 
+      /** Raises a job for each scrapped line still wanted, due `dueOn`. */
       const replace = Effect.fn("CustomerReturns.replace")(
         function* (returnNo: number, dueOn: IsoDate) {
           yield* holdNumbers(sql, "job");
@@ -562,7 +517,7 @@ export class CustomerReturns extends Context.Service<
           `;
           const lineIds = yield* sql`
             SELECT id FROM customer_return_lines WHERE return_id = ${returnNo} ORDER BY id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           let raised = 0;
           for (const { id } of lineIds) {
             // One at a time: two lines of the return may be for one order line.
@@ -575,7 +530,7 @@ export class CustomerReturns extends Context.Service<
               JOIN customer_returns r ON r.id = l.return_id
               JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
               WHERE l.id = ${id}
-            `.pipe(Effect.flatMap(decodeToReplace), Effect.orDie);
+            `.pipe(readToReplace);
             if (!line || line.quantity <= 0) continue;
             const woNo = yield* sequences.next("job");
             // An order line keeps one job of its own; another for it is split from that one, so
@@ -598,11 +553,11 @@ export class CustomerReturns extends Context.Service<
             raised += 1;
           }
           if (raised === 0) {
-            return yield* new InvalidState({
-              entity: "CustomerReturn",
-              key: String(returnNo),
-              message: `Return ${returnNo} has nothing for a job to make again`,
-            });
+            return yield* invalidState(
+              "CustomerReturn",
+              returnNo,
+              `Return ${returnNo} has nothing for a job to make again`,
+            );
           }
           return yield* get(returnNo).pipe(Effect.orDie);
         },
@@ -614,7 +569,7 @@ export class CustomerReturns extends Context.Service<
         function* (input: CreditCustomerReturnInput) {
           const key = String(input.returnNo);
           const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
+            Effect.fail(invalidState("CustomerReturn", key, message));
           yield* holdNumbers(sql, "credit_note");
           const ret = yield* lockReturn(input.returnNo);
           if (ret.cancelled) return yield* refuse(`Return ${ret.id} is cancelled`);
@@ -628,7 +583,7 @@ export class CustomerReturns extends Context.Service<
             SELECT id, invoice_no AS "invoiceNo", type, status, customer_code AS "customerCode",
                    goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
             FROM invoices WHERE despatch_no = ${ret.despatchNo}
-          `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+          `.pipe(readInvoices);
           if (!invoice) {
             return yield* refuse(`BOL ${ret.despatchNo} has no invoice to credit`);
           }
@@ -651,7 +606,7 @@ export class CustomerReturns extends Context.Service<
             JOIN sales_order_lines sol ON sol.id = rl.sales_order_line_id
             WHERE rl.return_id = ${ret.id}
             ORDER BY rl.id
-          `.pipe(Effect.flatMap(decodeCreditLines), Effect.orDie);
+          `.pipe(readCreditLines);
           const missing = lines.find((l) => l.invoiceLineId === null);
           if (missing) {
             return yield* refuse(
@@ -663,12 +618,12 @@ export class CustomerReturns extends Context.Service<
             const billed = yield* sql`
               SELECT id FROM invoice_lines
               WHERE invoice_id = ${invoice.id} AND is_charge AND deposit_invoice_id IS NULL
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            `.pipe(readIds);
             const known = new Set(billed.map((line) => line.id));
             if (charges.some((charge) => !known.has(charge.invoiceLineId))) {
-              return yield* new ValidationFailed({
-                message: `Only charges on invoice ${invoice.invoiceNo} can be credited with the return`,
-              });
+              return yield* invalid(
+                `Only charges on invoice ${invoice.invoiceNo} can be credited with the return`,
+              );
             }
           }
           const reason = CUSTOMER_RETURN_REASON_LABELS[ret.reason];
@@ -707,29 +662,25 @@ export class CustomerReturns extends Context.Service<
         function* (returnNo: number, creditNoteNo: number | null) {
           const ret = yield* lockReturn(returnNo);
           if (ret.cancelled && creditNoteNo !== null) {
-            return yield* new InvalidState({
-              entity: "CustomerReturn",
-              key: String(returnNo),
-              message: `Return ${returnNo} is cancelled`,
-            });
+            return yield* invalidState(
+              "CustomerReturn",
+              returnNo,
+              `Return ${returnNo} is cancelled`,
+            );
           }
           let creditId: number | null = null;
           if (creditNoteNo !== null) {
             if (ret.takenOffInvoiceNo !== null) {
-              return yield* new InvalidState({
-                entity: "CustomerReturn",
-                key: String(returnNo),
-                message: alreadyOff(ret),
-              });
+              return yield* invalidState("CustomerReturn", returnNo, alreadyOff(ret));
             }
             const [note] = yield* sql`
               SELECT id, invoice_no AS "invoiceNo", type, status,
                      customer_code AS "customerCode",
                      goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
               FROM invoices WHERE invoice_no = ${creditNoteNo}
-            `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
-            if (!note) return yield* new NotFound({ entity: "Invoice", key: String(creditNoteNo) });
-            const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
+            `.pipe(readInvoices);
+            if (!note) return yield* notFound("Invoice", creditNoteNo);
+            const fail = (message: string) => Effect.fail(invalid(message));
             if (note.type !== "credit_note") {
               return yield* fail(`${creditNoteNo} is an invoice, not a credit note`);
             }
@@ -762,17 +713,16 @@ export class CustomerReturns extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /** It needs no credit, and why; null puts it back on the list of returns to credit. */
       const setNoCredit = Effect.fn("CustomerReturns.setNoCredit")(
         function* (returnNo: number, reason: string | null) {
           const refuse = (message: string) =>
-            Effect.fail(
-              new InvalidState({ entity: "CustomerReturn", key: String(returnNo), message }),
-            );
+            Effect.fail(invalidState("CustomerReturn", returnNo, message));
           const ret = yield* lockReturn(returnNo);
           const why = reason?.trim() ?? "";
           if (reason !== null) {
             if (why === "") {
-              return yield* new ValidationFailed({ message: "Say why it needs no credit" });
+              return yield* invalid("Say why it needs no credit");
             }
             if (ret.cancelled) return yield* refuse(`Return ${returnNo} is cancelled`);
             if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
@@ -798,10 +748,10 @@ export class CustomerReturns extends Context.Service<
         function* (returnNo: number, reason: string) {
           const key = String(returnNo);
           const refuse = (message: string) =>
-            Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
+            Effect.fail(invalidState("CustomerReturn", key, message));
           const why = reason.trim();
           if (why === "") {
-            return yield* new ValidationFailed({ message: "Say why the return is cancelled" });
+            return yield* invalid("Say why the return is cancelled");
           }
           // The BOL first, as recording a return on it locks it.
           yield* sql`
@@ -849,7 +799,7 @@ export class CustomerReturns extends Context.Service<
             JOIN parts p ON p.id = rl.part_id
             WHERE rl.return_id = ${returnNo}
             ORDER BY rl.id
-          `.pipe(Effect.flatMap(decodeCancelLines), Effect.orDie);
+          `.pipe(readCancelLines);
 
           if (ret.reopenLines) {
             // The goods count as shipped again. Once the line has shipped in their place they
@@ -916,7 +866,7 @@ export class CustomerReturns extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return CustomerReturns.of({
+      return {
         record,
         replace,
         list,
@@ -925,7 +875,11 @@ export class CustomerReturns extends Context.Service<
         linkCredit,
         setNoCredit,
         cancel,
-      });
+      };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(CustomerReturns, CustomerReturns.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

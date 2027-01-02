@@ -1,50 +1,25 @@
-import {
-  BilledNotShipped,
-  type CurrentUser,
-  InvalidState,
-  type InvoiceDetail,
-  type InvoiceSendMethod,
-  type InvoiceSummary,
-  NotFound,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { BilledNotShipped, type InvoiceSendMethod } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_NOT_SHIPPED } from "../shared/BilledNotShipped.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
 
-const decodeBilled = Schema.decodeUnknownEffect(Schema.Array(BilledNotShipped));
+const readBilled = rowsAs(BilledNotShipped);
 
 /** What accounts does with an invoice once it is out: sent, replaced, credited for short goods. */
-export class InvoiceFollowUps extends Context.Service<
-  InvoiceFollowUps,
+export class InvoiceFollowUps extends Context.Service<InvoiceFollowUps>()(
+  "rl-one/invoicing/InvoiceFollowUps",
   {
-    /** Goods and deposits billed for orders that will not ship them, oldest first. */
-    readonly billedNotShipped: Effect.Effect<ReadonlyArray<BilledNotShipped>>;
-    /** One send per invoice; whatever sends invoices for staff records it here too. */
-    readonly markSent: (input: {
-      readonly invoiceNos: ReadonlyArray<number>;
-      readonly method: InvoiceSendMethod;
-      readonly sentTo?: string;
-      readonly withSignedBol?: boolean;
-    }) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState, CurrentUser>;
-    readonly setReplacement: (
-      creditNoteNo: number,
-      replacementInvoiceNo: number | null,
-      options: { readonly otherCustomer: boolean },
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState | ValidationFailed>;
-  }
->()("rl-one/invoicing/InvoiceFollowUps") {
-  static readonly layer = Layer.effect(
-    InvoiceFollowUps,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const store = yield* InvoiceStore;
 
+      /** Goods and deposits billed for orders that will not ship them, oldest first. */
       const billedNotShipped = sql`
         SELECT b.kind, b.order_no AS "orderNo", b.line_no AS "lineNo",
                b.customer_code AS "customerCode", c.name AS "customerName", b.description,
@@ -55,12 +30,9 @@ export class InvoiceFollowUps extends Context.Service<
         FROM (${sql.literal(BILLED_NOT_SHIPPED)}) b
         JOIN customers c ON c.code = b.customer_code
         ORDER BY b.invoice_date, b.invoice_no, b.line_no
-      `.pipe(
-        Effect.flatMap(decodeBilled),
-        Effect.orDie,
-        Effect.withSpan("InvoiceFollowUps.billedNotShipped"),
-      );
+      `.pipe(readBilled, Effect.withSpan("InvoiceFollowUps.billedNotShipped"));
 
+      /** One send per invoice; whatever sends invoices for staff records it here too. */
       const markSent = Effect.fn("InvoiceFollowUps.markSent")(
         function* (input: {
           readonly invoiceNos: ReadonlyArray<number>;
@@ -75,16 +47,15 @@ export class InvoiceFollowUps extends Context.Service<
               const found = new Map(locked.map((row) => [row.invoiceNo, row]));
               for (const invoiceNo of unique) {
                 const row = found.get(invoiceNo);
-                if (!row) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
+                if (!row) return yield* notFound("Invoice", invoiceNo);
                 if (row.status !== "issued" && row.status !== "posted") {
-                  return yield* new InvalidState({
-                    entity: "Invoice",
-                    key: String(invoiceNo),
-                    message:
-                      row.status === "void"
-                        ? `Invoice ${invoiceNo} is void`
-                        : `Invoice ${invoiceNo} is not issued yet: issue it before it is sent`,
-                  });
+                  return yield* invalidState(
+                    "Invoice",
+                    invoiceNo,
+                    row.status === "void"
+                      ? `Invoice ${invoiceNo} is void`
+                      : `Invoice ${invoiceNo} is not issued yet: issue it before it is sent`,
+                  );
                 }
               }
               yield* sql`
@@ -115,21 +86,19 @@ export class InvoiceFollowUps extends Context.Service<
               );
               const find = (invoiceNo: number) => {
                 const row = locked.find((l) => l.invoiceNo === invoiceNo);
-                return row
-                  ? Effect.succeed(row)
-                  : Effect.fail(new NotFound({ entity: "Invoice", key: String(invoiceNo) }));
+                return row ? Effect.succeed(row) : Effect.fail(notFound("Invoice", invoiceNo));
               };
               const credit = yield* find(creditNoteNo);
-              const fail = (message: string) => new ValidationFailed({ message });
+              const fail = (message: string) => invalid(message);
               if (credit.type !== "credit_note") {
                 return yield* fail(`${creditNoteNo} is an invoice, not a credit note`);
               }
               if (credit.status === "void") {
-                return yield* new InvalidState({
-                  entity: "Invoice",
-                  key: String(creditNoteNo),
-                  message: `Credit note ${creditNoteNo} is void`,
-                });
+                return yield* invalidState(
+                  "Invoice",
+                  creditNoteNo,
+                  `Credit note ${creditNoteNo} is void`,
+                );
               }
               let replacementId: number | null = null;
               if (replacementInvoiceNo !== null) {
@@ -169,7 +138,9 @@ export class InvoiceFollowUps extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return InvoiceFollowUps.of({ billedNotShipped, markSent, setReplacement });
+      return { billedNotShipped, markSent, setReplacement };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(InvoiceFollowUps, InvoiceFollowUps.make);
 }

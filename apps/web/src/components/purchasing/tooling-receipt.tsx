@@ -1,14 +1,8 @@
 import type { InUseCondition, PurchaseOrderLine, ToolingReceiptInput } from "@rl-one/domain";
 import { CameraIcon, Loader2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { Choice } from "@/components/choice";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 
@@ -188,21 +182,16 @@ export function ToolingReceiptFields({
       </fieldset>
       <label className="grid gap-1 text-xs font-medium" htmlFor={ids.condition}>
         Condition
-        <Select
+        <Choice
           value={check.condition}
-          onValueChange={(v) => set({ condition: v as InUseCondition })}
-        >
-          <SelectTrigger id={ids.condition} className="h-8 w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(conditionLabels) as Array<InUseCondition>).map((c) => (
-              <SelectItem key={c} value={c}>
-                {conditionLabels[c]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(v) => set({ condition: v as InUseCondition })}
+          options={(Object.keys(conditionLabels) as Array<InUseCondition>).map((c) => [
+            c,
+            conditionLabels[c],
+          ])}
+          id={ids.condition}
+          className="h-8 w-full"
+        />
       </label>
       <label className="grid gap-1 text-xs font-medium sm:col-span-3" htmlFor={ids.note}>
         {check.matches === "no" ? "What doesn't match" : "Note"}

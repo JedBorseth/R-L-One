@@ -8,14 +8,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -56,14 +51,11 @@ export function FloorNoticesButton() {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Notice to the floor</DialogTitle>
-            <DialogDescription>
-              It pops up on every machine's tablet, or on the ones you pick, and stays until
-              somebody there closes it. It stops showing when you withdraw it, or after{" "}
-              {FLOOR_NOTICE_DAYS} days.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead title="Notice to the floor">
+            It pops up on every machine's tablet, or on the ones you pick, and stays until somebody
+            there closes it. It stops showing when you withdraw it, or after {FLOOR_NOTICE_DAYS}{" "}
+            days.
+          </DialogHead>
           {canCall("sendFloorNotice") && <SendForm />}
           <NoticeList notices={notices} />
         </DialogContent>

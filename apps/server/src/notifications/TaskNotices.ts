@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { runAfterCommit } from "../shared/afterCommit.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { excerptOf, type NewNotification, NotificationRepo } from "./NotificationRepo.ts";
 
 /** A CRM task with the signed-in member of staff it is assigned to, if they have signed in. */
@@ -29,9 +30,9 @@ const TaskRow = Schema.Struct({
   roles: Schema.Array(Schema.String),
 });
 type TaskRow = typeof TaskRow.Type;
-const decodeTasks = Schema.decodeUnknownEffect(Schema.Array(TaskRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Number })));
-const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
+const readTasks = rowsAs(TaskRow);
+const readIds = rowsOf({ id: Schema.Number });
+const readDay = rowsOf({ day: Schema.String });
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
@@ -71,25 +72,10 @@ const recordOf = (task: TaskRow) =>
  * somebody else gives them a follow-up, and each working morning reminding everyone of the
  * follow-ups that have fallen due.
  */
-export class TaskNotices extends Context.Service<
-  TaskNotices,
+export class TaskNotices extends Context.Service<TaskNotices>()(
+  "rl-one/notifications/TaskNotices",
   {
-    /**
-     * Tells the assignees of `taskIds` that the signed-in user gave them the task, leaving out
-     * tasks they gave themselves. Joins the caller's transaction.
-     */
-    readonly assigned: (taskIds: ReadonlyArray<number>) => Effect.Effect<void, never, CurrentUser>;
-    /**
-     * Reminds everyone of their open follow-ups due by `today` (the business day, by default)
-     * that they have not been reminded of: one notification each on the bell, and one push per
-     * person. Each due date is reminded once; moving a task to another day reminds again.
-     */
-    readonly remindDue: (today?: string) => Effect.Effect<{ readonly reminded: number }>;
-  }
->()("rl-one/notifications/TaskNotices") {
-  static readonly layer = Layer.effect(
-    TaskNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
@@ -113,7 +99,7 @@ export class TaskNotices extends Context.Service<
                 AND t.completed_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
               ORDER BY t.due_on, t.id
-            `.pipe(Effect.flatMap(decodeTasks), Effect.orDie);
+            `.pipe(readTasks);
 
       const canOpen = (task: TaskRow) =>
         permissionsFor(task.roles.filter(isRole)).includes(recordOf(task).permission);
@@ -137,6 +123,10 @@ export class TaskNotices extends Context.Service<
         };
       };
 
+      /**
+       * Tells the assignees of `taskIds` that the signed-in user gave them the task, leaving out
+       * tasks they gave themselves. Joins the caller's transaction.
+       */
       const assigned = Effect.fn("TaskNotices.assigned")(function* (
         taskIds: ReadonlyArray<number>,
       ) {
@@ -155,18 +145,23 @@ export class TaskNotices extends Context.Service<
         );
       });
 
+      /**
+       * Reminds everyone of their open follow-ups due by `today` (the business day, by default)
+       * that they have not been reminded of: one notification each on the bell, and one push per
+       * person. Each due date is reminded once; moving a task to another day reminds again.
+       */
       const remindDue = Effect.fn("TaskNotices.remindDue")(
         function* (today?: string) {
           const [{ day }] = (yield* sql`
           SELECT ${today === undefined ? sql`(now() AT TIME ZONE ${BUSINESS_TIME_ZONE})::date` : sql`${today}::date`}::text AS day
-        `.pipe(Effect.flatMap(decodeDay), Effect.orDie)) as [{ day: string }];
+        `.pipe(readDay)) as [{ day: string }];
           // Claim the reminders first, so a second run (or a retried one) never sends them again.
           const claimed = yield* sql`
           UPDATE crm_tasks SET reminded_due_on = due_on
           WHERE completed_at IS NULL AND assigned_to IS NOT NULL AND due_on <= ${day}::date
             AND reminded_due_on IS DISTINCT FROM due_on
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
           const tasks = (yield* load(claimed.map((t) => t.id))).filter(canOpen);
           const reminders = tasks.map((task) =>
             notice(
@@ -194,5 +189,9 @@ export class TaskNotices extends Context.Service<
 
       return { assigned, remindDue };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(TaskNotices, TaskNotices.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

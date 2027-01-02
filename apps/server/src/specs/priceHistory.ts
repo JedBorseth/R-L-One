@@ -1,12 +1,12 @@
 import { businessDate, LastPriced, LastPricedBreak, SpecPriceHistoryRow } from "@rl-one/domain";
 import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeHistory = Schema.decodeUnknownEffect(Schema.Array(SpecPriceHistoryRow));
+const readHistory = rowsAs(SpecPriceHistoryRow);
 /** The rows `priceHistoryJson` selects. */
 export const decodeJsonPriceHistory = decodeJsonRows(SpecPriceHistoryRow);
 
@@ -69,7 +69,7 @@ export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
     )
     SELECT ${sql.literal(COLUMNS)} FROM h
     ORDER BY h.priced_on, h.quantity, h.currency_code
-  `.pipe(Effect.flatMap(decodeHistory), Effect.orDie);
+  `.pipe(readHistory);
   return { priceHistory: rows, lastPriced: yield* lastPricedOf(sql, rows, customerCode) };
 });
 

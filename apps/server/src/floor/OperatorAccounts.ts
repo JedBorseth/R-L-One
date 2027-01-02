@@ -1,15 +1,15 @@
-import type { UnknownReference } from "@rl-one/domain";
-import { type CurrentUser, FloorOperator, InvalidState, OperatorAccount } from "@rl-one/domain";
+import { FloorOperator, OperatorAccount } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeOperators = Schema.decodeUnknownEffect(Schema.Array(FloorOperator));
-const decodeAccounts = Schema.decodeUnknownEffect(Schema.Array(OperatorAccount));
+const readOperators = rowsAs(FloorOperator);
+const readAccounts = rowsAs(OperatorAccount);
 
 const NOBODY = new FloorOperator({ operatorCode: null, operatorName: null });
 
@@ -18,31 +18,14 @@ const NOBODY = new FloorOperator({ operatorCode: null, operatorName: null });
  * account. Operators link themselves the first time they use a tablet, or the office does it
  * on Setup > Code tables; only the office changes a link.
  */
-export class OperatorAccounts extends Context.Service<
-  OperatorAccounts,
+export class OperatorAccounts extends Context.Service<OperatorAccounts>()(
+  "rl-one/floor/OperatorAccounts",
   {
-    /** The signed-in account's operator; nulls when it has none or the code is retired. */
-    readonly mine: Effect.Effect<FloorOperator, never, CurrentUser>;
-    readonly linkMine: (
-      operatorCode: string,
-    ) => Effect.Effect<FloorOperator, InvalidState | UnknownReference, CurrentUser>;
-    readonly list: Effect.Effect<ReadonlyArray<OperatorAccount>>;
-    readonly set: (
-      operatorCode: string,
-      email: string | null,
-    ) => Effect.Effect<
-      ReadonlyArray<OperatorAccount>,
-      InvalidState | UnknownReference,
-      CurrentUser
-    >;
-  }
->()("rl-one/floor/OperatorAccounts") {
-  static readonly layer = Layer.effect(
-    OperatorAccounts,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
 
+      /** The signed-in account's operator; nulls when it has none or the code is retired. */
       const mine = Effect.gen(function* () {
         const email = yield* actorEmail;
         const rows = yield* sql`
@@ -50,7 +33,7 @@ export class OperatorAccounts extends Context.Service<
           FROM operator_accounts a
           JOIN reference_codes r ON r.kind = 'operator' AND r.code = a.operator_code AND r.active
           WHERE a.email = ${email}
-        `.pipe(Effect.flatMap(decodeOperators), Effect.orDie);
+        `.pipe(readOperators);
         return rows[0] ?? NOBODY;
       });
 
@@ -61,10 +44,10 @@ export class OperatorAccounts extends Context.Service<
         FROM operator_accounts a
         JOIN reference_codes r ON r.kind = 'operator' AND r.code = a.operator_code
         ORDER BY "operatorName", a.operator_code
-      `.pipe(Effect.flatMap(decodeAccounts), Effect.orDie);
+      `.pipe(readAccounts);
 
       const inUse = (operatorCode: string, message: string) =>
-        new InvalidState({ entity: "OperatorAccount", key: operatorCode, message });
+        invalidState("OperatorAccount", operatorCode, message);
 
       /** Inserts the link unless the account or the operator already has one. */
       const insert = Effect.fn("OperatorAccounts.insert")(function* (
@@ -113,7 +96,9 @@ export class OperatorAccounts extends Context.Service<
         return yield* list;
       });
 
-      return OperatorAccounts.of({ mine, linkMine, list, set });
+      return { mine, linkMine, list, set };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OperatorAccounts, OperatorAccounts.make);
 }

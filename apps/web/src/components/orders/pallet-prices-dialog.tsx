@@ -4,17 +4,10 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatExchangeRate, formatMoneyIn, moneyUnit } from "@/lib/format";
@@ -45,14 +38,11 @@ export function OrderPalletPricesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Pallet price on order {order.orderNo}</DialogTitle>
-          <DialogDescription>
-            For this order only: the item keeps its own price.
-            {rate !== null &&
-              ` Type it in ${order.currencyCode} or CAD: each fills in the other at the order's ${rate}.`}
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Pallet price on order {order.orderNo}</>}>
+          For this order only: the item keeps its own price.
+          {rate !== null &&
+            ` Type it in ${order.currencyCode} or CAD: each fills in the other at the order's ${rate}.`}
+        </DialogHead>
         {open && <PalletPricesForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -111,14 +101,7 @@ function PalletPricesForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
       <ul className="grid gap-3">
         {rows.map(({ line, text, price }) => {
           const estimate = palletEstimate({ ...line, palletPrice: price ?? null });
@@ -162,14 +145,12 @@ function PalletPricesForm({
         Billed for the pallets each shipment uses. 0 for free, blank for no pallet charge.
       </p>
       <Refusal message={error} plain />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || rows.some((r) => r.price === undefined)}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        save={pending ? "Saving…" : "Save"}
+        disabled={pending || rows.some((r) => r.price === undefined)}
+      />
     </form>
   );
 }

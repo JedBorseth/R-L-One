@@ -29,15 +29,20 @@ export function DialogHead({
   return (
     <DialogHeader className={framed ? "border-b px-6 pt-6 pb-4" : undefined}>
       <DialogTitle>{title}</DialogTitle>
-      {children && <DialogDescription>{children}</DialogDescription>}
+      {children !== undefined && <DialogDescription>{children}</DialogDescription>}
     </DialogHeader>
   );
 }
 
-/** A dialog's buttons: one that leaves, and one that saves the form it is in (or runs `onSave`). */
+/**
+ * A dialog's buttons: one that leaves, then `children` (a button of another kind), then one that
+ * saves the form it is in, or runs `onSave`.
+ */
 export function DialogButtons({
   onCancel,
   cancel = "Cancel",
+  locked = false,
+  quiet = false,
   save,
   busy = false,
   disabled = false,
@@ -47,28 +52,34 @@ export function DialogButtons({
   className,
   children,
 }: {
-  readonly onCancel?: (() => void) | undefined;
-  readonly cancel?: string;
+  readonly onCancel: () => unknown;
+  readonly cancel?: ReactNode;
+  /** The leaving button can't be pressed. */
+  readonly locked?: boolean;
+  /** The leaving button has no border. */
+  readonly quiet?: boolean;
   readonly save?: ReactNode;
-  /** Spins, and can't be pressed again. */
+  /** The saving button spins, and can't be pressed again. */
   readonly busy?: boolean;
   readonly disabled?: boolean;
   readonly onSave?: (() => unknown) | undefined;
   readonly destructive?: boolean;
   readonly framed?: boolean;
   readonly className?: string;
-  /** Anything before the two: another button, a note. */
   readonly children?: ReactNode;
 }) {
   return (
     <DialogFooter className={framed ? "bg-muted/30 border-t px-6 py-4" : className}>
+      <Button
+        type="button"
+        variant={framed || quiet ? "ghost" : "outline"}
+        disabled={locked}
+        onClick={() => void onCancel()}
+      >
+        {cancel}
+      </Button>
       {children}
-      {onCancel && (
-        <Button type="button" variant={framed ? "ghost" : "outline"} onClick={onCancel}>
-          {cancel}
-        </Button>
-      )}
-      {save && (
+      {save !== undefined && (
         <Button
           type={onSave ? "button" : "submit"}
           variant={destructive ? "destructive" : "default"}
@@ -104,9 +115,8 @@ export function DialogFor<T>({
   );
 }
 
-/** A form's `onSubmit` that only runs `submit`: no page load, and nothing for a form round it. */
+/** A form's `onSubmit` that runs `submit` in place of loading a page. */
 export const submits = (submit: () => unknown) => (event: FormEvent) => {
   event.preventDefault();
-  event.stopPropagation();
   void submit();
 };

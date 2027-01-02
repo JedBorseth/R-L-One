@@ -15,17 +15,11 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
+import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { formatMoney, formatNumber, formatRate } from "@/lib/format";
 import { keys, RlOneClient } from "@/rpc-client";
 
@@ -575,18 +569,13 @@ export function AttributeFields({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="grid gap-2 sm:w-40">
             <Label htmlFor="code-unit-type">Measures</Label>
-            <Select value={value.unitType} onValueChange={(unitType) => set({ unitType })}>
-              <SelectTrigger id="code-unit-type" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {unitTypes.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Choice
+              value={value.unitType}
+              onChange={(unitType) => set({ unitType })}
+              options={unitTypes.map((t) => [t.value, t.label])}
+              id="code-unit-type"
+              className="w-full"
+            />
           </div>
           <div className="grid gap-2 sm:w-40">
             <Label htmlFor="code-per-value">Priced per</Label>
@@ -1042,23 +1031,17 @@ function CodeSelect({
     ofUnits ? unitChoice(c) : c.description ? `${c.code} · ${c.description}` : c.code;
   const known = codes.some((c) => c.code === value);
   return (
-    <Select
+    <Choice
       value={value === "" ? NO_UNIT : value}
-      onValueChange={(next) => onChange(next === NO_UNIT ? "" : next)}
-    >
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NO_UNIT}>{none}</SelectItem>
-        {value !== "" && !known && <SelectItem value={value}>{nameOf({ code: value })}</SelectItem>}
-        {codes.map((c) => (
-          <SelectItem key={c.code} value={c.code}>
-            {nameOf(c)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(next) => onChange(next === NO_UNIT ? "" : next)}
+      options={[
+        [NO_UNIT, none],
+        value !== "" && !known && [value, nameOf({ code: value })],
+        ...codes.map((c) => [c.code, nameOf(c)] as const),
+      ]}
+      id={id}
+      className="w-full"
+    />
   );
 }
 
@@ -1072,23 +1055,17 @@ function UnitSelect({
   const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const known = units.some((u) => u.code === value);
   return (
-    <Select
+    <Choice
       value={value === "" ? NO_UNIT : value}
-      onValueChange={(next) => onChange(next === NO_UNIT ? "" : next)}
-    >
-      <SelectTrigger id="code-price-unit" className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NO_UNIT}>Whole delivery</SelectItem>
-        {value !== "" && !known && <SelectItem value={value}>{unitChoice(value)}</SelectItem>}
-        {unitsOnce(units, value).map((u) => (
-          <SelectItem key={u.code} value={u.code}>
-            {unitChoice(u)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={(next) => onChange(next === NO_UNIT ? "" : next)}
+      options={[
+        [NO_UNIT, "Whole delivery"],
+        value !== "" && !known && [value, unitChoice(value)],
+        ...unitsOnce(units, value).map((u) => [u.code, unitChoice(u)] as const),
+      ]}
+      id="code-price-unit"
+      className="w-full"
+    />
   );
 }
 

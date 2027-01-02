@@ -1,15 +1,8 @@
 import type { CustomerCode, Quote } from "@rl-one/domain";
 import { useState } from "react";
 import { useSavingDialog } from "@/components/confirm";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { CustomerPicker } from "./quote-header";
 
@@ -58,13 +51,10 @@ function CopyFor({
         void onPick(customerCode as CustomerCode).finally(() => setPending(false));
       }}
     >
-      <DialogHeader>
-        <DialogTitle>Duplicate quote {quote.reference} for another customer</DialogTitle>
-        <DialogDescription>
-          The copy keeps the design, quantities and title, priced afresh. Their references, contact,
-          ship-to, notes, special instructions, terms, pallet price and files stay with this quote.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Duplicate quote {quote.reference} for another customer</>}>
+        The copy keeps the design, quantities and title, priced afresh. Their references, contact,
+        ship-to, notes, special instructions, terms, pallet price and files stay with this quote.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor="duplicate-quote-customer">Customer</Label>
         <CustomerPicker
@@ -81,14 +71,12 @@ function CopyFor({
           </p>
         )}
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || customerCode === null || same}>
-          {pending ? "Copying…" : "Duplicate"}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onCancel}
+        locked={pending}
+        save={pending ? "Copying…" : "Duplicate"}
+        disabled={pending || customerCode === null || same}
+      />
     </form>
   );
 }

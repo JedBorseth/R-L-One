@@ -12,21 +12,14 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import {
   BoardStaysNote,
   cancelOrderKeys,
   MadeStockChoice,
 } from "@/components/orders/cancel-line-dialog";
 import { useCancelPurchases } from "@/components/orders/purchase-lines";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatInteger, formatNumber } from "@/lib/format";
 import { closeOrderLineShortAtom, orderLineCancelPreviewQuery } from "@/rpc/orders";
 
@@ -110,20 +103,21 @@ function CloseLineShort({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          Close line {line.lineNo} {short} short?
-        </DialogTitle>
-        <DialogDescription>
-          {formatNumber(line.despatchedQty)} of {formatNumber(line.quantity)} ×{" "}
-          <Code>{line.partNo}</Code> have shipped. The other {short} will not be made or shipped,
-          and the customer's page stops showing them as still to come.
-          {jobOpen &&
-            (preview.jobStarted
-              ? ` Job ${line.worksOrderNo} is completed as it stands, and board not yet used is freed.`
-              : ` Job ${line.worksOrderNo} is cancelled and its board freed.`)}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={
+          <>
+            Close line {line.lineNo} {short} short?
+          </>
+        }
+      >
+        {formatNumber(line.despatchedQty)} of {formatNumber(line.quantity)} ×{" "}
+        <Code>{line.partNo}</Code> have shipped. The other {short} will not be made or shipped, and
+        the customer's page stops showing them as still to come.
+        {jobOpen &&
+          (preview.jobStarted
+            ? ` Job ${line.worksOrderNo} is completed as it stands, and board not yet used is freed.`
+            : ` Job ${line.worksOrderNo} is cancelled and its board freed.`)}
+      </DialogHead>
       {madeQty > 0 && (
         <MadeStockChoice
           title={`The ${formatInteger(madeQty)} job ${line.worksOrderNo} made and has not shipped`}
@@ -140,21 +134,18 @@ function CloseLineShort({
       )}
       {purchases.element}
       {onOrder && <BoardStaysNote onOrder={onOrder} what="line" />}
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone} disabled={pending}>
-          Leave it open
-        </Button>
-        <Button
-          onClick={() => confirm(onOrder ? "keep" : undefined)}
-          disabled={
-            pending ||
-            (preview === null && !AsyncResult.isFailure(result)) ||
-            (madeQty > 0 && madeStock === null)
-          }
-        >
-          {pending ? "Closing…" : onOrder ? "Close line, keep board" : `Close ${short} short`}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        locked={pending}
+        cancel="Leave it open"
+        save={pending ? "Closing…" : onOrder ? "Close line, keep board" : `Close ${short} short`}
+        disabled={
+          pending ||
+          (preview === null && !AsyncResult.isFailure(result)) ||
+          (madeQty > 0 && madeStock === null)
+        }
+        onSave={() => confirm(onOrder ? "keep" : undefined)}
+      />
     </>
   );
 }

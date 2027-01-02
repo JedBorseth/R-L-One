@@ -2,7 +2,6 @@ import {
   type IsoDate,
   SupplierDeliveries,
   SupplierDeliveryRecord,
-  type SupplierOnTime,
   type SupplierOnTimeInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -34,13 +33,10 @@ const decodeRow = Schema.decodeUnknownEffect(
  * Supplier deliveries against their due dates (`SupplierDeliveries` in the domain says what
  * counts), for the dashboard and, for one supplier, its page.
  */
-export class SupplierOnTimeRepo extends Context.Service<
-  SupplierOnTimeRepo,
-  { readonly get: (input: SupplierOnTimeInput) => Effect.Effect<SupplierOnTime> }
->()("rl-one/summaries/SupplierOnTimeRepo") {
-  static readonly layer = Layer.effect(
-    SupplierOnTimeRepo,
-    Effect.gen(function* () {
+export class SupplierOnTimeRepo extends Context.Service<SupplierOnTimeRepo>()(
+  "rl-one/summaries/SupplierOnTimeRepo",
+  {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const figures = sql.literal(FIGURES);
 
@@ -101,7 +97,9 @@ export class SupplierOnTimeRepo extends Context.Service<
         return { from, ...(yield* decodeRow(rows[0]).pipe(Effect.orDie)) };
       });
 
-      return SupplierOnTimeRepo.of({ get });
+      return { get };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SupplierOnTimeRepo, SupplierOnTimeRepo.make);
 }

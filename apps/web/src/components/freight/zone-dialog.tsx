@@ -6,17 +6,11 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
 import { freightKey, saveFreightZoneMutation, zoneCodesAtom } from "@/rpc/freight";
@@ -41,15 +35,14 @@ export function FreightZoneDialog({
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {target?.kind === "edit" ? `Freight zone ${target.row.zoneCode}` : "New freight zone"}
-          </DialogTitle>
-          <DialogDescription>
-            What a delivery to the zone costs, in Canadian dollars. A service left blank is not
-            offered.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead
+          title={
+            target?.kind === "edit" ? `Freight zone ${target.row.zoneCode}` : "New freight zone"
+          }
+        >
+          What a delivery to the zone costs, in Canadian dollars. A service left blank is not
+          offered.
+        </DialogHead>
         {target && (
           <ZoneForm
             row={target.kind === "edit" ? target.row : null}
@@ -162,14 +155,7 @@ function ZoneForm({
   const setBand = (key: number, patch: Partial<BandText>) =>
     setBands((now) => now.map((b) => (b.key === key ? { ...b, ...patch } : b)));
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(() => form.handleSubmit())}>
       <div className="grid gap-4 sm:grid-cols-3">
         <form.AppField name="zoneCode">
           {(f) => (

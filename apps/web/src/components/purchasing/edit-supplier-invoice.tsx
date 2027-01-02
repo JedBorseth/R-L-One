@@ -1,10 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, PurchaseInvoice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, PencilIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import {
   TaxFields,
@@ -14,14 +16,7 @@ import {
 } from "@/components/purchasing/supplier-invoice-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,16 +36,17 @@ export function EditSupplierInvoiceAction({ invoice }: { readonly invoice: Purch
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              Edit supplier {invoice.type === "credit_note" ? "credit note" : "invoice"}{" "}
-              {invoice.invoiceNo}
-            </DialogTitle>
-            <DialogDescription>
-              Correct what was keyed. To change the receipts or a charge's value, clear the line and
-              allocate it again.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogHead
+            title={
+              <>
+                Edit supplier {invoice.type === "credit_note" ? "credit note" : "invoice"}{" "}
+                {invoice.invoiceNo}
+              </>
+            }
+          >
+            Correct what was keyed. To change the receipts or a charge's value, clear the line and
+            allocate it again.
+          </DialogHead>
           <EditForm invoice={invoice} onDone={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
@@ -140,34 +136,23 @@ function EditForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={`${id}-no`}>Supplier invoice no.</FieldLabel>
-          <Input
-            id={`${id}-no`}
-            autoComplete="off"
-            maxLength={40}
-            value={invoiceNo}
-            onChange={(e) => setInvoiceNo(e.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-ref`}>Internal ref</FieldLabel>
-          <Input
-            id={`${id}-ref`}
-            autoComplete="off"
-            value={internalRef}
-            onChange={(e) => setInternalRef(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id={`${id}-no`}
+          label="Supplier invoice no."
+          autoComplete="off"
+          maxLength={40}
+          value={invoiceNo}
+          onValue={setInvoiceNo}
+        />
+        <InputField
+          id={`${id}-ref`}
+          label="Internal ref"
+          autoComplete="off"
+          value={internalRef}
+          onValue={setInternalRef}
+        />
         <Field>
           <FieldLabel htmlFor={`${id}-date`}>Invoice date</FieldLabel>
           <Input
@@ -179,15 +164,13 @@ function EditForm({
           <ClosedDateNote date={invoiceDate} supplier />
           <NoPeriodNote dates={[invoiceDate]} />
         </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-due`}>Due date</FieldLabel>
-          <Input
-            id={`${id}-due`}
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id={`${id}-due`}
+          label="Due date"
+          type="date"
+          value={dueDate}
+          onValue={setDueDate}
+        />
       </div>
       <Field>
         <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
@@ -227,15 +210,7 @@ function EditForm({
         ))}
       </div>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save" busy={busy} />
     </form>
   );
 }

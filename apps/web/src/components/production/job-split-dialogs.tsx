@@ -2,24 +2,16 @@ import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, MergeableJob, WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { Loader2Icon, SplitIcon } from "lucide-react";
+import { SplitIcon } from "lucide-react";
 import { type FormEvent, Fragment, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { JobLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatInteger } from "@/lib/format";
 import { mergeWorksOrdersAtom, productionKey, splitWorksOrderAtom } from "@/rpc/production";
@@ -133,38 +125,31 @@ function SplitForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone:
 
   return (
     <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Split job {job.woNo}</DialogTitle>
-        <DialogDescription>
-          {job.customerName ?? "Stock job"} · {job.partNo} · {formatInteger(job.quantity)} to make
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Split job {job.woNo}</>}>
+        {job.customerName ?? "Stock job"} · {job.partNo} · {formatInteger(job.quantity)} to make
+      </DialogHead>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={`${id}-quantity`}>Quantity for the new job</FieldLabel>
-          <Input
-            id={`${id}-quantity`}
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-          <FieldDescription>
-            {valid
+        <InputField
+          id={`${id}-quantity`}
+          label="Quantity for the new job"
+          hint={
+            valid
               ? `Job ${job.woNo} keeps ${formatInteger(job.quantity - moved)}.`
-              : `Job ${job.woNo} keeps the rest.`}
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-due`}>New job due</FieldLabel>
-          <Input
-            id={`${id}-due`}
-            type="date"
-            value={dueOn}
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-        </Field>
+              : `Job ${job.woNo} keeps the rest.`
+          }
+          inputMode="numeric"
+          autoComplete="off"
+          autoFocus
+          value={quantity}
+          onValue={setQuantity}
+        />
+        <InputField
+          id={`${id}-due`}
+          label="New job due"
+          type="date"
+          value={dueOn}
+          onValue={setDueOn}
+        />
       </div>
       <p className="text-muted-foreground text-sm">
         The new job has the same steps and notes
@@ -172,15 +157,7 @@ function SplitForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone:
         steps are planned from its due date.
       </p>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Split job
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Split job" busy={busy} />
     </form>
   );
 }
@@ -252,12 +229,9 @@ function MergeForm({
 
   return (
     <form noValidate onSubmit={(e) => void onSubmit(e)} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Merge jobs with job {job.woNo}</DialogTitle>
-        <DialogDescription>
-          {job.customerName ?? "Stock job"} · {job.partNo} · {formatInteger(job.quantity)} to make
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={<>Merge jobs with job {job.woNo}</>}>
+        {job.customerName ?? "Stock job"} · {job.partNo} · {formatInteger(job.quantity)} to make
+      </DialogHead>
       <div className="grid gap-2.5">
         {candidates.map((c) => (
           <div key={c.woNo} className="flex items-center gap-2">
@@ -283,15 +257,7 @@ function MergeForm({
         {job.orderNo !== null && " The order line keeps its first job."}
       </p>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Merge jobs
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Merge jobs" busy={busy} />
     </form>
   );
 }

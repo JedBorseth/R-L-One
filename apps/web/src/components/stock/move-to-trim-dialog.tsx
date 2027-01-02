@@ -4,16 +4,11 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -217,21 +212,13 @@ function MoveToTrimBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Move to trim</DialogTitle>
-        <DialogDescription>
-          {from.kind === "job"
-            ? `Leftover sheets of job ${from.woNo} go into trim stock at $0. The job keeps the full board cost: this is not a return.`
-            : "Stock board taken out to be trimmed goes into trim stock at $0. Its cost is written off, with the reason."}{" "}
-          Lots under {formatNumber(settings.minSheets)} sheets go on the trim rack, uncounted.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(save)}>
+      <DialogHead framed title="Move to trim">
+        {from.kind === "job"
+          ? `Leftover sheets of job ${from.woNo} go into trim stock at $0. The job keeps the full board cost: this is not a return.`
+          : "Stock board taken out to be trimmed goes into trim stock at $0. Its cost is written off, with the reason."}{" "}
+        Lots under {formatNumber(settings.minSheets)} sheets go on the trim rack, uncounted.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
         {from.kind === "stock" && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -249,30 +236,33 @@ function MoveToTrimBody({
             </Field>
             <Field>
               <FieldLabel htmlFor="trim-from-lot">From PO</FieldLabel>
-              <Select value={fromLot} onValueChange={setFromLot}>
-                <SelectTrigger id="trim-from-lot" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={OLDEST}>Oldest PO first</SelectItem>
-                  {lots.map((l) => (
-                    <SelectItem key={l.poRef ?? UNKNOWN} value={l.poRef ?? UNKNOWN}>
-                      {poRefText(l.poRef)} · {formatNumber(l.sheets)} sheets
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="trim-from-qty">Sheets taken</FieldLabel>
-              <Input
-                id="trim-from-qty"
-                inputMode="decimal"
-                placeholder={quantity || "Same as trimmed"}
-                value={fromQuantity}
-                onChange={(e) => setFromQuantity(e.target.value)}
+              <Choice
+                value={fromLot}
+                onChange={setFromLot}
+                options={[
+                  [OLDEST, "Oldest PO first"],
+                  ...lots.map(
+                    (l) =>
+                      [
+                        l.poRef ?? UNKNOWN,
+                        <>
+                          {poRefText(l.poRef)} · {formatNumber(l.sheets)} sheets
+                        </>,
+                      ] as const,
+                  ),
+                ]}
+                id="trim-from-lot"
+                className="w-full"
               />
             </Field>
+            <InputField
+              id="trim-from-qty"
+              label="Sheets taken"
+              inputMode="decimal"
+              placeholder={quantity || "Same as trimmed"}
+              value={fromQuantity}
+              onValue={setFromQuantity}
+            />
             {chosenLot && (
               <FieldDescription className="sm:col-span-2">
                 {formatNumber(chosenLot.sheets)} sheets free on {poRefText(chosenLot.poRef)}.
@@ -294,16 +284,14 @@ function MoveToTrimBody({
               The job's own sheet to start with: change the size if the leftovers were cut down.
             </FieldDescription>
           )}
-          <Field>
-            <FieldLabel htmlFor="trim-quantity">Trimmed sheets</FieldLabel>
-            <Input
-              id="trim-quantity"
-              inputMode="numeric"
-              placeholder="0"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id="trim-quantity"
+            label="Trimmed sheets"
+            inputMode="numeric"
+            placeholder="0"
+            value={quantity}
+            onValue={setQuantity}
+          />
           <Field>
             <FieldLabel htmlFor="trim-po">Original PO</FieldLabel>
             {jobPos.length > 1 ? (
@@ -338,20 +326,15 @@ function MoveToTrimBody({
         </div>
         <CutOffWarning below={below} anyway={anyway} onAnyway={setAnyway} />
         {from.kind === "job" && (
-          <Field>
-            <FieldLabel htmlFor="trim-from-qty">Cut from (full sheets)</FieldLabel>
-            <Input
-              id="trim-from-qty"
-              inputMode="decimal"
-              placeholder={quantity || "Same as trimmed"}
-              value={fromQuantity}
-              onChange={(e) => setFromQuantity(e.target.value)}
-            />
-            <FieldDescription>
-              The job's unused sheets this came from, when it is not one for one. Reconcile job no
-              longer counts them as with the job.
-            </FieldDescription>
-          </Field>
+          <InputField
+            id="trim-from-qty"
+            label="Cut from (full sheets)"
+            hint="The job's unused sheets this came from, when it is not one for one. Reconcile job no longer counts them as with the job."
+            inputMode="decimal"
+            placeholder={quantity || "Same as trimmed"}
+            value={fromQuantity}
+            onValue={setFromQuantity}
+          />
         )}
         <Field>
           <FieldLabel htmlFor="trim-reason">
@@ -367,14 +350,7 @@ function MoveToTrimBody({
         </Field>
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Move to trim
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Move to trim" disabled={saving} />
     </form>
   );
 }

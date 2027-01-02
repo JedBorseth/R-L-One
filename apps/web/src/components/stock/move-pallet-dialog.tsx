@@ -8,16 +8,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { failureOf } from "@/components/customers/customer-meta";
 import type { Column } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { touchDialog } from "@/components/floor/touch";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatInteger, formatNumber } from "@/lib/format";
@@ -188,16 +183,13 @@ function MoveChosen({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {only ? `Move pallet #${only.id}` : `Move ${formatInteger(seen.length)} pallets`}
-        </DialogTitle>
-        <DialogDescription>
-          {only
-            ? `${formatNumber(only.quantity)} of ${only.partNo}, now at ${only.locationCode}. Pick where it goes.`
-            : `${palletsNamed(seen.map((p) => p.id))}, now at ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}. Pick where they all go.`}
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead
+        title={only ? `Move pallet #${only.id}` : `Move ${formatInteger(seen.length)} pallets`}
+      >
+        {only
+          ? `${formatNumber(only.quantity)} of ${only.partNo}, now at ${only.locationCode}. Pick where it goes.`
+          : `${palletsNamed(seen.map((p) => p.id))}, now at ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}. Pick where they all go.`}
+      </DialogHead>
       <Refusal message={error} />
       <WhereTo
         disabled={saving}
@@ -250,12 +242,9 @@ function MoveByNumber() {
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{asked === null ? "Move a pallet" : `Move pallet #${asked}`}</DialogTitle>
-        <DialogDescription>
-          Scan its load tag, or type the pallet number and press Find. Then pick where it goes.
-        </DialogDescription>
-      </DialogHeader>
+      <DialogHead title={asked === null ? "Move a pallet" : `Move pallet #${asked}`}>
+        Scan its load tag, or type the pallet number and press Find. Then pick where it goes.
+      </DialogHead>
       {last !== null && asked === null && (
         <p
           role="status"
@@ -264,12 +253,7 @@ function MoveByNumber() {
           Pallet #{last.palletId} is at {last.to}. Enter the next pallet, or close.
         </p>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          scans.scanned(scans.text);
-        }}
-      >
+      <form onSubmit={submits(() => scans.scanned(scans.text))}>
         <Field>
           <FieldLabel htmlFor="move-pallet-no">Pallet number</FieldLabel>
           <div className="flex gap-2">

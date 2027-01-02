@@ -1,21 +1,16 @@
 import {
   type ConfirmedKitPartLine,
-  type CurrentUser,
   convertPrice,
   HOME_CURRENCY,
   HOME_PRICE_CURRENCY,
-  InvalidState,
   type IsoDate,
   KitPartProposal,
   kitPartBuyQty,
   kitPartPriceEach,
   moneyText,
   type NewPurchaseOrderLine,
-  type NotFound,
   type PurchaseOrder,
   roundPrice,
-  type UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -24,6 +19,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { componentsFor } from "../production/kitCosting.ts";
 import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
+import { invalid, invalidState } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { buyingRates, supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -44,7 +41,7 @@ const NeedRow = Schema.Struct({
   held: Schema.Number,
   onOrder: Schema.Number,
 });
-const decodeNeeds = Schema.decodeUnknownEffect(Schema.Array(NeedRow));
+const readNeeds = rowsAs(NeedRow);
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -54,22 +51,10 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
  * of, and a buyer confirms the lines to raise. The lines name the kit job, so what arrives is
  * held for the kit.
  */
-export class KitPartPurchasing extends Context.Service<
-  KitPartPurchasing,
+export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
+  "rl-one/purchasing/KitPartPurchasing",
   {
-    readonly proposals: () => Effect.Effect<ReadonlyArray<KitPartProposal>>;
-    readonly raise: (
-      input: RaiseKitPartsInput,
-    ) => Effect.Effect<
-      ReadonlyArray<PurchaseOrder>,
-      NotFound | UnknownReference | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/purchasing/KitPartPurchasing") {
-  static readonly layer = Layer.effect(
-    KitPartPurchasing,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
 
@@ -117,7 +102,7 @@ export class KitPartPurchasing extends Context.Service<
           WHERE k.bought_in AND w.status IN ('open', 'in_progress')
             ${kitWoNos === undefined ? sql`` : sql`AND k.kit_wo_no IN ${sql.in(kitWoNos)}`}
           ORDER BY "requiredBy", k.kit_wo_no, k.seq
-        `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
+        `.pipe(readNeeds);
         const rates = yield* buyingRates(sql);
         return needs.flatMap(({ kind, used, held, onOrder, costed, ...need }) => {
           const requiredQty = componentsFor(need.kitQuantity, need.qtyPerKit);
@@ -152,7 +137,7 @@ export class KitPartPurchasing extends Context.Service<
           const keyOf = (line: { readonly kitWoNo: number; readonly partId: number }) =>
             `${line.kitWoNo}/${line.partId}`;
           if (new Set(input.lines.map(keyOf)).size !== input.lines.length) {
-            return yield* new ValidationFailed({ message: "a kit's part appears on two lines" });
+            return yield* invalid("a kit's part appears on two lines");
           }
           const kitWoNos = [...new Set(input.lines.map((l) => l.kitWoNo))];
           // Lock the kit jobs so two buyers confirming at once cannot order the same part twice.
@@ -176,21 +161,18 @@ export class KitPartPurchasing extends Context.Service<
           for (const line of input.lines) {
             const need = current.get(keyOf(line));
             if (!need) {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(line.kitWoNo),
-                message:
-                  "the kit no longer needs this part: it is closed, or has the part on hand or on order",
-              });
+              return yield* invalidState(
+                "WorksOrder",
+                line.kitWoNo,
+                "the kit no longer needs this part: it is closed, or has the part on hand or on order",
+              );
             }
             const { kind, proposal } = need;
             const currency = yield* supplierCurrency(sql, line.supplierCode);
             const proposed = kitPartPriceEach(proposal, currency, line.quantity);
             const price = line.price ?? proposed;
             if (price === null) {
-              return yield* new ValidationFailed({
-                message: `enter a price for ${proposal.partNo}`,
-              });
+              return yield* invalid(`enter a price for ${proposal.partNo}`);
             }
             // A bought-in spec is a finished part; anything else bought in is an `other` part.
             const type = kind === "finished" ? "stocked_product" : "sundry";
@@ -255,7 +237,9 @@ export class KitPartPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return KitPartPurchasing.of({ proposals, raise });
+      return { proposals, raise };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(KitPartPurchasing, KitPartPurchasing.make);
 }

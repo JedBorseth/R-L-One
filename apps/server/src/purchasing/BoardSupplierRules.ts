@@ -1,15 +1,12 @@
 import {
   BoardSupplierRule,
   BoardSupplierRuleRpcs,
-  type CurrentUser,
   isMsfRule,
   isSizedRule,
-  NotFound,
   rulesOverlap,
   type SaveBoardSupplierRulePayload,
   sameRuleRank,
   UnknownReference,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, notFound } from "../shared/refusals.ts";
 
 const decodeRules = decodeRows(BoardSupplierRule);
 const decodeGrades = decodeRows(Schema.Struct({ grade: Schema.String }));
@@ -50,23 +48,10 @@ export const boardSupplierRules = (sql: SqlClient.SqlClient, materialIds?: Reado
   `);
 
 /** Who board of a grade is bought from first (Setup > Board grades > Preferred suppliers). */
-export class BoardSupplierRules extends Context.Service<
-  BoardSupplierRules,
+export class BoardSupplierRules extends Context.Service<BoardSupplierRules>()(
+  "rl-one/purchasing/BoardSupplierRules",
   {
-    readonly list: Effect.Effect<ReadonlyArray<BoardSupplierRule>>;
-    readonly save: (
-      input: SaveBoardSupplierRulePayload,
-    ) => Effect.Effect<
-      BoardSupplierRule,
-      NotFound | UnknownReference | ValidationFailed,
-      CurrentUser
-    >;
-    readonly remove: (id: number) => Effect.Effect<void, NotFound>;
-  }
->()("rl-one/purchasing/BoardSupplierRules") {
-  static readonly layer = Layer.effect(
-    BoardSupplierRules,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const save = Effect.fn("BoardSupplierRules.save")(
@@ -77,15 +62,11 @@ export class BoardSupplierRules extends Context.Service<
           ] as const;
           for (const [side, min, max] of pairs) {
             if (min !== null && max !== null && min > max) {
-              return yield* new ValidationFailed({
-                message: `The smallest ${side} is more than the largest`,
-              });
+              return yield* invalid(`The smallest ${side} is more than the largest`);
             }
           }
           if (input.minMsf !== null && input.maxMsf !== null && input.minMsf >= input.maxMsf) {
-            return yield* new ValidationFailed({
-              message: "The smallest MSF must be less than the largest",
-            });
+            return yield* invalid("The smallest MSF must be less than the largest");
           }
           if (input.customerCode !== null) {
             const known =
@@ -123,9 +104,9 @@ export class BoardSupplierRules extends Context.Service<
             });
           }
           if (!supplier.sells) {
-            return yield* new ValidationFailed({
-              message: `${supplier.name} doesn't sell ${material.grade}: add its supplier price first`,
-            });
+            return yield* invalid(
+              `${supplier.name} doesn't sell ${material.grade}: add its supplier price first`,
+            );
           }
           const others = (yield* boardSupplierRules(sql, [input.materialId])).filter(
             (r) => r.id !== input.id,
@@ -133,15 +114,15 @@ export class BoardSupplierRules extends Context.Service<
           // One for a customer, some sheets or some MSF goes before a wider one, so both may be.
           const clash = others.find((r) => sameRuleRank(r, input) && rulesOverlap(r, input));
           if (clash) {
-            return yield* new ValidationFailed({
-              message: `${material.grade} already has a rule for ${
+            return yield* invalid(
+              `${material.grade} already has a rule for ${
                 isMsfRule(input)
                   ? "some of these MSF"
                   : isSizedRule(input)
                     ? "some of these sheet sizes"
                     : "every size"
               }${clash.customerName === null ? "" : ` for ${clash.customerName}`} (${clash.supplierName}): change that one`,
-            });
+            );
           }
           const by = yield* actorId;
           const values = {
@@ -166,10 +147,7 @@ export class BoardSupplierRules extends Context.Service<
                 `,
           );
           if (!row) {
-            return yield* new NotFound({
-              entity: "Preferred supplier rule",
-              key: String(input.id),
-            });
+            return yield* notFound("Preferred supplier rule", input.id);
           }
           const saved = yield* boardSupplierRules(sql, [input.materialId]);
           return saved.find((r) => r.id === row.id)!;
@@ -183,13 +161,15 @@ export class BoardSupplierRules extends Context.Service<
           sql`DELETE FROM board_supplier_rules WHERE id = ${id} RETURNING id`,
         );
         if (removed.length === 0) {
-          return yield* new NotFound({ entity: "Preferred supplier rule", key: String(id) });
+          return yield* notFound("Preferred supplier rule", id);
         }
       });
 
       return { list: boardSupplierRules(sql), save, remove };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(BoardSupplierRules, BoardSupplierRules.make);
 }
 
 export const BoardSupplierRuleHandlers = BoardSupplierRuleRpcs.toLayer(

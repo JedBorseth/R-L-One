@@ -10,11 +10,13 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -22,14 +24,7 @@ import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -109,15 +104,12 @@ export function EditInvoiceDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-7xl">
-        <DialogHeader>
-          <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
-          <DialogDescription>
-            Not issued yet, so it can still be corrected. When fewer arrived than were shipped, or
-            some came back, lower the quantity and say why. Goods, tax and the total are worked out
-            again when you save. Add a charge that was forgotten with Add charge. Once issued it is
-            amended with a reason until it is posted, and after that corrected by a credit note.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Edit invoice {invoice.invoiceNo}</>}>
+          Not issued yet, so it can still be corrected. When fewer arrived than were shipped, or
+          some came back, lower the quantity and say why. Goods, tax and the total are worked out
+          again when you save. Add a charge that was forgotten with Add charge. Once issued it is
+          amended with a reason until it is posted, and after that corrected by a credit note.
+        </DialogHead>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -403,14 +395,7 @@ function EditInvoiceForm({
   const someTakeOff = added.length > 0 || kept.some((line) => line.addedByHand);
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="invoice-customer-po">Customer PO</Label>
@@ -674,26 +659,23 @@ function EditInvoiceForm({
                   <td />
                   <td>
                     {charges.length > 0 && (
-                      <Select
+                      <Choice
                         value={line.chargeType || TYPED}
-                        onValueChange={(code) => pickCharge(line.key, code)}
-                      >
-                        <SelectTrigger
-                          aria-label={`Charge item, ${name}`}
-                          size="sm"
-                          className="w-40"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={TYPED}>Typed</SelectItem>
-                          {charges.map((c) => (
-                            <SelectItem key={c.code} value={c.code}>
-                              {c.description ? `${c.code} · ${c.description}` : c.code}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        onChange={(code) => pickCharge(line.key, code)}
+                        options={[
+                          [TYPED, "Typed"],
+                          ...charges.map(
+                            (c) =>
+                              [
+                                c.code,
+                                c.description ? `${c.code} · ${c.description}` : c.code,
+                              ] as const,
+                          ),
+                        ]}
+                        aria-label={`Charge item, ${name}`}
+                        size="sm"
+                        className="w-40"
+                      />
                     )}
                   </td>
                   <td>
@@ -744,26 +726,19 @@ function EditInvoiceForm({
                   </td>
                   <td />
                   <td>
-                    <Select
+                    <Choice
                       value={line.taxCode}
-                      onValueChange={(taxCode) => setNew(line.key, { taxCode })}
-                    >
-                      <SelectTrigger aria-label={`Tax code, ${name}`} size="sm" className="w-36">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {line.taxCode === NO_TAX && (
-                          <SelectItem value={NO_TAX}>The customer's</SelectItem>
-                        )}
-                        {taxCodes
+                      onChange={(taxCode) => setNew(line.key, { taxCode })}
+                      options={[
+                        line.taxCode === NO_TAX && [NO_TAX, "The customer's"],
+                        ...taxCodes
                           .filter((t) => t.active || t.code === line.taxCode)
-                          .map((t) => (
-                            <SelectItem key={t.code} value={t.code}>
-                              {taxCodeLabel(taxCodes, t.code)}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
+                          .map((t) => [t.code, taxCodeLabel(taxCodes, t.code)] as const),
+                      ]}
+                      aria-label={`Tax code, ${name}`}
+                      size="sm"
+                      className="w-36"
+                    />
                   </td>
                   <td />
                   <td className="text-right tabular">
@@ -840,15 +815,7 @@ function EditInvoiceForm({
 
       <Refusal message={error} />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save invoice
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save invoice" busy={busy} />
     </form>
   );
 }

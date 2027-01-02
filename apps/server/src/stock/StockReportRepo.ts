@@ -29,6 +29,7 @@ import { partFound } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { nextDueOn } from "../sales/deliveries.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 import { rollNeeds } from "./rollDemand.ts";
@@ -66,7 +67,7 @@ export interface RetentionInput extends PartRangeInput {
   readonly customerCode?: string;
 }
 
-const decodeMaterialLines = Schema.decodeUnknownEffect(Schema.Array(MaterialStockLine));
+const readMaterialLines = rowsAs(MaterialStockLine);
 const valuedRows = <S extends Schema.Top & { readonly DecodingServices: never }>(line: S) =>
   Schema.decodeUnknownEffect(
     Schema.Array(
@@ -81,30 +82,26 @@ const valuedRows = <S extends Schema.Top & { readonly DecodingServices: never }>
   );
 const decodeMaterialValuation = valuedRows(MaterialValuationLine);
 const decodeFinishedValuation = valuedRows(FinishedValuationLine);
-const decodeStatus = Schema.decodeUnknownEffect(Schema.Array(CustomerStockStatusLine));
-const decodeCover = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      partId: Schema.Int,
-      partNo: Schema.String,
-      description: Schema.String,
-      customerCode: Schema.NullOr(Schema.String),
-      customerName: Schema.NullOr(Schema.String),
-      specNo: Schema.NullOr(ItemNo),
-      free: Schema.Number,
-      onOrder: Schema.Number,
-      toMake: Schema.Number,
-      used4: Schema.Number,
-      used13: Schema.Number,
-      used52: Schema.Number,
-      historyWeeks: Schema.Number,
-      minStock: Schema.Number,
-      reorderLevel: Schema.Number,
-      maxStock: Schema.NullOr(Schema.Number),
-    }),
-  ),
-);
-const decodeRetained = Schema.decodeUnknownEffect(Schema.Array(RetainedPallet));
+const readStatus = rowsAs(CustomerStockStatusLine);
+const readCover = rowsOf({
+  partId: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.NullOr(ItemNo),
+  free: Schema.Number,
+  onOrder: Schema.Number,
+  toMake: Schema.Number,
+  used4: Schema.Number,
+  used13: Schema.Number,
+  used52: Schema.Number,
+  historyWeeks: Schema.Number,
+  minStock: Schema.Number,
+  reorderLevel: Schema.Number,
+  maxStock: Schema.NullOr(Schema.Number),
+});
+const readRetained = rowsAs(RetainedPallet);
 const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
 
 /**
@@ -114,33 +111,10 @@ const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt:
 const STOCK_IMPORTERS: ReadonlyArray<string> = [IMPORT_USER.id, "inventory-import"];
 
 /** The stock reports (go-live questionnaire R1). Read-only. */
-export class StockReportRepo extends Context.Service<
-  StockReportRepo,
+export class StockReportRepo extends Context.Service<StockReportRepo>()(
+  "rl-one/stock/StockReportRepo",
   {
-    readonly materialStockList: (
-      input: MaterialStockListInput,
-    ) => Effect.Effect<ReadonlyArray<MaterialStockLine>>;
-    readonly materialStockValuation: (
-      input: MaterialValuationInput,
-    ) => Effect.Effect<MaterialStockValuation>;
-    readonly finishedStockValuation: (
-      input: FinishedValuationInput,
-    ) => Effect.Effect<FinishedStockValuation>;
-    readonly customerStockStatus: (input: {
-      readonly customerCode?: string;
-      readonly orderedOnly?: boolean;
-    }) => Effect.Effect<ReadonlyArray<CustomerStockStatusLine>>;
-    readonly customerStockRetention: (
-      input: RetentionInput,
-    ) => Effect.Effect<ReadonlyArray<RetainedPallet>>;
-    readonly finishedStockCover: (
-      input: FinishedCoverInput,
-    ) => Effect.Effect<ReadonlyArray<FinishedCoverLine>>;
-  }
->()("rl-one/stock/StockReportRepo") {
-  static readonly layer = Layer.effect(
-    StockReportRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
       const resolveAsAt = (asAt: IsoDate | undefined) =>
@@ -206,7 +180,7 @@ export class StockReportRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY p.kind, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
-        `.pipe(Effect.flatMap(decodeMaterialLines), Effect.orDie);
+        `.pipe(readMaterialLines);
       });
 
       const materialStockValuation = Effect.fn("StockReportRepo.materialStockValuation")(function* (
@@ -343,7 +317,7 @@ export class StockReportRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY p.customer_code, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
-        `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
+        `.pipe(readStatus);
         },
       );
 
@@ -396,7 +370,7 @@ export class StockReportRepo extends Context.Service<
             WHERE ${sql.and(where)}
             ORDER BY bk.since_import DESC, bk.booked_on, pl.id
             LIMIT ${STOCK_REPORT_LIMIT}
-          `.pipe(Effect.flatMap(decodeRetained), Effect.orDie);
+          `.pipe(readRetained);
       });
 
       const finishedStockCover = Effect.fn("StockReportRepo.finishedStockCover")(function* (
@@ -479,7 +453,7 @@ export class StockReportRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY p.customer_code, p.part_no
           LIMIT ${STOCK_REPORT_LIMIT}
-        `.pipe(Effect.flatMap(decodeCover), Effect.orDie);
+        `.pipe(readCover);
         const lines = rows.map(({ used4, used13, used52, historyWeeks, ...row }) => {
           const perWeek13 = sheetsPerWeek(used13, USAGE_BASIS_WEEKS, historyWeeks);
           return new FinishedCoverLine({
@@ -493,14 +467,16 @@ export class StockReportRepo extends Context.Service<
         return input.show === "all" ? lines : lines.filter((l) => l.state !== "ok");
       });
 
-      return StockReportRepo.of({
+      return {
         finishedStockCover,
         materialStockList,
         materialStockValuation,
         finishedStockValuation,
         customerStockStatus,
         customerStockRetention,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(StockReportRepo, StockReportRepo.make);
 }

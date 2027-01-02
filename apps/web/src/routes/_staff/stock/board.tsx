@@ -47,6 +47,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
+import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
@@ -74,13 +75,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause, describeExit } from "@/lib/errors";
@@ -1048,24 +1042,20 @@ function ReorderTable({
             No supplier sells {line.grade}: add a price on Setup › Board grades.
           </span>
         ) : (
-          <Select
+          <Choice
             value={draft.supplierCode}
-            onValueChange={(supplierCode) =>
-              onChange(line.partId, { supplierCode, price: undefined })
-            }
-          >
-            <SelectTrigger aria-label={`Supplier for ${labelOf(line)}`} className="w-32 2xl:w-52">
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {line.suppliers.map((s) => (
-                <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                  {s.supplierName}
-                  {s.byRule ? " (preferred supplier)" : s.preferred ? " (last ordered)" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(supplierCode) => onChange(line.partId, { supplierCode, price: undefined })}
+            options={line.suppliers.map((s) => [
+              s.supplierCode,
+              <>
+                {s.supplierName}
+                {s.byRule ? " (preferred supplier)" : s.preferred ? " (last ordered)" : ""}
+              </>,
+            ])}
+            placeholder="Choose a supplier"
+            aria-label={`Supplier for ${labelOf(line)}`}
+            className="w-32 2xl:w-52"
+          />
         ),
     },
     {

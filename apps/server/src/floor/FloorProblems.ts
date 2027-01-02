@@ -11,10 +11,8 @@ import {
   FloorProblemRecipients,
   FloorProblemSettings,
   type FloorProblemType,
-  InvalidState,
   type ListFloorProblemsInput,
   MachineFloorProblems,
-  NotFound,
   type ReportFloorProblemInput,
   ROLES,
   type Role,
@@ -29,6 +27,8 @@ import { excerptOf, NotificationRepo } from "../notifications/NotificationRepo.t
 import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { BOARD_KINDS } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 
 const name = (alias: string) => `coalesce(nullif(${alias}.name, ''), ${alias}.email)`;
@@ -74,39 +74,27 @@ const NOT_MACHINES = "('ISM', 'BTS')";
 /** How long the office list keeps fixed problems. */
 const FIXED_DAYS = 30;
 
-const decodeProblems = Schema.decodeUnknownEffect(Schema.Array(FloorProblem));
-const decodeMachines = Schema.decodeUnknownEffect(Schema.Array(FloorProblemMachine));
-const decodeRecipientRows = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      type: Schema.String,
-      email: Schema.NullOr(Schema.String),
-      name: Schema.NullOr(Schema.String),
-      role: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeStep = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      operationId: Schema.Int,
-      woNo: Schema.Int,
-      machineCode: Schema.String,
-      dieId: Schema.NullOr(Schema.Int),
-      dieRef: Schema.NullOr(Schema.String),
-      plateId: Schema.NullOr(Schema.Int),
-      plateRef: Schema.NullOr(Schema.String),
-      poNo: Schema.NullOr(Schema.Int),
-      supplierCode: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
-const decodeState = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, status: Schema.String })),
-);
-const decodeUsers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.String, email: Schema.String })),
-);
+const readProblems = rowsAs(FloorProblem);
+const readMachines = rowsAs(FloorProblemMachine);
+const readRecipientRows = rowsOf({
+  type: Schema.String,
+  email: Schema.NullOr(Schema.String),
+  name: Schema.NullOr(Schema.String),
+  role: Schema.NullOr(Schema.String),
+});
+const readStep = rowsOf({
+  operationId: Schema.Int,
+  woNo: Schema.Int,
+  machineCode: Schema.String,
+  dieId: Schema.NullOr(Schema.Int),
+  dieRef: Schema.NullOr(Schema.String),
+  plateId: Schema.NullOr(Schema.Int),
+  plateRef: Schema.NullOr(Schema.String),
+  poNo: Schema.NullOr(Schema.Int),
+  supplierCode: Schema.NullOr(Schema.String),
+});
+const readState = rowsOf({ id: Schema.Int, status: Schema.String });
+const readUsers = rowsOf({ id: Schema.String, email: Schema.String });
 
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
@@ -115,108 +103,85 @@ const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).
  * the machine's tablet, the people set for each kind are alerted on the bell, the office answers
  * Seen or Fixed with a short reply, and managers turn it on line by line.
  */
-export class FloorProblems extends Context.Service<
-  FloorProblems,
-  {
-    readonly forMachine: (machineCode: string) => Effect.Effect<MachineFloorProblems, NotFound>;
-    readonly report: (
-      input: ReportFloorProblemInput,
-    ) => Effect.Effect<FloorProblem, NotFound | InvalidState, CurrentUser>;
-    readonly list: (input: ListFloorProblemsInput) => Effect.Effect<ReadonlyArray<FloorProblem>>;
-    readonly answer: (
-      input: AnswerFloorProblemInput,
-    ) => Effect.Effect<FloorProblem, NotFound | InvalidState, CurrentUser>;
-    readonly settings: Effect.Effect<FloorProblemSettings>;
-    readonly setOn: (
-      machineCode: string,
-      on: boolean,
-    ) => Effect.Effect<FloorProblemSettings, NotFound, CurrentUser>;
-    readonly setRecipients: (
-      input: SetFloorProblemRecipientsInput,
-    ) => Effect.Effect<FloorProblemSettings, InvalidState>;
-  }
->()("rl-one/floor/FloorProblems") {
-  static readonly layer = Layer.effect(
-    FloorProblems,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const floor = yield* FloorRepo;
-      const notifications = yield* NotificationRepo;
+export class FloorProblems extends Context.Service<FloorProblems>()("rl-one/floor/FloorProblems", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const floor = yield* FloorRepo;
+    const notifications = yield* NotificationRepo;
 
-      const problems = (where: ReturnType<typeof sql.and>, order: string) =>
-        sql`
+    const problems = (where: ReturnType<typeof sql.and>, order: string) =>
+      sql`
           ${sql.literal(PROBLEM_SQL)}
           WHERE ${where}
           ORDER BY ${sql.literal(order)}
           LIMIT 500
-        `.pipe(Effect.flatMap(decodeProblems), Effect.orDie);
+        `.pipe(readProblems);
 
-      const one = Effect.fn("FloorProblems.one")(function* (id: number) {
-        const [row] = yield* problems(sql.and([sql`f.id = ${id}`]), "f.id");
-        if (!row) return yield* new NotFound({ entity: "FloorProblem", key: String(id) });
-        return row;
-      });
+    const one = Effect.fn("FloorProblems.one")(function* (id: number) {
+      const [row] = yield* problems(sql.and([sql`f.id = ${id}`]), "f.id");
+      if (!row) return yield* notFound("FloorProblem", id);
+      return row;
+    });
 
-      const isOn = (code: string) =>
-        sql`SELECT 1 AS one FROM floor_problem_machines WHERE machine_code = ${code}`.pipe(
-          Effect.map((rows) => rows.length > 0),
-          Effect.orDie,
-        );
+    const isOn = (code: string) =>
+      sql`SELECT 1 AS one FROM floor_problem_machines WHERE machine_code = ${code}`.pipe(
+        Effect.map((rows) => rows.length > 0),
+        Effect.orDie,
+      );
 
-      const forMachine = Effect.fn("FloorProblems.forMachine")(function* (machineCode: string) {
-        const line = yield* floor.line(machineCode);
-        const today = businessDate();
-        const [on, rows] = yield* Effect.all(
-          [
-            isOn(line.code),
-            problems(
-              sql.and([
-                sql`f.machine_code = ${line.code}`,
-                sql`(f.status <> 'fixed'
+    const forMachine = Effect.fn("FloorProblems.forMachine")(function* (machineCode: string) {
+      const line = yield* floor.line(machineCode);
+      const today = businessDate();
+      const [on, rows] = yield* Effect.all(
+        [
+          isOn(line.code),
+          problems(
+            sql.and([
+              sql`f.machine_code = ${line.code}`,
+              sql`(f.status <> 'fixed'
                      OR (f.fixed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}::date)`,
-              ]),
-              "f.reported_at DESC, f.id DESC",
-            ),
-          ],
-          { concurrency: "unbounded" },
-        );
-        return new MachineFloorProblems({ machineCode: line.code, on, problems: rows });
-      });
+            ]),
+            "f.reported_at DESC, f.id DESC",
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      return new MachineFloorProblems({ machineCode: line.code, on, problems: rows });
+    });
 
-      /**
-       * Who a kind of problem alerts: the people set for it and everyone holding a role set for
-       * it, or whoever runs the plant (Admin, Manager and Production) when nobody is; never a disabled account or someone who can't open
-       * jobs. Whoever reported it is told too if they are set for it: a tablet's account is
-       * rarely set, and someone trying it out sees that it works.
-       */
-      const recipientsOf = (type: FloorProblemType) =>
-        Effect.gen(function* () {
-          const set = sql`
+    /**
+     * Who a kind of problem alerts: the people set for it and everyone holding a role set for
+     * it, or whoever runs the plant (Admin, Manager and Production) when nobody is; never a disabled account or someone who can't open
+     * jobs. Whoever reported it is told too if they are set for it: a tablet's account is
+     * rarely set, and someone trying it out sees that it works.
+     */
+    const recipientsOf = (type: FloorProblemType) =>
+      Effect.gen(function* () {
+        const set = sql`
             (u.id IN (SELECT fr.user_id FROM floor_problem_recipients fr
                       WHERE fr.problem_type = ${type} AND fr.user_id IS NOT NULL)
              OR EXISTS (SELECT 1 FROM staff_roles sr
                         JOIN floor_problem_recipients fr
                           ON fr.role = sr.role AND fr.problem_type = ${type}
                         WHERE sr.user_id = u.id))`;
-          const fallback = sql`
+        const fallback = sql`
             (NOT EXISTS (SELECT 1 FROM floor_problem_recipients fr WHERE fr.problem_type = ${type})
              AND EXISTS (SELECT 1 FROM staff_roles sr
                          WHERE sr.user_id = u.id AND sr.role IN ('admin', 'manager', 'production')))`;
-          const staff = yield* staffWhere(sql, sql`(${set} OR ${fallback})`);
-          return staff
-            .filter((person) => canOpen("job", person))
-            .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
-        });
+        const staff = yield* staffWhere(sql, sql`(${set} OR ${fallback})`);
+        return staff
+          .filter((person) => canOpen("job", person))
+          .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+      });
 
-      const report = Effect.fn("FloorProblems.report")(function* (input: ReportFloorProblemInput) {
-        const user = yield* CurrentUser;
-        const line = yield* floor.line(input.machineCode);
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "FloorProblem", key: line.code, message });
-        if (!(yield* isOn(line.code))) {
-          return yield* refuse(`${line.code} does not take problem reports yet`);
-        }
-        const [step] = yield* sql`
+    const report = Effect.fn("FloorProblems.report")(function* (input: ReportFloorProblemInput) {
+      const user = yield* CurrentUser;
+      const line = yield* floor.line(input.machineCode);
+      const refuse = (message: string) => invalidState("FloorProblem", line.code, message);
+      if (!(yield* isOn(line.code))) {
+        return yield* refuse(`${line.code} does not take problem reports yet`);
+      }
+      const [step] = yield* sql`
           SELECT o.id AS "operationId", o.wo_no AS "woNo", o.machine_code AS "machineCode",
                  (SELECT t.id FROM tooling t
                   WHERE t.kind = 'die' AND t.condition <> 'retired' AND coalesce(v.die_cut, false)
@@ -247,38 +212,38 @@ export class FloorProblems extends Context.Service<
             LIMIT 1
           ) bp ON true
           WHERE o.id = ${input.operationId}
-        `.pipe(Effect.flatMap(decodeStep), Effect.orDie);
-        if (!step) {
-          return yield* new NotFound({ entity: "JobOperation", key: String(input.operationId) });
-        }
-        if (!line.machines.some((m) => m.code === step.machineCode)) {
-          return yield* refuse(`job ${step.woNo} does not run on ${line.code}`);
-        }
-        if (input.attachmentId !== undefined) {
-          const photo = yield* sql`
+        `.pipe(readStep);
+      if (!step) {
+        return yield* notFound("JobOperation", input.operationId);
+      }
+      if (!line.machines.some((m) => m.code === step.machineCode)) {
+        return yield* refuse(`job ${step.woNo} does not run on ${line.code}`);
+      }
+      if (input.attachmentId !== undefined) {
+        const photo = yield* sql`
             SELECT 1 AS one FROM attachments WHERE id = ${input.attachmentId} AND wo_no = ${step.woNo}
           `.pipe(Effect.orDie);
-          if (photo.length === 0) return yield* refuse(`that photo is not on job ${step.woNo}`);
-        }
-        const operatorCode = input.operatorCode?.trim() || null;
-        if (operatorCode !== null) {
-          const known = yield* sql`
+        if (photo.length === 0) return yield* refuse(`that photo is not on job ${step.woNo}`);
+      }
+      const operatorCode = input.operatorCode?.trim() || null;
+      if (operatorCode !== null) {
+        const known = yield* sql`
             SELECT 1 AS one FROM reference_codes WHERE kind = 'operator' AND code = ${operatorCode}
           `.pipe(Effect.orDie);
-          if (known.length === 0) return yield* refuse(`there is no operator ${operatorCode}`);
-        }
+        if (known.length === 0) return yield* refuse(`there is no operator ${operatorCode}`);
+      }
 
-        const tool =
-          input.type === "die"
-            ? { id: step.dieId, number: step.dieRef }
-            : input.type === "plate"
-              ? { id: step.plateId, number: step.plateRef }
-              : { id: null, number: null };
-        const board = input.type === "board";
-        const recipients = yield* recipientsOf(input.type);
-        const note = input.note?.trim() ?? "";
+      const tool =
+        input.type === "die"
+          ? { id: step.dieId, number: step.dieRef }
+          : input.type === "plate"
+            ? { id: step.plateId, number: step.plateRef }
+            : { id: null, number: null };
+      const board = input.type === "board";
+      const recipients = yield* recipientsOf(input.type);
+      const note = input.note?.trim() ?? "";
 
-        const [row] = yield* sql<{ id: number }>`
+      const [row] = yield* sql<{ id: number }>`
           INSERT INTO floor_problems (problem_type, stopped, machine_code, job_operation_id, wo_no,
                                       operator_code, supplier_code, po_no, tooling_id,
                                       tooling_number, note, attachment_id, alerted, reported_by)
@@ -289,75 +254,71 @@ export class FloorProblems extends Context.Service<
                   ${recipients.map((r) => r.name || r.email)}::text[], ${user.id})
           RETURNING id
         `.pipe(Effect.orDie);
-        const problem = yield* one(row!.id);
+      const problem = yield* one(row!.id);
 
-        const details = [
-          FLOOR_PROBLEM_TYPE_LABELS[problem.type],
-          problem.stopped ? "machine stopped" : "still running",
-          problem.operatorName,
-          problem.supplierName &&
-            `${problem.supplierName}${problem.poNo ? ` PO ${problem.poNo}` : ""}`,
-          problem.toolingNumber &&
-            `${problem.type === "die" ? "die" : "plate"} ${problem.toolingNumber}`,
-          problem.attachmentId !== null ? "photo" : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        yield* notifications.notify(
-          recipients.map((person) => ({
-            userId: person.id,
-            kind: "problem" as const,
-            actorId: user.id,
-            actorName: user.name || user.email,
-            recordKind: "job" as const,
-            recordKey: String(step.woNo),
-            recordLabel: `Job ${step.woNo} · ${problem.stepMachineCode ?? line.code}`,
-            path: `/floor-problems?problem=${problem.id}`,
-            commentId: null,
-            excerpt: excerptOf(note === "" ? details : `${details}: ${note}`),
-          })),
+      const details = [
+        FLOOR_PROBLEM_TYPE_LABELS[problem.type],
+        problem.stopped ? "machine stopped" : "still running",
+        problem.operatorName,
+        problem.supplierName &&
+          `${problem.supplierName}${problem.poNo ? ` PO ${problem.poNo}` : ""}`,
+        problem.toolingNumber &&
+          `${problem.type === "die" ? "die" : "plate"} ${problem.toolingNumber}`,
+        problem.attachmentId !== null ? "photo" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      yield* notifications.notify(
+        recipients.map((person) => ({
+          userId: person.id,
+          kind: "problem" as const,
+          actorId: user.id,
+          actorName: user.name || user.email,
+          recordKind: "job" as const,
+          recordKey: String(step.woNo),
+          recordLabel: `Job ${step.woNo} · ${problem.stepMachineCode ?? line.code}`,
+          path: `/floor-problems?problem=${problem.id}`,
+          commentId: null,
+          excerpt: excerptOf(note === "" ? details : `${details}: ${note}`),
+        })),
+      );
+      return problem;
+    });
+
+    const list = Effect.fn("FloorProblems.list")(function* (input: ListFloorProblemsInput) {
+      if (input.woNo !== undefined) {
+        return yield* problems(
+          sql.and([sql`f.wo_no = ${input.woNo}`]),
+          "f.reported_at DESC, f.id DESC",
         );
-        return problem;
-      });
-
-      const list = Effect.fn("FloorProblems.list")(function* (input: ListFloorProblemsInput) {
-        if (input.woNo !== undefined) {
-          return yield* problems(
-            sql.and([sql`f.wo_no = ${input.woNo}`]),
-            "f.reported_at DESC, f.id DESC",
+      }
+      return input.show === "fixed"
+        ? yield* problems(
+            sql.and([
+              sql`f.status = 'fixed'`,
+              sql`f.fixed_at > now() - make_interval(days => ${FIXED_DAYS})`,
+            ]),
+            "f.fixed_at DESC, f.id DESC",
+          )
+        : yield* problems(
+            sql.and([sql`f.status <> 'fixed'`]),
+            "f.stopped DESC, f.reported_at, f.id",
           );
-        }
-        return input.show === "fixed"
-          ? yield* problems(
-              sql.and([
-                sql`f.status = 'fixed'`,
-                sql`f.fixed_at > now() - make_interval(days => ${FIXED_DAYS})`,
-              ]),
-              "f.fixed_at DESC, f.id DESC",
-            )
-          : yield* problems(
-              sql.and([sql`f.status <> 'fixed'`]),
-              "f.stopped DESC, f.reported_at, f.id",
-            );
-      });
+    });
 
-      const answer = Effect.fn("FloorProblems.answer")(function* (input: AnswerFloorProblemInput) {
-        const userId = yield* actorId;
-        const id = input.problemId;
-        const reply = input.reply?.trim() ?? "";
-        yield* Effect.gen(function* () {
-          const [row] = yield* sql`
+    const answer = Effect.fn("FloorProblems.answer")(function* (input: AnswerFloorProblemInput) {
+      const userId = yield* actorId;
+      const id = input.problemId;
+      const reply = input.reply?.trim() ?? "";
+      yield* Effect.gen(function* () {
+        const [row] = yield* sql`
             SELECT id, status FROM floor_problems WHERE id = ${id} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeState), Effect.orDie);
-          if (!row) return yield* new NotFound({ entity: "FloorProblem", key: String(id) });
-          if (row.status === "fixed") {
-            return yield* new InvalidState({
-              entity: "FloorProblem",
-              key: String(id),
-              message: "the problem is already fixed",
-            });
-          }
-          yield* sql`
+          `.pipe(readState);
+        if (!row) return yield* notFound("FloorProblem", id);
+        if (row.status === "fixed") {
+          return yield* invalidState("FloorProblem", id, "the problem is already fixed");
+        }
+        yield* sql`
             UPDATE floor_problems
             SET status = ${input.status},
                 seen_by = coalesce(seen_by, ${userId}), seen_at = coalesce(seen_at, now()),
@@ -367,14 +328,14 @@ export class FloorProblems extends Context.Service<
                 replied_by = ${reply === "" ? sql`replied_by` : userId}
             WHERE id = ${id}
           `.pipe(Effect.orDie);
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
-        return yield* one(id);
-      });
+      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      return yield* one(id);
+    });
 
-      const settings = Effect.gen(function* () {
-        const [machines, rows] = yield* Effect.all(
-          [
-            sql`
+    const settings = Effect.gen(function* () {
+      const [machines, rows] = yield* Effect.all(
+        [
+          sql`
               SELECT m.code AS "machineCode", m.description,
                      fm.machine_code IS NOT NULL AS "on",
                      fm.turned_on_at AS "turnedOnAt", ${sql.literal(name("u"))} AS "turnedOnByName"
@@ -384,94 +345,97 @@ export class FloorProblems extends Context.Service<
               WHERE m.active AND m.code = coalesce(m.planning_resource_code, m.code)
                 AND m.code NOT IN ${sql.literal(NOT_MACHINES)}
               ORDER BY m.planning_seq NULLS LAST, m.code
-            `.pipe(Effect.flatMap(decodeMachines), Effect.orDie),
-            sql`
+            `.pipe(readMachines),
+          sql`
               SELECT fr.problem_type AS type, u.email, ${sql.literal(name("u"))} AS name, fr.role
               FROM floor_problem_recipients fr
               LEFT JOIN auth_user u ON u.id = fr.user_id
               ORDER BY coalesce(nullif(u.name, ''), u.email), fr.role
-            `.pipe(Effect.flatMap(decodeRecipientRows), Effect.orDie),
-          ],
-          { concurrency: "unbounded" },
-        );
-        return new FloorProblemSettings({
-          machines,
-          recipients: FLOOR_PROBLEM_TYPES.map((type) => {
-            const mine = rows.filter((r) => r.type === type);
-            return new FloorProblemRecipients({
-              type,
-              people: mine.flatMap((r) =>
-                r.email === null
-                  ? []
-                  : [new FloorProblemPerson({ email: r.email, name: r.name ?? r.email })],
-              ),
-              roles: ROLES.filter((role) => mine.some((r) => r.role === role)),
-            });
-          }),
-        });
-      }).pipe(Effect.withSpan("FloorProblems.settings"));
+            `.pipe(readRecipientRows),
+        ],
+        { concurrency: "unbounded" },
+      );
+      return new FloorProblemSettings({
+        machines,
+        recipients: FLOOR_PROBLEM_TYPES.map((type) => {
+          const mine = rows.filter((r) => r.type === type);
+          return new FloorProblemRecipients({
+            type,
+            people: mine.flatMap((r) =>
+              r.email === null
+                ? []
+                : [new FloorProblemPerson({ email: r.email, name: r.name ?? r.email })],
+            ),
+            roles: ROLES.filter((role) => mine.some((r) => r.role === role)),
+          });
+        }),
+      });
+    }).pipe(Effect.withSpan("FloorProblems.settings"));
 
-      const setOn = Effect.fn("FloorProblems.setOn")(function* (machineCode: string, on: boolean) {
-        const line = yield* floor.line(machineCode);
-        const userId = yield* actorId;
-        yield* (
-          on
-            ? sql`
+    const setOn = Effect.fn("FloorProblems.setOn")(function* (machineCode: string, on: boolean) {
+      const line = yield* floor.line(machineCode);
+      const userId = yield* actorId;
+      yield* (
+        on
+          ? sql`
                 INSERT INTO floor_problem_machines (machine_code, turned_on_by)
                 VALUES (${line.code}, ${userId})
                 ON CONFLICT (machine_code) DO NOTHING
               `
-            : sql`DELETE FROM floor_problem_machines WHERE machine_code = ${line.code}`
-        ).pipe(Effect.orDie);
-        return yield* settings;
-      });
+          : sql`DELETE FROM floor_problem_machines WHERE machine_code = ${line.code}`
+      ).pipe(Effect.orDie);
+      return yield* settings;
+    });
 
-      const setRecipients = Effect.fn("FloorProblems.setRecipients")(function* (
-        input: SetFloorProblemRecipientsInput,
-      ) {
-        const emails = [...new Set(input.emails.map((e) => e.trim().toLowerCase()))];
-        const users =
-          emails.length === 0
-            ? []
-            : yield* sql`
+    const setRecipients = Effect.fn("FloorProblems.setRecipients")(function* (
+      input: SetFloorProblemRecipientsInput,
+    ) {
+      const emails = [...new Set(input.emails.map((e) => e.trim().toLowerCase()))];
+      const users =
+        emails.length === 0
+          ? []
+          : yield* sql`
                 SELECT id, lower(email) AS email FROM auth_user WHERE lower(email) IN ${sql.in(emails)}
-              `.pipe(Effect.flatMap(decodeUsers), Effect.orDie);
-        const missing = emails.filter((e) => !users.some((u) => u.email === e));
-        if (missing.length > 0) {
-          return yield* new InvalidState({
-            entity: "FloorProblemRecipients",
-            key: input.type,
-            message: `${missing.join(", ")} has not signed in to RL One yet`,
-          });
-        }
-        const roles = [...new Set(input.roles)].filter(isRole);
-        yield* Effect.gen(function* () {
-          yield* sql`DELETE FROM floor_problem_recipients WHERE problem_type = ${input.type}`;
-          for (const u of users) {
-            yield* sql`
+              `.pipe(readUsers);
+      const missing = emails.filter((e) => !users.some((u) => u.email === e));
+      if (missing.length > 0) {
+        return yield* invalidState(
+          "FloorProblemRecipients",
+          input.type,
+          `${missing.join(", ")} has not signed in to RL One yet`,
+        );
+      }
+      const roles = [...new Set(input.roles)].filter(isRole);
+      yield* Effect.gen(function* () {
+        yield* sql`DELETE FROM floor_problem_recipients WHERE problem_type = ${input.type}`;
+        for (const u of users) {
+          yield* sql`
               INSERT INTO floor_problem_recipients (problem_type, user_id)
               VALUES (${input.type}, ${u.id})
             `;
-          }
-          for (const role of roles) {
-            yield* sql`
+        }
+        for (const role of roles) {
+          yield* sql`
               INSERT INTO floor_problem_recipients (problem_type, role)
               VALUES (${input.type}, ${role})
             `;
-          }
-        }).pipe(sql.withTransaction, Effect.orDie);
-        return yield* settings;
-      });
+        }
+      }).pipe(sql.withTransaction, Effect.orDie);
+      return yield* settings;
+    });
 
-      return FloorProblems.of({
-        forMachine,
-        report,
-        list,
-        answer,
-        settings,
-        setOn,
-        setRecipients,
-      });
-    }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+    return {
+      forMachine,
+      report,
+      list,
+      answer,
+      settings,
+      setOn,
+      setRecipients,
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(FloorProblems, FloorProblems.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

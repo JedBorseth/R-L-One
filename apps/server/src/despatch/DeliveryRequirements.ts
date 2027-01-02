@@ -1,11 +1,4 @@
-import {
-  type CurrentUser,
-  InvalidState,
-  NotFound,
-  OrderNote,
-  type RescheduleDeliveriesPayload,
-  ValidationFailed,
-} from "@rl-one/domain";
+import { OrderNote, type RescheduleDeliveriesPayload } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,15 +7,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { promisedAfter, recordMove } from "../sales/dateMoves.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { actorId } from "../shared/Actor.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
-const decodeNotes = Schema.decodeUnknownEffect(Schema.Array(OrderNote));
-const decodeLines = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, orderNo: Schema.Int, status: Schema.String })),
-);
-const decodeCallOffs = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, lineId: Schema.Int, dueOn: Schema.String })),
-);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readNotes = rowsAs(OrderNote);
+const readLines = rowsOf({ id: Schema.Int, orderNo: Schema.Int, status: Schema.String });
+const readCallOffs = rowsOf({ id: Schema.Int, lineId: Schema.Int, dueOn: Schema.String });
+const readIds = rowsOf({ id: Schema.Int });
 
 const NOTE_SELECT = `
   SELECT n.id, n.order_no AS "orderNo", n.note, u.name AS "createdBy", n.created_at AS "createdAt"
@@ -33,22 +24,10 @@ const NOTE_SELECT = `
  * What staff do from the delivery requirements (SOPe017) besides despatching: move several
  * rows to a new due date at once (`Update` with "RescheduleDate") and note an order (`Note`).
  */
-export class DeliveryRequirements extends Context.Service<
-  DeliveryRequirements,
+export class DeliveryRequirements extends Context.Service<DeliveryRequirements>()(
+  "rl-one/despatch/DeliveryRequirements",
   {
-    readonly reschedule: (
-      input: RescheduleDeliveriesPayload,
-    ) => Effect.Effect<number, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly listNotes: (orderNo: number) => Effect.Effect<ReadonlyArray<OrderNote>>;
-    readonly addNote: (
-      orderNo: number,
-      note: string,
-    ) => Effect.Effect<OrderNote, NotFound | ValidationFailed, CurrentUser>;
-  }
->()("rl-one/despatch/DeliveryRequirements") {
-  static readonly layer = Layer.effect(
-    DeliveryRequirements,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const amendments = yield* OrderLineAmendments;
 
@@ -66,16 +45,16 @@ export class DeliveryRequirements extends Context.Service<
               WHERE id IN ${sql.in(lineIds)}
               ORDER BY id
               FOR UPDATE
-            `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+            `.pipe(readLines);
             for (const id of lineIds) {
               const line = lines.find((l) => l.id === id);
-              if (!line) return yield* new NotFound({ entity: "SalesOrderLine", key: String(id) });
+              if (!line) return yield* notFound("SalesOrderLine", id);
               if (line.status !== "open") {
-                return yield* new InvalidState({
-                  entity: "SalesOrderLine",
-                  key: String(id),
-                  message: `Order line ${line.orderNo} is ${line.status}: only open lines can be rescheduled`,
-                });
+                return yield* invalidState(
+                  "SalesOrderLine",
+                  id,
+                  `Order line ${line.orderNo} is ${line.status}: only open lines can be rescheduled`,
+                );
               }
             }
             const callOffIds = input.targets.flatMap((t) =>
@@ -89,7 +68,7 @@ export class DeliveryRequirements extends Context.Service<
                     FROM sales_order_call_offs
                     WHERE id IN ${sql.in(callOffIds)}
                     FOR UPDATE
-                  `.pipe(Effect.flatMap(decodeCallOffs), Effect.orDie);
+                  `.pipe(readCallOffs);
 
             let moved = 0;
             const movedLines = new Set<number>();
@@ -114,9 +93,9 @@ export class DeliveryRequirements extends Context.Service<
               } else {
                 const callOff = callOffs.find((c) => c.id === target.callOffId);
                 if (callOff?.lineId !== target.salesOrderLineId) {
-                  return yield* new ValidationFailed({
-                    message: `Call-off ${target.callOffId} is not on order line ${target.salesOrderLineId}`,
-                  });
+                  return yield* invalid(
+                    `Call-off ${target.callOffId} is not on order line ${target.salesOrderLineId}`,
+                  );
                 }
                 if (callOff.dueOn !== input.dueOn) {
                   yield* sql`
@@ -155,15 +134,12 @@ export class DeliveryRequirements extends Context.Service<
           }).pipe(sql.withTransaction);
         },
         Effect.catchTag("SqlError", Effect.die),
-        Effect.catchTag("BelowMinimumOrderValue", (e) =>
-          Effect.fail(new ValidationFailed({ message: e.message })),
-        ),
+        Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.fail(invalid(e.message))),
       );
 
       const listNotes = (orderNo: number) =>
         sql`${sql.literal(NOTE_SELECT)} WHERE n.order_no = ${orderNo} ORDER BY n.created_at, n.id`.pipe(
-          Effect.flatMap(decodeNotes),
-          Effect.orDie,
+          readNotes,
           Effect.withSpan("DeliveryRequirements.listNotes"),
         );
 
@@ -172,25 +148,26 @@ export class DeliveryRequirements extends Context.Service<
         note: string,
       ) {
         const text = note.trim();
-        if (text === "") return yield* new ValidationFailed({ message: "Write the note" });
+        if (text === "") return yield* invalid("Write the note");
         const [order] = yield* sql`
           SELECT order_no AS id FROM sales_orders WHERE order_no = ${orderNo}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (!order) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+        `.pipe(readIds);
+        if (!order) return yield* notFound("SalesOrder", orderNo);
         const createdBy = yield* actorId;
         const [row] = yield* sql`
           INSERT INTO sales_order_notes (order_no, note, created_by)
           VALUES (${orderNo}, ${text}, ${createdBy})
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         const [saved] = yield* sql`${sql.literal(NOTE_SELECT)} WHERE n.id = ${row!.id}`.pipe(
-          Effect.flatMap(decodeNotes),
-          Effect.orDie,
+          readNotes,
         );
         return saved!;
       });
 
-      return DeliveryRequirements.of({ reschedule, listNotes, addNote });
+      return { reschedule, listNotes, addNote };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(DeliveryRequirements, DeliveryRequirements.make);
 }

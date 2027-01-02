@@ -19,8 +19,11 @@ import { ScaleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { condensedTable } from "@/components/data-table/condensed";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
@@ -28,23 +31,9 @@ import { inchesTo16ths } from "@/components/stock/trim-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -83,14 +72,11 @@ export function ReconcileJobDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
-        <DialogHeader>
-          <DialogTitle>Reconcile job</DialogTitle>
-          <DialogDescription>
-            What job {job.woNo} planned against what really happened. Saving issues or returns
-            board, books scrap and corrects the stock count in one step, and keeps it all on the
-            job's History.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Reconcile job">
+          What job {job.woNo} planned against what really happened. Saving issues or returns board,
+          books scrap and corrects the stock count in one step, and keeps it all on the job's
+          History.
+        </DialogHead>
         {open && <ReconcileLoader job={job} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -552,50 +538,39 @@ function ReconcileForm({
         <div className="grid gap-3 rounded-lg border p-3" data-testid="reconcile-trim">
           <p className="text-sm font-medium">Trim</p>
           <div className="grid gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
-            <Field>
-              <FieldLabel htmlFor="reconcile-trim-sheets">Leftovers to trim</FieldLabel>
-              <Input
-                id="reconcile-trim-sheets"
-                inputMode="numeric"
-                placeholder="Sheets"
-                value={trimText}
-                onChange={(e) => setTrimText(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="reconcile-trim-width">Width (in)</FieldLabel>
-              <Input
-                id="reconcile-trim-width"
-                reads="size"
-                value={trimWidth}
-                onChange={(e) => setTrimWidth(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="reconcile-trim-length">Length (in)</FieldLabel>
-              <Input
-                id="reconcile-trim-length"
-                reads="size"
-                value={trimLength}
-                onChange={(e) => setTrimLength(e.target.value)}
-              />
-            </Field>
+            <InputField
+              id="reconcile-trim-sheets"
+              label="Leftovers to trim"
+              inputMode="numeric"
+              placeholder="Sheets"
+              value={trimText}
+              onValue={setTrimText}
+            />
+            <InputField
+              id="reconcile-trim-width"
+              label="Width (in)"
+              reads="size"
+              value={trimWidth}
+              onValue={setTrimWidth}
+            />
+            <InputField
+              id="reconcile-trim-length"
+              label="Length (in)"
+              reads="size"
+              value={trimLength}
+              onValue={setTrimLength}
+            />
           </div>
           {trimText.trim() !== "" && jobPos.length > 1 && (
             <Field>
               <FieldLabel htmlFor="reconcile-trim-po">From PO</FieldLabel>
-              <Select value={trimPo} onValueChange={setTrimPo}>
-                <SelectTrigger id="reconcile-trim-po" className="w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {jobPos.map((po) => (
-                    <SelectItem key={po ?? UNKNOWN_PO} value={po ?? UNKNOWN_PO}>
-                      {poRefText(po)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Choice
+                value={trimPo}
+                onChange={setTrimPo}
+                options={jobPos.map((po) => [po ?? UNKNOWN_PO, poRefText(po)])}
+                id="reconcile-trim-po"
+                className="w-48"
+              />
             </Field>
           )}
           {trimBelow.length > 0 && (
@@ -649,18 +624,15 @@ function ReconcileForm({
       {needsOperator && (
         <Field>
           <FieldLabel htmlFor="reconcile-operator">Run by</FieldLabel>
-          <Select value={operatorCode} onValueChange={setOperatorCode}>
-            <SelectTrigger id="reconcile-operator" aria-label="Run by" className="w-64">
-              <SelectValue placeholder="Who ran the last step" />
-            </SelectTrigger>
-            <SelectContent>
-              {operators.map((o) => (
-                <SelectItem key={o.code} value={o.code}>
-                  {o.description || o.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={operatorCode}
+            onChange={setOperatorCode}
+            options={operators.map((o) => [o.code, o.description || o.code])}
+            placeholder="Who ran the last step"
+            id="reconcile-operator"
+            aria-label="Run by"
+            className="w-64"
+          />
         </Field>
       )}
 
@@ -681,15 +653,16 @@ function ReconcileForm({
 
       <Refusal message={error} plain />
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          <ScaleIcon />
-          Save reconciliation
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        save={
+          <>
+            <ScaleIcon />
+            Save reconciliation
+          </>
+        }
+        disabled={busy}
+      />
     </form>
   );
 }

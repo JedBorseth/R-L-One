@@ -1,17 +1,10 @@
 import { LoaderCircleIcon, SaveIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -184,27 +177,21 @@ function SaveMarathonBody() {
   if (done) {
     return (
       <>
-        <DialogHeader>
-          <DialogTitle>Saved</DialogTitle>
-          <DialogDescription>
-            Saved in {clicks} clicks. Nothing had changed, so nothing was saved.
-          </DialogDescription>
-        </DialogHeader>
+        <DialogHead title="Saved">
+          Saved in {clicks} clicks. Nothing had changed, so nothing was saved.
+        </DialogHead>
         <Bar progress={100} />
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setClicks(0);
-              setIndex(0);
-            }}
-          >
-            Save again
-          </Button>
+        <DialogButtons
+          onCancel={() => {
+            setClicks(0);
+            setIndex(0);
+          }}
+          cancel="Save again"
+        >
           <DialogClose asChild>
             <Button>Close</Button>
           </DialogClose>
-        </DialogFooter>
+        </DialogButtons>
       </>
     );
   }
@@ -233,10 +220,7 @@ function SaveMarathonBody() {
         else next();
       }}
     >
-      <DialogHeader>
-        <DialogTitle>{step.title}</DialogTitle>
-        <DialogDescription>{step.body}</DialogDescription>
-      </DialogHeader>
+      <DialogHead title={step.title}>{step.body}</DialogHead>
 
       {step.gate === "agree" && (
         <div className="flex items-start gap-2.5">

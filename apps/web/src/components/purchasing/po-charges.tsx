@@ -4,34 +4,22 @@ import { HOME_PRICE_CURRENCY } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
 import { round2, rowKey, typedNumber } from "@/components/purchasing/supplier-invoice-parts";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
@@ -150,13 +138,10 @@ export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
       {mayEdit && (
         <Dialog open={editing} onOpenChange={setEditing}>
           <DialogContent className="sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Charges on PO {order.poNo}</DialogTitle>
-              <DialogDescription>
-                What the supplier adds beside the lines, in {order.currencyCode}. They print on the
-                PO and are waiting to be billed when its invoice is matched.
-              </DialogDescription>
-            </DialogHeader>
+            <DialogHead title={<>Charges on PO {order.poNo}</>}>
+              What the supplier adds beside the lines, in {order.currencyCode}. They print on the PO
+              and are waiting to be billed when its invoice is matched.
+            </DialogHead>
             {editing && <ChargesForm order={order} onDone={() => setEditing(false)} />}
           </DialogContent>
         </Dialog>
@@ -287,37 +272,23 @@ function ChargesForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-2">
         {rows.map((row, i) => (
           <div key={row.key} className="flex flex-wrap items-center gap-2">
             {types.length > 0 && (
-              <Select
+              <Choice
                 value={row.type}
+                onChange={(code) => choose(row, code)}
+                options={[
+                  row.type !== "" && !types.some((t) => t.code === row.type) && row.type,
+                  ...types.map((t) => [t.code, t.description || t.code] as const),
+                ]}
+                placeholder="Type of charge"
                 disabled={row.billed}
-                onValueChange={(code) => choose(row, code)}
-              >
-                <SelectTrigger className="w-44" aria-label={`Charge type, ${i + 1}`}>
-                  <SelectValue placeholder="Type of charge" />
-                </SelectTrigger>
-                <SelectContent>
-                  {row.type !== "" && !types.some((t) => t.code === row.type) && (
-                    <SelectItem value={row.type}>{row.type}</SelectItem>
-                  )}
-                  {types.map((t) => (
-                    <SelectItem key={t.code} value={t.code}>
-                      {t.description || t.code}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                className="w-44"
+                aria-label={`Charge type, ${i + 1}`}
+              />
             )}
             <Input
               aria-label={`Charge description, ${i + 1}`}
@@ -363,15 +334,7 @@ function ChargesForm({
       </div>
       {edit.notice}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save charges
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} locked={busy} save="Save charges" busy={busy} />
     </form>
   );
 }

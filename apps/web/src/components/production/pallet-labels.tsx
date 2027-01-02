@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CompanySettings, JobSheet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useMemo, useState } from "react";
+import { Choice } from "@/components/choice";
 import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
 import {
   type AddressLike,
@@ -22,13 +23,6 @@ import { makePalletLabelsPdf } from "@/components/production/production-pdf";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { formatInteger } from "@/lib/format";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { jobSheetQuery } from "@/rpc/production";
@@ -215,23 +209,17 @@ function LoadedLabels({
             </Label>
             <Label className="text-sm font-normal">
               Address
-              <Select
+              <Choice
                 value={options.address ?? "none"}
-                onValueChange={(v) =>
-                  set({ address: v === "company" || v === "customer" ? v : null })
-                }
-              >
-                <SelectTrigger aria-label="Address" className="h-8 w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No address</SelectItem>
-                  {!options.blind && <SelectItem value="company">Company address</SelectItem>}
-                  {!options.blankAddress && (
-                    <SelectItem value="customer">Customer address</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
+                onChange={(v) => set({ address: v === "company" || v === "customer" ? v : null })}
+                options={[
+                  ["none", "No address"],
+                  !options.blind && ["company", "Company address"],
+                  !options.blankAddress && ["customer", "Customer address"],
+                ]}
+                aria-label="Address"
+                className="h-8 w-40"
+              />
             </Label>
             <Label className="text-sm font-normal">
               <Checkbox
@@ -249,22 +237,24 @@ function LoadedLabels({
             {sheet.supplierOrders.length > 0 && (
               <Label className="text-sm font-normal">
                 Supplier label
-                <Select
+                <Choice
                   value={supplier ? String(supplier.poNo) : "none"}
-                  onValueChange={(v) => set({ supplierPo: v === "none" ? null : Number(v) })}
-                >
-                  <SelectTrigger aria-label="Supplier label" className="h-8 w-56">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Not a supplier label</SelectItem>
-                    {sheet.supplierOrders.map((o) => (
-                      <SelectItem key={o.poNo} value={String(o.poNo)}>
-                        PO {o.poNo} · {o.supplierName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={(v) => set({ supplierPo: v === "none" ? null : Number(v) })}
+                  options={[
+                    ["none", "Not a supplier label"],
+                    ...sheet.supplierOrders.map(
+                      (o) =>
+                        [
+                          String(o.poNo),
+                          <>
+                            PO {o.poNo} · {o.supplierName}
+                          </>,
+                        ] as const,
+                    ),
+                  ]}
+                  aria-label="Supplier label"
+                  className="h-8 w-56"
+                />
               </Label>
             )}
             <Label className="text-sm font-normal">

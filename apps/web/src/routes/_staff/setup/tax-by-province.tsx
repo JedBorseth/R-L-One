@@ -4,19 +4,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { NO_CODE, useTaxCodeOptions } from "@/components/customers/code-choices";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
@@ -93,31 +87,20 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
           );
         }
         return (
-          <Select
+          <Choice
             value={value ?? NO_CODE}
-            disabled={busy}
-            onValueChange={(v) =>
+            onChange={(v) =>
               setChanges((prev) => new Map(prev).set(r.place, v === NO_CODE ? null : v))
             }
-          >
-            <SelectTrigger
-              aria-label={`Tax code for ${taxPlaceName(r.place)}`}
-              className="w-full max-w-72"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_CODE}>Not set: warn and use the customer's</SelectItem>
-              {options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-              {value !== null && !options.some((o) => o.value === value) && (
-                <SelectItem value={value}>{label(value)}</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
+            options={[
+              [NO_CODE, "Not set: warn and use the customer's"],
+              ...options.map((o) => [o.value, o.label] as const),
+              value !== null && !options.some((o) => o.value === value) && [value, label(value)],
+            ]}
+            disabled={busy}
+            aria-label={`Tax code for ${taxPlaceName(r.place)}`}
+            className="w-full max-w-72"
+          />
         );
       },
     },

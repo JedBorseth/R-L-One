@@ -1,6 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
 import * as Exit from "effect/Exit";
-import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import { useState } from "react";
 import { describeExit, type ErrorOverrides } from "@/lib/errors";

@@ -4,19 +4,11 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
@@ -89,33 +81,27 @@ function ReverseFields({
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Reverse this receipt?</DialogTitle>
-        <DialogDescription>
-          {formatInteger(receipt.quantity)} come back out of stock, off the{" "}
-          {pallets === 1 ? "pallet" : `${pallets} pallets`} the receipt made. Only while nothing
-          else has happened to {pallets === 1 ? "it" : "them"}.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="reverse-reason">Reason</FieldLabel>
-        <Input
-          id="reverse-reason"
-          autoFocus
-          placeholder="Booked to the wrong job, miscounted…"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </Field>
+      <DialogHead title="Reverse this receipt?">
+        {formatInteger(receipt.quantity)} come back out of stock, off the{" "}
+        {pallets === 1 ? "pallet" : `${pallets} pallets`} the receipt made. Only while nothing else
+        has happened to {pallets === 1 ? "it" : "them"}.
+      </DialogHead>
+      <InputField
+        id="reverse-reason"
+        label="Reason"
+        autoFocus
+        placeholder="Booked to the wrong job, miscounted…"
+        value={reason}
+        onValue={setReason}
+      />
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Keep it
-        </Button>
-        <Button type="submit" variant="destructive" disabled={busy}>
-          Reverse receipt
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onDone}
+        cancel="Keep it"
+        save="Reverse receipt"
+        destructive
+        disabled={busy}
+      />
     </form>
   );
 }
@@ -225,42 +211,28 @@ function AmendFields({
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>Amend this receipt</DialogTitle>
-        <DialogDescription>
-          It put {formatInteger(receipt.netQuantity)} into stock. The stock moves with the change:
-          less comes off its pallets from the first on, more goes on its last pallet still in stock.
-        </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="amend-quantity">Quantity it should be</FieldLabel>
-        <Input
-          id="amend-quantity"
-          autoFocus
-          inputMode="decimal"
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="amend-reason">Reason</FieldLabel>
-        <Input
-          id="amend-reason"
-          placeholder="Miscounted, a pallet was short…"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </Field>
+      <DialogHead title="Amend this receipt">
+        It put {formatInteger(receipt.netQuantity)} into stock. The stock moves with the change:
+        less comes off its pallets from the first on, more goes on its last pallet still in stock.
+      </DialogHead>
+      <InputField
+        id="amend-quantity"
+        label="Quantity it should be"
+        autoFocus
+        inputMode="decimal"
+        value={quantity}
+        onValue={setQuantity}
+      />
+      <InputField
+        id="amend-reason"
+        label="Reason"
+        placeholder="Miscounted, a pallet was short…"
+        value={reason}
+        onValue={setReason}
+      />
       <Refusal message={error} />
       {sure.notice}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Amend receipt
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Amend receipt" disabled={busy} />
     </form>
   );
 }

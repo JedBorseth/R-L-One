@@ -8,6 +8,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
@@ -18,16 +20,8 @@ import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
 import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, qty } from "@/lib/format";
 import { describePartNo, describeSheets, inchText } from "@/lib/units";
@@ -349,66 +343,45 @@ function TrimSettingsBody({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Trim cut-off</DialogTitle>
-        <DialogDescription>
-          What is worth tracking. Smaller lots go on the trim rack, uncounted. It takes effect at
-          once.
-        </DialogDescription>
-      </DialogHeader>
+    <form onSubmit={submits(submit)}>
+      <DialogHead framed title="Trim cut-off">
+        What is worth tracking. Smaller lots go on the trim rack, uncounted. It takes effect at
+        once.
+      </DialogHead>
       <div className="grid gap-5 px-6 py-5">
-        <Field>
-          <FieldLabel htmlFor="trim-min-sheets">Sheets of one size and grade</FieldLabel>
-          <Input
-            id="trim-min-sheets"
-            inputMode="numeric"
-            value={minSheets}
-            onChange={(e) => setMinSheets(e.target.value)}
-          />
-        </Field>
+        <InputField
+          id="trim-min-sheets"
+          label="Sheets of one size and grade"
+          inputMode="numeric"
+          value={minSheets}
+          onValue={setMinSheets}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="trim-min-width">Smallest width (in)</FieldLabel>
-            <Input
-              reads="size"
-              id="trim-min-width"
-              inputMode="decimal"
-              placeholder="No minimum"
-              value={width}
-              onChange={(e) => setWidth(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="trim-min-length">Smallest length (in)</FieldLabel>
-            <Input
-              reads="size"
-              id="trim-min-length"
-              inputMode="decimal"
-              placeholder="No minimum"
-              value={length}
-              onChange={(e) => setLength(e.target.value)}
-            />
-          </Field>
+          <InputField
+            id="trim-min-width"
+            label="Smallest width (in)"
+            reads="size"
+            inputMode="decimal"
+            placeholder="No minimum"
+            value={width}
+            onValue={setWidth}
+          />
+          <InputField
+            id="trim-min-length"
+            label="Smallest length (in)"
+            reads="size"
+            inputMode="decimal"
+            placeholder="No minimum"
+            value={length}
+            onValue={setLength}
+          />
           <FieldDescription className="sm:col-span-2">
             Big enough to make a box. Either way round; blank checks no size.
           </FieldDescription>
         </div>
         <Refusal message={error} />
       </div>
-      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons framed onCancel={onDone} save="Save" disabled={saving} />
     </form>
   );
 }

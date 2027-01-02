@@ -16,20 +16,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { ItemFlagDot } from "@/components/item-flags";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { quoteTypeTitle } from "@/components/quotes/editor/badges";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
@@ -292,18 +286,10 @@ function FlagForm({
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{flag ? `Edit ${flag.name}` : "New flag"}</DialogTitle>
-        <DialogDescription>A short name and a colour. Flags may share a colour.</DialogDescription>
-      </DialogHeader>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
+      <DialogHead title={flag ? `Edit ${flag.name}` : "New flag"}>
+        A short name and a colour. Flags may share a colour.
+      </DialogHead>
       <div className="grid gap-2">
         <Label htmlFor="item-flag-name">Name</Label>
         <Input

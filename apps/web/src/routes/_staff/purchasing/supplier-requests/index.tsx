@@ -10,12 +10,13 @@ import { isItemNo } from "@rl-one/domain/literals";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { KeepOpen } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -33,14 +34,7 @@ import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -361,20 +355,11 @@ function NewRequestDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <KeepOpen while={busy} />
-        <DialogHeader>
-          <DialogTitle>New quote request</DialogTitle>
-          <DialogDescription>
-            What the supplier is to price, and at which quantities. Ask several suppliers for the
-            same things to compare their prices.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
+        <DialogHead title="New quote request">
+          What the supplier is to price, and at which quantities. Ask several suppliers for the same
+          things to compare their prices.
+        </DialogHead>
+        <form className="grid gap-4" onSubmit={submits(submit)}>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-supplier`}>Supplier</Label>
             <SupplierSelect
@@ -417,15 +402,11 @@ function NewRequestDialog({
             />
           </div>
           <Refusal message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              {others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
-            </Button>
-          </DialogFooter>
+          <DialogButtons
+            onCancel={onClose}
+            save={others.length === 0 ? "Make request" : `Make ${others.length + 1} requests`}
+            busy={busy}
+          />
         </form>
       </DialogContent>
     </Dialog>

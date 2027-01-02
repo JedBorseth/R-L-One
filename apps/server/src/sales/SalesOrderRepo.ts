@@ -1,7 +1,6 @@
 import {
   type AddOrderLineInput,
   type BelowMinimumOrderValue,
-  type BoardOnOrder,
   businessDate,
   type CancelLineBoardPo,
   type CancelLineBoughtInPo,
@@ -10,12 +9,11 @@ import {
   type ChangeOrderCustomerInput,
   type ChangeOrderLineItemInput,
   type CreateOrderFromSpecInput,
-  type CurrentUser,
   type DecideOrderLinePriceChangeInput,
   dateText,
   type EnterSalesOrderInput,
   Forbidden,
-  InvalidState,
+  type InvalidState,
   IsoDate,
   type ItemChangePrice,
   ItemNo,
@@ -24,7 +22,7 @@ import {
   type ListOrdersWithPoInput,
   type ListOutdatedOrderLinesInput,
   type ListSalesOrdersInput,
-  NotFound,
+  type NotFound,
   OrderLineItemChanged,
   OrderLineItemChangePreview,
   OrderLinePriceChange,
@@ -49,7 +47,7 @@ import {
   type UnknownReference,
   type UpdateOrderLineInput,
   type UpdateSalesOrderInput,
-  ValidationFailed,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
@@ -76,8 +74,10 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { ADDRESS_COUNTRY, LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
@@ -202,11 +202,9 @@ const LINE_FROM = `
   LEFT JOIN specs s ON s.id = v.spec_id`;
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(SalesOrderLine));
-const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SalesOrderSummary));
-const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
-const decodeOpenFlag = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ open: Schema.Boolean })),
-);
+const readSummaries = rowsAs(SalesOrderSummary);
+const readCharges = rowsAs(SalesOrderCharge);
+const readOpenFlag = rowsOf({ open: Schema.Boolean });
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
 const decodeJsonLines = decodeJsonRows(SalesOrderLine);
 const decodeJsonPrepayment = Schema.decodeUnknownEffect(
@@ -315,48 +313,40 @@ const PENDING_INVOICES = `
                            JOIN invoice_lines il ON il.sales_order_line_id = sl.id
                            WHERE sl.order_no = h.order_no)), '[]'::json)`;
 
-const decodeOrdersWithPo = Schema.decodeUnknownEffect(Schema.Array(OrderWithPo));
+const readOrdersWithPo = rowsAs(OrderWithPo);
 
 /** An order's lines as `changeCustomer` checks and re-prices them. */
-const decodeMovingLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      lineNo: Schema.Int,
-      status: Schema.String,
-      partId: Schema.Int,
-      partNo: Schema.String,
-      specVersionId: Schema.NullOr(Schema.Int),
-      owner: Schema.NullOr(Schema.String),
-      house: Schema.Boolean,
-      quantity: Schema.Number,
-      dueOn: Schema.String,
-      price: Schema.Number,
-      priceSource: Schema.NullOr(Schema.String),
-      priceUnitCode: Schema.String,
-      costPrice: Schema.Number,
-      woNo: Schema.NullOr(Schema.Int),
-      shipped: Schema.Boolean,
-      drafted: Schema.Boolean,
-    }),
-  ),
-);
-const decodeRedatedLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      partId: Schema.Int,
-      specVersionId: Schema.NullOr(Schema.Int),
-      quantity: Schema.Number,
-      dueOn: Schema.String,
-      price: Schema.Number,
-      priceUnitCode: Schema.String,
-      costPrice: Schema.Number,
-      deliveryAddressId: Schema.NullOr(Schema.Int),
-      woNo: Schema.NullOr(Schema.Int),
-    }),
-  ),
-);
+const readMovingLines = rowsOf({
+  id: Schema.Int,
+  lineNo: Schema.Int,
+  status: Schema.String,
+  partId: Schema.Int,
+  partNo: Schema.String,
+  specVersionId: Schema.NullOr(Schema.Int),
+  owner: Schema.NullOr(Schema.String),
+  house: Schema.Boolean,
+  quantity: Schema.Number,
+  dueOn: Schema.String,
+  price: Schema.Number,
+  priceSource: Schema.NullOr(Schema.String),
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+  woNo: Schema.NullOr(Schema.Int),
+  shipped: Schema.Boolean,
+  drafted: Schema.Boolean,
+});
+const readRedatedLines = rowsOf({
+  id: Schema.Int,
+  partId: Schema.Int,
+  specVersionId: Schema.NullOr(Schema.Int),
+  quantity: Schema.Number,
+  dueOn: Schema.String,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+  deliveryAddressId: Schema.NullOr(Schema.Int),
+  woNo: Schema.NullOr(Schema.Int),
+});
 const decodeCreated = Schema.decodeUnknownEffect(SalesOrderLineCreated);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeNumbers = Schema.decodeUnknownEffect(
@@ -374,7 +364,7 @@ const RollbackLockRow = Schema.Struct({
   priceIncreaseId: Schema.NullOr(Schema.Int),
   preIncreasePrice: Schema.NullOr(Schema.Number),
 });
-const decodeRollbackLocks = Schema.decodeUnknownEffect(Schema.Array(RollbackLockRow));
+const readRollbackLocks = rowsAs(RollbackLockRow);
 
 const SpecVersionRow = Schema.Struct({
   specVersionId: Schema.Int,
@@ -391,67 +381,59 @@ const SpecVersionRow = Schema.Struct({
   /** The spec's customer is the house account: a stock item any customer may order. */
   house: Schema.Boolean,
 });
-const decodeSpecVersions = Schema.decodeUnknownEffect(Schema.Array(SpecVersionRow));
+const readSpecVersions = rowsAs(SpecVersionRow);
 
-const decodeOutdated = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      lineId: Schema.Int,
-      orderNo: Schema.Int,
-      lineNo: Schema.Int,
-      customerCode: Schema.String,
-      customerName: Schema.String,
-      partNo: Schema.String,
-      specNo: ItemNo,
-      versionNo: Schema.Int,
-      currencyCode: Schema.String,
-      exchangeRate: Schema.NullOr(Schema.Number),
-      latestVersionNo: Schema.Int,
-      outstandingQty: Schema.Number,
-      dueOn: IsoDate,
-      woNo: Schema.NullOr(Schema.Int),
-      jobStatus: Schema.NullOr(Schema.String),
-      despatchedQty: Schema.Number,
-      boughtIn: Schema.Boolean,
-      kit: Schema.Boolean,
-      jobStarted: Schema.Boolean,
-    }),
-  ),
-);
+const readOutdated = rowsOf({
+  lineId: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  partNo: Schema.String,
+  specNo: ItemNo,
+  versionNo: Schema.Int,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+  latestVersionNo: Schema.Int,
+  outstandingQty: Schema.Number,
+  dueOn: IsoDate,
+  woNo: Schema.NullOr(Schema.Int),
+  jobStatus: Schema.NullOr(Schema.String),
+  despatchedQty: Schema.Number,
+  boughtIn: Schema.Boolean,
+  kit: Schema.Boolean,
+  jobStarted: Schema.Boolean,
+});
 
-const decodePriceChangeLocks = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      status: Schema.String,
-      kind: Schema.Literals(["item", "cut"]),
-      reason: Schema.String,
-      requestedBy: Schema.NullOr(Schema.String),
-      priceUnitCode: Schema.String,
-      currencyCode: Schema.String,
-      exchangeRate: Schema.NullOr(Schema.Number),
-      specVersionId: Schema.NullOr(Schema.Int),
-      lineId: Schema.Int,
-      toPartId: Schema.Int,
-      toPartNo: Schema.String,
-      fromPartNo: Schema.String,
-      newPrice: Schema.Number,
-      newPalletPrice: Schema.NullOr(Schema.Number),
-      priceSource: Schema.String,
-      priceIncreaseId: Schema.NullOr(Schema.Int),
-      preIncreasePrice: Schema.NullOr(Schema.Number),
-      orderNo: Schema.Int,
-      lineNo: Schema.Int,
-      lineStatus: Schema.String,
-      linePartId: Schema.Int,
-      price: Schema.Number,
-      palletPrice: Schema.NullOr(Schema.Number),
-      costPrice: Schema.Number,
-      quantity: Schema.Number,
-      dueOn: Schema.String,
-    }),
-  ),
-);
+const readPriceChangeLocks = rowsOf({
+  id: Schema.Int,
+  status: Schema.String,
+  kind: Schema.Literals(["item", "cut"]),
+  reason: Schema.String,
+  requestedBy: Schema.NullOr(Schema.String),
+  priceUnitCode: Schema.String,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
+  specVersionId: Schema.NullOr(Schema.Int),
+  lineId: Schema.Int,
+  toPartId: Schema.Int,
+  toPartNo: Schema.String,
+  fromPartNo: Schema.String,
+  newPrice: Schema.Number,
+  newPalletPrice: Schema.NullOr(Schema.Number),
+  priceSource: Schema.String,
+  priceIncreaseId: Schema.NullOr(Schema.Int),
+  preIncreasePrice: Schema.NullOr(Schema.Number),
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  lineStatus: Schema.String,
+  linePartId: Schema.Int,
+  price: Schema.Number,
+  palletPrice: Schema.NullOr(Schema.Number),
+  costPrice: Schema.Number,
+  quantity: Schema.Number,
+  dueOn: Schema.String,
+});
 
 /** What a line took from its new item, for the order's line changes. */
 const newPriceTaken = (unitPrice: boolean, palletPrice: boolean) =>
@@ -489,7 +471,7 @@ const CustomerRow = Schema.Struct({
   currencyCode: Schema.String,
   houseAccount: Schema.Boolean,
 });
-const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
+const readCustomers = rowsAs(CustomerRow);
 
 const OrderHeaderRow = Schema.Struct({
   orderNo: Schema.Int,
@@ -501,7 +483,7 @@ const OrderHeaderRow = Schema.Struct({
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
 });
-const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(OrderHeaderRow));
+const readHeaders = rowsAs(OrderHeaderRow);
 
 const PartRow = Schema.Struct({
   id: Schema.Int,
@@ -512,7 +494,7 @@ const PartRow = Schema.Struct({
   /** Owned by the house account: a stock item any customer may order. */
   house: Schema.Boolean,
 });
-const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
+const readParts = rowsAs(PartRow);
 
 const LineLockRow = Schema.Struct({
   id: Schema.Int,
@@ -526,7 +508,7 @@ const LineLockRow = Schema.Struct({
   woStatus: Schema.NullOr(Schema.String),
   outworkPoNos: Schema.Array(Schema.Int),
 });
-const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
+const readLineLocks = rowsAs(LineLockRow);
 
 /** An order holds lines 1..99: works orders are numbered order x 100 + line. */
 const MAX_LINES = 99;
@@ -641,134 +623,10 @@ type LineError =
  * - `rollBackPrices` puts lines back to their price before the increase they carry, as an
  *   exception, recorded on the line.
  */
-export class SalesOrderRepo extends Context.Service<
-  SalesOrderRepo,
+export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
+  "rl-one/sales/SalesOrderRepo",
   {
-    readonly list: (input: ListSalesOrdersInput) => Effect.Effect<ReadonlyArray<SalesOrderSummary>>;
-    readonly page: (
-      input: PageSalesOrdersInput & Followed,
-    ) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
-    readonly listLines: (
-      input: ListOrderLinesInput & Followed,
-    ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
-    readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
-    /**
-     * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
-     * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
-     * order's currency; omitted takes the item's. `agreed`: the price is a quote's, so it is
-     * taken as it is, whatever the item's own prices say.
-     */
-    readonly createFromSpec: (
-      input: CreateOrderFromSpecInput,
-      sellingRate?: number,
-      palletPrice?: number,
-      agreed?: boolean,
-    ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
-    /**
-     * `createFromSpec` without its own transaction or the order read back: one line of an
-     * order being entered, at the price `OrderEntry` chose.
-     */
-    readonly placeLine: (
-      input: CreateOrderFromSpecInput,
-      chosen?: ChosenPrice,
-      sellingRate?: number,
-      /** The line's ship-to when not its order's; null for the account's own address. */
-      lineAddressId?: number | null,
-      palletPrice?: number,
-      agreed?: boolean,
-    ) => Effect.Effect<
-      { readonly orderNo: number; readonly lineId: number },
-      LineError,
-      CurrentUser
-    >;
-    /** Starts an order for a customer who may order, without lines; returns its number. */
-    readonly openOrder: (
-      input: Omit<EnterSalesOrderInput, "lines" | "charges">,
-    ) => Effect.Effect<number, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly addLine: (
-      input: AddOrderLineInput,
-    ) => Effect.Effect<SalesOrderLineCreated, LineError, CurrentUser>;
-    readonly updateOrder: (
-      input: UpdateSalesOrderInput,
-    ) => Effect.Effect<SalesOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly updateLine: (
-      input: UpdateOrderLineInput,
-    ) => Effect.Effect<
-      SalesOrderLine,
-      NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
-      CurrentUser
-    >;
-    readonly cancelLine: (
-      lineId: number,
-      boardPo?: CancelLineBoardPo,
-      boughtInPo?: CancelLineBoughtInPo,
-      madeStock?: CancelLineMadeStock,
-      /** Re-price the order's other lines for the item (`OtherLinePrice`). */
-      repriceOtherLines?: boolean,
-    ) => Effect.Effect<
-      SalesOrderLine,
-      Forbidden | NotFound | InvalidState | ValidationFailed | BoardOnOrder,
-      CurrentUser
-    >;
-    /** Cancels every open line as `cancelLine` does, all or none. */
-    readonly cancelOrder: (
-      input: CancelSalesOrderInput,
-    ) => Effect.Effect<
-      SalesOrder,
-      Forbidden | NotFound | InvalidState | ValidationFailed | BoardOnOrder,
-      CurrentUser
-    >;
-    /** Moves an order nothing has shipped or been invoiced on to another customer. */
-    readonly changeCustomer: (
-      input: ChangeOrderCustomerInput,
-    ) => Effect.Effect<SalesOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** The customer's other orders with the same PO, newest first. */
-    readonly withPo: (input: ListOrdersWithPoInput) => Effect.Effect<ReadonlyArray<OrderWithPo>>;
-    /** Sets or, with null, clears the order's price-dispute hold. */
-    readonly recordPayment: (
-      input: RecordOrderPaymentPayload,
-    ) => Effect.Effect<SalesOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly removePayment: (
-      paymentId: number,
-      reason: string,
-    ) => Effect.Effect<SalesOrder, NotFound, CurrentUser>;
-    readonly setPriceHold: (
-      orderNo: number,
-      reason: string | null,
-    ) => Effect.Effect<SalesOrder, NotFound | InvalidState, CurrentUser>;
-    /** With `mayChangePrice` (`prices.edit`), `useNewPrice` applies the price; else asks. */
-    readonly changeItem: (
-      input: ChangeOrderLineItemInput,
-      mayChangePrice: boolean,
-    ) => Effect.Effect<
-      OrderLineItemChanged,
-      NotFound | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-    readonly previewItemChange: (
-      input: PreviewOrderLineItemChangeInput,
-    ) => Effect.Effect<OrderLineItemChangePreview, NotFound, CurrentUser>;
-    readonly listOutdated: (
-      input: ListOutdatedOrderLinesInput,
-    ) => Effect.Effect<ReadonlyArray<OutdatedOrderLine>>;
-    readonly decidePriceChange: (
-      input: DecideOrderLinePriceChangeInput,
-    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState | Forbidden, CurrentUser>;
-    readonly setCharges: (
-      input: SetOrderChargesInput,
-    ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState | UnknownReference>;
-    readonly rollBackPrices: (
-      input: RollBackOrderLinePricesInput,
-    ) => Effect.Effect<
-      ReadonlyArray<SalesOrderLine>,
-      NotFound | InvalidState | ValidationFailed,
-      CurrentUser
-    >;
-  }
->()("rl-one/sales/SalesOrderRepo") {
-  static readonly layer = Layer.effect(
-    SalesOrderRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const sequences = yield* Sequences;
       const references = yield* References;
@@ -837,7 +695,7 @@ export class SalesOrderRepo extends Context.Service<
           LEFT JOIN contacts ct ON ct.id = h.contact_id
           WHERE h.order_no = ${orderNo}
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+        if (!row) return yield* notFound("SalesOrder", orderNo);
         const lines = yield* decodeJsonLines(row.lines);
         const charges = yield* decodeJsonCharges(row.charges);
         const lineAmendments = yield* decodeJsonAmendments(row.amendments);
@@ -935,7 +793,7 @@ export class SalesOrderRepo extends Context.Service<
             FROM sales_order_lines l WHERE l.order_no = so.order_no
           ) t
           ORDER BY ${orderBy}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        `.pipe(readSummaries);
 
       const list = Effect.fn("SalesOrderRepo.list")(function* (input: ListSalesOrdersInput) {
         return yield* orderSummaries(
@@ -1046,8 +904,7 @@ export class SalesOrderRepo extends Context.Service<
 
       const chargesOf = (orderNo: number) =>
         sql`${sql.literal(CHARGE_SELECT)} WHERE ch.order_no = ${orderNo} ORDER BY ch.id`.pipe(
-          Effect.flatMap(decodeCharges),
-          Effect.orDie,
+          readCharges,
         );
 
       // ---- write helpers -------------------------------------------------------------
@@ -1065,33 +922,28 @@ export class SalesOrderRepo extends Context.Service<
           SELECT code, account_type AS "accountType", credit_status AS "creditStatus",
                  currency_code AS "currencyCode", house_account AS "houseAccount"
           FROM customers WHERE code = ${code}
-        `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
+        `.pipe(readCustomers);
         const [customer] = rows;
-        if (!customer) return yield* new NotFound({ entity: "Customer", key: code });
+        if (!customer) return yield* notFound("Customer", code);
         if (customer.accountType === "prospect") {
-          return yield* new InvalidState({
-            entity: "Customer",
-            key: code,
-            message: "a prospect cannot order; convert it to a customer first",
-          });
+          return yield* invalidState(
+            "Customer",
+            code,
+            "a prospect cannot order; convert it to a customer first",
+          );
         }
         if (customer.houseAccount) {
-          return yield* new InvalidState({
-            entity: "Customer",
-            key: code,
-            message:
-              "the house account holds stock items and does not order; order them for a customer, or raise a stock job",
-          });
+          return yield* invalidState(
+            "Customer",
+            code,
+            "the house account holds stock items and does not order; order them for a customer, or raise a stock job",
+          );
         }
         if (
           customer.creditStatus === "on_stop" &&
           !(yield* claimCreditOverride(sql, customer.code, "order", orderNo))
         ) {
-          return yield* new InvalidState({
-            entity: "Customer",
-            key: code,
-            message: "the account is on stop",
-          });
+          return yield* invalidState("Customer", code, "the account is on stop");
         }
         return customer;
       });
@@ -1104,22 +956,16 @@ export class SalesOrderRepo extends Context.Service<
                  delivery_address_id AS "deliveryAddressId", currency_code AS "currencyCode",
                  exchange_rate::float8 AS "exchangeRate"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
+        `.pipe(readHeaders);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+        if (!row) return yield* notFound("SalesOrder", orderNo);
         return row;
       });
 
       const requireOpenOrder = (order: { orderNo: number; status: string }) =>
         order.status === "open"
           ? Effect.void
-          : Effect.fail(
-              new InvalidState({
-                entity: "SalesOrder",
-                key: String(order.orderNo),
-                message: `order is ${order.status}`,
-              }),
-            );
+          : Effect.fail(invalidState("SalesOrder", order.orderNo, `order is ${order.status}`));
 
       const checkDeliveryAddress = Effect.fn("SalesOrderRepo.checkDeliveryAddress")(function* (
         id: number,
@@ -1129,11 +975,9 @@ export class SalesOrderRepo extends Context.Service<
           SELECT customer_code AS "customerCode" FROM delivery_addresses WHERE id = ${id}
         `.pipe(Effect.orDie);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "DeliveryAddress", key: String(id) });
+        if (!row) return yield* notFound("DeliveryAddress", id);
         if (row.customerCode !== customerCode) {
-          return yield* new ValidationFailed({
-            message: `delivery address ${id} belongs to another customer`,
-          });
+          return yield* invalid(`delivery address ${id} belongs to another customer`);
         }
       });
 
@@ -1144,11 +988,9 @@ export class SalesOrderRepo extends Context.Service<
         const [row] = yield* sql<{ customerCode: string }>`
           SELECT customer_code AS "customerCode" FROM contacts WHERE id = ${id}
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "Contact", key: String(id) });
+        if (!row) return yield* notFound("Contact", id);
         if (row.customerCode !== customerCode) {
-          return yield* new ValidationFailed({
-            message: `contact ${id} belongs to another customer`,
-          });
+          return yield* invalid(`contact ${id} belongs to another customer`);
         }
       });
 
@@ -1170,11 +1012,11 @@ export class SalesOrderRepo extends Context.Service<
         return !spec.archived && ORDERABLE.has(spec.status)
           ? Effect.void
           : Effect.fail(
-              new InvalidState({
-                entity: "SpecVersion",
-                key: itemNumber(spec.specNo, spec.versionNo),
-                message: `item is ${state}; only an approved or live item can be ordered`,
-              }),
+              invalidState(
+                "SpecVersion",
+                itemNumber(spec.specNo, spec.versionNo),
+                `item is ${state}; only an approved or live item can be ordered`,
+              ),
             );
       };
 
@@ -1207,9 +1049,7 @@ export class SalesOrderRepo extends Context.Service<
         );
         const lineNo = next[0]?.value ?? 1;
         if (lineNo > MAX_LINES) {
-          return yield* new ValidationFailed({
-            message: `an order holds at most ${MAX_LINES} lines`,
-          });
+          return yield* invalid(`an order holds at most ${MAX_LINES} lines`);
         }
         const insert = sql`
           INSERT INTO sales_order_lines ${sql.insert({
@@ -1321,6 +1161,7 @@ export class SalesOrderRepo extends Context.Service<
         return orderNo;
       });
 
+      /** Starts an order for a customer who may order, without lines; returns its number. */
       const openOrder = Effect.fn("SalesOrderRepo.openOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
       ) {
@@ -1400,6 +1241,10 @@ export class SalesOrderRepo extends Context.Service<
         };
       });
 
+      /**
+       * `createFromSpec` without its own transaction or the order read back: one line of an
+       * order being entered, at the price `OrderEntry` chose.
+       */
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
         input: CreateOrderFromSpecInput,
         chosen?: ChosenPrice,
@@ -1421,13 +1266,13 @@ export class SalesOrderRepo extends Context.Service<
             -- The spec row as well as the version: changing a spec's status or archiving it locks
             -- both (SpecRepo.findVersion), spec first, so neither slips past the other.
             FOR SHARE OF s FOR UPDATE OF v
-          `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
+          `.pipe(readSpecVersions);
         const [spec] = versions;
         const specKey =
           input.versionNo === undefined
             ? String(input.specNo)
             : itemNumber(input.specNo, input.versionNo);
-        if (!spec) return yield* new NotFound({ entity: "Spec", key: specKey });
+        if (!spec) return yield* notFound("Spec", specKey);
         yield* requireOrderable(spec);
         // Who orders it: the spec's customer, or for a stock item (a house account spec) the
         // order's customer or the one named.
@@ -1436,14 +1281,12 @@ export class SalesOrderRepo extends Context.Service<
           ? (existing?.customerCode ?? input.customerCode)
           : spec.customerCode;
         if (orderedBy === undefined) {
-          return yield* new ValidationFailed({
-            message: `${specKey} is a stock item: name the customer who orders it`,
-          });
+          return yield* invalid(`${specKey} is a stock item: name the customer who orders it`);
         }
         if (!spec.house && input.customerCode !== undefined && input.customerCode !== orderedBy) {
-          return yield* new ValidationFailed({
-            message: `${specKey} is an item of ${spec.customerCode}, not ${input.customerCode}`,
-          });
+          return yield* invalid(
+            `${specKey} is an item of ${spec.customerCode}, not ${input.customerCode}`,
+          );
         }
         const customer = yield* customerCanOrder(orderedBy, input.orderNo);
         yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
@@ -1455,9 +1298,7 @@ export class SalesOrderRepo extends Context.Service<
           const order = existing;
           yield* requireOpenOrder(order);
           if (order.customerCode !== customer.code) {
-            return yield* new ValidationFailed({
-              message: `order ${order.orderNo} belongs to another customer`,
-            });
+            return yield* invalid(`order ${order.orderNo} belongs to another customer`);
           }
           orderNo = order.orderNo;
           orderDeliveryAddressId = order.deliveryAddressId;
@@ -1539,9 +1380,7 @@ export class SalesOrderRepo extends Context.Service<
             ? yield* pricing.given(query, typedPrice)
             : yield* pricing.price(query));
         if (asked === null) {
-          return yield* new ValidationFailed({
-            message: "price required: the item has no price on file",
-          });
+          return yield* invalid("price required: the item has no price on file");
         }
         const settled = yield* settlePrice(
           {
@@ -1673,6 +1512,12 @@ export class SalesOrderRepo extends Context.Service<
         return { orderNo, lineId };
       });
 
+      /**
+       * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
+       * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
+       * order's currency; omitted takes the item's. `agreed`: the price is a quote's, so it is
+       * taken as it is, whatever the item's own prices say.
+       */
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
         input: CreateOrderFromSpecInput,
         sellingRate?: number,
@@ -1702,18 +1547,17 @@ export class SalesOrderRepo extends Context.Service<
                    spec_version_id AS "specVersionId", description,
                    ${sql.literal(isHouseAccount("parts.customer_code"))} AS house
             FROM parts WHERE id = ${input.partId}
-          `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+          `.pipe(readParts);
           const [part] = parts;
-          if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+          if (!part) return yield* notFound("Part", input.partId);
           if (
             part.kind !== "finished" ||
             part.specVersionId === null ||
             (part.customerCode !== order.customerCode && !part.house)
           ) {
-            return yield* new ValidationFailed({
-              message:
-                "a repeat order needs a finished part of the order's customer, or a stock item",
-            });
+            return yield* invalid(
+              "a repeat order needs a finished part of the order's customer, or a stock item",
+            );
           }
           const versions = yield* sql`
             SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -1724,7 +1568,7 @@ export class SalesOrderRepo extends Context.Service<
             FROM spec_versions v JOIN specs s ON s.id = v.spec_id
             WHERE v.id = ${part.specVersionId}
             FOR SHARE OF s FOR UPDATE OF v
-          `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
+          `.pipe(readSpecVersions);
           const spec = versions[0]!;
           yield* requireOrderable(spec);
           const asOf = yield* orderDateOf(order.orderNo);
@@ -1745,9 +1589,7 @@ export class SalesOrderRepo extends Context.Service<
               ? yield* pricing.given(query, roundLinePrice(input.price))
               : yield* pricing.price(query);
           if (asked === null) {
-            return yield* new ValidationFailed({
-              message: "price required: the item has no price on file",
-            });
+            return yield* invalid("price required: the item has no price on file");
           }
           const settled = yield* settlePrice(
             {
@@ -1980,11 +1822,11 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         const billed = yield* billedOn(order.orderNo);
         if (billed !== undefined) {
-          return yield* new InvalidState({
-            entity: "SalesOrder",
-            key: String(order.orderNo),
-            message: `invoice ${billed} bills it, so its lines can't be re-priced`,
-          });
+          return yield* invalidState(
+            "SalesOrder",
+            order.orderNo,
+            `invoice ${billed} bills it, so its lines can't be re-priced`,
+          );
         }
         const lines = yield* sql`
           SELECT l.id, l.part_id AS "partId", p.spec_version_id AS "specVersionId",
@@ -2002,7 +1844,7 @@ export class SalesOrderRepo extends Context.Service<
                             WHERE ch.sales_order_line_id = l.id AND ch.status = 'pending')
             AND unit_per(l.price_unit_code) <> 0
           ORDER BY l.line_no
-        `.pipe(Effect.flatMap(decodeRedatedLines), Effect.orDie);
+        `.pipe(readRedatedLines);
         for (const { deliveryAddressId, ...l } of lines) {
           const orderQuantity = l.quantity + (yield* onOrder(order.orderNo, l.partId, l.id));
           yield* repriceLine(
@@ -2053,11 +1895,11 @@ export class SalesOrderRepo extends Context.Service<
               LIMIT 1
             `;
             if (shipped) {
-              return yield* new InvalidState({
-                entity: "SalesOrder",
-                key: String(order.orderNo),
-                message: "part of the order has shipped, so its date can't change",
-              });
+              return yield* invalidState(
+                "SalesOrder",
+                order.orderNo,
+                "part of the order has shipped, so its date can't change",
+              );
             }
             patch.order_date = orderDate;
           }
@@ -2110,14 +1952,14 @@ export class SalesOrderRepo extends Context.Service<
           LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
           WHERE l.id = ${lineId}
           FOR UPDATE OF l
-        `.pipe(Effect.flatMap(decodeLineLocks), Effect.orDie);
+        `.pipe(readLineLocks);
         const [row] = rows;
-        if (!row) return yield* new NotFound({ entity: "SalesOrderLine", key: String(lineId) });
+        if (!row) return yield* notFound("SalesOrderLine", lineId);
         return row;
       });
 
       const lineState = (id: number, message: string) =>
-        new InvalidState({ entity: "SalesOrderLine", key: String(id), message });
+        invalidState("SalesOrderLine", id, message);
 
       /**
        * The line's instructions to the floor (exact quantity, disposable pallets, V on flats)
@@ -2169,9 +2011,7 @@ export class SalesOrderRepo extends Context.Service<
             );
           }
           if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
-            return yield* new ValidationFailed({
-              message: `quantity cannot go below the ${current.despatchedQty} shipped`,
-            });
+            return yield* invalid(`quantity cannot go below the ${current.despatchedQty} shipped`);
           }
           if (input.quantity !== undefined) {
             // A call-off schedule calls off the line's quantity; it cannot drop below it.
@@ -2180,9 +2020,9 @@ export class SalesOrderRepo extends Context.Service<
               WHERE sales_order_line_id = ${current.id}
             `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
             if (scheduled?.value != null && input.quantity < scheduled.value) {
-              return yield* new ValidationFailed({
-                message: `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
-              });
+              return yield* invalid(
+                `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+              );
             }
           }
           const patch: Record<string, unknown> = {};
@@ -2314,6 +2154,7 @@ export class SalesOrderRepo extends Context.Service<
         return yield* line(lineId);
       });
 
+      /** Cancels every open line as `cancelLine` does, all or none. */
       const cancelOrder = Effect.fn("SalesOrderRepo.cancelOrder")(function* (
         input: CancelSalesOrderInput,
       ) {
@@ -2329,13 +2170,9 @@ export class SalesOrderRepo extends Context.Service<
             yield* cancelLineIn(id, input.boardPo, input.boughtInPo, input.madeStock).pipe(
               Effect.mapError((error) =>
                 error._tag === "InvalidState"
-                  ? new InvalidState({
-                      entity: error.entity,
-                      key: error.key,
-                      message: `line ${lineNo}: ${error.message}`,
-                    })
+                  ? invalidState(error.entity, error.key, `line ${lineNo}: ${error.message}`)
                   : error._tag === "ValidationFailed"
-                    ? new ValidationFailed({ message: `line ${lineNo}: ${error.message}` })
+                    ? invalid(`line ${lineNo}: ${error.message}`)
                     : error,
               ),
             );
@@ -2344,19 +2181,17 @@ export class SalesOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(input.orderNo));
       });
 
+      /** Moves an order nothing has shipped or been invoiced on to another customer. */
       const changeCustomer = Effect.fn("SalesOrderRepo.changeCustomer")(function* (
         input: ChangeOrderCustomerInput,
       ) {
         const { orderNo, customerCode } = input;
-        const refuse = (message: string) =>
-          new InvalidState({ entity: "SalesOrder", key: String(orderNo), message });
+        const refuse = (message: string) => invalidState("SalesOrder", orderNo, message);
         yield* Effect.gen(function* () {
           const order = yield* lockWithLines(orderNo);
           yield* requireOpenOrder(order);
           if (order.customerCode === customerCode) {
-            return yield* new ValidationFailed({
-              message: `the order is already for ${customerCode}`,
-            });
+            return yield* invalid(`the order is already for ${customerCode}`);
           }
           const lines = yield* sql`
             SELECT l.id, l.line_no AS "lineNo", l.status, l.part_id AS "partId",
@@ -2382,7 +2217,7 @@ export class SalesOrderRepo extends Context.Service<
             LEFT JOIN specs s ON s.id = v.spec_id
             WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
             ORDER BY l.line_no
-          `.pipe(Effect.flatMap(decodeMovingLines), Effect.orDie);
+          `.pipe(readMovingLines);
           if (lines.some((l) => l.shipped)) {
             return yield* refuse("part of the order has shipped, so its customer can't change");
           }
@@ -2414,15 +2249,15 @@ export class SalesOrderRepo extends Context.Service<
           }
           const customer = yield* customerCanOrder(customerCode, orderNo);
           if (customer.currencyCode !== order.currencyCode) {
-            return yield* new ValidationFailed({
-              message: `the order is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
-            });
+            return yield* invalid(
+              `the order is in ${order.currencyCode} and ${customerCode} buys in ${customer.currencyCode}: cancel it and enter it again for them`,
+            );
           }
           const theirs = lines.find((l) => !l.house && l.owner !== customerCode);
           if (theirs) {
-            return yield* new ValidationFailed({
-              message: `line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
-            });
+            return yield* invalid(
+              `line ${theirs.lineNo} is for ${theirs.partNo}, an item of ${theirs.owner ?? "nobody"}: put the line on an item of ${customerCode} or a stock item`,
+            );
           }
           const deliveryAddressId = input.deliveryAddressId ?? null;
           if (deliveryAddressId !== null) {
@@ -2480,6 +2315,7 @@ export class SalesOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(orderNo));
       });
 
+      /** The customer's other orders with the same PO, newest first. */
       const withPo = Effect.fn("SalesOrderRepo.withPo")(function* (input: ListOrdersWithPoInput) {
         const po = input.customerPo.trim().toLowerCase();
         if (po === "") return [];
@@ -2493,26 +2329,24 @@ export class SalesOrderRepo extends Context.Service<
                             WHERE l.order_no = so.order_no AND l.status <> 'cancelled'
                               AND lower(btrim(l.customer_po)) = ${po}))
           ORDER BY so.order_no DESC LIMIT 5
-        `.pipe(Effect.flatMap(decodeOrdersWithPo), Effect.orDie);
+        `.pipe(readOrdersWithPo);
       });
 
+      /** Sets or, with null, clears the order's price-dispute hold. */
       const recordPayment = Effect.fn("SalesOrderRepo.recordPayment")(
         function* (input: RecordOrderPaymentPayload) {
           const note = input.note?.trim() ?? "";
           if (input.receivedOn > businessDate()) {
-            return yield* new ValidationFailed({
-              message: "The payment date can't be in the future",
-            });
+            return yield* invalid("The payment date can't be in the future");
           }
           // Nothing paid can only be recorded to let it ship.
           const releases = input.shipAnyway === true || input.amount === 0;
           if (releases && note === "") {
-            return yield* new ValidationFailed({
-              message:
-                input.amount === 0
-                  ? "Enter what was paid, or say why the order ships without a payment"
-                  : "Say why the order ships before it is all paid",
-            });
+            return yield* invalid(
+              input.amount === 0
+                ? "Enter what was paid, or say why the order ships without a payment"
+                : "Say why the order ships before it is all paid",
+            );
           }
           const order = yield* lockOrder(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
@@ -2537,7 +2371,7 @@ export class SalesOrderRepo extends Context.Service<
             RETURNING order_no AS "orderNo"
           `;
           if (!removed) {
-            return yield* new NotFound({ entity: "OrderPayment", key: String(paymentId) });
+            return yield* notFound("OrderPayment", paymentId);
           }
           return yield* Effect.orDie(get(removed.orderNo));
         },
@@ -2631,22 +2465,22 @@ export class SalesOrderRepo extends Context.Service<
             AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
           WHERE s.item_no = ${input.specNo}
           FOR SHARE OF s FOR UPDATE OF v
-        `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
+        `.pipe(readSpecVersions);
         const [spec] = versions;
         const key =
           input.versionNo === undefined
             ? String(input.specNo)
             : itemNumber(input.specNo, input.versionNo);
-        if (!spec) return yield* new NotFound({ entity: "Spec", key });
+        if (!spec) return yield* notFound("Spec", key);
         const to = itemNumber(spec.specNo, spec.versionNo);
         if (spec.specVersionId === current.specVersionId) {
-          return yield* new ValidationFailed({ message: `the line is already for ${to}` });
+          return yield* invalid(`the line is already for ${to}`);
         }
         yield* requireOrderable(spec);
         if (!spec.house && spec.customerCode !== order.customerCode) {
-          return yield* new ValidationFailed({
-            message: `${to} is an item of ${spec.customerCode}, not of the order's customer ${order.customerCode}`,
-          });
+          return yield* invalid(
+            `${to} is an item of ${spec.customerCode}, not of the order's customer ${order.customerCode}`,
+          );
         }
         const instead = `cancel the line and add ${to} as a new line`;
         if (current.despatchedQty > 0) {
@@ -2901,6 +2735,7 @@ export class SalesOrderRepo extends Context.Service<
         } satisfies ItemChangeOutcome;
       });
 
+      /** With `mayChangePrice` (`prices.edit`), `useNewPrice` applies the price; else asks. */
       const changeItem = Effect.fn("SalesOrderRepo.changeItem")(function* (
         input: ChangeOrderLineItemInput,
         mayChangePrice: boolean,
@@ -2933,8 +2768,7 @@ export class SalesOrderRepo extends Context.Service<
           SELECT p.part_no AS "partNo", l.price_unit_code AS "priceUnitCode"
           FROM sales_order_lines l JOIN parts p ON p.id = l.part_id WHERE l.id = ${input.lineId}
         `.pipe(Effect.orDie);
-        if (!names)
-          return yield* new NotFound({ entity: "SalesOrderLine", key: String(input.lineId) });
+        if (!names) return yield* notFound("SalesOrderLine", input.lineId);
         const toPartNo =
           input.versionNo === undefined
             ? String(input.specNo)
@@ -2996,15 +2830,14 @@ export class SalesOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const order = yield* lockOrder(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
-          const refuse = (message: string) =>
-            new InvalidState({ entity: "SalesOrder", key: String(order.orderNo), message });
+          const refuse = (message: string) => invalidState("SalesOrder", order.orderNo, message);
           // The charges a despatch has not billed yet; the order lock keeps despatches out.
           const unbilled = yield* sql`
             SELECT id, description, value::float8 AS value, charge_type AS "chargeType",
                    recurring, invoiced
             FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced
             ORDER BY id FOR UPDATE
-          `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+          `.pipe(readCharges);
           if (input.basedOn !== undefined) {
             const seen = new Set(input.basedOn);
             if (seen.size !== unbilled.length || unbilled.some((c) => !seen.has(c.id))) {
@@ -3026,7 +2859,7 @@ export class SalesOrderRepo extends Context.Service<
             SELECT EXISTS (SELECT 1 FROM sales_order_lines
                            WHERE order_no = ${order.orderNo} AND status = 'open'
                              AND order_type <> 'works_only') AS open
-          `.pipe(Effect.flatMap(decodeOpenFlag), Effect.orDie);
+          `.pipe(readOpenFlag);
           if (!billable?.open) {
             const cents = (v: number) => Math.round(v * 100);
             const left = [...unbilled];
@@ -3108,7 +2941,7 @@ export class SalesOrderRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY l.order_no, l.line_no
           LIMIT 500
-        `.pipe(Effect.flatMap(decodeOutdated), Effect.orDie);
+        `.pipe(readOutdated);
         return rows.map((row) => {
           const partNo = row.partNo;
           const lockedReason =
@@ -3176,12 +3009,12 @@ export class SalesOrderRepo extends Context.Service<
             LEFT JOIN spec_versions tv ON tv.id = tp.spec_version_id
             WHERE pc.id = ${input.id}
             FOR UPDATE OF pc, l
-          `.pipe(Effect.flatMap(decodePriceChangeLocks), Effect.orDie);
+          `.pipe(readPriceChangeLocks);
           if (!change) {
-            return yield* new NotFound({ entity: "OrderLinePriceChange", key: String(input.id) });
+            return yield* notFound("OrderLinePriceChange", input.id);
           }
           const refuse = (message: string) =>
-            new InvalidState({ entity: "OrderLinePriceChange", key: String(change.id), message });
+            invalidState("OrderLinePriceChange", change.id, message);
           if (change.status !== "pending") {
             return yield* refuse(
               `the price change for line ${change.lineNo} was already ${change.status}`,
@@ -3282,7 +3115,7 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         const reason = input.reason.trim();
         if (reason === "") {
-          return yield* new ValidationFailed({ message: "Give the reason for the exception" });
+          return yield* invalid("Give the reason for the exception");
         }
         const ids = [...new Set(input.lineIds)];
         const by = yield* actorId;
@@ -3293,10 +3126,10 @@ export class SalesOrderRepo extends Context.Service<
                    pre_increase_price::float8 AS "preIncreasePrice"
             FROM sales_order_lines WHERE ${sql.in("id", ids)}
             ORDER BY id FOR UPDATE
-          `.pipe(Effect.flatMap(decodeRollbackLocks), Effect.orDie);
+          `.pipe(readRollbackLocks);
           const missing = ids.find((id) => !locked.some((l) => l.id === id));
           if (missing !== undefined) {
-            return yield* new NotFound({ entity: "SalesOrderLine", key: String(missing) });
+            return yield* notFound("SalesOrderLine", missing);
           }
           for (const l of locked) {
             const name = `order ${l.orderNo} line ${l.lineNo}`;
@@ -3323,7 +3156,7 @@ export class SalesOrderRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
       });
 
-      return SalesOrderRepo.of({
+      return {
         rollBackPrices,
         list,
         page,
@@ -3347,7 +3180,9 @@ export class SalesOrderRepo extends Context.Service<
         listOutdated,
         decidePriceChange,
         setCharges,
-      });
+      };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(SalesOrderRepo, SalesOrderRepo.make);
 }

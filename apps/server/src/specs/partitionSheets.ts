@@ -4,11 +4,12 @@ import {
   partitionSheetKeys,
   type SpecDesignPatch,
   SpecPartition,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
 /** The design fields a partition's sheet count follows from. */
 const FOLLOWS: ReadonlyArray<keyof SpecDesignPatch> = [
@@ -42,7 +43,7 @@ const Row = Schema.Struct({
   outDeckle2: Schema.Int,
   outChop2: Schema.Int,
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+const readRows = rowsAs(Row);
 
 const to16ths = (inches: number) => Math.round(inches * 16);
 const nearly = (a: number, b: number) => Math.abs(a - b) <= 1;
@@ -74,7 +75,7 @@ export const settlePartition = Effect.fn("settlePartition")(function* (
            v.number_out_deckle2 AS "outDeckle2", v.number_out_chop2 AS "outChop2"
     FROM spec_versions v LEFT JOIN parts sb ON sb.id = v.stock_board_part_id
     WHERE v.id = ${versionId} AND v.partition_pieces IS NOT NULL
-  `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+  `.pipe(readRows);
   if (!v) return;
   const p = v.partition;
   const keys = partitionSheetKeys(p);
@@ -133,7 +134,7 @@ export const settlePartition = Effect.fn("settlePartition")(function* (
           ),
         };
   const out = partitionNumberOut(p, { first, second });
-  if (!out.ok) return yield* new ValidationFailed({ message: out.message });
+  if (!out.ok) return yield* invalid(out.message);
 
   const secondPiece = keys.length < 2 ? undefined : pieceOf(keys[1]);
   const [firstW, firstL] = pieceSize(firstPiece);

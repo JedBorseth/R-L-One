@@ -11,6 +11,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { AcceptBoardButton } from "@/components/purchasing/set-aside-board";
@@ -18,14 +19,7 @@ import { Refusal } from "@/components/refusal";
 import { formatTons } from "@/components/stock/roll-figures";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
@@ -268,21 +262,12 @@ function ClearFollowUpForm({
   };
 
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>Clear follow-up</DialogTitle>
-        <DialogDescription>
-          {followUpActionLabels[followUp.action]} about PO {followUp.poNo} line {followUp.lineNo} (
-          {reasonLabels[followUp.reason].toLowerCase()} {quantityText(followUp)}). Clear it once
-          it's resolved; RL One records who cleared it and when.
-        </DialogDescription>
-      </DialogHeader>
+    <form className="grid gap-5" onSubmit={submits(submit)}>
+      <DialogHead title="Clear follow-up">
+        {followUpActionLabels[followUp.action]} about PO {followUp.poNo} line {followUp.lineNo} (
+        {reasonLabels[followUp.reason].toLowerCase()} {quantityText(followUp)}). Clear it once it's
+        resolved; RL One records who cleared it and when.
+      </DialogHead>
       <Field>
         <FieldLabel htmlFor="follow-up-note">How it was resolved</FieldLabel>
         <Textarea
@@ -294,14 +279,7 @@ function ClearFollowUpForm({
         <FieldDescription>Optional.</FieldDescription>
       </Field>
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={saving}>
-          Clear follow-up
-        </Button>
-      </DialogFooter>
+      <DialogButtons quiet onCancel={onDone} save="Clear follow-up" disabled={saving} />
     </form>
   );
 }

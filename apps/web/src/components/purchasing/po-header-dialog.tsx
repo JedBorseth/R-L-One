@@ -1,30 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { HOME_CURRENCY, type PurchaseDeliverTo, type PurchaseOrder } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
+import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
@@ -65,10 +52,7 @@ export function EditPoHeaderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit PO {order.poNo}</DialogTitle>
-          <DialogDescription>{order.supplierName}</DialogDescription>
-        </DialogHeader>
+        <DialogHead title={<>Edit PO {order.poNo}</>}>{order.supplierName}</DialogHead>
         {open && <HeaderForm order={order} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -230,18 +214,12 @@ function HeaderForm({
         />
         <Field>
           <FieldLabel htmlFor={ids.deliverTo}>Deliver to</FieldLabel>
-          <Select value={deliverTo} onValueChange={(v) => setDeliverTo(v as PurchaseDeliverTo)}>
-            <SelectTrigger id={ids.deliverTo}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {deliverToOptions.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {deliverToLabel[option]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Choice
+            value={deliverTo}
+            onChange={setDeliverTo}
+            options={deliverToOptions.map((option) => [option, deliverToLabel[option]])}
+            id={ids.deliverTo}
+          />
           <FieldDescription>
             {deliverTo === "customer" && followsOrder
               ? `The supplier delivers to wherever order ${order.salesOrderNo} goes.`
@@ -249,53 +227,51 @@ function HeaderForm({
           </FieldDescription>
         </Field>
         {sundry && (
-          <Field>
-            <FieldLabel htmlFor={ids.salesOrder}>Sales order</FieldLabel>
-            <Input
-              reads="text"
-              id={ids.salesOrder}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="Optional"
-              value={salesOrder}
-              onChange={(e) => setSalesOrder(e.target.value)}
-            />
-            <FieldDescription>
-              The order this is bought for, if any. Blank takes the PO off the order.
-            </FieldDescription>
-          </Field>
+          <InputField
+            id={ids.salesOrder}
+            label="Sales order"
+            hint="The order this is bought for, if any. Blank takes the PO off the order."
+            reads="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Optional"
+            value={salesOrder}
+            onValue={setSalesOrder}
+          />
         )}
         {foreign && (
-          <Field>
-            <FieldLabel htmlFor={ids.rate}>
-              Exchange rate ({HOME_CURRENCY} per {currencyCode})
-            </FieldLabel>
-            <Input
-              id={ids.rate}
-              inputMode="decimal"
-              autoComplete="off"
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
-            />
-            <FieldDescription>
-              Blank when not known.
-              {rate.trim() === "" && bankRate && (
-                <>
-                  {" "}
-                  {bankRateHint(bankRate)}: {bankRate.rate}.{" "}
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0 text-xs"
-                    onClick={() => setRate(String(bankRate.rate))}
-                  >
-                    Use it
-                  </Button>
-                </>
-              )}
-            </FieldDescription>
-          </Field>
+          <InputField
+            id={ids.rate}
+            label={
+              <>
+                Exchange rate ({HOME_CURRENCY} per {currencyCode})
+              </>
+            }
+            hint={
+              <>
+                Blank when not known.
+                {rate.trim() === "" && bankRate && (
+                  <>
+                    {" "}
+                    {bankRateHint(bankRate)}: {bankRate.rate}.{" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => setRate(String(bankRate.rate))}
+                    >
+                      Use it
+                    </Button>
+                  </>
+                )}
+              </>
+            }
+            inputMode="decimal"
+            autoComplete="off"
+            value={rate}
+            onValue={setRate}
+          />
         )}
         <Field>
           <div className="flex items-end justify-between gap-2">
@@ -313,15 +289,7 @@ function HeaderForm({
       </div>
       {edit.notice}
       <Refusal message={error} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={busy} onClick={submit}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Save
-        </Button>
-      </DialogFooter>
+      <DialogButtons onCancel={onDone} save="Save" busy={busy} onSave={submit} />
     </div>
   );
 }

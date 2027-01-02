@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { rowsAs } from "./rows.ts";
 
 /*
  * Records that take comments and can be watched, by kind and key, and what notifications call
@@ -91,7 +92,7 @@ const NameRow = Schema.Struct({
    */
   on: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
-const decodeNames = Schema.decodeUnknownEffect(Schema.Array(NameRow));
+const readNames = rowsAs(NameRow);
 
 const refOf = (kind: CommentKind, { key, name, on = null }: typeof NameRow.Type): RecordRef => {
   const { word, path } = RECORD_PAGES[kind];
@@ -221,6 +222,6 @@ export const findRecords = (
             SELECT id::text AS key, title AS name FROM design_requests WHERE id IN ${numbers}`;
       }
     };
-    const rows = yield* select().pipe(Effect.flatMap(decodeNames), Effect.orDie);
+    const rows = yield* select().pipe(readNames);
     return new Map(rows.map((row) => [row.key, refOf(kind, row)]));
   });

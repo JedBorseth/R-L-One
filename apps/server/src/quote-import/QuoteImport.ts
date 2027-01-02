@@ -231,177 +231,166 @@ const IdRow = Schema.Struct({ id: Schema.Int });
 const decode = <S extends Schema.Top>(schema: S) =>
   Schema.decodeUnknownEffect(Schema.Array(schema));
 
-export class QuoteImport extends Context.Service<
-  QuoteImport,
-  {
+export class QuoteImport extends Context.Service<QuoteImport>()("rl-one/QuoteImport", {
+  make: Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const quotes = yield* QuoteRepo;
+
+    const loadCustomers = sql`
+        SELECT code, name, item_prefix AS "itemPrefix" FROM customers
+      `.pipe(Effect.flatMap(decode(CustomerRow)), Effect.orDie);
+
+    const taken = (itemNo: string) =>
+      sql`
+          SELECT 1 AS id FROM specs WHERE item_no = ${itemNo}
+          UNION ALL SELECT 1 FROM quotes WHERE item_no = ${itemNo} OR reference = ${itemNo}
+          LIMIT 1
+        `.pipe(
+        Effect.flatMap(decode(IdRow)),
+        Effect.map((rows) => rows.length > 0),
+        Effect.orDie,
+      );
+
     /**
      * Loads `items`; `matches` names the customer for a folder by hand (folder name to
      * account code), ahead of every rule. Each is saved on its own; with `dryRun` each is
      * rolled back.
      */
-    readonly run: (input: {
+    const run = Effect.fn("QuoteImport.run")(function* (input: {
       readonly items: ReadonlyArray<PreparedItem>;
       readonly matches: ReadonlyMap<string, string>;
       readonly dryRun: boolean;
-    }) => Effect.Effect<QuoteImportReport, never, CurrentUser>;
-  }
->()("rl-one/QuoteImport") {
-  static readonly layer = Layer.effect(
-    QuoteImport,
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const quotes = yield* QuoteRepo;
+    }) {
+      const customers = yield* loadCustomers;
+      const byCode = new Map(customers.map((c) => [c.code, c]));
+      const byPrefix = new Map<string, Customer>();
+      for (const c of customers) if (c.itemPrefix) byPrefix.set(c.itemPrefix, c);
+      // Account codes are the customer's letters and a number (ZZW001, ZZQ0001): letters
+      // that start exactly one account's code name it.
+      const codeLetters = new Map<string, Customer | null>();
+      for (const c of customers) {
+        const letters = /^([A-Z]+)\d+$/.exec(c.code)?.[1];
+        if (letters) codeLetters.set(letters, codeLetters.has(letters) ? null : c);
+      }
+      const byName = new Map<string, Customer>();
+      for (const c of customers) {
+        const key = normalName(c.name);
+        if (key && !byName.has(key)) byName.set(key, c);
+      }
+      // Today's rate tables and price books, read once for the whole run.
+      const ctx = yield* quotes.context();
 
-      const loadCustomers = sql`
-        SELECT code, name, item_prefix AS "itemPrefix" FROM customers
-      `.pipe(Effect.flatMap(decode(CustomerRow)), Effect.orDie);
+      const customerFor = (item: PreparedItem): Customer | null => {
+        const matched = input.matches.get(item.customer_folder);
+        if (matched !== undefined) return byCode.get(matched) ?? null;
+        const letters = itemLetters(item.item_no);
+        const prefixed = byPrefix.get(letters);
+        if (prefixed) return prefixed;
+        const coded = codeLetters.get(letters);
+        if (coded && (coded.itemPrefix === null || coded.itemPrefix === letters)) return coded;
+        if (item.customer_code) {
+          const folder = byCode.get(item.customer_code) ?? byPrefix.get(item.customer_code);
+          if (folder) return folder;
+        }
+        return byName.get(normalName(item.customer_name)) ?? null;
+      };
 
-      const taken = (itemNo: string) =>
-        sql`
-          SELECT 1 AS id FROM specs WHERE item_no = ${itemNo}
-          UNION ALL SELECT 1 FROM quotes WHERE item_no = ${itemNo} OR reference = ${itemNo}
-          LIMIT 1
-        `.pipe(
-          Effect.flatMap(decode(IdRow)),
-          Effect.map((rows) => rows.length > 0),
-          Effect.orDie,
+      const results: Array<ItemResult> = [];
+      const unmatched = new Map<string, number>();
+      const made = new Set<string>();
+      for (const item of input.items) {
+        const result = (outcome: Outcome, customerCode: string | null, detail = "") =>
+          results.push({
+            itemNo: item.item_no,
+            folder: `${item.customer_folder} / ${item.item_folder}`,
+            outcome,
+            customerCode,
+            detail,
+          });
+        const customer = customerFor(item);
+        if (customer === null) {
+          unmatched.set(item.customer_folder, (unmatched.get(item.customer_folder) ?? 0) + 1);
+          result("no customer", null);
+          continue;
+        }
+        if (made.has(item.item_no) || (yield* taken(item.item_no))) {
+          result("exists", customer.code, "already in RL One: left as it is");
+          continue;
+        }
+        const letters = itemLetters(item.item_no);
+        const owner = byPrefix.get(letters);
+        if (owner && owner.code !== customer.code) {
+          result(
+            "letters belong to another customer",
+            customer.code,
+            `${letters} is ${owner.code}'s`,
+          );
+          continue;
+        }
+
+        const [length, width, depth] = item.size;
+        const priceUnitCode = item.price_unit || "EAC";
+        // Prices in US dollars stay in the price history: a quote is in Canadian dollars.
+        const cad = item.breaks.flatMap((b) =>
+          b.currency === "USD" || b.price === null
+            ? []
+            : [{ quantity: b.quantity, price: b.price }],
+        );
+        const shape = oldQuoteShape(
+          {
+            styleNo: styleNoOf(item),
+            description: item.description,
+            length: inchesRead(length),
+            width: inchesRead(width),
+            depth: inchesRead(depth),
+            dieCut: /die|\bD\/?C\b/i.test(
+              `${item.docket_type ?? ""} ${item.box_type ?? ""} ${item.description}`,
+            ),
+            dieRef: (item.die_ref ?? "").slice(0, 60),
+            printed: Boolean(item.plate_ref),
+            printRef: (item.plate_ref ?? "").slice(0, 60),
+            board: gradeCandidates(item)[0] ?? null,
+            cellLayout: item.partition_layout,
+            breaks: cad.length === item.breaks.length ? cad : [],
+            priceUnitCode,
+          },
+          ctx,
         );
 
-      const run = Effect.fn("QuoteImport.run")(function* (input: {
-        readonly items: ReadonlyArray<PreparedItem>;
-        readonly matches: ReadonlyMap<string, string>;
-        readonly dryRun: boolean;
-      }) {
-        const customers = yield* loadCustomers;
-        const byCode = new Map(customers.map((c) => [c.code, c]));
-        const byPrefix = new Map<string, Customer>();
-        for (const c of customers) if (c.itemPrefix) byPrefix.set(c.itemPrefix, c);
-        // Account codes are the customer's letters and a number (ZZW001, ZZQ0001): letters
-        // that start exactly one account's code name it.
-        const codeLetters = new Map<string, Customer | null>();
-        for (const c of customers) {
-          const letters = /^([A-Z]+)\d+$/.exec(c.code)?.[1];
-          if (letters) codeLetters.set(letters, codeLetters.has(letters) ? null : c);
-        }
-        const byName = new Map<string, Customer>();
-        for (const c of customers) {
-          const key = normalName(c.name);
-          if (key && !byName.has(key)) byName.set(key, c);
-        }
-        // Today's rate tables and price books, read once for the whole run.
-        const ctx = yield* quotes.context();
-
-        const customerFor = (item: PreparedItem): Customer | null => {
-          const matched = input.matches.get(item.customer_folder);
-          if (matched !== undefined) return byCode.get(matched) ?? null;
-          const letters = itemLetters(item.item_no);
-          const prefixed = byPrefix.get(letters);
-          if (prefixed) return prefixed;
-          const coded = codeLetters.get(letters);
-          if (coded && (coded.itemPrefix === null || coded.itemPrefix === letters)) return coded;
-          if (item.customer_code) {
-            const folder = byCode.get(item.customer_code) ?? byPrefix.get(item.customer_code);
-            if (folder) return folder;
-          }
-          return byName.get(normalName(item.customer_name)) ?? null;
-        };
-
-        const results: Array<ItemResult> = [];
-        const unmatched = new Map<string, number>();
-        const made = new Set<string>();
-        for (const item of input.items) {
-          const result = (outcome: Outcome, customerCode: string | null, detail = "") =>
-            results.push({
-              itemNo: item.item_no,
-              folder: `${item.customer_folder} / ${item.item_folder}`,
-              outcome,
-              customerCode,
-              detail,
-            });
-          const customer = customerFor(item);
-          if (customer === null) {
-            unmatched.set(item.customer_folder, (unmatched.get(item.customer_folder) ?? 0) + 1);
-            result("no customer", null);
-            continue;
-          }
-          if (made.has(item.item_no) || (yield* taken(item.item_no))) {
-            result("exists", customer.code, "already in RL One: left as it is");
-            continue;
-          }
-          const letters = itemLetters(item.item_no);
-          const owner = byPrefix.get(letters);
-          if (owner && owner.code !== customer.code) {
-            result(
-              "letters belong to another customer",
-              customer.code,
-              `${letters} is ${owner.code}'s`,
-            );
-            continue;
-          }
-
-          const [length, width, depth] = item.size;
-          const priceUnitCode = item.price_unit || "EAC";
-          // Prices in US dollars stay in the price history: a quote is in Canadian dollars.
-          const cad = item.breaks.flatMap((b) =>
-            b.currency === "USD" || b.price === null
-              ? []
-              : [{ quantity: b.quantity, price: b.price }],
-          );
-          const shape = oldQuoteShape(
-            {
-              styleNo: styleNoOf(item),
-              description: item.description,
-              length: inchesRead(length),
-              width: inchesRead(width),
-              depth: inchesRead(depth),
-              dieCut: /die|\bD\/?C\b/i.test(
-                `${item.docket_type ?? ""} ${item.box_type ?? ""} ${item.description}`,
-              ),
-              dieRef: (item.die_ref ?? "").slice(0, 60),
-              printed: Boolean(item.plate_ref),
-              printRef: (item.plate_ref ?? "").slice(0, 60),
-              board: gradeCandidates(item)[0] ?? null,
-              cellLayout: item.partition_layout,
-              breaks: cad.length === item.breaks.length ? cad : [],
-              priceUnitCode,
-            },
-            ctx,
-          );
-
-          const saved = yield* eachAlone(
-            sql,
-            input.dryRun,
-            Effect.gen(function* () {
-              yield* saveImportUser(sql);
-              if (!owner && isCustomerItemPrefix(letters) && customer.itemPrefix === null) {
-                // The customer's letters, as the OrderlineBOX import gives them: only when
-                // the customer has none and nobody else has these.
-                yield* sql`
+        const saved = yield* eachAlone(
+          sql,
+          input.dryRun,
+          Effect.gen(function* () {
+            yield* saveImportUser(sql);
+            if (!owner && isCustomerItemPrefix(letters) && customer.itemPrefix === null) {
+              // The customer's letters, as the OrderlineBOX import gives them: only when
+              // the customer has none and nobody else has these.
+              yield* sql`
                     UPDATE customers SET item_prefix = ${letters}
                     WHERE code = ${customer.code} AND item_prefix IS NULL
                       AND NOT EXISTS (SELECT 1 FROM customers WHERE item_prefix = ${letters})
                   `;
-              }
-              const quote = yield* quotes.importOld(
-                {
-                  itemNo: item.item_no,
-                  customerCode: customer.code,
-                  title: item.description.slice(0, 200),
-                  yourRef: item.customer_ref.slice(0, 60),
-                  quoteDate: item.quote_date,
-                  customerNotes: item.letter_notes.join("\n").slice(0, 2000),
-                  aiConversion: {
-                    sourceFile: `04 Quotes/${item.source_file}`.slice(0, 500),
-                    confidence: item.confidence,
-                    notes: aiNotes(item, shape.notes),
-                  },
-                  shape,
+            }
+            const quote = yield* quotes.importOld(
+              {
+                itemNo: item.item_no,
+                customerCode: customer.code,
+                title: item.description.slice(0, 200),
+                yourRef: item.customer_ref.slice(0, 60),
+                quoteDate: item.quote_date,
+                customerNotes: item.letter_notes.join("\n").slice(0, 2000),
+                aiConversion: {
+                  sourceFile: `04 Quotes/${item.source_file}`.slice(0, 500),
+                  confidence: item.confidence,
+                  notes: aiNotes(item, shape.notes),
                 },
-                ctx,
-              );
-              const source = item.source_file.split("/").at(-1) ?? "";
-              for (const h of item.history) {
-                yield* sql`
+                shape,
+              },
+              ctx,
+            );
+            const source = item.source_file.split("/").at(-1) ?? "";
+            for (const h of item.history) {
+              yield* sql`
                     INSERT INTO spec_price_history (quote_id, priced_on, quantity, price,
                                                     price_unit_code, currency_code, increase_pct,
                                                     source, created_by)
@@ -410,31 +399,32 @@ export class QuoteImport extends Context.Service<
                             ${h.increase_pct}, ${source}, ${IMPORT_USER.id})
                     ON CONFLICT DO NOTHING
                   `;
-              }
-            }),
-          );
-          if ("failed" in saved) {
-            result("failed", customer.code, saved.failed);
-            continue;
-          }
-          made.add(item.item_no);
-          if (!owner && isCustomerItemPrefix(letters) && customer.itemPrefix === null) {
-            byPrefix.set(letters, { ...customer, itemPrefix: letters });
-          }
-          result("created", customer.code, shape.quoteType);
+            }
+          }),
+        );
+        if ("failed" in saved) {
+          result("failed", customer.code, saved.failed);
+          continue;
         }
-        return {
-          dryRun: input.dryRun,
-          results,
-          unmatchedFolders: [...unmatched]
-            .map(([folder, items]) => ({ folder, items }))
-            .sort((a, b) => a.folder.localeCompare(b.folder)),
-        } satisfies QuoteImportReport;
-      });
+        made.add(item.item_no);
+        if (!owner && isCustomerItemPrefix(letters) && customer.itemPrefix === null) {
+          byPrefix.set(letters, { ...customer, itemPrefix: letters });
+        }
+        result("created", customer.code, shape.quoteType);
+      }
+      return {
+        dryRun: input.dryRun,
+        results,
+        unmatchedFolders: [...unmatched]
+          .map(([folder, items]) => ({ folder, items }))
+          .sort((a, b) => a.folder.localeCompare(b.folder)),
+      } satisfies QuoteImportReport;
+    });
 
-      return QuoteImport.of({ run });
-    }),
-  ).pipe(
+    return { run };
+  }),
+}) {
+  static readonly layer = Layer.effect(QuoteImport, QuoteImport.make).pipe(
     Layer.provide(QuoteRepo.layer),
     Layer.provide(QuotingSetupRepo.layer),
     Layer.provide(QuoteEngines.layer),

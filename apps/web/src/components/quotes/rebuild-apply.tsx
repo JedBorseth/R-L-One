@@ -15,11 +15,11 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -272,13 +272,7 @@ function ApplyForm({
   };
 
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
-    >
+    <form className="grid gap-5" onSubmit={submits(go)}>
       <div className="grid gap-4 sm:grid-cols-2">
         {made && (
           <div className="grid content-start gap-1.5">
@@ -451,14 +445,11 @@ function ApplyForm({
           {problem}
         </p>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || problem !== null || !current}>
-          {pending ? "Applying…" : `Apply to item ${rebuild.specNo}`}
-        </Button>
-      </DialogFooter>
+      <DialogButtons
+        onCancel={onClose}
+        save={pending ? "Applying…" : `Apply to item ${rebuild.specNo}`}
+        disabled={pending || problem !== null || !current}
+      />
     </form>
   );
 }

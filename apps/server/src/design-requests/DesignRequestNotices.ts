@@ -23,24 +23,10 @@ export const requesterId = (sql: SqlClient.SqlClient, key: string) =>
  * Design requests on the bell (docs/notifications.md, "Design requests"). Only the latest news of
  * a request stays unread, so ten changes are not ten notices.
  */
-export class DesignRequestNotices extends Context.Service<
-  DesignRequestNotices,
+export class DesignRequestNotices extends Context.Service<DesignRequestNotices>()(
+  "rl-one/design-requests/DesignRequestNotices",
   {
-    /** Tells the designers `what` happened, unless they did it. Joins the transaction. */
-    readonly tellDesigners: (
-      request: DesignRequest,
-      what: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-    /** Tells everyone on the request: the designers, who sent it, and who commented or watches. */
-    readonly tellAll: (
-      request: DesignRequest,
-      what: string,
-    ) => Effect.Effect<void, never, CurrentUser>;
-  }
->()("rl-one/design-requests/DesignRequestNotices") {
-  static readonly layer = Layer.effect(
-    DesignRequestNotices,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
@@ -80,8 +66,11 @@ export class DesignRequestNotices extends Context.Service<
       });
 
       return {
-        tellDesigners: (request, what) => tell(request, what, designerIds(sql)),
-        tellAll: (request, what) => {
+        /** Tells the designers `what` happened, unless they did it. Joins the transaction. */
+        tellDesigners: (request: DesignRequest, what: string) =>
+          tell(request, what, designerIds(sql)),
+        /** Tells everyone on the request: the designers, who sent it, and who commented or watches. */
+        tellAll: (request: DesignRequest, what: string) => {
           const key = String(request.requestNo);
           return tell(
             request,
@@ -96,5 +85,9 @@ export class DesignRequestNotices extends Context.Service<
         },
       };
     }),
-  ).pipe(Layer.provide(NotificationRepo.layer));
+  },
+) {
+  static readonly layer = Layer.effect(DesignRequestNotices, DesignRequestNotices.make).pipe(
+    Layer.provide(NotificationRepo.layer),
+  );
 }

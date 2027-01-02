@@ -3,9 +3,8 @@ import { type CheckWarning, canUploadAttachments, type JobCheckFacts } from "@rl
 import { CameraIcon, CheckIcon, TriangleAlertIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { InputField } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
@@ -56,21 +55,17 @@ export function LastOffCheck({
 
   return (
     <div className="grid gap-3 rounded-lg border px-3 py-3" data-testid="last-off-check">
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-last-off`}>Last-off checked by</FieldLabel>
-        <Input
-          id={`${idPrefix}-last-off`}
-          className="w-32 uppercase"
-          maxLength={10}
-          autoComplete="off"
-          placeholder="Initials"
-          value={initials}
-          onChange={(e) => onInitials(e.target.value)}
-        />
-        <FieldDescription>
-          Print, scores, glue and bundle count on the last box off the machine.
-        </FieldDescription>
-      </Field>
+      <InputField
+        id={`${idPrefix}-last-off`}
+        label="Last-off checked by"
+        hint="Print, scores, glue and bundle count on the last box off the machine."
+        className="w-32 uppercase"
+        maxLength={10}
+        autoComplete="off"
+        placeholder="Initials"
+        value={initials}
+        onValue={onInitials}
+      />
       {wantsPhoto && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {facts.photoOnFile ? (
@@ -141,16 +136,14 @@ export function CheckWarnings({
           </li>
         ))}
       </ul>
-      <Field>
-        <FieldLabel htmlFor={id}>Reason</FieldLabel>
-        <Input
-          id={id}
-          placeholder={placeholder}
-          value={reason}
-          onChange={(e) => onReason(e.target.value)}
-        />
-        <FieldDescription>Kept on the job's History. Or put it right and save.</FieldDescription>
-      </Field>
+      <InputField
+        id={id}
+        label="Reason"
+        hint="Kept on the job's History. Or put it right and save."
+        placeholder={placeholder}
+        value={reason}
+        onValue={onReason}
+      />
     </div>
   );
 }

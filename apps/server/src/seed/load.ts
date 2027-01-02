@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { rowsOf } from "../shared/rows.ts";
 import {
   addDays,
   addWorkingDays,
@@ -57,14 +58,10 @@ import { loadQuotingSeed } from "./quoting.ts";
 
 const iso = (day: string) => day as IsoDate;
 const account = (code: string) => code as CustomerCode;
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const decodeNumbers = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
-const decodePallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
-);
-const decodeInvoices = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ invoiceNo: Schema.Int, invoiceDate: Schema.String })),
-);
+const readIds = rowsOf({ id: Schema.Int });
+const readNumbers = rowsOf({ n: Schema.Number });
+const readPallets = rowsOf({ id: Schema.Int, quantity: Schema.Number });
+const readInvoices = rowsOf({ invoiceNo: Schema.Int, invoiceDate: Schema.String });
 
 /** Target number of sales orders over the 12 months. */
 const ORDER_COUNT = 250;
@@ -195,8 +192,7 @@ export const loadSeed = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       const before = yield* sql`SELECT coalesce(max(id), 0)::float8 AS n FROM stock_movements`.pipe(
-        Effect.flatMap(decodeNumbers),
-        Effect.orDie,
+        readNumbers,
       );
       const result = yield* effect;
       const after = sql`id > ${before[0]!.n}`;
@@ -215,7 +211,7 @@ export const loadSeed = Effect.gen(function* () {
       SELECT id, quantity::float8 AS quantity FROM pallets
       WHERE part_id = ${partId} AND works_order_no IS NULL AND quantity > 0
       ORDER BY id
-    `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+    `.pipe(readPallets);
 
   const contactName = () => [random.pick(FIRST_NAMES), random.pick(LAST_NAMES)] as const;
 
@@ -255,7 +251,7 @@ export const loadSeed = Effect.gen(function* () {
   for (const style of styles) {
     const found = yield* sql`
       SELECT id FROM styles WHERE style_no = ${style.styleNo} AND flute_code = ${style.fluteCode}
-    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+    `.pipe(readIds);
     const id =
       found[0]?.id ??
       (yield* client.createStyle({
@@ -273,8 +269,7 @@ export const loadSeed = Effect.gen(function* () {
   const materialIds = new Map<string, number>();
   for (const material of materials) {
     const found = yield* sql`SELECT id FROM materials WHERE grade = ${material.grade}`.pipe(
-      Effect.flatMap(decodeIds),
-      Effect.orDie,
+      readIds,
     );
     const id =
       found[0]?.id ??
@@ -1534,7 +1529,7 @@ export const loadSeed = Effect.gen(function* () {
     const received = yield* sql`
       SELECT id, quantity::float8 AS quantity FROM pallets
       WHERE part_id = ${board.partId} ORDER BY id DESC LIMIT ${step.pallets.length}
-    `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+    `.pipe(readPallets);
     for (const [k, pallet] of [...received].reverse().entries()) {
       boardPallets.set(step.pallets[k]!.ref, pallet.id);
     }
@@ -1778,7 +1773,7 @@ export const loadSeed = Effect.gen(function* () {
             const pallets = yield* sql`
               SELECT id, quantity::float8 AS quantity FROM pallets
               WHERE part_id = ${partId} AND works_order_no = ${line.woNo} AND quantity > 0
-            `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+            `.pipe(readPallets);
             for (const pallet of pallets) {
               yield* issueBoard(line.woNo, pallet.id, pallet.quantity, at(receivedOn, 14));
             }
@@ -1932,7 +1927,7 @@ export const loadSeed = Effect.gen(function* () {
       SELECT invoice_no AS "invoiceNo", invoice_date::text AS "invoiceDate" FROM invoices
       WHERE customer_code IN ${codes} AND status = 'pending'
       ORDER BY invoice_no
-    `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+    `.pipe(readInvoices);
     const toIssue = waiting.filter((i) => i.invoiceDate <= addDays(today, -3));
     for (let i = 0; i < toIssue.length; i += 100) {
       const batch = toIssue.slice(i, i + 100).map((inv) => inv.invoiceNo);
@@ -1959,7 +1954,7 @@ export const loadSeed = Effect.gen(function* () {
     SELECT invoice_no AS "invoiceNo", invoice_date::text AS "invoiceDate" FROM invoices
     WHERE customer_code IN ${codes} AND status = 'posted' AND type = 'invoice'
     ORDER BY invoice_date, customer_code, goods_total, invoice_no
-  `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+  `.pipe(readInvoices);
   const creditReasons = [
     "Damaged in transit: two pallets crushed",
     "Print registration out on part of the run",

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * Whether customer return `r` still waits for accounts: it counts, no live credit note is on it,
@@ -61,9 +62,7 @@ export const KEPT_QUANTITY = (l: string, upTo = "NULL::integer") => {
    WHERE NOT ${l}.is_charge AND ${counts("k")})`;
 };
 
-const decodeReturns = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, takenOff: Schema.Boolean, off: Schema.Boolean })),
-);
+const readReturns = rowsOf({ id: Schema.Int, takenOff: Schema.Boolean, off: Schema.Boolean });
 
 /**
  * Settle the returns whose goods an invoice no longer bills, after a quantity on it changed, and put
@@ -91,7 +90,7 @@ export const settleReturnsTakenOff = (
         AND (${sql.literal(RETURN_TO_CREDIT("r"))} OR r.taken_off_invoice_id = i.id)
       ORDER BY r.id
       FOR UPDATE OF r
-    `.pipe(Effect.flatMap(decodeReturns), Effect.orDie);
+    `.pipe(readReturns);
     const settled = issued ? [] : returns.filter((r) => r.off && !r.takenOff).map((r) => r.id);
     const billed = returns.filter((r) => !r.off && r.takenOff).map((r) => r.id);
     if (settled.length > 0) {

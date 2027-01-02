@@ -8,9 +8,7 @@ import {
   ordersDueBucketOf,
   ordersDueBuckets,
   PURCHASE_ORDER_REPORT_MAX_DAYS,
-  type PurchaseOrderBookLine,
   type PurchaseOrderReportInput,
-  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,8 +20,10 @@ import { stepDone } from "../production/stepSql.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { invalid } from "../shared/refusals.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const decodeOutstanding = Schema.decodeUnknownEffect(Schema.Array(OutstandingOrderLine));
+const readOutstanding = rowsAs(OutstandingOrderLine);
 
 const DueRow = Schema.Struct({
   lineId: Schema.Int,
@@ -44,9 +44,9 @@ const DueRow = Schema.Struct({
   machineCode: Schema.NullOr(Schema.String),
   machineName: Schema.NullOr(Schema.String),
 });
-const decodeDue = Schema.decodeUnknownEffect(Schema.Array(DueRow));
+const readDue = rowsAs(DueRow);
 
-const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
+const fail = (message: string) => Effect.fail(invalid(message));
 
 /** A range whose end is before its start. */
 const backwards = (from: string | undefined, to: string | undefined) =>
@@ -56,21 +56,10 @@ const backwards = (from: string | undefined, to: string | undefined) =>
  * The order book reports (`OrderReportRpcs`): outstanding sales order lines, and purchase
  * order lines over a date range. Both return every matching row up to `ORDER_REPORT_LIMIT`.
  */
-export class OrderReportRepo extends Context.Service<
-  OrderReportRepo,
+export class OrderReportRepo extends Context.Service<OrderReportRepo>()(
+  "rl-one/reports/OrderReportRepo",
   {
-    readonly outstandingOrders: (
-      input: OutstandingOrdersInput,
-    ) => Effect.Effect<ReadonlyArray<OutstandingOrderLine>, ValidationFailed>;
-    readonly purchaseOrders: (
-      input: PurchaseOrderReportInput,
-    ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>, ValidationFailed>;
-    readonly ordersDue: (input: OrdersDueInput) => Effect.Effect<OrdersDueAnalysis>;
-  }
->()("rl-one/reports/OrderReportRepo") {
-  static readonly layer = Layer.effect(
-    OrderReportRepo,
-    Effect.gen(function* () {
+    make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
       // The reports add orders up, so they are in Canadian dollars, a US dollar order at its own
@@ -144,7 +133,7 @@ export class OrderReportRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY ${order}
           LIMIT ${ORDER_REPORT_LIMIT}
-        `.pipe(Effect.flatMap(decodeOutstanding), Effect.orDie);
+        `.pipe(readOutstanding);
       });
 
       const purchaseOrders = Effect.fn("OrderReportRepo.purchaseOrders")(function* (
@@ -214,7 +203,7 @@ export class OrderReportRepo extends Context.Service<
             ${input.customerCode ? sql`AND so.customer_code = ${input.customerCode}` : sql``}
           ORDER BY d.due_on, so.customer_code, l.order_no, l.line_no, d.seq NULLS LAST
           LIMIT ${ORDER_REPORT_LIMIT}
-        `.pipe(Effect.flatMap(decodeDue), Effect.orDie);
+        `.pipe(readDue);
         return {
           asOf: input.asOf,
           buckets,
@@ -226,7 +215,9 @@ export class OrderReportRepo extends Context.Service<
         } satisfies OrdersDueAnalysis;
       });
 
-      return OrderReportRepo.of({ outstandingOrders, purchaseOrders, ordersDue });
+      return { outstandingOrders, purchaseOrders, ordersDue };
     }),
-  );
+  },
+) {
+  static readonly layer = Layer.effect(OrderReportRepo, OrderReportRepo.make);
 }
