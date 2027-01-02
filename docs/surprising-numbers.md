@@ -69,6 +69,10 @@ die cutting process's own number out, and the sheets of an item (`ItemOverLayout
 - **Saving asks**, once: a number already kept is not asked about when something else is saved.
 - **Converting asks again**, whoever kept it and whenever: from there the floor is told that number. It
   asks only about what the ordered quantity is made with, not a die another price break would need.
+- **Converting also asks about a Custom quote's old blank** (`customOldBlank`): its size, style or flute
+  changed after **Suggest blank** filled the blank in, so the item would get the new size with the old
+  blank. The quote keeps it, since its price was given on that sheet, and warns until somebody clicks
+  **Take the new blank**.
 - **Sheets follow what is kept**: the sheets to order, the item and the job all divide by it. A job
   sheet leaves out the drawing of a sheet that can't be cut so.
 
