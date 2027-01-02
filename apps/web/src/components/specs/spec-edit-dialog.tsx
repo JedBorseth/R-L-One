@@ -609,15 +609,15 @@ function SpecDesignFields({
   const inPlace = !isSpecEditable(spec) || spec.inUse.ordered;
   const [reason, setReason] = useState("");
   const asNewVersion = useRef(false);
-  const loadedStyles = useLoaded(stylesAtom({}));
-  const styles = loadedStyles ?? [];
+  const stylesResult = useAtomValue(stylesAtom({}));
+  const styles = AsyncResult.getOrElse(stylesResult, () => []);
   // The quote's calculation (docs/quoting.md, "Costing a spec"): the blank and scores of the
   // style and sizes, once the rates and the styles have loaded.
   const setupResult = useQuotingSetup();
   const setup = AsyncResult.isSuccess(setupResult) ? setupResult.value : undefined;
   const ctx = useQuotingContextFor(setup);
   const calcOf = (v: BlankValues): SpecBlankCalc | null => {
-    if (setup === undefined || loadedStyles === null) return null;
+    if (setup === undefined || !AsyncResult.isSuccess(stylesResult)) return null;
     const style = styles.find((st) => String(st.id) === v.styleId);
     if (!style) return { blank: null, scores: null };
     return specBlankOf(
@@ -1444,8 +1444,9 @@ function StyleComponentFields({
   readonly onCount: (count: number | null) => void;
   readonly children: (components: ReadonlyArray<StyleComponent>) => ReactNode;
 }) {
-  const style = useLoaded(queryIf(styleId !== null, () => styleAtom(styleId ?? 0)));
-  const components = styleId === null ? [] : style?.components;
+  const style = useAtomValue(queryIf(styleId !== null, () => styleAtom(styleId ?? 0)));
+  const components =
+    styleId === null ? [] : AsyncResult.isSuccess(style) ? style.value?.components : undefined;
   const count = components?.length ?? null;
   useEffect(() => onCount(count), [onCount, count]);
   return children(components ?? []);
