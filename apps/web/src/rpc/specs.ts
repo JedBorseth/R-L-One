@@ -1,12 +1,6 @@
-import type {
-  CustomerCode,
-  SpecSampleMaking,
-  SpecSampleStatus,
-  SpecStatus,
-  SpecSummary,
-} from "@rl-one/domain";
+import type { CustomerCode, SpecStatus, SpecSummary } from "@rl-one/domain";
 import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { codesQuery, filled, queriesOf, RlOneClient } from "@/rpc-client";
+import { codesQuery, filled, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 import { customerPricesKey } from "./customer-prices";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
@@ -51,13 +45,7 @@ export const unapprovedSpecsCreatedByQuery = (email: string) =>
 
 export const specSamplesKey = "spec-samples";
 
-export interface SpecSamplesFilter {
-  readonly quoteNo?: number;
-  readonly specNo?: string;
-  readonly customerCode?: string;
-  readonly status?: SpecSampleStatus;
-  readonly making?: SpecSampleMaking;
-}
+export type SpecSamplesFilter = Payload<"listSpecSamples">;
 
 /** Refetches with production too: each sample shows how far its job has got. */
 const specSampleKeys = { reactivityKeys: [specSamplesKey, productionKey] };

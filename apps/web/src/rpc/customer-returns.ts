@@ -1,6 +1,5 @@
-import type { IsoDate } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { filled, queriesOf, RlOneClient } from "@/rpc-client";
+import { type Filters, filled, queriesOf, RlOneClient } from "@/rpc-client";
 import { despatchKey } from "./despatch";
 
 /** Customer returns (docs/quote-to-invoice-gaps.md 5.10). One changes what is left of a BOL. */
@@ -8,15 +7,7 @@ export const customerReturnsKey = "customerReturns";
 
 const keys = { reactivityKeys: [customerReturnsKey, despatchKey] };
 
-export interface CustomerReturnFilter {
-  readonly customerCode?: string | undefined;
-  readonly despatchNo?: number | undefined;
-  readonly orderNo?: number | undefined;
-  readonly creditNoteNo?: number | undefined;
-  readonly credited?: boolean | undefined;
-  readonly returnedFrom?: IsoDate | undefined;
-  readonly returnedTo?: IsoDate | undefined;
-}
+export type CustomerReturnFilter = Filters<"listCustomerReturns">;
 
 const query = queriesOf(customerReturnsKey, despatchKey);
 

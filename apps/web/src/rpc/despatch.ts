@@ -32,10 +32,12 @@ export const despatchableLinesAtom = (
   > = {},
 ) => wholeListAtom("pageDespatchableLines", follow, { ...keys, rowKey: despatchableKey });
 
+/** Stands in for a list that isn't asked for: no request. */
+const emptyList = <Row>(): Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<Row>, never>> =>
+  Atom.make(AsyncResult.success([]));
+
 /** Stands in for `despatchableLinesAtom` where it isn't shown: no request. */
-export const noDespatchableLinesAtom: Atom.Atom<
-  AsyncResult.AsyncResult<ReadonlyArray<DespatchableLine>, never>
-> = Atom.make(AsyncResult.success([]));
+export const noDespatchableLinesAtom = emptyList<DespatchableLine>();
 
 /** For the value of what is ready to ship. */
 export const outstandingOrderLinesAtom = wholeListAtom(
@@ -45,9 +47,7 @@ export const outstandingOrderLinesAtom = wholeListAtom(
 );
 
 /** Stands in for `outstandingOrderLinesAtom` for staff who can't see prices: no request. */
-export const noOrderLinesAtom: Atom.Atom<
-  AsyncResult.AsyncResult<ReadonlyArray<SalesOrderLine>, never>
-> = Atom.make(AsyncResult.success([]));
+export const noOrderLinesAtom = emptyList<SalesOrderLine>();
 
 export const despatchHistoryPaging = {
   ...keys,
@@ -69,9 +69,7 @@ export const linePalletsAtom = (salesOrderLineIds: ReadonlyArray<number>, draftN
   });
 
 /** Stands in for `linePalletsAtom` where no line ships from stock: no request. */
-export const noLinePalletsAtom: Atom.Atom<
-  AsyncResult.AsyncResult<ReadonlyArray<OrderLinePallets>, never>
-> = Atom.make(AsyncResult.success([]));
+export const noLinePalletsAtom = emptyList<OrderLinePallets>();
 
 const query = queriesOf(despatchKey);
 

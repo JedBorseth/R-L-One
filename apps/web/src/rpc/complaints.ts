@@ -1,6 +1,5 @@
-import type { ComplaintStatus, IsoDate } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { editedCodesQuery, filled, RlOneClient } from "@/rpc-client";
+import { editedCodesQuery, type Filters, filled, RlOneClient } from "@/rpc-client";
 import { customerReturnsKey } from "./customer-returns";
 import { invoicesKey } from "./invoices";
 
@@ -10,16 +9,7 @@ export const complaintsKey = "complaints";
 // A complaint shows its returns' and credit notes' status, so it follows those too.
 const keys = { reactivityKeys: [complaintsKey, customerReturnsKey, invoicesKey] };
 
-export interface ComplaintFilter {
-  readonly customerCode?: string | undefined;
-  readonly orderNo?: number | undefined;
-  readonly despatchNo?: number | undefined;
-  readonly returnNo?: number | undefined;
-  readonly status?: ComplaintStatus | undefined;
-  readonly reasonCode?: string | undefined;
-  readonly raisedFrom?: IsoDate | undefined;
-  readonly raisedTo?: IsoDate | undefined;
-}
+export type ComplaintFilter = Filters<"pageComplaints">;
 
 export const complaintsList = (filter: ComplaintFilter) =>
   pagedQuery("pageComplaints", filled(filter), {

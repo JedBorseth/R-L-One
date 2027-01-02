@@ -1,4 +1,4 @@
-import type { IsoDate, PurchaseInvoiceStatus, PurchaseInvoiceType } from "@rl-one/domain";
+import type { IsoDate } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
 import { editedCodesQuery, type Filters, filled, queriesOf, RlOneClient } from "@/rpc-client";
 import { purchasingKey } from "./purchasing";
@@ -35,18 +35,8 @@ export const purchaseVariancesAtom = (filter: {
   readonly invoicedTo?: IsoDate | undefined;
 }) => query("listPurchaseVariances", purchaseInvoicesPayload(filter));
 
-export interface PurchaseInvoicesFilter {
-  readonly supplierCode?: string | undefined;
-  readonly type?: PurchaseInvoiceType | undefined;
-  readonly status?: PurchaseInvoiceStatus | undefined;
-  readonly search?: string | undefined;
-  readonly invoicedFrom?: IsoDate | undefined;
-  readonly invoicedTo?: IsoDate | undefined;
-  /** Due on or before this day. */
-  readonly dueBy?: IsoDate | undefined;
-  /** Only those changed since accounting was given them. */
-  readonly changedSinceExport?: boolean | undefined;
-}
+/** `dueBy` is inclusive; `changedSinceExport`: changed since accounting was given them. */
+export type PurchaseInvoicesFilter = Filters<"listPurchaseInvoices">;
 export const purchaseInvoicesPayload = (filter: PurchaseInvoicesFilter) =>
   filled({
     ...filter,
