@@ -84,8 +84,7 @@ const figures = Effect.gen(function* () {
 const refusedAsClosed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const before = yield* figures;
-    const error = yield* effect.pipe(refusedAs("InvalidState"));
-    expect((error as { message: string }).message).toContain("closed accounting period");
+    yield* effect.pipe(refusedAs("InvalidState", "closed accounting period"));
     expect(yield* figures).toEqual(before);
   });
 
@@ -348,14 +347,14 @@ suite("a closed accounting period", (it) => {
       const line = take.lines[0]!.id;
       yield* rpc.recordStocktakeCount({ stocktakeId: take.id, lineId: line, quantity: 25 });
       yield* sql`
-          UPDATE stocktake_counts SET counted_at = ${SHUT}::date + time '12:00' WHERE line_id = ${line}
-        `;
+        UPDATE stocktake_counts SET counted_at = ${SHUT}::date + time '12:00' WHERE line_id = ${line}
+      `;
       const before = yield* figures;
       yield* rpc.postStocktake({ id: take.id, confirmMoved: [{ lineId: line, currentQty: 20 }] });
       const [moved] = yield* sql`
-          SELECT moved_on::text AS "movedOn" FROM stock_movements
-          WHERE part_id = ${glue.id} AND type = 'stocktake'
-        `;
+        SELECT moved_on::text AS "movedOn" FROM stock_movements
+        WHERE part_id = ${glue.id} AND type = 'stocktake'
+      `;
       expect(moved).toEqual({ movedOn: OPEN });
       expect(yield* figures).toEqual(before);
     },

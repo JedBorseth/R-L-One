@@ -197,9 +197,9 @@ layer(
     const { specVersionId } = yield* setup;
     const book = zz("B");
     yield* sql`
-          INSERT INTO board_price_books (code, name, effective_date, body)
-          VALUES (${book}, 'ZZ book', '2026-01-01', ${JSON.stringify(validBook)}::jsonb)
-        `;
+      INSERT INTO board_price_books (code, name, effective_date, body)
+      VALUES (${book}, 'ZZ book', '2026-01-01', ${JSON.stringify(validBook)}::jsonb)
+    `;
     const supplier = yield* rpc.savePriceIncrease({
       kind: "supplier",
       name: "ZZ board up",
@@ -304,9 +304,9 @@ layer(
 
     // A break edited by hand after the increases is taken as it is, on any date.
     yield* sql`
-          UPDATE spec_qty_breaks SET price_each = 2.05
-          WHERE spec_version_id = ${specVersionId} AND seq = 1
-        `;
+      UPDATE spec_qty_breaks SET price_each = 2.05
+      WHERE spec_version_id = ${specVersionId} AND seq = 1
+    `;
     expect(yield* priceOn(BEFORE)).toEqual([2.05, null]);
   });
 
@@ -642,10 +642,10 @@ layer(
     "writes a US dollar customer's letter at the US dollar prices they are charged",
     function* () {
       yield* sql`
-          INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
-          ON CONFLICT (id) DO UPDATE
-          SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
-        `;
+        INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
+        ON CONFLICT (id) DO UPDATE
+        SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
+      `;
       const { customerCode, specNo } = yield* setup;
       yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
       // A second item with its own US dollar price list, which is not converted.

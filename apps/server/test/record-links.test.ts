@@ -25,20 +25,20 @@ suite("links between records", (it) => {
     // An order of one line with its job.
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-LINKS')
-      `;
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-LINKS')
+    `;
     const lineId = yield* firstId(sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, ${today}::date + 3)
-        RETURNING id
-      `);
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 2, ${today}::date + 3)
+      RETURNING id
+    `);
     const woNo = orderNo * 100 + 1;
     yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${woNo}, ${lineId}, ${partId}, 1000, ${today}::date + 3)
-      `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${lineId}, ${partId}, 1000, ${today}::date + 3)
+    `;
 
     // Its board on a PO: the job's board status and the order's PO lines name it.
     const po = yield* rpc.createPurchaseOrder({

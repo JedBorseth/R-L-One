@@ -193,10 +193,10 @@ export const palletChargeSuite = () =>
       yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
       const version = (specId: number, versionNo: number, status: string) =>
         sql<{ id: number }>`
-            INSERT INTO spec_versions (spec_id, version_no, status, description)
-            VALUES (${specId}, ${versionNo}, ${status}, 'ZZ version')
-            RETURNING id
-          `.pipe(Effect.map((rows) => rows[0]!.id));
+          INSERT INTO spec_versions (spec_id, version_no, status, description)
+          VALUES (${specId}, ${versionNo}, ${status}, 'ZZ version')
+          RETURNING id
+        `.pipe(Effect.map((rows) => rows[0]!.id));
       const dead = yield* version(none.specId, 2, "dead");
       const newer = yield* version(other.specId, 2, "pending");
 

@@ -136,10 +136,10 @@ suite("kit RPCs", (it) => {
     const supplierStep = yield* fixtures.machine();
     yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${supplierStep}`;
     yield* sql`
-        INSERT INTO spec_route_ops
-          (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators, outside_process_code)
-        VALUES (${kit.specVersionId}, 20, ${supplierStep}, 30, 250, 4, 'PRINT')
-      `;
+      INSERT INTO spec_route_ops
+        (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators, outside_process_code)
+      VALUES (${kit.specVersionId}, 20, ${supplierStep}, 30, 250, 4, 'PRINT')
+    `;
     const labourOf = (spec: SpecKit) => spec.costs.find((c) => c.quantity === 500)?.labourEach;
     const rated = yield* kits.getSpecKit({ specNo: kit.specNo });
     expect(labourOf(rated)).toBe(1.6);
@@ -326,9 +326,9 @@ suite("kit RPCs", (it) => {
   it("assembles kits onto the pallets staff enter, full pallets and a part one", function* () {
     const { sql, customerCode, box, partition, kit, crewLead, kits } = yield* approvedKit;
     yield* sql`
-        UPDATE spec_versions SET pallet_qty = 300, pallet_type_code = NULL
-        WHERE id = ${kit.specVersionId}
-      `;
+      UPDATE spec_versions SET pallet_qty = 300, pallet_type_code = NULL
+      WHERE id = ${kit.specVersionId}
+    `;
     yield* receiveStock(yield* fixtures.finishedPart(box.specVersionId, customerCode), 1000);
     yield* receiveStock(yield* fixtures.finishedPart(partition.specVersionId, customerCode), 2000);
     const created = yield* rpc.createOrderFromSpec({
@@ -361,10 +361,10 @@ suite("kit RPCs", (it) => {
       pallets: [{ quantity: 300 }, { quantity: 300 }, { quantity: 300 }, { quantity: 100 }],
     });
     const pallets = yield* sql<{ quantity: number }>`
-        SELECT pl.quantity::float8 AS quantity FROM pallets pl
-        JOIN job_receipts r ON r.id = pl.source_job_receipt_id
-        WHERE r.wo_no = ${kitWoNo} ORDER BY pl.id
-      `;
+      SELECT pl.quantity::float8 AS quantity FROM pallets pl
+      JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+      WHERE r.wo_no = ${kitWoNo} ORDER BY pl.id
+    `;
     expect(pallets.map((p) => p.quantity)).toEqual([300, 300, 300, 100]);
   });
 
@@ -392,8 +392,8 @@ suite("kit RPCs", (it) => {
 
     yield* rpc.cancelOrderLine({ lineId: created.line.id });
     const [pallet] = yield* sql<{ worksOrderNo: number | null }>`
-        SELECT works_order_no AS "worksOrderNo" FROM pallets WHERE id = ${palletId}
-      `;
+      SELECT works_order_no AS "worksOrderNo" FROM pallets WHERE id = ${palletId}
+    `;
     expect(pallet).toEqual({ worksOrderNo: null });
   });
 
@@ -435,9 +435,9 @@ suite("kit RPCs", (it) => {
     yield* rpc.cancelOrderLine({ lineId: held.line.id });
     yield* rpc.cancelOrderLine({ lineId: fresh.line.id });
     const pallets = yield* sql`
-        SELECT works_order_no AS "worksOrderNo", quantity::float8 AS quantity FROM pallets
-        WHERE part_id = ${boxPart} AND quantity > 0 ORDER BY quantity
-      `.pipe(Effect.flatMap(decodePallets));
+      SELECT works_order_no AS "worksOrderNo", quantity::float8 AS quantity FROM pallets
+      WHERE part_id = ${boxPart} AND quantity > 0 ORDER BY quantity
+    `.pipe(Effect.flatMap(decodePallets));
     expect(pallets).toEqual([
       { worksOrderNo: null, quantity: 100 },
       { worksOrderNo: null, quantity: 700 },
@@ -794,9 +794,9 @@ suite("kit RPCs", (it) => {
     const job = rpc.getWorksOrder({ woNo: sleeveJob });
     // Nothing is booked until the timer stops.
     yield* sql`
-        INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
-        VALUES (${machine}, ${(yield* job).operations[0]!.id}, 'run', ${crewLead})
-      `;
+      INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
+      VALUES (${machine}, ${(yield* job).operations[0]!.id}, 'run', ${crewLead})
+    `;
     yield* rpc
       .amendOrderLine({ lineId: line.id, quantity: 80 })
       .pipe(refusedAs("InvalidState", `job ${sleeveJob}, which has started`));
@@ -821,8 +821,8 @@ suite("kit RPCs", (it) => {
     });
     const kitWoNo = line.worksOrderNo!;
     yield* sql`
-        UPDATE kit_job_components SET supplier_code = ${supplierCode} WHERE kit_wo_no = ${kitWoNo}
-      `;
+      UPDATE kit_job_components SET supplier_code = ${supplierCode} WHERE kit_wo_no = ${kitWoNo}
+    `;
     const proposal = rpc
       .listKitPartProposals({})
       .pipe(Effect.map((all) => all.find((p) => p.kitWoNo === kitWoNo)!));
@@ -831,9 +831,9 @@ suite("kit RPCs", (it) => {
     // The supplier's price on file is proposed, and a later version does not stop the order.
     yield* rpc.upsertSupplierPartPrice({ supplierCode, partId, price: 0.85 });
     yield* sql`
-        INSERT INTO spec_versions (spec_id, version_no, status, description, bought_in, bought_in_type)
-        VALUES (${tray.specId}, 2, 'approved', 'ZZ tray v2', true, 'receive_to_stock')
-      `;
+      INSERT INTO spec_versions (spec_id, version_no, status, description, bought_in, bought_in_type)
+      VALUES (${tray.specId}, 2, 'approved', 'ZZ tray v2', true, 'receive_to_stock')
+    `;
     yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${tray.specId}`;
     expect(yield* proposal).toMatchObject({ supplierCode, unitCost: 0.85, quantity: 100 });
     const [po] = yield* rpc.raiseKitPartPurchaseOrders({
@@ -911,21 +911,21 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-01"),
     });
     const statuses = sql<{ status: string }>`
-        SELECT status FROM spec_versions
-        WHERE id IN ${sql.in([box.specVersionId, partition.specVersionId])} ORDER BY id
-      `.pipe(Effect.map((found) => found.map((v) => v.status)));
+      SELECT status FROM spec_versions
+      WHERE id IN ${sql.in([box.specVersionId, partition.specVersionId])} ORDER BY id
+    `.pipe(Effect.map((found) => found.map((v) => v.status)));
     for (const status of ["pending", "unapproved", "dead"]) {
       yield* sql`
-          UPDATE spec_versions SET status = ${status} WHERE id = ${partition.specVersionId}
-        `;
+        UPDATE spec_versions SET status = ${status} WHERE id = ${partition.specVersionId}
+      `;
       yield* order.pipe(refusedAs("InvalidState"));
     }
     // A refused order leaves nothing behind: the approved box has not gone live.
     expect(yield* statuses).toEqual(["approved", "dead"]);
 
     yield* sql`
-        UPDATE spec_versions SET status = 'approved' WHERE id = ${partition.specVersionId}
-      `;
+      UPDATE spec_versions SET status = 'approved' WHERE id = ${partition.specVersionId}
+    `;
     yield* order;
     expect(yield* statuses).toEqual(["live", "live"]);
   });

@@ -133,9 +133,9 @@ layer(testLayer(StockSheetHandlers))("stock sheets RPC", (it) => {
     yield* pallet(costed.partId, 30, loc);
     yield* pallet(costed.partId, 10, loc);
     yield* sql`
-        UPDATE pallets SET unit_cost = CASE quantity WHEN 30 THEN 12 ELSE 16 END
-        WHERE part_id = ${costed.partId}
-      `;
+      UPDATE pallets SET unit_cost = CASE quantity WHEN 30 THEN 12 ELSE 16 END
+      WHERE part_id = ${costed.partId}
+    `;
     const byPart = yield* sheet(grade, 48, 48);
     yield* pallet(byPart.partId, 5, loc);
     yield* sql`UPDATE parts SET sheet_cost = 7.5 WHERE id = ${byPart.partId}`;

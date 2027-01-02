@@ -173,9 +173,9 @@ suite("from the delivery board to the driver", (it) => {
     const lorry = yield* truck;
     const { despatchNo } = yield* rpc.createDespatch(order.payload);
     const invoice = sql`
-          SELECT i.*, i.xmin::text AS version
-          FROM invoices i WHERE i.despatch_no = ${despatchNo}
-        `;
+      SELECT i.*, i.xmin::text AS version
+      FROM invoices i WHERE i.despatch_no = ${despatchNo}
+    `;
     const before = yield* invoice;
     const first = yield* rpc.createTrip({
       tripDate: NEXT,

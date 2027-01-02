@@ -237,10 +237,10 @@ suite("reordering a job's steps", (it) => {
 
     // One change per step in History, with no number in between.
     const changes = yield* t.sql`
-          SELECT record_id AS record, changes->'seq' AS seq FROM change_history
-          WHERE root_table = 'works_orders' AND root_id = ${String(t.woNo)}
-            AND table_name = 'job_operations' AND action = 'update' AND changes ? 'seq'
-        `.pipe(Effect.flatMap(decodeChanges));
+      SELECT record_id AS record, changes->'seq' AS seq FROM change_history
+      WHERE root_table = 'works_orders' AND root_id = ${String(t.woNo)}
+        AND table_name = 'job_operations' AND action = 'update' AND changes ? 'seq'
+    `.pipe(Effect.flatMap(decodeChanges));
     expect(changes).toEqual([{ record: String(added.id), seq: [50, 10] }]);
   });
 
@@ -300,8 +300,8 @@ suite("reordering a job's steps", (it) => {
     const refused = t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]).pipe(Effect.flip);
     expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
     yield* t.sql`
-          UPDATE production_timers SET stopped_at = now(), held = true WHERE id = ${timer.id}
-        `;
+      UPDATE production_timers SET stopped_at = now(), held = true WHERE id = ${timer.id}
+    `;
     expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
   });
 
@@ -370,9 +370,9 @@ suite("reordering a job's steps", (it) => {
   it("says which locked day is in the way, and leaves the route alone", function* () {
     const t = yield* newJob;
     yield* t.sql`
-          UPDATE job_operations SET planned_on = ${businessDate()}::date, date_locked = true
-          WHERE id = ${t.b}
-        `;
+      UPDATE job_operations SET planned_on = ${businessDate()}::date, date_locked = true
+      WHERE id = ${t.b}
+    `;
     yield* t
       .reorder([t.a, t.b, t.c], [t.a, t.c, t.b])
       .pipe(refusedAs("InvalidState", "unlock its day first"));

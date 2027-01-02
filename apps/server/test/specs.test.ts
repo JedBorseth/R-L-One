@@ -80,9 +80,9 @@ suite("item RPCs", (it) => {
     const { styleId } = yield* styleWithRoute;
     // A body, a lid and a pad.
     yield* sql`
-        INSERT INTO style_components (style_id, component_no, description, quantity)
-        VALUES (${styleId}, 1, 'Body', 1), (${styleId}, 2, 'Lid', 1), (${styleId}, 3, 'Pad', 2)
-      `;
+      INSERT INTO style_components (style_id, component_no, description, quantity)
+      VALUES (${styleId}, 1, 'Body', 1), (${styleId}, 2, 'Lid', 1), (${styleId}, 3, 'Pad', 2)
+    `;
     const spec = yield* rpc.createSpec({
       customerCode,
       styleId,
@@ -170,10 +170,10 @@ suite("item RPCs", (it) => {
       [20, machine, 1000],
     ]);
     const [stamp] = yield* sql<{ specBy: string; versionBy: string }>`
-        SELECT s.created_by AS "specBy", v.created_by AS "versionBy"
-        FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-        WHERE s.item_no = ${spec.specNo}
-      `;
+      SELECT s.created_by AS "specBy", v.created_by AS "versionBy"
+      FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+      WHERE s.item_no = ${spec.specNo}
+    `;
     expect(stamp).toEqual({ specBy: testUser.id, versionBy: testUser.id });
 
     const explicit = yield* rpc.createSpec({
@@ -221,9 +221,9 @@ suite("item RPCs", (it) => {
       const supplier = yield* fixtures.supplier();
       const { materialId } = yield* fixtures.boardPart();
       const rows = yield* sql<{ id: number }>`
-          INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
-          RETURNING id
-        `;
+        INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
+        RETURNING id
+      `;
       return one(rows).id;
     }).pipe(Effect.orDie);
     const boarded = yield* rpc.updateSpecVersion({ specNo: spec.specNo, stockBoardPartId: partId });
@@ -244,9 +244,9 @@ suite("item RPCs", (it) => {
     const addressId = yield* deliveryAddress(customerCode);
     const contactId = one(
       yield* sql<{ id: number }>`
-          INSERT INTO contacts (customer_code, forename, surname)
-          VALUES (${customerCode}, 'Zed', 'ZZBuyer') RETURNING id
-        `,
+        INSERT INTO contacts (customer_code, forename, surname)
+        VALUES (${customerCode}, 'Zed', 'ZZBuyer') RETURNING id
+      `,
     ).id;
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });
 
@@ -331,9 +331,9 @@ suite("item RPCs", (it) => {
       const supplier = yield* fixtures.supplier();
       const { materialId } = yield* fixtures.boardPart();
       const rows = yield* sql<{ id: number }>`
-          INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
-          RETURNING id
-        `;
+        INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
+        RETURNING id
+      `;
       return one(rows).id;
     }).pipe(Effect.orDie);
 
@@ -1075,9 +1075,9 @@ suite("item RPCs", (it) => {
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     yield* orderFor(customerCode, partId, "2026-01-10");
     const [price] = yield* sql<{ id: number }>`
-        INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-        RETURNING id
-      `;
+      INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
+      RETURNING id
+    `;
 
     yield* rpc.moveSpec({ specNo: spec.specNo, customerCode }).pipe(refusedAs("ValidationFailed"));
     yield* rpc.moveSpec({ specNo: spec.specNo, customerCode: zz("X") }).pipe(refusedAs("NotFound"));
@@ -1089,12 +1089,12 @@ suite("item RPCs", (it) => {
     });
     expect(moved).toMatchObject({ customerCode: otherCustomer, deliveryAddressId: null });
     const [part] = yield* sql<{ customerCode: string }>`
-        SELECT customer_code AS "customerCode" FROM parts WHERE id = ${partId}
-      `;
+      SELECT customer_code AS "customerCode" FROM parts WHERE id = ${partId}
+    `;
     expect(part!.customerCode).toBe(otherCustomer);
     const [list] = yield* sql<{ live: boolean }>`
-        SELECT live FROM customer_prices WHERE id = ${price!.id}
-      `;
+      SELECT live FROM customer_prices WHERE id = ${price!.id}
+    `;
     expect(list!.live).toBe(false);
     const [event] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
     expect(event).toMatchObject({
@@ -1117,13 +1117,13 @@ suite("item RPCs", (it) => {
     yield* stockOf(partId, 250);
     yield* orderFor(customerCode, partId, "2026-01-10", "open");
     yield* sql`
-        INSERT INTO comments (record_kind, record_key, author_id, body)
-        VALUES ('spec', ${spec.specNo}, ${testUser.id}, 'ZZ note')
-      `;
+      INSERT INTO comments (record_kind, record_key, author_id, body)
+      VALUES ('spec', ${spec.specNo}, ${testUser.id}, 'ZZ note')
+    `;
     yield* sql`
-        INSERT INTO record_watches (user_id, record_kind, record_key, watching)
-        VALUES (${testUser.id}, 'spec', ${spec.specNo}, true)
-      `;
+      INSERT INTO record_watches (user_id, record_kind, record_key, watching)
+      VALUES (${testUser.id}, 'spec', ${spec.specNo}, true)
+    `;
     const newNo = `${letters}1000`;
 
     yield* rpc
@@ -1141,17 +1141,17 @@ suite("item RPCs", (it) => {
     });
     expect(renumbered).toMatchObject({ specNo: newNo, formerItemNos: [spec.specNo] });
     const [part] = yield* sql<{ partNo: string; stock: number }>`
-        SELECT part_no AS "partNo",
-               (SELECT sum(quantity)::int FROM pallets WHERE part_id = p.id) AS stock
-        FROM parts p WHERE id = ${partId}
-      `;
+      SELECT part_no AS "partNo",
+             (SELECT sum(quantity)::int FROM pallets WHERE part_id = p.id) AS stock
+      FROM parts p WHERE id = ${partId}
+    `;
     expect(part).toEqual({ partNo: newNo, stock: 250 });
     const [keys] = yield* sql<{ comments: number; watches: number }>`
-        SELECT (SELECT count(*)::int FROM comments
-                WHERE record_kind = 'spec' AND record_key = ${newNo}) AS comments,
-               (SELECT count(*)::int FROM record_watches
-                WHERE record_kind = 'spec' AND record_key = ${newNo}) AS watches
-      `;
+      SELECT (SELECT count(*)::int FROM comments
+              WHERE record_kind = 'spec' AND record_key = ${newNo}) AS comments,
+             (SELECT count(*)::int FROM record_watches
+              WHERE record_kind = 'spec' AND record_key = ${newNo}) AS watches
+    `;
     expect(keys).toEqual({ comments: 1, watches: 1 });
     const [event] = yield* rpc.listSpecEvents({ specNo: newNo });
     expect(event).toMatchObject({
@@ -1188,9 +1188,9 @@ suite("item RPCs", (it) => {
       .pipe(refusedAs("ValidationFailed", "had"));
     const otherLetters = zzLetters();
     yield* sql`
-        INSERT INTO customers (code, name, item_prefix)
-        VALUES (${zz("C")}, 'ZZ Other', ${otherLetters})
-      `;
+      INSERT INTO customers (code, name, item_prefix)
+      VALUES (${zz("C")}, 'ZZ Other', ${otherLetters})
+    `;
     yield* rpc
       .renumberSpec({ specNo: other.specNo, newSpecNo: `${otherLetters}1000` })
       .pipe(refusedAs("ItemPrefixTaken", { itemPrefix: otherLetters }));
@@ -1198,9 +1198,9 @@ suite("item RPCs", (it) => {
     // With the customer's letters changed, its next new item carries on from its count and
     // steps past a number already taken.
     yield* sql`
-        UPDATE customers SET item_prefix = ${letters}, next_item_no = 1000
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET item_prefix = ${letters}, next_item_no = 1000
+      WHERE code = ${customerCode}
+    `;
     const numbers = yield* ItemNumbers;
     expect(yield* numbers.next(customerCode)).toBe(`${letters}1001`);
   });
@@ -1328,13 +1328,13 @@ suite("item RPCs", (it) => {
     // Only items of one style.
     const styleNo = zz("");
     yield* sql`
-        UPDATE spec_versions SET style_id = (
-          SELECT id FROM styles ORDER BY id LIMIT 1) WHERE id = ${near.specVersionId}
-      `;
+      UPDATE spec_versions SET style_id = (
+        SELECT id FROM styles ORDER BY id LIMIT 1) WHERE id = ${near.specVersionId}
+    `;
     const [style] = yield* sql<{ styleNo: string }>`
-        SELECT st.style_no AS "styleNo" FROM styles st
-        JOIN spec_versions v ON v.style_id = st.id WHERE v.id = ${near.specVersionId}
-      `;
+      SELECT st.style_no AS "styleNo" FROM styles st
+      JOIN spec_versions v ON v.style_id = st.id WHERE v.id = ${near.specVersionId}
+    `;
     const size = { customerCode, length16ths: 192, width16ths: 160, depth16ths: 128 };
     const styled = yield* rpc.searchSpecsBySize({ ...size, styleNo: style!.styleNo });
     expect(styled.map((m) => m.spec.specNo)).toEqual([near.specNo]);
@@ -1361,13 +1361,13 @@ suite("item RPCs", (it) => {
     const first = yield* fixtures.spec(customerCode);
     const second = yield* fixtures.spec(customerCode);
     yield* sql`
-        UPDATE spec_versions SET die_cut = true, die_ref = ${die}
-        WHERE id IN (${first.specVersionId}, ${second.specVersionId})
-      `;
+      UPDATE spec_versions SET die_cut = true, die_ref = ${die}
+      WHERE id IN (${first.specVersionId}, ${second.specVersionId})
+    `;
     yield* sql`
-        UPDATE spec_versions SET printed = true, print_ref = ${plate}
-        WHERE id = ${first.specVersionId}
-      `;
+      UPDATE spec_versions SET printed = true, print_ref = ${plate}
+      WHERE id = ${first.specVersionId}
+    `;
     const before = yield* rpc.getSpec({ specNo: first.specNo });
     expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
 
@@ -1560,9 +1560,9 @@ suite("item RPCs", (it) => {
     const { specNo, specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
     // As the old system kept a partition: its 24 x 70 sheet as the blank, one out.
     yield* sql`
-        UPDATE spec_versions SET blank_width_16ths = ${24 * 16}, blank_length_16ths = ${70 * 16}
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET blank_width_16ths = ${24 * 16}, blank_length_16ths = ${70 * 16}
+      WHERE id = ${specVersionId}
+    `;
     const partitionPieces: SpecPartition = {
       cells: "6 cell - 2 x 3",
       method: "slotted",

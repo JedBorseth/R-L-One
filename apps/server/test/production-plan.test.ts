@@ -122,10 +122,10 @@ suite("production plan", (it) => {
 
     // A kit's component job has no order line of its own: it is found under the kit's order.
     const componentWoNo = yield* firstId(sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, kit_wo_no)
-        VALUES (next_number('sales_order'), ${a.partId}, 100, current_date + 14, ${a.woNo})
-        RETURNING wo_no AS id
-      `);
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on, kit_wo_no)
+      VALUES (next_number('sales_order'), ${a.partId}, 100, current_date + 14, ${a.woNo})
+      RETURNING wo_no AS id
+    `);
     expect(yield* jobs({ orderNo: a.orderNo })).toEqual(
       [a.woNo, componentWoNo].sort((x, y) => x - y),
     );
@@ -180,9 +180,9 @@ suite("production plan", (it) => {
 
     // Free stock of the sheet, enough for the job: in stock, and where it is.
     yield* sql`
-        INSERT INTO pallets (part_id, quantity) VALUES (${stockJob.boardPartId}, 300),
-                                                      (${stockJob.boardPartId}, 250)
-      `;
+      INSERT INTO pallets (part_id, quantity) VALUES (${stockJob.boardPartId}, 300),
+                                                    (${stockJob.boardPartId}, 250)
+    `;
     const [inStock] = yield* rowsFor(stockJob.customerCode, "in_stock").pipe(
       Effect.map((rows) => rows as ReadonlyArray<{ woNo: number; board: unknown }>),
     );
@@ -246,8 +246,8 @@ suite("production plan", (it) => {
   it("puts the board on the machine schedule, the tablet and the job list", function* () {
     const job = yield* boardJob({ stockSheet: true, machines: 2 });
     yield* sql`
-        INSERT INTO pallets (part_id, quantity) VALUES (${job.boardPartId}, 800)
-      `;
+      INSERT INTO pallets (part_id, quantity) VALUES (${job.boardPartId}, 800)
+    `;
     const machine = job.machines[0]!;
 
     const schedule = yield* rpc.machineSchedule({
@@ -326,9 +326,9 @@ suite("production plan", (it) => {
     yield* receiveBoard(inner.partId, 1000, job.woNo);
     expect(yield* states).toEqual(["to_order", "to_order", false]);
     yield* sql`
-        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
-        SELECT works_order_no, id, part_id, quantity FROM pallets WHERE part_id = ${inner.partId}
-      `;
+      INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
+      SELECT works_order_no, id, part_id, quantity FROM pallets WHERE part_id = ${inner.partId}
+    `;
     expect(yield* states).toEqual(["to_order", "to_order", false]);
     yield* receiveBoard(job.boardPartId, 500, job.woNo);
     expect(yield* states).toEqual(["received", "received", true]);
@@ -357,16 +357,16 @@ suite("production plan", (it) => {
 
     // The first step done: the job moves on to the second machine.
     yield* sql`
-        UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo} AND seq = 10
-      `;
+      UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo} AND seq = 10
+    `;
     expect(yield* planned(second)).toEqual([[job.woNo, second]]);
     expect(yield* listed(second)).toEqual([[job.woNo, second]]);
     expect(yield* listed(first)).toEqual([]);
 
     // Every step done: no current machine.
     yield* sql`
-        UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo}
-      `;
+      UPDATE job_operations SET completed_at = now() WHERE wo_no = ${job.woNo}
+    `;
     const [done] = yield* rpc.listWorksOrders({ customerCode: job.customerCode as never });
     expect(done?.nextMachineCode).toBeNull();
     expect(yield* listed(second)).toEqual([]);

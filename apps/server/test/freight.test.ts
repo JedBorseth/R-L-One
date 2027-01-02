@@ -335,9 +335,9 @@ suite("freight", (it) => {
 
     // An order that already bills freight as a charge is not charged twice.
     yield* sql`
-          INSERT INTO sales_order_charges (order_no, description, value)
-          SELECT order_no, 'Freight: ZZ', 50 FROM sales_order_lines WHERE id = ${s.lineId}
-        `;
+      INSERT INTO sales_order_charges (order_no, description, value)
+      SELECT order_no, 'Freight: ZZ', 50 FROM sales_order_lines WHERE id = ${s.lineId}
+    `;
     const again = yield* rpc.proposeDespatchFreight({
       customerCode: s.customerCode,
       deliveryAddressId: s.addressId,
@@ -350,9 +350,9 @@ suite("freight", (it) => {
       quoteCharges: ["freight"],
     });
     yield* sql`
-          UPDATE sales_order_charges SET description = 'ZZ delivered', charge_type = ${item}
-          WHERE order_no = (SELECT order_no FROM sales_order_lines WHERE id = ${s.lineId})
-        `;
+      UPDATE sales_order_charges SET description = 'ZZ delivered', charge_type = ${item}
+      WHERE order_no = (SELECT order_no FROM sales_order_lines WHERE id = ${s.lineId})
+    `;
     expect(
       (yield* rpc.proposeDespatchFreight({
         customerCode: s.customerCode,
@@ -378,9 +378,9 @@ suite("freight", (it) => {
   it.rolledBack("prices a load by weight and volume in the unit of the price", function* () {
     yield* useMethod("delivery_code");
     yield* sql`
-          UPDATE reference_codes SET attributes = '{"unitType":"weight","perValue":1000}'
-          WHERE kind = 'unit' AND code = 'TNE'
-        `;
+      UPDATE reference_codes SET attributes = '{"unitType":"weight","perValue":1000}'
+      WHERE kind = 'unit' AND code = 'TNE'
+    `;
     // A shipment is weighed in pounds and measured in cubic feet.
     for (const [unit, price, amount, basis] of [
       ["LB", 0.1, 100, "1,000 lb"],
@@ -434,12 +434,12 @@ suite("freight", (it) => {
       // the rest are known, and the BOL's counts the other line's stock pallet.
       const partly = yield* shipment();
       const [other] = yield* sql`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         price_unit_code, cost_price, due_on)
-          SELECT order_no, 2, part_id, order_type, 500, price, price_unit_code, cost_price, due_on
-          FROM sales_order_lines WHERE id = ${partly.lineId}
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on)
+        SELECT order_no, 2, part_id, order_type, 500, price, price_unit_code, cost_price, due_on
+        FROM sales_order_lines WHERE id = ${partly.lineId}
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       const lines = [
         { salesOrderLineId: partly.lineId, quantity: 500, palletCount: 3 },
         { salesOrderLineId: other!.id, quantity: 500 },

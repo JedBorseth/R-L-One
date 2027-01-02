@@ -179,9 +179,9 @@ suite("working week and suggestions", (it) => {
 
     // A Saturday overtime shift on one machine, marked catch-up.
     yield* sql`
-        INSERT INTO calendar_days (machine_code, day, hours, catch_up)
-        VALUES (${long}, '2033-03-12', 5, true)
-      `;
+      INSERT INTO calendar_days (machine_code, day, hours, catch_up)
+      VALUES (${long}, '2033-03-12', 5, true)
+    `;
     const schedule = yield* rpc.machineSchedule({ from: day("2033-03-07"), to: day("2033-03-13") });
     const days = (code: string) =>
       schedule.days.filter((d) => d.machineCode === code).map((d) => [d.capacityHours, d.catchUp]);
@@ -292,10 +292,10 @@ suite("working week and suggestions", (it) => {
     // Shut Monday to Wednesday, and one machine down on Thursday, which is no closure.
     const machine = yield* fixtures.machine();
     yield* sql`
-          INSERT INTO calendar_days (machine_code, day, hours)
-          VALUES (NULL, '2040-03-05', 0), (NULL, '2040-03-06', 0), (NULL, '2040-03-07', 0),
-                 (${machine}, '2040-03-08', 0)
-        `;
+      INSERT INTO calendar_days (machine_code, day, hours)
+      VALUES (NULL, '2040-03-05', 0), (NULL, '2040-03-06', 0), (NULL, '2040-03-07', 0),
+             (${machine}, '2040-03-08', 0)
+    `;
     expect(yield* proposed("2040-03-02", 1)).toBe("2040-03-08");
     // Five days on is three more for the closure: Saturday, so Monday.
     expect(yield* proposed("2040-03-02", 5)).toBe("2040-03-12");
@@ -310,16 +310,16 @@ suite("working week and suggestions", (it) => {
       rpc.proposedDueDate({ from: day(from), days }).pipe(Effect.map((p) => p.dueOn));
     const boardBy = (due: string) =>
       sql<{ day: string }>`
-              SELECT plant_working_days_before(${due}::date, 1)::text AS day
-            `.pipe(Effect.map(([row]) => row!.day));
+        SELECT plant_working_days_before(${due}::date, 1)::text AS day
+      `.pipe(Effect.map(([row]) => row!.day));
     // Wednesday 2040-04-04, as the import brings a holiday over: machine by machine.
     yield* fixtures.machine();
     expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
     expect(yield* boardBy("2040-04-05")).toBe("2040-04-04");
     yield* sql`
-            INSERT INTO calendar_days (machine_code, day, hours, day_class)
-            SELECT code, '2040-04-04', 0, 'holiday' FROM machines WHERE active
-          `;
+      INSERT INTO calendar_days (machine_code, day, hours, day_class)
+      SELECT code, '2040-04-04', 0, 'holiday' FROM machines WHERE active
+    `;
     expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
     // Nor is it counted in a lead time.
     expect(yield* proposed("2040-04-03", 1)).toBe("2040-04-05");

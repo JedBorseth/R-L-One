@@ -775,8 +775,8 @@ suite("customer RPCs", (it) => {
       });
     const statusOf = (specId: number) =>
       sql<{ status: string; lost: string | null }>`
-          SELECT status, lost_reason_code AS lost FROM spec_versions WHERE spec_id = ${specId}
-        `.pipe(
+        SELECT status, lost_reason_code AS lost FROM spec_versions WHERE spec_id = ${specId}
+      `.pipe(
         Effect.map((rows) => rows[0]!),
         Effect.orDie,
       );
@@ -937,12 +937,12 @@ suite("customer RPCs", (it) => {
     // A quote (spec version) and an order set the other dates.
     const { specVersionId } = yield* fixtures.spec(code);
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, order_date)
-        VALUES (next_number('sales_order'), ${code}, '2026-12-05')
-      `;
+      INSERT INTO sales_orders (order_no, customer_code, order_date)
+      VALUES (next_number('sales_order'), ${code}, '2026-12-05')
+    `;
     const quoted = yield* sql<{ day: string }>`
-        SELECT created_at::date::text AS day FROM spec_versions WHERE id = ${specVersionId}
-      `;
+      SELECT created_at::date::text AS day FROM spec_versions WHERE id = ${specVersionId}
+    `;
     const withOrder = yield* rpc.getCustomer({ code });
     expect(withOrder.sales.lastOrderOn).toBe("2026-12-05");
     expect(withOrder.sales.lastQuoteOn).toBe(quoted[0]!.day);
@@ -960,8 +960,8 @@ suite("customer RPCs", (it) => {
     const contacts = yield* rpc.listContacts({ customerCode: newCodeValue });
     expect(contacts.map((c) => c.surname)).toEqual(["Smith"]);
     const specs = yield* sql<{ customerCode: string }>`
-        SELECT customer_code AS "customerCode" FROM specs WHERE id = ${specId}
-      `;
+      SELECT customer_code AS "customerCode" FROM specs WHERE id = ${specId}
+    `;
     expect(specs[0]!.customerCode).toBe(newCodeValue);
     yield* rpc.getCustomer({ code }).pipe(refusedAs("CustomerNotFound"));
 
@@ -977,9 +977,9 @@ suite("customer RPCs", (it) => {
     const code = (yield* fixtures.customer()) as CustomerCode;
     // The deleted items list keeps the code as plain text: a trigger moves it.
     yield* sql`
-        INSERT INTO spec_deletions (item_no, customer_code, versions, snapshot, reason)
-        VALUES (${zz("D")}, ${code}, 1, '{}'::jsonb, 'ZZ rename')
-      `;
+      INSERT INTO spec_deletions (item_no, customer_code, versions, snapshot, reason)
+      VALUES (${zz("D")}, ${code}, 1, '{}'::jsonb, 'ZZ rename')
+    `;
     // A past recost names the account in its scope and in its heading.
     const [recost] = yield* sql<{ id: number }>`
         INSERT INTO spec_recosts (scope, scope_label, reason)
@@ -990,14 +990,14 @@ suite("customer RPCs", (it) => {
 
     const renamed = yield* rpc.renameCustomer({ code, newCode: newCode("R") });
     const count = (c: string) => sql<{ deletions: number }>`
-        SELECT (SELECT count(*)::int FROM spec_deletions WHERE customer_code = ${c}) AS deletions
-      `;
+      SELECT (SELECT count(*)::int FROM spec_deletions WHERE customer_code = ${c}) AS deletions
+    `;
     expect((yield* count(renamed.code))[0]).toEqual({ deletions: 1 });
     expect((yield* count(code))[0]).toEqual({ deletions: 0 });
     const heading = yield* sql<{ customerCode: string; label: string }>`
-        SELECT scope ->> 'customerCode' AS "customerCode", scope_label AS label
-        FROM spec_recosts WHERE id = ${recost!.id}
-      `;
+      SELECT scope ->> 'customerCode' AS "customerCode", scope_label AS label
+      FROM spec_recosts WHERE id = ${recost!.id}
+    `;
     expect(heading).toEqual([
       { customerCode: renamed.code, label: `Items that belong to ${renamed.code} ZZ Renamed` },
     ]);
@@ -1007,12 +1007,12 @@ suite("customer RPCs", (it) => {
     // A table that names a customer or supplier declares its key ON UPDATE CASCADE, or
     // `renameCustomer` and `renameSupplier` are refused for an account it names.
     const stuck = yield* sql<{ key: string }>`
-        SELECT conrelid::regclass::text || '.' || conname AS key
-        FROM pg_constraint
-        WHERE contype = 'f'
-          AND confrelid IN ('customers'::regclass, 'suppliers'::regclass)
-          AND confupdtype <> 'c'
-      `;
+      SELECT conrelid::regclass::text || '.' || conname AS key
+      FROM pg_constraint
+      WHERE contype = 'f'
+        AND confrelid IN ('customers'::regclass, 'suppliers'::regclass)
+        AND confupdtype <> 'c'
+    `;
     expect(
       stuck.map((r) => r.key),
       "declare these foreign keys ON UPDATE CASCADE in the migration that adds them",
@@ -1023,8 +1023,8 @@ suite("customer RPCs", (it) => {
     const code = newCode();
     yield* rpc.createCustomer({ code, name: "Stamped" });
     const rows = yield* sql<{ createdBy: string }>`
-        SELECT created_by AS "createdBy" FROM customers WHERE code = ${code}
-      `;
+      SELECT created_by AS "createdBy" FROM customers WHERE code = ${code}
+    `;
     expect(rows[0]!.createdBy).toBe(testUser.id);
   });
 });

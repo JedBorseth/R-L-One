@@ -102,14 +102,14 @@ suite("what received goods are worth", (it) => {
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     yield* fixtures.referenceCode("outside_process", "ZZPRINT");
     const [job] = yield* sql<{ woNo: number }>`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${partId}, 1000, ${today}) RETURNING wo_no AS "woNo"
-      `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1000, ${today}) RETURNING wo_no AS "woNo"
+    `;
     const [step] = yield* sql<{ id: number }>`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
-                                    run_speed, operators)
-        VALUES (${job!.woNo}, 20, ${machine}, 1000, 30, 1000, 2) RETURNING id
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
+                                  run_speed, operators)
+      VALUES (${job!.woNo}, 20, ${machine}, 1000, 30, 1000, 2) RETURNING id
+    `;
     const po = yield* rpc.raiseOutworkOrder({
       operationId: step!.id,
       outsideProcessCode: "ZZPRINT",
@@ -140,9 +140,9 @@ suite("what received goods are worth", (it) => {
     const bought = (price: number) =>
       Effect.gen(function* () {
         const [part] = yield* sql<{ id: number }>`
-            INSERT INTO parts (part_no, kind, description)
-            VALUES (${zz("L")}, 'other', 'ZZ label') RETURNING id
-          `;
+          INSERT INTO parts (part_no, kind, description)
+          VALUES (${zz("L")}, 'other', 'ZZ label') RETURNING id
+        `;
         const po = yield* rpc.createPurchaseOrder({
           type: "sundry",
           supplierCode: yield* fixtures.supplier(),

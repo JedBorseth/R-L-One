@@ -34,8 +34,8 @@ suite("warehouse use", (it) => {
     const first = yield* rpc.adjustStock({ partId, quantityDelta: 30, reasonText: "found" });
     const second = yield* rpc.adjustStock({ partId, quantityDelta: 50, reasonText: "found" });
     yield* sql`
-        UPDATE pallets SET created_at = now() - interval '2 days' WHERE id = ${first.id}
-      `;
+      UPDATE pallets SET created_at = now() - interval '2 days' WHERE id = ${first.id}
+    `;
     const woNo = yield* worksOrder(partId);
     yield* rpc.adjustStock({ partId, quantityDelta: 20, reasonText: "made", worksOrderNo: woNo });
 

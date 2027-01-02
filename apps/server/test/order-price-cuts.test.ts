@@ -104,10 +104,10 @@ suite("order line price cuts", (it) => {
       const decide = (approve: boolean) => client.decideOrderLinePriceChange({ id, approve });
       // Setting prices is not enough: it takes someone who may approve a quote at that price.
       const manager = yield* staffNamed("ZZ Manager", ["manager"]);
-      expect(yield* decide(true).pipe(as(manager), Effect.flip)).toMatchObject({
-        _tag: "Forbidden",
-        permission: "quotes.approve",
-      });
+      yield* decide(true).pipe(
+        as(manager),
+        refusedAs("Forbidden", { permission: "quotes.approve" }),
+      );
       expect(yield* decide(true).pipe(as(boss))).toMatchObject({
         price: 1.05,
         priceSource: "manual",

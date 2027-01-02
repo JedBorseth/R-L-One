@@ -176,9 +176,9 @@ suite("summary RPCs", (it) => {
     for (const dueOn of [`${y}-03-01`, String(addDays(asOf, 2))]) {
       const woNo = yield* sequences.next("job");
       yield* sql`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-          VALUES (${woNo}, ${partId}, 100, ${dueOn}::date)
-        `;
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (${woNo}, ${partId}, 100, ${dueOn}::date)
+      `;
     }
 
     const summary = yield* rpc.dashboardSummary({ asOf });
@@ -238,13 +238,13 @@ suite("summary RPCs", (it) => {
           { quantity: 3000, price: 2, dueOn, despatched },
         ]);
         const [line] = yield* sql<{ id: number }>`
-            SELECT id FROM sales_order_lines WHERE order_no = ${orderNo}
-          `;
+          SELECT id FROM sales_order_lines WHERE order_no = ${orderNo}
+        `;
         for (const [i, due] of callOffs.entries()) {
           yield* sql`
-              INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-              VALUES (${line!.id}, ${i + 1}, ${due}::date, 1000)
-            `;
+            INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+            VALUES (${line!.id}, ${i + 1}, ${due}::date, 1000)
+          `;
         }
         return { orderNo, lineId: line!.id };
       });
@@ -257,9 +257,9 @@ suite("summary RPCs", (it) => {
     const missed = yield* blanket(at(300), 0, [at(-5), at(40), at(70)]);
     const woNo = yield* (yield* Sequences).next("job");
     yield* sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, sales_order_line_id)
-        VALUES (${woNo}, ${partId}, 3000, ${at(300)}::date, ${missed.lineId})
-      `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on, sales_order_line_id)
+      VALUES (${woNo}, ${partId}, 3000, ${at(300)}::date, ${missed.lineId})
+    `;
 
     const after = yield* rpc.dashboardSummary({ asOf });
     expect(after.lateLines.count - before.lateLines.count).toBe(1);

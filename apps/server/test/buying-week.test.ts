@@ -292,15 +292,15 @@ suite("a week of buying", (it) => {
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, board.materialId);
     const { specVersionId } = yield* fixtures.spec(customer);
     yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+      WHERE id = ${specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const [job] = yield* sql<{ woNo: number }>`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
-        RETURNING wo_no AS "woNo"
-      `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+      RETURNING wo_no AS "woNo"
+    `;
     const line = () =>
       rpc
         .materialStockList({ kind: "board", show: "all" })

@@ -341,9 +341,9 @@ suite("job board proposals", (it) => {
     const forMsf = yield* save(wide, { maxMsf: 100_000 });
     expect((yield* proposed).supplier).toBe(wide);
     const [job1] = yield* sql<{ customerCode: string }>`
-        SELECT p.customer_code AS "customerCode" FROM works_orders w
-        JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${woNo}
-      `;
+      SELECT p.customer_code AS "customerCode" FROM works_orders w
+      JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${woNo}
+    `;
     const stranger2 = yield* fixtures.customer();
     yield* save(own, { customerCode: stranger2 as never });
     expect((yield* proposed).supplier).toBe(wide);
@@ -369,8 +369,8 @@ suite("job board proposals", (it) => {
 
     // A supplier that stops selling the grade is passed over, and the list says so.
     yield* sql`
-        UPDATE supplier_materials SET active = false WHERE id = ${supplierMaterialIds[usual]!}
-      `;
+      UPDATE supplier_materials SET active = false WHERE id = ${supplierMaterialIds[usual]!}
+    `;
     expect((yield* proposed).supplier).toBe(own);
     const listed = (yield* rpc.listBoardSupplierRules()).filter((r) => r.materialId === materialId);
     expect(
@@ -435,18 +435,18 @@ suite("job board proposals", (it) => {
 
     // Board of the box's size held for the job covers the box, not the insert.
     const boxSheet = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
-        VALUES (${zz("BX")}, 'board', ${materialId}, 602, 736) RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
+      VALUES (${zz("BX")}, 'board', ${materialId}, 602, 736) RETURNING id
+    `);
     yield* sql`
-        INSERT INTO pallets (part_id, quantity, works_order_no)
-        VALUES (${boxSheet}, 350, ${woNo})
-      `;
+      INSERT INTO pallets (part_id, quantity, works_order_no)
+      VALUES (${boxSheet}, 350, ${woNo})
+    `;
     expect(yield* proposalsOf(woNo)).toEqual([]);
     // Cancel the insert's line: it is proposed again, in full, the held box board apart.
     yield* sql`
-        UPDATE purchase_order_lines SET status = 'cancelled' WHERE po_no = ${po!.poNo}
-      `;
+      UPDATE purchase_order_lines SET status = 'cancelled' WHERE po_no = ${po!.poNo}
+    `;
     expect(yield* proposalsOf(woNo)).toEqual([[2, 234, 0, 0]]);
   });
 
@@ -517,19 +517,19 @@ suite("job board proposals", (it) => {
     });
     const stockSheet = yield* fixtures.boardPart();
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${stockSheet.partId},
-               supplier_material_id = NULL
-        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
-                    WHERE w.wo_no = ${onStock.woNo})
-      `;
+      UPDATE spec_versions SET stock_board_part_id = ${stockSheet.partId},
+             supplier_material_id = NULL
+      WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                  WHERE w.wo_no = ${onStock.woNo})
+    `;
     expect(yield* proposalsOf(onStock.woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 100, 0, 0]]);
 
     // A box joined from two sheets has two sleeves, bought and counted alike.
     yield* sql`
-        UPDATE spec_versions SET inner_pieces = 2
-        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
-                    WHERE w.wo_no = ${onStock.woNo})
-      `;
+      UPDATE spec_versions SET inner_pieces = 2
+      WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                  WHERE w.wo_no = ${onStock.woNo})
+    `;
     expect(yield* proposalsOf(onStock.woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 200, 0, 0]]);
     const two = yield* rpc.getJobSheet({ woNo: onStock.woNo });
     expect(two.innerSleeve).toMatchObject({ piecesPerBox: 2, board: { sheetsRequired: 200 } });
@@ -544,10 +544,10 @@ suite("job board proposals", (it) => {
     // A sleeve of its own size (a won quote's inner piece) is ordered at that size, scores
     // or none, and the job sheet counts the same sheet.
     yield* sql`
-        UPDATE spec_versions SET inner_blank_width_16ths = 112, inner_blank_length_16ths = 640
-        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
-                    WHERE w.wo_no = ${unscored.woNo})
-      `;
+      UPDATE spec_versions SET inner_blank_width_16ths = 112, inner_blank_length_16ths = 640
+      WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                  WHERE w.wo_no = ${unscored.woNo})
+    `;
     const own = (yield* proposalFor(unscored.woNo, INNER_SLEEVE_COMPONENT))!;
     expect(own).toMatchObject({
       sheetDeckle16ths: 112,
@@ -597,20 +597,20 @@ suite("job board proposals", (it) => {
     const leftover = (quantity: number, deckle = 602) =>
       Effect.gen(function* () {
         const partId = yield* firstId(sql`
-            INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
-            VALUES (${zz("BX")}, 'board', ${materialId}, ${deckle}, 736) RETURNING id
-          `);
+          INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
+          VALUES (${zz("BX")}, 'board', ${materialId}, ${deckle}, 736) RETURNING id
+        `);
         yield* sql`
-            INSERT INTO pallets (part_id, quantity, unit_cost, po_ref)
-            VALUES (${partId}, ${quantity}, 0.6, 'ZZ-PO')
-          `;
+          INSERT INTO pallets (part_id, quantity, unit_cost, po_ref)
+          VALUES (${partId}, ${quantity}, 0.6, 'ZZ-PO')
+        `;
         return partId;
       });
     const lots = (partId: number) =>
       sql`
-          SELECT quantity::float8 AS quantity, works_order_no AS "woNo", po_ref AS "poRef"
-          FROM pallets WHERE part_id = ${partId} AND quantity > 0 ORDER BY id
-        `;
+        SELECT quantity::float8 AS quantity, works_order_no AS "woNo", po_ref AS "poRef"
+        FROM pallets WHERE part_id = ${partId} AND quantity > 0 ORDER BY id
+      `;
     const partId = yield* leftover(450);
     yield* leftover(1000, 640);
     const first = yield* job(supplierMaterialIds[supplier]!, 700);
@@ -647,14 +647,14 @@ suite("job board proposals", (it) => {
     const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700);
     // A 48" x 96" stock sheet takes the 18 5/16" x 46" blank 2 x 2 = 4 up.
     const stockPart = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
-                           sheet_cost)
-        VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
-        RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                         sheet_cost)
+      VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
+      RETURNING id
+    `);
     yield* sql`
-        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
-      `;
+      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
+    `;
 
     const p = yield* proposalFor(woNo);
     const stock = p!.hints.find((h) => h.kind === "stock_sheet");
@@ -674,14 +674,14 @@ suite("job board proposals", (it) => {
     ]);
     const { woNo } = yield* job(supplierMaterialIds[supplier]!, 100);
     const stockPart = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
-                           sheet_cost)
-        VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
-        RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                         sheet_cost)
+      VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
+      RETURNING id
+    `);
     yield* sql`
-        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
-      `;
+      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
+    `;
     // 40" x 48" takes the 18 5/16" x 46" blank 2 up: 50 of the 80 sheets make the 100 boxes.
     const added = yield* rpc.addTrimLot({
       materialId,
@@ -772,10 +772,10 @@ suite("job board proposals", (it) => {
     /** Gives the job's item mill scores of 5 7/8", 4 3/8", 5 7/8". */
     const scored = (woNo: number) =>
       sql`
-          UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
-          FROM works_orders w JOIN parts p ON p.id = w.part_id
-          WHERE w.wo_no = ${woNo} AND v.id = p.spec_version_id
-        `;
+        UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
+        FROM works_orders w JOIN parts p ON p.id = w.part_id
+        WHERE w.wo_no = ${woNo} AND v.id = p.spec_version_id
+      `;
     const withScores = yield* job(supplierMaterialIds[a]!, 700);
     const plain = yield* job(supplierMaterialIds[a]!, 700);
     const none = yield* job(supplierMaterialIds[a]!, 700);
@@ -900,14 +900,14 @@ suite("job board proposals", (it) => {
     const supplier = yield* fixtures.supplier();
     const { materialId, partId } = yield* fixtures.boardPart();
     const smId = yield* firstId(sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${materialId}, ${supplier}) RETURNING id
-      `);
+      INSERT INTO supplier_materials (material_id, supplier_code)
+      VALUES (${materialId}, ${supplier}) RETURNING id
+    `);
     yield* sql`
-        INSERT INTO supplier_material_price_bands
-          (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
-        VALUES (${smId}, 1, 0, 999, 120), (${smId}, 2, 1000, 99999, 110)
-      `;
+      INSERT INTO supplier_material_price_bands
+        (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
+      VALUES (${smId}, 1, 0, 999, 120), (${smId}, 2, 1000, 99999, 110)
+    `;
     // 48" x 80" sheets are 26.67 ft²: 30 sheets = 800 ft², 40 sheets = 1,067 ft².
     const po = yield* rpc.createPurchaseOrder({
       type: "board",

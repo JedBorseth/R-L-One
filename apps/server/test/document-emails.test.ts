@@ -409,11 +409,11 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
           .pipe(Effect.map((po) => po.poNo)),
       );
       const [file] = yield* sql`
-          INSERT INTO attachments (po_no, file_name, content_type, size_bytes, content, uploaded_at)
-          VALUES (${poNos[1]!}, 'zz-ours.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
-                  now())
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO attachments (po_no, file_name, content_type, size_bytes, content, uploaded_at)
+        VALUES (${poNos[1]!}, 'zz-ours.txt', 'text/plain', 4, ${new Uint8Array([3, 3, 3, 3])},
+                now())
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       const big = new Uint8Array(EMAIL_ATTACHED_MAX_BYTES + 1);
       big.set(PDF);
       const email = rpc.emailPurchaseOrders({
@@ -424,10 +424,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
         site: SITE,
       });
       const links = sql<{ readonly n: number }>`
-          SELECT count(*)::int AS n FROM email_links l
-          JOIN email_sends es ON es.id = l.email_send_id
-          WHERE es.document_type = 'purchase_order' AND ${sql.in("es.document_id", poNos)}
-        `.pipe(Effect.map(([row]) => row!.n));
+        SELECT count(*)::int AS n FROM email_links l
+        JOIN email_sends es ON es.id = l.email_send_id
+        WHERE es.document_type = 'purchase_order' AND ${sql.in("es.document_id", poNos)}
+      `.pipe(Effect.map(([row]) => row!.n));
 
       // It didn't go: no link opens, and neither PO is locked.
       expect(yield* email).toMatchObject({ outcome: "logged" });
@@ -449,8 +449,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       expect(opened.content.size).toBe(big.length);
       // The record of the email doesn't hold a link that opens.
       const [kept] = yield* sql<{ readonly body: string }>`
-          SELECT body FROM email_sends WHERE id = ${recorded.id}
-        `;
+        SELECT body FROM email_sends WHERE id = ${recorded.id}
+      `;
       expect(kept!.body).toContain(`${name}: (link)`);
       expect(kept!.body).not.toContain(token);
 
@@ -464,9 +464,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       ]);
 
       yield* sql`
-          UPDATE email_links SET expires_at = now() - interval '1 second'
-          WHERE email_send_id = ${recorded.id}
-        `;
+        UPDATE email_links SET expires_at = now() - interval '1 second'
+        WHERE email_send_id = ${recorded.id}
+      `;
       expect(yield* files.open(token)).toBeUndefined();
     });
 

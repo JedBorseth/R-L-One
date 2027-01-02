@@ -81,10 +81,10 @@ suite("job margin and gross profit", (it) => {
 
     // With no rate on the machine its time costs nothing: the job says which machine.
     const machines = yield* sql<{ code: string }>`
-        UPDATE machines SET labour_rate = 0
-        WHERE code IN (SELECT machine_code FROM job_operations WHERE wo_no = ${woNo})
-        RETURNING code
-      `;
+      UPDATE machines SET labour_rate = 0
+      WHERE code IN (SELECT machine_code FROM job_operations WHERE wo_no = ${woNo})
+      RETURNING code
+    `;
     const codes = machines.map((m) => m.code);
     expect(yield* margin()).toMatchObject({ actualCost: 483, noRateMachines: codes });
     const profit = yield* client.jobProfit({ from: day("2034-03-02"), to: day("2034-03-02") });
@@ -153,9 +153,9 @@ suite("job margin and gross profit", (it) => {
     const margin = (job: number) =>
       rpc.getWorksOrder({ woNo: job }).pipe(Effect.map((found) => found.margin));
     const complete = (job: number, on: string) => sql`
-        UPDATE works_orders SET status = 'complete', completed_at = ${on}::date + time '10:00'
-        WHERE wo_no = ${job}
-      `;
+      UPDATE works_orders SET status = 'complete', completed_at = ${on}::date + time '10:00'
+      WHERE wo_no = ${job}
+    `;
     const reported = (from: string, to: string) =>
       rpc.jobProfit({ from: day(from), to: day(to), customerCode });
 

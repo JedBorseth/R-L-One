@@ -106,9 +106,9 @@ suite("quote requests", (it) => {
     });
     const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
     yield* sql`
-        INSERT INTO attachments (quote_request_id, file_name, content_type, size_bytes, content)
-        VALUES (${requestNo}, 'zz-drawing.pdf', 'application/pdf', ${bytes.byteLength}, ${bytes})
-      `;
+      INSERT INTO attachments (quote_request_id, file_name, content_type, size_bytes, content)
+      VALUES (${requestNo}, 'zz-drawing.pdf', 'application/pdf', ${bytes.byteLength}, ${bytes})
+    `;
     // Soonest due first.
     const queue = rpc
       .pageQuoteRequests({ customerCode, status: "open" })
@@ -127,9 +127,9 @@ suite("quote requests", (it) => {
     });
     expect(quote.internalNotes).toContain("1,000 and 5,000, kraft");
     const files = yield* sql<{ name: string }>`
-        SELECT file_name AS name FROM attachments
-        WHERE quote_id = (SELECT id FROM quotes WHERE quote_no = ${quote.quoteNo})
-      `;
+      SELECT file_name AS name FROM attachments
+      WHERE quote_id = (SELECT id FROM quotes WHERE quote_no = ${quote.quoteNo})
+    `;
     expect(files).toEqual([{ name: "zz-drawing.pdf" }]);
     expect(yield* rpc.getQuoteRequest({ requestNo })).toMatchObject({
       status: "quoting",

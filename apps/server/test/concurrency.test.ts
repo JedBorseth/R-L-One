@@ -153,9 +153,9 @@ suite("two members of staff at once", (it) => {
   it("keeps an order line while the shop floor is timing its job", function* () {
     const { sql, orders, line, woNo, m1, opId, operatorCode } = yield* orderedJob;
     yield* sql`
-        INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
-        VALUES (${m1}, ${opId}, 'setup', ${operatorCode})
-      `;
+      INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
+      VALUES (${m1}, ${opId}, 'setup', ${operatorCode})
+    `;
     yield* orders
       .cancelOrderLine({ lineId: line.id })
       .pipe(refusedAs("InvalidState", "a timer is running"));
@@ -180,8 +180,8 @@ suite("two members of staff at once", (it) => {
       orders.updateOrderLine({ lineId: line.id, quantity: 800 }),
     );
     const [job] = yield* sql`
-        SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${woNo}
-      `.pipe(Effect.flatMap(decodeQuantity));
+      SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${woNo}
+    `.pipe(Effect.flatMap(decodeQuantity));
     expect(job!.quantity).toBe(500);
   });
 
@@ -207,8 +207,8 @@ suite("two members of staff at once", (it) => {
     );
     expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ValidationFailed" } });
     const [sent] = yield* sql`
-        SELECT sum(quantity)::float8 AS quantity FROM outwork_sends WHERE po_line_id = ${poLineId}
-      `.pipe(Effect.flatMap(decodeQuantity));
+      SELECT sum(quantity)::float8 AS quantity FROM outwork_sends WHERE po_line_id = ${poLineId}
+    `.pipe(Effect.flatMap(decodeQuantity));
     expect(sent!.quantity).toBe(0);
   });
 
@@ -235,9 +235,9 @@ suite("two members of staff at once", (it) => {
           }),
         ),
         Effect.andThen(sql`
-            INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, reversal_of)
-            VALUES (${woNo}, ${palletId}, ${board.partId}, -100, ${issue!.id})
-          `),
+          INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, reversal_of)
+          VALUES (${woNo}, ${palletId}, ${board.partId}, -100, ${issue!.id})
+        `),
       ),
       rpc.reverseMaterialIssue({ issueId: issue!.id }),
     );
@@ -327,10 +327,10 @@ suite("two members of staff at once", (it) => {
     // makes its part.
     const result = yield* whileLocked(
       sql`
-          SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-          WHERE v.id = ${spec.specVersionId}
-          FOR SHARE OF s FOR UPDATE OF v
-        `.pipe(Effect.andThen(fixtures.finishedPart(spec.specVersionId, customerCode))),
+        SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+        WHERE v.id = ${spec.specVersionId}
+        FOR SHARE OF s FOR UPDATE OF v
+      `.pipe(Effect.andThen(fixtures.finishedPart(spec.specVersionId, customerCode))),
       rpc.setSpecStatus({ specNo: spec.specNo, status: "unapproved" }),
     );
     expect(result).toMatchObject({
@@ -338,8 +338,8 @@ suite("two members of staff at once", (it) => {
       failure: { _tag: "InvalidState", message: expect.stringContaining("has been ordered") },
     });
     const [version] = yield* sql`
-        SELECT status FROM spec_versions WHERE id = ${spec.specVersionId}
-      `.pipe(Effect.flatMap(decodeStatus));
+      SELECT status FROM spec_versions WHERE id = ${spec.specVersionId}
+    `.pipe(Effect.flatMap(decodeStatus));
     expect(version!.status).toBe("approved");
   });
 
@@ -410,10 +410,10 @@ suite("two members of staff at once", (it) => {
     // it was refused, as a part of that number "already exists as another part".
     expect(yield* whileLocked(truck, truck)).toMatchObject({ _tag: "Success" });
     const [bought] = yield* sql`
-        SELECT count(DISTINCT l.part_id)::int AS n, count(*)::int AS lines
-        FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
-        WHERE po.supplier_code = ${supplierCode}
-      `.pipe(Effect.flatMap(decodeOne({ n: Schema.Int, lines: Schema.Int })));
+      SELECT count(DISTINCT l.part_id)::int AS n, count(*)::int AS lines
+      FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+      WHERE po.supplier_code = ${supplierCode}
+    `.pipe(Effect.flatMap(decodeOne({ n: Schema.Int, lines: Schema.Int })));
     expect(bought).toEqual({ n: 1, lines: 2 });
   });
 

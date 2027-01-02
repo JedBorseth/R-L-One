@@ -263,9 +263,9 @@ suite("shop-floor loading", (it) => {
     // A 24 x 40 inch blank on the test sheet of 48 x 80 inches, two up on the item.
     const own = yield* newJob({ board: true });
     yield* sql`
-        UPDATE spec_versions SET blank_width_16ths = 384, blank_length_16ths = 640, die_cut = true
-        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${own.partId})
-      `;
+      UPDATE spec_versions SET blank_width_16ths = 384, blank_length_16ths = 640, die_cut = true
+      WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${own.partId})
+    `;
     const job = (yield* own.ops).job;
     expect(job.boardLayout).toEqual({
       blankWidth16ths: 384,
@@ -282,10 +282,10 @@ suite("shop-floor loading", (it) => {
     // A board decision's stock sheet is the sheet the job is counted on.
     const mill = yield* newJob({ mill: true });
     yield* sql`
-        INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, number_up,
-                                     sheet_deckle_16ths, sheet_chop_16ths, decided_at)
-        VALUES (${mill.woNo}, 'decided', 'stock', ${mill.board.partId}, 250, 4, 768, 1280, now())
-      `;
+      INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, number_up,
+                                   sheet_deckle_16ths, sheet_chop_16ths, decided_at)
+      VALUES (${mill.woNo}, 'decided', 'stock', ${mill.board.partId}, 250, 4, 768, 1280, now())
+    `;
     const decided = (yield* mill.ops).job;
     expect(decided.boardRequiredQty).toBe(250);
     expect(decided.boardLayout).toMatchObject({
@@ -309,9 +309,9 @@ suite("shop-floor loading", (it) => {
     });
     // ...unless a board decision cuts it from stock sheets instead.
     yield* sql`
-        INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, decided_at)
-        VALUES (${mill.woNo}, 'decided', 'stock', ${mill.board.partId}, 500, now())
-      `;
+      INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, decided_at)
+      VALUES (${mill.woNo}, 'decided', 'stock', ${mill.board.partId}, 500, now())
+    `;
     expect((yield* mill.ops).job).toMatchObject({
       stockBoardOveragePct: 5,
       boardOveragePct: 5,

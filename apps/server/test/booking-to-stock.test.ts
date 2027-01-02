@@ -75,10 +75,10 @@ suite("booking a last step into stock", (it) => {
     expect(job.status).toBe("complete");
     expect(job.bookedToStockQty).toBe(1000);
     const pallets = yield* sql`
-        SELECT quantity::float8 AS quantity, warehouse_code AS "warehouseCode",
-               location_code AS "locationCode"
-        FROM pallets WHERE source_job_receipt_id = ${done.receipt.id} ORDER BY id
-      `.pipe(Effect.flatMap(decodePallets));
+      SELECT quantity::float8 AS quantity, warehouse_code AS "warehouseCode",
+             location_code AS "locationCode"
+      FROM pallets WHERE source_job_receipt_id = ${done.receipt.id} ORDER BY id
+    `.pipe(Effect.flatMap(decodePallets));
     expect(pallets).toEqual([
       { quantity: 300, warehouseCode: warehouse, locationCode: location },
       { quantity: 300, warehouseCode: warehouse, locationCode: location },

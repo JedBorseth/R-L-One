@@ -230,8 +230,8 @@ suite("house account", (it) => {
     expect(invoice.customerCode).toBe(a);
     expect(invoice.lines[0]).toMatchObject({ partId, goodsValue: 1000 });
     const [left] = yield* sql<{ qty: number }>`
-          SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM pallets WHERE part_id = ${partId}
-        `;
+      SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM pallets WHERE part_id = ${partId}
+    `;
     expect(left?.qty).toBe(300);
   });
 });

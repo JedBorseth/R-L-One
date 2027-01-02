@@ -94,8 +94,8 @@ suite("items changed in place", (it) => {
     expect((yield* sheet(started.woNo)).length16ths).toBe(192);
     // So does the tag on the pallet it made.
     const pallets = yield* sql<{ id: number }>`
-        SELECT id FROM pallets WHERE works_order_no = ${started.woNo}
-      `;
+      SELECT id FROM pallets WHERE works_order_no = ${started.woNo}
+    `;
     const tags = yield* client.listLoadTags({ palletIds: pallets.map((p) => p.id) });
     expect(tags.map((t) => t.length16ths)).toEqual([192]);
     expect((yield* sheet(waiting.woNo)).length16ths).toBe(208);
@@ -213,11 +213,9 @@ suite("items changed in place", (it) => {
       .pipe(asRoles(["sales"]), refusedAs("InvalidState"));
     const archived = yield* fixtures.spec(customerCode);
     yield* client.archiveSpec({ specNo: archived.specNo, archived: true });
-    expect(
-      yield* client
-        .updateSpecVersion({ specNo: archived.specNo, palletQty: 300 })
-        .pipe(Effect.flip),
-    ).toMatchObject({ _tag: "InvalidState", message: "The item is archived" });
+    yield* client
+      .updateSpecVersion({ specNo: archived.specNo, palletQty: 300 })
+      .pipe(refusedAs("InvalidState", { message: "The item is archived" }));
   });
 
   it("raises a new version with the change instead", function* () {
@@ -237,8 +235,8 @@ suite("items changed in place", (it) => {
       .pipe(Effect.flip);
     expect(["UnknownReference", "ValidationFailed", "InvalidState"]).toContain(badDesign._tag);
     const versions = yield* sql`
-        SELECT 1 FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${specNo}
-      `;
+      SELECT 1 FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.item_no = ${specNo}
+    `;
     expect(versions).toHaveLength(2);
   });
 });

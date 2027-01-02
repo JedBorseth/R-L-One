@@ -76,10 +76,10 @@ suite("item flags", (it) => {
     const flute = zz("").slice(0, 6);
     yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'ZZ flute')`;
     const [style] = yield* sql<{ id: number }>`
-          INSERT INTO styles (style_no, flute_code, description, blank_layout)
-          VALUES (${zz("S")}, ${flute}, 'ZZ pad style', 'pad')
-          RETURNING id
-        `;
+      INSERT INTO styles (style_no, flute_code, description, blank_layout)
+      VALUES (${zz("S")}, ${flute}, 'ZZ pad style', 'pad')
+      RETURNING id
+    `;
     yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${spec.specVersionId}`;
     expect((yield* rpc.getSpecFlags({ specNo: spec.specNo })).itemType).toBe("pad");
   });
@@ -98,16 +98,16 @@ suite("item flags", (it) => {
 
     const flagIds = (specId: number | null, itemType: string | null = null) =>
       sql<{ flagIds: ReadonlyArray<number> }>`
-            SELECT item_flag_ids(${specId}::integer, ${itemType}::text) AS "flagIds"
-          `.pipe(Effect.map((rows) => rows[0]?.flagIds));
+        SELECT item_flag_ids(${specId}::integer, ${itemType}::text) AS "flagIds"
+      `.pipe(Effect.map((rows) => rows[0]?.flagIds));
     const giveOwn = (specId: number, flagId: number) =>
       sql`INSERT INTO spec_flags (spec_id, flag_id) VALUES (${specId}, ${flagId})`;
     const quote = (specId: number, quoteType: string) =>
       sql`
-            INSERT INTO quotes (quote_no, quote_type, spec_id)
-            SELECT max(quote_no) + 1, ${quoteType}, ${specId}
-              FROM (SELECT quote_no FROM quotes UNION ALL SELECT 0) q
-          `;
+        INSERT INTO quotes (quote_no, quote_type, spec_id)
+        SELECT max(quote_no) + 1, ${quoteType}, ${specId}
+          FROM (SELECT quote_no FROM quotes UNION ALL SELECT 0) q
+      `;
     const customerCode = yield* fixtures.customer(zz("C"));
 
     // Costed: the costing beats a quote, and the item's own flags join its type's in order.
@@ -130,10 +130,10 @@ suite("item flags", (it) => {
     const flute = zz("").slice(0, 6);
     yield* sql`INSERT INTO flutes (code, description) VALUES (${flute}, 'ZZ flute')`;
     const [style] = yield* sql<{ id: number }>`
-          INSERT INTO styles (style_no, flute_code, description, blank_layout)
-          VALUES (${zz("S")}, ${flute}, 'ZZ tray style', 'tray')
-          RETURNING id
-        `;
+      INSERT INTO styles (style_no, flute_code, description, blank_layout)
+      VALUES (${zz("S")}, ${flute}, 'ZZ tray style', 'tray')
+      RETURNING id
+    `;
     yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${styled.specVersionId}`;
     expect(yield* flagIds(styled.specId)).toEqual([tray]);
     yield* sql`UPDATE styles SET dims_mode = 'manual' WHERE id = ${style!.id}`;
@@ -142,16 +142,16 @@ suite("item flags", (it) => {
     // Nothing says what these are: an item with no versions, a deleted one, one that
     // never was, and none at all. They get their own flags at most, never a null.
     const [versionless] = yield* sql<{ id: number }>`
-          INSERT INTO specs (item_no, customer_code) VALUES (${zz("V")}, ${customerCode})
-          RETURNING id
-        `;
+      INSERT INTO specs (item_no, customer_code) VALUES (${zz("V")}, ${customerCode})
+      RETURNING id
+    `;
     expect(yield* flagIds(versionless!.id)).toEqual([]);
     yield* giveOwn(versionless!.id, own);
     expect(yield* flagIds(versionless!.id)).toEqual([own]);
     const [deleted] = yield* sql<{ id: number }>`
-          INSERT INTO specs (item_no, customer_code) VALUES (${zz("D")}, ${customerCode})
-          RETURNING id
-        `;
+      INSERT INTO specs (item_no, customer_code) VALUES (${zz("D")}, ${customerCode})
+      RETURNING id
+    `;
     yield* giveOwn(deleted!.id, own);
     yield* sql`DELETE FROM specs WHERE id = ${deleted!.id}`;
     const missing = 2_000_000_000;

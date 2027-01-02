@@ -440,10 +440,10 @@ suite("delivery board RPCs", (it) => {
     const [ours, sent] = yield* Effect.all([orderLine(monday), orderLine(monday)]);
     for (const l of [ours!, sent!])
       yield* sql`
-            UPDATE customers SET address_lines = ARRAY['5 ZZ Street'], city = 'ZZ Town',
-                   postcode = 'ZZ1 1ZZ', latitude = 49.2, longitude = -122.3
-            WHERE code = ${l.customerCode}
-          `;
+        UPDATE customers SET address_lines = ARRAY['5 ZZ Street'], city = 'ZZ Town',
+               postcode = 'ZZ1 1ZZ', latitude = 49.2, longitude = -122.3
+        WHERE code = ${l.customerCode}
+      `;
     const key = (l: { lineId: number }) => ({ salesOrderLineId: l.lineId, callOffSeq: null });
     const lorry = yield* truck();
     const trip = yield* rpc.createTrip({ tripDate: monday, truckCode: lorry.code });
@@ -736,18 +736,18 @@ suite("delivery board RPCs", (it) => {
       const monday = testMonday();
       const { orderNo, lineId } = yield* orderLine(monday);
       yield* sql`
-          UPDATE sales_orders SET special_instructions = 'ZZ tail lift' WHERE order_no = ${orderNo}
-        `;
+        UPDATE sales_orders SET special_instructions = 'ZZ tail lift' WHERE order_no = ${orderNo}
+      `;
       const added = yield* sql`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         price_unit_code, cost_price, due_on, status)
-          SELECT order_no, n, part_id, order_type, quantity, price, price_unit_code, cost_price,
-                 due_on, CASE n WHEN 2 THEN 'cancelled' ELSE 'open' END
-          FROM sales_order_lines, generate_series(2, 3) n
-          WHERE id = ${lineId}
-          ORDER BY n
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, cost_price, due_on, status)
+        SELECT order_no, n, part_id, order_type, quantity, price, price_unit_code, cost_price,
+               due_on, CASE n WHEN 2 THEN 'cancelled' ELSE 'open' END
+        FROM sales_order_lines, generate_series(2, 3) n
+        WHERE id = ${lineId}
+        ORDER BY n
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
       const { cards } = yield* rpc.deliveryBoard({ weekOf: monday });
       const placed = [lineId, added[1]!.id].map((id) => {
         const card = cards.find((c) => c.salesOrderLineId === id);

@@ -240,10 +240,10 @@ suite("tooling purchase orders", (it) => {
     const { customer, spec, needId } = yield* proposal("die", 0);
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
     const woNo = yield* firstId(sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
-        RETURNING wo_no AS id
-      `);
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+      RETURNING wo_no AS id
+    `);
     const statusOf = () =>
       rpc.jobBoardStatus({ asOf: today, woNo: woNo as never }).pipe(Effect.map((r) => r[0]!));
     expect((yield* statusOf()).tooling).toEqual([
@@ -302,9 +302,9 @@ suite("tooling purchase orders", (it) => {
       lines: [{ quantity: 1, tooling: { kind: "plate", needIds: [needId], colours: ["Black"] } }],
     });
     yield* sql`
-        INSERT INTO tooling_needs (kind, spec_id, colours, charge)
-        VALUES ('plate', ${spec.specId}, ${["Red"]}, 80)
-      `;
+      INSERT INTO tooling_needs (kind, spec_id, colours, charge)
+      VALUES ('plate', ${spec.specId}, ${["Red"]}, 80)
+    `;
 
     const [next] = yield* rpc.listToolingNeeds({ specNo: spec.specNo });
     expect(next).toMatchObject({ kind: "plate", suggestedSupplierCode: plateMaker });

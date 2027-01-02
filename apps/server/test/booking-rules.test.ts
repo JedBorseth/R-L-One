@@ -159,8 +159,8 @@ suite("booking rules", (it) => {
     // The database refuses a new booking with no operator; corrections carry none.
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty) VALUES (${op(m1).id}, 1)
-      `.pipe(refusedAs("SqlError"));
+      INSERT INTO production_bookings (job_operation_id, good_qty) VALUES (${op(m1).id}, 1)
+    `.pipe(refusedAs("SqlError"));
     const correction = yield* client.correctBooking({ bookingId: plain.id, goodQty: -1 });
     expect(correction.operatorCode).toBeNull();
   });
@@ -185,10 +185,10 @@ suite("booking rules", (it) => {
 
     // A job brought over from OrderlineBOX had its board issued there.
     yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
-        ON CONFLICT (id) DO NOTHING
-      `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
+      ON CONFLICT (id) DO NOTHING
+    `;
     yield* sql`UPDATE works_orders SET created_by = ${IMPORT_USER.id} WHERE wo_no = ${woNo}`;
     yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
   });
@@ -475,9 +475,9 @@ suite("booking rules", (it) => {
   it("keeps a short job's stock and line for the call-offs still to ship", function* () {
     const { client, woNo, lineId, op, m2, operatorCode } = yield* newJob({ order: true });
     yield* sql`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-        VALUES (${lineId}, 1, '2033-04-01', 500), (${lineId}, 2, '2033-07-01', 500)
-      `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${lineId}, 1, '2033-04-01', 500), (${lineId}, 2, '2033-07-01', 500)
+    `;
     // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
     yield* client.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
     yield* client.bookToStock({ woNo, quantity: 990 });

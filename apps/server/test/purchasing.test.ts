@@ -8,10 +8,10 @@ import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } 
 /** A stock job for a part; returns its number. */
 const worksOrder = (partId: number) =>
   firstId(sql`
-      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
-      RETURNING wo_no AS id
-    `);
+    INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+    VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+    RETURNING wo_no AS id
+  `);
 
 /** A customer with a finished part, a bought-in order line for it and a delivery address. */
 const boughtInOrder = Effect.gen(function* () {
@@ -375,9 +375,9 @@ suite("purchasing RPCs", (it) => {
     const order = yield* boughtInOrder;
     const quantities = (palletIds: ReadonlyArray<number>) =>
       sql`
-          SELECT quantity::float8 AS value, unit_cost::float8 AS cost, part_id AS "partId"
-          FROM pallets WHERE id IN ${sql.in(palletIds)} ORDER BY quantity, id
-        `.pipe(
+        SELECT quantity::float8 AS value, unit_cost::float8 AS cost, part_id AS "partId"
+        FROM pallets WHERE id IN ${sql.in(palletIds)} ORDER BY quantity, id
+      `.pipe(
         Effect.flatMap(
           Schema.decodeUnknownEffect(
             Schema.Array(
@@ -466,9 +466,9 @@ suite("purchasing RPCs", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const order = yield* boughtInOrder;
     yield* sql`
-        UPDATE spec_versions SET pallet_qty = 300
-        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${order.partId})
-      `;
+      UPDATE spec_versions SET pallet_qty = 300
+      WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${order.partId})
+    `;
     const po = yield* rpc.createPurchaseOrder({
       type: "stocked_product",
       supplierCode,

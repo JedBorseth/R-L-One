@@ -117,14 +117,14 @@ suite("Special Routines exports", (it) => {
     const { specVersionId } = yield* fixtures.spec(customer);
     const supplierCode = yield* fixtures.supplier();
     const [material] = yield* sql<{ id: number }>`
-        INSERT INTO materials (grade, description, lbs_per_msf)
-        VALUES (${zz("G")}, 'ZZ grade', 100) RETURNING id
-      `;
+      INSERT INTO materials (grade, description, lbs_per_msf)
+      VALUES (${zz("G")}, 'ZZ grade', 100) RETURNING id
+    `;
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, material!.id);
     yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+      WHERE id = ${specVersionId}
+    `;
     // 18 5/16" x 46" is 5.85 ft²: at 100 lb per 1,000 ft², 0.585 lb.
     const weight = () =>
       rpc
@@ -133,9 +133,9 @@ suite("Special Routines exports", (it) => {
     expect(yield* weight()).toBe("0.585");
     // A second component's blank adds its board: 12" x 12" is 1 ft², 0.1 lb.
     yield* sql`
-        UPDATE spec_versions SET blank2_width_16ths = 192, blank2_length_16ths = 192
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET blank2_width_16ths = 192, blank2_length_16ths = 192
+      WHERE id = ${specVersionId}
+    `;
     expect(yield* weight()).toBe("0.685");
   });
 
@@ -227,10 +227,10 @@ suite("Special Routines exports", (it) => {
   it("exports supplier contacts, keeping leading zeros for Excel", function* () {
     const supplier = yield* fixtures.supplier();
     yield* sql`
-        INSERT INTO supplier_contacts (supplier_code, surname, forename, contact_code, is_main, email)
-        VALUES (${supplier}, 'Seller', 'Zoë', '007', true, 'zz-s@example.com'),
-               (${supplier}, 'Backup', '', '', false, '')
-      `;
+      INSERT INTO supplier_contacts (supplier_code, surname, forename, contact_code, is_main, email)
+      VALUES (${supplier}, 'Seller', 'Zoë', '007', true, 'zz-s@example.com'),
+             (${supplier}, 'Backup', '', '', false, '')
+    `;
 
     const file = yield* rpc.exportSupplierContacts({});
     expect(file.filename).toMatch(/^supplier-contacts-/);

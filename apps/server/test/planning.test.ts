@@ -592,10 +592,10 @@ suite("planning board RPCs", (it) => {
     const gone = yield* fixtures.referenceCode("operator", zz("OP"));
     const book = (operationId: number, operator: string, daysBefore: number) =>
       sql`
-          INSERT INTO production_bookings (job_operation_id, good_qty, operator_code, booked_at)
-          VALUES (${operationId}, 1, ${operator},
-                  (${addDays(week, -daysBefore)}::date + time '10:00') AT TIME ZONE 'America/Vancouver')
-        `;
+        INSERT INTO production_bookings (job_operation_id, good_qty, operator_code, booked_at)
+        VALUES (${operationId}, 1, ${operator},
+                (${addDays(week, -daysBefore)}::date + time '10:00') AT TIME ZONE 'America/Vancouver')
+      `;
     // Ann booked the press (through the machine it carries) on two days, the folder on one.
     yield* book(onPress, ann, 1);
     yield* book(onPress, ann, 1);
@@ -749,8 +749,8 @@ suite("planning board RPCs", (it) => {
     const bob = yield* fixtures.referenceCode("operator", zz("OP"));
     const cy = zz("OP");
     yield* sql`
-        INSERT INTO reference_codes (kind, code, description) VALUES ('operator', ${cy}, '')
-      `;
+      INSERT INTO reference_codes (kind, code, description) VALUES ('operator', ${cy}, '')
+    `;
     const ours = (crew: WeekCrew) =>
       crew.assignments
         .filter((a) => [press, folder, old].includes(a.machineCode))
@@ -782,9 +782,9 @@ suite("planning board RPCs", (it) => {
       operatorCodes: [ann, bob],
     });
     const [stamp] = yield* sql<{ createdBy: string }>`
-        SELECT created_by AS "createdBy" FROM crew_assignments
-        WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1
-      `;
+      SELECT created_by AS "createdBy" FROM crew_assignments
+      WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1
+    `;
     expect(stamp!.createdBy).toBe(testUser.id);
 
     // An operator may run two machines in a week; machines come in planning order.

@@ -39,8 +39,8 @@ suite("order-status links", (it) => {
     expect(link.expiresOn).toBeNull();
 
     const stored = yield* rows(sql<{ tokenHash: string }>`
-          SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
-        `);
+      SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
+    `);
     expect(stored[0]!.tokenHash).toBe(yield* hashToken(token));
     expect(stored[0]!.tokenHash).not.toContain(token);
 
@@ -160,9 +160,9 @@ suite("order-status links", (it) => {
       yield* rpc.countOrderStatusView({ token: wrong });
     }
     yield* sql`
-          UPDATE status_links SET expires_on = ${addDays(businessDate(), -1)}::date
-          WHERE id = ${link.id}
-        `;
+      UPDATE status_links SET expires_on = ${addDays(businessDate(), -1)}::date
+      WHERE id = ${link.id}
+    `;
     yield* rpc.countOrderStatusView({ token });
     expect(yield* seen).toEqual([2, true]);
     const all = yield* rpc.listStatusLinks({ orderNo });
@@ -222,8 +222,8 @@ suite("order-status links", (it) => {
     yield* rpc.getOrderStatus({ token });
 
     yield* sql`
-          UPDATE status_links SET expires_on = ${addDays(today, -1)}::date WHERE id = ${link.id}
-        `;
+      UPDATE status_links SET expires_on = ${addDays(today, -1)}::date WHERE id = ${link.id}
+    `;
     yield* rpc.getOrderStatus({ token }).pipe(refusedAs("StatusLinkInvalid"));
     const [listed] = yield* rpc.listStatusLinks({ orderNo });
     expect(listed!.state).toBe("expired");
@@ -252,23 +252,23 @@ suite("order-status links", (it) => {
     // Plan the job's last operation on Friday 2033-03-04: ready after the planning buffer's
     // working day, which is neither the weekend nor the catch-up Monday.
     yield* sql`
-          UPDATE job_operations SET planned_on = '2033-03-04'
-          WHERE wo_no = ${line.worksOrderNo!}
-            AND seq = (SELECT max(seq) FROM job_operations WHERE wo_no = ${line.worksOrderNo!})
-        `;
+      UPDATE job_operations SET planned_on = '2033-03-04'
+      WHERE wo_no = ${line.worksOrderNo!}
+        AND seq = (SELECT max(seq) FROM job_operations WHERE wo_no = ${line.worksOrderNo!})
+    `;
     const planned = yield* rpc.getOrderStatus({ token });
     expect(planned.orders[0]!.lines[0]!.eta).toBe("2033-03-08");
 
     // Ship 400 of 1000.
     const [note] = yield* rows(sql<{ despatchNo: number }>`
-          INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-          VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
-          RETURNING despatch_no AS "despatchNo"
-        `);
+      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
+      VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
+      RETURNING despatch_no AS "despatchNo"
+    `);
     yield* sql`
-          INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
-          VALUES (${note!.despatchNo}, ${line.id}, ${line.partId}, 400)
-        `;
+      INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+      VALUES (${note!.despatchNo}, ${line.id}, ${line.partId}, 400)
+    `;
     yield* sql`UPDATE sales_order_lines SET despatched_qty = 400 WHERE id = ${line.id}`;
     const part = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
     expect(part.progress).toBe("part_shipped");
@@ -289,9 +289,9 @@ suite("order-status links", (it) => {
 
     // The rest ships: no ETA any more.
     yield* sql`
-          UPDATE sales_order_lines SET despatched_qty = 1000, status = 'complete'
-          WHERE id = ${line.id}
-        `;
+      UPDATE sales_order_lines SET despatched_qty = 1000, status = 'complete'
+      WHERE id = ${line.id}
+    `;
     const done = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
     expect(done.progress).toBe("shipped");
     expect(done.eta).toBeNull();
@@ -301,15 +301,15 @@ suite("order-status links", (it) => {
     const { orderNo, customerCode, line } = yield* orderFor();
     const { token } = yield* rpc.createStatusLink({ orderNo });
     const [note] = yield* rows(sql<{ despatchNo: number }>`
-        INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-        VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
-        RETURNING despatch_no AS "despatchNo"
-      `);
+      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
+      VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
+      RETURNING despatch_no AS "despatchNo"
+    `);
     const despatchNo = note!.despatchNo;
     yield* sql`
-        INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
-        VALUES (${despatchNo}, ${line.id}, ${line.partId}, 400)
-      `;
+      INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+      VALUES (${despatchNo}, ${line.id}, ${line.partId}, 400)
+    `;
     yield* sql`
         INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
                                      idempotency_key)
@@ -331,9 +331,9 @@ suite("order-status links", (it) => {
 
     const picture = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
     yield* sql`
-        INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content)
-        VALUES (${despatchNo}, 4, ${picture})
-      `;
+      INSERT INTO delivery_customer_copies (despatch_no, size_bytes, content)
+      VALUES (${despatchNo}, 4, ${picture})
+    `;
     expect((yield* shipment).hasProof).toBe(true);
     const proof = yield* rpc.getOrderStatusProof({ token, despatchNo });
     expect([...proof.data]).toEqual([...picture]);
@@ -353,9 +353,9 @@ suite("order-status links", (it) => {
     const { orderNo, line } = yield* orderFor();
     const { token } = yield* rpc.createStatusLink({ orderNo });
     yield* sql`
-        UPDATE spec_versions SET bought_in = true, customer_ref = 'ZZ-PART-9'
-        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
-      `;
+      UPDATE spec_versions SET bought_in = true, customer_ref = 'ZZ-PART-9'
+      WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
+    `;
     expect((yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]).toMatchObject({
       progress: "on_order",
       customerPartNo: "ZZ-PART-9",
@@ -373,9 +373,9 @@ suite("order-status links", (it) => {
     // The job's last step goes out and is due back after the order's 2033-03-04.
     const step = yield* orderFor();
     const [last] = yield* rows(sql<{ id: number }>`
-          SELECT id FROM job_operations WHERE wo_no = ${step.line.worksOrderNo!}
-          ORDER BY seq DESC LIMIT 1
-        `);
+      SELECT id FROM job_operations WHERE wo_no = ${step.line.worksOrderNo!}
+      ORDER BY seq DESC LIMIT 1
+    `);
     yield* rpc.raiseOutworkOrder({
       operationId: last!.id,
       outsideProcessCode: "PRINT",
@@ -404,9 +404,9 @@ suite("order-status links", (it) => {
     const { orderNo, line } = yield* orderFor();
     const { token } = yield* rpc.createStatusLink({ orderNo });
     yield* sql`
-          UPDATE job_operations SET planned_on = ${addDays(businessDate(), -20)}::date
-          WHERE wo_no = ${line.worksOrderNo!}
-        `;
+      UPDATE job_operations SET planned_on = ${addDays(businessDate(), -20)}::date
+      WHERE wo_no = ${line.worksOrderNo!}
+    `;
     yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${line.worksOrderNo!}`;
     const [shown] = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines;
     expect([shown!.progress, shown!.eta]).toEqual(["ready", "2033-03-04"]);
@@ -451,19 +451,19 @@ suite("order-status links", (it) => {
     // Two instalments of 50, with another customer order's 50 due between them. The 50 in
     // stock go to the first: it is ready, and neither the second nor the line is.
     yield* sql`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
-        VALUES (${line.id}, 1, '2033-02-01', 50, 'ZZ-1'), (${line.id}, 2, '2033-05-03', 50, 'ZZ-2')
-      `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
+      VALUES (${line.id}, 1, '2033-02-01', 50, 'ZZ-1'), (${line.id}, 2, '2033-05-03', 50, 'ZZ-2')
+    `;
     const [other] = yield* rows(sql<{ orderNo: number }>`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ-OTHER')
-        RETURNING order_no AS "orderNo"
-      `);
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ-OTHER')
+      RETURNING order_no AS "orderNo"
+    `);
     yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        VALUES (${other!.orderNo}, 1, ${line.partId}, 'sales_only', 50, 2, 'EAC', 1, '2033-03-01')
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${other!.orderNo}, 1, ${line.partId}, 'sales_only', 50, 2, 'EAC', 1, '2033-03-01')
+    `;
     const split = yield* shown;
     expect(split.callOffs.map((c) => c.progress)).toEqual(["ready", "received"]);
     expect([split.progress, split.eta]).toEqual(["received", "2033-02-01"]);

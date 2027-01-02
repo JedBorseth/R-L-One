@@ -73,9 +73,9 @@ suite("order lines planned onto trips", (it) => {
 
       // Dropped on the trip from the delivery board, it also has that day as its place.
       yield* sql`
-              INSERT INTO delivery_board_places (sales_order_line_id, lane, plan_date)
-              VALUES (${line.id}, 'day', ${date}::date)
-            `;
+        INSERT INTO delivery_board_places (sales_order_line_id, lane, plan_date)
+        VALUES (${line.id}, 'day', ${date}::date)
+      `;
 
       // With a new due date and asked to, it comes off, which Sales / CSR may do.
       const off = yield* rpc
@@ -91,8 +91,8 @@ suite("order lines planned onto trips", (it) => {
       expect((yield* rpc.getTrip({ tripNo: trip.tripNo })).lines).toEqual([]);
       // Off the trip it is back to unplanned on the board, not left on the trip's day.
       const places = yield* sql`
-              SELECT 1 FROM delivery_board_places WHERE sales_order_line_id = ${line.id}
-            `;
+        SELECT 1 FROM delivery_board_places WHERE sales_order_line_id = ${line.id}
+      `;
       expect(places).toEqual([]);
 
       // With no trip to leave, asking changes nothing more.
@@ -111,9 +111,9 @@ suite("order lines planned onto trips", (it) => {
     const trip = yield* plannedTrip(date);
     yield* rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.id] });
     yield* sql`
-            UPDATE trips SET status = 'dispatched', dispatched_at = now()
-            WHERE trip_no = ${trip.tripNo}
-          `;
+      UPDATE trips SET status = 'dispatched', dispatched_at = now()
+      WHERE trip_no = ${trip.tripNo}
+    `;
     const out = { tripNo: trip.tripNo, tripDate: date, status: "dispatched" };
 
     const preview = yield* rpc.previewOrderLineAmendment({

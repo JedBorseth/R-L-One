@@ -139,9 +139,9 @@ suite("buying with the order", (it) => {
   it("orders a job's board at the last price paid when none is on file", function* () {
     const s = yield* setup;
     yield* sql`
-        DELETE FROM supplier_material_price_bands WHERE supplier_material_id IN
-          (SELECT id FROM supplier_materials WHERE supplier_code = ${s.mill})
-      `;
+      DELETE FROM supplier_material_price_bands WHERE supplier_material_id IN
+        (SELECT id FROM supplier_materials WHERE supplier_code = ${s.mill})
+    `;
     const enter = (customerPo: string) =>
       rpc
         .enterSalesOrder({
@@ -167,11 +167,11 @@ suite("buying with the order", (it) => {
     const s = yield* setup;
     // A second blank of 12 1/2" x 18 3/4", 3 x 2 out (no style: one piece a box).
     yield* sql`
-        UPDATE spec_versions
-        SET blank2_width_16ths = 200, blank2_length_16ths = 300,
-            number_out_deckle2 = 3, number_out_chop2 = 2
-        WHERE id = ${s.made.specVersionId}
-      `;
+      UPDATE spec_versions
+      SET blank2_width_16ths = 200, blank2_length_16ths = 300,
+          number_out_deckle2 = 3, number_out_chop2 = 2
+      WHERE id = ${s.made.specVersionId}
+    `;
     const order = yield* rpc.enterSalesOrder({
       customerCode: s.customerCode,
       boardRequiredOn: BOARD_ON,
@@ -265,8 +265,8 @@ suite("buying with the order", (it) => {
     const job = yield* jobOf(order.lines[0]!.id);
     expect(yield* poLines("wo", job!.woNo)).toEqual([]);
     const rows = yield* sql`
-        SELECT status FROM board_decisions WHERE wo_no = ${job!.woNo}
-      `;
+      SELECT status FROM board_decisions WHERE wo_no = ${job!.woNo}
+    `;
     expect(rows).toEqual([{ status: "awaiting_decision" }]);
   });
 
@@ -278,8 +278,8 @@ suite("buying with the order", (it) => {
       components: [{ componentSpecNo: s.made.specNo, qtyPerKit: 2 }],
     });
     yield* sql`
-        UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
-      `;
+      UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
+    `;
     const order = yield* rpc.enterSalesOrder({
       customerCode: s.customerCode,
       lines: [
@@ -288,10 +288,10 @@ suite("buying with the order", (it) => {
     });
     const kitJob = yield* jobOf(order.lines[0]!.id);
     const sent = yield* sql`
-        SELECT w.kit_wo_no AS "kitJob" FROM board_decisions d
-        JOIN works_orders w ON w.wo_no = d.wo_no
-        WHERE w.wo_no = ${kitJob!.woNo} OR w.kit_wo_no = ${kitJob!.woNo}
-      `;
+      SELECT w.kit_wo_no AS "kitJob" FROM board_decisions d
+      JOIN works_orders w ON w.wo_no = d.wo_no
+      WHERE w.wo_no = ${kitJob!.woNo} OR w.kit_wo_no = ${kitJob!.woNo}
+    `;
     expect(sent).toEqual([{ kitJob: kitJob!.woNo }]);
   });
 });

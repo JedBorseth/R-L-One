@@ -388,9 +388,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     yield* rpc.listAttachments(record).pipe(asRoles(["shopfloor"]), refusedAs("Forbidden"));
     // History files it under the request, not as a record of its own.
     const kept = yield* sql`
-        SELECT root_table, root_id, changes ? 'supplier_request_no' AS says FROM change_history
-        WHERE table_name = 'attachments' AND record_id = ${String(copied[0]!.id)}
-      `;
+      SELECT root_table, root_id, changes ? 'supplier_request_no' AS says FROM change_history
+      WHERE table_name = 'attachments' AND record_id = ${String(copied[0]!.id)}
+    `;
     expect(kept).toEqual([
       { root_table: "supplier_requests", root_id: String(requestNo), says: false },
     ]);

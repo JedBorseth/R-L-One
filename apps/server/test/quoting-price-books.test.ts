@@ -123,9 +123,9 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       .pipe(refusedAs("ValidationFailed", "CC9 is not a flute in Setup"));
     yield* rpc.upsertPriceBook(book(code));
     yield* sql`
-        UPDATE board_price_books SET body = ${JSON.stringify(withFlutes("C", "CC9"))}::jsonb
-        WHERE code = ${code}
-      `;
+      UPDATE board_price_books SET body = ${JSON.stringify(withFlutes("C", "CC9"))}::jsonb
+      WHERE code = ${code}
+    `;
     const saved = yield* rpc.upsertPriceBook(book(code, { body: withFlutes("CC9", "B") }));
     expect(saved.body.grades[0]?.flutes).toEqual(["CC9", "B"]);
   });

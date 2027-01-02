@@ -164,9 +164,9 @@ suite("tooling RPCs", (it) => {
     const { partId: boardPartId } = yield* fixtures.boardPart();
     const dieNumber = zz("D");
     yield* sql`
-        UPDATE spec_versions SET die_ref = ${dieNumber}, stock_board_part_id = ${boardPartId}
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions SET die_ref = ${dieNumber}, stock_board_part_id = ${boardPartId}
+      WHERE id = ${spec.specVersionId}
+    `;
 
     const unused = yield* rpc.createTooling({ kind: "die", number: dieNumber });
     expect(unused.lastUsedOn).toBeNull();
@@ -183,11 +183,11 @@ suite("tooling RPCs", (it) => {
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
     const job = (status: string, completedAt: string | null) =>
       sql<{ woNo: number }>`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
-          VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', ${status},
-                  ${completedAt}::timestamptz)
-          RETURNING wo_no AS "woNo"
-        `.pipe(
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
+        VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', ${status},
+                ${completedAt}::timestamptz)
+        RETURNING wo_no AS "woNo"
+      `.pipe(
         Effect.orDie,
         Effect.map((rows) => rows[0]!.woNo),
       );
@@ -198,23 +198,23 @@ suite("tooling RPCs", (it) => {
     const machine = yield* fixtures.machine();
     const operator = yield* fixtures.referenceCode("operator", "ZZOPT");
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${cancelled}, 10, ${machine})
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${cancelled}, 10, ${machine})
+    `;
     yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
-        SELECT id, 10, '2033-09-01T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${cancelled}
-      `;
+      INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
+      SELECT id, 10, '2033-09-01T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${cancelled}
+    `;
     expect((yield* rpc.getTooling({ id: unused.id })).lastUsedOn).toBe("2033-02-10");
 
     // A booking on a running job of the tool's spec is a later use.
     const running = yield* job("in_progress", null);
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${running}, 10, ${machine})
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${running}, 10, ${machine})
+    `;
     yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
-        SELECT id, 10, '2033-03-05T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${running}
-      `;
+      INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
+      SELECT id, 10, '2033-03-05T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${running}
+    `;
     const [listed] = yield* rpc.listTooling({ kind: "die", search: dieNumber });
     expect(listed?.lastUsedOn).toBe("2033-03-05");
     // The completed job and the running one; not the cancelled one.
@@ -274,8 +274,8 @@ suite("tooling RPCs", (it) => {
     // Never used, but only just added.
     expect(yield* listed(24)).toEqual([]);
     yield* sql`
-        UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}
-      `;
+      UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}
+    `;
     expect(yield* listed(24)).toEqual([die.id]);
 
     yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`;
@@ -306,9 +306,9 @@ suite("tooling RPCs", (it) => {
       Effect.gen(function* () {
         const spec = yield* fixtures.spec(customer);
         yield* sql`
-            UPDATE spec_versions SET die_ref = ${dieRef}, print_ref = ${printRef}
-            WHERE id = ${spec.specVersionId}
-          `;
+          UPDATE spec_versions SET die_ref = ${dieRef}, print_ref = ${printRef}
+          WHERE id = ${spec.specVersionId}
+        `;
         const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
         yield* sql`
             INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
@@ -355,9 +355,9 @@ suite("tooling RPCs", (it) => {
           yield* sql`SET LOCAL enable_indexonlyscan = off`;
           yield* sql`SET LOCAL enable_material = off`;
           return yield* sql`
-              EXPLAIN (COSTS OFF)
-              SELECT v.id FROM tooling t JOIN spec_versions v ON ${sql.literal(VERSION_NAMES_TOOL)}
-            `;
+            EXPLAIN (COSTS OFF)
+            SELECT v.id FROM tooling t JOIN spec_versions v ON ${sql.literal(VERSION_NAMES_TOOL)}
+          `;
         }),
       )
       .pipe(Effect.orDie);
@@ -376,9 +376,9 @@ suite("tooling RPCs", (it) => {
     expect(linked.specNos).toEqual([spec.specNo]);
     yield* rpc.linkToolingSpec({ id: plate.id, specNo: spec.specNo, linked: true });
     const [row] = yield* sql<{ dieRef: string; printRef: string }>`
-        SELECT die_ref AS "dieRef", print_ref AS "printRef" FROM spec_versions
-        WHERE id = ${spec.specVersionId}
-      `;
+      SELECT die_ref AS "dieRef", print_ref AS "printRef" FROM spec_versions
+      WHERE id = ${spec.specVersionId}
+    `;
     expect(row).toEqual({ dieRef: die.number, printRef: plate.number });
 
     const tools = yield* rpc.listTooling({ specNo: spec.specNo });

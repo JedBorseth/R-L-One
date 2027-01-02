@@ -375,10 +375,9 @@ suite("deliveries from the office", (it) => {
         lines: [{ invoiceLineId: line.id, quantity }],
         ...(quantityReason === undefined ? {} : { quantityReason }),
       });
-    expect(yield* bill(15).pipe(Effect.flip)).toMatchObject({
-      _tag: "ValidationFailed",
-      message: `Say why line ${line.lineNo} bills 15 and not 20`,
-    });
+    yield* bill(15).pipe(
+      refusedAs("ValidationFailed", { message: `Say why line ${line.lineNo} bills 15 and not 20` }),
+    );
     yield* bill(21, "ZZ").pipe(refusedAs("ValidationFailed"));
 
     const lowered = yield* bill(15, "ZZ 15 of 20 arrived");

@@ -283,9 +283,9 @@ suite("transport planning RPCs", (it) => {
       yield* sql`UPDATE materials SET lbs_per_msf = 200 WHERE id = ${sheet.materialId}`;
       const pallet = yield* fixtures.referenceCode("pallet_type", zz("P"), { weightKg: 20 });
       yield* sql`
-          UPDATE spec_versions SET stock_board_part_id = ${sheet.partId}, pallet_type_code = ${pallet}
-          WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${c.partId})
-        `;
+        UPDATE spec_versions SET stock_board_part_id = ${sheet.partId}, pallet_type_code = ${pallet}
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${c.partId})
+      `;
       const planned = yield* orderLine(c, date, 100);
       const weightless = yield* orderLine(unknown, date, 10);
       const shipped = yield* orderLine(c, date, 30);
@@ -335,9 +335,9 @@ suite("transport planning RPCs", (it) => {
     const jobLine = yield* orderLine(c, date, 10);
     const woNo = jobLine.orderNo * 100 + 1;
     yield* sql`
-          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-          VALUES (${woNo}, ${jobLine.lineId}, ${c.partId}, 10, ${date}::date)
-        `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${jobLine.lineId}, ${c.partId}, 10, ${date}::date)
+    `;
     const board = yield* fixtures.boardPart();
     const held = (partId: number) =>
       Effect.flatMap(StockLedger, (ledger) =>
@@ -411,14 +411,14 @@ suite("transport planning RPCs", (it) => {
       const machine = yield* fixtures.machine();
       const woNo = short.orderNo * 100 + 1;
       yield* sql`
-          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-          VALUES (${woNo}, ${short.lineId}, ${c.partId}, 500, ${plusDays(date, 1)}::date)
-        `;
+        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+        VALUES (${woNo}, ${short.lineId}, ${c.partId}, 500, ${plusDays(date, 1)}::date)
+      `;
       yield* sql`
-          INSERT INTO job_operations (wo_no, seq, machine_code, booked_qty, planned_on)
-          VALUES (${woNo}, 10, ${machine}, 300, ${date}::date),
-                 (${woNo}, 20, ${machine}, 0, ${plusDays(date, 5)}::date)
-        `;
+        INSERT INTO job_operations (wo_no, seq, machine_code, booked_qty, planned_on)
+        VALUES (${woNo}, 10, ${machine}, 300, ${date}::date),
+               (${woNo}, 20, ${machine}, 0, ${plusDays(date, 5)}::date)
+      `;
       const lorry = yield* truck(10);
       const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
       yield* rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [covered.lineId] });
@@ -505,9 +505,9 @@ suite("transport planning RPCs", (it) => {
     expect(yield* mine).toEqual([500]);
     // 100 of it called off: that is what is to deliver, and the other 400 have no day.
     yield* sql`
-          INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-          VALUES (${line.lineId}, 1, ${plusDays(date, 1)}::date, 100)
-        `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${line.lineId}, 1, ${plusDays(date, 1)}::date, 100)
+    `;
     expect(yield* mine).toEqual([100]);
     const days = yield* rpc.deliveryScheduleByDay({ from: date });
     expect(
@@ -529,13 +529,13 @@ suite("transport planning RPCs", (it) => {
       const withJob = yield* orderLine(c, plusDays(date, 1), 70);
       const woNo = withJob.orderNo * 100 + 1;
       yield* sql`
-          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-          VALUES (${woNo}, ${withJob.lineId}, ${c.partId}, 70, ${plusDays(date, 1)}::date)
-        `;
+        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+        VALUES (${woNo}, ${withJob.lineId}, ${c.partId}, 70, ${plusDays(date, 1)}::date)
+      `;
       yield* sql`
-          INSERT INTO pallets (part_id, quantity, unit_cost, works_order_no)
-          VALUES (${c.partId}, 60, 0.4, ${woNo})
-        `;
+        INSERT INTO pallets (part_id, quantity, unit_cost, works_order_no)
+        VALUES (${c.partId}, 60, 0.4, ${woNo})
+      `;
       yield* stock(c.partId, 17);
       const read = (from: string) =>
         rpc

@@ -245,10 +245,10 @@ suite("order desk", (it) => {
     expect(again.lines[0]).toMatchObject({ price: 2, priceSource: "break" });
 
     yield* sql`
-        INSERT INTO order_line_price_changes (sales_order_line_id, line_no, from_part_no,
-          to_part_id, old_price, new_price, price_source)
-        VALUES (${line.id}, ${line.lineNo}, ${line.partNo}, ${line.partId}, 2, 2.5, 'break')
-      `;
+      INSERT INTO order_line_price_changes (sales_order_line_id, line_no, from_part_no,
+        to_part_id, old_price, new_price, price_source)
+      VALUES (${line.id}, ${line.lineNo}, ${line.partNo}, ${line.partId}, 2, 2.5, 'break')
+    `;
     const change = { lineId: line.id, priceOption: "set", price: 1.9, note: "ZZ" } as const;
     yield* rpc
       .amendOrderLine(change)
@@ -284,8 +284,8 @@ suite("order desk", (it) => {
       message: `Order ${whole.order.orderNo} is already cancelled`,
     });
     const jobs = yield* sql<{ status: string }>`
-        SELECT status FROM works_orders WHERE wo_no = ${whole.line.worksOrderNo}
-      `;
+      SELECT status FROM works_orders WHERE wo_no = ${whole.line.worksOrderNo}
+    `;
     expect(jobs).toEqual([{ status: "cancelled" }]);
   });
 
@@ -356,9 +356,9 @@ suite("order desk", (it) => {
 
     // A complaint names it: the two must stay the same customer's.
     yield* sql`
-        INSERT INTO complaints (customer_code, order_no, reason_code, raised_on)
-        VALUES (${customer}, ${made.orderNo}, 'LATE', ${DUE})
-      `;
+      INSERT INTO complaints (customer_code, order_no, reason_code, raised_on)
+      VALUES (${customer}, ${made.orderNo}, 'LATE', ${DUE})
+    `;
     const complained = yield* rpc.changeOrderCustomer(change).pipe(Effect.flip);
     expect((complained as { message: string }).message).toMatch(
       new RegExp(`^Complaint \\d+ names order ${made.orderNo}, `),

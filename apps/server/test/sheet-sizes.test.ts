@@ -156,34 +156,34 @@ suite("die-cut sheet sizes", (it) => {
         VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'ZZ test board') RETURNING id
       `);
     const supplierMaterialId = yield* firstId(sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${materialId}, ${supplierCode}) RETURNING id
-      `);
+      INSERT INTO supplier_materials (material_id, supplier_code)
+      VALUES (${materialId}, ${supplierCode}) RETURNING id
+    `);
     yield* sql`
-        INSERT INTO supplier_material_price_bands
-          (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
-        VALUES (${supplierMaterialId}, 1, 0, 999999, 100)
-      `;
+      INSERT INTO supplier_material_price_bands
+        (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
+      VALUES (${supplierMaterialId}, 1, 0, 999999, 100)
+    `;
     const customerCode = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customerCode);
     // A nested 4-up die, 18 x 22.5: not the 8 x 10 blank times the number up.
     yield* sql`
-        UPDATE spec_versions
-        SET supplier_material_id = ${supplierMaterialId}, die_cut = true, die_cut_type = 'full',
-            blank_width_16ths = ${s(8)}, blank_length_16ths = ${s(10)},
-            number_out_deckle = 2, number_out_chop = 2,
-            die_width_16ths = ${s(18)}, die_length_16ths = ${s(22.5)},
-            trim_deckle_16ths = 16, trim_chop_16ths = 16,
-            sheet_deckle_16ths = ${s(19)}, sheet_chop_16ths = ${s(23.5)},
-            order_across = 2, order_along = 2
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions
+      SET supplier_material_id = ${supplierMaterialId}, die_cut = true, die_cut_type = 'full',
+          blank_width_16ths = ${s(8)}, blank_length_16ths = ${s(10)},
+          number_out_deckle = 2, number_out_chop = 2,
+          die_width_16ths = ${s(18)}, die_length_16ths = ${s(22.5)},
+          trim_deckle_16ths = 16, trim_chop_16ths = 16,
+          sheet_deckle_16ths = ${s(19)}, sheet_chop_16ths = ${s(23.5)},
+          order_across = 2, order_along = 2
+      WHERE id = ${specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const woNo = yield* firstId(sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${partId}, 10000, current_date + 14)
-        RETURNING wo_no AS id
-      `);
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 10000, current_date + 14)
+      RETURNING wo_no AS id
+    `);
 
     // Board to order: the order sheet, 625 of them.
     const proposal = (yield* rpc.listJobBoardProposals({})).find(

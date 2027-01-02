@@ -106,8 +106,8 @@ suite("office follow-ups", (it) => {
     const pallets = yield* sql`SELECT id FROM pallets WHERE part_id = ${line.partId}`;
     expect(pallets).toEqual([]);
     const followUps = yield* sql`
-        SELECT id FROM purchase_follow_ups WHERE po_line_id = ${poLineId}
-      `;
+      SELECT id FROM purchase_follow_ups WHERE po_line_id = ${poLineId}
+    `;
     expect(followUps).toEqual([]);
     const { notifications } = yield* rpc.listNotifications({}).pipe(as(watcher));
     expect(notifications.map((n) => n.excerpt)).toEqual([
@@ -133,10 +133,9 @@ suite("office follow-ups", (it) => {
       { poNo, lines },
       { poNo, lines, directToCustomer: false },
     ]) {
-      expect(yield* rpc.receiveGoods(input).pipe(desk, Effect.flip)).toMatchObject({
-        _tag: "Forbidden",
-        permission: "goods.receive",
-      });
+      yield* rpc
+        .receiveGoods(input)
+        .pipe(desk, refusedAs("Forbidden", { permission: "goods.receive" }));
     }
     // Nor can it pass goods that come to us off as the customer's.
     const ours = yield* boughtFor(yield* orderLine("2033-04-01"), "company", "2033-03-28");
@@ -196,10 +195,7 @@ suite("office follow-ups", (it) => {
       lines: [{ poLineId: ours.poLineId, quantity: 100 }],
     });
     const dockReceipt = rpc.cancelGoodsReceipt({ grnNo: dock.grnNo, reason });
-    expect(yield* dockReceipt.pipe(desk, Effect.flip)).toMatchObject({
-      _tag: "Forbidden",
-      permission: "goods.receive",
-    });
+    yield* dockReceipt.pipe(desk, refusedAs("Forbidden", { permission: "goods.receive" }));
   });
 
   it("puts goods into stock unless the PO delivers to the customer", function* () {
@@ -273,13 +269,13 @@ suite("office follow-ups", (it) => {
     // Due long ago, so it is among the first listed.
     const line = yield* orderLine("2001-02-05");
     const [contact] = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, forename, surname, phone, email)
-        VALUES (${line.customerCode}, 'ZZ', 'Buyer', '604 555 0100', 'zz-buyer@example.com')
-        RETURNING id
-      `;
+      INSERT INTO contacts (customer_code, forename, surname, phone, email)
+      VALUES (${line.customerCode}, 'ZZ', 'Buyer', '604 555 0100', 'zz-buyer@example.com')
+      RETURNING id
+    `;
     yield* sql`
-        UPDATE sales_orders SET contact_id = ${contact!.id} WHERE order_no = ${line.orderNo}
-      `;
+      UPDATE sales_orders SET contact_id = ${contact!.id} WHERE order_no = ${line.orderNo}
+    `;
     yield* rpc.amendOrderLine({
       lineId: line.lineId,
       dueOn: day("2001-02-09"),
@@ -339,8 +335,8 @@ suite("office follow-ups", (it) => {
       freightClass: "55",
     });
     yield* sql`
-        UPDATE delivery_addresses SET freight_bill_to = 'ZZ Site payer' WHERE id = ${line.addressId}
-      `;
+      UPDATE delivery_addresses SET freight_bill_to = 'ZZ Site payer' WHERE id = ${line.addressId}
+    `;
     const ship = (given: object) =>
       rpc.createDespatch({
         customerCode: line.customerCode as never,
@@ -517,8 +513,8 @@ suite("office follow-ups", (it) => {
     // The customer asks for one, the ship-to for the other: both hold.
     yield* rpc.updateCustomer({ code: customerCode, notifyBeforeShipping: true });
     yield* sql`
-          UPDATE delivery_addresses SET invoice_before_shipping = true WHERE id = ${line.addressId}
-        `;
+      UPDATE delivery_addresses SET invoice_before_shipping = true WHERE id = ${line.addressId}
+    `;
     const [ready] = yield* rpc.listDespatchableLines({ customerCode });
     expect(ready).toMatchObject({ notifyBeforeShipping: true, invoiceBeforeShipping: true });
 
@@ -554,9 +550,9 @@ suite("office follow-ups", (it) => {
     yield* rpc.updateCustomer({ code: customerCode, driverNote: "ZZ mind the dog" });
     expect((yield* ship()).driverNote).toBe("ZZ mind the dog");
     yield* sql`
-          UPDATE delivery_addresses SET driver_note = 'ZZ low wire, call 519-555-0142'
-          WHERE id = ${line.addressId}
-        `;
+      UPDATE delivery_addresses SET driver_note = 'ZZ low wire, call 519-555-0142'
+      WHERE id = ${line.addressId}
+    `;
     const { despatchNo, driverNote } = yield* ship();
     expect(driverNote).toBe("ZZ low wire, call 519-555-0142");
     expect((yield* ship({ driverNote: "" })).driverNote).toBe("");
@@ -644,8 +640,8 @@ suite("office follow-ups", (it) => {
       expect(home.lines[0]!.originMarks).toEqual([]);
 
       yield* sql`
-          UPDATE delivery_addresses SET region = 'NY', country = 'US' WHERE id = ${line.addressId}
-        `;
+        UPDATE delivery_addresses SET region = 'NY', country = 'US' WHERE id = ${line.addressId}
+      `;
       const abroad = yield* invoiced;
       expect(abroad.weightPerPallet).toBe(250.5);
       expect(abroad.lines[0]!.originMarks).toEqual([
@@ -656,9 +652,9 @@ suite("office follow-ups", (it) => {
       // Issued, it goes by the address it was issued with.
       yield* rpc.issueInvoices({ invoiceNos: [abroad.invoiceNo] });
       const moveTo = (region: string, country: string) => sql`
-            UPDATE delivery_addresses SET region = ${region}, country = ${country}
-            WHERE id = ${line.addressId}
-          `;
+        UPDATE delivery_addresses SET region = ${region}, country = ${country}
+        WHERE id = ${line.addressId}
+      `;
       yield* moveTo("BC", "CA");
       expect(yield* rpc.getInvoice({ invoiceNo: abroad.invoiceNo })).toMatchObject({
         weightPerPallet: 250.5,
@@ -668,14 +664,14 @@ suite("office follow-ups", (it) => {
 
       // Bought in from elsewhere, it is that country's, and we didn't make it.
       yield* sql`
-          UPDATE spec_versions SET bought_in = true
-          WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
-        `;
+        UPDATE spec_versions SET bought_in = true
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
+      `;
       yield* sql`
-          UPDATE specs SET origin_country = 'MX' WHERE id = (
-            SELECT v.spec_id FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
-            WHERE p.id = ${line.partId})
-        `;
+        UPDATE specs SET origin_country = 'MX' WHERE id = (
+          SELECT v.spec_id FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE p.id = ${line.partId})
+      `;
       expect((yield* invoiced).lines[0]!.originMarks).toEqual(["Product of Mexico"]);
     },
   );
@@ -703,9 +699,9 @@ suite("office follow-ups", (it) => {
     // Once a job makes it, the job is what is late.
     const woNo = yield* (yield* Sequences).next("job");
     yield* sql`
-          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-          VALUES (${woNo}, ${past.lineId}, ${past.partId}, 100, '1990-01-02')
-        `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${past.lineId}, ${past.partId}, 100, '1990-01-02')
+    `;
     const after = yield* lists;
     expect(after.overdueLines!.rows.map((l) => l.orderNo)).not.toContain(past.orderNo);
     expect(after.overdue.rows.map((j) => j.woNo)).toContain(woNo);
@@ -716,13 +712,13 @@ suite("office follow-ups", (it) => {
     const { poNo, poLineId } = yield* boughtFor(line, "company", "2033-03-28");
     yield* rpc.receiveGoods({ poNo, lines: [{ poLineId, quantity: 100 }] });
     const [bought] = yield* sql<{ id: number }>`
-          SELECT id FROM pallets WHERE part_id = ${line.partId}
-        `;
+      SELECT id FROM pallets WHERE part_id = ${line.partId}
+    `;
     const other = yield* orderLine("2033-04-01");
     yield* stocked(other.partId, 30);
     const [counted] = yield* sql<{ id: number }>`
-          SELECT id FROM pallets WHERE part_id = ${other.partId}
-        `;
+      SELECT id FROM pallets WHERE part_id = ${other.partId}
+    `;
     const tags = yield* rpc.listLoadTags({ palletIds: [counted!.id, 2_000_000_000, bought!.id] });
     // In the order asked for, and one that is gone is left out.
     expect(tags.map((t) => t.palletId)).toEqual([counted!.id, bought!.id]);

@@ -138,8 +138,8 @@ suite("moved dates, rush and new jobs", (it) => {
     const { client, line, order } = yield* orderDue("2033-06-01");
     const promise = Effect.gen(function* () {
       const [row] = yield* sql<{ promised: string | null }>`
-          SELECT promised_on::text AS promised FROM sales_order_lines WHERE id = ${line.id}
-        `;
+        SELECT promised_on::text AS promised FROM sales_order_lines WHERE id = ${line.id}
+      `;
       return row!.promised;
     });
     const move = (dueOn: string, reason: "customer" | "capacity") =>

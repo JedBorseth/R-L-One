@@ -259,8 +259,8 @@ suite("ink", (it) => {
       // Something that is not an ink is not found as one.
       const box = yield* printedJob(zz("P"));
       const [boxPart] = yield* (yield* SqlClient.SqlClient)`
-          SELECT part_id AS id FROM works_orders WHERE wo_no = ${box.woNo}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        SELECT part_id AS id FROM works_orders WHERE wo_no = ${box.woNo}
+      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
       yield* rpc
         .raiseInkOrder({ supplierCode, lines: [{ partId: boxPart!.id, quantity: 1 }] })
         .pipe(refusedAs("NotFound"));
@@ -369,9 +369,9 @@ suite("ink", (it) => {
       expect(same.physical).toBe(10);
       expect((yield* rpc.listStockMovements({ partId: black.partId })).length).toBe(2);
       const counts = yield* sql`
-          SELECT old_qty::float8 AS old, new_qty::float8 AS new FROM ink_counts
-          WHERE part_id = ${black.partId} ORDER BY id
-        `;
+        SELECT old_qty::float8 AS old, new_qty::float8 AS new FROM ink_counts
+        WHERE part_id = ${black.partId} ORDER BY id
+      `;
       expect(counts).toEqual([
         { old: 0, new: 40 },
         { old: 40, new: 10 },

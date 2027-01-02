@@ -495,9 +495,9 @@ suite("roll stock", (it) => {
     const woNo = yield* rollJob(code, supplierCode, 24, 30, 1000);
     const machine = yield* fixtures.machine();
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-        VALUES (${woNo}, 10, ${machine}, 1000)
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+      VALUES (${woNo}, 10, ${machine}, 1000)
+    `;
     const before = yield* rpc.jobRolls({ woNo });
     expect([before.onRoll, before.grade, before.sheets, before.problem]).toEqual([
       true,

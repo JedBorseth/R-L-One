@@ -115,8 +115,8 @@ suite("quote approvals", (it) => {
     yield* remindWaiting;
     expect((yield* reminders(t.mike)).map((n) => n.id)).toEqual([reminder!.id]);
     yield* sql`
-        UPDATE notifications SET created_at = created_at - interval '1 day' WHERE id = ${reminder!.id}
-      `;
+      UPDATE notifications SET created_at = created_at - interval '1 day' WHERE id = ${reminder!.id}
+    `;
     yield* remindWaiting;
     const next = yield* reminders(t.mike);
     expect(next).toHaveLength(1);
@@ -227,10 +227,10 @@ suite("quote approvals", (it) => {
   it.rolledBack("gives an imported quote to whoever first works on it", function* () {
     const t = yield* setUp;
     yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
-        ON CONFLICT DO NOTHING
-      `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
+      ON CONFLICT DO NOTHING
+    `;
     const imported = Effect.gen(function* () {
       const { quoteNo } = yield* t.client.createQuote({
         quoteType: "partition",

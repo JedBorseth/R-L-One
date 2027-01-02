@@ -58,8 +58,8 @@ suite("stock RPCs", (it) => {
     const { materialId } = yield* fixtures.boardPart();
     const grade = zz("G");
     const [material] = yield* sql<{ id: number }>`
-        INSERT INTO materials (grade, description) VALUES (${grade}, 'Test board') RETURNING id
-      `;
+      INSERT INTO materials (grade, description) VALUES (${grade}, 'Test board') RETURNING id
+    `;
 
     const part = yield* rpc.createPart({
       kind: "board",

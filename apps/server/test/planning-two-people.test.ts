@@ -127,7 +127,7 @@ suite("planning with other people", (it) => {
     const crew = (code: string) =>
       client.setMachineCrew({ weekOf: MON, machineCode: a, operatorCodes: [code], was: [] });
     yield* crew(one);
-    expect(yield* crew(two).pipe(Effect.flip)).toMatchObject({ _tag: "InvalidState" });
+    yield* crew(two).pipe(refusedAs("InvalidState"));
   });
 
   it("puts a bulk move back exactly: days, order, machine and its standards", function* () {

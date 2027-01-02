@@ -149,10 +149,10 @@ suite("tax by province", (it) => {
       lines: [{ salesOrderLineId: line.id, quantity: 500 }],
     });
     const billed = yield* sql`
-        SELECT il.tax_code AS "taxCode", il.tax_value::float8 AS tax
-        FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
-        WHERE i.despatch_no = ${despatchNo} AND NOT il.is_charge
-      `;
+      SELECT il.tax_code AS "taxCode", il.tax_value::float8 AS tax
+      FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
+      WHERE i.despatch_no = ${despatchNo} AND NOT il.is_charge
+    `;
     expect(billed).toEqual([{ taxCode: "H", tax: 65 }]);
   });
 

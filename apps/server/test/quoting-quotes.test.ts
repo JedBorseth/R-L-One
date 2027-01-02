@@ -410,8 +410,8 @@ const withSettings =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.acquireUseRelease(
       sql`
-          UPDATE quoting_settings SET value = ${JSON.stringify(patch)}::jsonb WHERE id = 1
-        `,
+        UPDATE quoting_settings SET value = ${JSON.stringify(patch)}::jsonb WHERE id = 1
+      `,
       () => effect,
       () => sql`UPDATE quoting_settings SET value = '{}'::jsonb WHERE id = 1`,
     );
@@ -486,8 +486,8 @@ layer(TestLayer)("quote RPCs", (it) => {
       minMarginPct: 0,
     });
     const [stamp] = yield* sql<{ updatedBy: string; value: Record<string, unknown> }>`
-        SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
-      `;
+      SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
+    `;
     expect(stamp!.updatedBy).toBe(testUser.id);
     expect(Object.keys(stamp!.value).sort()).toEqual([
       "approval",
@@ -513,8 +513,8 @@ layer(TestLayer)("quote RPCs", (it) => {
     const setup = yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: { wage: 20 } });
     expect(setup.rates.zzfake).toEqual({ wage: 20 });
     const [row] = yield* sql<{ updatedBy: string }>`
-        SELECT updated_by AS "updatedBy" FROM quoting_rates WHERE rates_key = 'zzfake'
-      `;
+      SELECT updated_by AS "updatedBy" FROM quoting_rates WHERE rates_key = 'zzfake'
+    `;
     expect(row!.updatedBy).toBe(testUser.id);
 
     yield* rpc.setQuotingRates({ ratesKey: "nope", value: {} }).pipe(refusedAs("ValidationFailed"));
@@ -530,9 +530,9 @@ layer(TestLayer)("quote RPCs", (it) => {
   it.rolledBack("follows the Bank of Canada's USD/CAD rate while fxAuto is on", function* () {
     yield* sql`DELETE FROM fx_rates`;
     yield* sql`
-        UPDATE quoting_settings SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
-        WHERE id = 1
-      `;
+      UPDATE quoting_settings SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
+      WHERE id = 1
+    `;
     expect(yield* rpc.latestFxRate()).toBeNull();
     expect((yield* rpc.getQuotingSetup()).fx).toBeNull();
 
@@ -544,8 +544,8 @@ layer(TestLayer)("quote RPCs", (it) => {
     // The selling divisor is always typed by hand.
     expect(fetched.settings.usdSell).toBe(1.3);
     const [stamp] = yield* sql<{ updatedBy: string | null }>`
-        SELECT updated_by AS "updatedBy" FROM quoting_settings WHERE id = 1
-      `;
+      SELECT updated_by AS "updatedBy" FROM quoting_settings WHERE id = 1
+    `;
     expect(stamp!.updatedBy).toBe(testUser.id);
     expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
 
@@ -1093,9 +1093,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     expect(quote.breaks[0]!.unitPrice).toBe(2);
     // As it was saved before costs went up.
     yield* sql`
-        UPDATE quote_breaks b SET unit_price = 1.8, calc_unit_price = 1.8
-        FROM quotes q WHERE q.id = b.quote_id AND q.quote_no = ${quote.quoteNo}
-      `;
+      UPDATE quote_breaks b SET unit_price = 1.8, calc_unit_price = 1.8
+      FROM quotes q WHERE q.id = b.quote_id AND q.quote_no = ${quote.quoteNo}
+    `;
     const noted = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, internalNotes: "ZZ rang them" });
     expect(noted.breaks[0]!.unitPrice).toBe(1.8);
     const repriced = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, inputs: quote.inputs });
@@ -2889,15 +2889,15 @@ layer(TestLayer)("quote RPCs", (it) => {
         ) =>
           Effect.gen(function* () {
             const [row] = yield* sql<{ id: number }>`
-            INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
-            VALUES ('customer', ${name}, ${status}, ${yield* day(effective)}::date, 0)
-            RETURNING id
-          `;
+              INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
+              VALUES ('customer', ${name}, ${status}, ${yield* day(effective)}::date, 0)
+              RETURNING id
+            `;
             for (const [code, pct] of pcts) {
               yield* sql`
-              INSERT INTO price_increase_customers (increase_id, customer_code, pct)
-              VALUES (${row!.id}, ${code}, ${pct})
-            `;
+                INSERT INTO price_increase_customers (increase_id, customer_code, pct)
+                VALUES (${row!.id}, ${code}, ${pct})
+              `;
             }
             return row!.id;
           });
@@ -3395,8 +3395,8 @@ layer(TestLayer)("quote RPCs", (it) => {
 
     // A new rep: the open follow-ups stay put unless they are moved too.
     const [taskType] = yield* sql<{ code: string }>`
-        SELECT code FROM reference_codes WHERE kind = 'crm_task_type' ORDER BY code LIMIT 1
-      `;
+      SELECT code FROM reference_codes WHERE kind = 'crm_task_type' ORDER BY code LIMIT 1
+    `;
     const add = (assignedTo: string) =>
       rpc.createCrmTask({
         customerCode: code,
@@ -3824,9 +3824,9 @@ layer(TestLayer)("quote RPCs", (it) => {
     const stale = yield* make();
     yield* send(stale.quoteNo);
     yield* sql`
-        UPDATE quotes SET quote_date = current_date - valid_days - 1
-        WHERE quote_no = ${stale.quoteNo}
-      `;
+      UPDATE quotes SET quote_date = current_date - valid_days - 1
+      WHERE quote_no = ${stale.quoteNo}
+    `;
     // A requoted quote and its requote both count as sent.
     const requoted = yield* make();
     yield* send(requoted.quoteNo);

@@ -235,10 +235,12 @@ suite("a number that is probably a slip", (it) => {
       });
     expect(yield* question(withOvers(80))).toContain("80% spoilage is a lot");
     // A yes doesn't make it possible.
-    expect(yield* withOvers(99_999_999).pipe(sayingYes("ZZ anything"), Effect.flip)).toMatchObject({
-      _tag: "ValidationFailed",
-      message: "99,999,999% spoilage is too much. It can be at most 100%",
-    });
+    yield* withOvers(99_999_999).pipe(
+      sayingYes("ZZ anything"),
+      refusedAs("ValidationFailed", {
+        message: "99,999,999% spoilage is too much. It can be at most 100%",
+      }),
+    );
     yield* withOvers(10).pipe(signedIn);
 
     // A partition quote from before the cutting was asked has a box called Overs, as boxes do.
@@ -427,10 +429,10 @@ suite("a number that is probably a slip", (it) => {
       .pipe(signedIn);
 
     yield* sql`
-        UPDATE spec_versions
-        SET stock_board_part_id = ${own.partId}, number_out_deckle = 2, number_out_chop = 1
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions
+      SET stock_board_part_id = ${own.partId}, number_out_deckle = 2, number_out_chop = 1
+      WHERE id = ${spec.specVersionId}
+    `;
     // Sixteen boxes are 8 sheets, 9 with the overage.
     const woNo = yield* job(16);
     yield* client.issueMaterial({ woNo, partId: own.partId, quantity: 12 }).pipe(signedIn);

@@ -74,9 +74,9 @@ suite("history of every save", (it) => {
   it("keeps only what differs in settings held as JSON", function* () {
     const changed = (was: unknown, became: unknown) =>
       sql<{ out: unknown }>`
-          SELECT jsonb_changed(${JSON.stringify(was)}::text::jsonb,
-                               ${JSON.stringify(became)}::text::jsonb) AS out
-        `.pipe(Effect.map(([row]) => row!.out));
+        SELECT jsonb_changed(${JSON.stringify(was)}::text::jsonb,
+                             ${JSON.stringify(became)}::text::jsonb) AS out
+      `.pipe(Effect.map(([row]) => row!.out));
     expect(yield* changed({ a: 1, b: { c: 2, d: 3 } }, { a: 1, b: { c: 5, d: 3 } })).toEqual([
       { b: { c: 2 } },
       { b: { c: 5 } },

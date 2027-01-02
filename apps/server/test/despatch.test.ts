@@ -293,11 +293,11 @@ suite("despatch RPCs", (it) => {
     const a = yield* pallet(partId, 50);
     const b = yield* pallet(partId, 50);
     const [address] = yield* sql`
-        INSERT INTO delivery_addresses
-          (customer_code, number, name, address_lines, city, region, postcode)
-        VALUES (${customerCode}, 1, 'Site', ${["1 Test Road"]}, 'Testville', 'BC', 'ZZ1 1ZZ')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO delivery_addresses
+        (customer_code, number, name, address_lines, city, region, postcode)
+      VALUES (${customerCode}, 1, 'Site', ${["1 Test Road"]}, 'Testville', 'BC', 'ZZ1 1ZZ')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const key = zz("K");
     const request = {
       customerCode,
@@ -376,10 +376,10 @@ suite("despatch RPCs", (it) => {
       lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 350 }],
     });
     const taken = yield* sql`
-        SELECT dp.pallet_id AS id, dp.quantity::float8 AS quantity
-        FROM despatch_pallets dp JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
-        WHERE dl.despatch_no = ${despatch.despatchNo} ORDER BY dp.pallet_id
-      `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, quantity: Schema.Number }))));
+      SELECT dp.pallet_id AS id, dp.quantity::float8 AS quantity
+      FROM despatch_pallets dp JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+      WHERE dl.despatch_no = ${despatch.despatchNo} ORDER BY dp.pallet_id
+    `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, quantity: Schema.Number }))));
     expect(taken).toEqual([
       { id: pallets[0], quantity: 312 },
       { id: pallets[1], quantity: 0.56 },
@@ -463,8 +463,8 @@ suite("despatch RPCs", (it) => {
     expect(yield* lineState(order.lines[0]!.lineId)).toEqual({ qty: 0, status: "open" });
     expect(yield* orderStatus(order.orderNo)).toBe("open");
     const [charge] = yield* sql`
-        SELECT invoiced FROM sales_order_charges WHERE order_no = ${order.orderNo}
-      `.pipe(Effect.flatMap(Rows(Schema.Struct({ invoiced: Schema.Boolean }))));
+      SELECT invoiced FROM sales_order_charges WHERE order_no = ${order.orderNo}
+    `.pipe(Effect.flatMap(Rows(Schema.Struct({ invoiced: Schema.Boolean }))));
     expect(charge!.invoiced).toBe(false);
     yield* rpc
       .cancelDespatch({ despatchNo: despatch.despatchNo, reason: "again" })
@@ -521,8 +521,8 @@ suite("despatch RPCs", (it) => {
     const over = yield* madePallet(partId, 440, woNo!);
     const heldFor = (palletId: number) =>
       sql<{ job: number | null }>`
-          SELECT works_order_no AS job FROM pallets WHERE id = ${palletId}
-        `.pipe(
+        SELECT works_order_no AS job FROM pallets WHERE id = ${palletId}
+      `.pipe(
         Effect.map(([row]) => row!.job),
         Effect.orDie,
       );
@@ -661,10 +661,10 @@ suite("despatch RPCs", (it) => {
     const { customerCode, partId, taxCode } = yield* customerWithPart();
     const lowTax = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
     const [address] = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, region, tax_code)
-        VALUES (${customerCode}, 1, 'Other province', 'AB', ${lowTax})
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO delivery_addresses (customer_code, number, name, region, tax_code)
+      VALUES (${customerCode}, 1, 'Other province', 'AB', ${lowTax})
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const order = yield* salesOrder(customerCode, [
       { partId, quantity: 100, price: 250, priceUnitCode: "LOT" },
     ]);
@@ -697,10 +697,10 @@ suite("despatch RPCs", (it) => {
     expect(awayInvoice).toMatchObject({ status: "pending", issuedAt: null });
 
     const [stamp] = yield* sql`
-        SELECT d.created_by AS "despatchBy", i.created_by AS "invoiceBy"
-        FROM despatch_notes d JOIN invoices i ON i.despatch_no = d.despatch_no
-        WHERE d.despatch_no = ${away.despatchNo}
-      `.pipe(
+      SELECT d.created_by AS "despatchBy", i.created_by AS "invoiceBy"
+      FROM despatch_notes d JOIN invoices i ON i.despatch_no = d.despatch_no
+      WHERE d.despatch_no = ${away.despatchNo}
+    `.pipe(
       Effect.flatMap(Rows(Schema.Struct({ despatchBy: Schema.String, invoiceBy: Schema.String }))),
     );
     expect(stamp).toEqual({ despatchBy: testUser.id, invoiceBy: testUser.id });
@@ -759,10 +759,7 @@ suite("despatch RPCs", (it) => {
     yield* pallet(partId, 100);
     const ship = (quantity: number) =>
       rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity }] });
-    expect(yield* ship(2.5).pipe(Effect.flip)).toMatchObject({
-      _tag: "ValidationFailed",
-      message: expect.stringContaining("2.5 is not a whole number"),
-    });
+    yield* ship(2.5).pipe(refusedAs("ValidationFailed", "2.5 is not a whole number"));
     yield* sql`UPDATE sales_order_lines SET despatched_qty = 2.5 WHERE id = ${lineId}`;
     expect((yield* ship(17.5)).despatchNo).toBeGreaterThan(0);
   });
@@ -772,9 +769,9 @@ suite("despatch RPCs", (it) => {
     const order = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
     const lineId = order.lines[0]!.lineId;
     yield* sql`
-        UPDATE sales_order_lines SET exact_qty = true, disposable_pallets = true
-        WHERE id = ${lineId}
-      `;
+      UPDATE sales_order_lines SET exact_qty = true, disposable_pallets = true
+      WHERE id = ${lineId}
+    `;
     yield* pallet(partId, 200);
     const [ready] = yield* rpc.listDespatchableLines({ customerCode });
     expect(ready).toMatchObject({ exactQty: true, overUnderPct: 0, maxQuantity: 100 });
@@ -912,12 +909,12 @@ suite("despatch RPCs", (it) => {
   it("copies the customer's delivery terms onto a despatch, and changes them there", function* () {
     const { customerCode, partId } = yield* customerWithPart();
     yield* sql`
-        UPDATE customers
-        SET delivery_method = 'carrier', delivery_window = '07:00-11:30',
-            freight_terms = 'collect', call_ahead = true,
-            call_ahead_note = 'Call the ZZ dock 30 min out'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers
+      SET delivery_method = 'carrier', delivery_window = '07:00-11:30',
+          freight_terms = 'collect', call_ahead = true,
+          call_ahead_note = 'Call the ZZ dock 30 min out'
+      WHERE code = ${customerCode}
+    `;
     const order = yield* salesOrder(customerCode, [
       { partId, quantity: 100, price: 1 },
       { partId, quantity: 100, price: 1 },
@@ -1044,13 +1041,13 @@ suite("despatch RPCs", (it) => {
     const order = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
     const po = zz("PO");
     yield* sql`
-        UPDATE sales_orders
-        SET special_instructions = 'Tail lift. Ring 604-555-0142.', customer_po = ${po}
-        WHERE order_no = ${order.orderNo}
-      `;
+      UPDATE sales_orders
+      SET special_instructions = 'Tail lift. Ring 604-555-0142.', customer_po = ${po}
+      WHERE order_no = ${order.orderNo}
+    `;
     yield* sql`
-        UPDATE sales_order_lines SET delivery_ref = 'ZZ-DOCK-9' WHERE order_no = ${order.orderNo}
-      `;
+      UPDATE sales_order_lines SET delivery_ref = 'ZZ-DOCK-9' WHERE order_no = ${order.orderNo}
+    `;
     yield* pallet(partId, 100);
     const [shippable] = yield* rpc.listDespatchableLines({ customerCode });
     expect(shippable?.specialInstructions).toBe("Tail lift. Ring 604-555-0142.");
@@ -1287,18 +1284,18 @@ suite("despatch RPCs", (it) => {
   it("shows the shop floor where goods go by name only, without contact details", function* () {
     const { customerCode, partId } = yield* customerWithPart({ creditStatus: "refer" });
     yield* sql`
-        UPDATE customers
-        SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
-            phone = '604-555-0100',
-            delivery_instructions = 'Dock 2 only. Call 604-555-0199 or zz@example.com first.'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers
+      SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
+          phone = '604-555-0100',
+          delivery_instructions = 'Dock 2 only. Call 604-555-0199 or zz@example.com first.'
+      WHERE code = ${customerCode}
+    `;
     const site = yield* deliveryAddress(customerCode, 1, "ZZ Site");
     yield* sql`
-        UPDATE delivery_addresses
-        SET phone = '604-555-0111', contact_name = 'Zed Dock', contact_email = 'dock@zz.example'
-        WHERE id = ${site}
-      `;
+      UPDATE delivery_addresses
+      SET phone = '604-555-0111', contact_name = 'Zed Dock', contact_email = 'dock@zz.example'
+      WHERE id = ${site}
+    `;
     const order = yield* salesOrder(customerCode, [{ partId, quantity: 50, price: 1 }], [], site);
     yield* pallet(partId, 50);
 

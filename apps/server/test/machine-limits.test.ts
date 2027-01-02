@@ -145,10 +145,10 @@ suite("machine limits, the calendar and job routing", (it) => {
     // The job's two steps on the big machine: the spec route's and the one added.
     expect(result.jobOperations).toBe(2);
     const routes = yield* sql<{ versionId: number; setup: number; speed: number; crew: number }>`
-          SELECT spec_version_id AS "versionId", setup_minutes AS setup,
-                 run_speed::float8 AS speed, operators AS crew
-          FROM spec_route_ops WHERE machine_code = ${big} ORDER BY spec_version_id
-        `;
+      SELECT spec_version_id AS "versionId", setup_minutes AS setup,
+             run_speed::float8 AS speed, operators AS crew
+      FROM spec_route_ops WHERE machine_code = ${big} ORDER BY spec_version_id
+    `;
     expect(routes).toEqual([
       { versionId: spec.specVersionId, setup: 30, speed: 1000, crew: 2 },
       { versionId: pending.specVersionId, setup: 45, speed: 1500, crew: 3 },

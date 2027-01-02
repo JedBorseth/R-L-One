@@ -203,10 +203,10 @@ suite("price units", (it) => {
         ];
         const report = yield* rpc.outstandingOrdersReport({ dueFrom: DUE, dueTo: DUE });
         const valued = yield* sql<{ id: number; outstanding: number; late: number }>`
-            SELECT l.id, ${sql.literal(OUTSTANDING_VALUE())}::float8 AS outstanding,
-                   ${sql.literal(VALUE_TO_SHIP("200"))}::float8 AS late
-            FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)} ORDER BY l.id
-          `;
+          SELECT l.id, ${sql.literal(OUTSTANDING_VALUE())}::float8 AS outstanding,
+                 ${sql.literal(VALUE_TO_SHIP("200"))}::float8 AS late
+          FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)} ORDER BY l.id
+        `;
         return [lotOrder, eachOrder].map((o, i) => ({
           book: book.find((b) => b.orderNo === o.orderNo)?.outstandingValue,
           report: report.find((r) => r.orderNo === o.orderNo)?.outstandingValue,

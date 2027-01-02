@@ -96,13 +96,13 @@ layer(
     const stored = { fxUSDCAD: 1.3812345678901234, oversPct: 0 };
     const rates = { price: 0.1, tiny: 0.0000001, none: null, list: [1.005, null], text: "1.10" };
     yield* sql`
-            INSERT INTO quoting_settings (id, value) VALUES (1, ${JSON.stringify(stored)}::jsonb)
-            ON CONFLICT (id) DO UPDATE SET value = excluded.value
-          `;
+      INSERT INTO quoting_settings (id, value) VALUES (1, ${JSON.stringify(stored)}::jsonb)
+      ON CONFLICT (id) DO UPDATE SET value = excluded.value
+    `;
     yield* sql`
-            INSERT INTO quoting_rates (rates_key, value)
-            VALUES ('zzsetup', ${JSON.stringify(rates)}::jsonb)
-          `;
+      INSERT INTO quoting_rates (rates_key, value)
+      VALUES ('zzsetup', ${JSON.stringify(rates)}::jsonb)
+    `;
     const got = yield* setup.get();
     expect(got.settings).toMatchObject(stored);
     expect(got.rates.zzsetup).toEqual(rates);
@@ -135,10 +135,10 @@ layer(
       const schedule = yield* RatesSchedule;
       const code = zz("").slice(0, 6).toUpperCase();
       yield* sql`
-            INSERT INTO machines (code, description, operators, run_speed, setup_minutes,
-                                  labour_rate, variable_rate, fixed_rate)
-            VALUES (${code}, 'ZZ bench', 2, 90, 15, 30, 5, 5)
-          `;
+        INSERT INTO machines (code, description, operators, run_speed, setup_minutes,
+                              labour_rate, variable_rate, fixed_rate)
+        VALUES (${code}, 'ZZ bench', 2, 90, 15, 30, 5, 5)
+      `;
       yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'kitting'`;
       const table = { ratePerPerson: 20, marginPct: 31, machineCode: code };
       yield* setup.setRates("kitting", table);

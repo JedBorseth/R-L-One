@@ -505,10 +505,10 @@ suite("following orders", (it) => {
         const sample = yield* rpc.createSpecSample({ specNo: specNo as never, requestedBy });
         const { partId } = yield* makeOrder(code);
         const [job] = yield* sql<{ woNo: number }>`
-            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id, status)
-            VALUES (next_number('job'), ${partId}, 5, '2027-06-20', ${sample.id}, 'in_progress')
-            RETURNING wo_no AS "woNo"
-          `;
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id, status)
+          VALUES (next_number('job'), ${partId}, 5, '2027-06-20', ${sample.id}, 'in_progress')
+          RETURNING wo_no AS "woNo"
+        `;
         return job!.woNo;
       });
     const finish = (woNo: number) =>

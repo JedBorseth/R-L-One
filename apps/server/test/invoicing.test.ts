@@ -49,16 +49,16 @@ suite("invoice RPCs", (it) => {
     });
     const customerCode = yield* fixtures.customer(zz("C"), { taxCode: gstPst });
     yield* sql`
-        UPDATE customers SET address_lines = ${["1 ZZ Street"]}, city = 'Testville',
-                             region = 'BC', postcode = 'V0V 0V0', payment_terms = 'Net 30',
-                             tax_number = 'ZZ-PST-9'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET address_lines = ${["1 ZZ Street"]}, city = 'Testville',
+                           region = 'BC', postcode = 'V0V 0V0', payment_terms = 'Net 30',
+                           tax_number = 'ZZ-PST-9'
+      WHERE code = ${customerCode}
+    `;
     const [site] = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
-        VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown', 'BC')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
+      VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown', 'BC')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const created = yield* rpc.createManualInvoice({
       customerCode,
       deliveryAddressId: site!.id,
@@ -138,10 +138,10 @@ suite("invoice RPCs", (it) => {
     const hst = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 15 });
     yield* sql`UPDATE customers SET region = 'AB' WHERE code = ${customerCode}`;
     const sites = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, region)
-        VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'NS')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO delivery_addresses (customer_code, number, name, region)
+      VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'NS')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const raise = (deliveryAddressId?: number) =>
       rpc.createManualInvoice({
         customerCode,
@@ -285,9 +285,9 @@ suite("invoice RPCs", (it) => {
 
     // Once the code has its rate, issuing charges it on the line raised at 0%.
     yield* sql`
-        UPDATE reference_codes SET attributes = '{"ratePct": 13}'
-        WHERE kind = 'tax_code' AND code = ${unrated}
-      `;
+      UPDATE reference_codes SET attributes = '{"ratePct": 13}'
+      WHERE kind = 'tax_code' AND code = ${unrated}
+    `;
     yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
     const issued = yield* rpc.getInvoice({ invoiceNo });
     expect(issued.lines.map((l) => [l.taxRatePct, l.taxValue])).toEqual([[13, 130]]);
@@ -301,16 +301,16 @@ suite("invoice RPCs", (it) => {
     expect(line.customerRef).toBe("");
     // The line carries what the customer calls the item, from its spec.
     yield* sql`
-        UPDATE spec_versions SET customer_ref = 'ZZBOX32'
-        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
-      `;
+      UPDATE spec_versions SET customer_ref = 'ZZBOX32'
+      WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
+    `;
     expect((yield* rpc.getInvoice({ invoiceNo })).lines[0]!.customerRef).toBe("ZZBOX32");
     // Goods that don't come from price x unit, as an imported line's can be.
     yield* sql`UPDATE invoice_lines SET goods_value = 600, tax_value = 78 WHERE id = ${line.id}`;
     yield* sql`
-        UPDATE invoices SET goods_total = 600, tax_total = 78, total = 678
-        WHERE invoice_no = ${invoiceNo}
-      `;
+      UPDATE invoices SET goods_total = 600, tax_total = 78, total = 678
+      WHERE invoice_no = ${invoiceNo}
+    `;
     const edited = yield* rpc.updatePendingInvoice({
       invoiceNo,
       lines: [{ invoiceLineId: line.id, customerPo: "ZZ-PO-8", spaceBefore: true, price: 2.5 }],
@@ -359,17 +359,17 @@ suite("invoice RPCs", (it) => {
 
     // A despatch override lets one through, and is used up by it.
     yield* sql`
-        INSERT INTO credit_overrides (customer_code, kind, reason)
-        VALUES (${customerCode}, 'despatch', 'ZZ approved')
-      `;
+      INSERT INTO credit_overrides (customer_code, kind, reason)
+      VALUES (${customerCode}, 'despatch', 'ZZ approved')
+    `;
     const shipped = yield* rpc.createManualInvoice({
       customerCode,
       invoiceOnly: false,
       lines: [line],
     });
     const [used] = yield* sql<{ usedRef: number | null }>`
-        SELECT used_ref AS "usedRef" FROM credit_overrides WHERE customer_code = ${customerCode}
-      `;
+      SELECT used_ref AS "usedRef" FROM credit_overrides WHERE customer_code = ${customerCode}
+    `;
     expect(used?.usedRef).toBe(shipped.invoiceNo);
     yield* rpc
       .createManualInvoice({ customerCode, invoiceOnly: false, lines: [line] })

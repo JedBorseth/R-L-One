@@ -53,9 +53,9 @@ suite("stock parity", (it) => {
       yield* rpc.adjustStock({ partId: part.partId, quantityDelta: 10, reasonText: "found" });
     }
     yield* sql`
-          UPDATE pallets SET created_at = now() - interval '200 days'
-          WHERE part_id IN (${inStyle.partId}, ${other.partId})
-        `;
+      UPDATE pallets SET created_at = now() - interval '200 days'
+      WHERE part_id IN (${inStyle.partId}, ${other.partId})
+    `;
     const ids = (rows: ReadonlyArray<{ readonly partId: number }>) =>
       rows.map((r) => r.partId).sort();
 
@@ -92,8 +92,8 @@ suite("stock parity", (it) => {
       confirmSharedStock: true,
     });
     const [boardRow] = yield* sql<{ partNo: string }>`
-          SELECT part_no AS "partNo" FROM parts WHERE id = ${board.partId}
-        `;
+      SELECT part_no AS "partNo" FROM parts WHERE id = ${board.partId}
+    `;
     const list = yield* rpc.materialStockList({
       partFrom: boardRow!.partNo,
       partTo: boardRow!.partNo,
@@ -400,10 +400,10 @@ suite("stock parity", (it) => {
     // A break that was never costed is passed over for one that was.
     const half = yield* finished(customer);
     yield* sql`
-          UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
-          WHERE quantity = 500
-            AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${half.partId})
-        `;
+      UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
+      WHERE quantity = 500
+        AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${half.partId})
+    `;
     const onHalf = yield* rpc.adjustStock({
       partId: half.partId,
       quantityDelta: 600,
@@ -414,9 +414,9 @@ suite("stock parity", (it) => {
     // An item that was never costed leaves the part's own unit cost, else 0.
     const uncosted = yield* finished(customer);
     yield* sql`
-          UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
-          WHERE spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${uncosted.partId})
-        `;
+      UPDATE spec_qty_breaks SET total_cost_per_1000 = NULL
+      WHERE spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${uncosted.partId})
+    `;
     const plain = (id: number) =>
       rpc.adjustStock({
         partId: id,

@@ -147,9 +147,9 @@ suite("batch bookings, receipt amendments, what-if and arrears", (it) => {
     });
     const palletQty = () =>
       sql<{ quantity: number }>`
-            SELECT quantity::float8 AS quantity FROM pallets
-            WHERE source_job_receipt_id = ${receipt.id} ORDER BY id
-          `.pipe(Effect.map((rows) => rows.map((r) => r.quantity)));
+        SELECT quantity::float8 AS quantity FROM pallets
+        WHERE source_job_receipt_id = ${receipt.id} ORDER BY id
+      `.pipe(Effect.map((rows) => rows.map((r) => r.quantity)));
 
     // Less: taken off from the first pallet on.
     const down = yield* client.amendJobReceipt({

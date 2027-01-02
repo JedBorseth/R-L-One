@@ -93,16 +93,16 @@ suite("sheets open jobs still need", (it) => {
     const woNo = yield* newJob({ stockSheet: sheet.partId });
     // The lid: 20" x 30", one up on a sheet of its own size in the same grade.
     const [lid] = yield* sql<{ id: number; partNo: string }>`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board)
-        VALUES (${zz("LID")}, 'board', ${sheet.materialId}, 320, 480, true)
-        RETURNING id, part_no AS "partNo"
-      `;
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board)
+      VALUES (${zz("LID")}, 'board', ${sheet.materialId}, 320, 480, true)
+      RETURNING id, part_no AS "partNo"
+    `;
     yield* sql`
-        UPDATE spec_versions SET blank2_width_16ths = 320, blank2_length_16ths = 480,
-          number_out_deckle2 = 1, number_out_chop2 = 1
-        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
-                    WHERE w.wo_no = ${woNo})
-      `;
+      UPDATE spec_versions SET blank2_width_16ths = 320, blank2_length_16ths = 480,
+        number_out_deckle2 = 1, number_out_chop2 = 1
+      WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                  WHERE w.wo_no = ${woNo})
+    `;
     const lids = rpc
       .materialStockList({ search: lid!.partNo, show: "all" })
       .pipe(Effect.map(([line]) => line!.required));
@@ -238,14 +238,14 @@ suite("minimum stock list", (it) => {
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const kitPart = yield* fixtures.finishedPart(specVersionId, customerCode);
     const [kit] = yield* sql<{ woNo: number }>`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${kitPart}, 200, current_date + 14)
-        RETURNING wo_no AS "woNo"
-      `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${kitPart}, 200, current_date + 14)
+      RETURNING wo_no AS "woNo"
+    `;
     yield* sql`
-        INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
-        VALUES (${kit!.woNo}, 1, ${tape.id}, 2)
-      `;
+      INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit)
+      VALUES (${kit!.woNo}, 1, ${tape.id}, 2)
+    `;
     const receive = (quantity: number, worksOrderNo: number | null) =>
       ledger.receive({
         type: "adjustment",

@@ -194,18 +194,18 @@ suite("production report RPCs", (it) => {
     // Each box is two of its blank and one 24" x 12" second component.
     yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
     const [style] = yield* sql<{ id: number }>`
-          INSERT INTO styles (style_no, flute_code, description)
-          VALUES (${zz("H")}, 'ZZF', 'ZZ two-piece and lid') RETURNING id
-        `;
+      INSERT INTO styles (style_no, flute_code, description)
+      VALUES (${zz("H")}, 'ZZF', 'ZZ two-piece and lid') RETURNING id
+    `;
     yield* sql`
-          INSERT INTO style_components (style_id, component_no, description, quantity)
-          VALUES (${style!.id}, 1, 'Half', 2), (${style!.id}, 2, 'Lid', 1)
-        `;
+      INSERT INTO style_components (style_id, component_no, description, quantity)
+      VALUES (${style!.id}, 1, 'Half', 2), (${style!.id}, 2, 'Lid', 1)
+    `;
     yield* sql`
-          UPDATE spec_versions v
-          SET style_id = ${style!.id}, blank2_width_16ths = 384, blank2_length_16ths = 192
-          FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${job.partId}
-        `;
+      UPDATE spec_versions v
+      SET style_id = ${style!.id}, blank2_width_16ths = 384, blank2_length_16ths = 192
+      FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${job.partId}
+    `;
     const boxes = (qty: number) => Math.round(qty * (2 * blankSqFt + 2) * 10) / 10;
     const made = yield* reports.productionReport(range);
     expect(made.map((l) => l.areaSqFt)).toEqual([boxes(700), boxes(200)]);

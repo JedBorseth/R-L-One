@@ -86,34 +86,34 @@ suite("board PO item codes", (it) => {
     const board = yield* boardFor(supplierCode);
     const job = yield* jobForItem();
     const [order] = yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code)
-        VALUES (next_number('sales_order'), ${job.customer})
-        RETURNING order_no AS n
-      `.pipe(Effect.flatMap(decodeNumber), Effect.orDie);
+      INSERT INTO sales_orders (order_no, customer_code)
+      VALUES (next_number('sales_order'), ${job.customer})
+      RETURNING order_no AS n
+    `.pipe(Effect.flatMap(decodeNumber), Effect.orDie);
     const orderNo = order!.n;
     const addLine = (lineNo: number, partId: number) => sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, description, order_type,
-                                       quantity, price, price_unit_code, due_on)
-        VALUES (${orderNo}, ${lineNo}, ${partId}, 'Test', 'sales_and_works', 100, 1, 'EAC',
-                current_date)
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, description, order_type,
+                                     quantity, price, price_unit_code, due_on)
+      VALUES (${orderNo}, ${lineNo}, ${partId}, 'Test', 'sales_and_works', 100, 1, 'EAC',
+              current_date)
+    `;
     yield* addLine(1, job.partId);
     // Board raised against the order, with no job or order line on the line itself, as many
     // POs brought over from the old system are.
     yield* sql`
-        INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code,
-                                     sales_order_no)
-        VALUES (next_number('purchase'), 'board', 'raw_material', ${supplierCode}, 'CAD',
-                ${orderNo})
-      `;
+      INSERT INTO purchase_orders (po_no, type, category, supplier_code, currency_code,
+                                   sales_order_no)
+      VALUES (next_number('purchase'), 'board', 'raw_material', ${supplierCode}, 'CAD',
+              ${orderNo})
+    `;
     const [po] = yield* sql`
-        SELECT po_no AS n FROM purchase_orders WHERE supplier_code = ${supplierCode}
-      `.pipe(Effect.flatMap(decodeNumber), Effect.orDie);
+      SELECT po_no AS n FROM purchase_orders WHERE supplier_code = ${supplierCode}
+    `.pipe(Effect.flatMap(decodeNumber), Effect.orDie);
     yield* sql`
-        INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
-                                          unit_code, price, price_basis, sheet_ft2)
-        VALUES (${po!.n}, 1, ${board}, 'Board', 100, 'EAC', 100, 'per_msf', 26.67)
-      `;
+      INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
+                                        unit_code, price, price_basis, sheet_ft2)
+      VALUES (${po!.n}, 1, ${board}, 'Board', 100, 'EAC', 100, 'per_msf', 26.67)
+    `;
     const single = yield* rpc.getPurchaseOrder({ poNo: po!.n });
     expect(poLineItemCode(single.lines[0]!)).toBe(job.code);
     expect(linesNeedingItem(single)).toEqual([]);

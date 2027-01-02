@@ -72,11 +72,11 @@ const setup = Effect.gen(function* () {
 /** Another open job of 700 for job `woNo`'s item. */
 const anotherJob = (woNo: number) =>
   firstId(sql`
-      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-      SELECT next_number('sales_order'), part_id, 700, current_date + 14
-      FROM works_orders WHERE wo_no = ${woNo}
-      RETURNING wo_no AS id
-    `);
+    INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+    SELECT next_number('sales_order'), part_id, 700, current_date + 14
+    FROM works_orders WHERE wo_no = ${woNo}
+    RETURNING wo_no AS id
+  `);
 
 /**
  * Gives job `woNo`'s item a second component: a 12 1/2" x 18 3/4" blank, one a box, 3 x 2 out of
@@ -402,29 +402,29 @@ suite("board sourcing decisions", (it) => {
       const m = yield* fixtures.machine();
       yield* rpc.updatePlanningSettings({ boardLeadDays: 3 });
       yield* sql`
-          INSERT INTO job_operations (wo_no, seq, machine_code, outside_process_code, planned_qty,
-                                      planned_on)
-          VALUES (${s.woNo}, 10, ${m}, 'PRINT', 700, NULL),
-                 (${s.woNo}, 20, ${m}, NULL, 700, '2035-06-28')
-        `;
+        INSERT INTO job_operations (wo_no, seq, machine_code, outside_process_code, planned_qty,
+                                    planned_on)
+        VALUES (${s.woNo}, 10, ${m}, 'PRINT', 700, NULL),
+               (${s.woNo}, 20, ${m}, NULL, 700, '2035-06-28')
+      `;
       const wanted = rpc
         .listJobBoardProposals({})
         .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === s.woNo)?.requiredBy));
       // Not on order yet: 3 working days before our step after it, Mondays not being one.
       expect(yield* wanted).toBe("2035-06-22");
       const [step] = yield* sql`
-          SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        SELECT id FROM job_operations WHERE wo_no = ${s.woNo} AND seq = 10
+      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
       const poNo = yield* firstId(sql`
-          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-          VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
-          RETURNING po_no AS id
-        `);
+        INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+        VALUES (next_number('purchase'), 'sundry', 'out_work', ${s.supplier})
+        RETURNING po_no AS id
+      `);
       yield* sql`
-          INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
-                                            job_operation_id, due_on)
-          VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
-        `;
+        INSERT INTO purchase_order_lines (po_no, line_no, quantity, works_order_no,
+                                          job_operation_id, due_on)
+        VALUES (${poNo}, 1, 700, ${s.woNo}, ${step!.id}, '2035-06-15')
+      `;
       // On order for 06/15: 3 working days before that.
       expect(yield* wanted).toBe("2035-06-12");
     },
@@ -562,28 +562,26 @@ suite("board sourcing decisions", (it) => {
     expect(yield* inPicker(second)).toMatchObject({ free: 100, promised: 0 });
   });
 
-  it.effect("counts the stock sheets jobs on a stock sheet item need as promised", () =>
-    Effect.gen(function* () {
-      const s = yield* setup;
-      // A job of 1,600 whose item is cut from the sheet, 4 up: 400 sheets, with no decision.
-      const customerCode = yield* fixtures.customer();
-      const { specVersionId } = yield* fixtures.spec(customerCode);
-      yield* sql`
-        UPDATE spec_versions
-        SET stock_board_part_id = ${s.stockPartId}, number_out_deckle = 2, number_out_chop = 2
-        WHERE id = ${specVersionId}
-      `;
-      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-      yield* sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${partId}, 1600, current_date + 14)
-      `;
-      const use = (sheets: number) =>
-        rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets });
-      expect(yield* use(101).pipe(Effect.flip)).toMatchObject({ _tag: "ValidationFailed" });
-      expect(yield* use(100)).toMatchObject({ sheets: 100 });
-    }).pipe(Effect.catchTag("SqlError", Effect.die)),
-  );
+  it("counts the stock sheets jobs on a stock sheet item need as promised", function* () {
+    const s = yield* setup;
+    // A job of 1,600 whose item is cut from the sheet, 4 up: 400 sheets, with no decision.
+    const customerCode = yield* fixtures.customer();
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    yield* sql`
+      UPDATE spec_versions
+      SET stock_board_part_id = ${s.stockPartId}, number_out_deckle = 2, number_out_chop = 2
+      WHERE id = ${specVersionId}
+    `;
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    yield* sql`
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1600, current_date + 14)
+    `;
+    const use = (sheets: number) =>
+      rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets });
+    yield* use(101).pipe(refusedAs("ValidationFailed"));
+    expect(yield* use(100)).toMatchObject({ sheets: 100 });
+  });
 
   it("orders the job's second component with the decision, or leaves it to order", function* () {
     const toOrder = (woNo: number) =>
@@ -651,10 +649,10 @@ suite("board sourcing decisions", (it) => {
   it("orders plain sheets when the decider leaves off the item's mill scores", function* () {
     const s = yield* setup;
     yield* sql`
-        UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
-        FROM works_orders w JOIN parts p ON p.id = w.part_id
-        WHERE w.wo_no = ${s.woNo} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET mill_scores_16ths = '{94,70,94}'::int[]
+      FROM works_orders w JOIN parts p ON p.id = w.part_id
+      WHERE w.wo_no = ${s.woNo} AND v.id = p.spec_version_id
+    `;
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo });
     const options = yield* rpc.getBoardDecisionOptions({ id: sent.id });
     expect(options.proposal?.millScores16ths).toEqual([94, 70, 94]);
@@ -890,14 +888,14 @@ suite("board sourcing decisions", (it) => {
       `);
     const otherPartNo = zz("SB");
     const otherPartId = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
-                           sheet_cost)
-        VALUES (${otherPartNo}, 'board', ${otherMaterialId}, 800, 1600, true, 0)
-        RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                         sheet_cost)
+      VALUES (${otherPartNo}, 'board', ${otherMaterialId}, 800, 1600, true, 0)
+      RETURNING id
+    `);
     yield* sql`
-        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${otherPartId}, 300, 0.75)
-      `;
+      INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${otherPartId}, 300, 0.75)
+    `;
 
     // Every stock board with free stock, whatever its grade.
     const sheets = yield* rpc.listStockBoardSheets({});
@@ -995,10 +993,10 @@ suite("board sourcing decisions", (it) => {
       .pipe(as(decider), refusedAs("ValidationFailed"));
     const told = () =>
       sql`
-          SELECT user_id AS "userId", kind, excerpt, path FROM notifications
-          WHERE record_kind = 'job' AND record_key = ${String(s.woNo)}
-          ORDER BY id
-        `.pipe(Effect.flatMap(decodeTold), Effect.orDie);
+        SELECT user_id AS "userId", kind, excerpt, path FROM notifications
+        WHERE record_kind = 'job' AND record_key = ${String(s.woNo)}
+        ORDER BY id
+      `.pipe(Effect.flatMap(decodeTold), Effect.orDie);
     expect(yield* told()).toEqual([]);
 
     const returned = yield* rpc
@@ -1055,8 +1053,8 @@ suite("board sourcing decisions", (it) => {
     expect(yield* before("2035-06-15", 3)).toBe("2035-06-12");
     expect(yield* before("2035-06-15", 0)).toBe("2035-06-15");
     yield* sql`
-          INSERT INTO calendar_days (machine_code, day, hours) VALUES (NULL, '2035-06-13', 0)
-        `;
+      INSERT INTO calendar_days (machine_code, day, hours) VALUES (NULL, '2035-06-13', 0)
+    `;
     expect(yield* before("2035-06-15", 3)).toBe("2035-06-08");
     yield* sql`DELETE FROM calendar_days WHERE machine_code IS NULL AND day = '2035-06-13'`;
 
@@ -1085,8 +1083,8 @@ suite("board sourcing decisions", (it) => {
 
     // A board date on the order is no estimate, on both screens.
     yield* sql`
-          UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}
-        `;
+      UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}
+    `;
     const [dated] = yield* rpc.listBoardDecisions({ woNo: s.woNo });
     expect(dated).toMatchObject({ boardRequiredOn: "2035-06-01", boardRequiredEstimated: false });
     const options = yield* rpc.getBoardDecisionOptions({ id: sent.id });

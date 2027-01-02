@@ -135,9 +135,9 @@ suite("switching to the latest version", (it) => {
       worksOrderNo: woNo,
     });
     const held = sql<{ woNo: number | null; quantity: number }>`
-        SELECT works_order_no AS "woNo", quantity::float8 AS quantity
-        FROM pallets WHERE part_id = ${line.partId!} AND quantity > 0
-      `.pipe(Effect.orDie);
+      SELECT works_order_no AS "woNo", quantity::float8 AS quantity
+      FROM pallets WHERE part_id = ${line.partId!} AND quantity > 0
+    `.pipe(Effect.orDie);
     expect(yield* held).toEqual([{ woNo, quantity: 400 }]);
 
     yield* client.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo, versionNo: 2 });
@@ -168,13 +168,13 @@ suite("switching to the latest version", (it) => {
     const { sql, client, spec, line, to } = yield* ordered;
     // The corrected item goes on a dearer pallet, at the price each the line already has.
     yield* sql`
-        UPDATE spec_versions SET pallet_price = 40 WHERE spec_id = ${spec.specId} AND version_no = 2
-      `;
+      UPDATE spec_versions SET pallet_price = 40 WHERE spec_id = ${spec.specId} AND version_no = 2
+    `;
     yield* sql`
-        UPDATE spec_qty_breaks SET price_each = ${line.price}
-        WHERE quantity = 1000 AND spec_version_id =
-          (SELECT id FROM spec_versions WHERE spec_id = ${spec.specId} AND version_no = 2)
-      `;
+      UPDATE spec_qty_breaks SET price_each = ${line.price}
+      WHERE quantity = 1000 AND spec_version_id =
+        (SELECT id FROM spec_versions WHERE spec_id = ${spec.specId} AND version_no = 2)
+    `;
     const target = { lineId: line.id, specNo: spec.specNo, versionNo: 2 };
     expect(yield* client.previewOrderLineItemChange(target)).toMatchObject({
       priceDiffers: true,

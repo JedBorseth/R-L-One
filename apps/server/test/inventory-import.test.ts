@@ -226,10 +226,10 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
     const { specVersionId } = yield* fixtures.spec(customer);
     const madeId = yield* fixtures.finishedPart(specVersionId, customer);
     const [job] = yield* sql<{ woNo: number }>`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-          VALUES (next_number('sales_order'), ${madeId}, 1, current_date + 14)
-          RETURNING wo_no AS "woNo"
-        `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${madeId}, 1, current_date + 14)
+      RETURNING wo_no AS "woNo"
+    `;
     yield* StockLedger.use((l) =>
       l.receive({
         type: "adjustment",
@@ -264,8 +264,8 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
     ]);
     expect(report.accounts).toMatchObject({ kept: 2, unknownIncome: [unknown], clashes: [] });
     const rows = yield* sql`
-        SELECT own_income, own_asset, own_cost FROM part_accounts WHERE part_id = ${partId}
-      `;
+      SELECT own_income, own_asset, own_cost FROM part_accounts WHERE part_id = ${partId}
+    `;
     expect(rows).toEqual([{ own_income: income, own_asset: "ZZ-1530", own_cost: "ZZ-5010" }]);
 
     // A list without accounts leaves them; no list has none to report.

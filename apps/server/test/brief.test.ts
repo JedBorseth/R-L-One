@@ -156,12 +156,12 @@ suite("operations brief", (it) => {
       const asOf = "2026-06-10" as IsoDate;
       const task = (due: string, completedAt: string | null = null, assignedTo = email) =>
         firstId(sql`
-            INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
-                                   notes, completed_at, completion_note)
-            VALUES (${customerCode}, ${specId}, ${type}, ${assignedTo}, ${due}, 'ZZ ring them',
-                    ${completedAt}::timestamptz, ${completedAt ? "ZZ done" : ""})
-            RETURNING id
-          `);
+          INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
+                                 notes, completed_at, completion_note)
+          VALUES (${customerCode}, ${specId}, ${type}, ${assignedTo}, ${due}, 'ZZ ring them',
+                  ${completedAt}::timestamptz, ${completedAt ? "ZZ done" : ""})
+          RETURNING id
+        `);
       const yesterday = yield* task("2026-06-09");
       const oldest = yield* task("2026-05-01");
       const today = yield* task("2026-06-10");

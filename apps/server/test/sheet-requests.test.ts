@@ -157,12 +157,12 @@ suite("sheet requests", (it) => {
     const board = yield* fixtures.boardPart();
     const supplies = yield* fixtures.supplies(yield* fixtures.supplier(), board.materialId);
     yield* job.sql`
-          UPDATE spec_versions v
-          SET supplier_material_id = ${supplies}, sheet_deckle_16ths = 320,
-              sheet_chop_16ths = 640, order_across = 2, number_out_deckle = 1, number_out_chop = 1
-          FROM parts p JOIN works_orders w ON w.part_id = p.id
-          WHERE v.id = p.spec_version_id AND w.wo_no = ${job.woNo}
-        `;
+      UPDATE spec_versions v
+      SET supplier_material_id = ${supplies}, sheet_deckle_16ths = 320,
+          sheet_chop_16ths = 640, order_across = 2, number_out_deckle = 1, number_out_chop = 1
+      FROM parts p JOIN works_orders w ON w.part_id = p.id
+      WHERE v.id = p.spec_version_id AND w.wo_no = ${job.woNo}
+    `;
     yield* rpc.setSheetRequestsOn({ machineCode: job.m1, on: true });
     const asked = yield* rpc.requestSheets({
       machineCode: job.m1,

@@ -361,8 +361,8 @@ suite("what a load's papers say", (it) => {
     expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "ZZ agreed" });
     // Billed before anyone was asked why: told all the same, until the freight comes off.
     yield* sql`
-        UPDATE despatch_notes SET freight_reason = '' WHERE despatch_no = ${prepaid.despatchNo}
-      `;
+      UPDATE despatch_notes SET freight_reason = '' WHERE despatch_no = ${prepaid.despatchNo}
+    `;
     expect((yield* invoice).freightOthersPay).toEqual({ ...said, reason: "" });
     yield* rpc.setDespatchFreight({ despatchNo: prepaid.despatchNo, freight: null });
     expect((yield* invoice).freightOthersPay).toBeNull();
@@ -374,9 +374,9 @@ suite("what a load's papers say", (it) => {
     const here = yield* shipStock(line, { deliveryMethod: "carrier" });
     yield* recordedAs(gone.despatchNo, "delivered");
     yield* sql`
-        UPDATE delivery_addresses SET address_lines = ${["2 ZZ New Road"]}, city = 'ZZ City'
-        WHERE id = ${line.addressId}
-      `;
+      UPDATE delivery_addresses SET address_lines = ${["2 ZZ New Road"]}, city = 'ZZ City'
+      WHERE id = ${line.addressId}
+    `;
     expect(yield* rpc.getDespatch({ despatchNo: gone.despatchNo })).toMatchObject({
       deliveryAddress: { name: "ZZ Dock", addressLines: ["1 ZZ Road"], city: "ZZ Town" },
       addressChangedSince: true,
@@ -517,14 +517,14 @@ suite("what a load's papers say", (it) => {
     // Brought from the old system, which recorded no deliveries: by the day it left.
     const old = yield* ship(day(-2), day(-3), "own_truck");
     yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${ORDER_IMPORT_USER_ID}, 'ZZ Import', 'zz-import@rlpackaging.ca', true)
-        ON CONFLICT (id) DO NOTHING
-      `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${ORDER_IMPORT_USER_ID}, 'ZZ Import', 'zz-import@rlpackaging.ca', true)
+      ON CONFLICT (id) DO NOTHING
+    `;
     yield* sql`
-        UPDATE despatch_notes SET created_by = ${ORDER_IMPORT_USER_ID}
-        WHERE despatch_no = ${old.despatchNo}
-      `;
+      UPDATE despatch_notes SET created_by = ${ORDER_IMPORT_USER_ID}
+      WHERE despatch_no = ${old.despatchNo}
+    `;
     expect(yield* timingOf(old.despatchNo)).toEqual(["early", -1]);
 
     // Shipped direct: the day the customer had it, whatever day the BOL was made.

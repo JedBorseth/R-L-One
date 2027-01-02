@@ -34,16 +34,16 @@ const orderFor = (customerCode: string) =>
 suite("merging customers", (it) => {
   it("deals with every table that names a customer", function* () {
     const rows = yield* sql<{ name: string }>`
-        SELECT DISTINCT name FROM (
-          SELECT conrelid::regclass::text AS name FROM pg_constraint
-          WHERE contype = 'f' AND confrelid = 'customers'::regclass
-          UNION ALL
-          SELECT c.relname FROM pg_attribute a
-          JOIN pg_class c ON c.oid = a.attrelid AND c.relkind IN ('r', 'p')
-          WHERE c.relnamespace = 'public'::regnamespace AND a.attname = 'customer_code'
-            AND NOT a.attisdropped
-        ) t ORDER BY name
-      `;
+      SELECT DISTINCT name FROM (
+        SELECT conrelid::regclass::text AS name FROM pg_constraint
+        WHERE contype = 'f' AND confrelid = 'customers'::regclass
+        UNION ALL
+        SELECT c.relname FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid AND c.relkind IN ('r', 'p')
+        WHERE c.relnamespace = 'public'::regnamespace AND a.attname = 'customer_code'
+          AND NOT a.attisdropped
+      ) t ORDER BY name
+    `;
     expect(
       rows.map((r) => r.name),
       "say in CustomerMerge.ts what a merge does with this table",
@@ -72,24 +72,24 @@ suite("merging customers", (it) => {
     // Both price one shared part; the duplicate also prices another. Entering the orders made
     // each customer's own price already.
     yield* sql`
-        INSERT INTO customer_prices (customer_code, part_id, description)
-        VALUES (${from}, ${old.partId}, 'ZZ 1'), (${from}, ${kept.partId}, 'ZZ 2'),
-               (${into}, ${kept.partId}, 'ZZ 3')
-        ON CONFLICT ON CONSTRAINT customer_prices_list_key
-        DO UPDATE SET description = excluded.description
-      `;
+      INSERT INTO customer_prices (customer_code, part_id, description)
+      VALUES (${from}, ${old.partId}, 'ZZ 1'), (${from}, ${kept.partId}, 'ZZ 2'),
+             (${into}, ${kept.partId}, 'ZZ 3')
+      ON CONFLICT ON CONSTRAINT customer_prices_list_key
+      DO UPDATE SET description = excluded.description
+    `;
 
     // Both prefer a board supplier for one grade; the duplicate has another grade's as well.
     const mill = yield* fixtures.supplier();
     const [shared, alone] = (yield* sql<{ id: number }>`
-        INSERT INTO materials (grade, description)
-        VALUES (${zz("G")}, 'ZZ board'), (${zz("G")}, 'ZZ board') RETURNING id
-      `).map((m) => m.id) as [number, number];
+      INSERT INTO materials (grade, description)
+      VALUES (${zz("G")}, 'ZZ board'), (${zz("G")}, 'ZZ board') RETURNING id
+    `).map((m) => m.id) as [number, number];
     yield* sql`
-        INSERT INTO board_supplier_rules (material_id, supplier_code, customer_code, notes)
-        VALUES (${shared}, ${mill}, ${from}, 'ZZ theirs'), (${shared}, ${mill}, ${into}, 'ZZ kept'),
-               (${alone}, ${mill}, ${from}, 'ZZ moved')
-      `;
+      INSERT INTO board_supplier_rules (material_id, supplier_code, customer_code, notes)
+      VALUES (${shared}, ${mill}, ${from}, 'ZZ theirs'), (${shared}, ${mill}, ${into}, 'ZZ kept'),
+             (${alone}, ${mill}, ${from}, 'ZZ moved')
+    `;
 
     const preview = yield* rpc.previewCustomerMerge({ code: from, intoCode: into });
     expect(preview.refusals).toEqual([]);
@@ -122,32 +122,32 @@ suite("merging customers", (it) => {
     // Its address book follows under new numbers, with its own address as one more: an order
     // that named no delivery address still goes where it went.
     const addresses = yield* sql<{ id: number; number: number; city: string }>`
-        SELECT id, number, city FROM delivery_addresses WHERE customer_code = ${into}
-        ORDER BY number
-      `;
+      SELECT id, number, city FROM delivery_addresses WHERE customer_code = ${into}
+      ORDER BY number
+    `;
     expect(addresses.map((a) => a.id).slice(0, 2)).toEqual([own.id, first.id]);
     expect(new Set(addresses.map((a) => a.number)).size).toBe(3);
     expect(addresses[2]!.city).toBe("ZZ Old Town");
     const [moved] = yield* sql<{ address: number | null }>`
-        SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${old.orderNo}
-      `;
+      SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${old.orderNo}
+    `;
     expect(moved!.address).toBe(addresses[2]!.id);
     const [line] = yield* sql<{ address: number | null }>`
-        SELECT delivery_address_id AS address FROM sales_order_lines WHERE order_no = ${old.orderNo}
-      `;
+      SELECT delivery_address_id AS address FROM sales_order_lines WHERE order_no = ${old.orderNo}
+    `;
     expect(line!.address).toBe(addresses[2]!.id);
     const requests = yield* rpc.pageQuoteRequests({ customerCode: into, limit: 10 });
     expect(requests.rows.map((r) => r.title)).toEqual(["ZZ tray"]);
     const [untouched] = yield* sql<{ address: number | null }>`
-        SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${kept.orderNo}
-      `;
+      SELECT delivery_address_id AS address FROM sales_orders WHERE order_no = ${kept.orderNo}
+    `;
     expect(untouched!.address).toBeNull();
 
     const prices = yield* sql<{ code: string; description: string }>`
-        SELECT customer_code AS code, description FROM customer_prices
-        WHERE part_id IN (${old.partId}, ${kept.partId}) AND delivery_address_id IS NULL
-        ORDER BY description
-      `;
+      SELECT customer_code AS code, description FROM customer_prices
+      WHERE part_id IN (${old.partId}, ${kept.partId}) AND delivery_address_id IS NULL
+      ORDER BY description
+    `;
     expect(prices).toEqual([
       { code: into, description: "ZZ 1" },
       { code: from, description: "ZZ 2" },
@@ -155,9 +155,9 @@ suite("merging customers", (it) => {
     ]);
 
     const rules = yield* sql<{ code: string; notes: string }>`
-        SELECT customer_code AS code, notes FROM board_supplier_rules
-        WHERE material_id IN (${shared}, ${alone}) ORDER BY notes
-      `;
+      SELECT customer_code AS code, notes FROM board_supplier_rules
+      WHERE material_id IN (${shared}, ${alone}) ORDER BY notes
+    `;
     expect(rules).toEqual([
       { code: into, notes: "ZZ kept" },
       { code: into, notes: "ZZ moved" },
@@ -165,9 +165,9 @@ suite("merging customers", (it) => {
 
     // Searching finds the moved order under the survivor.
     const [found] = yield* sql<{ codes: ReadonlyArray<string> }>`
-        SELECT array_agg(DISTINCT account_code) AS codes FROM search_documents
-        WHERE account_code IN (${from}, ${into})
-      `;
+      SELECT array_agg(DISTINCT account_code) AS codes FROM search_documents
+      WHERE account_code IN (${from}, ${into})
+    `;
     expect(found!.codes).toContain(into);
 
     // The duplicate is kept, closed, and off every list it could be picked from.

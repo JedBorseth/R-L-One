@@ -235,9 +235,9 @@ suite("supplier RPCs", (it) => {
     const used = yield* rpc.createSupplierAddress({ supplierCode, name: "Used yard" });
     const poNo = 900_000_000 + Math.floor(Math.random() * 99_999_999);
     yield* sql`
-        INSERT INTO purchase_orders (po_no, type, category, supplier_code, supplier_address_id)
-        VALUES (${poNo}, 'sundry', 'sundries', ${supplierCode}, ${used.id})
-      `;
+      INSERT INTO purchase_orders (po_no, type, category, supplier_code, supplier_address_id)
+      VALUES (${poNo}, 'sundry', 'sundries', ${supplierCode}, ${used.id})
+    `;
 
     yield* rpc.deleteSupplierAddress({ id: spare.id });
     yield* rpc.deleteSupplierAddress({ id: used.id }).pipe(refusedAs("InvalidState"));
@@ -251,18 +251,18 @@ suite("supplier RPCs", (it) => {
     const taken = yield* fixtures.supplier();
     yield* rpc.createSupplier({ code, name: "Old Code Mill", city: "Testville" });
     const stamp = yield* sql<{ createdBy: string }>`
-        SELECT created_by AS "createdBy" FROM suppliers WHERE code = ${code}
-      `;
+      SELECT created_by AS "createdBy" FROM suppliers WHERE code = ${code}
+    `;
     expect(stamp[0]!.createdBy).toBe(testUser.id);
 
     // A board price typed on a quote names its supplier inside the quote's inputs.
     const [quote] = yield* sql<{ id: number }>`
-        INSERT INTO quotes (quote_no, quote_type, inputs)
-        VALUES (next_number('quote'), 'custom',
-                jsonb_build_object('board', jsonb_build_object('custom',
-                  jsonb_build_object('supplierCode', ${code}::text, 'grade', 'ZZ 32C'))))
-        RETURNING id
-      `;
+      INSERT INTO quotes (quote_no, quote_type, inputs)
+      VALUES (next_number('quote'), 'custom',
+              jsonb_build_object('board', jsonb_build_object('custom',
+                jsonb_build_object('supplierCode', ${code}::text, 'grade', 'ZZ 32C'))))
+      RETURNING id
+    `;
     // Its inputs are not a whole quote, so its page could not open: leave none behind.
     yield* Effect.addFinalizer(() => sql`DELETE FROM quotes WHERE id = ${quote!.id}`);
 
@@ -270,10 +270,10 @@ suite("supplier RPCs", (it) => {
     const renamed = yield* rpc.renameSupplier({ code, newCode });
     expect(renamed).toMatchObject({ code: newCode, name: "Old Code Mill", city: "Testville" });
     const typed = yield* sql<{ supplierCode: string; grade: string }>`
-        SELECT inputs #>> '{board,custom,supplierCode}' AS "supplierCode",
-               inputs #>> '{board,custom,grade}' AS grade
-        FROM quotes WHERE id = ${quote!.id}
-      `;
+      SELECT inputs #>> '{board,custom,supplierCode}' AS "supplierCode",
+             inputs #>> '{board,custom,grade}' AS grade
+      FROM quotes WHERE id = ${quote!.id}
+    `;
     expect(typed).toEqual([{ supplierCode: newCode, grade: "ZZ 32C" }]);
     yield* rpc.getSupplier({ code }).pipe(refusedAs("NotFound"));
     yield* rpc.renameSupplier({ code: newCode, newCode: taken }).pipe(refusedAs("AlreadyExists"));

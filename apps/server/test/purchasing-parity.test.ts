@@ -95,8 +95,8 @@ suite("purchasing parity", (it) => {
 
     // All or nothing: a supplier that does not exist leaves no sales order behind.
     const before = yield* numberOf(sql`
-        SELECT count(*)::int AS value FROM sales_orders WHERE customer_code = ${customerCode}
-      `);
+      SELECT count(*)::int AS value FROM sales_orders WHERE customer_code = ${customerCode}
+    `);
     yield* rpc
       .enterBackToBackOrder({
         customerCode,
@@ -105,8 +105,8 @@ suite("purchasing parity", (it) => {
       })
       .pipe(refusedAs("NotFound"));
     const afterRefusal = yield* numberOf(sql`
-        SELECT count(*)::int AS value FROM sales_orders WHERE customer_code = ${customerCode}
-      `);
+      SELECT count(*)::int AS value FROM sales_orders WHERE customer_code = ${customerCode}
+    `);
     expect(afterRefusal).toBe(before);
   });
 
@@ -132,16 +132,16 @@ suite("purchasing parity", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const item = yield* boughtInItem(customerCode);
     yield* sql`
-        UPDATE customers SET address_lines = ${["9 ZZ Head Office"]}, city = 'Hometown',
-                             phone = '604-555-0100'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET address_lines = ${["9 ZZ Head Office"]}, city = 'Hometown',
+                           phone = '604-555-0100'
+      WHERE code = ${customerCode}
+    `;
     const address = (code: string, number: number, name: string, street: string) =>
       firstId(sql`
-          INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
-          VALUES (${code}, ${number}, ${name}, ${[street]}, 'Testville', 'BC')
-          RETURNING id
-        `);
+        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
+        VALUES (${code}, ${number}, ${name}, ${[street]}, 'Testville', 'BC')
+        RETURNING id
+      `);
     const site = yield* address(customerCode, 1, "ZZ Site", "1 ZZ Road");
     const yard = yield* address(customerCode, 2, "ZZ Yard", "2 ZZ Lane");
     const lines = [{ specNo: item.specNo, quantity: 100, sellPrice: 2, dueOn: DUE }] as const;
@@ -196,8 +196,8 @@ suite("purchasing parity", (it) => {
 
     // The PO follows its order: moved to another address, the PO gives the new one.
     yield* sql`
-        UPDATE sales_orders SET delivery_address_id = ${yard} WHERE order_no = ${made.salesOrderNo}
-      `;
+      UPDATE sales_orders SET delivery_address_id = ${yard} WHERE order_no = ${made.salesOrderNo}
+    `;
     expect((yield* rpc.getPurchaseOrder({ poNo })).customerDeliveryAddress).toMatchObject({
       name: "ZZ Yard",
       lines: ["2 ZZ Lane"],
@@ -228,8 +228,8 @@ suite("purchasing parity", (it) => {
     // A PO raised for an order line follows that line's order, and is refused another
     // customer's address. Without its sales order it has nowhere to go.
     const salesLine = yield* firstId(sql`
-        SELECT id FROM sales_order_lines WHERE order_no = ${made.salesOrderNo}
-      `);
+      SELECT id FROM sales_order_lines WHERE order_no = ${made.salesOrderNo}
+    `);
     const forLine = yield* rpc.createPurchaseOrder({
       type: "back_to_back",
       supplierCode,
@@ -375,8 +375,8 @@ suite("purchasing parity", (it) => {
       lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
     });
     const cost = yield* numberOf(sql`
-        SELECT unit_cost::float8 AS value FROM pallets WHERE id = ${grn.lines[0]!.palletIds[0]!}
-      `);
+      SELECT unit_cost::float8 AS value FROM pallets WHERE id = ${grn.lines[0]!.palletIds[0]!}
+    `);
     expect(cost).toBeCloseTo(3.6, 3);
   });
 
@@ -385,9 +385,9 @@ suite("purchasing parity", (it) => {
     yield* fixtures.referenceCode("currency", "ZZE");
     // Before any PO number: the other files that set today's rate take it first too.
     yield* sql`
-        INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.35)
-        ON CONFLICT (rate_date) DO NOTHING
-      `;
+      INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.35)
+      ON CONFLICT (rate_date) DO NOTHING
+    `;
     const supplierCode = yield* fixtures.supplier();
     const { partId, materialId } = yield* fixtures.boardPart();
     yield* fixtures.supplies(supplierCode, materialId);
@@ -408,9 +408,9 @@ suite("purchasing parity", (it) => {
 
     // US dollars take the latest Bank of Canada rate and keep it on the PO.
     const rate = yield* numberOf(sql`
-        SELECT rate::float8 AS value FROM fx_rates
-        WHERE rate_date >= current_date - 7 ORDER BY rate_date DESC LIMIT 1
-      `);
+      SELECT rate::float8 AS value FROM fx_rates
+      WHERE rate_date >= current_date - 7 ORDER BY rate_date DESC LIMIT 1
+    `);
     const usd = yield* order("USD");
     const grn = yield* rpc.receiveGoods({
       poNo: usd.poNo,
@@ -418,8 +418,8 @@ suite("purchasing parity", (it) => {
     });
     expect((yield* rpc.getPurchaseOrder({ poNo: usd.poNo })).exchangeRate).toBe(rate);
     const cost = yield* numberOf(sql`
-        SELECT unit_cost::float8 AS value FROM pallets WHERE id = ${grn.lines[0]!.palletIds[0]!}
-      `);
+      SELECT unit_cost::float8 AS value FROM pallets WHERE id = ${grn.lines[0]!.palletIds[0]!}
+    `);
     // 48" x 80" is 26.667 ft²: $100/MSF is US$2.6667 a sheet.
     expect(cost).toBeCloseTo(Math.round(2.6667 * rate * 10000) / 10000, 3);
   });
@@ -495,22 +495,22 @@ suite("purchasing parity", (it) => {
     // Board Shortages' due range applies to the jobs proposed.
     const { supplierMaterialId } = yield* Effect.gen(function* () {
       const id = yield* firstId(sql`
-          SELECT id FROM supplier_materials
-          WHERE supplier_code = ${supplierCode} AND material_id = ${materialId}
-        `);
+        SELECT id FROM supplier_materials
+        WHERE supplier_code = ${supplierCode} AND material_id = ${materialId}
+      `);
       return { supplierMaterialId: id };
     });
     const millSpec = yield* fixtures.spec(customerCode);
     yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-        WHERE id = ${millSpec.specVersionId}
-      `;
+      UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+      WHERE id = ${millSpec.specVersionId}
+    `;
     const millPart = yield* fixtures.finishedPart(millSpec.specVersionId, customerCode);
     const millJob = yield* firstId(sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (next_number('sales_order'), ${millPart}, 100, current_date + 30)
-        RETURNING wo_no AS id
-      `);
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${millPart}, 100, current_date + 30)
+      RETURNING wo_no AS id
+    `);
     const proposed = (range: { dueFrom?: IsoDate; dueTo?: IsoDate }) =>
       rpc
         .listJobBoardProposals(range)

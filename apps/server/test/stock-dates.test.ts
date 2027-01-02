@@ -17,9 +17,9 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
   it("a receipt keyed late counts on the day it was received, in both accruals", function* () {
     const supplierCode = yield* fixtures.supplier();
     const [part] = yield* sql<{ id: number }>`
-        INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ labels')
-        RETURNING id
-      `;
+      INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ labels')
+      RETURNING id
+    `;
     const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       supplierCode,
@@ -54,14 +54,14 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
-      `;
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
+    `;
     const [line] = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_only', 1000, 2, current_date)
-        RETURNING id
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 1000, 2, current_date)
+      RETURNING id
+    `;
     const made = (movedOn: IsoDate) =>
       ledger.receive({
         type: "adjustment",
@@ -176,18 +176,18 @@ suite("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
     // Search and history triggers are most of the time 5,001 parts take.
     yield* sql`SET LOCAL session_replication_role = replica`;
     yield* sql`
-          WITH p AS (
-            INSERT INTO parts (part_no, kind, description)
-            SELECT ${from} || lpad(n::text, 5, '0'), 'other', 'ZZ' FROM generate_series(1, 5001) n
-            RETURNING id
-          ), l AS (
-            INSERT INTO pallets (part_id, location_code, quantity, unit_cost, reference)
-            SELECT id, 'WHSE', 1, 2, 'ZZ' FROM p RETURNING id, part_id
-          )
-          INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                       stock_after, location_code, moved_on)
-          SELECT part_id, id, 'adjustment', 1, 2, 1, 'WHSE', current_date FROM l
-        `;
+      WITH p AS (
+        INSERT INTO parts (part_no, kind, description)
+        SELECT ${from} || lpad(n::text, 5, '0'), 'other', 'ZZ' FROM generate_series(1, 5001) n
+        RETURNING id
+      ), l AS (
+        INSERT INTO pallets (part_id, location_code, quantity, unit_cost, reference)
+        SELECT id, 'WHSE', 1, 2, 'ZZ' FROM p RETURNING id, part_id
+      )
+      INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                   stock_after, location_code, moved_on)
+      SELECT part_id, id, 'adjustment', 1, 2, 1, 'WHSE', current_date FROM l
+    `;
     const valuation = yield* rpc.materialStockValuation({ partFrom: from, partTo: from });
     expect(valuation.lines).toHaveLength(5000);
     expect(valuation).toMatchObject({ lineCount: 5001, totalValue: 10002, noCostLines: 0 });
@@ -199,9 +199,9 @@ suite("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
     const held = (suffix: string, type: "adjustment" | "trim" | "pallet_reuse", unitCost: number) =>
       Effect.gen(function* () {
         const [part] = yield* sql<{ id: number }>`
-            INSERT INTO parts (part_no, kind, description)
-            VALUES (${from + suffix}, 'other', 'ZZ') RETURNING id
-          `;
+          INSERT INTO parts (part_no, kind, description)
+          VALUES (${from + suffix}, 'other', 'ZZ') RETURNING id
+        `;
         yield* ledger.receive({ type, partId: part!.id, quantity: 5, unitCost, reference: "ZZ" });
         return part!.id;
       });
@@ -241,8 +241,8 @@ suite("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
     yield* received(50);
     const us = yield* received(1000);
     yield* sql`
-        UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL WHERE po_no = ${us}
-      `;
+      UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL WHERE po_no = ${us}
+    `;
     const accrual = yield* rpc.receivedNotInvoiced({ supplierCode });
     expect(accrual).toMatchObject({ lineCount: 2, homeTotal: 50, noRateLines: 1, noPriceLines: 0 });
     expect(accrual.lines.map((l) => l.homeValue)).toEqual([50, null]);

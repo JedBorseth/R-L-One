@@ -152,9 +152,9 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
     const woNo = line.worksOrderNo!;
     const operator = yield* fixtures.referenceCode("operator", "ZZOP1");
     yield* sql`
-          INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
-          SELECT id, 10, ${operator} FROM job_operations WHERE wo_no = ${woNo} AND seq = 20
-        `;
+      INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
+      SELECT id, 10, ${operator} FROM job_operations WHERE wo_no = ${woNo} AND seq = 20
+    `;
 
     const preview = yield* rpc.previewOrderLineAmendment({
       lineId: line.id,
@@ -318,9 +318,9 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
       dueOn: day("2033-07-01"),
     });
     yield* sql`
-          INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-          VALUES (${line.id}, 1, '2033-07-01', 500), (${line.id}, 2, '2033-08-01', 300)
-        `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${line.id}, 1, '2033-07-01', 500), (${line.id}, 2, '2033-08-01', 300)
+    `;
     yield* rpc.amendOrderLine({ lineId: line.id, quantity: 700 }).pipe(
       refusedAs("ValidationFailed", {
         message: "The quantity cannot go below the 800 in its call-off schedule",

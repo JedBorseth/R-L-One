@@ -83,12 +83,12 @@ suite("collection trips", (it) => {
 
     // Where to collect is for staff who see contacts; the shop floor sees whose it is.
     yield* sql`
-        UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
-        WHERE code = ${b.supplierCode}
-      `;
+      UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
+      WHERE code = ${b.supplierCode}
+    `;
     yield* sql`
-        UPDATE trips SET notes = 'ZZ ring 604-555-0106' WHERE trip_no = ${trip.tripNo}
-      `;
+      UPDATE trips SET notes = 'ZZ ring 604-555-0106' WHERE trip_no = ${trip.tripNo}
+    `;
     const seen = yield* rpc.getCollectionTrip({ tripNo: trip.tripNo }).pipe(asRoles(["readonly"]));
     expect(seen.notes).toBe("ZZ ring 604-555-0106");
     expect(seen.collections[0]!.collectFrom).toMatchObject({

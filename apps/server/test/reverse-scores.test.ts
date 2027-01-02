@@ -82,10 +82,10 @@ suite("reverse scores", (it) => {
     const machine = yield* fixtures.machine();
     const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
     yield* sql`
-        UPDATE spec_versions
-        SET cross_scores_16ths = '{26,162,194,162,192}', cross_reverse_scores = '{2,4}'
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions
+      SET cross_scores_16ths = '{26,162,194,162,192}', cross_reverse_scores = '{2,4}'
+      WHERE id = ${spec.specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const date = new Date(`${businessDate()}T00:00:00Z`);
     date.setUTCDate(date.getUTCDate() + 30);

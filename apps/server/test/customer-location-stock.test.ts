@@ -165,7 +165,7 @@ suite("customer location stock", (it) => {
     yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
     yield* rpc.adjustStock({ partId: other.partId, quantityDelta: 10, reasonText: "found" });
 
-    const fail = (lines: Parameters<typeof stock.transferCustomerLocationStock>[0]["lines"]) =>
+    const fail = (lines: Parameters<typeof rpc.transferCustomerLocationStock>[0]["lines"]) =>
       rpc.transferCustomerLocationStock({ customerCode, lines }).pipe(Effect.flip);
     const move = { partId, fromLocationCode: "WHSE", toLocationCode: site, quantity: 4 };
 
@@ -369,15 +369,15 @@ suite("customer location stock", (it) => {
     const { customerCode, partId } = yield* customerWithPart();
     const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
     const [order] = yield* sql<{ orderNo: number }>`
-          INSERT INTO sales_orders (order_no, customer_code, customer_po)
-          VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ1')
-          RETURNING order_no AS "orderNo"
-        `;
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (next_number('sales_order'), ${customerCode}, 'PO-ZZ1')
+      RETURNING order_no AS "orderNo"
+    `;
     yield* sql`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         price_unit_code, cost_price, due_on)
-          VALUES (${order!.orderNo}, 1, ${partId}, 'sales_only', 100, 1, 'EAC', 0.5, current_date)
-        `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${order!.orderNo}, 1, ${partId}, 'sales_only', 100, 1, 'EAC', 0.5, current_date)
+    `;
     yield* rpc.adjustStock({ partId, quantityDelta: 30, reasonText: "found" });
     yield* rpc.adjustStock({ partId, quantityDelta: 40, reasonText: "found" });
     yield* rpc.transferCustomerLocationStock({
@@ -396,12 +396,12 @@ suite("customer location stock", (it) => {
     yield* sql`INSERT INTO sales_orders (order_no, customer_code)
                      VALUES (next_number('sales_order'), ${customerCode})`;
     const [line] = yield* sql<{ id: number }>`
-            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                           price_unit_code, due_on)
-            SELECT order_no, 1, ${partId}, 'sales_and_works', 50, 1, 'EAC', ${due}::date
-            FROM sales_orders WHERE customer_code = ${customerCode}
-            RETURNING id
-          `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, due_on)
+      SELECT order_no, 1, ${partId}, 'sales_and_works', 50, 1, 'EAC', ${due}::date
+      FROM sales_orders WHERE customer_code = ${customerCode}
+      RETURNING id
+    `;
     const truckCode = zz("T");
     yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
                      VALUES (${truckCode}, 'ZZ Truck', 12, 20000)`;

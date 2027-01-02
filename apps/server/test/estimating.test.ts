@@ -135,8 +135,8 @@ suite("estimating RPCs", (it) => {
     const customerCode = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customerCode);
     yield* sql`
-        UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
+    `;
 
     yield* rpc
       .deleteSupplierMaterial({ id: used.id })

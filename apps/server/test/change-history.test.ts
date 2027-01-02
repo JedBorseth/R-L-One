@@ -205,10 +205,7 @@ suite("the record of changes", (it) => {
       expect(notes?.after, role).toContain(JSON.stringify(shown.notesDoc[0]!.text));
     }
     // Quotes are the office's: the shop floor opens neither the quote nor its history.
-    expect(yield* quoteAs("shopfloor").pipe(Effect.flip)).toMatchObject({
-      _tag: "Forbidden",
-      permission: "quotes.view",
-    });
+    yield* quoteAs("shopfloor").pipe(refusedAs("Forbidden", { permission: "quotes.view" }));
     expect((yield* quoteAs("sales")).inputs?.hidden).toBe(false);
 
     // A later save says what changed in words, not the whole of what is kept.

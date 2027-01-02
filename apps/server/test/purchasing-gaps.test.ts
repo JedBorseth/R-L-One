@@ -105,18 +105,18 @@ suite("the buyer's part of a job", (it) => {
     const jobs = [short.woNo, noBoard.woNo];
     const customerCode = yield* fixtures.customer();
     const orderNo = yield* firstId(sql`
-        INSERT INTO sales_orders (order_no, customer_code)
-        VALUES (next_number('sales_order'), ${customerCode}) RETURNING order_no AS id
-      `);
+      INSERT INTO sales_orders (order_no, customer_code)
+      VALUES (next_number('sales_order'), ${customerCode}) RETURNING order_no AS id
+    `);
     for (const [index, woNo] of jobs.entries()) {
       yield* sql`
-          WITH line AS (
-            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                           due_on)
-            SELECT ${orderNo}, ${index + 1}, part_id, 'sales_and_works', quantity, 1, due_on
-            FROM works_orders WHERE wo_no = ${woNo} RETURNING id)
-          UPDATE works_orders SET sales_order_line_id = line.id FROM line WHERE wo_no = ${woNo}
-        `;
+        WITH line AS (
+          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                         due_on)
+          SELECT ${orderNo}, ${index + 1}, part_id, 'sales_and_works', quantity, 1, due_on
+          FROM works_orders WHERE wo_no = ${woNo} RETURNING id)
+        UPDATE works_orders SET sales_order_line_id = line.id FROM line WHERE wo_no = ${woNo}
+      `;
     }
     const listed = Effect.gen(function* () {
       const toBuy = yield* rpc.listJobBoardProposals({});
@@ -330,10 +330,10 @@ suite("the buyer's part of a job", (it) => {
     const m2 = yield* fixtures.machine();
     const job = yield* openJob(null, 1000);
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
-                                    run_speed, operators)
-        VALUES (${job.woNo}, 20, ${m1}, 1000, 30, 1000, 2), (${job.woNo}, 30, ${m2}, 1000, 30, 1000, 2)
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
+                                  run_speed, operators)
+      VALUES (${job.woNo}, 20, ${m1}, 1000, 30, 1000, 2), (${job.woNo}, 30, ${m2}, 1000, 30, 1000, 2)
+    `;
     const ops = (yield* rpc.getWorksOrder({ woNo: job.woNo })).operations;
     const stepOf = (machine: string) => ops.find((o) => o.machineCode === machine)!.id;
     const day = (s: string) => s as IsoDate;

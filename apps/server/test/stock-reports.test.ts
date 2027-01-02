@@ -35,19 +35,19 @@ suite("stock reports", (it) => {
     // An order's job holds its 40 for the order line.
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
-      `;
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
+    `;
     const [line] = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 40, 2, '2033-03-03')
-        RETURNING id
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 40, 2, '2033-03-03')
+      RETURNING id
+    `;
     const orderWo = orderNo * 100 + 1;
     yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${orderWo}, ${line!.id}, ${partId}, 40, '2033-03-03')
-      `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${orderWo}, ${line!.id}, ${partId}, 40, '2033-03-03')
+    `;
     yield* rpc.bookToStock({ woNo: orderWo, quantity: 40 });
 
     // A kit's component job holds its 25 for the kit.
@@ -85,24 +85,24 @@ suite("stock reports", (it) => {
 
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
-        `;
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customer})
+    `;
     const [orderLine] = yield* sql<{ id: number }>`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         due_on)
-          VALUES (${orderNo}, 1, ${partId}, 'sales_only', 9000, 2, current_date)
-          RETURNING id
-        `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 9000, 2, current_date)
+      RETURNING id
+    `;
     const ship = (daysAgo: number, quantity: number, status = "confirmed") =>
       sql`
-            WITH note AS (
-              INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, status)
-              VALUES (next_number('bol'), ${customer}, current_date - ${daysAgo}::int, ${status})
-              RETURNING despatch_no
-            )
-            INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
-            SELECT despatch_no, ${orderLine!.id}, ${partId}, ${quantity} FROM note
-          `;
+        WITH note AS (
+          INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date, status)
+          VALUES (next_number('bol'), ${customer}, current_date - ${daysAgo}::int, ${status})
+          RETURNING despatch_no
+        )
+        INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity)
+        SELECT despatch_no, ${orderLine!.id}, ${partId}, ${quantity} FROM note
+      `;
     // 1,300 in the last 13 weeks is 100 a week; older, cancelled and last year's don't count.
     yield* ship(10, 400);
     yield* ship(60, 900);
@@ -158,9 +158,9 @@ suite("stock reports", (it) => {
     const customer = yield* fixtures.customer();
     const { specVersionId } = yield* fixtures.spec(customer);
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${boardId}, number_out_chop = 2
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET stock_board_part_id = ${boardId}, number_out_chop = 2
+      WHERE id = ${specVersionId}
+    `;
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     yield* worksOrder(finished, 1000);
 
@@ -264,13 +264,13 @@ suite("stock reports", (it) => {
       reference: "ZZ",
     });
     yield* sql`
-          UPDATE stock_movements
-          SET occurred_at = now() - interval '10 days', moved_on = current_date - 10
-          WHERE pallet_id = ${palletId}
-        `;
+      UPDATE stock_movements
+      SET occurred_at = now() - interval '10 days', moved_on = current_date - 10
+      WHERE pallet_id = ${palletId}
+    `;
     const [day] = yield* sql<{ asAt: IsoDate }>`
-          SELECT (current_date - 5)::text AS "asAt"
-        `;
+      SELECT (current_date - 5)::text AS "asAt"
+    `;
     const values = (asAt?: IsoDate) =>
       Effect.gen(function* () {
         const at = (locationCode?: string) =>
@@ -307,14 +307,14 @@ suite("stock reports", (it) => {
     });
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        VALUES (${orderNo}, ${customer}, 'ZZPO-1')
-      `;
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customer}, 'ZZPO-1')
+    `;
     yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on, despatched_qty)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_only', 400, 2, '2026-12-20', 100)
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on, despatched_qty)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 400, 2, '2026-12-20', 100)
+    `;
     yield* worksOrder(partId, 500);
 
     const [status] = yield* rpc.customerStockStatus({ customerCode: customer });
@@ -332,8 +332,8 @@ suite("stock reports", (it) => {
 
     // A pallet booked 200 days ago is retained stock; today's is not (default 90 days).
     yield* sql`
-        UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${old.id}
-      `;
+      UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${old.id}
+    `;
     yield* rpc.adjustStock({
       confirmSharedStock: true,
       partId,
@@ -352,27 +352,27 @@ suite("stock reports", (it) => {
     const { specVersionId } = yield* fixtures.spec(customer);
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     yield* sql`
-          INSERT INTO auth_user (id, name, email, email_verified)
-          VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, true)
-          ON CONFLICT DO NOTHING
-        `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, true)
+      ON CONFLICT DO NOTHING
+    `;
     // Brought over today: one made on a job finished 300 days ago, one nobody dated.
     const made = yield* worksOrder(partId, 50);
     yield* sql`
-          UPDATE works_orders SET status = 'complete', completed_at = now() - interval '300 days'
-          WHERE wo_no = ${made}
-        `;
+      UPDATE works_orders SET status = 'complete', completed_at = now() - interval '300 days'
+      WHERE wo_no = ${made}
+    `;
     const pallet = (woNo: number | null) =>
       Effect.gen(function* () {
         const [row] = yield* sql<{ id: number }>`
-              INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 50, ${woNo})
-              RETURNING id
-            `;
+          INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 50, ${woNo})
+          RETURNING id
+        `;
         yield* sql`
-              INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, stock_after,
-                                           created_by)
-              VALUES (${partId}, ${row!.id}, 'adjustment', 50, 50, ${IMPORT_USER.id})
-            `;
+          INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, stock_after,
+                                       created_by)
+          VALUES (${partId}, ${row!.id}, 'adjustment', 50, 50, ${IMPORT_USER.id})
+        `;
         return row!.id;
       });
     const dated = yield* pallet(made);

@@ -234,10 +234,10 @@ suite("sundry and stocked-product PO entry", (it) => {
   it("buys a stocked part that is no item, and puts it where the receiver says", function* () {
     const supplierCode = yield* fixtures.supplier();
     const [tape] = yield* sql`
-        INSERT INTO parts (part_no, kind, description)
-        VALUES (${zz("TAPE")}, 'other', 'ZZ tape')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+      INSERT INTO parts (part_no, kind, description)
+      VALUES (${zz("TAPE")}, 'other', 'ZZ tape')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
     const listed = yield* rpc.listPurchasableParts({ supplierCode, limit: 500 });
     expect(listed.find((p) => p.partId === tape!.id)).toMatchObject({
       description: "ZZ tape",
@@ -257,9 +257,9 @@ suite("sundry and stocked-product PO entry", (it) => {
     yield* receive("ZZNOWHERE").pipe(refusedAs("UnknownReference"));
     yield* receive(rack);
     const pallets = yield* sql`
-        SELECT quantity::float8 AS quantity, location_code AS at FROM pallets
-        WHERE part_id = ${tape!.id}
-      `;
+      SELECT quantity::float8 AS quantity, location_code AS at FROM pallets
+      WHERE part_id = ${tape!.id}
+    `;
     expect(pallets).toEqual([{ quantity: 60, at: rack }]);
   });
 });

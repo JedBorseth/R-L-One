@@ -130,11 +130,11 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
   it("leaves a lot price already billed out of what is left to invoice", function* () {
     const o = yield* order();
     const [lot] = yield* sql`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         price_unit_code, cost_price, due_on)
-          VALUES (${o.orderNo}, 2, ${o.partId}, 'sales_only', 100, 500, 'LOT', 1, '2026-12-01')
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${o.orderNo}, 2, ${o.partId}, 'sales_only', 100, 500, 'LOT', 1, '2026-12-01')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const left = rpc
       .invoiceableOrders({ customerCode: o.customerCode })
       .pipe(Effect.map((orders) => orders.map((x) => x.outstandingValue)));

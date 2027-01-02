@@ -185,12 +185,12 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
   it("leaves a draft's pallets uncounted while one of its lines is blank", function* () {
     const line = yield* orderLine(100);
     const [other] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 100, 2, 'EAC', 1,
-                '2026-12-20'::date)
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 100, 2, 'EAC', 1,
+              '2026-12-20'::date)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     yield* stock(line.partId, 100);
     yield* stock(line.partId, 50);
     yield* stock(line.partId, 50);
@@ -301,8 +301,8 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     expect(invoice.lines[0]!.customerPo).toBe("PO-ZZ-LATE");
     // The order's only line, so the order has it too.
     const [order] = yield* sql`
-        SELECT customer_po AS po FROM sales_orders WHERE order_no = ${line.orderNo}
-      `;
+      SELECT customer_po AS po FROM sales_orders WHERE order_no = ${line.orderNo}
+    `;
     expect(order).toEqual({ po: "PO-ZZ-LATE" });
 
     // A draft saves it at once, and confirming the draft may close the line short.
@@ -322,8 +322,8 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     // What was drafted is what was loaded, so its pallet breakdown stands.
     expect(closed.palletGroups).toEqual([{ pallets: 3, quantity: 10 }]);
     const lineStatus = sql`
-        SELECT status FROM sales_order_lines WHERE id = ${line.lineId}
-      `.pipe(Effect.map((rows) => rows[0]));
+      SELECT status FROM sales_order_lines WHERE id = ${line.lineId}
+    `.pipe(Effect.map((rows) => rows[0]));
     expect(yield* lineStatus).toEqual({ status: "complete" });
 
     // A draft keeps what was said of the rest, and that nobody has said.
@@ -510,12 +510,12 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
   it("keeps the pallets a pick list was printed with, and sends the next one elsewhere", function* () {
     const line = yield* orderLine(100);
     const [second] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 50, 2, 'EAC', 1,
-                '2026-12-20'::date)
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${line.orderNo}, 2, ${line.partId}, 'sales_and_works', 50, 2, 'EAC', 1,
+              '2026-12-20'::date)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
     const first = yield* palletAt(line.partId, 50, 1);
     const other = yield* palletAt(line.partId, 50, 2);
     const draftOf = (salesOrderLineId: number) =>
@@ -552,8 +552,8 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     // An older pallet turning up changes nothing on the list in the picker's hand.
     const older = yield* palletAt(line.partId, 50, 0);
     yield* sql`
-        UPDATE pallets SET created_at = now() - interval '9 days' WHERE id = ${older.id}
-      `;
+      UPDATE pallets SET created_at = now() - interval '9 days' WHERE id = ${older.id}
+    `;
     expect(yield* picksOf(printed.draftNo)).toEqual([first.id]);
     yield* rpc.confirmDraftDespatch({
       draftNo: printed.draftNo,

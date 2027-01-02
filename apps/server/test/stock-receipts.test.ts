@@ -244,9 +244,9 @@ suite("production list, stock jobs and stock receipts", (it) => {
       [200, 0],
     ]);
     const movements = yield* sql<{ type: string; delta: number; reference: string }>`
-        SELECT type, quantity_delta::float8 AS delta, reference FROM stock_movements
-        WHERE pallet_id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!}) ORDER BY id
-      `;
+      SELECT type, quantity_delta::float8 AS delta, reference FROM stock_movements
+      WHERE pallet_id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!}) ORDER BY id
+    `;
     expect(movements.map((m) => [m.type, m.delta])).toEqual([
       ["production_receipt", 300],
       ["production_receipt", 200],

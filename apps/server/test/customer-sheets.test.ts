@@ -21,9 +21,9 @@ suite("customer sheets", (it) => {
     const { woNo } = yield* labourJob;
     const stock = () =>
       sql<{ n: number }>`
-          SELECT (SELECT count(*) FROM material_issues WHERE wo_no = ${woNo})::int
-               + (SELECT count(*) FROM pallets WHERE works_order_no = ${woNo})::int AS n
-        `.pipe(
+        SELECT (SELECT count(*) FROM material_issues WHERE wo_no = ${woNo})::int
+             + (SELECT count(*) FROM pallets WHERE works_order_no = ${woNo})::int AS n
+      `.pipe(
         Effect.orDie,
         Effect.map((rows) => rows[0]!.n),
       );
@@ -51,12 +51,12 @@ suite("customer sheets", (it) => {
 
     const { partId } = yield* fixtures.boardPart();
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
+    `;
     expect(yield* refused()).toBe("InvalidState");
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = NULL WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET stock_board_part_id = NULL WHERE id = ${specVersionId}
+    `;
     yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
     expect(yield* refused()).toBe("InvalidState");
     expect((yield* rpc.jobCustomerSheets({ woNo })).sheets).toBe(0);

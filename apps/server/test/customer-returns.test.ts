@@ -109,11 +109,11 @@ suite("customer returns", (it) => {
 
     // The pallet came back on a movement of its own, free of any job, where it was put.
     const [movement] = yield* sql`
-        SELECT m.type, p.location_code AS location, p.unit_cost::float8 AS cost,
-               p.works_order_no AS wo
-        FROM stock_movements m JOIN pallets p ON p.id = m.pallet_id
-        WHERE m.pallet_id = ${line!.palletId}
-      `;
+      SELECT m.type, p.location_code AS location, p.unit_cost::float8 AS cost,
+             p.works_order_no AS wo
+      FROM stock_movements m JOIN pallets p ON p.id = m.pallet_id
+      WHERE m.pallet_id = ${line!.palletId}
+    `;
     expect(movement).toMatchObject({
       type: "customer_return",
       location: "WHSE",
@@ -559,14 +559,14 @@ suite("customer returns", (it) => {
     const { credit, invoiceNo, partId } = yield* issued;
     // The order's estimate, which the invoice line carries.
     yield* sql`
-        UPDATE invoice_lines SET cost_price = 4.5
-        WHERE part_id = ${partId} AND invoice_id = (
-          SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
-      `;
+      UPDATE invoice_lines SET cost_price = 4.5
+      WHERE part_id = ${partId} AND invoice_id = (
+        SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
+    `;
     yield* credit(30, "restocked");
     const [pallet] = yield* sql`
-        SELECT unit_cost::float8 AS value FROM pallets WHERE part_id = ${partId} AND quantity = 30
-      `.pipe(Effect.flatMap(decodeValues), Effect.orDie);
+      SELECT unit_cost::float8 AS value FROM pallets WHERE part_id = ${partId} AND quantity = 30
+    `.pipe(Effect.flatMap(decodeValues), Effect.orDie);
     expect(pallet?.value).toBe(1.25);
   });
 });

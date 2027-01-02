@@ -1018,14 +1018,15 @@ suite("stocktake RPCs", (it) => {
       });
 
     // Asked first: nothing is saved or moved.
-    expect(yield* count("ask").pipe(Effect.flip)).toMatchObject({
-      _tag: "PalletElsewhere",
-      palletId: stray.id,
-      locationCode: there,
-      quantity: 25,
-      at: here,
-      canLeave: false,
-    });
+    yield* count("ask").pipe(
+      refusedAs("PalletElsewhere", {
+        palletId: stray.id,
+        locationCode: there,
+        quantity: 25,
+        at: here,
+        canLeave: false,
+      }),
+    );
     expect((yield* rpc.listPallets({ palletId: stray.id }))[0]!.locationCode).toBe(there);
 
     yield* count("move");

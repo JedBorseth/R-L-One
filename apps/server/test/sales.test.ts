@@ -44,10 +44,10 @@ suite("sales order RPCs", (it) => {
       plannedOn: string | null;
       plannedQty: number;
     }>`
-        SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
-               planned_qty::float8 AS "plannedQty"
-        FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
-      `);
+      SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
+             planned_qty::float8 AS "plannedQty"
+      FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
+    `);
     // The job is planned on its suggested days: the last step the working day before the
     // line is due (Friday 2033-03-04), each earlier one the working day before the next.
     expect(ops).toEqual([
@@ -56,8 +56,8 @@ suite("sales order RPCs", (it) => {
     ]);
 
     const spec = yield* rows(sql<{ status: string }>`
-        SELECT status FROM spec_versions WHERE id = ${specVersionId}
-      `);
+      SELECT status FROM spec_versions WHERE id = ${specVersionId}
+    `);
     expect(spec[0]!.status).toBe("live");
     const bands = yield* rows(sql<{
       fromQty: number;
@@ -65,23 +65,23 @@ suite("sales order RPCs", (it) => {
       reason: string;
       createdBy: string;
     }>`
-        SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason,
-               h.created_by AS "createdBy"
-        FROM customer_prices cp
-        JOIN customer_price_bands b ON b.customer_price_id = cp.id
-        JOIN customer_price_history h ON h.customer_price_id = cp.id
-        WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
-      `);
+      SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason,
+             h.created_by AS "createdBy"
+      FROM customer_prices cp
+      JOIN customer_price_bands b ON b.customer_price_id = cp.id
+      JOIN customer_price_history h ON h.customer_price_id = cp.id
+      WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
+    `);
     expect(bands).toEqual([
       { fromQty: 0, price: 1.5, reason: "first order", createdBy: testUser.id },
     ]);
     const stamps = yield* rows(sql<{ orderBy: string; lineBy: string; jobBy: string }>`
-        SELECT so.created_by AS "orderBy", l.created_by AS "lineBy", w.created_by AS "jobBy"
-        FROM sales_orders so
-        JOIN sales_order_lines l ON l.order_no = so.order_no
-        JOIN works_orders w ON w.sales_order_line_id = l.id
-        WHERE l.id = ${line.id}
-      `);
+      SELECT so.created_by AS "orderBy", l.created_by AS "lineBy", w.created_by AS "jobBy"
+      FROM sales_orders so
+      JOIN sales_order_lines l ON l.order_no = so.order_no
+      JOIN works_orders w ON w.sales_order_line_id = l.id
+      WHERE l.id = ${line.id}
+    `);
     expect(stamps).toEqual([{ orderBy: testUser.id, lineBy: testUser.id, jobBy: testUser.id }]);
 
     // A second spec of the same customer onto the same order, at an unquoted quantity.
@@ -121,9 +121,9 @@ suite("sales order RPCs", (it) => {
 
     // Nothing was written for the refused orders.
     const orders = yield* rows(sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM sales_orders
-        WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
-      `);
+      SELECT count(*)::int AS n FROM sales_orders
+      WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
+    `);
     expect(orders[0]!.n).toBe(0);
   });
 
@@ -182,8 +182,8 @@ suite("sales order RPCs", (it) => {
     // A part with no price at any quantity needs a typed one; another customer's part is refused.
     const unpriced = yield* fixtures.spec(customerCode);
     yield* sql`
-        UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${unpriced.specVersionId}
-      `;
+      UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${unpriced.specVersionId}
+    `;
     const unpricedPart = yield* fixtures.finishedPart(unpriced.specVersionId, customerCode);
     yield* rpc
       .addOrderLine({
@@ -274,10 +274,10 @@ suite("sales order RPCs", (it) => {
     expect(updated.price).toBe(1.45);
     expect(updated.costPrice).toBe(1);
     const job = yield* rows(sql<{ quantity: number; dueOn: string; planned: number }>`
-        SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
-               (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
-        FROM works_orders w WHERE w.wo_no = ${line.worksOrderNo}
-      `);
+      SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
+             (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
+      FROM works_orders w WHERE w.wo_no = ${line.worksOrderNo}
+    `);
     expect(job[0]).toEqual({ quantity: 1200, dueOn: "2033-03-11", planned: 1200 });
 
     yield* sql`UPDATE sales_order_lines SET despatched_qty = 100 WHERE id = ${line.id}`;
@@ -302,8 +302,8 @@ suite("sales order RPCs", (it) => {
     const cancelled = yield* rpc.cancelOrderLine({ lineId: line.id });
     expect(cancelled.status).toBe("cancelled");
     const job = yield* rows(sql<{ status: string }>`
-        SELECT status FROM works_orders WHERE wo_no = ${line.worksOrderNo}
-      `);
+      SELECT status FROM works_orders WHERE wo_no = ${line.worksOrderNo}
+    `);
     expect(job[0]!.status).toBe("cancelled");
     const fetched = yield* rpc.getSalesOrder({ orderNo: order.orderNo });
     expect(fetched.status).toBe("cancelled");
@@ -327,9 +327,9 @@ suite("sales order RPCs", (it) => {
 
     const other = yield* fixtures.customer();
     const addressId = yield* rows(sql<{ id: number }>`
-        INSERT INTO delivery_addresses (customer_code, number, name)
-        VALUES (${other}, 1, 'Elsewhere') RETURNING id
-      `);
+      INSERT INTO delivery_addresses (customer_code, number, name)
+      VALUES (${other}, 1, 'Elsewhere') RETURNING id
+    `);
     yield* rpc
       .updateSalesOrder({ orderNo: order.orderNo, deliveryAddressId: addressId[0]!.id })
       .pipe(refusedAs("ValidationFailed"));
@@ -337,9 +337,9 @@ suite("sales order RPCs", (it) => {
     // Who ordered: one of the customer's own contacts, printed on the acknowledgement.
     const contactOf = (code: string, surname: string) =>
       rows(sql<{ id: number }>`
-          INSERT INTO contacts (customer_code, forename, surname)
-          VALUES (${code}, 'Pat', ${surname}) RETURNING id
-        `).pipe(Effect.map((r) => r[0]!.id));
+        INSERT INTO contacts (customer_code, forename, surname)
+        VALUES (${code}, 'Pat', ${surname}) RETURNING id
+      `).pipe(Effect.map((r) => r[0]!.id));
     const buyer = yield* contactOf(customerCode, "ZZ Buyer");
     const stranger = yield* contactOf(other, "ZZ Stranger");
     const { orderNo } = order;
@@ -369,9 +369,9 @@ suite("sales order RPCs", (it) => {
       ["PALLETS", 12, true],
     ]);
     yield* sql`
-        UPDATE sales_order_charges SET invoiced = true
-        WHERE order_no = ${order.orderNo} AND description = 'STEEL DIE'
-      `;
+      UPDATE sales_order_charges SET invoiced = true
+      WHERE order_no = ${order.orderNo} AND description = 'STEEL DIE'
+    `;
     const replaced = yield* rpc.setOrderCharges({
       orderNo: order.orderNo,
       charges: [{ description: "CARRIAGE", value: 40 }],
@@ -468,11 +468,11 @@ suite("sales order RPCs", (it) => {
   it("keeps customer contact details, terms and credit from the shop floor", function* () {
     const { customerCode, specNo } = yield* setup();
     yield* sql`
-        UPDATE customers
-        SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
-            phone = '604-555-0100', payment_terms = 'ZZ net 30', cash_account = true
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers
+      SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
+          phone = '604-555-0100', payment_terms = 'ZZ net 30', cash_account = true
+      WHERE code = ${customerCode}
+    `;
     const { order } = yield* rpc.createOrderFromSpec({
       specNo,
       quantity: 1000,
@@ -622,8 +622,8 @@ suite("sales order RPCs", (it) => {
     const { customerCode, specNo, specVersionId } = yield* setup();
     // Every break was left at $0 (a kit piece, or prices nobody filled in).
     yield* sql`
-        UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${specVersionId}
-      `;
+      UPDATE spec_qty_breaks SET price_each = 0 WHERE spec_version_id = ${specVersionId}
+    `;
     yield* rpc
       .createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2033-03-04") })
       .pipe(refusedAs("ValidationFailed"));
@@ -638,9 +638,9 @@ suite("sales order RPCs", (it) => {
     });
     expect(line.price).toBe(0);
     const lists = yield* rows(sql<{ id: number }>`
-        SELECT cp.id FROM customer_prices cp
-        WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
-      `);
+      SELECT cp.id FROM customer_prices cp
+      WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
+    `);
     expect(lists).toEqual([]);
   });
   it("lists only lines placed by converted quotes (orders by date)", function* () {
@@ -663,10 +663,10 @@ suite("sales order RPCs", (it) => {
     yield* place(neverQuoted.specNo);
     const quote = (specId: number, orderNo: number | null) =>
       sql`
-          INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id, sales_order_no)
-          VALUES (900000 + nextval(pg_get_serial_sequence('quotes', 'id')), 'custom',
-                  ${customerCode}, 'won', ${specId}, ${orderNo})
-        `;
+        INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id, sales_order_no)
+        VALUES (900000 + nextval(pg_get_serial_sequence('quotes', 'id')), 'custom',
+                ${customerCode}, 'won', ${specId}, ${orderNo})
+      `;
     yield* quote(withOrder.specId, converted.order.orderNo);
     yield* quote(withoutOrder.specId, null);
 
@@ -711,23 +711,23 @@ suite("sales order RPCs", (it) => {
           dueOn: day("2033-03-04"),
         });
         const [po] = yield* rows(sql<{ poNo: number }>`
-            INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-            VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
-            RETURNING po_no AS "poNo"
-          `);
+          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+          VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
+          RETURNING po_no AS "poNo"
+        `);
         const [poLine] = yield* rows(sql<{ id: number }>`
-            INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
-                                              works_order_no, received_qty, status)
-            VALUES (${po!.poNo}, 1, ${board.partId}, 'Board', 300, ${line.worksOrderNo!},
-                    ${received}, ${received > 0 ? "part_received" : "open"})
-            RETURNING id
-          `);
+          INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
+                                            works_order_no, received_qty, status)
+          VALUES (${po!.poNo}, 1, ${board.partId}, 'Board', 300, ${line.worksOrderNo!},
+                  ${received}, ${received > 0 ? "part_received" : "open"})
+          RETURNING id
+        `);
         return { line, poNo: po!.poNo, poLineId: poLine!.id };
       });
     const poLine = (id: number) =>
       rows(sql<{ status: string; woNo: number | null }>`
-          SELECT status, works_order_no AS "woNo" FROM purchase_order_lines WHERE id = ${id}
-        `).pipe(Effect.map((r) => r[0]!));
+        SELECT status, works_order_no AS "woNo" FROM purchase_order_lines WHERE id = ${id}
+      `).pipe(Effect.map((r) => r[0]!));
     const poStatus = (poNo: number) =>
       rows(sql<{ status: string }>`SELECT status FROM purchase_orders WHERE po_no = ${poNo}`).pipe(
         Effect.map((r) => r[0]!.status),
@@ -757,15 +757,15 @@ suite("sales order RPCs", (it) => {
     // Keep: the board still comes, as free stock; board already received is freed.
     const second = yield* lineWithBoard(0);
     const [pallet] = yield* rows(sql<{ id: number }>`
-        INSERT INTO pallets (part_id, quantity, works_order_no)
-        VALUES (${board.partId}, 40, ${second.line.worksOrderNo!}) RETURNING id
-      `);
+      INSERT INTO pallets (part_id, quantity, works_order_no)
+      VALUES (${board.partId}, 40, ${second.line.worksOrderNo!}) RETURNING id
+    `);
     yield* rpc.cancelOrderLine({ lineId: second.line.id, boardPo: "keep" });
     expect(yield* poLine(second.poLineId)).toEqual({ status: "open", woNo: null });
     expect(yield* poStatus(second.poNo)).toBe("open");
     const [freed] = yield* rows(sql<{ woNo: number | null }>`
-        SELECT works_order_no AS "woNo" FROM pallets WHERE id = ${pallet!.id}
-      `);
+      SELECT works_order_no AS "woNo" FROM pallets WHERE id = ${pallet!.id}
+    `);
     expect(freed!.woNo).toBeNull();
 
     // A line part received cannot be cancelled: it is unlinked and left to purchasing.
@@ -834,11 +834,11 @@ suite("sales order RPCs", (it) => {
   it("lists the spec documents to send with the acknowledgement", function* () {
     const { specId, specNo } = yield* setup();
     yield* sql`
-        INSERT INTO spec_documents (spec_id, reference, url, notes, remind_on_acknowledgement)
-        VALUES (${specId}, 'ZZ artwork proof', 'https://example.com/zz.pdf', 'Sign and return',
-                true),
-               (${specId}, 'ZZ quote sheet', '', '', false)
-      `;
+      INSERT INTO spec_documents (spec_id, reference, url, notes, remind_on_acknowledgement)
+      VALUES (${specId}, 'ZZ artwork proof', 'https://example.com/zz.pdf', 'Sign and return',
+              true),
+             (${specId}, 'ZZ quote sheet', '', '', false)
+    `;
     const { order, line } = yield* rpc.createOrderFromSpec({
       specNo,
       quantity: 1000,

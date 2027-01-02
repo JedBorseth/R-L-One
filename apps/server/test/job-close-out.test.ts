@@ -175,18 +175,18 @@ suite("close-out checks", (it) => {
       lastOff: string;
       warnings: string;
     }>`
-          SELECT final_booking AS "finalBooking", last_off_initials AS "lastOff",
-                 check_warnings AS warnings
-          FROM job_receipts WHERE id = ${receipt.id}
-        `;
+      SELECT final_booking AS "finalBooking", last_off_initials AS "lastOff",
+             check_warnings AS warnings
+      FROM job_receipts WHERE id = ${receipt.id}
+    `;
     expect(kept).toMatchObject({ finalBooking: true, lastOff: "ZZ" });
     expect(kept!.warnings).toContain("90 unaccounted for");
     // The override is on the job's History with the receipt.
     const [history] = yield* sql<{ changes: Record<string, [unknown, unknown]> }>`
-          SELECT changes FROM change_history
-          WHERE root_table = 'works_orders' AND root_id = ${String(woNo)}
-            AND table_name = 'job_receipts' AND record_id = ${String(receipt.id)}
-        `;
+      SELECT changes FROM change_history
+      WHERE root_table = 'works_orders' AND root_id = ${String(woNo)}
+        AND table_name = 'job_receipts' AND record_id = ${String(receipt.id)}
+    `;
     expect(history!.changes.reason?.[1]).toBe("ZZ damaged at the stacker");
   });
 
@@ -334,10 +334,10 @@ suite("close-out checks", (it) => {
     expect(job.bookedToStockQty).toBe(1000);
     // The reconciliation is on the job's History.
     const [history] = yield* sql<{ changes: Record<string, [unknown, unknown]> }>`
-        SELECT changes FROM change_history
-        WHERE root_table = 'works_orders' AND root_id = ${String(woNo)}
-          AND table_name = 'job_close_outs'
-      `;
+      SELECT changes FROM change_history
+      WHERE root_table = 'works_orders' AND root_id = ${String(woNo)}
+        AND table_name = 'job_close_outs'
+    `;
     expect(history!.changes.reason?.[1]).toBe("ZZ last-minute switch: same size, other grade");
     expect(history!.changes.board_switched?.[1]).toBe(true);
     const listed = yield* closeOuts.listJobCloseOuts({ woNo });
@@ -437,12 +437,12 @@ suite("close-out checks", (it) => {
   it("costs hand-made boxes it adds with the crew that made the rest", function* () {
     const { sql, jobs, closeOuts, woNo, board, issue, last } = yield* newJob;
     yield* sql`
-        UPDATE machines SET capabilities = '{hand_work}', labour_rate = 25
-        WHERE code = ${last.machineCode}
-      `;
+      UPDATE machines SET capabilities = '{hand_work}', labour_rate = 25
+      WHERE code = ${last.machineCode}
+    `;
     yield* sql`
-        UPDATE job_operations SET run_speed = 100, setup_minutes = 0 WHERE id = ${last.id}
-      `;
+      UPDATE job_operations SET run_speed = 100, setup_minutes = 0 WHERE id = ${last.id}
+    `;
     yield* issue(500);
     const booking = yield* jobs.bookProduction({
       operationId: last.id,

@@ -216,9 +216,9 @@ suite("what is on order when a job or order line changes", (it) => {
 
     // Part received: explained, and left for purchasing.
     yield* sql`
-        UPDATE purchase_order_lines SET received_qty = 100, status = 'part_received'
-        WHERE id = ${poLineId}
-      `;
+      UPDATE purchase_order_lines SET received_qty = 100, status = 'part_received'
+      WHERE id = ${poLineId}
+    `;
     const received = yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
     expect(received.purchaseLines[0]!.locked).toContain("100 received");
     yield* rpc.updateOrderLine({ lineId: line.id, quantity: 300 });
@@ -258,9 +258,9 @@ suite("what is on order when a job or order line changes", (it) => {
     // Goods already in: the line cannot be cancelled.
     const other = yield* backToBack(250);
     yield* sql`
-        UPDATE purchase_order_lines SET received_qty = 50, status = 'part_received'
-        WHERE id = ${other.poLineId}
-      `;
+      UPDATE purchase_order_lines SET received_qty = 50, status = 'part_received'
+      WHERE id = ${other.poLineId}
+    `;
     yield* rpc
       .cancelOrderLine({ lineId: other.line.id, boughtInPo: "cancel" })
       .pipe(refusedAs("InvalidState", "50 received"));

@@ -107,8 +107,8 @@ const otherInvoiceTakes = (r: { readonly supplierCode: string; readonly grnLineI
 
 const stockOf = (partId: number) =>
   numberOf(sql`
-      SELECT coalesce(sum(quantity), 0)::float8 AS value FROM pallets WHERE part_id = ${partId}
-    `);
+    SELECT coalesce(sum(quantity), 0)::float8 AS value FROM pallets WHERE part_id = ${partId}
+  `);
 
 suite("supplier returns and invoices", (it) => {
   it("returns goods to the supplier, putting stock and the PO line right", function* () {
@@ -197,8 +197,8 @@ suite("supplier returns and invoices", (it) => {
     const r = yield* receivedPo;
     // The stock is used elsewhere (emptied by hand here).
     yield* sql`
-        UPDATE pallets SET quantity = 0 WHERE source_grn_line_id = ${r.grnLineId}
-      `;
+      UPDATE pallets SET quantity = 0 WHERE source_grn_line_id = ${r.grnLineId}
+    `;
     const refused = yield* rpc
       .returnToSupplier({ grnLineId: r.grnLineId, quantity: 1, reason: "ZZ" })
       .pipe(Effect.exit);
@@ -218,9 +218,9 @@ suite("supplier returns and invoices", (it) => {
     expect(cancelled).toMatchObject({ cancelReason: "ZZ wrong GRN", cancelledByName: "ZZ Test" });
     expect(
       yield* sql`
-          SELECT quantity::float8 AS quantity, closed_at IS NULL AS open FROM pallets
-          WHERE source_grn_line_id = ${r.grnLineId} ORDER BY id
-        `,
+        SELECT quantity::float8 AS quantity, closed_at IS NULL AS open FROM pallets
+        WHERE source_grn_line_id = ${r.grnLineId} ORDER BY id
+      `,
     ).toEqual([
       { quantity: 6, open: true },
       { quantity: 4, open: true },
@@ -665,9 +665,9 @@ suite("supplier returns and invoices", (it) => {
   it("starts a line on the supplier's account and a bill's due date from its terms", function* () {
     const r = yield* receivedPo;
     yield* sql`
-        UPDATE suppliers SET default_nominal = 'ZZ5000', payment_terms = 'Net 30'
-        WHERE code = ${r.supplierCode}
-      `;
+      UPDATE suppliers SET default_nominal = 'ZZ5000', payment_terms = 'Net 30'
+      WHERE code = ${r.supplierCode}
+    `;
     const [open] = yield* rpc.listUnallocatedReceipts({ supplierCode: r.supplierCode });
     expect(open!.nominal).toBe("ZZ5000");
 
@@ -690,8 +690,8 @@ suite("supplier returns and invoices", (it) => {
 
     // The PO line's own account comes before the supplier's; a due date given is kept.
     yield* sql`
-        UPDATE purchase_order_lines SET expense_nominal = 'ZZ5100' WHERE id = ${r.poLineId}
-      `;
+      UPDATE purchase_order_lines SET expense_nominal = 'ZZ5100' WHERE id = ${r.poLineId}
+    `;
     const second = yield* rpc.allocatePurchaseInvoice({
       ...bill,
       invoiceNo: zz("SI"),
@@ -758,12 +758,12 @@ suite("supplier returns and invoices", (it) => {
       lines: [{ nominal: "ZZ5100" }],
     });
     const [kept] = yield* sql`
-        SELECT changes->'invoice_no' AS "invoiceNo", changes->'due_date' AS "dueDate"
-        FROM change_history
-        WHERE table_name = 'purchase_invoices' AND record_id = ${String(bill.id)}
-          AND action = 'update'
-        ORDER BY id DESC LIMIT 1
-      `;
+      SELECT changes->'invoice_no' AS "invoiceNo", changes->'due_date' AS "dueDate"
+      FROM change_history
+      WHERE table_name = 'purchase_invoices' AND record_id = ${String(bill.id)}
+        AND action = 'update'
+      ORDER BY id DESC LIMIT 1
+    `;
     expect(kept).toEqual({ invoiceNo: [bill.invoiceNo, invoiceNo], dueDate: ["2026-02-14", null] });
 
     const refuse = (change: object) =>

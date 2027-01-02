@@ -90,9 +90,9 @@ suite("reference RPCs", (it) => {
     yield* sql`UPDATE customers SET inactive = true WHERE code = ${gone}`;
     for (const number of [1, 2]) {
       yield* sql`
-          INSERT INTO delivery_addresses (customer_code, number, name, tax_code)
-          VALUES (${active}, ${number}, 'ZZ dock', ${tax})
-        `;
+        INSERT INTO delivery_addresses (customer_code, number, name, tax_code)
+        VALUES (${active}, ${number}, 'ZZ dock', ${tax})
+      `;
     }
     yield* fixtures.referenceCode("charge_type", zz("CH"), { taxCode: tax });
     expect(yield* uses).toEqual([
@@ -310,9 +310,9 @@ suite("reference RPCs", (it) => {
 
     // The database refuses a second default however it is written.
     const twice = yield* sql`
-          UPDATE reference_codes SET attributes = '{"isDefault": true}'
-          WHERE kind = 'warehouse' AND code = ${second}
-        `.pipe(Effect.flip);
+      UPDATE reference_codes SET attributes = '{"isDefault": true}'
+      WHERE kind = 'warehouse' AND code = ${second}
+    `.pipe(Effect.flip);
     expect(causeMessages(twice)).toContain("reference_codes_one_default_idx");
   });
 
@@ -467,8 +467,8 @@ suite("reference RPCs", (it) => {
     const sql = yield* SqlClient.SqlClient;
     const name = `zz_${zz().toLowerCase()}`;
     yield* sql`
-        INSERT INTO number_sequences (name, next_value, max_value) VALUES (${name}, 98, 99)
-      `;
+      INSERT INTO number_sequences (name, next_value, max_value) VALUES (${name}, 98, 99)
+    `;
 
     yield* rpc.setNumberSequence({ name, nextValue: 101 }).pipe(refusedAs("ValidationFailed"));
 

@@ -192,10 +192,10 @@ suite("stock on order", (it) => {
     // Work a supplier does on a step is in the Outwork panel.
     const outwork = yield* boardPo(job);
     yield* sql`
-        UPDATE purchase_order_lines SET job_operation_id =
-          (SELECT id FROM job_operations WHERE wo_no = ${job.woNo})
-        WHERE id = ${outwork.lineId}
-      `;
+      UPDATE purchase_order_lines SET job_operation_id =
+        (SELECT id FROM job_operations WHERE wo_no = ${job.woNo})
+      WHERE id = ${outwork.lineId}
+    `;
     expect((yield* look(outwork.poNo, job.woNo)).line).toBeUndefined();
 
     // So is an item bought whole for an order line.
@@ -204,12 +204,12 @@ suite("stock on order", (it) => {
     );
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${job.customerCode})
-      `;
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${job.customerCode})
+    `;
     const soLine = yield* firstId(sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, ${inDays(10)}) RETURNING id
-      `);
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, ${inDays(10)}) RETURNING id
+    `);
     const whole = yield* rpc.createPurchaseOrder({
       type: "back_to_back",
       supplierCode: job.supplierCode as never,
@@ -260,9 +260,9 @@ suite("stock on order", (it) => {
     const job = yield* boardJob({ plannedIn: 1, second: true });
     const second = yield* fixtures.boardPart(undefined, 400, 600);
     yield* sql`
-        INSERT INTO supplier_materials (material_id, supplier_code)
-        VALUES (${second.materialId}, ${job.supplierCode})
-      `;
+      INSERT INTO supplier_materials (material_id, supplier_code)
+      VALUES (${second.materialId}, ${job.supplierCode})
+    `;
     // More of the first than it needs never stands in for the second.
     const a = yield* boardPo(job, { quantity: 1500 });
     const b = yield* boardPo(job, { quantity: 250, partId: second.partId, dueIn: 4 });
@@ -279,9 +279,9 @@ suite("stock on order", (it) => {
     const other = yield* fixtures.boardPart();
     yield* sql`UPDATE parts SET kind = 'other' WHERE id = ${other.partId}`;
     yield* sql`
-        INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit, bought_in)
-        VALUES (${job.woNo}, 10, ${other.partId}, 2, true)
-      `;
+      INSERT INTO kit_job_components (kit_wo_no, seq, part_id, qty_per_kit, bought_in)
+      VALUES (${job.woNo}, 10, ${other.partId}, 2, true)
+    `;
     const po = yield* rpc.createPurchaseOrder({
       type: "sundry",
       category: "bought_in",
@@ -326,8 +326,8 @@ suite("stock on order", (it) => {
 
     // Late, and planned for today: it can't have come.
     yield* sql`
-        UPDATE job_operations SET planned_on = ${today} WHERE wo_no = ${late.woNo}
-      `;
+      UPDATE job_operations SET planned_on = ${today} WHERE wo_no = ${late.woNo}
+    `;
     expect((yield* look(overdue.poNo)).line?.job?.runsBeforeStock).toBe(true);
   });
 

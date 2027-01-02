@@ -66,8 +66,8 @@ suite("prices per area, weight and pallet", (it) => {
   it("refuses a unit when what one piece comes to is not on file", function* () {
     const { customerCode, itemId, specVersionId } = yield* setup;
     yield* sql`
-        UPDATE spec_versions SET blank_width_16ths = 0, pallet_qty = 0 WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET blank_width_16ths = 0, pallet_qty = 0 WHERE id = ${specVersionId}
+    `;
     const refused = (priceUnitCode: string, partId?: number) =>
       rpc
         .createManualInvoice({
@@ -186,9 +186,9 @@ suite("prices per area, weight and pallet", (it) => {
     // The old system's table has a tonne as 1,000 (kg); 2 tonnes at $100 came to $0.20.
     const tonne = zz("TNE");
     yield* sql`
-        INSERT INTO reference_codes (kind, code, description, attributes)
-        VALUES ('unit', ${tonne}, 'ZZ tonne', '{"unitType":"weight","perValue":1000}')
-      `;
+      INSERT INTO reference_codes (kind, code, description, attributes)
+      VALUES ('unit', ${tonne}, 'ZZ tonne', '{"unitType":"weight","perValue":1000}')
+    `;
     const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
       price: 100,
       priceUnit: tonne,

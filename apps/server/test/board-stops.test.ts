@@ -204,9 +204,9 @@ suite("board stops", (it) => {
       .moveBoardStop({ stopId: sample.stopId, lane: "hold" })
       .pipe(refusedAs("InvalidState"));
     yield* sql`
-          UPDATE trips SET status = 'planned', dispatched_at = NULL, done_at = NULL
-          WHERE trip_no = ${trip.tripNo}
-        `;
+      UPDATE trips SET status = 'planned', dispatched_at = NULL, done_at = NULL
+      WHERE trip_no = ${trip.tripNo}
+    `;
 
     // Taken off on the trip's page, a quick stop waits on the trip's day.
     yield* rpc.removeTripPickup({ tripNo: trip.tripNo, pickupId: sample.stopId });
@@ -355,9 +355,9 @@ suite("board stops", (it) => {
 
     // The supplier's address is for staff who see contacts.
     yield* sql`
-          UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
-          WHERE code = ${mill.supplierCode}
-        `;
+      UPDATE suppliers SET address_lines = ARRAY['7 ZZ Road'], phone = '604-555-0105'
+      WHERE code = ${mill.supplierCode}
+    `;
     for (const [role, address] of [
       ["readonly", "7 ZZ Road"],
       ["shopfloor", ""],

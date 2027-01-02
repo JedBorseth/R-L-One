@@ -234,17 +234,17 @@ suite("Canadian costs on a US supplier's PO", (it) => {
       Effect.gen(function* () {
         const kit = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
         const [part] = yield* sql<{ id: number }>`
-              INSERT INTO parts (part_no, kind, description)
-              VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
-            `;
+          INSERT INTO parts (part_no, kind, description)
+          VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
+        `;
         const costed = yield* rpc.setSpecComponents({
           specNo: kit.specNo,
           components: [{ componentPartId: part!.id, qtyPerKit: 1, supplierCode, unitCost: 1.38 }],
         });
         const each = costed.costs.find((c) => c.quantity === 1000)!.componentsEach;
         yield* sql`
-              UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
-            `;
+          UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}
+        `;
         const { line } = yield* rpc.createOrderFromSpec({
           specNo: kit.specNo,
           quantity: 1000,

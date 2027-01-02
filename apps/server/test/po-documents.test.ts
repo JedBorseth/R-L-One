@@ -152,9 +152,9 @@ suite("po documents", (it) => {
     const board = yield* boardFor(supplierCode);
     const woNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-        VALUES (${woNo}, ${board}, 1000, current_date + 14)
-      `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (${woNo}, ${board}, 1000, current_date + 14)
+    `;
     // 48" x 80" sheets: 300 of them are 8 MSF.
     const stock = yield* rpc.createPurchaseOrder({
       type: "board",
@@ -237,13 +237,13 @@ suite("po documents", (it) => {
     const imported = yield* sundry("ZZ strapping");
     // Brought over from the old system: sent from there, so never counted.
     yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
-        ON CONFLICT (id) DO NOTHING
-      `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
+      ON CONFLICT (id) DO NOTHING
+    `;
     yield* sql`
-        UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
-      `;
+      UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
+    `;
     // Not sundry: tooling has its own queue, board its own.
     yield* rpc.createPurchaseOrder({
       type: "board",
@@ -314,9 +314,9 @@ suite("po documents", (it) => {
       Effect.gen(function* () {
         const woNo = yield* (yield* Sequences).next("sales_order");
         yield* sql`
-            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status)
-            VALUES (${woNo}, ${partId}, 100, '2020-02-01', ${status})
-          `;
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status)
+          VALUES (${woNo}, ${partId}, 100, '2020-02-01', ${status})
+        `;
         return woNo;
       });
     const doneJob = yield* job("complete");
@@ -623,14 +623,14 @@ suite("po documents", (it) => {
     const jobStep = Effect.gen(function* () {
       const woNo = yield* (yield* Sequences).next("sales_order");
       yield* sql`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-          VALUES (${woNo}, ${partId}, 1000, '2033-03-31')
-        `;
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (${woNo}, ${partId}, 1000, '2033-03-31')
+      `;
       const [op] = yield* sql`
-          INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
-                                      run_speed, operators)
-          VALUES (${woNo}, 20, ${m1}, 1000, 30, 1000, 2) RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
+                                    run_speed, operators)
+        VALUES (${woNo}, 20, ${m1}, 1000, 30, 1000, 2) RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       return op!.id;
     });
 

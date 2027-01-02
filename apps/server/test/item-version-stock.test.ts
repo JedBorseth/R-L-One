@@ -54,10 +54,10 @@ suite("an item's stock by version", (it) => {
     ]);
     const newPartId = approved.versions[1]!.partId!;
     const pallets = yield* sql`
-        SELECT quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
-               location_code AS "locationCode", reference, works_order_no AS "job"
-        FROM pallets WHERE part_id = ${newPartId} AND quantity > 0 ORDER BY id
-      `;
+      SELECT quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
+             location_code AS "locationCode", reference, works_order_no AS "job"
+      FROM pallets WHERE part_id = ${newPartId} AND quantity > 0 ORDER BY id
+    `;
     expect(pallets).toEqual([
       {
         quantity: 300,
@@ -75,11 +75,11 @@ suite("an item's stock by version", (it) => {
       },
     ]);
     const history = yield* sql`
-        SELECT p.part_no AS "partNo", m.type, m.quantity_delta::float8 AS delta, m.reference,
-               m.stock_after::float8 AS after
-        FROM stock_movements m JOIN parts p ON p.id = m.part_id
-        WHERE m.part_id IN (${item.partId}, ${newPartId}) ORDER BY m.id
-      `;
+      SELECT p.part_no AS "partNo", m.type, m.quantity_delta::float8 AS delta, m.reference,
+             m.stock_after::float8 AS after
+      FROM stock_movements m JOIN parts p ON p.id = m.part_id
+      WHERE m.part_id IN (${item.partId}, ${newPartId}) ORDER BY m.id
+    `;
     expect(history).toEqual([
       {
         partNo: item.specNo,
@@ -163,17 +163,17 @@ suite("an item's stock by version", (it) => {
     // The new version's part as a sample job leaves it: used by that job and nothing else.
     const sample = yield* rpc.createSpecSample({ specNo: item.specNo, quantity: 5 });
     yield* sql`
-        WITH part AS (
-          INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-          SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id,
-                 s.customer_code
-          FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-          WHERE s.item_no = ${item.specNo} AND v.version_no = 2
-          RETURNING id
-        )
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id)
-        SELECT next_number('sales_order'), part.id, 5, current_date + 7, ${sample.id} FROM part
-      `;
+      WITH part AS (
+        INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
+        SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id,
+               s.customer_code
+        FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+        WHERE s.item_no = ${item.specNo} AND v.version_no = 2
+        RETURNING id
+      )
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on, spec_sample_id)
+      SELECT next_number('sales_order'), part.id, 5, current_date + 7, ${sample.id} FROM part
+    `;
 
     // Samples alone leave it open to change.
     yield* rpc.setSpecStatus({ specNo: item.specNo, status: "approved" });

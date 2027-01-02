@@ -296,8 +296,8 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     expect(raised.body.insertCharge.min).toBe(25);
     expect(raised.body.zzExtra).toBe("kept");
     const history = yield* sql<{ reason: string; body: typeof bookBody }>`
-        SELECT reason, body FROM board_price_book_history WHERE book_code = ${book} ORDER BY id
-      `;
+      SELECT reason, body FROM board_price_book_history WHERE book_code = ${book} ORDER BY id
+    `;
     expect(history.map((h) => h.reason)).toEqual(["Price increase: ZZ mill 5%"]);
     expect(history[0]!.body).toEqual(bookBody);
 
@@ -343,13 +343,13 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     expect(withSetup.body.setup[0]!.amount).toBe(44);
     expect(withSetup.body.insertCharge.min).toBe(27.5);
     yield* sql`
-        INSERT INTO board_price_book_history (book_code, effective_date, body, reason)
-        SELECT code, effective_date, body, 'ZZ edit' FROM board_price_books WHERE code = ${book}
-      `;
+      INSERT INTO board_price_book_history (book_code, effective_date, body, reason)
+      SELECT code, effective_date, body, 'ZZ edit' FROM board_price_books WHERE code = ${book}
+    `;
     yield* sql`
-        UPDATE board_price_books SET body = jsonb_set(body, '{zzExtra}', '"edited"')
-        WHERE code = ${book}
-      `;
+      UPDATE board_price_books SET body = jsonb_set(body, '{zzExtra}', '"edited"')
+      WHERE code = ${book}
+    `;
     yield* rpc.undoPriceIncrease({ id: inc.id }).pipe(refusedAs("InvalidState"));
     expect((yield* bookState(book)).body.zzExtra).toBe("edited");
   });
@@ -418,9 +418,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     // 12.34 × 1.08 = 13.3272 and 0.987 × 1.08 = 1.06596, both to 3 dp.
     expect(yield* bands(bandA)).toEqual([13.327, 1.066]);
     const history = yield* sql<{ oldPrice: number; newPrice: number; reason: string }>`
-        SELECT old_price::float8 AS "oldPrice", new_price::float8 AS "newPrice", reason
-        FROM customer_price_history WHERE customer_price_id = ${bandA} ORDER BY old_price DESC
-      `;
+      SELECT old_price::float8 AS "oldPrice", new_price::float8 AS "newPrice", reason
+      FROM customer_price_history WHERE customer_price_id = ${bandA} ORDER BY old_price DESC
+    `;
     expect(history).toEqual([
       { oldPrice: 12.34, newPrice: 13.327, reason: "Price increase: ZZ general" },
       { oldPrice: 0.987, newPrice: 1.066, reason: "Price increase: ZZ general" },
@@ -434,9 +434,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     expect((yield* breaks(live.specVersionId))[1]).toEqual({ priceEach: 1.5, markupPct: 50 });
     expect(yield* bands(bandA)).toEqual([12.34, 0.987]);
     const undoRows = yield* sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM customer_price_history
-        WHERE customer_price_id = ${bandA} AND reason = 'Undo price increase: ZZ general'
-      `;
+      SELECT count(*)::int AS n FROM customer_price_history
+      WHERE customer_price_id = ${bandA} AND reason = 'Undo price increase: ZZ general'
+    `;
     expect(undoRows[0]!.n).toBe(2);
   });
 
@@ -453,9 +453,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
         yield* sql`UPDATE spec_versions SET price_unit_code = ${unit} WHERE id = ${id}`;
         for (const [i, each] of prices.entries()) {
           yield* sql`
-              UPDATE spec_qty_breaks SET price_each = ${each}
-              WHERE spec_version_id = ${id} AND seq = ${i + 1}
-            `;
+            UPDATE spec_qty_breaks SET price_each = ${each}
+            WHERE spec_version_id = ${id} AND seq = ${i + 1}
+          `;
         }
       });
     // $45.70 and $10.40 per 1,000; $1,000.00 and $1,100.00 for lots of 500 and 1,000.
@@ -549,8 +549,8 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     // A price edited by hand after the increase blocks its undo.
     yield* rpc.applyPriceIncrease({ id: first.id });
     yield* sql`
-        UPDATE spec_qty_breaks SET price_each = 2.25 WHERE spec_version_id = ${spec.specVersionId} AND seq = 1
-      `;
+      UPDATE spec_qty_breaks SET price_each = 2.25 WHERE spec_version_id = ${spec.specVersionId} AND seq = 1
+    `;
     yield* rpc.undoPriceIncrease({ id: first.id }).pipe(refusedAs("InvalidState"));
     expect((yield* breaks(spec.specVersionId))[0]!.priceEach).toBe(2.25);
   });
@@ -636,9 +636,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const styleNo = zz("S");
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
     const [style] = yield* sql<{ id: number }>`
-          INSERT INTO styles (style_no, flute_code, description)
-          VALUES (${styleNo}, ${flute}, 'ZZ tray') RETURNING id
-        `;
+      INSERT INTO styles (style_no, flute_code, description)
+      VALUES (${styleNo}, ${flute}, 'ZZ tray') RETURNING id
+    `;
     const tray = yield* fixtures.spec(a, { status: "live" });
     const box = yield* fixtures.spec(a, { status: "live" });
     yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${tray.specVersionId}`;
@@ -717,9 +717,9 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       ],
     };
     yield* sql`
-        INSERT INTO board_price_books (code, name, effective_date, body)
-        VALUES (${code}, 'ZZ two grades', '2026-01-01', ${JSON.stringify(body)}::jsonb)
-      `;
+      INSERT INTO board_price_books (code, name, effective_date, body)
+      VALUES (${code}, 'ZZ two grades', '2026-01-01', ${JSON.stringify(body)}::jsonb)
+    `;
 
     yield* rpc
       .savePriceIncrease({
@@ -807,14 +807,14 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
     const styleNo = zz("S");
     const [rsc] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ shipper')
-        RETURNING id
-      `;
+      INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ shipper')
+      RETURNING id
+    `;
     const [chip] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description, non_corrugated)
-        VALUES (${zz("N")}, ${flute}, 'ZZ chipboard', true)
-        RETURNING id
-      `;
+      INSERT INTO styles (style_no, flute_code, description, non_corrugated)
+      VALUES (${zz("N")}, ${flute}, 'ZZ chipboard', true)
+      RETURNING id
+    `;
     const styled = yield* fixtures.spec(a);
     const chipboard = yield* fixtures.spec(a);
     const plain = yield* fixtures.spec(a, { status: "live" });
@@ -826,17 +826,17 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${stockPart}, 250)`;
     const bandStyled = yield* customerPrice(styled.specVersionId, a);
     const orphanPart = yield* sql<{ id: number }>`
-        INSERT INTO parts (part_no, kind, description, customer_code)
-        VALUES (${zz("P")}, 'other', 'ZZ no spec', ${a}) RETURNING id
-      `;
+      INSERT INTO parts (part_no, kind, description, customer_code)
+      VALUES (${zz("P")}, 'other', 'ZZ no spec', ${a}) RETURNING id
+    `;
     const [orphanPrice] = yield* sql<{ id: number }>`
-        INSERT INTO customer_prices (customer_code, part_id) VALUES (${a}, ${orphanPart[0]!.id})
-        RETURNING id
-      `;
+      INSERT INTO customer_prices (customer_code, part_id) VALUES (${a}, ${orphanPart[0]!.id})
+      RETURNING id
+    `;
     yield* sql`
-        INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-        VALUES (${orphanPrice!.id}, 0, 5)
-      `;
+      INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
+      VALUES (${orphanPrice!.id}, 0, 5)
+    `;
 
     yield* rpc
       .savePriceIncrease({

@@ -173,8 +173,8 @@ suite("stock on a split pallet", (it) => {
     const old = Effect.gen(function* () {
       const j = yield* madeToStock;
       yield* sql`
-          UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${j.palletId}
-        `;
+        UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${j.palletId}
+      `;
       return { ...j, before: yield* retained(j.customerCode) };
     });
 

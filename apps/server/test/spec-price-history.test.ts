@@ -110,22 +110,22 @@ suite("item price history", (it) => {
     const sentQuote = (offset: number, prices: ReadonlyArray<readonly [number, number]>) =>
       Effect.gen(function* () {
         const [quote] = yield* sql<{ id: number; reference: string }>`
-            INSERT INTO quotes (quote_no, quote_type, customer_code, spec_id, quote_date, status)
-            VALUES (next_number('quote'), 'custom', ${customerCode}, ${spec.specId},
-                    ${yield* day(offset)}::date, 'sent')
-            RETURNING id, reference
-          `;
+          INSERT INTO quotes (quote_no, quote_type, customer_code, spec_id, quote_date, status)
+          VALUES (next_number('quote'), 'custom', ${customerCode}, ${spec.specId},
+                  ${yield* day(offset)}::date, 'sent')
+          RETURNING id, reference
+        `;
         yield* sql`
-            INSERT INTO quote_sends (quote_id, prices)
-            VALUES (${quote!.id}, ${JSON.stringify(
-              prices.map(([quantity, unitPrice], seq) => ({
-                seq: seq + 1,
-                quantity,
-                unitPrice,
-                total: quantity * unitPrice,
-              })),
-            )}::jsonb)
-          `;
+          INSERT INTO quote_sends (quote_id, prices)
+          VALUES (${quote!.id}, ${JSON.stringify(
+            prices.map(([quantity, unitPrice], seq) => ({
+              seq: seq + 1,
+              quantity,
+              unitPrice,
+              total: quantity * unitPrice,
+            })),
+          )}::jsonb)
+        `;
         return quote!.reference;
       }).pipe(Effect.orDie);
     // A quote on the same day as an old letter wins at the quantity both give.
@@ -135,15 +135,15 @@ suite("item price history", (it) => {
     ]);
     yield* increase(customerCode, "ZZ letter", -10, 10);
     yield* sql`
-        INSERT INTO price_increase_changes
-          (increase_id, target, customer_code, spec_version_id, seq, old_price, new_price)
-        SELECT pi.id, 'spec_break', ${customerCode}, b.spec_version_id, b.seq, 1.6, 1.76
-        FROM price_increases pi
-        JOIN price_increase_customers pc ON pc.increase_id = pi.id
-        CROSS JOIN spec_versions v JOIN spec_qty_breaks b ON b.spec_version_id = v.id
-        WHERE pc.customer_code = ${customerCode} AND v.spec_id = ${spec.specId}
-          AND b.quantity = 500
-      `;
+      INSERT INTO price_increase_changes
+        (increase_id, target, customer_code, spec_version_id, seq, old_price, new_price)
+      SELECT pi.id, 'spec_break', ${customerCode}, b.spec_version_id, b.seq, 1.6, 1.76
+      FROM price_increases pi
+      JOIN price_increase_customers pc ON pc.increase_id = pi.id
+      CROSS JOIN spec_versions v JOIN spec_qty_breaks b ON b.spec_version_id = v.id
+      WHERE pc.customer_code = ${customerCode} AND v.spec_id = ${spec.specId}
+        AND b.quantity = 500
+    `;
     const history = Effect.map(rpc.getSpec({ specNo: spec.specNo }), (d) =>
       d.priceHistory.map((r) => [r.pricedOn, r.quantity, r.price, r.source]),
     );
@@ -156,10 +156,10 @@ suite("item price history", (it) => {
 
     // Undoing the increase takes its prices back out.
     yield* sql`
-        UPDATE price_increases SET status = 'draft'
-        WHERE id IN (SELECT increase_id FROM price_increase_customers
-                     WHERE customer_code = ${customerCode})
-      `;
+      UPDATE price_increases SET status = 'draft'
+      WHERE id IN (SELECT increase_id FROM price_increase_customers
+                   WHERE customer_code = ${customerCode})
+    `;
     expect(yield* history).toEqual(before);
   });
 

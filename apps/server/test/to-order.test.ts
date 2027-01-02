@@ -44,13 +44,13 @@ suite("to order", (it) => {
       lines: [{ description: "ZZ strapping", quantity: 1 }],
     });
     yield* sql`
-        INSERT INTO auth_user (id, name, email, email_verified)
-        VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
-        ON CONFLICT (id) DO NOTHING
-      `;
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${IMPORT_USER.id}, ${IMPORT_USER.name}, ${IMPORT_USER.email}, false)
+      ON CONFLICT (id) DO NOTHING
+    `;
     yield* sql`
-        UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
-      `;
+      UPDATE purchase_orders SET created_by = ${IMPORT_USER.id} WHERE po_no = ${imported.poNo}
+    `;
 
     const mine = () =>
       rpc

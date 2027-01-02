@@ -106,12 +106,12 @@ suite("customer portal requests", (it) => {
 
     // At most so many waiting at once.
     yield* sql`
-        INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
-                                     description, quantities)
-        SELECT 'quote', ${customerCode}, sl.id, 'ZZ', 'ZZ filler', '{100}'
-        FROM status_links sl, generate_series(1, ${MAX_OPEN_PORTAL_REQUESTS})
-        WHERE sl.customer_code = ${customerCode} AND sl.allow_requests LIMIT ${MAX_OPEN_PORTAL_REQUESTS}
-      `;
+      INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
+                                   description, quantities)
+      SELECT 'quote', ${customerCode}, sl.id, 'ZZ', 'ZZ filler', '{100}'
+      FROM status_links sl, generate_series(1, ${MAX_OPEN_PORTAL_REQUESTS})
+      WHERE sl.customer_code = ${customerCode} AND sl.allow_requests LIMIT ${MAX_OPEN_PORTAL_REQUESTS}
+    `;
     yield* rpc.requestQuote(quoteRequest(token)).pipe(refusedAs("ValidationFailed"));
   });
 
@@ -143,11 +143,11 @@ suite("customer portal requests", (it) => {
       inputs: { L: number; W: number; D: number; columns: { values: ReadonlyArray<number> } };
       quantities: ReadonlyArray<number>;
     }>`
-        SELECT q.inputs,
-               (SELECT array_agg(b.quantity::float8 ORDER BY b.quantity) FROM quote_breaks b
-                WHERE b.quote_id = q.id) AS quantities
-        FROM quotes q WHERE q.quote_no = ${accepted.quoteNo}
-      `;
+      SELECT q.inputs,
+             (SELECT array_agg(b.quantity::float8 ORDER BY b.quantity) FROM quote_breaks b
+              WHERE b.quote_id = q.id) AS quantities
+      FROM quotes q WHERE q.quote_no = ${accepted.quoteNo}
+    `;
     expect(quote!.inputs).toMatchObject({ L: 12, W: 8, D: 10 });
     expect(quote!.inputs.columns.values).toEqual([500, 1000]);
     expect(quote!.quantities).toEqual([500, 1000]);
@@ -175,9 +175,9 @@ suite("customer portal requests", (it) => {
         yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
         if (rep !== null || orderDesk) {
           yield* sql`
-              INSERT INTO staff_preferences (user_id, rep_code, order_desk)
-              VALUES (${id}, ${rep}, ${orderDesk})
-            `;
+            INSERT INTO staff_preferences (user_id, rep_code, order_desk)
+            VALUES (${id}, ${rep}, ${orderDesk})
+          `;
         }
         return id;
       });
@@ -194,10 +194,10 @@ suite("customer portal requests", (it) => {
 
     const request = yield* rpc.requestQuote(quoteRequest(token));
     const told = sql<{ id: string; excerpt: string; path: string }>`
-        SELECT user_id AS id, excerpt, path FROM notifications
-        WHERE kind = 'request' AND record_key = ${customerCode}
-          AND user_id IN (${theirs}, ${another}, ${desk}, ${floor}, ${runsOffice}, ${mechanic})
-      `;
+      SELECT user_id AS id, excerpt, path FROM notifications
+      WHERE kind = 'request' AND record_key = ${customerCode}
+        AND user_id IN (${theirs}, ${another}, ${desk}, ${floor}, ${runsOffice}, ${mechanic})
+    `;
     const notices = yield* told;
     expect(notices.map((n) => n.id).sort()).toEqual([theirs, desk, runsOffice].sort());
     expect(notices[0]!.excerpt).toContain("Asks for a quote");

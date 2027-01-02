@@ -115,9 +115,9 @@ suite("orders in US dollars", (it) => {
       expect(repeat).toMatchObject({ currencyCode: "USD", exchangeRate: 1.4 });
       expect(repeat.lines.map((l) => [l.price, l.priceSource])).toEqual([[1.429, "break"]]);
       const [list] = yield* sql<{ currency: string }>`
-          SELECT currency_code AS currency FROM customer_prices
-          WHERE customer_code = ${customerCode} AND part_id = ${order.lines[0]!.partId}
-        `;
+        SELECT currency_code AS currency FROM customer_prices
+        WHERE customer_code = ${customerCode} AND part_id = ${order.lines[0]!.partId}
+      `;
       expect(list?.currency).toBe("USD");
 
       // Despatched and invoiced at the order's prices, in its currency and at its rate.
@@ -408,11 +408,9 @@ suite("orders in US dollars", (it) => {
     const below = yield* item("USD", 1100);
     expect(yield* preview(below)).toEqual([800, 880, true]);
     const enter = { ...below, dueOn: DUE };
-    expect(yield* rpc.createOrderFromSpec(enter).pipe(Effect.flip)).toMatchObject({
-      _tag: "BelowMinimumOrderValue",
-      minOrderValue: 880,
-      lineValue: 800,
-    });
+    yield* rpc
+      .createOrderFromSpec(enter)
+      .pipe(refusedAs("BelowMinimumOrderValue", { minOrderValue: 880, lineValue: 800 }));
     const accepted = yield* rpc.createOrderFromSpec({ ...enter, acceptBelowMinimum: true });
     expect(accepted.line.belowMinOrderValue).toBe(880);
 

@@ -265,9 +265,9 @@ suite("finance", (it) => {
       const inSecond = yield* issuedInvoice(customerCode);
       expect(inSecond).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
       const closes = yield* (yield* SqlClient.SqlClient)<{ unposted: number }>`
-          SELECT unposted_count AS unposted FROM accounting_period_closes
-          WHERE year_no = 2627 AND period_no = 1
-        `;
+        SELECT unposted_count AS unposted FROM accounting_period_closes
+        WHERE year_no = 2627 AND period_no = 1
+      `;
       expect(closes[0]?.unposted).toBeGreaterThanOrEqual(2);
 
       // 'Only update where period matches' refuses period 1's invoice in period 2.
@@ -319,9 +319,9 @@ suite("finance", (it) => {
           lines: [{ description: "ZZ late", quantity: 1, price: 5 }],
         });
         yield* sql`
-            INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
-            VALUES (${supplierCode}, ${zz("SI")}, ${on}::date, 'CAD')
-          `;
+          INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+          VALUES (${supplierCode}, ${zz("SI")}, ${on}::date, 'CAD')
+        `;
       }
       const calendar = yield* rpc.getAccountingCalendar();
       expect(calendar).toMatchObject({
@@ -334,10 +334,10 @@ suite("finance", (it) => {
 
       yield* rpc.closeAccountingPeriod({ yearNo: 1112, periodNo: 1 });
       const closes = yield* sql`
-          SELECT unposted_count AS unposted, pending_count AS pending,
-                 supplier_unposted_count AS "supplierUnposted"
-          FROM accounting_period_closes
-        `;
+        SELECT unposted_count AS unposted, pending_count AS pending,
+               supplier_unposted_count AS "supplierUnposted"
+        FROM accounting_period_closes
+      `;
       expect(closes).toEqual([{ unposted: 1, pending: 1, supplierUnposted: 1 }]);
     },
   );
@@ -383,14 +383,14 @@ suite("finance", (it) => {
     // US$100 at 1.30: GST 6.50, PST 9.10. And one with no rate, named instead of counted.
     const usd = yield* raise([{ price: 100 }], "2019-03-15");
     yield* sql`
-          UPDATE invoices SET currency_code = 'USD', exchange_rate = 1.3
-          WHERE invoice_no = ${usd.invoiceNo}
-        `;
+      UPDATE invoices SET currency_code = 'USD', exchange_rate = 1.3
+      WHERE invoice_no = ${usd.invoiceNo}
+    `;
     const noRate = yield* raise([{ price: 100 }], "2019-03-15");
     yield* sql`
-          UPDATE invoices SET currency_code = 'USD', exchange_rate = NULL
-          WHERE invoice_no = ${noRate.invoiceNo}
-        `;
+      UPDATE invoices SET currency_code = 'USD', exchange_rate = NULL
+      WHERE invoice_no = ${noRate.invoiceNo}
+    `;
     // Outside the period, and still pending: neither counts.
     yield* raise([{ price: 1000 }], "2019-04-01");
     yield* rpc.createManualInvoice({
@@ -498,16 +498,16 @@ suite("finance", (it) => {
   it("keeps an issued invoice's address, terms and due date when the account changes", function* () {
     const customerCode = yield* customer();
     const account = (street: string, terms: string, taxNumber: string) => sql`
-        UPDATE customers SET address_lines = ${[street]}, city = 'Testville', region = 'BC',
-                             payment_terms = ${terms}, tax_number = ${taxNumber}
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET address_lines = ${[street]}, city = 'Testville', region = 'BC',
+                           payment_terms = ${terms}, tax_number = ${taxNumber}
+      WHERE code = ${customerCode}
+    `;
     yield* account("1 ZZ Street", "Prepaid", "ZZ-1");
     const [site] = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
-        VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
+      VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     const raise = rpc.createManualInvoice({
       customerCode,
       deliveryAddressId: site!.id,
@@ -567,8 +567,8 @@ suite("finance", (it) => {
       sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
     const repOf = (invoiceNo: number) =>
       sql<{ rep: string | null }>`
-          SELECT rep_code AS rep FROM invoices WHERE invoice_no = ${invoiceNo}
-        `.pipe(Effect.map((rows) => rows[0]!.rep));
+        SELECT rep_code AS rep FROM invoices WHERE invoice_no = ${invoiceNo}
+      `.pipe(Effect.map((rows) => rows[0]!.rep));
     const raise = rpc.createManualInvoice({
       customerCode,
       lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
@@ -654,14 +654,14 @@ suite("finance", (it) => {
       ]);
       // A BOL's freight line is left out whatever it says.
       yield* sql`
-          UPDATE invoice_lines SET charge_for = 'freight' WHERE id = ${sold.lines[4]!.id}
-        `;
+        UPDATE invoice_lines SET charge_for = 'freight' WHERE id = ${sold.lines[4]!.id}
+      `;
       // An item is never left out, even one called a pallet.
       const pallet = yield* raise([{ description: "ZZ pallet boxes", quantity: 10, price: 1 }]);
       yield* sql`
-          UPDATE invoice_lines SET part_id = (SELECT id FROM parts LIMIT 1)
-          WHERE id = ${pallet.lines[0]!.id}
-        `;
+        UPDATE invoice_lines SET part_id = (SELECT id FROM parts LIMIT 1)
+        WHERE id = ${pallet.lines[0]!.id}
+      `;
       const later = yield* raise(
         [{ description: "ZZ boxes", quantity: 1, price: 9 }],
         day("2026-12-01"),

@@ -120,12 +120,12 @@ suite("queues", (it) => {
     const machine = yield* fixtures.machine();
     const plannedFor = (day: string) =>
       sql`
-          UPDATE job_operations SET planned_on = ${day}::date WHERE wo_no = ${job.woNo}
-        `.pipe(Effect.orDie, Effect.andThen(stateOf()));
+        UPDATE job_operations SET planned_on = ${day}::date WHERE wo_no = ${job.woNo}
+      `.pipe(Effect.orDie, Effect.andThen(stateOf()));
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-        VALUES (${job.woNo}, 10, ${machine}, 1000)
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+      VALUES (${job.woNo}, 10, ${machine}, 1000)
+    `;
     expect(boardLateForRun(yield* stateOf())).toBe(false);
     const early = yield* plannedFor(addDays(today, 6));
     expect(early).toMatchObject({ lastDueOn: dueOn, runsOn: addDays(today, 6) });
@@ -143,23 +143,23 @@ suite("queues", (it) => {
       .pipe(Effect.map((all) => all.find((p) => p.worksOrderNo === unordered.woNo)));
     expect((yield* proposalOf)?.runsOn).toBe(null);
     yield* sql`
-        UPDATE job_operations SET planned_on = ${dueOn}::date WHERE wo_no = ${unordered.woNo}
-      `;
+      UPDATE job_operations SET planned_on = ${dueOn}::date WHERE wo_no = ${unordered.woNo}
+    `;
     expect(yield* proposalOf).toMatchObject({ runsOn: dueOn, requiredBy: dueOn });
 
     // Board in and held for the job: received; once some is issued: issued.
     const palletId = yield* firstId(sql`
-        INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${job.boardPartId}, 600, ${job.woNo})
-        RETURNING id
-      `);
+      INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${job.boardPartId}, 600, ${job.woNo})
+      RETURNING id
+    `);
     expect(yield* stateOf()).toMatchObject({ state: "received", heldQty: 600 });
     const toIssue = yield* rpc.listPallets({ boardToIssue: true, worksOrderNo: job.woNo });
     expect(toIssue.map((p) => p.id)).toEqual([palletId]);
 
     yield* sql`
-        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
-        VALUES (${job.woNo}, ${palletId}, ${job.boardPartId}, 600)
-      `;
+      INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
+      VALUES (${job.woNo}, ${palletId}, ${job.boardPartId}, 600)
+    `;
     yield* sql`UPDATE pallets SET quantity = 0 WHERE id = ${palletId}`;
     expect(yield* stateOf()).toMatchObject({ state: "issued", issuedQty: 600 });
     expect(yield* rpc.listPallets({ boardToIssue: true, worksOrderNo: job.woNo })).toHaveLength(0);
@@ -229,15 +229,15 @@ suite("queues", (it) => {
     const cheap = yield* fixtures.supplier();
     const dear = yield* fixtures.supplier();
     yield* sql`
-        INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, supplier_ref)
-        VALUES (${dear}, ${partId}, 1.25, 'EAC', 'D-1'), (${cheap}, ${partId}, 0.9, 'EAC', 'C-1')
-      `;
+      INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, supplier_ref)
+      VALUES (${dear}, ${partId}, 1.25, 'EAC', 'D-1'), (${cheap}, ${partId}, 0.9, 'EAC', 'C-1')
+    `;
     // What its quote counted on it costing, at 250 and at 1,000 each.
     yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}`;
     yield* sql`
-        INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000, price_each)
-        VALUES (${specVersionId}, 1, 250, 820, 1.4), (${specVersionId}, 2, 1000, 760, 1.2)
-      `;
+      INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000, price_each)
+      VALUES (${specVersionId}, 1, 250, 820, 1.4), (${specVersionId}, 2, 1000, 760, 1.2)
+    `;
     const { orderNo, lineId } = yield* order(customerCode, partId, "bought_in");
 
     const listed = (yield* rpc.listBoughtInLinesToOrder({})).find(
@@ -378,10 +378,10 @@ suite("queues", (it) => {
 
     const task = (assignedTo: string, dueOn: string, done = false) =>
       sql`
-          INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, completed_at)
-          VALUES (${customerCode}, ${taskType}, ${assignedTo}, ${dueOn}::date,
-                  ${done ? new Date() : null})
-        `;
+        INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, completed_at)
+        VALUES (${customerCode}, ${taskType}, ${assignedTo}, ${dueOn}::date,
+                ${done ? new Date() : null})
+      `;
     yield* task(email, addDays(today, -2));
     yield* task(email, today);
     yield* task(email, addDays(today, 1));
@@ -402,9 +402,9 @@ suite("queues", (it) => {
         const before = yield* rpc.workQueues({ asOf: today });
         yield* sql`DELETE FROM job_operations WHERE wo_no = ${unrouted.woNo}`;
         yield* sql`
-            UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
-            WHERE wo_no = ${planned.woNo}
-          `;
+          UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
+          WHERE wo_no = ${planned.woNo}
+        `;
         const after = yield* rpc.workQueues({ asOf: today });
         expect(after.jobsWithoutRoute).toBe(before.jobsWithoutRoute! + 1);
         expect(after.planArrears).toBe(before.planArrears! + 1);
@@ -466,9 +466,9 @@ suite("the cheapest supplier of a bought-in item", (it) => {
   it.rolledBack("compares US and Canadian prices in Canadian dollars", function* () {
     yield* fixtures.referenceCode("currency", "USD");
     yield* sql`
-          INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.38)
-          ON CONFLICT (rate_date) DO UPDATE SET rate = 1.38
-        `;
+      INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.38)
+      ON CONFLICT (rate_date) DO UPDATE SET rate = 1.38
+    `;
     // US$1.00 is C$1.38.
     expect(
       yield* listed({

@@ -228,9 +228,9 @@ suite("despatch parity", (it) => {
     });
     expect(moved.deliveryAddressId).toBe(yard);
     const orders = yield* sql`
-        SELECT order_no AS id, delivery_address_id AS "addressId" FROM sales_orders
-        WHERE order_no IN ${sql.in([home.orderNo, toDepot.orderNo])} ORDER BY order_no
-      `.pipe(
+      SELECT order_no AS id, delivery_address_id AS "addressId" FROM sales_orders
+      WHERE order_no IN ${sql.in([home.orderNo, toDepot.orderNo])} ORDER BY order_no
+    `.pipe(
       Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, addressId: Schema.NullOr(Schema.Int) }))),
     );
     expect(orders.map((o) => o.addressId)).toEqual([yard, yard]);
@@ -304,9 +304,9 @@ suite("despatch parity", (it) => {
       weightKg: 20,
     });
     yield* sql`
-          UPDATE spec_versions v SET pallet_type_code = ${palletType}
-          FROM parts p WHERE p.id = ${partId} AND v.id = p.spec_version_id
-        `;
+      UPDATE spec_versions v SET pallet_type_code = ${palletType}
+      FROM parts p WHERE p.id = ${partId} AND v.id = p.spec_version_id
+    `;
     const typed = yield* rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
     expect(typed[0]!.palletTypeCode).toBe(palletType);
 
@@ -323,10 +323,10 @@ suite("despatch parity", (it) => {
       { partId, quantity: 100, dueOn: "2026-12-04" },
     ]);
     const [callOff] = yield* sql`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-        VALUES (${b.lineIds[1]!}, 1, '2026-12-04', 50), (${b.lineIds[1]!}, 2, '2026-12-10', 50)
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${b.lineIds[1]!}, 1, '2026-12-04', 50), (${b.lineIds[1]!}, 2, '2026-12-10', 50)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
 
     const result = yield* rpc.rescheduleDeliveries({
       dueOn: day("2026-12-18"),
@@ -338,15 +338,15 @@ suite("despatch parity", (it) => {
     });
     expect(result.moved).toBe(3);
     const lines = yield* sql`
-        SELECT id, due_on::text AS "dueOn" FROM sales_order_lines
-        WHERE id IN ${sql.in([a.lineIds[0]!, b.lineIds[0]!, b.lineIds[1]!])} ORDER BY id
-      `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, dueOn: Schema.String }))));
+      SELECT id, due_on::text AS "dueOn" FROM sales_order_lines
+      WHERE id IN ${sql.in([a.lineIds[0]!, b.lineIds[0]!, b.lineIds[1]!])} ORDER BY id
+    `.pipe(Effect.flatMap(Rows(Schema.Struct({ id: Schema.Int, dueOn: Schema.String }))));
     expect(lines.map((l) => l.dueOn)).toEqual(["2026-12-18", "2026-12-18", "2026-12-04"]);
     // The moved instalment is now the later one, renumbered in date order.
     const callOffs = yield* sql`
-        SELECT id, seq, due_on::text AS "dueOn" FROM sales_order_call_offs
-        WHERE sales_order_line_id = ${b.lineIds[1]!} ORDER BY seq
-      `.pipe(
+      SELECT id, seq, due_on::text AS "dueOn" FROM sales_order_call_offs
+      WHERE sales_order_line_id = ${b.lineIds[1]!} ORDER BY seq
+    `.pipe(
       Effect.flatMap(
         Rows(Schema.Struct({ id: Schema.Int, seq: Schema.Int, dueOn: Schema.String })),
       ),
@@ -375,8 +375,8 @@ suite("despatch parity", (it) => {
       })
       .pipe(refusedAs("InvalidState"));
     const [still] = yield* sql`
-        SELECT due_on::text AS "dueOn" FROM sales_order_lines WHERE id = ${a.lineIds[0]!}
-      `.pipe(Effect.flatMap(Rows(Schema.Struct({ dueOn: Schema.String }))));
+      SELECT due_on::text AS "dueOn" FROM sales_order_lines WHERE id = ${a.lineIds[0]!}
+    `.pipe(Effect.flatMap(Rows(Schema.Struct({ dueOn: Schema.String }))));
     expect(still!.dueOn).toBe("2026-12-18");
 
     // Notes: added from the list, counted on its rows.
@@ -399,9 +399,9 @@ suite("despatch parity", (it) => {
       { partId, quantity: 100, price: 2, dueOn: "2026-12-10" },
     ]);
     yield* sql`
-        UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
-        WHERE order_no = ${order.orderNo}
-      `;
+      UPDATE sales_orders SET currency_code = 'USD', exchange_rate = 1.25
+      WHERE order_no = ${order.orderNo}
+    `;
     yield* pallet(partId, 300);
     // The values of both lists say which dollars they are.
     const [toShip] = yield* rpc.listDespatchableLines({ orderNo: order.orderNo });

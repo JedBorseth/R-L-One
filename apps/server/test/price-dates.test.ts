@@ -360,20 +360,20 @@ suite("customer increases with exclusions", (it) => {
     const grade = zz("G");
     const board = yield* fixtures.boardPart(grade);
     yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-        WHERE id = ${onGrade.specVersionId}
-      `;
+      UPDATE spec_versions SET stock_board_part_id = ${board.partId}
+      WHERE id = ${onGrade.specVersionId}
+    `;
     /** Price lists: the left-out item's, and one for sheets of the left-out grade. */
     const priceList = (partId: number) =>
       Effect.gen(function* () {
         const [row] = yield* sql<{ id: number }>`
-            INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-            RETURNING id
-          `;
+          INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
+          RETURNING id
+        `;
         yield* sql`
-            INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-            VALUES (${row!.id}, 0, 10)
-          `;
+          INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
+          VALUES (${row!.id}, 0, 10)
+        `;
         return row!.id;
       });
     const itemList = yield* priceList(
@@ -414,17 +414,17 @@ suite("customer increases with exclusions", (it) => {
     yield* rpc.applyPriceIncrease({ id: saved.id });
     const first = (specVersionId: number) =>
       sql<{ price: number }>`
-          SELECT price_each::float8 AS price FROM spec_qty_breaks
-          WHERE spec_version_id = ${specVersionId} ORDER BY seq LIMIT 1
-        `.pipe(Effect.map((rows) => rows[0]!.price));
+        SELECT price_each::float8 AS price FROM spec_qty_breaks
+        WHERE spec_version_id = ${specVersionId} ORDER BY seq LIMIT 1
+      `.pipe(Effect.map((rows) => rows[0]!.price));
     expect(yield* first(raised.specVersionId)).toBe(2.2);
     expect(yield* first(item.specVersionId)).toBe(2);
     expect(yield* first(onGrade.specVersionId)).toBe(2);
     const list = (id: number) =>
       sql<{ price: number }>`
-          SELECT price_each::float8 AS price FROM customer_price_bands
-          WHERE customer_price_id = ${id}
-        `.pipe(Effect.map((rows) => rows[0]!.price));
+        SELECT price_each::float8 AS price FROM customer_price_bands
+        WHERE customer_price_id = ${id}
+      `.pipe(Effect.map((rows) => rows[0]!.price));
     expect(yield* Effect.all([list(itemList), list(sheetList), list(otherList)])).toEqual([
       10, 10, 11,
     ]);

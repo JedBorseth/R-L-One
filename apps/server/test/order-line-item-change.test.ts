@@ -75,9 +75,9 @@ const correctedVersion = (
 type Step = { seq: number; machineCode: string; plannedOn: string | null };
 const stepsOf = (woNo: number) =>
   rows(sql<Step>`
-      SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
-      FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
-    `);
+    SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
+    FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
+  `);
 
 const jobRow = (woNo: number) =>
   Effect.gen(function* () {
@@ -154,8 +154,8 @@ suite("changing an order line's item", (it) => {
     expect(yield* stepsOf(woNo)).toEqual(before);
 
     const [status] = yield* rows(sql<{ status: string }>`
-        SELECT status FROM spec_versions WHERE id = ${versionId}
-      `);
+      SELECT status FROM spec_versions WHERE id = ${versionId}
+    `);
     expect(status!.status).toBe("live");
   });
 
@@ -224,10 +224,10 @@ suite("cancelling a line whose job has started", (it) => {
     expect(job.status).toBe("complete");
     expect(job.reason).toBe("Order line cancelled");
     const [left] = yield* rows(sql<{ quantity: number; leftover: string }>`
-        SELECT pl.quantity::float8 AS quantity,
-               (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
-        FROM pallets pl WHERE pl.id = ${pallet}
-      `);
+      SELECT pl.quantity::float8 AS quantity,
+             (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
+      FROM pallets pl WHERE pl.id = ${pallet}
+    `);
     expect(left).toEqual({ quantity: 0, leftover: "waste" });
   });
 
@@ -237,9 +237,9 @@ suite("cancelling a line whose job has started", (it) => {
     yield* orders.cancelOrderLine({ lineId: line.id, madeStock: "stock" });
     expect((yield* jobRow(woNo)).status).toBe("complete");
     const [left] = yield* rows(sql<{ quantity: number; woNo: number | null }>`
-        SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
-        WHERE id = ${pallet}
-      `);
+      SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
+      WHERE id = ${pallet}
+    `);
     expect(left).toEqual({ quantity: 120, woNo: null });
   });
 

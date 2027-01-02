@@ -138,10 +138,10 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
 
       // More material waste in the boxes rates (rolled back with the test).
       yield* sql`
-          INSERT INTO quoting_rates (rates_key, value) VALUES ('boxes', '{"wasteNormal": 2, "wasteSmall": 2.5}')
-          ON CONFLICT (rates_key)
-          DO UPDATE SET value = quoting_rates.value || '{"wasteNormal": 2, "wasteSmall": 2.5}'::jsonb
-        `;
+        INSERT INTO quoting_rates (rates_key, value) VALUES ('boxes', '{"wasteNormal": 2, "wasteSmall": 2.5}')
+        ON CONFLICT (rates_key)
+        DO UPDATE SET value = quoting_rates.value || '{"wasteNormal": 2, "wasteSmall": 2.5}'::jsonb
+      `;
 
       const preview = yield* rpc.previewSpecRecost({ machineCode: machine });
       expect(preview.scopeLabel).toContain(machine);
@@ -195,9 +195,9 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
       const setChip = (prices: ReadonlyArray<number>) => {
         const value = JSON.stringify({ chip: { label: "ZZ chip", prices } });
         return sql`
-            INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
-            ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
-          `;
+          INSERT INTO quoting_rates (rates_key, value) VALUES ('partition', ${value}::jsonb)
+          ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
+        `;
       };
       const chips = [100, 90, 80, 70, 60];
       yield* setChip(chips);
@@ -209,10 +209,10 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
         setupFigures: Object.fromEntries(chips.map((p, i) => [`chip${i}`, p])),
       });
       yield* sql`
-          UPDATE spec_costings c SET quote_type = 'partition', inputs = ${inputs}::jsonb
-          FROM spec_versions v JOIN specs s ON s.id = v.spec_id
-          WHERE v.id = c.spec_version_id AND s.item_no = ${spec.specNo}
-        `;
+        UPDATE spec_costings c SET quote_type = 'partition', inputs = ${inputs}::jsonb
+        FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+        WHERE v.id = c.spec_version_id AND s.item_no = ${spec.specNo}
+      `;
       const costAt = rpc
         .previewSpecRecost({ machineCode: machine })
         .pipe(Effect.map((p) => p.items[0]!.breaks[0]!.newCostPer1000!));
@@ -265,9 +265,9 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
       deletedBy: "ZZ Test",
     });
     const snapshot = yield* sql<{ breaks: number }>`
-        SELECT jsonb_array_length(snapshot -> 'versions' -> 0 -> 'breaks') AS breaks
-        FROM spec_deletions WHERE item_no = ${unused.specNo}
-      `;
+      SELECT jsonb_array_length(snapshot -> 'versions' -> 0 -> 'breaks') AS breaks
+      FROM spec_deletions WHERE item_no = ${unused.specNo}
+    `;
     expect(snapshot[0]!.breaks).toBe(2);
   });
 });

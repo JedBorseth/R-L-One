@@ -31,10 +31,10 @@ suite("tooling CAD revisions", (it) => {
     const customer = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customer);
     yield* sql`
-          UPDATE spec_versions SET number_out_deckle = 2, number_out_chop = 3,
-                 die_width_16ths = 640, die_length_16ths = 768
-          WHERE spec_id = ${spec.specId}
-        `;
+      UPDATE spec_versions SET number_out_deckle = 2, number_out_chop = 3,
+             die_width_16ths = 640, die_length_16ths = 768
+      WHERE spec_id = ${spec.specId}
+    `;
 
     // Two revisions on the item: B, approved later, is current; A is old.
     const revA = yield* itemCad(spec.specId, "A", 10);

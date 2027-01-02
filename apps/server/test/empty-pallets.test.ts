@@ -32,32 +32,32 @@ suite("empty pallets", (it) => {
       const size = newSize();
       const twin = size.replace(/\s+/g, "").replace("x", "");
       yield* sql`
-          INSERT INTO reference_codes (kind, code, description)
-          VALUES ('pallet_type', ${twin}, ${size}), ('pallet_type', ${size}, ${size})
-        `;
+        INSERT INTO reference_codes (kind, code, description)
+        VALUES ('pallet_type', ${twin}, ${size}), ('pallet_type', ${size}, ${size})
+      `;
       const customerCode = yield* fixtures.customer();
       const { specVersionId } = yield* fixtures.spec(customerCode);
       yield* sql`
-          UPDATE spec_versions SET pallet_type_code = ${twin} WHERE id = ${specVersionId}
-        `;
+        UPDATE spec_versions SET pallet_type_code = ${twin} WHERE id = ${specVersionId}
+      `;
 
       // Only these two codes: other tests' pallet types are left alone.
       yield* sql`
-          SELECT merge_pallet_type_duplicates(ARRAY[${twin}, ${size}]::text[])
-        `;
+        SELECT merge_pallet_type_duplicates(ARRAY[${twin}, ${size}]::text[])
+      `;
 
       const codes = yield* sql`
-          SELECT code, active FROM reference_codes
-          WHERE kind = 'pallet_type' AND code IN (${twin}, ${size}) ORDER BY active DESC
-        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+        SELECT code, active FROM reference_codes
+        WHERE kind = 'pallet_type' AND code IN (${twin}, ${size}) ORDER BY active DESC
+      `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
       expect(codes).toEqual([
         { code: size, active: true },
         { code: twin, active: false },
       ]);
       const [item] = yield* sql`
-          SELECT pallet_type_code AS code, true AS active FROM spec_versions
-          WHERE id = ${specVersionId}
-        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+        SELECT pallet_type_code AS code, true AS active FROM spec_versions
+        WHERE id = ${specVersionId}
+      `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
       expect(item?.code).toBe(size);
     },
   );
@@ -105,9 +105,9 @@ suite("empty pallets", (it) => {
     const machine = yield* fixtures.machine();
     const { specVersionId } = yield* fixtures.spec(customerCode, { machines: [machine] });
     yield* sql`
-        UPDATE spec_versions SET pallet_type_code = ${code}, pallet_qty = 200
-        WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET pallet_type_code = ${code}, pallet_qty = 200
+      WHERE id = ${specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const { woNo } = yield* rpc.createStockWorksOrder({
       partId,

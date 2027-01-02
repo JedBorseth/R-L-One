@@ -53,13 +53,13 @@ suite("invoicing parity", (it) => {
 
     // The customer's price list from 600 up.
     const [price] = yield* sql`
-          INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+      INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
     yield* sql`
-          INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-          VALUES (${price!.id}, 600, 1.75)
-        `;
+      INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
+      VALUES (${price!.id}, 600, 1.75)
+    `;
     const atBand = yield* rpc.manualInvoiceLineDefaults({ customerCode, partId, quantity: 700 });
     expect(atBand).toMatchObject({ price: 1.75, priceSource: "band" });
 
@@ -342,8 +342,8 @@ suite("invoicing parity", (it) => {
     const { partId } = yield* order(customerCode);
     const stockOf = (palletId: number) =>
       sql<{ quantity: number }>`
-            SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${palletId}
-          `.pipe(Effect.map((rows) => rows[0]!.quantity));
+        SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${palletId}
+      `.pipe(Effect.map((rows) => rows[0]!.quantity));
     const receive = (quantity: number) =>
       ledger
         .receive({ type: "production_receipt", partId, quantity, unitCost: 1, reference: "ZZ" })
@@ -374,9 +374,9 @@ suite("invoicing parity", (it) => {
     expect(yield* stockOf(older)).toBe(0);
     expect(yield* stockOf(newer)).toBe(100);
     const [movement] = yield* sql<{ type: string; reference: string }>`
-          SELECT type, reference FROM stock_movements
-          WHERE pallet_id = ${newer} ORDER BY id DESC LIMIT 1
-        `;
+      SELECT type, reference FROM stock_movements
+      WHERE pallet_id = ${newer} ORDER BY id DESC LIMIT 1
+    `;
     expect(movement).toEqual({
       type: "despatch_issue",
       reference: `Manual invoice ${shipped.invoiceNo}`,
@@ -482,10 +482,10 @@ suite("invoicing parity", (it) => {
       unitCost: number;
       locationCode: string;
     }>`
-          SELECT part_id AS "partId", quantity::float8 AS quantity,
-                 unit_cost::float8 AS "unitCost", location_code AS "locationCode"
-          FROM pallets WHERE id = ${returned!.palletId}
-        `;
+      SELECT part_id AS "partId", quantity::float8 AS quantity,
+             unit_cost::float8 AS "unitCost", location_code AS "locationCode"
+      FROM pallets WHERE id = ${returned!.palletId}
+    `;
     expect(pallet).toEqual({ partId, quantity: 100, unitCost: 1.3, locationCode: "WHSE" });
 
     // Some of it has gone again: the credit note cannot be voided until it is back.
@@ -510,8 +510,8 @@ suite("invoicing parity", (it) => {
       .pipe(Effect.orDie);
     yield* rpc.voidInvoice({ invoiceNo: credit.invoiceNo, reason: "ZZ" });
     const [after] = yield* sql<{ quantity: number }>`
-          SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${returned!.palletId}
-        `;
+      SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${returned!.palletId}
+    `;
     expect(after!.quantity).toBe(0);
   });
 

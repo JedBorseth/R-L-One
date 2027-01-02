@@ -172,10 +172,10 @@ suite("morning numbers RPC", (it) => {
     const l6 = yield* orderLine(customerCode, partId, addDays(mon, 20));
     const l7 = yield* orderLine(customerCode, partId, fri!);
     const callOffs = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-        VALUES (${l6}, 1, ${tue!}::date, 50), (${l6}, 2, ${addDays(mon, 10)}::date, 50)
-        RETURNING id
-      `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${l6}, 1, ${tue!}::date, 50), (${l6}, 2, ${addDays(mon, 10)}::date, 50)
+      RETURNING id
+    `;
     yield* despatch(customerCode, partId, march(2), [{ lineId: l3 }, { lineId: l4 }]);
     yield* despatch(customerCode, partId, tue!, [
       { lineId: l1 },
@@ -215,9 +215,9 @@ suite("morning numbers RPC", (it) => {
     yield* despatch(customerCode, partId, mon, [{ lineId: l11 }]);
     yield* deliveredAsShipped(customerCode);
     yield* sql`
-        UPDATE sales_order_lines SET despatched_qty = CASE WHEN id = ${l11} THEN 10 ELSE quantity END
-        WHERE part_id = ${partId} AND id <> ${l5}
-      `;
+      UPDATE sales_order_lines SET despatched_qty = CASE WHEN id = ${l11} THEN 10 ELSE quantity END
+      WHERE part_id = ${partId} AND id <> ${l5}
+    `;
 
     // Quotes won this week (largest break 1200) and earlier this month (300); one lost.
     yield* quote(customerCode, "won", wed!, [500, 1200]);
@@ -243,8 +243,8 @@ suite("morning numbers RPC", (it) => {
     });
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
     yield* sql`
-        UPDATE invoices SET invoice_date = ${march(4)}::date WHERE invoice_no = ${credit.invoiceNo}
-      `;
+      UPDATE invoices SET invoice_date = ${march(4)}::date WHERE invoice_no = ${credit.invoiceNo}
+    `;
 
     // Bookings: the first step finished on Tuesday (standard 0.5 h setup + 1000 at 1000 an
     // hour against 2 h booked), the second still running (0.5 h + 400 made, against 0.5 h);
@@ -391,9 +391,9 @@ suite("morning numbers RPC", (it) => {
           const lineId = yield* orderLine(customerCode, partId, dueOn);
           const despatchNo = yield* despatch(customerCode, partId, mon, [{ lineId }]);
           yield* sql`
-              UPDATE despatch_notes SET delivery_method = ${method}
-              WHERE despatch_no = ${despatchNo}
-            `;
+            UPDATE despatch_notes SET delivery_method = ${method}
+            WHERE despatch_no = ${despatchNo}
+          `;
           yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
           return { lineId, despatchNo };
         }).pipe(Effect.orDie);
@@ -464,9 +464,9 @@ suite("morning numbers RPC", (it) => {
 
       // Signed for, the first is on time in both.
       yield* sql`
-          UPDATE despatch_notes SET proof_on_file_at = now()
-          WHERE despatch_no = ${driven.despatchNo}
-        `;
+        UPDATE despatch_notes SET proof_on_file_at = now()
+        WHERE despatch_no = ${driven.despatchNo}
+      `;
       const signed = yield* listed;
       expect(signed).toMatchObject({ delivered: 3, onTime: 2 });
       expect(signed.rows.get(driven.lineId)).toEqual(["on_time", mon]);
@@ -475,8 +475,8 @@ suite("morning numbers RPC", (it) => {
 
   it.within(inSnapshot)("counts up to today when asked for days still to come", function* () {
     const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
-          SELECT current_date::text AS today
-        `;
+      SELECT current_date::text AS today
+    `;
     const on = (days: number) => day(addDays(today, days));
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode);
@@ -486,9 +486,9 @@ suite("morning numbers RPC", (it) => {
         const lineId = yield* orderLine(customerCode, partId, dueOn);
         const despatchNo = yield* despatch(customerCode, partId, shipsOn, [{ lineId }]);
         yield* sql`
-              UPDATE despatch_notes SET delivery_method = ${method}
-              WHERE despatch_no = ${despatchNo}
-            `;
+          UPDATE despatch_notes SET delivery_method = ${method}
+          WHERE despatch_no = ${despatchNo}
+        `;
         yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
         return lineId;
       }).pipe(Effect.orDie);
@@ -522,8 +522,8 @@ suite("morning numbers RPC", (it) => {
     "gives no share for days that haven't started, and still lists what is late",
     function* () {
       const [{ today } = { today: "" }] = yield* sql<{ today: string }>`
-          SELECT current_date::text AS today
-        `;
+        SELECT current_date::text AS today
+      `;
       const on = (days: number) => day(addDays(today, days));
       const customerCode = yield* fixtures.customer();
       const spec = yield* fixtures.spec(customerCode);
@@ -587,8 +587,8 @@ suite("morning numbers RPC", (it) => {
     const lineId = yield* orderLine(customerCode, partId, first);
     const despatchNo = yield* despatch(customerCode, partId, first, [{ lineId }]);
     yield* sql`
-          UPDATE despatch_notes SET delivery_method = 'carrier' WHERE despatch_no = ${despatchNo}
-        `;
+      UPDATE despatch_notes SET delivery_method = 'carrier' WHERE despatch_no = ${despatchNo}
+    `;
     yield* sql`UPDATE sales_order_lines SET despatched_qty = quantity WHERE id = ${lineId}`;
     expect(yield* january).toEqual({
       onTime: 1,

@@ -105,9 +105,9 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
         Effect.gen(function* () {
           const orderNo = yield* (yield* Sequences).next("sales_order");
           yield* sql`
-              INSERT INTO sales_orders (order_no, customer_code, delivery_address_id)
-              VALUES (${orderNo}, ${customerCode}, ${deliveryAddressId ?? null})
-            `;
+            INSERT INTO sales_orders (order_no, customer_code, delivery_address_id)
+            VALUES (${orderNo}, ${customerCode}, ${deliveryAddressId ?? null})
+          `;
           return orderNo;
         });
       // addOrderLine (a repeat) reads the order's address: depot, other address, none.
@@ -209,10 +209,10 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
 
       // The item is costed again: a recost keeps each band's markup over its cost.
       yield* sql`
-          UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
-          WHERE quantity = 1000
-            AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
-        `;
+        UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
+        WHERE quantity = 1000
+          AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
+      `;
       const recost = yield* rpc.getDeliverToPricing({ customerPriceId: list.id });
       expect(recost.bands.map(recostedPrice)).toEqual([1.95, 1.76]);
       // At an unchanged cost a price stays as it is, however many decimals it has.
@@ -275,10 +275,10 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
 
         // The item goes from 1.00 to 1.10: a recost alone passes the 10% on.
         yield* sql`
-            UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
-            WHERE quantity = 1000
-              AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
-          `;
+          UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
+          WHERE quantity = 1000
+            AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
+        `;
         expect(yield* state).toEqual({ approved: true, prices: [2], recosted: [2.2] });
 
         // A 10% increase passes the same rise on, so there is nothing left to recost.
@@ -305,10 +305,10 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
     it.rolledBack("works a US dollar list's margins out in US dollars", function* () {
       // The company's settings first, as every test that sets them: one order of locks.
       yield* sql`
-            INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
-            ON CONFLICT (id) DO UPDATE
-            SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
-          `;
+        INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}'::jsonb)
+        ON CONFLICT (id) DO UPDATE
+        SET value = quoting_settings.value || '{"usdSell": 1.25}'::jsonb
+      `;
       const { customerCode, partId } = yield* repeatPart;
       const depot = yield* deliveryAddress(customerCode, 2);
       // The item costs C$1.00 at 1,000, which is US$0.80.

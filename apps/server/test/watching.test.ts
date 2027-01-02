@@ -138,8 +138,8 @@ suite("watching records", (it) => {
       yield* watch(person, "salesOrder", orderNo);
     }
     yield* sql`
-        INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
-      `;
+      INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
+    `;
     yield* sql`UPDATE staff_roles SET role = 'driver' WHERE user_id = ${moved.id}`;
 
     yield* comment(testUser, code, "Anyone?");
@@ -182,8 +182,8 @@ suite("watching records", (it) => {
     // carry the roles they had.
     yield* sql`UPDATE staff_roles SET role = 'driver' WHERE user_id = ${moved.id}`;
     yield* sql`
-        INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
-      `;
+      INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${left.id}, ${testUser.id})
+    `;
     expect(yield* get(moved)).toEqual({ watching: true, others: [] });
     expect(yield* get(left, ` ${code.toLowerCase()} `)).toEqual({ watching: true, others: [] });
     expect(yield* get(stopped)).toEqual({ watching: false, others: [] });
@@ -306,9 +306,9 @@ suite("watching records", (it) => {
       yield* sql`SELECT set_config('rlone.user_id', ${testUser.id}, true)`;
       yield* sql`UPDATE quotes SET status = 'sent' WHERE quote_no = ${quote.quoteNo}`;
       yield* sql`
-          INSERT INTO notifications (user_id, kind, record_kind, record_key, record_label, path, excerpt)
-          VALUES (${writer.id}, 'assigned', 'quote', ${String(quote.quoteNo)}, 'ZZ', '/', 'ZZ')
-        `;
+        INSERT INTO notifications (user_id, kind, record_kind, record_key, record_label, path, excerpt)
+        VALUES (${writer.id}, 'assigned', 'quote', ${String(quote.quoteNo)}, 'ZZ', '/', 'ZZ')
+      `;
       yield* changes.send(testUser);
     }).pipe(sql.withTransaction);
     expect(yield* bell(writer)).toEqual(["assigned ZZ: ZZ"]);
@@ -428,6 +428,7 @@ suite("watching records", (it) => {
   });
 
   it("saves though a push fails, and pushes only once the save has landed", function* () {
+    const sql = yield* SqlClient.SqlClient;
     const code = yield* fixtures.customer(zz("WM"));
     const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     yield* browser(watcher);
@@ -437,8 +438,8 @@ suite("watching records", (it) => {
       // What another connection can see when the push goes out, then a crash.
       send: () =>
         sql<{ n: number }>`
-            SELECT count(*)::int AS n FROM comments WHERE record_key = ${code}
-          `.pipe(
+          SELECT count(*)::int AS n FROM comments WHERE record_key = ${code}
+        `.pipe(
           Effect.orDie,
           Effect.tap((rows) => Effect.sync(() => seen.push(rows[0]!.n))),
           Effect.andThen(Effect.die("ZZ the push service crashed")),

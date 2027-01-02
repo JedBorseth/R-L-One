@@ -179,10 +179,10 @@ suite("linerboard combinations", (it) => {
   it("prints it on a board PO raised by hand, for a job or for stock", function* () {
     const s = yield* setup(gradeCombination, itemCombination);
     const sheetId = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths)
-        VALUES (${zz("B")}, 'board', 'Test sheet', ${s.material.id}, 602, 736)
-        RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths)
+      VALUES (${zz("B")}, 'board', 'Test sheet', ${s.material.id}, 602, 736)
+      RETURNING id
+    `);
     const po = yield* rpc.createPurchaseOrder({
       type: "board",
       supplierCode: s.supplier,

@@ -30,17 +30,17 @@ suite("board price breaks", (it) => {
     const { specVersionId } = yield* fixtures.spec(customer);
     // Two 19 1/2" x 48" blanks from a 40" x 48" sheet.
     yield* sql`
-          UPDATE spec_versions
-          SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
-              trim_deckle_16ths = 16, blank_width_16ths = 312, blank_length_16ths = 768
-          WHERE id = ${specVersionId}
-        `;
+      UPDATE spec_versions
+      SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
+          trim_deckle_16ths = 16, blank_width_16ths = 312, blank_length_16ths = 768
+      WHERE id = ${specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const [job] = yield* sql<{ woNo: number }>`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-          VALUES (next_number('sales_order'), ${partId}, 750, current_date + 14)
-          RETURNING wo_no AS "woNo"
-        `;
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 750, current_date + 14)
+      RETURNING wo_no AS "woNo"
+    `;
     const proposal = (yield* rpc.listJobBoardProposals({})).find(
       (p) => p.worksOrderNo === job!.woNo,
     );
@@ -76,8 +76,8 @@ suite("board price breaks", (it) => {
     yield* fixtures.referenceCode("location", "WHSE");
     const supplierCode = yield* fixtures.supplier();
     yield* sql`
-          UPDATE suppliers SET board_breaks_per_order = true WHERE code = ${supplierCode}
-        `;
+      UPDATE suppliers SET board_breaks_per_order = true WHERE code = ${supplierCode}
+    `;
     // Two 48" x 96" sizes (32 ft2).
     const sheet = Effect.gen(function* () {
       const { materialId, partId } = yield* fixtures.boardPart(zz("G"), 768, 1536);

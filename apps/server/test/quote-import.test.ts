@@ -315,14 +315,14 @@ layer(TestLive)("loading old quotes", (it) => {
     expect(quote?.aiConversion?.notes).not.toContain("Not matched");
     expect(yield* sql`SELECT 1 FROM specs WHERE id = ${specId}`).toHaveLength(0);
     const files = yield* sql<{ name: string }>`
-        SELECT a.file_name AS name FROM attachments a JOIN quotes q ON q.id = a.quote_id
-        WHERE q.quote_no = ${quote!.quoteNo}
-      `;
+      SELECT a.file_name AS name FROM attachments a JOIN quotes q ON q.id = a.quote_id
+      WHERE q.quote_no = ${quote!.quoteNo}
+    `;
     expect(files.map((f) => f.name)).toEqual(["ZZ Docket.xlsx"]);
     const said = yield* sql<{ body: string }>`
-        SELECT body FROM comments
-        WHERE record_kind = 'quote' AND record_key = ${String(quote!.quoteNo)}
-      `;
+      SELECT body FROM comments
+      WHERE record_kind = 'quote' AND record_key = ${String(quote!.quoteNo)}
+    `;
     expect(said.map((c) => c.body)).toEqual(["ZZ is this the new die?"]);
     // Run again, there is nothing left to move.
     expect(yield* ItemsToQuotes.use((s) => s.run({ dryRun: false, itemNos: [itemNo] }))).toEqual(
@@ -336,9 +336,9 @@ layer(TestLive)("loading old quotes", (it) => {
     const checkedId = yield* loadedItem(checked, customer);
     const chargedId = yield* loadedItem(charged, customer);
     yield* sql`
-        UPDATE specs SET ai_reviewed_at = now(), ai_reviewed_by = ${testUser.id}
-        WHERE id = ${checkedId}
-      `;
+      UPDATE specs SET ai_reviewed_at = now(), ai_reviewed_by = ${testUser.id}
+      WHERE id = ${checkedId}
+    `;
     yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${chargedId}, 2)`;
     yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${chargedId}`;
     const run = yield* ItemsToQuotes.use((s) =>

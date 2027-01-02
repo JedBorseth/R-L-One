@@ -225,15 +225,15 @@ suite("dashboard numbers", (it) => {
       // for the first of them.
       const calledOff = yield* orderWithJob({ callOffs: true });
       yield* sql`
-            INSERT INTO pallets (part_id, quantity) VALUES (${calledOff.partId}, 1000)
-          `;
+        INSERT INTO pallets (part_id, quantity) VALUES (${calledOff.partId}, 1000)
+      `;
       // Another line wants the same stock, and is due after they have taken it all.
       yield* sql`
-            INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                           price_unit_code, due_on)
-            SELECT l.order_no, 2, l.part_id, 'sales_only', 100, 1, 'EAC', ${addDays(today, 60)}::date
-            FROM sales_order_lines l WHERE l.part_id = ${calledOff.partId}
-          `;
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, due_on)
+        SELECT l.order_no, 2, l.part_id, 'sales_only', 100, 1, 'EAC', ${addDays(today, 60)}::date
+        FROM sales_order_lines l WHERE l.part_id = ${calledOff.partId}
+      `;
 
       const tiles = yield* rpc.workQueues({ asOf: today });
       expect(tiles.jobsToBookToStock).toBe(before.jobsToBookToStock! + 2);
@@ -256,9 +256,9 @@ suite("dashboard numbers", (it) => {
 
       // The Order schedule's value of the late lines is what is still to ship of them.
       yield* sql`
-            UPDATE sales_order_lines SET due_on = ${yesterday}, despatched_qty = 40
-            WHERE part_id = ${calledOff.partId} AND line_no = 2
-          `;
+        UPDATE sales_order_lines SET due_on = ${yesterday}, despatched_qty = 40
+        WHERE part_id = ${calledOff.partId} AND line_no = 2
+      `;
       const { overdueLines } = yield* rpc.orderBookSummary({ asOf: today, months: 1 });
       const late = yield* whole((at) =>
         rpc.pageOrderLines({ outstandingOnly: true, dueTo: yesterday, ...at }),
@@ -277,9 +277,9 @@ suite("dashboard numbers", (it) => {
           title: "ZZ partition",
         });
         yield* sql`
-              UPDATE quotes SET status = 'won', decided_at = ${decidedOn}::date + time '10:00'
-              WHERE quote_no = ${quoteNo}
-            `;
+          UPDATE quotes SET status = 'won', decided_at = ${decidedOn}::date + time '10:00'
+          WHERE quote_no = ${quoteNo}
+        `;
       }
       const { quotesWon } = yield* rpc.morningNumbers({ asOf: today });
       for (const { from, count } of [quotesWon!.week, quotesWon!.month]) {
@@ -297,9 +297,9 @@ suite("dashboard numbers", (it) => {
         const orderNo = yield* (yield* Sequences).next("sales_order");
         placed[status] = orderNo;
         yield* sql`
-              INSERT INTO sales_orders (order_no, customer_code, order_date, status)
-              VALUES (${orderNo}, ${customerCode}, ${today}::date, ${status})
-            `;
+          INSERT INTO sales_orders (order_no, customer_code, order_date, status)
+          VALUES (${orderNo}, ${customerCode}, ${today}::date, ${status})
+        `;
       }
       const { ordersTaken } = yield* rpc.dashboardSummary({ asOf: today });
       const { months } = yield* rpc.orderBookSummary({ asOf: today, months: 1 });

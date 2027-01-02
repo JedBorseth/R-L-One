@@ -232,9 +232,9 @@ layer(RpcHandlers.pipe(Layer.provideMerge(SqlLive)))("roles and permissions", (i
             `;
       }
       const connections = sql<{ id: string }>`
-            SELECT user_id AS id FROM auth_oauth_refresh_token
-            WHERE user_id IN ${sql.in([user.id, other.id])}
-          `.pipe(Effect.map((rows) => rows.map((r) => r.id)));
+        SELECT user_id AS id FROM auth_oauth_refresh_token
+        WHERE user_id IN ${sql.in([user.id, other.id])}
+      `.pipe(Effect.map((rows) => rows.map((r) => r.id)));
       expect(yield* connections).toHaveLength(2);
       const before = yield* rpc.listStaffMembers().pipe(as(admin));
       expect(before.find((m) => m.id === user.id)?.activeSessions).toBe(1);

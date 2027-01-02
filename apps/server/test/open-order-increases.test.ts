@@ -309,9 +309,9 @@ suite("customer price increases on open orders", (it) => {
 
   it.rolledBack("raises a US dollar order in its own dollars, at its own rate", function* () {
     yield* sql`
-          INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}')
-          ON CONFLICT (id) DO UPDATE SET value = quoting_settings.value || '{"usdSell": 1.25}'
-        `;
+      INSERT INTO quoting_settings (id, value) VALUES (1, '{"usdSell": 1.25}')
+      ON CONFLICT (id) DO UPDATE SET value = quoting_settings.value || '{"usdSell": 1.25}'
+    `;
     const { customerCode, spec } = yield* account("USD");
     // C$1.50 / 1.25, then the raised C$1.65 / 1.25.
     const line = yield* order(spec.specNo, 1000);

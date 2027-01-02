@@ -453,7 +453,7 @@ const Count = Schema.Array(Schema.Struct({ n: Schema.Number }));
 /** Rows the snapshot's records own, counted per table. */
 const footprint = (ids: Ids) =>
   Effect.gen(function* () {
-    const q = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+    const q = (query: Effect.Effect<ReadonlyArray<unknown>, never, SqlClient.SqlClient>) =>
       query.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Count)),
         Effect.map((r) => r[0]!.n),
@@ -772,11 +772,11 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
     addSpec(bottom, 1, `${ids.letters}7C Bottom`);
 
     const numbers = sql<{ specNo: number; itemNo: string; partNo: string }>`
-        SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
-        FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-        JOIN parts p ON p.spec_version_id = v.id
-        WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
-      `;
+      SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
+      FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+      JOIN parts p ON p.spec_version_id = v.id
+      WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
+    `;
     const expected = [
       { specNo: ids.specNo, itemNo: ids.itemNo, partNo: ids.itemNo },
       // Version 3 is the second decimal.
@@ -847,7 +847,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
     const input = writeSnapshot(ids);
     yield* runImport({ input });
     const before = yield* footprint(ids);
-    const count = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+    const count = (query: Effect.Effect<ReadonlyArray<unknown>, never, SqlClient.SqlClient>) =>
       query.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Count)),
         Effect.map((r) => r[0]!.n),

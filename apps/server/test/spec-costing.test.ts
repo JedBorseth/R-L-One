@@ -328,8 +328,8 @@ suite("styles, flutes and spec costing", (it) => {
     // the company's box rates for a moment.
     const sql = yield* SqlClient.SqlClient;
     const [costed, context] = yield* sql`
-          LOCK TABLE quoting_settings, quoting_rates IN SHARE MODE
-        `.pipe(
+      LOCK TABLE quoting_settings, quoting_rates IN SHARE MODE
+    `.pipe(
       Effect.andThen(
         Effect.all([
           rpc.costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs }),

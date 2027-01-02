@@ -63,13 +63,13 @@ suite("order reports", (it) => {
     const lineA = yield* orderLine(orderA, 1, partA, "2033-04-01");
     const woA = orderA * 100 + 1;
     yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${woA}, ${lineA}, ${partA}, 1000, '2033-04-01')
-      `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woA}, ${lineA}, ${partA}, 1000, '2033-04-01')
+    `;
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_on)
-        VALUES (${woA}, 10, ${machine}, '2033-03-20'), (${woA}, 20, ${machine}, NULL)
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_on)
+      VALUES (${woA}, 10, ${machine}, '2033-03-20'), (${woA}, 20, ${machine}, NULL)
+    `;
     const orderB = yield* salesOrder(b!, "2033-02-01");
     yield* orderLine(orderB, 1, partB, "2033-05-01", 400);
     // A complete line is not outstanding.
@@ -151,9 +151,9 @@ suite("order reports", (it) => {
     const calledOff = yield* salesOrder(customerCode, "2033-02-01");
     const lineId = yield* orderLine(calledOff, 1, partId, "2033-03-01");
     yield* sql`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-        VALUES (${lineId}, 1, '2033-06-01', 400), (${lineId}, 2, '2033-07-01', 300)
-      `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+      VALUES (${lineId}, 1, '2033-06-01', 400), (${lineId}, 2, '2033-07-01', 300)
+    `;
     const mine = { customerFrom: customerCode, customerTo: customerCode };
     const rows = yield* rpc.outstandingOrdersReport({ ...mine, sortBy: "due" });
     expect(rows.map((l) => [l.orderNo, l.dueOn])).toEqual([
@@ -197,10 +197,10 @@ suite("order reports", (it) => {
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const orderNo = yield* salesOrder(customerCode, "2033-05-01");
     const rows = yield* sql<{ id: number }>`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, '2033-06-01')
-        RETURNING id
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, '2033-06-01')
+      RETURNING id
+    `;
     const salesOrderLineId = rows[0]!.id;
 
     const backToBack = yield* rpc.createPurchaseOrder({
@@ -379,19 +379,19 @@ suite("order reports", (it) => {
     const lateLine = yield* orderLine(orderA, 1, partA, "2033-03-01", 250);
     const woA = orderA * 100 + 1;
     yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${woA}, ${lateLine}, ${partA}, 1000, '2033-03-01')
-      `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woA}, ${lateLine}, ${partA}, 1000, '2033-03-01')
+    `;
     yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, completed_at)
-        VALUES (${woA}, 10, ${machine}, now()), (${woA}, 20, ${machine}, NULL)
-      `;
+      INSERT INTO job_operations (wo_no, seq, machine_code, completed_at)
+      VALUES (${woA}, 10, ${machine}, now()), (${woA}, 20, ${machine}, NULL)
+    `;
     // Called off in two instalments: one this week, one in the week of 2033-03-21.
     const calledOff = yield* orderLine(orderA, 2, partA, "2033-03-11");
     yield* sql`
-        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
-        VALUES (${calledOff}, 1, '2033-03-11', 400, 'ZZ-CO1'), (${calledOff}, 2, '2033-03-22', 600, 'ZZ-CO2')
-      `;
+      INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
+      VALUES (${calledOff}, 1, '2033-03-11', 400, 'ZZ-CO1'), (${calledOff}, 2, '2033-03-22', 600, 'ZZ-CO2')
+    `;
     const orderB = yield* salesOrder(b, "2033-02-01");
     // Next week, and well after the four weeks.
     yield* orderLine(orderB, 1, partB, "2033-03-14");

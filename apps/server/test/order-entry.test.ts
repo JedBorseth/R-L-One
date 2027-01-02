@@ -141,7 +141,7 @@ layer(
     const { customerCode, a, b } = yield* setup;
     const pending = yield* fixtures.spec(customerCode, { status: "pending" });
     const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
-    const refuse = (second: Parameters<typeof entry.enterSalesOrder>[0]["lines"][number]) =>
+    const refuse = (second: Parameters<typeof rpc.enterSalesOrder>[0]["lines"][number]) =>
       rpc.enterSalesOrder({ customerCode, lines: [line, second] }).pipe(Effect.flip);
 
     // Q5: only approved and live specs.
@@ -192,9 +192,9 @@ layer(
     yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${customerCode}`;
     expect((yield* enter)._tag).toBe("InvalidState");
     yield* sql`
-        UPDATE customers SET account_type = 'customer', credit_status = 'on_stop'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET account_type = 'customer', credit_status = 'on_stop'
+      WHERE code = ${customerCode}
+    `;
     expect((yield* enter)._tag).toBe("InvalidState");
   });
 
@@ -588,10 +588,7 @@ layer(
     const open = yield* enter(c.specNo);
     yield* sql`UPDATE specs SET archived = true WHERE id IN (${a.specId}, ${b.specId})`;
     const line = { specNo: b.specNo, quantity: 500, dueOn: DUE };
-    expect(yield* enter(b.specNo).pipe(Effect.flip)).toMatchObject({
-      _tag: "OrderLineRefused",
-      reason: "InvalidState",
-    });
+    yield* enter(b.specNo).pipe(refusedAs("OrderLineRefused", { reason: "InvalidState" }));
     yield* rpc.createOrderFromSpec(line).pipe(refusedAs("InvalidState"));
     const { partId } = ordered.lines[0]!;
     const repeat = { orderNo: open.orderNo, partId, quantity: 500, dueOn: DUE };
@@ -645,10 +642,11 @@ layer(
     ]);
     expect(new Set(repeated.lines.map((l) => l.worksOrderNo)).size).toBe(3);
     yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${order.orderNo}`;
-    expect(yield* rpc.addSalesOrderLines(add).pipe(Effect.flip)).toMatchObject({
-      _tag: "InvalidState",
-      message: `Order ${order.orderNo} is complete, so nothing can be added to it`,
-    });
+    yield* rpc.addSalesOrderLines(add).pipe(
+      refusedAs("InvalidState", {
+        message: `Order ${order.orderNo} is complete, so nothing can be added to it`,
+      }),
+    );
     yield* rpc.addSalesOrderLines({ ...add, orderNo: 2_000_000_000 }).pipe(refusedAs("NotFound"));
   });
 
@@ -661,15 +659,15 @@ layer(
     // Spec a was quoted with a die; its rework is version 2, not approved yet.
     // The die is 350, 300 from 1,000 off; the plate is charged only from 5,000 off.
     yield* sql`
-        INSERT INTO spec_charges (spec_version_id, description, price, amounts)
-        VALUES (${a.specVersionId}, 'ZZ die', 350, '[{"quantity": 1000, "amount": 300}]'),
-               (${a.specVersionId}, 'ZZ plate', 0, '[{"quantity": 5000, "amount": 80}]'),
-               (${a.specVersionId}, 'ZZ nothing', 0, '[]')
-      `;
+      INSERT INTO spec_charges (spec_version_id, description, price, amounts)
+      VALUES (${a.specVersionId}, 'ZZ die', 350, '[{"quantity": 1000, "amount": 300}]'),
+             (${a.specVersionId}, 'ZZ plate', 0, '[{"quantity": 5000, "amount": 80}]'),
+             (${a.specVersionId}, 'ZZ nothing', 0, '[]')
+    `;
     yield* sql`
-        INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id)
-        VALUES (next_number('quote'), 'custom', ${customerCode}, 'won', ${a.specId})
-      `;
+      INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id)
+      VALUES (next_number('quote'), 'custom', ${customerCode}, 'won', ${a.specId})
+    `;
     // Its type must be a real one: test files share the database, and the quote list reads it.
     // The quote has no inputs, so its page could not open: leave none behind.
     yield* Effect.addFinalizer(() => sql`DELETE FROM quotes WHERE customer_code = ${customerCode}`);

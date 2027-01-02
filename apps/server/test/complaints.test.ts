@@ -143,7 +143,7 @@ suite("complaints", (it) => {
     const mine = yield* order(r.customerCode);
     const base = { customerCode: r.customerCode, reasonCode };
 
-    const refusal = (input: Parameters<typeof complaints.createComplaint>[0]) =>
+    const refusal = (input: Parameters<typeof rpc.createComplaint>[0]) =>
       rpc.createComplaint(input).pipe(
         Effect.flip,
         Effect.map((e) => e.message),

@@ -175,11 +175,11 @@ suite("re-ordering stock sheets from usage", (it) => {
     const { materialId, partId, supplier } = yield* usedSheet;
     // A second size of the same grade, 48" x 40" (13.333 ft²).
     const other = yield* firstId(sql`
-        INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths,
-                           is_stock_board, sheet_cost)
-        VALUES (${zz("P")}, 'board', 'Test sheet', ${materialId}, 768, 640, true, 1.5)
-        RETURNING id
-      `);
+      INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths,
+                         is_stock_board, sheet_cost)
+      VALUES (${zz("P")}, 'board', 'Test sheet', ${materialId}, 768, 640, true, 1.5)
+      RETURNING id
+    `);
     yield* sql`UPDATE suppliers SET board_breaks_per_order = true WHERE code = ${supplier}`;
     // 120 x 26.667 = 3,200 ft² and 150 x 13.333 = 2,000 ft²: 5,200 ft² on the order.
     const lines = [
@@ -242,9 +242,9 @@ suite("re-ordering stock sheets from usage", (it) => {
 
     // A cancelled line is not the last price.
     yield* sql`
-        UPDATE purchase_order_lines SET status = 'cancelled'
-        WHERE po_no = ${po.poNo} AND price = 95
-      `;
+      UPDATE purchase_order_lines SET status = 'cancelled'
+      WHERE po_no = ${po.poNo} AND price = 95
+    `;
     expect(yield* last).toMatchObject({ lastPricePerMsf: 100 });
   }, 30_000);
 

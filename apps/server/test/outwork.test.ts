@@ -544,9 +544,9 @@ suite("outwork", (it) => {
       lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
     });
     const pallets = yield* t.sql`
-        SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
-        WHERE part_id = ${t.partId}
-      `.pipe(Effect.flatMap(decodePallets));
+      SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
+      WHERE part_id = ${t.partId}
+    `.pipe(Effect.flatMap(decodePallets));
     expect(pallets).toEqual([{ quantity: 1000, woNo: t.woNo }]);
     const done = yield* t.job;
     expect(done.status).toBe("complete");
@@ -585,9 +585,9 @@ suite("outwork", (it) => {
   it("carries an outside step from the item, and suggests days around it", function* () {
     const t = yield* newJob({ job: false });
     yield* t.sql`
-        UPDATE spec_route_ops SET outside_process_code = 'PRINT'
-        WHERE machine_code = ${t.m1}
-      `;
+      UPDATE spec_route_ops SET outside_process_code = 'PRINT'
+      WHERE machine_code = ${t.m1}
+    `;
     const job = yield* t.production.createStockWorksOrder({
       partId: t.partId,
       quantity: 1000,
@@ -630,9 +630,9 @@ suite("outwork", (it) => {
       },
     ];
     yield* t.sql`
-        UPDATE spec_versions v SET outside_work = ${JSON.stringify(work)}::jsonb, colours = '{ZZ Red}'
-        FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${t.partId}
-      `;
+      UPDATE spec_versions v SET outside_work = ${JSON.stringify(work)}::jsonb, colours = '{ZZ Red}'
+      FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${t.partId}
+    `;
     const listed = t.outwork
       .listOutwork({ woNo: t.woNo })
       .pipe(Effect.map((all) => all.find((o) => o.operationId === step)?.quoted));
@@ -694,8 +694,8 @@ suite("outwork", (it) => {
       lines: [{ salesOrderLineId: t.lineId, quantity: 1000 }],
     });
     const left = yield* t.sql`
-        SELECT id FROM pallets WHERE part_id = ${t.partId} AND quantity > 0
-      `.pipe(Effect.flatMap(decodeIds));
+      SELECT id FROM pallets WHERE part_id = ${t.partId} AND quantity > 0
+    `.pipe(Effect.flatMap(decodeIds));
     expect(left).toEqual([{ id: older }]);
   });
 

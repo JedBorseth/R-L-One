@@ -56,12 +56,12 @@ suite("free stock several lines want", (it) => {
     // The late order's job has 20 of its own on a pallet: nobody else may count on those.
     const woNo = yield* (yield* Sequences).next("job");
     yield* sql`
-          INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-          VALUES (${woNo}, ${late.lineIds[0]!}, ${partId}, 50, ${LATE}::date)
-        `;
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${late.lineIds[0]!}, ${partId}, 50, ${LATE}::date)
+    `;
     yield* sql`
-          INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 20, ${woNo})
-        `;
+      INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${partId}, 20, ${woNo})
+    `;
 
     const lines = yield* rpc.listDespatchableLines({ customerCode });
     expect(lines.map((l) => [l.orderNo, l.lineNo, l.freeStock, l.readyQty])).toEqual([
@@ -88,15 +88,15 @@ suite("free stock several lines want", (it) => {
     const poNo = yield* (yield* Sequences).next("purchase");
     const supplierCode = yield* fixtures.supplier();
     yield* sql`
-          INSERT INTO purchase_orders (po_no, type, category, supplier_code, deliver_to,
-                                       sales_order_no)
-          VALUES (${poNo}, 'back_to_back', 'bought_in', ${supplierCode}, 'customer',
-                  ${direct.orderNo})
-        `;
+      INSERT INTO purchase_orders (po_no, type, category, supplier_code, deliver_to,
+                                   sales_order_no)
+      VALUES (${poNo}, 'back_to_back', 'bought_in', ${supplierCode}, 'customer',
+              ${direct.orderNo})
+    `;
     yield* sql`
-          INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, sales_order_line_id)
-          VALUES (${poNo}, 1, ${partId}, 100, ${direct.lineIds[0]!})
-        `;
+      INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, sales_order_line_id)
+      VALUES (${poNo}, 1, ${partId}, 100, ${direct.lineIds[0]!})
+    `;
     const lines = yield* rpc.listDespatchableLines({ customerCode });
     expect(lines.map((l) => [l.orderNo, l.readyQty])).toEqual([
       [direct.orderNo, 100],

@@ -117,14 +117,14 @@ suite("supplier price requests", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const materialId = yield* grade(172);
     yield* sql`
-        WITH sm AS (
-          INSERT INTO supplier_materials (material_id, supplier_code)
-          VALUES (${materialId}, ${supplierCode}) RETURNING id)
-        INSERT INTO supplier_material_price_bands
-          (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
-        SELECT id, n, f, t, p FROM sm, (VALUES (1, 0, 20000, 100), (2, 20000, 100000, 90),
-                                               (3, 100000, 9999999, 80)) AS b (n, f, t, p)
-      `;
+      WITH sm AS (
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${materialId}, ${supplierCode}) RETURNING id)
+      INSERT INTO supplier_material_price_bands
+        (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
+      SELECT id, n, f, t, p FROM sm, (VALUES (1, 0, 20000, 100), (2, 20000, 100000, 90),
+                                             (3, 100000, 9999999, 80)) AS b (n, f, t, p)
+    `;
     const request = yield* rpc.createSupplierRequest({
       supplierCode,
       items: [{ board: { materialId, ...sheet }, breaks: [{ quantity: 3000 }] }],
@@ -136,14 +136,14 @@ suite("supplier price requests", (it) => {
     });
     expect(kept!.kept).toMatchObject({ orders: "orders of 20,000 to 100,000 sq ft" });
     const bands = yield* sql<{ price: number }>`
-        SELECT b.price_per_msf::float8 AS price FROM supplier_material_price_bands b
-        JOIN supplier_materials sm ON sm.id = b.supplier_material_id
-        WHERE sm.supplier_code = ${supplierCode} ORDER BY b.band_no
-      `;
+      SELECT b.price_per_msf::float8 AS price FROM supplier_material_price_bands b
+      JOIN supplier_materials sm ON sm.id = b.supplier_material_id
+      WHERE sm.supplier_code = ${supplierCode} ORDER BY b.band_no
+    `;
     expect(bands.map((x) => x.price)).toEqual([100, 85, 80]);
     const [history] = yield* sql<{ reason: string }>`
-        SELECT reason FROM supplier_material_price_history WHERE supplier_code = ${supplierCode}
-      `;
+      SELECT reason FROM supplier_material_price_history WHERE supplier_code = ${supplierCode}
+    `;
     expect(history!.reason).toBe(`Supplier quote request ${request.requestNo}`);
   });
 
@@ -153,9 +153,9 @@ suite("supplier price requests", (it) => {
     const made = yield* fixtures.spec(customer);
     const bought = yield* fixtures.spec(customer);
     yield* sql`
-        UPDATE spec_versions SET bought_in = true, bought_in_type = 'receive_to_stock'
-        WHERE id = ${bought.specVersionId}
-      `;
+      UPDATE spec_versions SET bought_in = true, bought_in_type = 'receive_to_stock'
+      WHERE id = ${bought.specVersionId}
+    `;
     const partId = yield* fixtures.finishedPart(bought.specVersionId, customer);
     const request = yield* rpc.createSupplierRequest({
       supplierCode,

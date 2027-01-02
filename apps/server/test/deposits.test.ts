@@ -164,9 +164,9 @@ suite("deposits", (it) => {
     "goes to the account Setup gives deposits, and comes off the same one",
     function* () {
       yield* sql`
-          UPDATE reference_codes SET attributes = attributes - 'isDefault'
-          WHERE kind = 'income_account' AND attributes ? 'isDefault'
-        `;
+        UPDATE reference_codes SET attributes = attributes - 'isDefault'
+        WHERE kind = 'income_account' AND attributes ? 'isDefault'
+      `;
       const sales = yield* fixtures.referenceCode("income_account", zz("IA"), { isDefault: true });
       const owed = yield* fixtures.referenceCode("income_account", zz("IA"));
       const o = yield* order();
@@ -351,10 +351,7 @@ suite("crediting and sending invoices", (it) => {
         creditDate: day(creditDate),
         lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
       });
-    expect(yield* credit("2026-11-09").pipe(Effect.flip)).toMatchObject({
-      _tag: "ValidationFailed",
-      message: expect.stringContaining("11/10/26"),
-    });
+    yield* credit("2026-11-09").pipe(refusedAs("ValidationFailed", "11/10/26"));
     expect((yield* credit("2026-11-10")).invoiceDate).toBe("2026-11-10");
     // Nor can the invoice move past a credit it already has.
     yield* rpc
@@ -379,13 +376,13 @@ suite("crediting and sending invoices", (it) => {
     yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
     // As one was issued when each line's tax was rounded by itself.
     yield* sql`
-          UPDATE invoice_lines SET tax_value = 0.52
-          WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoice.invoiceNo})
-        `;
+      UPDATE invoice_lines SET tax_value = 0.52
+      WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoice.invoiceNo})
+    `;
     yield* sql`
-          UPDATE invoices SET tax_total = 1.04, total = 21.64
-          WHERE invoice_no = ${invoice.invoiceNo}
-        `;
+      UPDATE invoices SET tax_total = 1.04, total = 21.64
+      WHERE invoice_no = ${invoice.invoiceNo}
+    `;
     const amend = (change: { customerPo: string } | { price: number }) =>
       rpc.amendIssuedInvoice({
         invoiceNo: invoice.invoiceNo,

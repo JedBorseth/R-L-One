@@ -169,19 +169,19 @@ suite("shop floor", (it) => {
     yield* plan(b.op(a.m1), today, 2);
     const orderNo = 9_000_000 + a.woNo;
     yield* a.sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        SELECT ${orderNo}, p.customer_code, 'ZZPO-SHIPPED'
-        FROM works_orders w JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${a.woNo}
-      `.pipe(Effect.orDie);
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      SELECT ${orderNo}, p.customer_code, 'ZZPO-SHIPPED'
+      FROM works_orders w JOIN parts p ON p.id = w.part_id WHERE w.wo_no = ${a.woNo}
+    `.pipe(Effect.orDie);
     yield* a.sql`
-        WITH line AS (
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         price_unit_code, due_on)
-          SELECT ${orderNo}, 1, w.part_id, 'sales_and_works', 1000, 1, 'EAC', '2033-03-03'::date
-          FROM works_orders w WHERE w.wo_no = ${a.woNo}
-          RETURNING id)
-        UPDATE works_orders SET sales_order_line_id = (SELECT id FROM line) WHERE wo_no = ${a.woNo}
-      `.pipe(Effect.orDie);
+      WITH line AS (
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       price_unit_code, due_on)
+        SELECT ${orderNo}, 1, w.part_id, 'sales_and_works', 1000, 1, 'EAC', '2033-03-03'::date
+        FROM works_orders w WHERE w.wo_no = ${a.woNo}
+        RETURNING id)
+      UPDATE works_orders SET sales_order_line_id = (SELECT id FROM line) WHERE wo_no = ${a.woNo}
+    `.pipe(Effect.orDie);
     const listed = a.floor
       .floorMachine({ machineCode: a.m1 })
       .pipe(Effect.map((m) => m.jobs.map((j) => [j.woNo, j.shippedInFull])));
@@ -190,9 +190,9 @@ suite("shop floor", (it) => {
       [b.woNo, false],
     ]);
     yield* a.sql`
-        UPDATE sales_order_lines SET status = 'complete', despatched_qty = 1000
-        WHERE order_no = ${orderNo}
-      `.pipe(Effect.orDie);
+      UPDATE sales_order_lines SET status = 'complete', despatched_qty = 1000
+      WHERE order_no = ${orderNo}
+    `.pipe(Effect.orDie);
     expect(yield* listed).toEqual([
       [b.woNo, false],
       [a.woNo, true],
@@ -464,10 +464,10 @@ suite("shop floor", (it) => {
     const { floor, sql, m1, m2, woNo, operatorCode } = yield* newJob();
     yield* sql`UPDATE job_operations SET machine_code = ${m1} WHERE wo_no = ${woNo}`;
     yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty, scrap_qty, operator_code)
-        SELECT id, CASE WHEN rank() OVER (ORDER BY seq) = 1 THEN 296 ELSE 290 END, 4, ${operatorCode}
-        FROM job_operations WHERE wo_no = ${woNo}
-      `;
+      INSERT INTO production_bookings (job_operation_id, good_qty, scrap_qty, operator_code)
+      SELECT id, CASE WHEN rank() OVER (ORDER BY seq) = 1 THEN 296 ELSE 290 END, 4, ${operatorCode}
+      FROM job_operations WHERE wo_no = ${woNo}
+    `;
     expect(m2).not.toBe(m1);
     expect((yield* floor.floorMachine({ machineCode: m1 })).output).toMatchObject({
       goodQty: 296,
@@ -710,10 +710,7 @@ suite("shop floor", (it) => {
       poNo: po.poNo,
       lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
     });
-    expect(yield* receive.pipe(Effect.flip)).toMatchObject({
-      _tag: "InvalidState",
-      message: expect.stringContaining("a timer is running"),
-    });
+    yield* receive.pipe(refusedAs("InvalidState", "a timer is running"));
     expect((yield* reload()).operations[1]!.bookedQty).toBe(0);
     yield* floor.stopTimer({ timerId: first.id, goodQty: 1000, completeOperation: true });
     yield* receive;
@@ -725,16 +722,16 @@ suite("shop floor", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        VALUES (${orderNo}, ${yield* fixtures.customer()}, 'PO-ZZ1')
-      `;
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${yield* fixtures.customer()}, 'PO-ZZ1')
+    `;
     const [line] = yield* sql<{ readonly id: number }>`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        SELECT ${orderNo}, 1, part_id, 'sales_and_works', quantity, 1.5, 'EAC', 0.5, due_on
-        FROM works_orders WHERE wo_no = ${woNo}
-        RETURNING id
-      `;
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      SELECT ${orderNo}, 1, part_id, 'sales_and_works', quantity, 1.5, 'EAC', 0.5, due_on
+      FROM works_orders WHERE wo_no = ${woNo}
+      RETURNING id
+    `;
     yield* sql`UPDATE works_orders SET sales_order_line_id = ${line!.id} WHERE wo_no = ${woNo}`;
     const start = floor.startTimer({
       machineCode: m1,
@@ -871,8 +868,8 @@ suite("shop floor", (it) => {
     const pausesAt = (spans: ReadonlyArray<readonly [number, number | null]>) =>
       Effect.gen(function* () {
         const rows = yield* sql<{ id: number }>`
-            SELECT id FROM production_timer_pauses WHERE timer_id = ${setup.id} ORDER BY id
-          `;
+          SELECT id FROM production_timer_pauses WHERE timer_id = ${setup.id} ORDER BY id
+        `;
         for (const [i, [from, to]] of spans.entries()) {
           yield* sql`
               UPDATE production_timer_pauses
@@ -996,9 +993,9 @@ suite("shop floor", (it) => {
     // Five minutes of it was a break.
     yield* floor.pauseTimer({ timerId: run.id, reason: "other_job" });
     yield* sql`
-        UPDATE production_timer_pauses SET started_at = now() - interval '5 minutes'
-        WHERE timer_id = ${run.id}
-      `.pipe(Effect.orDie);
+      UPDATE production_timer_pauses SET started_at = now() - interval '5 minutes'
+      WHERE timer_id = ${run.id}
+    `.pipe(Effect.orDie);
     const held = yield* floor.holdTimer({ timerId: run.id, idempotencyKey: "zz-hold" });
     expect(held).toMatchObject({ held: true, bookingId: null, discarded: false });
     expect(held.stoppedAt).not.toBeNull();
@@ -1027,9 +1024,9 @@ suite("shop floor", (it) => {
     expect(stopped.booking).toMatchObject({ goodQty: 100 });
     expect(yield* hoursOn(op(m1))).toMatchObject({ runHours: about(0.67), setupHours: about(0.2) });
     const timers = yield* sql<{ id: number; bookingId: number | null }>`
-        SELECT id, booking_id AS "bookingId" FROM production_timers
-        WHERE id IN (${run.id}, ${setup.id}, ${next.id})
-      `.pipe(Effect.orDie);
+      SELECT id, booking_id AS "bookingId" FROM production_timers
+      WHERE id IN (${run.id}, ${setup.id}, ${next.id})
+    `.pipe(Effect.orDie);
     expect(new Set(timers.map((t) => t.bookingId))).toEqual(new Set([stopped.booking!.id]));
     const after = yield* floor.floorJob({ machineCode: m1, woNo });
     expect(after).toMatchObject({ heldRunSeconds: 0, heldSetupSeconds: 0 });
@@ -1122,10 +1119,10 @@ suite("shop floor", (it) => {
     yield* floor.resumeTimer({ timerId: run.id });
     yield* clock(run.id, "2026-12-31T21:00");
     yield* sql`
-        UPDATE production_timer_pauses
-        SET started_at = ${at("2026-12-31T22:00")}, ended_at = ${at("2026-12-31T22:30")}
-        WHERE timer_id = ${run.id}
-      `.pipe(Effect.orDie);
+      UPDATE production_timer_pauses
+      SET started_at = ${at("2026-12-31T22:00")}, ended_at = ${at("2026-12-31T22:30")}
+      WHERE timer_id = ${run.id}
+    `.pipe(Effect.orDie);
     const stop = {
       timerId: run.id,
       goodQty: 200,
@@ -1278,11 +1275,12 @@ suite("shop floor", (it) => {
     // Back to when the first one stopped is fine; further is asked about.
     yield* floor.updateTimer({ timerId: second.id, startedAt: ago(90) });
     const over = { timerId: second.id, startedAt: ago(180) };
-    expect(yield* floor.updateTimer(over).pipe(Effect.flip)).toMatchObject({
-      _tag: "InvalidState",
-      entity: BOOKED_TIME,
-      message: `${m1} already has 1 h 30 min counted after that start, on job ${woNo}: those hours would be booked twice.`,
-    });
+    yield* floor.updateTimer(over).pipe(
+      refusedAs("InvalidState", {
+        entity: BOOKED_TIME,
+        message: `${m1} already has 1 h 30 min counted after that start, on job ${woNo}: those hours would be booked twice.`,
+      }),
+    );
     const moved = yield* floor.updateTimer({ ...over, overBooked: true });
     expect(moved.startedAt).toEqual(over.startedAt);
     yield* floor.discardTimer({ timerId: second.id });

@@ -71,8 +71,8 @@ suite("saves sent again", (it) => {
     const old = newKey();
     yield* client.createContact({ customerCode: code, surname: "ZZ Old" }).pipe(under(old));
     yield* sql`
-        UPDATE saved_answers SET saved_at = now() - interval '2 days' WHERE save_key = ${old}
-      `;
+      UPDATE saved_answers SET saved_at = now() - interval '2 days' WHERE save_key = ${old}
+    `;
     const kept = (key: string) => sql`SELECT 1 FROM saved_answers WHERE save_key = ${key}`;
     yield* client.createContact({ customerCode: code, surname: "ZZ Plain" }).pipe(signedIn);
     expect(yield* kept(old)).toHaveLength(1);

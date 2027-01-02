@@ -271,9 +271,9 @@ suite("charge items and income accounts", (it) => {
       const styleNo = zz("ST").slice(0, 10);
       yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
       yield* sql`
-          INSERT INTO styles (style_no, flute_code, description)
-          VALUES (${styleNo}, 'ZZF', 'ZZ tray')
-        `;
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${styleNo}, 'ZZF', 'ZZ tray')
+      `;
       const invoiceLines = Effect.gen(function* () {
         const invoiceNo = yield* despatchInvoice(customerCode, styleNo);
         return (yield* rpc.getInvoice({ invoiceNo })).lines.map((l) => l.incomeAccount);
@@ -296,9 +296,9 @@ suite("charge items and income accounts", (it) => {
       // A bought-in item has no style.
       yield* rpc.setIncomeAccountRule({ appliesTo: "noStyle", incomeAccount: boughtIn });
       const [part] = yield* sql`
-          INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ tape')
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ tape')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       const manual = yield* rpc.createManualInvoice({
         customerCode,
         lines: [
@@ -360,16 +360,16 @@ suite("charge items and income accounts", (it) => {
         costAccount: "ZZ-5010",
       });
       const [order] = yield* sql`
-          INSERT INTO sales_orders (order_no, customer_code)
-          VALUES (${yield* (yield* Sequences).next("sales_order")}, ${customerCode})
-          RETURNING order_no AS id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO sales_orders (order_no, customer_code)
+        VALUES (${yield* (yield* Sequences).next("sales_order")}, ${customerCode})
+        RETURNING order_no AS id
+      `.pipe(Effect.flatMap(decodeIds));
       const [orderLine] = yield* sql`
-          INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                         due_on)
-          VALUES (${order!.id}, 1, ${line!.partId!}, 'sales_only', 10, 2, '2026-12-01')
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                       due_on)
+        VALUES (${order!.id}, 1, ${line!.partId!}, 'sales_only', 10, 2, '2026-12-01')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       yield* rpc
         .setOrderCharges({
           orderNo: order!.id,

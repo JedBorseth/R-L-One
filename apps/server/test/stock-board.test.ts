@@ -99,9 +99,9 @@ suite("board stock", (it) => {
 
     // The grade's preferred supplier (Setup > Board grades) goes before the cheapest.
     yield* sql`
-        INSERT INTO board_supplier_rules (material_id, supplier_code, max_length_16ths)
-        VALUES (${materialId}, ${supplierA}, 1280)
-      `;
+      INSERT INTO board_supplier_rules (material_id, supplier_code, max_length_16ths)
+      VALUES (${materialId}, ${supplierA}, 1280)
+    `;
     const ruled = yield* lineOf(partId);
     expect(ruled!.supplierCode).toBe(supplierA);
     expect(ruled!.suppliers.filter((s) => s.byRule).map((s) => s.supplierCode)).toEqual([
@@ -128,17 +128,17 @@ suite("board stock", (it) => {
       const customer = yield* fixtures.customer();
       const { specVersionId } = yield* fixtures.spec(customer);
       yield* sql`
-          UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
-        `;
+        UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
+      `;
       const finished = yield* fixtures.finishedPart(specVersionId, customer);
       const jobs: Array<number> = [];
       for (const quantity of [221, 525]) {
         jobs.push(
           yield* firstId(sql`
-              INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-              VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
-              RETURNING wo_no AS id
-            `),
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+            VALUES (next_number('sales_order'), ${finished}, ${quantity}, current_date + 14)
+            RETURNING wo_no AS id
+          `),
         );
       }
       const short = { onHand: 434, onOrder: 0, required: 746, available: -312 };
@@ -188,15 +188,15 @@ suite("board stock", (it) => {
       const customer = yield* fixtures.customer();
       const { specVersionId } = yield* fixtures.spec(customer);
       yield* sql`
-          UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
-          WHERE id = ${specVersionId}
-        `;
+        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+        WHERE id = ${specVersionId}
+      `;
       const finished = yield* fixtures.finishedPart(specVersionId, customer);
       const woNo = yield* firstId(sql`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-          VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
-          RETURNING wo_no AS id
-        `);
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+        VALUES (next_number('sales_order'), ${finished}, 1000, current_date + 14)
+        RETURNING wo_no AS id
+      `);
       /** The size on both: Board inventory with custom sheets, and the list on Board to order. */
       const both = Effect.gen(function* () {
         const line = (yield* rpc.listStockBoard({ includeJobBoard: true })).find(
@@ -233,9 +233,9 @@ suite("board stock", (it) => {
 
       // 400 in for the job and 50 left over from another: the same on both again.
       yield* sql`
-          INSERT INTO pallets (part_id, quantity, works_order_no)
-          VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
-        `;
+        INSERT INTO pallets (part_id, quantity, works_order_no)
+        VALUES (${partId}, 400, ${woNo}), (${partId}, 50, NULL)
+      `;
       expect(yield* both).toMatchObject({ onHand: 450, required: 1000, available: -550 });
     },
   );
@@ -245,11 +245,11 @@ suite("board stock", (it) => {
     const first = yield* fixtures.boardPart(grade, 768, 1280);
     const sheet = (deckle: number, chop: number) =>
       sql<{ id: number }>`
-          INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths,
-                             is_stock_board, min_stock)
-          VALUES (${zz("S2")}, 'board', ${first.materialId}, ${deckle}, ${chop}, true, 50)
-          RETURNING id
-        `.pipe(
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths,
+                           is_stock_board, min_stock)
+        VALUES (${zz("S2")}, 'board', ${first.materialId}, ${deckle}, ${chop}, true, 50)
+        RETURNING id
+      `.pipe(
         Effect.orDie,
         Effect.map((rows) => rows[0]!.id),
       );
@@ -264,17 +264,17 @@ suite("board stock", (it) => {
       Effect.gen(function* () {
         const { specVersionId } = yield* fixtures.spec(customer);
         yield* sql`
-            UPDATE spec_versions
-            SET stock_board_part_id = ${first.partId}, number_out_chop = 2,
-                blank2_width_16ths = ${blank2[0]}, blank2_length_16ths = ${blank2[1]},
-                number_out_deckle2 = ${out2[0]}, number_out_chop2 = ${out2[1]}
-            WHERE id = ${specVersionId}
-          `;
+          UPDATE spec_versions
+          SET stock_board_part_id = ${first.partId}, number_out_chop = 2,
+              blank2_width_16ths = ${blank2[0]}, blank2_length_16ths = ${blank2[1]},
+              number_out_deckle2 = ${out2[0]}, number_out_chop2 = ${out2[1]}
+          WHERE id = ${specVersionId}
+        `;
         const partId = yield* fixtures.finishedPart(specVersionId, customer);
         yield* sql`
-            INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-            VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
-          `;
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+        `;
       });
     yield* job([200, 450], [3, 2]); // second sheet 600 x 900, 6 out: 167 sheets
     yield* job([600, 900], [1, 1]); // the same sheet, 1 out: 1,000 sheets
@@ -307,11 +307,11 @@ suite("board stock", (it) => {
     const plan = yield* Effect.gen(function* () {
       yield* sql`SET LOCAL enable_seqscan = off`;
       return yield* sql<Record<string, string>>`
-          EXPLAIN SELECT v.id FROM spec_versions v
-          WHERE ${sql.literal(HAS_SECOND_COMPONENT)}
-            AND ${sql.literal(SECOND_SHEET_DECKLE)} = 600
-            AND ${sql.literal(SECOND_SHEET_CHOP)} = 900
-        `;
+        EXPLAIN SELECT v.id FROM spec_versions v
+        WHERE ${sql.literal(HAS_SECOND_COMPONENT)}
+          AND ${sql.literal(SECOND_SHEET_DECKLE)} = 600
+          AND ${sql.literal(SECOND_SHEET_CHOP)} = 900
+      `;
     }).pipe(sql.withTransaction, Effect.orDie);
     expect(plan.map((r) => r["QUERY PLAN"]).join("\n")).toContain("spec_versions_second_sheet_idx");
   });

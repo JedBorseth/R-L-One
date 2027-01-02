@@ -51,9 +51,9 @@ suite("purchase units", (it) => {
 
       const supplierCode = yield* fixtures.supplier();
       const [part] = yield* sql<{ id: number }>`
-            INSERT INTO parts (part_no, kind, description, unit_code)
-            VALUES (${zz("U")}, 'other', 'ZZ goods', ${code}) RETURNING id
-          `;
+        INSERT INTO parts (part_no, kind, description, unit_code)
+        VALUES (${zz("U")}, 'other', 'ZZ goods', ${code}) RETURNING id
+      `;
       const partId = part!.id;
       const po = yield* rpc.createPurchaseOrder({
         type: "sundry",
@@ -68,8 +68,8 @@ suite("purchase units", (it) => {
         lines: [{ poLineId: po.lines[0]!.id, quantity: 5, pallets: [{ quantity: 5 }] }],
       });
       const [inStock] = yield* sql<{ value: number }>`
-            SELECT round(sum(quantity * unit_cost), 2)::float8 AS value FROM pallets WHERE part_id = ${partId}
-          `;
+        SELECT round(sum(quantity * unit_cost), 2)::float8 AS value FROM pallets WHERE part_id = ${partId}
+      `;
       expect(inStock!.value).toBe(value);
       const [book] = yield* rpc.listPurchaseOrderLines({ supplierCode });
       expect(book!.receivedValue).toBe(value);
@@ -79,9 +79,9 @@ suite("purchase units", (it) => {
 
       // What a supplier charge is shared out by.
       const [share] = yield* sql<{ value: number }>`
-            SELECT purchase_line_value(l)::float8 AS value FROM purchase_order_lines l
-            WHERE l.po_no = ${po.poNo}
-          `;
+        SELECT purchase_line_value(l)::float8 AS value FROM purchase_order_lines l
+        WHERE l.po_no = ${po.poNo}
+      `;
       expect(share!.value).toBe(value);
     });
   }

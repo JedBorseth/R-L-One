@@ -158,11 +158,11 @@ suite("paged lists", (it) => {
     yield* sql`UPDATE customers SET created_at = date_trunc('month', now()) - interval '1 hour'
                  WHERE code = ${codes[2]!}`;
     const [days] = yield* sql<{ expected: number }>`
-        SELECT count(*)::int AS expected FROM customers
-        WHERE to_char(created_at, 'YYYY-MM')
-                = to_char(date_trunc('month', now()) - interval '1 day', 'YYYY-MM')
-          AND to_char(created_at, 'DD') <= to_char(now(), 'DD')
-      `;
+      SELECT count(*)::int AS expected FROM customers
+      WHERE to_char(created_at, 'YYYY-MM')
+              = to_char(date_trunc('month', now()) - interval '1 day', 'YYYY-MM')
+        AND to_char(created_at, 'DD') <= to_char(now(), 'DD')
+    `;
     const compared = yield* rpc.customerListSummary({});
     expect(compared.newLastMonthToDate).toBe(days!.expected);
     expect(compared.newLastMonthToDate).toBeGreaterThanOrEqual(1);
@@ -176,10 +176,10 @@ suite("paged lists", (it) => {
       Effect.gen(function* () {
         const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
         yield* sql`
-            UPDATE customers SET credit_status = ${creditStatus}, inactive = ${inactive},
-                                 created_at = ${createdAt}::timestamptz
-            WHERE code = ${code}
-          `;
+          UPDATE customers SET credit_status = ${creditStatus}, inactive = ${inactive},
+                               created_at = ${createdAt}::timestamptz
+          WHERE code = ${code}
+        `;
         return code;
       });
     const oldest = yield* account("on_stop", false, "2001-02-01T10:00:00Z");
@@ -217,10 +217,10 @@ suite("paged lists", (it) => {
       Effect.gen(function* () {
         const code = yield* fixtures.customer(zz("C"), { name: `${tag} Co` });
         yield* sql`
-            UPDATE customers SET city = ${city}, region = ${region},
-                                 address_lines = ${street === "" ? [] : [street]}
-            WHERE code = ${code}
-          `;
+          UPDATE customers SET city = ${city}, region = ${region},
+                               address_lines = ${street === "" ? [] : [street]}
+          WHERE code = ${code}
+        `;
         return code;
       });
     const nowhere = yield* place("", "", "");
@@ -426,10 +426,10 @@ suite("paged lists", (it) => {
     // Nothing another test adds starts with it.
     const tag = "ZZ-510";
     yield* sql`
-        INSERT INTO reference_codes (kind, code, description)
-        SELECT 'location', ${tag} || lpad(n::text, 4, '0'), 'ZZ rack'
-        FROM generate_series(1, 510) n
-      `;
+      INSERT INTO reference_codes (kind, code, description)
+      SELECT 'location', ${tag} || lpad(n::text, 4, '0'), 'ZZ rack'
+      FROM generate_series(1, 510) n
+    `;
     const all = yield* rpc.listReferenceCodes({ kind: "location" });
     expect(all.filter((c) => c.code.startsWith(tag))).toHaveLength(510);
     expect(yield* rpc.listReferenceCodes({ kind: "location", limit: 5 })).toHaveLength(5);

@@ -170,10 +170,10 @@ suite("production RPCs", (it) => {
     expect(receipt).toMatchObject({ woNo: job.woNo, quantity: 500, notes: "First run" });
     expect(receipt.palletIds).toHaveLength(2);
     const pallets = yield* sql<{ quantity: number; partId: number; woNo: number | null }>`
-        SELECT quantity::float8 AS quantity, part_id AS "partId", works_order_no AS "woNo"
-        FROM pallets WHERE id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!})
-        ORDER BY id
-      `;
+      SELECT quantity::float8 AS quantity, part_id AS "partId", works_order_no AS "woNo"
+      FROM pallets WHERE id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!})
+      ORDER BY id
+    `;
     // A stock job's stock is free stock: its pallets are not allocated to the job.
     expect(pallets).toEqual([
       { quantity: 300, partId, woNo: null },
@@ -185,8 +185,8 @@ suite("production RPCs", (it) => {
     expect(current.pallets.map((p) => p.producedQty)).toEqual([300, 200]);
     expect(current.bookings).toHaveLength(1);
     const [stamp] = yield* sql<{ createdBy: string }>`
-        SELECT created_by AS "createdBy" FROM job_receipts WHERE id = ${receipt.id}
-      `;
+      SELECT created_by AS "createdBy" FROM job_receipts WHERE id = ${receipt.id}
+    `;
     expect(stamp!.createdBy).toBe(testUser.id);
 
     // Corrections are new rows with deltas; totals never go negative.
@@ -507,11 +507,11 @@ suite("production RPCs", (it) => {
   it("prints the item's hand holes and packing on the job sheet", function* () {
     const { client, job } = yield* stockJob;
     yield* sql`
-        UPDATE spec_versions v SET hand_holes = 'slits', pallet_qty_fixed = true,
-               labels_per_pallet = 2, straps = 4, max_pallet_height_16ths = 768,
-               overhang = true, shrink_wrap = true, shroud = 'base'
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET hand_holes = 'slits', pallet_qty_fixed = true,
+             labels_per_pallet = 2, straps = 4, max_pallet_height_16ths = 768,
+             overhang = true, shrink_wrap = true, shroud = 'base'
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     const sheet = yield* client.getJobSheet({ woNo: job.woNo });
     expect([sheet.handHoles, sheet.packing]).toEqual([
       "slits",
@@ -532,10 +532,10 @@ suite("production RPCs", (it) => {
     expect((yield* client.getJobSheet({ woNo: job.woNo })).secondComponent).toBeNull();
     // A 10" x 30" second blank, three out across: 1,000 boxes take 334 sheets of it.
     yield* sql`
-        UPDATE spec_versions v SET blank2_width_16ths = 160, blank2_length_16ths = 480,
-               number_out_deckle2 = 3
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET blank2_width_16ths = 160, blank2_length_16ths = 480,
+             number_out_deckle2 = 3
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     const sheet = yield* client.getJobSheet({ woNo: job.woNo });
     expect(sheet.secondComponent).toEqual({
       blankWidth16ths: 160,
@@ -557,19 +557,19 @@ suite("production RPCs", (it) => {
     const board = yield* fixtures.boardPart(grade, 244, 1004);
     // Two blanks out of the 15 1/4" x 62 3/4" stock sheet, with scores.
     yield* sql`
-        UPDATE spec_versions v SET stock_board_part_id = ${board.partId}, number_out_deckle = 2,
-               mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}',
-               job_notes = 'Spec note', die_ref = ${zz("D")}, printed = true,
-               print_ref = ${zz("P")}
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET stock_board_part_id = ${board.partId}, number_out_deckle = 2,
+             mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}',
+             job_notes = 'Spec note', die_ref = ${zz("D")}, printed = true,
+             print_ref = ${zz("P")}
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     const [tools] = yield* sql<{ dieRef: string; printRef: string }>`
-        SELECT v.die_ref AS "dieRef", v.print_ref AS "printRef"
-        FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id WHERE p.id = ${job.partId}
-      `;
+      SELECT v.die_ref AS "dieRef", v.print_ref AS "printRef"
+      FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id WHERE p.id = ${job.partId}
+    `;
     yield* sql`
-        INSERT INTO tooling (kind, number, location) VALUES ('die', ${tools!.dieRef}, 'B-12')
-      `;
+      INSERT INTO tooling (kind, number, location) VALUES ('die', ${tools!.dieRef}, 'B-12')
+    `;
 
     const sheet = yield* client.getJobSheet({ woNo: job.woNo });
     expect(sheet.woNo).toBe(job.woNo);
@@ -607,10 +607,10 @@ suite("production RPCs", (it) => {
 
     // The shop floor gets the customer's name, not its address or phone (docs/auth.md).
     yield* sql`
-        UPDATE customers SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton',
-               phone = '604-555-0100'
-        WHERE code = ${customerCode}
-      `;
+      UPDATE customers SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton',
+             phone = '604-555-0100'
+      WHERE code = ${customerCode}
+    `;
     const floor = yield* client.getJobSheet({ woNo: job.woNo }).pipe(asRoles(["shopfloor"]));
     expect(floor.customerCode).toBe(customerCode);
     expect(floor.invoiceAddress).toMatchObject({
@@ -631,12 +631,12 @@ suite("production RPCs", (it) => {
     const { client, job } = yield* stockJob;
     const board = yield* fixtures.boardPart(zz("ECT"), 244, 1004);
     const setSpec = (sheet: readonly [number, number]) => sql`
-        UPDATE spec_versions v SET stock_board_part_id = ${board.partId},
-               blank_width_16ths = 176, blank_length_16ths = 176,
-               number_out_deckle = 4, number_out_chop = 7,
-               sheet_deckle_16ths = ${sheet[0]}, sheet_chop_16ths = ${sheet[1]}
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET stock_board_part_id = ${board.partId},
+             blank_width_16ths = 176, blank_length_16ths = 176,
+             number_out_deckle = 4, number_out_chop = 7,
+             sheet_deckle_16ths = ${sheet[0]}, sheet_chop_16ths = ${sheet[1]}
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     // 11" pads 4 × 7 on a 48" × 80" sheet: 1,000 ÷ 28 = 36 sheets.
     yield* setSpec([768, 1280]);
     expect((yield* client.getJobSheet({ woNo: job.woNo })).board).toMatchObject({
@@ -663,27 +663,27 @@ suite("production RPCs", (it) => {
     yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
     // A style whose name says two-piece but has no components is one piece...
     const [worded] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description)
-        VALUES (${zz("W")}, 'ZZF', 'ZZ RSC 2-piece') RETURNING id
-      `;
+      INSERT INTO styles (style_no, flute_code, description)
+      VALUES (${zz("W")}, 'ZZF', 'ZZ RSC 2-piece') RETURNING id
+    `;
     // ...and one whose first component is two of a half box is two-piece.
     const [halves] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description)
-        VALUES (${zz("H")}, 'ZZF', 'ZZ shipper') RETURNING id
-      `;
+      INSERT INTO styles (style_no, flute_code, description)
+      VALUES (${zz("H")}, 'ZZF', 'ZZ shipper') RETURNING id
+    `;
     yield* sql`
-        INSERT INTO style_components (style_id, component_no, description, quantity)
-        VALUES (${halves!.id}, 1, 'Half box', 2)
-      `;
+      INSERT INTO style_components (style_id, component_no, description, quantity)
+      VALUES (${halves!.id}, 1, 'Half box', 2)
+    `;
     const setStyle = (styleId: number) => sql`
-        UPDATE spec_versions v SET style_id = ${styleId}, stock_board_part_id = ${board.partId},
-               number_out_deckle = 2, number_out_chop = 1
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET style_id = ${styleId}, stock_board_part_id = ${board.partId},
+             number_out_deckle = 2, number_out_chop = 1
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     const demand = sql<{ required: number }>`
-        SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
-        WHERE p.id = ${board.partId}
-      `;
+      SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
+      WHERE p.id = ${board.partId}
+    `;
 
     yield* setStyle(worded!.id);
     const one = yield* client.getJobSheet({ woNo: job.woNo });
@@ -706,32 +706,32 @@ suite("production RPCs", (it) => {
     const board = yield* fixtures.boardPart(zz("ECT"), 768, 1280);
     // The second component's 12 1/2" x 18 3/4" blank, 3 x 2 out: a 37 1/2" sheet square.
     const [sheet2] = yield* sql<{ id: number }>`
-        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board)
-        VALUES (${zz("C2")}, 'board', ${board.materialId}, 600, 600, true) RETURNING id
-      `;
+      INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board)
+      VALUES (${zz("C2")}, 'board', ${board.materialId}, 600, 600, true) RETURNING id
+    `;
     // Another grade's sheet of the same size is not the second component's.
     const other = yield* fixtures.boardPart(zz("OT"), 600, 600);
     yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
     const [style] = yield* sql<{ id: number }>`
-        INSERT INTO styles (style_no, flute_code, description)
-        VALUES (${zz("TC")}, 'ZZF', 'ZZ tray and lid') RETURNING id
-      `;
+      INSERT INTO styles (style_no, flute_code, description)
+      VALUES (${zz("TC")}, 'ZZF', 'ZZ tray and lid') RETURNING id
+    `;
     yield* sql`
-        INSERT INTO style_components (style_id, component_no, description, quantity)
-        VALUES (${style!.id}, 1, 'Tray', 1), (${style!.id}, 2, 'Lid insert', 2)
-      `;
+      INSERT INTO style_components (style_id, component_no, description, quantity)
+      VALUES (${style!.id}, 1, 'Tray', 1), (${style!.id}, 2, 'Lid insert', 2)
+    `;
     yield* sql`
-        UPDATE spec_versions v SET style_id = ${style!.id}, stock_board_part_id = ${board.partId},
-               number_out_deckle = 2, number_out_chop = 1,
-               blank2_width_16ths = 200, blank2_length_16ths = 300,
-               number_out_deckle2 = 3, number_out_chop2 = 2
-        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
-      `;
+      UPDATE spec_versions v SET style_id = ${style!.id}, stock_board_part_id = ${board.partId},
+             number_out_deckle = 2, number_out_chop = 1,
+             blank2_width_16ths = 200, blank2_length_16ths = 300,
+             number_out_deckle2 = 3, number_out_chop2 = 2
+      FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+    `;
     const demand = (partId: number) =>
       sql<{ required: number }>`
-          SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
-          WHERE p.id = ${partId}
-        `.pipe(Effect.map((rows) => rows[0]!.required));
+        SELECT r.required::float8 AS required FROM parts p ${partFigures(sql, [], [])}
+        WHERE p.id = ${partId}
+      `.pipe(Effect.map((rows) => rows[0]!.required));
 
     // 1,000 boxes: 500 sheets of the tray, 2 up; 2,000 lid inserts 6 up are 334 sheets.
     const docket = yield* client.getJobSheet({ woNo: job.woNo });
@@ -740,9 +740,9 @@ suite("production RPCs", (it) => {
     ]);
     expect((yield* client.getWorksOrder({ woNo: job.woNo })).boardRequiredQty).toBe(834);
     const [planned] = yield* sql<{ sheets: number }>`
-        SELECT (${sql.literal(JOB_BOARD_JSON)} ->> 'sheetsRequired')::int AS sheets
-        FROM works_orders w ${sql.literal(WORKS_ORDER_JOINS)} WHERE w.wo_no = ${job.woNo}
-      `;
+      SELECT (${sql.literal(JOB_BOARD_JSON)} ->> 'sheetsRequired')::int AS sheets
+      FROM works_orders w ${sql.literal(WORKS_ORDER_JOINS)} WHERE w.wo_no = ${job.woNo}
+    `;
     expect(planned!.sheets).toBe(834);
     expect(yield* demand(board.partId)).toBe(500);
     expect(yield* demand(sheet2!.id)).toBe(334);
@@ -750,12 +750,12 @@ suite("production RPCs", (it) => {
 
     // Sheets of the second component's size issued to the job come off its demand only.
     const [pallet] = yield* sql<{ id: number }>`
-        INSERT INTO pallets (part_id, quantity) VALUES (${sheet2!.id}, 0) RETURNING id
-      `;
+      INSERT INTO pallets (part_id, quantity) VALUES (${sheet2!.id}, 0) RETURNING id
+    `;
     yield* sql`
-        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
-        VALUES (${job.woNo}, ${pallet!.id}, ${sheet2!.id}, 100)
-      `;
+      INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
+      VALUES (${job.woNo}, ${pallet!.id}, ${sheet2!.id}, 100)
+    `;
     expect(yield* demand(board.partId)).toBe(500);
     expect(yield* demand(sheet2!.id)).toBe(234);
   });
@@ -769,16 +769,16 @@ suite("production RPCs", (it) => {
     const sleeveBoard = yield* fixtures.boardPart(sleeveGrade, 240, 740);
     // The blank is 293 × 736: flap, depth, flap across; glue tab and four panels around.
     yield* sql`
-        UPDATE spec_versions SET inner_sleeve = true,
-               inner_stock_board_part_id = ${sleeveBoard.partId},
-               mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}'
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions SET inner_sleeve = true,
+             inner_stock_board_part_id = ${sleeveBoard.partId},
+             mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}'
+      WHERE id = ${spec.specVersionId}
+    `;
     // The first step makes the sleeve; the job copies which piece each step makes.
     yield* sql`
-        UPDATE spec_route_ops SET piece = 'inner'
-        WHERE spec_version_id = ${spec.specVersionId} AND machine_code = ${m1}
-      `;
+      UPDATE spec_route_ops SET piece = 'inner'
+      WHERE spec_version_id = ${spec.specVersionId} AND machine_code = ${m1}
+    `;
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const job = yield* rpc.createStockWorksOrder({
       partId,
@@ -808,18 +808,18 @@ suite("production RPCs", (it) => {
     // A bigger stock sheet takes 2 across and 2 down: a quarter of the sheets.
     const big = yield* fixtures.boardPart(zz("SL"), 480, 1480);
     yield* sql`
-        UPDATE spec_versions SET inner_stock_board_part_id = ${big.partId}
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions SET inner_stock_board_part_id = ${big.partId}
+      WHERE id = ${spec.specVersionId}
+    `;
     const fourUp = yield* rpc.getJobSheet({ woNo: job.woNo });
     expect(fourUp.innerSleeve?.board).toMatchObject({ numberUp: 4, sheetsRequired: 250 });
 
     // A sleeve of its own size (a won quote's inner piece): the job sheet carries it.
     yield* sql`
-        UPDATE spec_versions SET inner_blank_width_16ths = 208, inner_blank_length_16ths = 672,
-               inner_cross_scores_16ths = '{24,176,160,176,136}'
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions SET inner_blank_width_16ths = 208, inner_blank_length_16ths = 672,
+             inner_cross_scores_16ths = '{24,176,160,176,136}'
+      WHERE id = ${spec.specVersionId}
+    `;
     const own = yield* rpc.getJobSheet({ woNo: job.woNo });
     expect(own.innerSleeve).toMatchObject({
       blankWidth16ths: 208,

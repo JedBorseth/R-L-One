@@ -112,9 +112,9 @@ suite("global search", (it) => {
     const partId = yield* fixtures.finishedPart(specVersionId, customer);
     const at = yield* fixtures.referenceCode("location", zz("L"));
     const [pallet] = yield* sql<{ id: number }>`
-        INSERT INTO pallets (part_id, location_code, quantity) VALUES (${partId}, ${at}, 40)
-        RETURNING id
-      `;
+      INSERT INTO pallets (part_id, location_code, quantity) VALUES (${partId}, ${at}, 40)
+      RETURNING id
+    `;
     const id = pallet!.id;
     for (const query of [String(id), `#${id}`, `P${id}`, `p${id}`]) {
       const { hits } = yield* rpc.globalSearch({ query });
@@ -219,9 +219,9 @@ suite("global search", (it) => {
   it("finds a number of one or two digits only by itself", function* () {
     for (const query of ["7", "77"]) {
       yield* sql`
-          INSERT INTO tooling (kind, number, condition) VALUES ('die', ${query}, 'good')
-          ON CONFLICT DO NOTHING
-        `;
+        INSERT INTO tooling (kind, number, condition) VALUES ('die', ${query}, 'good')
+        ON CONFLICT DO NOTHING
+      `;
       const customer = yield* fixtures.customer(undefined, { name: `Unit ${query} Packing` });
       const found = yield* rpc.globalSearch({ query });
       expect(found.hits.filter((h) => h.kind === "die").map((h) => h.number)).toContain(query);
@@ -273,9 +273,9 @@ suite("global search", (it) => {
     const digits = `778${last}`;
     const phone = `778-${last.slice(0, 3)}-${last.slice(3)}`;
     const contacts = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, surname, mobile) VALUES (${customer}, 'Zzperson', ${phone})
-        RETURNING id
-      `;
+      INSERT INTO contacts (customer_code, surname, mobile) VALUES (${customer}, 'Zzperson', ${phone})
+      RETURNING id
+    `;
     const orderNo = yield* order(customer, { customerPo: digits });
     const contact = `contact ${contacts[0]!.id}`;
 
@@ -343,9 +343,9 @@ suite("global search", (it) => {
     const code = customer.toLowerCase();
     // 21 3/8 x 38 x 2, in sixteenths.
     yield* sql`
-        UPDATE spec_versions SET length_16ths = 342, width_16ths = 608, depth_16ths = 32
-        WHERE id = ${spec.specVersionId}
-      `;
+      UPDATE spec_versions SET length_16ths = 342, width_16ths = 608, depth_16ths = 32
+      WHERE id = ${spec.specVersionId}
+    `;
     for (const size of [
       "21 3/8x38x2",
       "21-3/8x38",
@@ -395,16 +395,16 @@ suite("global search", (it) => {
     const invoiceNo = yield* number("invoice");
     // One line bills goods, the other only a charge, which no order line stands behind.
     yield* sql`
-        WITH i AS (
-          INSERT INTO invoices (invoice_no, type, customer_code, currency_code)
-          VALUES (${invoiceNo}, 'invoice', ${customer}, 'CAD') RETURNING id
-        )
-        INSERT INTO invoice_lines (invoice_id, line_no, description, quantity, price,
-                                   price_unit_code, goods_value, sales_order_no, customer_po)
-        SELECT i.id, l.* FROM i, (VALUES
-          (1, 'Carton', 5, 1, 'EAC', 5, ${goods}::int, ${goodsPo}),
-          (2, 'Plates', 1, 9, 'EAC', 9, ${charge}::int, ${chargePo})) l
-      `;
+      WITH i AS (
+        INSERT INTO invoices (invoice_no, type, customer_code, currency_code)
+        VALUES (${invoiceNo}, 'invoice', ${customer}, 'CAD') RETURNING id
+      )
+      INSERT INTO invoice_lines (invoice_id, line_no, description, quantity, price,
+                                 price_unit_code, goods_value, sales_order_no, customer_po)
+      SELECT i.id, l.* FROM i, (VALUES
+        (1, 'Carton', 5, 1, 'EAC', 5, ${goods}::int, ${goodsPo}),
+        (2, 'Plates', 1, 9, 'EAC', 9, ${charge}::int, ${chargePo})) l
+    `;
     const invoices = (query: string) => keys({ query, kinds: ["invoice"] });
     for (const query of [goodsPo, chargePo, `${customer} ${goods}`, `${customer} ${charge}`]) {
       expect(yield* invoices(query), query).toEqual([`invoice ${invoiceNo}`]);
@@ -509,8 +509,8 @@ suite("global search", (it) => {
     const woNo = yield* job(yield* orderLine(orderNo, partId, "Carton"), partId);
     const { quoteNo } = yield* quote(code, "Tray");
     const contacts = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, surname) VALUES (${code}, 'Zzperson') RETURNING id
-      `;
+      INSERT INTO contacts (customer_code, surname) VALUES (${code}, 'Zzperson') RETURNING id
+    `;
     const records = [
       `order ${orderNo}`,
       `job ${woNo}`,
@@ -561,15 +561,15 @@ suite("global search", (it) => {
     expect(yield* keys({ query: goods, kinds: ["order"] })).toEqual([]);
     // The customer's reference is the spec's, so it changes there.
     yield* sql`
-        UPDATE spec_versions SET customer_ref = ${reference} WHERE id = ${specVersionId}
-      `;
+      UPDATE spec_versions SET customer_ref = ${reference} WHERE id = ${specVersionId}
+    `;
     expect(yield* keys({ query: reference, kinds: ["order"] })).toEqual(found);
     yield* sql`DELETE FROM sales_order_lines WHERE id = ${lineId}`;
     expect(yield* keys({ query: changed, kinds: ["order"] })).toEqual([]);
 
     const contacts = yield* sql<{ id: number }>`
-        INSERT INTO contacts (customer_code, surname) VALUES (${customer}, ${surname}) RETURNING id
-      `;
+      INSERT INTO contacts (customer_code, surname) VALUES (${customer}, ${surname}) RETURNING id
+    `;
     const { id } = contacts[0]!;
     expect(yield* keys({ query: surname })).toEqual([`contact ${id}`]);
     yield* sql`UPDATE contacts SET email = ${`${email}@example.com`} WHERE id = ${id}`;
@@ -749,19 +749,19 @@ suite("global search", (it) => {
       false,
     )(views.map((v) => sql`SELECT ${columns} FROM ${sql(`search_${v}_docs`)} WHERE ${mine}`));
     const drift = sql<{ kind: SearchKind; key: string }>`
-        WITH stored AS (SELECT ${columns} FROM search_documents WHERE ${mine}),
-             defined AS (${definition})
-        (SELECT * FROM defined EXCEPT SELECT * FROM stored)
-        UNION ALL
-        (SELECT * FROM stored EXCEPT SELECT * FROM defined)
-      `;
+      WITH stored AS (SELECT ${columns} FROM search_documents WHERE ${mine}),
+           defined AS (${definition})
+      (SELECT * FROM defined EXCEPT SELECT * FROM stored)
+      UNION ALL
+      (SELECT * FROM stored EXCEPT SELECT * FROM defined)
+    `;
     for (const statement of [...setUp, ...changes]) {
       yield* statement.pipe(Effect.orDie);
       expect(yield* drift.pipe(Effect.orDie), statement.compile()[0]).toEqual([]);
     }
     const kinds = yield* sql<{ kind: string }>`
-        SELECT DISTINCT kind FROM search_documents WHERE ${mine}
-      `.pipe(Effect.orDie);
+      SELECT DISTINCT kind FROM search_documents WHERE ${mine}
+    `.pipe(Effect.orDie);
     // The quote, the supplier's contact, the plate and the trip are gone or never were.
     const gone: ReadonlyArray<SearchKind> = [
       "quote",

@@ -328,9 +328,9 @@ suite("attachments", (it) => {
     // A quote keeps them too, hidden from the same people; nothing else does.
     const quoteNo = yield* (yield* Sequences).next("quote");
     yield* sql`
-        INSERT INTO quotes (quote_no, quote_type, customer_code)
-        VALUES (${quoteNo}, 'custom', ${customerCode})
-      `;
+      INSERT INTO quotes (quote_no, quote_type, customer_code)
+      VALUES (${quoteNo}, 'custom', ${customerCode})
+    `;
     const onQuote = yield* upload({
       kind: "quote",
       key: String(quoteNo),
@@ -397,9 +397,9 @@ suite("attachments", (it) => {
     const key = yield* fixtures.customer();
     const file = yield* upload({ kind: "customer", key, fileName: "po.pdf", data: pdf });
     const [row] = yield* sql<{ storageKey: string | null; inRow: boolean }>`
-        SELECT storage_key AS "storageKey", content IS NOT NULL AS "inRow"
-        FROM attachments WHERE id = ${file.id}
-      `;
+      SELECT storage_key AS "storageKey", content IS NOT NULL AS "inRow"
+      FROM attachments WHERE id = ${file.id}
+    `;
     expect(row).toMatchObject({
       inRow: false,
       storageKey: expect.stringMatching(/^attachments\//),
@@ -410,25 +410,25 @@ suite("attachments", (it) => {
     // Deleting the file queues its content; it stays in storage for now.
     yield* rpc.deleteAttachment({ id: file.id });
     const queued = yield* sql<{ days: number }>`
-        SELECT round(extract(epoch FROM purge_after - now()) / 86400)::int AS days
-        FROM file_purges WHERE storage_key = ${storageKey}
-      `;
+      SELECT round(extract(epoch FROM purge_after - now()) / 86400)::int AS days
+      FROM file_purges WHERE storage_key = ${storageKey}
+    `;
     expect(queued).toEqual([{ days: 30 }]);
     expect(yield* storage.get(storageKey)).toBeDefined();
 
     // Once due, the next upload or delete deletes it.
     yield* sql`
-        UPDATE file_purges SET purge_after = now() - interval '1 minute'
-        WHERE storage_key = ${storageKey}
-      `;
+      UPDATE file_purges SET purge_after = now() - interval '1 minute'
+      WHERE storage_key = ${storageKey}
+    `;
     const next = yield* upload({ kind: "customer", key, fileName: "next.pdf", data: pdf });
     expect(yield* storage.get(storageKey)).toBeUndefined();
     expect(yield* sql`SELECT 1 FROM file_purges WHERE storage_key = ${storageKey}`).toHaveLength(0);
 
     // A deleted record takes its files with it, and their content is queued too.
     const [nextRow] = yield* sql<{ storageKey: string }>`
-        SELECT storage_key AS "storageKey" FROM attachments WHERE id = ${next.id}
-      `;
+      SELECT storage_key AS "storageKey" FROM attachments WHERE id = ${next.id}
+    `;
     yield* sql`DELETE FROM attachments WHERE customer_code = ${key}`;
     expect(
       yield* sql`SELECT 1 FROM file_purges WHERE storage_key = ${nextRow!.storageKey}`,
@@ -438,10 +438,10 @@ suite("attachments", (it) => {
   it("still opens a file kept in its row, from before storage", function* () {
     const key = yield* fixtures.customer();
     const [row] = yield* sql<{ id: number }>`
-        INSERT INTO attachments (customer_code, file_name, content_type, size_bytes, content)
-        VALUES (${key}, 'old.pdf', 'application/pdf', ${pdf.byteLength}, ${pdf})
-        RETURNING id
-      `;
+      INSERT INTO attachments (customer_code, file_name, content_type, size_bytes, content)
+      VALUES (${key}, 'old.pdf', 'application/pdf', ${pdf.byteLength}, ${pdf})
+      RETURNING id
+    `;
     const file = yield* open(row!.id);
     expect(Array.from(file.data)).toEqual(Array.from(pdf));
     expect(file.headers.get("content-length")).toBe(String(pdf.byteLength));

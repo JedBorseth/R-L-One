@@ -239,8 +239,8 @@ suite("trip RPCs", (it) => {
     // Shipped and off a trip, they would wait on every later day, the next tests' too.
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-        UPDATE despatch_notes SET status = 'cancelled' WHERE despatch_no IN ${sql.in([three, four])}
-      `;
+      UPDATE despatch_notes SET status = 'cancelled' WHERE despatch_no IN ${sql.in([three, four])}
+    `;
 
     // The shop floor sees where it goes by name only.
     const floor = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
@@ -289,10 +289,10 @@ suite("trip RPCs", (it) => {
       const date = testDate();
       const c = yield* customer(null);
       const [site] = yield* sql`
-          INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
-          VALUES (${c.customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard Road"]}, 'Othertown')
-          RETURNING id
-        `.pipe(Effect.flatMap(decodeIds));
+        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city)
+        VALUES (${c.customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard Road"]}, 'Othertown')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
       const toSite = yield* despatch(c, date, { deliveryAddressId: site!.id });
       const toAccount = yield* despatch(c, date);
       const goesTo = (stops: ReadonlyArray<TripStop>) =>
@@ -445,10 +445,10 @@ suite("trip RPCs", (it) => {
     const far = yield* customer({ lat: 49.1, lng: -122.2 });
     const site = yield* customer({ lat: 49.2, lng: -122.3 });
     yield* sql`
-          UPDATE customers SET delivery_restrictions = ${["tail_lift", "booking_24h"]},
-                               call_ahead = true
-          WHERE code = ${site.customerCode}
-        `;
+      UPDATE customers SET delivery_restrictions = ${["tail_lift", "booking_24h"]},
+                           call_ahead = true
+      WHERE code = ${site.customerCode}
+    `;
     const big = yield* despatch(far, date, { pallets: 8 });
     const needy = yield* despatch(site, date, { pallets: 3 });
 
@@ -588,20 +588,20 @@ suite("trip RPCs", (it) => {
 
       // A place put right moves none of them; an address that had none helps the truck out.
       yield* sql`
-          UPDATE customers SET latitude = 50, longitude = -121 WHERE code = ${c.customerCode}
-        `;
+        UPDATE customers SET latitude = 50, longitude = -121 WHERE code = ${c.customerCode}
+      `;
       expect(yield* all).toEqual(before);
       yield* sql`
-          UPDATE customers SET latitude = 49.3, longitude = -122.5
-          WHERE code = ${unplaced.customerCode}
-        `;
+        UPDATE customers SET latitude = 49.3, longitude = -122.5
+        WHERE code = ${unplaced.customerCode}
+      `;
       expect((yield* where(lost)).location).toEqual({ lat: 49.3, lng: -122.5 });
 
       // The customer moves: only what is still here goes to the new address, and its place.
       yield* sql`
-          UPDATE customers SET city = 'Newville', latitude = 51, longitude = -120
-          WHERE code = ${c.customerCode}
-        `;
+        UPDATE customers SET city = 'Newville', latitude = 51, longitude = -120
+        WHERE code = ${c.customerCode}
+      `;
       expect(yield* all).toEqual(before);
       const moved = { city: "Newville", location: { lat: 51, lng: -120 } };
       expect(yield* where(planned)).toMatchObject(moved);
@@ -807,14 +807,14 @@ suite("trip RPCs", (it) => {
     const other = yield* despatch(c, date);
     // The second goes to a site with its own contact and no phone of its own.
     yield* sql`
-        WITH site AS (
-          INSERT INTO delivery_addresses (customer_code, number, name, contact_name, contact_email)
-          VALUES (${c.customerCode}, 1, 'ZZ Dock', 'Zed Dock', 'dock@zz.example')
-          RETURNING id
-        )
-        UPDATE despatch_notes SET delivery_address_id = (SELECT id FROM site)
-        WHERE despatch_no = ${second}
-      `;
+      WITH site AS (
+        INSERT INTO delivery_addresses (customer_code, number, name, contact_name, contact_email)
+        VALUES (${c.customerCode}, 1, 'ZZ Dock', 'Zed Dock', 'dock@zz.example')
+        RETURNING id
+      )
+      UPDATE despatch_notes SET delivery_address_id = (SELECT id FROM site)
+      WHERE despatch_no = ${second}
+    `;
     const trip = yield* rpc.createTrip({
       tripDate: date,
       truckCode: lorry.code,
@@ -1136,13 +1136,13 @@ suite("trip RPCs", (it) => {
       .changeDelivery({ ...change, outcome: "short", note: "ZZ one pallet short" })
       .pipe(driver);
     yield* sql`
-        UPDATE stop_deliveries SET recorded_at = now() - interval '31 minutes'
-        WHERE despatch_no = ${no}
-      `;
+      UPDATE stop_deliveries SET recorded_at = now() - interval '31 minutes'
+      WHERE despatch_no = ${no}
+    `;
     yield* sql`
-        UPDATE delivery_history SET recorded_at = now() - interval '32 minutes'
-        WHERE despatch_no = ${no}
-      `;
+      UPDATE delivery_history SET recorded_at = now() - interval '32 minutes'
+      WHERE despatch_no = ${no}
+    `;
     yield* rpc
       .changeDelivery({ ...change, outcome: "delivered" })
       .pipe(driver, refusedAs("InvalidState"));

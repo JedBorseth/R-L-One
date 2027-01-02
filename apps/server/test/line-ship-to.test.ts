@@ -126,11 +126,11 @@ suite("a ship-to per order line", (it) => {
     });
     const [each, lot, home] = order.lines;
     yield* sql`
-        UPDATE sales_order_lines SET price_unit_code = (
-          SELECT code FROM reference_codes
-          WHERE kind = 'unit' AND (attributes->>'perValue')::numeric = 0 LIMIT 1)
-        WHERE id = ${lot!.id}
-      `;
+      UPDATE sales_order_lines SET price_unit_code = (
+        SELECT code FROM reference_codes
+        WHERE kind = 'unit' AND (attributes->>'perValue')::numeric = 0 LIMIT 1)
+      WHERE id = ${lot!.id}
+    `;
     yield* stock(each!.partId, 1000);
     yield* stock(lot!.partId, 400);
 
@@ -154,9 +154,9 @@ suite("a ship-to per order line", (it) => {
     });
     // Its invoice's price was corrected: customs reads what the customer is billed.
     yield* sql`
-        UPDATE invoice_lines SET price = 1.0525, goods_value = 263.13
-        WHERE despatch_line_id = ${bol.lines[0]!.id}
-      `;
+      UPDATE invoice_lines SET price = 1.0525, goods_value = 263.13
+      WHERE despatch_line_id = ${bol.lines[0]!.id}
+    `;
     const corrected = yield* rpc.getDespatch({ despatchNo: bol.despatchNo });
     expect(corrected.customs).toMatchObject({
       lines: [
@@ -167,9 +167,9 @@ suite("a ship-to per order line", (it) => {
     });
     // A line's discount is in it: 10% off $2.
     yield* sql`
-        UPDATE invoice_lines SET price = 2, discount_pct = 10, goods_value = 450
-        WHERE despatch_line_id = ${bol.lines[0]!.id}
-      `;
+      UPDATE invoice_lines SET price = 2, discount_pct = 10, goods_value = 450
+      WHERE despatch_line_id = ${bol.lines[0]!.id}
+    `;
     const discounted = yield* rpc.getDespatch({ despatchNo: bol.despatchNo });
     expect(discounted.customs).toMatchObject({
       lines: [{ unitValue: 1.8, value: 450 }, { value: 225 }],

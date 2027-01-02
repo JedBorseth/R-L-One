@@ -563,8 +563,8 @@ suite("board by the sheet and trim", (it) => {
     const old = yield* issuedJob;
     yield* lots.moveToTrim({ source: "job", woNo: old, ...trim, quantity: 100 });
     yield* sql`
-        UPDATE trim_moves SET from_part_id = NULL, from_quantity = 0 WHERE from_wo_no = ${old}
-      `;
+      UPDATE trim_moves SET from_part_id = NULL, from_quantity = 0 WHERE from_wo_no = ${old}
+    `;
     yield* reconcile(old);
     expect(yield* figures(old)).toEqual(kept);
   });
