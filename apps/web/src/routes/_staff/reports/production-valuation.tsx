@@ -79,7 +79,7 @@ function ProductionValuationPage() {
       content={(rows) => ({
         rows,
         columns,
-        rowKey: (l: Line) => `${l.machineCode}-${l.woNo}`,
+        rowKey: (l: ValuationLine) => `${l.machineCode}-${l.woNo}`,
         groupBy: groupBy[by],
         notes: noLabourRateNotes(
           rows.filter(hasNoRate).map((l) => l.machineCode),

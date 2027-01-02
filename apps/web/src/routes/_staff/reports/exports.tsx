@@ -1,8 +1,8 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { CsvFile, MarketingAccountType, SpecStatus } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { DownloadIcon, FileSpreadsheetIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { specStatusLabel } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
+import { useSave } from "@/lib/use-save";
 import {
   exportCustomerContactsLookup,
   exportMarketingContactsLookup,
@@ -63,49 +64,45 @@ function ExportsPage() {
   );
 }
 
-/** Runs an export and saves the file it returns, saying how many rows it held. */
-function useDownload<P>(run: (payload: P) => Promise<Exit.Exit<CsvFile, unknown>>) {
-  const [busy, setBusy] = useState(false);
-  const download = async (payload: P) => {
-    setBusy(true);
-    const exit = await run(payload);
-    setBusy(false);
-    if (exit._tag === "Failure") {
+interface ExportPanelProps<P, E> {
+  readonly title: string;
+  readonly description: string;
+  readonly atom: Atom.AtomResultFn<{ readonly payload: P }, CsvFile, E>;
+  /** What the filters ask for. */
+  readonly payload: P;
+  readonly children: ReactNode;
+}
+
+/** An export and its filters: saves the file it returns, saying how many rows it held. */
+function ExportPanel<P, E>({
+  title,
+  description,
+  atom,
+  payload,
+  children,
+}: ExportPanelProps<P, E>) {
+  const save = useSave(atom, []);
+  const download = async () => {
+    const file = (await save.run(payload))?.value;
+    if (!file) {
       toast.error("Couldn't export the list", { description: "Try again in a moment." });
       return;
     }
-    const file = exit.value;
     downloadCsv(file.filename, file.csv);
     toast.success(`Exported ${file.rows.toLocaleString()} ${file.rows === 1 ? "row" : "rows"}`);
   };
-  return { busy, download };
-}
-
-function ExportPanel({
-  title,
-  description,
-  busy,
-  onDownload,
-  children,
-}: {
-  readonly title: string;
-  readonly description: string;
-  readonly busy: boolean;
-  readonly onDownload: () => void;
-  readonly children?: ReactNode;
-}) {
   return (
     <Panel
       title={title}
       description={description}
       action={
-        <Button size="sm" onClick={onDownload} disabled={busy} aria-label={`Download ${title}`}>
+        <Button size="sm" onClick={download} disabled={save.busy} aria-label={`Download ${title}`}>
           <DownloadIcon />
-          {busy ? "Exporting…" : "Download CSV"}
+          {save.busy ? "Exporting…" : "Download CSV"}
         </Button>
       }
     >
-      {children ?? null}
+      <FilterBar frozen={false}>{children}</FilterBar>
     </Panel>
   );
 }
@@ -115,33 +112,23 @@ const statuses = (Object.keys(specStatusLabel) as Array<SpecStatus>).map(
 );
 
 function SpecificationsExport() {
-  const run = useAtomSet(exportSpecificationsLookup, { mode: "promiseExit" });
-  const { busy, download } = useDownload(run);
   const [customer, setCustomer] = useState<string | undefined>();
   const [status, setStatus] = useState<SpecStatus | undefined>();
-  const code = accountCode(customer);
+  const customerCode = accountCode(customer);
   return (
     <ExportPanel
       title="Items"
       description="Each current item's latest version, one row per quantity break, with its sizes, board, print and price."
-      busy={busy}
-      onDownload={() =>
-        download({
-          payload: { ...(code ? { customerCode: code } : {}), ...(status ? { status } : {}) },
-        })
-      }
+      atom={exportSpecificationsLookup}
+      payload={{ ...(customerCode ? { customerCode } : {}), ...(status ? { status } : {}) }}
     >
-      <FilterBar frozen={false}>
-        <CustomerFilter value={customer} onChange={setCustomer} />
-        <SelectFilter label="Status" value={status} options={statuses} onChange={setStatus} />
-      </FilterBar>
+      <CustomerFilter value={customer} onChange={setCustomer} />
+      <SelectFilter label="Status" value={status} options={statuses} onChange={setStatus} />
     </ExportPanel>
   );
 }
 
 function CustomerContactsExport() {
-  const run = useAtomSet(exportCustomerContactsLookup, { mode: "promiseExit" });
-  const { busy, download } = useDownload(run);
   const [emailOnly, setEmailOnly] = useState(false);
   const [withoutContactsOnly, setWithoutContactsOnly] = useState(false);
   const [activeOnly, setActiveOnly] = useState(false);
@@ -149,30 +136,20 @@ function CustomerContactsExport() {
     <ExportPanel
       title="Customer contacts"
       description="Customer and prospect contacts with their account and address."
-      busy={busy}
-      onDownload={() =>
-        download({
-          payload: {
-            ...(emailOnly ? { emailOnly } : {}),
-            ...(withoutContactsOnly ? { withoutContactsOnly } : {}),
-            ...(activeOnly ? { activeOnly } : {}),
-          },
-        })
-      }
+      atom={exportCustomerContactsLookup}
+      payload={{
+        ...(emailOnly ? { emailOnly } : {}),
+        ...(withoutContactsOnly ? { withoutContactsOnly } : {}),
+        ...(activeOnly ? { activeOnly } : {}),
+      }}
     >
-      <FilterBar frozen={false}>
-        <CheckboxFilter label="Email addresses only" checked={emailOnly} onChange={setEmailOnly} />
-        <CheckboxFilter
-          label="Accounts with no contacts only"
-          checked={withoutContactsOnly}
-          onChange={setWithoutContactsOnly}
-        />
-        <CheckboxFilter
-          label="Active accounts only"
-          checked={activeOnly}
-          onChange={setActiveOnly}
-        />
-      </FilterBar>
+      <CheckboxFilter label="Email addresses only" checked={emailOnly} onChange={setEmailOnly} />
+      <CheckboxFilter
+        label="Accounts with no contacts only"
+        checked={withoutContactsOnly}
+        onChange={setWithoutContactsOnly}
+      />
+      <CheckboxFilter label="Active accounts only" checked={activeOnly} onChange={setActiveOnly} />
     </ExportPanel>
   );
 }
@@ -183,73 +160,50 @@ const accountTypes: ReadonlyArray<readonly [MarketingAccountType, string]> = [
 ];
 
 function MarketingExport() {
-  const run = useAtomSet(exportMarketingContactsLookup, { mode: "promiseExit" });
-  const { busy, download } = useDownload(run);
-  const sectors = useAtomValue(sectorChoicesAtom);
+  const sectors = AsyncResult.getOrElse(useAtomValue(sectorChoicesAtom), () => []);
   const [accountType, setAccountType] = useState<MarketingAccountType | undefined>();
-  const [sector, setSector] = useState<string | undefined>();
+  const [sectorCode, setSectorCode] = useState<string | undefined>();
   const [lapsedOnly, setLapsedOnly] = useState(false);
-  const sectorOptions = AsyncResult.isSuccess(sectors)
-    ? sectors.value.map((s) => [s.code, s.description || s.code] as const)
-    : [];
   return (
     <ExportPanel
       title="Marketing campaign"
       description="Contacts to mail. Leaves out contacts excluded from mailshots and accounts marked no further contact."
-      busy={busy}
-      onDownload={() =>
-        download({
-          payload: {
-            ...(accountType ? { accountType } : {}),
-            ...(sector ? { sectorCode: sector } : {}),
-            ...(lapsedOnly ? { lapsedOnly } : {}),
-          },
-        })
-      }
+      atom={exportMarketingContactsLookup}
+      payload={{
+        ...(accountType ? { accountType } : {}),
+        ...(sectorCode ? { sectorCode } : {}),
+        ...(lapsedOnly ? { lapsedOnly } : {}),
+      }}
     >
-      <FilterBar frozen={false}>
-        <SelectFilter
-          label="Account type"
-          value={accountType}
-          options={accountTypes}
-          onChange={setAccountType}
-          allLabel="Prospects and customers"
-        />
-        <SelectFilter
-          label="Sector"
-          value={sector}
-          options={sectorOptions}
-          onChange={setSector}
-          allLabel="Every sector"
-        />
-        <CheckboxFilter
-          label="Lapsed accounts only"
-          checked={lapsedOnly}
-          onChange={setLapsedOnly}
-        />
-      </FilterBar>
+      <SelectFilter
+        label="Account type"
+        value={accountType}
+        options={accountTypes}
+        onChange={setAccountType}
+        allLabel="Prospects and customers"
+      />
+      <SelectFilter
+        label="Sector"
+        value={sectorCode}
+        options={sectors.map((s) => [s.code, s.description || s.code] as const)}
+        onChange={setSectorCode}
+        allLabel="Every sector"
+      />
+      <CheckboxFilter label="Lapsed accounts only" checked={lapsedOnly} onChange={setLapsedOnly} />
     </ExportPanel>
   );
 }
 
 function SupplierContactsExport() {
-  const run = useAtomSet(exportSupplierContactsLookup, { mode: "promiseExit" });
-  const { busy, download } = useDownload(run);
   const [activeOnly, setActiveOnly] = useState(false);
   return (
     <ExportPanel
       title="Supplier contacts"
       description="Every supplier contact with the supplier's phone and email."
-      busy={busy}
-      onDownload={() => download({ payload: activeOnly ? { activeOnly } : {} })}
+      atom={exportSupplierContactsLookup}
+      payload={activeOnly ? { activeOnly } : {}}
     >
-      <FilterBar frozen={false}>
-        <CheckboxFilter
-          label="Active suppliers only"
-          checked={activeOnly}
-          onChange={setActiveOnly}
-        />
-      </FilterBar>
+      <CheckboxFilter label="Active suppliers only" checked={activeOnly} onChange={setActiveOnly} />
     </ExportPanel>
   );
 }

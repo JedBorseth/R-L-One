@@ -32,13 +32,13 @@ export const chartColor = (index: number) => `var(--chart-${(index % 8) + 1})`;
 export const rankChartHeight = (rows: number, rowHeight: number) =>
   Math.max(120, rows * rowHeight + 32);
 
-const DEFAULT_HEIGHT = 260;
+export const DEFAULT_HEIGHT = 260;
 
 const library = (): Promise<typeof Library> => import("./chart-library");
 
-function lazyChart<P extends { readonly className?: string }>(
+function lazyChart<P extends { readonly className?: string; readonly height?: number }>(
   load: () => Promise<ComponentType<P>>,
-  heightOf: (props: P) => number,
+  heightOf = (props: P) => props.height ?? DEFAULT_HEIGHT,
 ) {
   // Not React.lazy: that suspends each chart type the first time it renders, and React then
   // holds the chart back 300 ms after its placeholder showed, even with the library loaded.
@@ -54,24 +54,19 @@ function lazyChart<P extends { readonly className?: string }>(
 type Props<K extends keyof typeof Library> = ComponentProps<(typeof Library)[K]>;
 
 /** One measure over ordered categories (months, weeks): line + soft area wash. */
-export const TrendChart = lazyChart<Props<"TrendChart">>(
-  () => library().then((m) => m.TrendChart),
-  (p) => p.height ?? DEFAULT_HEIGHT,
-);
+export const TrendChart = lazyChart<Props<"TrendChart">>(() => library().then((m) => m.TrendChart));
 
 /** One measure as columns over ordered categories. */
-export const ColumnChart = lazyChart<Props<"ColumnChart">>(
-  () => library().then((m) => m.ColumnChart),
-  (p) => p.height ?? DEFAULT_HEIGHT,
+export const ColumnChart = lazyChart<Props<"ColumnChart">>(() =>
+  library().then((m) => m.ColumnChart),
 );
 
 /**
  * Columns stacked by series. Series take `--chart-1..` in the order of `series`, so a
  * series keeps its colour whatever the data holds.
  */
-export const StackedColumnChart = lazyChart<Props<"StackedColumnChart">>(
-  () => library().then((m) => m.StackedColumnChart),
-  (p) => p.height ?? DEFAULT_HEIGHT,
+export const StackedColumnChart = lazyChart<Props<"StackedColumnChart">>(() =>
+  library().then((m) => m.StackedColumnChart),
 );
 
 /** A ranking: horizontal bars, largest first, one colour. */

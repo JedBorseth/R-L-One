@@ -53,10 +53,7 @@ export function QueryPanel<A, E>({
   return (
     <Panel {...panel}>
       {AsyncResult.isFailure(result) ? (
-        // The rest of the dashboard still shows.
-        <p className="text-critical-ink py-6 text-center text-sm">
-          This couldn't load. Try reloading the page.
-        </p>
+        <PanelFailed />
       ) : data === undefined ? (
         loading
       ) : (
@@ -66,7 +63,14 @@ export function QueryPanel<A, E>({
   );
 }
 
-export function ChartSkeleton({ className }: { readonly className?: string }) {
+/** A panel whose query failed: the rest of the dashboard still shows. */
+export const PanelFailed = () => (
+  <p className="text-critical-ink py-6 text-center text-sm">
+    This couldn't load. Try reloading the page.
+  </p>
+);
+
+export function ChartSkeleton({ className }: { readonly className?: string | undefined }) {
   return (
     <Skeleton
       role="status"

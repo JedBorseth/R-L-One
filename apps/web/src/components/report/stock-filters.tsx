@@ -117,5 +117,5 @@ export const partsCriteria = ({ customer, location, from, to, style }: PartsSear
     location && `Location ${location}`,
     range && `Parts ${range}`,
     style && `Style ${style}`,
-  ].filter((words) => words !== undefined && words !== "");
+  ].filter((words): words is string => !!words);
 };

@@ -8,41 +8,60 @@ import { tooltip } from "@tanstack/charts/tooltip";
 import { useMemo } from "react";
 import { formatCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type CategoryPoint, rankChartHeight, type SeriesPoint } from "./charts";
+import {
+  type CategoryPoint,
+  chartColor,
+  DEFAULT_HEIGHT,
+  rankChartHeight,
+  type SeriesPoint,
+} from "./charts";
 
 /**
  * Dashboard charts on TanStack Charts. Pages import them from `./charts`, which loads this
  * module, and the chart library with it, only when a chart first renders.
  *
- * Each wrapper takes plain rows with a string category and numeric value(s), and follows
- * the dataviz mark specs: 2px lines with a ~10% area wash, bars at most 24px thick with 4px
- * rounded data-ends, hairline grids, compact y ticks, and a tooltip on every chart. Series
- * colours come from `--chart-N` in a fixed order (see styles.css); text stays in the muted
- * ink.
+ * They follow the dataviz mark specs: 2px lines with a soft area wash, bars at most 24px thick
+ * with 4px rounded data-ends, hairline grids, compact value ticks, and a tooltip on every chart.
  */
 
 type ValueFormat = (value: number) => string;
 
-const gridStyle = { stroke: "var(--chart-grid)", strokeWidth: 1 } as const;
+interface ChartProps {
+  readonly ariaLabel: string;
+  readonly height?: number;
+  readonly format?: ValueFormat;
+  readonly className?: string;
+}
+
+/** One measure over named categories. */
+interface PointsProps extends ChartProps {
+  readonly data: ReadonlyArray<CategoryPoint>;
+  readonly valueLabel?: string;
+  readonly color?: string;
+}
+
+const categoryAxis = { ticks: { size: 0 }, line: false } as const;
+const bands = (padding: number) => ({
+  scale: () => scaleBand<string>().padding(padding),
+  axis: categoryAxis,
+});
+const valueScale = (format: ValueFormat) => ({
+  scale: scaleLinear,
+  nice: true,
+  grid: { stroke: "var(--chart-grid)", strokeWidth: 1 },
+  axis: { ticks: { size: 0, format, count: 4 }, line: false as const },
+});
 
 /** One measure over ordered categories (months, weeks): line + soft area wash. */
 export function TrendChart({
   data,
   ariaLabel,
-  height = 260,
+  height = DEFAULT_HEIGHT,
   format = formatCompact,
   valueLabel = "Value",
   color = "var(--chart-1)",
   className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly color?: string;
-  readonly className?: string;
-}) {
+}: PointsProps) {
   const definition = useMemo(
     () =>
       defineChart({
@@ -54,26 +73,12 @@ export function TrendChart({
             fill: "url(#trend-fill)",
             fillOpacity: 1,
           }),
-          lineY(data, {
-            id: "trend-line",
-            x: "label",
-            y: "value",
-            stroke: color,
-            strokeWidth: 2,
-          }),
+          lineY(data, { id: "trend-line", x: "label", y: "value", stroke: color, strokeWidth: 2 }),
           crosshair({ x: { label: false }, y: false }),
         ],
         scales: {
-          x: {
-            scale: () => scalePoint<string>().padding(0.02),
-            axis: { ticks: { size: 0 }, line: false },
-          },
-          y: {
-            scale: scaleLinear,
-            nice: true,
-            grid: gridStyle,
-            axis: { ticks: { size: 0, format, count: 4 }, line: false },
-          },
+          x: { scale: () => scalePoint<string>().padding(0.02), axis: categoryAxis },
+          y: valueScale(format),
         },
         gradients: [
           {
@@ -97,7 +102,6 @@ export function TrendChart({
       }),
     [data, format, valueLabel, color],
   );
-
   return (
     <Chart
       definition={definition}
@@ -108,37 +112,16 @@ export function TrendChart({
   );
 }
 
-const columnScales = (format: ValueFormat) => ({
-  x: {
-    scale: () => scaleBand<string>().padding(0.3),
-    axis: { ticks: { size: 0 }, line: false as const },
-  },
-  y: {
-    scale: scaleLinear,
-    nice: true,
-    grid: gridStyle,
-    axis: { ticks: { size: 0, format, count: 4 }, line: false as const },
-  },
-});
-
 /** One measure as columns over ordered categories. */
 export function ColumnChart({
   data,
   ariaLabel,
-  height = 260,
+  height = DEFAULT_HEIGHT,
   format = formatCompact,
   valueLabel = "Value",
   color = "var(--chart-1)",
   className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly color?: string;
-  readonly className?: string;
-}) {
+}: PointsProps) {
   const definition = useMemo(
     () =>
       defineChart({
@@ -152,7 +135,7 @@ export function ColumnChart({
             radius: { end: 4 },
           }),
         ],
-        scales: columnScales(format),
+        scales: { x: bands(0.3), y: valueScale(format) },
         tooltip: {
           use: tooltip,
           items: [{ channel: "y", label: valueLabel, text: (p) => format(p.yValue as number) }],
@@ -160,7 +143,6 @@ export function ColumnChart({
       }),
     [data, format, valueLabel, color],
   );
-
   return (
     <Chart
       definition={definition}
@@ -179,42 +161,38 @@ export function StackedColumnChart({
   data,
   series,
   ariaLabel,
-  height = 260,
+  height = DEFAULT_HEIGHT,
   format = formatCompact,
   className,
-}: {
+}: ChartProps & {
   readonly data: ReadonlyArray<SeriesPoint>;
   readonly series: ReadonlyArray<string>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly className?: string;
 }) {
-  const definition = useMemo(() => {
-    const colorOf = (name: string) => `var(--chart-${(series.indexOf(name) % 8) + 1})`;
-    return defineChart({
-      marks: [
-        barY(data, {
-          id: "stacked-columns",
-          x: "label",
-          y: "value",
-          z: "series",
-          fill: (d) => colorOf(d.series),
-          maxThickness: 24,
-          radius: { end: 4 },
-          stroke: "var(--card)",
-          strokeWidth: 1,
-        }),
-      ],
-      scales: columnScales(format),
-      focus: "group-x",
-      tooltip: {
-        use: tooltip,
-        items: [{ channel: "y", text: (p) => format(p.yValue as number) }],
-      },
-    });
-  }, [data, series, format]);
-
+  const definition = useMemo(
+    () =>
+      defineChart({
+        marks: [
+          barY(data, {
+            id: "stacked-columns",
+            x: "label",
+            y: "value",
+            z: "series",
+            fill: (d) => chartColor(series.indexOf(d.series)),
+            maxThickness: 24,
+            radius: { end: 4 },
+            stroke: "var(--card)",
+            strokeWidth: 1,
+          }),
+        ],
+        scales: { x: bands(0.3), y: valueScale(format) },
+        focus: "group-x",
+        tooltip: {
+          use: tooltip,
+          items: [{ channel: "y", text: (p) => format(p.yValue as number) }],
+        },
+      }),
+    [data, series, format],
+  );
   return (
     <Chart
       definition={definition}
@@ -233,14 +211,7 @@ export function RankChart({
   valueLabel = "Value",
   rowHeight = 30,
   className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly rowHeight?: number;
-  readonly className?: string;
-}) {
+}: Omit<PointsProps, "height" | "color"> & { readonly rowHeight?: number }) {
   const definition = useMemo(
     () =>
       defineChart({
@@ -254,18 +225,7 @@ export function RankChart({
             radius: { end: 4 },
           }),
         ],
-        scales: {
-          x: {
-            scale: scaleLinear,
-            nice: true,
-            grid: gridStyle,
-            axis: { ticks: { size: 0, format, count: 4 }, line: false },
-          },
-          y: {
-            scale: () => scaleBand<string>().padding(0.25),
-            axis: { ticks: { size: 0 }, line: false },
-          },
-        },
+        scales: { x: valueScale(format), y: bands(0.25) },
         tooltip: {
           use: tooltip,
           items: [{ channel: "x", label: valueLabel, text: (p) => format(p.xValue as number) }],
@@ -273,7 +233,6 @@ export function RankChart({
       }),
     [data, format, valueLabel],
   );
-
   return (
     <Chart
       definition={definition}
