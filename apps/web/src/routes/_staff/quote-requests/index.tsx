@@ -32,7 +32,6 @@ const requestsSearch = searchParams({
   customer: string,
   assignedTo: string,
   unassigned: boolean,
-  /** Only those past the day the price was due. */
   late: boolean,
   search: string,
 });

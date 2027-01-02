@@ -9,11 +9,11 @@ import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { FieldBox, InputField } from "@/components/field-box";
+import { InputField } from "@/components/field-box";
+import { AreaField } from "@/components/quote-requests/request-parts";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { designRequestChanged, moveDesignRequestAtom } from "@/rpc/design-requests";
 
@@ -23,86 +23,72 @@ interface Move {
   readonly label: string;
   /** What happens, under the dialog's title; without it the button moves it at once. */
   readonly says?: string;
-  /** The note's label; it is kept as a comment. */
   readonly note?: string;
   readonly needsNote?: string;
-  /** Asks for the drawing's number too. */
   readonly cadNo?: true;
 }
 
+const ASK: Move = {
+  to: "on_hold",
+  label: "Ask a question",
+  says: "The request goes on hold until R&L Packaging answers.",
+  note: "Your question",
+  needsNote: "Say what you need to know.",
+};
+const SEND: Move = {
+  to: "review",
+  label: "Send for checking",
+  says: "Upload the drawing first, with a PDF of it. R&L Packaging is told it is ready.",
+  note: "Note",
+  cadNo: true,
+};
+
 /** What the designer may do with a request, the usual next step last. */
-const designerMoves = (status: DesignRequestStatus): ReadonlyArray<Move> => {
-  const ask: Move = {
-    to: "on_hold",
-    label: "Ask a question",
-    says: "The request goes on hold until R&L Packaging answers.",
-    note: "Your question",
-    needsNote: "Say what you need to know.",
-  };
-  const send: Move = {
-    to: "review",
-    label: "Send for checking",
-    says: "Upload the drawing first, with a PDF of it. R&L Packaging is told it is ready.",
-    note: "Note",
-    cadNo: true,
-  };
-  switch (status) {
-    case "new":
-      return [ask, { to: "in_progress", label: "Start" }];
-    case "in_progress":
-      return [ask, send];
-    case "on_hold":
-      return [{ to: "in_progress", label: "Carry on" }, send];
-    case "review":
-      return [ask, { to: "in_progress", label: "Take back" }];
-    case "done":
-    case "cancelled":
-      return [];
-  }
+const DESIGNER_MOVES: Record<DesignRequestStatus, ReadonlyArray<Move>> = {
+  new: [ASK, { to: "in_progress", label: "Start" }],
+  in_progress: [ASK, SEND],
+  on_hold: [{ to: "in_progress", label: "Carry on" }, SEND],
+  review: [ASK, { to: "in_progress", label: "Take back" }],
+  done: [],
+  cancelled: [],
 };
 
-/** What we may do with one, the usual next step last. */
-const staffMoves = (status: DesignRequestStatus): ReadonlyArray<Move> => {
-  const back = (label: string, note: string): Move => ({
-    to: "in_progress",
-    label,
-    says: "The designer is told, and carries on with it.",
-    note,
-  });
-  const cancel: Move = {
-    to: "cancelled",
-    label: "Cancel request",
-    says: "The designer is told to stop. It can be opened again.",
-    note: "Why",
-  };
-  const hold: Move = {
-    to: "on_hold",
-    label: "Put on hold",
-    says: "The designer is told to wait.",
-    note: "Why",
-  };
-  const done: Move = {
-    to: "done",
-    label: "Mark done",
-    says: "It leaves the list, and the designer is told the drawing is accepted.",
-    note: "Note",
-    cadNo: true,
-  };
-  switch (status) {
-    case "new":
-    case "in_progress":
-      return [cancel, hold, done];
-    case "on_hold":
-      return [cancel, done, back("Answer", "Your answer")];
-    case "review":
-      return [cancel, back("Send back", "What to change"), done];
-    case "done":
-    case "cancelled":
-      return [back("Open again", "What is needed now")];
-  }
+const back = (label: string, note: string): Move => ({
+  to: "in_progress",
+  label,
+  says: "The designer is told, and carries on with it.",
+  note,
+});
+const CANCEL: Move = {
+  to: "cancelled",
+  label: "Cancel request",
+  says: "The designer is told to stop. It can be opened again.",
+  note: "Why",
+};
+const HOLD: Move = {
+  to: "on_hold",
+  label: "Put on hold",
+  says: "The designer is told to wait.",
+  note: "Why",
+};
+const DONE: Move = {
+  to: "done",
+  label: "Mark done",
+  says: "It leaves the list, and the designer is told the drawing is accepted.",
+  note: "Note",
+  cadNo: true,
+};
+const OPEN_AGAIN = [back("Open again", "What is needed now")];
+
+const STAFF_MOVES: Record<DesignRequestStatus, ReadonlyArray<Move>> = {
+  new: [CANCEL, HOLD, DONE],
+  in_progress: [CANCEL, HOLD, DONE],
+  on_hold: [CANCEL, DONE, back("Answer", "Your answer")],
+  review: [CANCEL, back("Send back", "What to change"), DONE],
+  done: OPEN_AGAIN,
+  cancelled: OPEN_AGAIN,
 };
 
-/** The buttons that move a request on: ours, or the designer's. */
 export function MoveButtons({
   request,
   as,
@@ -114,9 +100,8 @@ export function MoveButtons({
   const [asking, setAsking] = useState<Move | null>(null);
   const [busy, setBusy] = useState(false);
   const { requestNo, status } = request;
-  const moves = as === "staff" ? staffMoves(status) : designerMoves(status);
+  const moves = (as === "staff" ? STAFF_MOVES : DESIGNER_MOVES)[status];
 
-  /** Moves it; answers what went wrong, or null. */
   const run = async (to: DesignRequestStatus, more: { note?: string; cadNo?: string } = {}) => {
     setBusy(true);
     const exit = await move({
@@ -200,23 +185,22 @@ function MoveDialog({
             onValue={setCadNo}
           />
         )}
-        <FieldBox id={`${id}-note`} label={move.note}>
-          <Textarea
-            id={`${id}-note`}
-            rows={4}
-            maxLength={DESIGN_REQUEST_NOTE_MAX}
-            value={note}
-            placeholder={move.needsNote === undefined ? "Optional" : undefined}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </FieldBox>
+        <AreaField
+          id={`${id}-note`}
+          label={move.note}
+          rows={4}
+          maxLength={DESIGN_REQUEST_NOTE_MAX}
+          value={note}
+          placeholder={move.needsNote === undefined ? "Optional" : undefined}
+          onValue={setNote}
+        />
         <Refusal message={error} />
         <DialogButtons
           onCancel={onClose}
           cancel="Close"
           save={move.label}
           busy={busy}
-          onSave={() => void run()}
+          onSave={run}
         />
       </DialogContent>
     </Dialog>

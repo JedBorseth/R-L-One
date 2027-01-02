@@ -1,19 +1,17 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Flute } from "@rl-one/domain";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogHead } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
+import { useListed } from "@/components/setup/use-listed";
 import { useSharedForm } from "@/components/shared-edit";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { flutesAtom, flutesKey, upsertFluteMutation } from "@/rpc/setup";
+import { FormFrame, NumberBox, TextBox, TickBox } from "./form-parts";
 
 /** Inches as typed ("1.25", "1 1/4", "5/16") to whole sixteenths; undefined when unreadable. */
 const toSixteenths = (value: string): number | undefined => {
@@ -62,46 +60,22 @@ const boardFlutesOf = (value: string): Array<string> | undefined => {
   return codes.length <= 3 && codes.every((c) => /^[A-Z0-9]{1,6}$/.test(c)) ? codes : undefined;
 };
 
-interface FluteValues {
-  code: string;
-  description: string;
-  glueFlap: string;
-  thickness: string;
-  stackHeight: number | undefined;
-  boardFlutes: string;
-  takeUp: number | undefined;
-  cellDiffFrom: string;
-  cellDiffTo: string;
-  active: boolean;
-}
+const sixteenthsText = (sixteenths = 0) => inchesText(sixteenths / 16);
 
-const newFlute: FluteValues = {
-  code: "",
-  description: "",
-  glueFlap: "0",
-  thickness: "0",
-  stackHeight: 0,
-  boardFlutes: "",
-  takeUp: 0,
-  cellDiffFrom: "0",
-  cellDiffTo: "0",
-  active: true,
-};
-
-const valuesOf = (f: Flute): FluteValues => ({
-  code: f.code,
-  description: f.description,
-  glueFlap: inchesText(f.glueFlap16ths / 16),
-  thickness: inchesText(f.thickness16ths / 16),
-  stackHeight: f.stackHeight,
-  boardFlutes: f.boardFlutes.join(" "),
-  takeUp: f.takeUp,
-  cellDiffFrom: inchesText(f.cellDiffFrom16ths / 16),
-  cellDiffTo: inchesText(f.cellDiffTo16ths / 16),
-  active: f.active,
+const valuesOf = (f?: Flute) => ({
+  code: f?.code ?? "",
+  description: f?.description ?? "",
+  glueFlap: sixteenthsText(f?.glueFlap16ths),
+  thickness: sixteenthsText(f?.thickness16ths),
+  stackHeight: (f?.stackHeight ?? 0) as number | undefined,
+  boardFlutes: f?.boardFlutes.join(" ") ?? "",
+  takeUp: (f?.takeUp ?? 0) as number | undefined,
+  cellDiffFrom: sixteenthsText(f?.cellDiffFrom16ths),
+  cellDiffTo: sixteenthsText(f?.cellDiffTo16ths),
+  active: f?.active ?? true,
 });
+type FluteValues = ReturnType<typeof valuesOf>;
 
-/** Everything but the code, as `upsertFlute` takes it. */
 const fieldsOf = (value: FluteValues) => ({
   description: value.description.trim(),
   glueFlap16ths: toSixteenths(value.glueFlap) ?? 0,
@@ -114,7 +88,6 @@ const fieldsOf = (value: FluteValues) => ({
   active: value.active,
 });
 
-/** Add a flute (`flute` null) or change one. */
 export function FluteDialog({
   open,
   flute,
@@ -141,36 +114,27 @@ function FluteFormBody({
   readonly onDone: () => void;
 }) {
   // Says so while it is typed; the server refuses it too.
-  const existing = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
-  const upsert = useAtomSet(upsertFluteMutation, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const existing = useListed(flutesAtom);
+  const save = useSave(upsertFluteMutation, [flutesKey]);
   const isNew = flute === null;
-  const [defaultValues] = useState(() => (flute ? valuesOf(flute) : newFlute));
+  const [defaultValues] = useState(() => valuesOf(flute ?? undefined));
 
   const form = useAppForm({
     defaultValues,
     validators: { onChange: Schema.toStandardSchemaV1(FluteForm) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const exit = await upsert({
-        payload: {
-          code: value.code,
-          ...(flute ? shared.changes(fieldsOf) : { create: true, ...fieldsOf(value) }),
-        },
-        reactivityKeys: [flutesKey],
+      const done = await save.run({
+        code: value.code,
+        ...(flute ? shared.changes(fieldsOf) : { create: true, ...fieldsOf(value) }),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(isNew ? `Flute ${value.code} added` : `Flute ${value.code} saved`);
-        onDone();
-      } else {
-        shared.refused();
-        setServerError(describeExit(exit));
-      }
+      if (!done) return shared.refused();
+      toast.success(isNew ? `Flute ${value.code} added` : `Flute ${value.code} saved`);
+      onDone();
     },
   });
   const shared = useSharedForm<Flute, FluteValues>(form, {
     record: flute ? (existing.find((f) => f.code === flute.code) ?? flute) : undefined,
-    valuesOf: (record) => (record ? valuesOf(record) : newFlute),
+    valuesOf,
     names: {
       glueFlap: "Glue flap (in)",
       thickness: "Thickness (in)",
@@ -182,110 +146,65 @@ function FluteFormBody({
 
   useDirtyDialog(shared.dirty);
 
+  const inches = { reads: "size", inputMode: "decimal", autoComplete: "off" } as const;
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead framed title={isNew ? "New flute" : `Flute ${flute.code}`}>
-        The glue flap new items take, the board's thickness and flutes, how many blanks make one
-        stack, and the take-up and end cell difference partitions use.
-      </DialogHead>
-
-      <div className="grid gap-5 px-6 py-5">
-        <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-          {isNew ? (
-            <form.AppField
-              name="code"
-              validators={{
-                onChange: ({ value }) =>
-                  existing.some((f) => f.code === value) ? "That flute already exists" : undefined,
-              }}
-            >
-              {(f) => (
-                <f.TextField
-                  label="Code"
-                  autoFocus
-                  autoComplete="off"
-                  transform={(v) => v.toUpperCase()}
-                />
-              )}
-            </form.AppField>
-          ) : (
-            <div />
-          )}
-          <form.AppField name="description">
-            {(f) => <f.TextField label="Description" autoComplete="off" />}
-          </form.AppField>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <form.AppField name="glueFlap">
+    <FormFrame
+      noValidate
+      framed
+      form={form}
+      head={
+        <DialogHead framed title={isNew ? "New flute" : `Flute ${flute.code}`}>
+          The glue flap new items take, the board's thickness and flutes, how many blanks make one
+          stack, and the take-up and end cell difference partitions use.
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save={isNew ? "Add flute" : "Save flute"}
+    >
+      <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+        {isNew ? (
+          <form.AppField
+            name="code"
+            validators={{
+              onChange: ({ value }) =>
+                existing.some((f) => f.code === value) ? "That flute already exists" : undefined,
+            }}
+          >
             {(f) => (
               <f.TextField
-                reads="size"
-                label="Glue flap (in)"
-                inputMode="decimal"
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="thickness">
-            {(f) => (
-              <f.TextField
-                reads="size"
-                label="Thickness (in)"
-                inputMode="decimal"
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="stackHeight">
-            {(f) => <f.NumberField label="Stack height" min={0} step={1} />}
-          </form.AppField>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-4">
-          <form.AppField name="boardFlutes">
-            {(f) => (
-              <f.TextField
-                label="Board flutes"
-                placeholder="e.g. B C"
+                label="Code"
+                autoFocus
                 autoComplete="off"
                 transform={(v) => v.toUpperCase()}
               />
             )}
           </form.AppField>
-          <form.AppField name="takeUp">
-            {(f) => <f.NumberField label="Take-up" min={0} step="any" />}
-          </form.AppField>
-          <form.AppField name="cellDiffFrom">
-            {(f) => (
-              <f.TextField
-                reads="size"
-                label="End cell from (in)"
-                inputMode="decimal"
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="cellDiffTo">
-            {(f) => (
-              <f.TextField
-                reads="size"
-                label="End cell to (in)"
-                inputMode="decimal"
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
-        </div>
-        <form.AppField name="active">{(f) => <f.CheckboxField label="Active" />}</form.AppField>
-
-        {shared.notice}
-        <Refusal message={serverError} />
+        ) : (
+          <div />
+        )}
+        <TextBox of={form} name="description" label="Description" autoComplete="off" />
       </div>
-
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>{isNew ? "Add flute" : "Save flute"}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TextBox of={form} name="glueFlap" label="Glue flap (in)" {...inches} />
+        <TextBox of={form} name="thickness" label="Thickness (in)" {...inches} />
+        <NumberBox of={form} name="stackHeight" label="Stack height" min={0} step={1} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-4">
+        <TextBox
+          of={form}
+          name="boardFlutes"
+          label="Board flutes"
+          placeholder="e.g. B C"
+          autoComplete="off"
+          transform={(v) => v.toUpperCase()}
+        />
+        <NumberBox of={form} name="takeUp" label="Take-up" min={0} step="any" />
+        <TextBox of={form} name="cellDiffFrom" label="End cell from (in)" {...inches} />
+        <TextBox of={form} name="cellDiffTo" label="End cell to (in)" {...inches} />
+      </div>
+      <TickBox of={form} name="active" label="Active" />
+      {shared.notice}
+    </FormFrame>
   );
 }
