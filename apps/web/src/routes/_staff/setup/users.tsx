@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   type AccessAuditEntry,
   areOutsideRoles,
@@ -15,7 +14,6 @@ import {
   type StaffMember,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -23,14 +21,14 @@ import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { MoreRowsToCome } from "@/components/data-table/growing";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { emailText, fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-
+import { column, useRowDialog } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,9 +36,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
+import { useSave } from "@/lib/use-save";
 import {
   accessAuditAtom,
   expectedStaffAtom,
@@ -62,22 +60,11 @@ const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
 /** The roles by name, as a list sorts them. */
 const rolesText = (roles: ReadonlyArray<Role>) => roles.map(roleLabel).join(", ");
 
-const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
-  <OneLine fill className="min-w-24" text={rolesText(roles)}>
-    {roles.map((role) => (
-      <Badge key={role} variant="secondary" className="mr-1 font-normal">
-        {roleLabel(role)}
-      </Badge>
-    ))}
-  </OneLine>
-);
-
 function UsersPage() {
-  const [editing, setEditing] = useState<StaffMember | null>(null);
-  const [toggling, setToggling] = useState<StaffMember | null>(null);
-  const [preferring, setPreferring] = useState<StaffMember | null>(null);
-  // `null`: closed; "new": adding someone; else the person being changed.
-  const [expecting, setExpecting] = useState<ExpectedStaff | "new" | null>(null);
+  const editing = useRowDialog<StaffMember>();
+  const toggling = useRowDialog<StaffMember>();
+  const preferring = useRowDialog<StaffMember>();
+  const expecting = useRowDialog<ExpectedStaff>();
   const [search, setSearch] = useState("");
   const { user } = useAccess();
 
@@ -87,14 +74,18 @@ function UsersPage() {
       history="users"
       description="Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until they have a role; their roles' permissions add up."
     >
-      <RolesDialog member={editing} onClose={() => setEditing(null)} />
-      <DisableDialog member={toggling} onClose={() => setToggling(null)} />
+      <DialogFor on={editing.row} onClose={editing.close} className="gap-0 p-0 sm:max-w-xl">
+        {(member) => <RolesForm key={member.id} member={member} onDone={editing.close} />}
+      </DialogFor>
+      <DisableDialog member={toggling.row} onClose={toggling.close} />
       <StaffPreferencesDialog
-        member={preferring}
-        isSelf={preferring?.id === user.id}
-        onClose={() => setPreferring(null)}
+        member={preferring.row}
+        isSelf={preferring.row?.id === user.id}
+        onClose={preferring.close}
       />
-      <ExpectedStaffDialog person={expecting} onClose={() => setExpecting(null)} />
+      <DialogFor on={expecting.on} onClose={expecting.close} className="gap-0 p-0 sm:max-w-xl">
+        {({ row }) => <ExpectedStaffForm person={row} onDone={expecting.close} />}
+      </DialogFor>
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users</TabsTrigger>
@@ -106,7 +97,7 @@ function UsersPage() {
             title="Add someone new"
             description={`Nobody is made an account here: each person signs in to RL One with their own work Microsoft account (@${STAFF_EMAIL_DOMAIN}). Do either of these first.`}
             actions={
-              <Button size="sm" onClick={() => setExpecting("new")}>
+              <Button size="sm" onClick={expecting.add}>
                 <PlusIcon /> Add someone
               </Button>
             }
@@ -134,13 +125,13 @@ function UsersPage() {
               <UsersTable
                 members={members}
                 search={search}
-                onEdit={setEditing}
-                onToggle={setToggling}
-                onPreferences={setPreferring}
+                onEdit={editing.edit}
+                onToggle={toggling.edit}
+                onPreferences={preferring.edit}
               />
             )}
           </QueryView>
-          <ExpectedStaffSection search={search} onEdit={setExpecting} />
+          <ExpectedStaffSection search={search} onEdit={expecting.edit} />
         </TabsContent>
         <TabsContent value="roles" className="mt-4">
           <RolesReference />
@@ -159,6 +150,38 @@ function UsersPage() {
     </Page>
   );
 }
+
+const rolesColumn: Column<{ readonly roles: ReadonlyArray<Role> }> = {
+  header: "Roles",
+  className: fillColumn,
+  cell: ({ roles }) =>
+    roles.length === 0 ? (
+      <span className="text-muted-foreground">—</span>
+    ) : (
+      <OneLine fill className="min-w-24" text={rolesText(roles)}>
+        {roles.map((role) => (
+          <Badge key={role} variant="secondary" className="mr-1 font-normal">
+            {roleLabel(role)}
+          </Badge>
+        ))}
+      </OneLine>
+    ),
+  sort: ({ roles }) => rolesText(roles),
+};
+
+const EditRolesButton = ({
+  email,
+  onClick,
+  children,
+}: {
+  readonly email: string;
+  readonly onClick: () => void;
+  readonly children: string;
+}) => (
+  <Button variant="outline" size="sm" onClick={onClick} aria-label={`Edit roles for ${email}`}>
+    {children}
+  </Button>
+);
 
 /** Whether a person's name, email or roles hold every word searched for. */
 const matches = (
@@ -212,65 +235,53 @@ function UsersTable({
       ),
       sort: (m) => m.email,
     },
-    {
-      header: "Roles",
-      className: fillColumn,
-      cell: (m) =>
-        m.roles.length === 0 ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <RoleBadges roles={m.roles} />
-        ),
-      sort: (m) => rolesText(m.roles),
-    },
-    {
-      header: "Status",
-      cell: (m) => <StatusBadge status={m.status === "active" ? "live" : m.status} />,
-      sort: (m) => (m.status === "active" ? "live" : m.status),
-    },
-    {
-      header: "Last seen",
-      cell: (m) => (
+    rolesColumn,
+    column(
+      "Status",
+      (m) => (m.status === "active" ? "live" : m.status),
+      (status) => <StatusBadge status={status} />,
+    ),
+    column(
+      "Last seen",
+      (m) => m.lastSeenAt,
+      (at) => (
         <span className="text-muted-foreground whitespace-nowrap">
-          {m.lastSeenAt === null ? "Never" : dateTime(m.lastSeenAt)}
+          {at === null ? "Never" : dateTime(at)}
         </span>
       ),
-      sort: (m) => m.lastSeenAt,
-      priority: 3,
-    },
+      { priority: 3 },
+    ),
     {
       header: "",
       className: "text-right",
-      cell: (m) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onEdit(m)}
-            aria-label={`Edit roles for ${m.email}`}
-          >
-            {m.status === "pending" ? "Give a role" : "Edit roles"}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onPreferences(m)}
-            aria-label={`Preferences for ${m.email}`}
-          >
-            Preferences
-          </Button>
-          {m.id !== user.id && (
+      cell: (m) => {
+        const change = m.status === "disabled" ? "Enable" : "Disable";
+        return (
+          <div className="flex justify-end gap-2">
+            <EditRolesButton email={m.email} onClick={() => onEdit(m)}>
+              {m.status === "pending" ? "Give a role" : "Edit roles"}
+            </EditRolesButton>
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onToggle(m)}
-              aria-label={`${m.status === "disabled" ? "Enable" : "Disable"} ${m.email}`}
+              onClick={() => onPreferences(m)}
+              aria-label={`Preferences for ${m.email}`}
             >
-              {m.status === "disabled" ? "Enable" : "Disable"}
+              Preferences
             </Button>
-          )}
-        </div>
-      ),
+            {m.id !== user.id && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onToggle(m)}
+                aria-label={`${change} ${m.email}`}
+              >
+                {change}
+              </Button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -304,22 +315,6 @@ function UsersTable({
 const sameRoles = (a: ReadonlyArray<Role>, b: ReadonlyArray<Role>) =>
   a.length === b.length && a.every((r) => b.includes(r));
 
-function RolesDialog({
-  member,
-  onClose,
-}: {
-  readonly member: StaffMember | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={member !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 p-0 sm:max-w-xl">
-        {member && <RolesForm key={member.id} member={member} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function RolesForm({
   member,
   onDone,
@@ -327,40 +322,29 @@ function RolesForm({
   readonly member: StaffMember;
   readonly onDone: () => void;
 }) {
-  const setRoles = useAtomSet(setStaffRolesMutation, { mode: "promiseExit" });
+  const save = useSave(setStaffRolesMutation, [staffKey]);
   const [opened] = useState(member.roles);
-  const [roles, setRolesState] = useState<ReadonlyArray<Role>>(opened);
+  const [roles, setRoles] = useState<ReadonlyArray<Role>>(opened);
   useDirtyDialog(!sameRoles(roles, opened));
-  const [pending, setPending] = useState(false);
-  useSavingDialog(pending);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(save.busy);
+  const who = member.name || member.email;
 
-  const save = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await setRoles({
-      payload: { userId: member.id, roles, seen: opened },
-      reactivityKeys: [staffKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Saved roles for ${member.name || member.email}`);
-      onDone();
-      return;
-    }
-    setError(describeExit(exit));
+  const run = async () => {
+    if (!(await save.run({ userId: member.id, roles, seen: opened }))) return;
+    toast.success(`Saved roles for ${who}`);
+    onDone();
   };
 
   return (
     <div>
-      <DialogHead framed title={<>Roles for {member.name || member.email}</>}>
+      <DialogHead framed title={`Roles for ${who}`}>
         Tick every role they need. With none, they're back to waiting for access.
       </DialogHead>
       <div className="relative grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
-        <RolePicker roles={roles} onChange={setRolesState} outside={!isStaffEmail(member.email)} />
-        <Refusal message={error} />
+        <RolePicker roles={roles} onChange={setRoles} outside={!isStaffEmail(member.email)} />
+        <Refusal message={save.error} />
       </div>
-      <DialogButtons framed onCancel={onDone} save="Save roles" disabled={pending} onSave={save} />
+      <DialogButtons framed onCancel={onDone} save="Save roles" disabled={save.busy} onSave={run} />
     </div>
   );
 }
@@ -429,23 +413,6 @@ function RolePicker({
   );
 }
 
-function ExpectedStaffDialog({
-  person,
-  onClose,
-}: {
-  /** `null`: closed; "new": adding someone; else the person being changed. */
-  readonly person: ExpectedStaff | "new" | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Dialog open={person !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="gap-0 p-0 sm:max-w-xl">
-        {person && <ExpectedStaffForm person={person === "new" ? null : person} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /** People given roles before they first sign in, with a way to change and remove them. */
 function ExpectedStaffSection({
   search,
@@ -460,24 +427,14 @@ function ExpectedStaffSection({
       cell: (e) => <span className="font-medium">{emailText(e.email)}</span>,
       sort: (e) => e.email,
     },
-    {
-      header: "Roles",
-      className: fillColumn,
-      cell: (e) => <RoleBadges roles={e.roles} />,
-      sort: (e) => rolesText(e.roles),
-    },
+    rolesColumn,
     {
       header: "",
       className: "text-right",
       cell: (e) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onEdit(e)}
-          aria-label={`Edit roles for ${e.email}`}
-        >
+        <EditRolesButton email={e.email} onClick={() => onEdit(e)}>
           Edit roles
-        </Button>
+        </EditRolesButton>
       ),
     },
   ];
@@ -512,48 +469,31 @@ function ExpectedStaffForm({
   readonly person: ExpectedStaff | null;
   readonly onDone: () => void;
 }) {
-  const setExpectedRoles = useAtomSet(setExpectedStaffRolesMutation, { mode: "promiseExit" });
+  const save = useSave(setExpectedStaffRolesMutation, [staffKey]);
   const [email, setEmail] = useState(person?.email ?? "");
   const [opened] = useState<ReadonlyArray<Role>>(person?.roles ?? []);
   const [roles, setRoles] = useState(opened);
   useDirtyDialog(!sameRoles(roles, opened));
-  const [pending, setPending] = useState(false);
-  useSavingDialog(pending);
-  const [error, setError] = useState<string | null>(null);
+  useSavingDialog(save.busy);
 
-  const save = async (wanted: ReadonlyArray<Role>) => {
+  const run = async (wanted: ReadonlyArray<Role>) => {
     const address = email.trim().toLowerCase();
     if (!Schema.is(SignInEmail)(address)) {
-      setError(`Enter the email they sign in with, such as name@${STAFF_EMAIL_DOMAIN}.`);
-      return;
+      return save.refuse(`Enter the email they sign in with, such as name@${STAFF_EMAIL_DOMAIN}.`);
     }
     if (!isStaffEmail(address) && !areOutsideRoles(wanted)) {
-      setError(
-        `${address} is not an @${STAFF_EMAIL_DOMAIN} address, so it can only be given: ${OUTSIDE_ROLES.map(roleLabel).join(", ")}.`,
+      return save.refuse(
+        `${address} is not an @${STAFF_EMAIL_DOMAIN} address, so it can only be given: ${rolesText(OUTSIDE_ROLES)}.`,
       );
-      return;
     }
-    if (person === null && wanted.length === 0) {
-      setError("Tick at least one role.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await setExpectedRoles({
-      payload: { email: address, roles: wanted, seen: opened },
-      reactivityKeys: [staffKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(wanted.length === 0 ? `Removed ${address}` : `Saved roles for ${address}`);
-      onDone();
-      return;
-    }
-    setError(describeExit(exit));
+    if (person === null && wanted.length === 0) return save.refuse("Tick at least one role.");
+    if (!(await save.run({ email: address, roles: wanted, seen: opened }))) return;
+    toast.success(wanted.length === 0 ? `Removed ${address}` : `Saved roles for ${address}`);
+    onDone();
   };
 
   return (
-    <form noValidate onSubmit={submits(() => save(roles))}>
+    <form noValidate onSubmit={submits(() => run(roles))}>
       <DialogHead framed title={person ? `Roles for ${person.email}` : "Add someone"}>
         They get these roles the first time they sign in with Microsoft 365.
       </DialogHead>
@@ -575,15 +515,15 @@ function ExpectedStaffForm({
           onChange={setRoles}
           outside={outsideAddress(person?.email ?? email)}
         />
-        <Refusal message={error} />
+        <Refusal message={save.error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         {person && (
           <Button
             variant="ghost"
             className="sm:mr-auto"
-            onClick={() => void save([])}
-            disabled={pending}
+            onClick={() => void run([])}
+            disabled={save.busy}
           >
             Remove
           </Button>
@@ -591,7 +531,7 @@ function ExpectedStaffForm({
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || (person !== null && roles.length === 0)}>
+        <Button type="submit" disabled={save.busy || (person !== null && roles.length === 0)}>
           Save roles
         </Button>
       </DialogFooter>
@@ -606,27 +546,14 @@ function DisableDialog({
   readonly member: StaffMember | null;
   readonly onClose: () => void;
 }) {
-  const setDisabled = useAtomSet(setStaffDisabledMutation, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(setStaffDisabledMutation, [staffKey]);
   const disabling = member?.status !== "disabled";
   const who = member ? member.name || member.email : "";
 
   const confirm = async () => {
-    if (!member) return;
-    setPending(true);
-    setError(null);
-    const exit = await setDisabled({
-      payload: { userId: member.id, disabled: disabling },
-      reactivityKeys: [staffKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(disabling ? `Disabled ${who}` : `Enabled ${who}`);
-      onClose();
-      return;
-    }
-    setError(describeExit(exit));
+    if (!member || !(await save.run({ userId: member.id, disabled: disabling }))) return;
+    toast.success(disabling ? `Disabled ${who}` : `Enabled ${who}`);
+    onClose();
   };
 
   return (
@@ -634,7 +561,7 @@ function DisableDialog({
       open={member !== null}
       onOpenChange={(open) => {
         if (!open) {
-          setError(null);
+          save.refuse(null);
           onClose();
         }
       }}
@@ -645,13 +572,13 @@ function DisableDialog({
             ? "They're signed out everywhere straight away and can't sign in again until you enable them. Their roles are kept."
             : "They can sign in again with the roles they had."}
         </DialogHead>
-        <Refusal message={error} />
+        <Refusal message={save.error} />
         <DialogButtons
           quiet
           onCancel={onClose}
           save={disabling ? "Disable" : "Enable"}
           destructive={disabling}
-          disabled={pending}
+          disabled={save.busy}
           onSave={confirm}
         />
       </DialogContent>
@@ -704,21 +631,23 @@ const describeChange = (e: AccessAuditEntry) => {
   }
 };
 
+/** Who made a change no person did. */
+const CONFIGURATION = "Configuration (ADMIN_EMAILS)";
+
 function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEntry> }) {
   const columns: ReadonlyArray<Column<AccessAuditEntry>> = [
-    { header: "When", cell: (e) => dateTime(e.at), sort: (e) => e.at },
-    {
-      header: "User",
-      cell: (e) => <span className="font-medium">{e.userName || "—"}</span>,
-      sort: (e) => e.userName,
-    },
-    { header: "Email", cell: (e) => emailText(e.userEmail), sort: (e) => e.userEmail },
-    { header: "Change", cell: describeChange, sort: describeChange },
+    column("When", (e) => e.at, dateTime),
+    column(
+      "User",
+      (e) => e.userName,
+      (name) => <span className="font-medium">{name || "—"}</span>,
+    ),
+    column("Email", (e) => e.userEmail, String),
+    column("Change", describeChange),
     {
       header: "By",
-      cell: (e) =>
-        e.actorName ?? <span className="text-muted-foreground">Configuration (ADMIN_EMAILS)</span>,
-      sort: (e) => e.actorName ?? "Configuration (ADMIN_EMAILS)",
+      cell: (e) => e.actorName ?? <span className="text-muted-foreground">{CONFIGURATION}</span>,
+      sort: (e) => e.actorName ?? CONFIGURATION,
     },
   ];
   return (

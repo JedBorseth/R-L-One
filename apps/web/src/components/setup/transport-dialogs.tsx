@@ -19,13 +19,9 @@ const NAME = Schema.String.check(
   Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter a name" }),
 );
 
-/** `new` to add one, or the record to change. */
-export type SetupTarget<T> = { readonly kind: "new" } | { readonly kind: "edit"; readonly row: T };
-
-const rowOf = <T,>(target: SetupTarget<T> | null) => (target?.kind === "edit" ? target.row : null);
-
 interface DialogProps<T> {
-  readonly target: SetupTarget<T> | null;
+  /** What it is open on: the record to change, or null for a new one. */
+  readonly on: { readonly row: T | null } | null;
   readonly onOpenChange: (open: boolean) => void;
 }
 
@@ -53,15 +49,15 @@ const DriverForm = Schema.Struct({
   ),
 });
 
-export function DriverDialog({ target, onOpenChange }: DialogProps<Driver>) {
-  const row = rowOf(target);
+export function DriverDialog({ on, onOpenChange }: DialogProps<Driver>) {
+  const row = on?.row ?? null;
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+    <Dialog open={on !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHead title={row ? `Edit driver ${row.code}` : "New driver"}>
           A driver signs in to driver mode with their work email.
         </DialogHead>
-        {target && <DriverFields row={row} onDone={() => onOpenChange(false)} />}
+        {on && <DriverFields row={row} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -148,15 +144,15 @@ const TruckForm = Schema.Struct({
   stackHigh: number("1 to 4 high", wholeBetween(1, 4)),
 });
 
-export function TruckDialog({ target, onOpenChange }: DialogProps<Truck>) {
-  const row = rowOf(target);
+export function TruckDialog({ on, onOpenChange }: DialogProps<Truck>) {
+  const row = on?.row ?? null;
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+    <Dialog open={on !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHead title={row ? `Edit truck ${row.code}` : "New truck"}>
           Trips are loaded up to its floor spots and weight, and start with its usual driver.
         </DialogHead>
-        {target && <TruckFields row={row} onDone={() => onOpenChange(false)} />}
+        {on && <TruckFields row={row} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
