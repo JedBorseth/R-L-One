@@ -573,6 +573,9 @@
   [data-slot="sidebar-inset"]:has([data-fit]):not(:has(.print-document)) {
     page: list;
   }
+  [data-slot="sidebar-inset"] [data-fit] {
+    zoom: var(--paper-zoom, 1);
+  }
   [data-slot="sidebar-inset"]
     [data-fit]
     > table:not(.print-document *, [class*="print:"])

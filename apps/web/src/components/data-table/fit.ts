@@ -430,23 +430,36 @@ const showCutText = (box: HTMLElement) => {
   return () => box.removeEventListener("pointerover", point);
 };
 
+/** What a list has of a letter page on its side, in pixels, between its margins and its card's. */
+const PAPER = 900;
+
 /**
- * On paper: every column of the table in `box`, scaled down to the page's width. The page is laid out
- * by the time `paper` says so. Gives back what takes it off again.
+ * On paper: every column of the table in `box`, scaled down to the page's width (`--paper-zoom`,
+ * styles.css, so never on screen). Printing tells the page so while it is still as wide as the
+ * window. Gives back what takes it off again.
  */
 const fitPaper = (box: HTMLElement, paper: MediaQueryList) => {
   const scale = () => {
-    box.style.zoom = "";
-    const wide = box.querySelector("table")?.offsetWidth ?? 0;
+    box.style.removeProperty("--paper-zoom");
+    const table = box.querySelector("table");
     // A printed document has its own sizes.
-    if (paper.matches && wide > box.clientWidth && !box.closest(".print-document")) {
-      box.style.zoom = String(Math.floor((box.clientWidth / wide) * 100) / 100);
+    if (!paper.matches || !table?.offsetWidth || box.closest(".print-document")) return;
+    // The box grows with its table on paper, where nothing scrolls: measured without it.
+    table.style.display = "none";
+    const room = Math.min(box.clientWidth, PAPER);
+    table.style.display = "";
+    // What the table can't do without: one filling a wide window narrows by itself.
+    table.style.setProperty("width", "0", "important");
+    const least = table.offsetWidth;
+    table.style.width = "";
+    if (least > room) {
+      box.style.setProperty("--paper-zoom", String(Math.floor((room / least) * 100) / 100));
     }
   };
   paper.addEventListener("change", scale);
   return () => {
     paper.removeEventListener("change", scale);
-    box.style.zoom = "";
+    box.style.removeProperty("--paper-zoom");
   };
 };
 
