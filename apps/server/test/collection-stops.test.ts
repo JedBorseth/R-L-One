@@ -1,25 +1,16 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.ts";
-import { DriverHandlers } from "../src/transport/driverHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import {
   asRoles,
+  decodeIds,
   fixtures,
-  layer,
   refusedAs,
   rpc,
   sql,
+  suite,
   takeNumbers,
-  testLayer,
   zz,
 } from "./support.ts";
 
@@ -28,8 +19,6 @@ import {
  * supplier placed among a delivery trip's drops, collected and booked in as a collection
  * trip's lines are.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const testDate = (): IsoDate => {
   const year = 2040 + Math.floor(Math.random() * 50);
@@ -126,19 +115,7 @@ const poLines = (n: number, due: IsoDate, supplierCode?: string) =>
     return { supplierCode: code, poNo: po.poNo, ids: po.lines.map((l) => l.id) };
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      TripHandlers,
-      CollectionTripHandlers,
-      TransportSetupHandlers,
-      DespatchHandlers,
-      DriverHandlers,
-      PurchasingHandlers,
-      SupplierHandlers,
-    ),
-  ),
-)("collection stops", (it) => {
+suite("collection stops", (it) => {
   it.rolledBack(
     "places a pick-up among the drops, with its time, load and schedule entry",
     function* () {
@@ -187,10 +164,7 @@ layer(
       expect(added.spotsUsed).toBe(4);
 
       // On the map, it is timed between the drops and the load peaks after it.
-      yield* rpc.updateSupplier({
-        code: mill.supplierCode,
-        location: { lat: 49.3, lng: -122.6 },
-      });
+      yield* rpc.updateSupplier({ code: mill.supplierCode, location: { lat: 49.3, lng: -122.6 } });
       const moved = yield* rpc.setTripStops({
         tripNo: trip.tripNo,
         stops: [{ despatchNo: first }, { despatchNo: second }],
@@ -273,10 +247,7 @@ layer(
 
     // Lines of one supplier share its stop; another supplier gets a stop after the last.
     yield* rpc.planCollections({ tripNo: trip.tripNo, poLineIds: [a.ids[0]!] });
-    yield* rpc.planCollections({
-      tripNo: trip.tripNo,
-      poLineIds: [a2.ids[0]!, b.ids[0]!],
-    });
+    yield* rpc.planCollections({ tripNo: trip.tripNo, poLineIds: [a2.ids[0]!, b.ids[0]!] });
     const planned = yield* rpc.getTrip({ tripNo: trip.tripNo });
     expect(
       planned.pickups.map((p) => [p.supplierCode, p.afterStops, p.collections.length]),
@@ -286,10 +257,7 @@ layer(
     ]);
 
     // A line moves to a collection trip, and the stop it leaves empty goes.
-    const run = yield* rpc.createCollectionTrip({
-      tripDate: date,
-      truckCode: lorry.code,
-    });
+    const run = yield* rpc.createCollectionTrip({ tripDate: date, truckCode: lorry.code });
     yield* rpc.planCollections({ tripNo: run.tripNo, poLineIds: [b.ids[0]!] });
     const after = yield* rpc.getTrip({ tripNo: trip.tripNo });
     expect(after.pickups.map((p) => p.supplierCode)).toEqual([a.supplierCode]);

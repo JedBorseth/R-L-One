@@ -1,17 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { type IsoDate, ROLE_DEFINITIONS, ROLES } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { boardDays, lanePositions, mondayOf } from "../src/transport/DeliveryBoardService.ts";
-import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A Monday far from any real one, so the board holds only this test's deliveries. */
 const testMonday = (): IsoDate => {
@@ -80,11 +72,7 @@ describe("delivery board days", () => {
   });
 });
 
-layer(
-  testLayer(
-    Layer.mergeAll(DeliveryBoardHandlers, DespatchHandlers, TripHandlers, TransportSetupHandlers),
-  ),
-)("delivery board RPCs", (it) => {
+suite("delivery board RPCs", (it) => {
   it.rolledBack("moves a delivery between lanes, days and trips", function* () {
     const monday = testMonday();
     const tuesday = plusDays(monday, 1);
@@ -135,11 +123,7 @@ layer(
       tripNo: trip.tripNo,
     });
     const onTrip = yield* rpc.deliveryBoard({ weekOf: monday });
-    expect(card(onTrip)).toMatchObject({
-      lane: "day",
-      plannedOn: thursday,
-      tripNo: trip.tripNo,
-    });
+    expect(card(onTrip)).toMatchObject({ lane: "day", plannedOn: thursday, tripNo: trip.tripNo });
     expect(onTrip.trips.find((t) => t.tripNo === trip.tripNo)).toMatchObject({
       tripDate: thursday,
       status: "planned",
@@ -214,10 +198,7 @@ layer(
       truckCode: lorry.code,
       departAt: "07:00",
     });
-    const onWednesday = yield* rpc.createTrip({
-      tripDate: wednesday,
-      truckCode: lorry.code,
-    });
+    const onWednesday = yield* rpc.createTrip({ tripDate: wednesday, truckCode: lorry.code });
     const trips = (yield* rpc.deliveryBoard({ weekOf: monday })).trips;
     const dayNo = (tripNo: number) => trips.find((t) => t.tripNo === tripNo)?.dayNo;
     expect([dayNo(early.tripNo), dayNo(later.tripNo), dayNo(onWednesday.tripNo)]).toEqual([
@@ -368,10 +349,7 @@ layer(
         tripNo: null,
         courierTripId: null,
       });
-      yield* rpc.orderDeliveryLane({
-        lane: "hold",
-        items: [item(a!), noteItem(note), item(b!)],
-      });
+      yield* rpc.orderDeliveryLane({ lane: "hold", items: [item(a!), noteItem(note), item(b!)] });
       const hold = yield* rpc.deliveryBoard({ weekOf: monday });
       const holdOrder = [
         ...hold.cards
@@ -444,12 +422,7 @@ layer(
         .moveDeliveryNote({ noteId: note.noteId, lane: "unscheduled" })
         .pipe(refusedAs("ValidationFailed"));
       yield* rpc
-        .moveDeliveryNote({
-          noteId: note.noteId,
-          lane: "day",
-          date: monday,
-          tripNo: trip.tripNo,
-        })
+        .moveDeliveryNote({ noteId: note.noteId, lane: "day", date: monday, tripNo: trip.tripNo })
         .pipe(refusedAs("ValidationFailed"));
 
       // A courier trip deleted leaves its notes on the day.
@@ -477,11 +450,7 @@ layer(
     const courier = yield* rpc.saveCourierTrip({ date: monday });
     const onDay = { lane: "day" as const, date: monday };
     yield* rpc.moveDeliveryCard({ ...key(ours!), ...onDay, tripNo: trip.tripNo });
-    yield* rpc.moveDeliveryCard({
-      ...key(sent!),
-      ...onDay,
-      courierTripId: courier.courierTripId,
-    });
+    yield* rpc.moveDeliveryCard({ ...key(sent!), ...onDay, courierTripId: courier.courierTripId });
     yield* rpc.setDeliveryCardAppointment({
       ...key(ours!),
       appointment: { from: "08:00", to: null, note: "ZZ dock 4, 604-555-0103" },
@@ -626,11 +595,7 @@ layer(
     yield* rpc.orderDeliveryLane({ ...onCourier, items: [item(b!), item(a!)] });
     expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
     // The day's own no-trip cards are another lane: listing these there changes nothing.
-    yield* rpc.orderDeliveryLane({
-      lane: "day",
-      date: wednesday,
-      items: [item(a!), item(b!)],
-    });
+    yield* rpc.orderDeliveryLane({ lane: "day", date: wednesday, items: [item(a!), item(b!)] });
     expect(yield* courierLane()).toEqual([b!.lineId, a!.lineId]);
 
     // A trip that has left keeps its order.
@@ -746,16 +711,10 @@ layer(
 
     // A window needs its start, and must end after it.
     yield* rpc
-      .setDeliveryCardAppointment({
-        ...key,
-        appointment: { from: null, to: "12:00", note: "" },
-      })
+      .setDeliveryCardAppointment({ ...key, appointment: { from: null, to: "12:00", note: "" } })
       .pipe(refusedAs("ValidationFailed"));
     yield* rpc
-      .setDeliveryCardAppointment({
-        ...key,
-        appointment: { from: "12:00", to: "08:00", note: "" },
-      })
+      .setDeliveryCardAppointment({ ...key, appointment: { from: "12:00", to: "08:00", note: "" } })
       .pipe(refusedAs("ValidationFailed"));
 
     // Cleared.

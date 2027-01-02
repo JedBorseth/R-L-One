@@ -1,29 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    BoardDecisionHandlers,
-    BoardLotHandlers,
-    ProductionHandlers,
-    PurchasingHandlers,
-    SalesOrderHandlers,
-    StockBoardHandlers,
-    StockHandlers,
-    StockReportHandlers,
-  ),
-);
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The sheets open jobs still need of a stock sheet, and so what is left to promise, on the
@@ -74,7 +53,7 @@ const sheetInStock = Effect.gen(function* () {
 
 const NEEDS_500 = { physical: 600, required: 500, available: 100 };
 
-layer(TestLive)("sheets open jobs still need", (it) => {
+suite("sheets open jobs still need", (it) => {
   it("counts the sheets a board decision put a job on", function* () {
     const { sheet, figures, newJob } = yield* sheetInStock;
     const mill = yield* fixtures.boardPart();
@@ -175,7 +154,7 @@ const jobOnSheet = (boardPartId: number, quantity: number) =>
     return job!.woNo;
   }).pipe(Effect.orDie);
 
-layer(TestLive)("minimum stock list", (it) => {
+suite("minimum stock list", (it) => {
   it("stock already held for an order is not taken off again as that order's need", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });

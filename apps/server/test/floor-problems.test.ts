@@ -1,15 +1,8 @@
 import { expect } from "@effect/vitest";
-import {
-  businessDate,
-  type IsoDate,
-  type Role,
-  type StaffUser,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { businessDate, type IsoDate, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
 
 /**
  * Problems reported from the shop floor tablets (Trello card 118): off until a line is turned
@@ -18,20 +11,6 @@ import { as, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
  */
 
 const today = businessDate();
-
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (name: string, roles: ReadonlyArray<Role>) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("P").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 /** A stock job for 1000 over a new machine, planned for today, with a die on its item. */
 const newJob = Effect.gen(function* () {
@@ -79,7 +58,7 @@ const problemAlerts = (user: StaffUser) =>
     ),
   );
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("problems from the shop floor", (it) => {
+suite("problems from the shop floor", (it) => {
   it("is off until a line is turned on", function* () {
     const job = yield* newJob;
 
@@ -105,10 +84,10 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("problems from the shop floor
 
   it("alerts Admin, Manager and Production when nobody is set for the kind", function* () {
     const job = yield* newJob;
-    yield* staff("ZZ Fallback admin", ["admin"]);
-    yield* staff("ZZ Fallback manager", ["manager"]);
-    yield* staff("ZZ Fallback planner", ["production"]);
-    yield* staff("ZZ Fallback buyer", ["purchasing"]);
+    yield* staffNamed("ZZ Fallback admin", ["admin"]);
+    yield* staffNamed("ZZ Fallback manager", ["manager"]);
+    yield* staffNamed("ZZ Fallback planner", ["production"]);
+    yield* staffNamed("ZZ Fallback buyer", ["purchasing"]);
     yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
     yield* rpc.setFloorProblemRecipients({ type: "quality", emails: [], roles: [] });
 
@@ -125,9 +104,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("problems from the shop floor
 
   it("alerts the people set for the kind, with the job, the kind and the photo", function* () {
     const job = yield* newJob;
-    const buyer = yield* staff("ZZ Buyer", ["purchasing"]);
-    const planner = yield* staff("ZZ Planner", ["production"]);
-    const driver = yield* staff("ZZ Driver", ["driver"]);
+    const buyer = yield* staffNamed("ZZ Buyer", ["purchasing"]);
+    const planner = yield* staffNamed("ZZ Planner", ["production"]);
+    const driver = yield* staffNamed("ZZ Driver", ["driver"]);
     yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
 
     // Board problems go to the buyer by name; die problems to everyone in Production.
@@ -207,7 +186,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("problems from the shop floor
 
   it("goes from Sent to Seen to Fixed, with the reply shown on the tablet", function* () {
     const job = yield* newJob;
-    const supervisor = yield* staff("ZZ Supervisor", ["shopfloor"]);
+    const supervisor = yield* staffNamed("ZZ Supervisor", ["shopfloor"]);
     yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
 
     const sent = yield* rpc.reportFloorProblem({

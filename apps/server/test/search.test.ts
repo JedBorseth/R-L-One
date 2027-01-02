@@ -2,8 +2,7 @@ import { expect } from "@effect/vitest";
 import { type GlobalSearchInput, SEARCH_KINDS, type SearchKind } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { SearchHandlers } from "../src/search/handlers.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /** The hits for `query`, as "kind key" in order. */
 const keys = (input: GlobalSearchInput) =>
@@ -92,7 +91,7 @@ const inactiveCustomer = (code: string, name = "Test Customer") =>
     return code;
   });
 
-layer(testLayer(SearchHandlers))("global search", (it) => {
+suite("global search", (it) => {
   it("needs every word, in any order and any case", function* () {
     const [first, second] = [word(), word()];
     const customer = yield* fixtures.customer(undefined, { name: `${first} Box ${second}` });

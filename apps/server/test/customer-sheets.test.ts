@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { CustomerSheetHandlers } from "../src/stock/customerSheetHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** An open job for an item with no board on it, and the item's version. */
 const labourJob = Effect.gen(function* () {
@@ -17,7 +16,7 @@ const labourJob = Effect.gen(function* () {
   return { woNo: job!.woNo, specVersionId };
 });
 
-layer(testLayer(CustomerSheetHandlers))("customer sheets", (it) => {
+suite("customer sheets", (it) => {
   it("receives a customer's own sheets against the job, not into stock", function* () {
     const { woNo } = yield* labourJob;
     const stock = () =>

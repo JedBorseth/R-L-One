@@ -1,13 +1,9 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** What a job sold for against its cost (docs/departures.md, "Job margin and gross profit by job"). */
-
-const day = (s: string) => s as IsoDate;
 
 /**
  * An order for 1,000 at 1.50, quoted to cost 1.00 each, whose job has 150 sheets issued at 3.22
@@ -57,7 +53,7 @@ const close = (woNo: number, completedOn: string, shipped: number) =>
     `;
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit", (it) => {
+suite("job margin and gross profit", (it) => {
   it("shows a job's sale against its quoted and actual cost, on what shipped", function* () {
     const { client, line, woNo } = yield* costedJob;
     expect(line).toMatchObject({ price: 1.5, costPrice: 1 });
@@ -92,10 +88,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("job margin and gross profit"
     const codes = machines.map((m) => m.code);
     expect(yield* margin()).toMatchObject({ actualCost: 483, noRateMachines: codes });
     const profit = yield* client.jobProfit({ from: day("2034-03-02"), to: day("2034-03-02") });
-    expect(profit.find((l) => l.woNo === woNo)).toMatchObject({
-      labour: 0,
-      noRateMachines: codes,
-    });
+    expect(profit.find((l) => l.woNo === woNo)).toMatchObject({ labour: 0, noRateMachines: codes });
     yield* sql`UPDATE machines SET labour_rate = 80 WHERE code = ANY(${codes})`;
 
     // It takes both prices and costs to see.

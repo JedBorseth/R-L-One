@@ -1,12 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { FinanceHandlers } from "../src/finance/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A price typed per area, weight or pallet is billed by the piece's size, weight or pallet
@@ -35,9 +30,7 @@ const setup = Effect.gen(function* () {
   return { customerCode, sheetId: sheet.partId, itemId, specVersionId, specNo };
 }).pipe(Effect.orDie);
 
-layer(
-  testLayer(Layer.mergeAll(InvoiceHandlers, FinanceHandlers, SalesOrderHandlers, SpecHandlers)),
-)("prices per area, weight and pallet", (it) => {
+suite("prices per area, weight and pallet", (it) => {
   it("bills a manual invoice line by what one piece comes to", function* () {
     const { customerCode, sheetId, itemId } = yield* setup;
     const line = (partId: number, price: number, priceUnitCode: string) => ({

@@ -1,10 +1,9 @@
 import { expect } from "@effect/vitest";
 import { dateText, type IsoDate, notOnTimeText } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { ORDER_IMPORT_USER_ID } from "../src/orderline-import/importUser.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, takeNumbers, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, takeNumbers, zz } from "./support.ts";
 
 /**
  * What a load is billed for, and what its papers say (docs/transport.md, "Shipped direct" and
@@ -94,7 +93,7 @@ const received = (po: { poNo: number; poLineId: number }, quantity: number, mark
     lines: [{ poLineId: po.poLineId, quantity, markComplete, acceptCompleteLine: true }],
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load is billed for", (it) => {
+suite("what a load is billed for", (it) => {
   it("bills a drop-ship for what the supplier delivered, not what was ordered", function* () {
     const line = yield* order();
     const po = yield* supplierPo(line);
@@ -208,14 +207,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load is billed for", 
     const line = yield* order();
     const po = yield* supplierPo(line);
     yield* received(po, 800, true);
-    const [ready] = yield* rpc.listDespatchableLines({
-      customerCode: line.customerCode as never,
-    });
-    expect(ready!.dropShipSupply).toMatchObject({
-      poNo: po.poNo,
-      notSent: false,
-      delivered: 800,
-    });
+    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode as never });
+    expect(ready!.dropShipSupply).toMatchObject({ poNo: po.poNo, notSent: false, delivered: 800 });
     yield* shipDirect(line, 1000).pipe(refusedAs("ValidationFailed"));
     const bol = yield* shipDirect(line, 800, { completeLine: true });
     expect(yield* rpc.getInvoice({ invoiceNo: bol.invoiceNo! })).toMatchObject({
@@ -228,9 +221,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load is billed for", 
   it("won't ship direct from a supplier who was not sent the PO, unless told they have", function* () {
     const line = yield* order();
     const po = yield* supplierPo(line, false);
-    const [ready] = yield* rpc.listDespatchableLines({
-      customerCode: line.customerCode as never,
-    });
+    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode as never });
     expect(ready!.dropShipSupply).toMatchObject({ notSent: true, delivered: null });
     yield* shipDirect(line, 1000).pipe(
       refusedAs("ValidationFailed", `PO ${po.poNo} has not been sent to`),
@@ -288,7 +279,7 @@ const recordedAs = (
     idempotencyKey: `zz-${outcome}-${despatchNo}`,
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (it) => {
+suite("what a load's papers say", (it) => {
   it("says on a pending invoice where goods not delivered are", function* () {
     const kindOf = (invoiceNo: number | null) =>
       rpc
@@ -332,15 +323,10 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("what a load's papers say", (
   it("wants a reason to bill freight somebody else pays", function* () {
     const line = yield* order();
     const freight = { description: "ZZ Freight", amount: 95 };
-    yield* shipStock(line, {
-      deliveryMethod: "carrier",
-      freightTerms: "collect",
-      freight,
-    }).pipe(refusedAs("ValidationFailed", "the customer pays the carrier"));
-    const bol = yield* shipStock(line, {
-      deliveryMethod: "carrier",
-      freightTerms: "collect",
-    });
+    yield* shipStock(line, { deliveryMethod: "carrier", freightTerms: "collect", freight }).pipe(
+      refusedAs("ValidationFailed", "the customer pays the carrier"),
+    );
+    const bol = yield* shipStock(line, { deliveryMethod: "carrier", freightTerms: "collect" });
     const set = (freightReason?: string) =>
       rpc.setDespatchFreight({
         despatchNo: bol.despatchNo,

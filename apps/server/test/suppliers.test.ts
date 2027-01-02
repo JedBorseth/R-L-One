@@ -1,20 +1,9 @@
 import { expect } from "@effect/vitest";
 import type { Role } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
-layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
+suite("supplier RPCs", (it) => {
   it("lets view-only staff read suppliers but not change them", function* () {
     const code = yield* fixtures.supplier();
     const readonly = asRoles(["readonly"]);
@@ -146,11 +135,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
     expect([first.number, second.number]).toEqual([1, 2]);
     // An address is in Canada until it is given a country.
     expect(first.country).toBe("CA");
-    const abroad = yield* rpc.updateSupplierAddress({
-      id: second.id,
-      region: "WA",
-      country: "US",
-    });
+    const abroad = yield* rpc.updateSupplierAddress({ id: second.id, region: "WA", country: "US" });
     expect(abroad).toMatchObject({ region: "WA", country: "US" });
 
     const retired = yield* rpc.updateSupplierAddress({ id: first.id, active: false });
@@ -228,10 +213,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
     ]);
 
     // Who is told when we pay them is marked apart from it.
-    const remittances = yield* rpc.updateSupplierContact({
-      id: second.id,
-      isRemittance: true,
-    });
+    const remittances = yield* rpc.updateSupplierContact({ id: second.id, isRemittance: true });
     expect(remittances).toMatchObject({ isMain: false, isRemittance: true });
     expect((yield* rpc.listSupplierContacts({ supplierCode }))[0]).toMatchObject({
       id: first.id,

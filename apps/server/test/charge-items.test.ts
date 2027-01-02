@@ -1,14 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { FinanceHandlers } from "../src/finance/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Income accounts and charge items (docs/finance.md, "Income accounts and charge items"):
@@ -16,8 +9,6 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./
  * to staff and in the export. The default account is company-wide, so every test that sets
  * one runs rolled back.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const customer = () =>
   Effect.gen(function* () {
@@ -75,17 +66,7 @@ const despatchInvoice = (customerCode: string, styleNo?: string) =>
     return despatch.invoiceNo!;
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      ReferenceHandlers,
-      InvoiceHandlers,
-      DespatchHandlers,
-      FinanceHandlers,
-      SalesOrderHandlers,
-    ),
-  ),
-)("charge items and income accounts", (it) => {
+suite("charge items and income accounts", (it) => {
   it.rolledBack("keeps one default income account and checks a charge item's codes", function* () {
     const first = yield* account(true);
     const second = yield* account(true);
@@ -461,9 +442,7 @@ layer(
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
 
       // The export names each line's account, which accounting keys it to.
-      const rows = yield* rpc.exportInvoiceLines({
-        invoiceNos: [invoiceNo, credit.invoiceNo],
-      });
+      const rows = yield* rpc.exportInvoiceLines({ invoiceNos: [invoiceNo, credit.invoiceNo] });
       expect(rows.map((r) => [r.invoiceNo, r.lineNo, r.incomeAccount, r.goodsValue])).toEqual([
         [invoiceNo, 1, goodsAccount, 200],
         [invoiceNo, 2, otherAccount, 40],

@@ -1,19 +1,14 @@
 import { expect } from "@effect/vitest";
 import { linesNeedingItem, poLineItemCode } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ExpectedDeliveryHandlers } from "../src/purchasing/expectedDeliveryHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { fixtures, layer, rpc, sql, testLayer } from "./support.ts";
+import { fixtures, rpc, sql, suite } from "./support.ts";
 
 /**
  * Board POs for a customer order carry a disguised item code after the PO number (Trello card
  * 120): worked out from the line's job or order line, kept as it was when the PO went to the
  * supplier, and left off stock sheets.
  */
-
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, ExpectedDeliveryHandlers));
 
 const decodeNumber = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
 
@@ -38,7 +33,7 @@ const boardFor = (supplierCode: string) =>
     return partId;
   });
 
-layer(TestLive)("board PO item codes", (it) => {
+suite("board PO item codes", (it) => {
   it("puts the job's item code after the PO number, and none on stock sheets", function* () {
     const supplierCode = yield* fixtures.supplier();
     const board = yield* boardFor(supplierCode);
@@ -73,10 +68,7 @@ layer(TestLive)("board PO item codes", (it) => {
 
     // Given another job after unlocking, the line takes that job's item's code when sent.
     yield* rpc.unlockPurchaseOrder({ poNo: po.poNo });
-    const moved = yield* rpc.updatePurchaseOrderLine({
-      id: stock!.id,
-      worksOrderNo: other.woNo,
-    });
+    const moved = yield* rpc.updatePurchaseOrderLine({ id: stock!.id, worksOrderNo: other.woNo });
     expect(moved.sentItemCode).toBeNull();
     expect(poLineItemCode(moved)).toBe(other.code);
     yield* rpc.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });

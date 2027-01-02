@@ -8,10 +8,9 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { RpcHandlers } from "../src/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { fixtures, inSnapshot, layer, rpc, sql, testLayer, testUser, zz } from "./support.ts";
+import { fixtures, inSnapshot, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * Every number on the dashboard opens the list it counts (`queues` in
@@ -210,7 +209,7 @@ const orderWithJob = (options: { readonly callOffs?: boolean } = {}) =>
     return { woNo, partId };
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: "60 seconds" })("dashboard numbers", (it) => {
+suite("dashboard numbers", (it) => {
   it.within(inSnapshot)(
     "open the list they count",
     function* () {

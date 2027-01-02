@@ -1,14 +1,9 @@
 import { describe, expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { it as plain } from "vitest";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { machineOee, type OeeLine, plantOee } from "../src/production/ProductionReportRepo.ts";
-import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
-import { asRoles, fixtures, layer, rpc, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, rpc, suite, zz } from "./support.ts";
 
-const day = (s: string) => s as IsoDate;
 const r4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
 const line = (patch: Partial<OeeLine>): OeeLine => ({
@@ -186,92 +181,89 @@ const bookedWeek = Effect.gen(function* () {
   return { reports: rpc, y, m1, m2, job, alice, mon, tue };
 });
 
-layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
-  "downtime, waste and OEE reports",
-  (it) => {
-    it("lists down hours by reason with their cost, hidden without costs.view", function* () {
-      const { reports, y, m1, m2, job, alice, tue } = yield* bookedWeek;
-      const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
-      const lines = yield* reports.productionDowntime(range);
-      // Down hours x (crew 2 x 80 + no fixed rate).
-      expect(
-        lines.map((l) => [
-          l.day,
-          l.reasonCode,
-          l.reasonDescription,
-          l.downHours,
-          l.stops,
-          l.downCost,
-        ]),
-      ).toEqual([
-        [tue, "FORKLIFT", "Waiting for forklift", 0.5, 1, 80],
-        [tue, "MACHINE", "Machine issues", 1.5, 1, 240],
-      ]);
-      expect(lines[0]).toMatchObject({ machineCode: m1, woNo: job.woNo, operatorCode: alice });
+suite("downtime, waste and OEE reports", (it) => {
+  it("lists down hours by reason with their cost, hidden without costs.view", function* () {
+    const { reports, y, m1, m2, job, alice, tue } = yield* bookedWeek;
+    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const lines = yield* reports.productionDowntime(range);
+    // Down hours x (crew 2 x 80 + no fixed rate).
+    expect(
+      lines.map((l) => [
+        l.day,
+        l.reasonCode,
+        l.reasonDescription,
+        l.downHours,
+        l.stops,
+        l.downCost,
+      ]),
+    ).toEqual([
+      [tue, "FORKLIFT", "Waiting for forklift", 0.5, 1, 80],
+      [tue, "MACHINE", "Machine issues", 1.5, 1, 240],
+    ]);
+    expect(lines[0]).toMatchObject({ machineCode: m1, woNo: job.woNo, operatorCode: alice });
 
-      const hidden = yield* reports.productionDowntime(range).pipe(asRoles(["production"]));
-      expect(hidden.map((l) => l.downCost)).toEqual([null, null]);
-      expect(hidden.map((l) => l.downHours)).toEqual([0.5, 1.5]);
+    const hidden = yield* reports.productionDowntime(range).pipe(asRoles(["production"]));
+    expect(hidden.map((l) => l.downCost)).toEqual([null, null]);
+    expect(hidden.map((l) => l.downHours)).toEqual([0.5, 1.5]);
 
-      expect(yield* reports.productionDowntime({ ...range, machineCode: m2 })).toEqual([]);
+    expect(yield* reports.productionDowntime({ ...range, machineCode: m2 })).toEqual([]);
+  });
+
+  it("lists scrap by waste reason, with each machine's good and scrap", function* () {
+    const { reports, y, m1, m2, mon, tue } = yield* bookedWeek;
+    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const report = yield* reports.productionWaste(range);
+    expect(report.lines.map((l) => [l.day, l.reasonCode, l.scrapQty])).toEqual([
+      [mon, "SETUP", 100],
+      [tue, "RL", 200],
+    ]);
+    expect(report.lines[1]!.reasonDescription).toBe("Damaged by R&L");
+    expect(report.machines).toEqual([
+      { machineCode: m1, machineDescription: "Test machine", goodQty: 3100, scrapQty: 300 },
+    ]);
+    expect(yield* reports.productionWaste({ ...range, machineCode: m2 })).toEqual({
+      lines: [],
+      machines: [],
     });
+  });
 
-    it("lists scrap by waste reason, with each machine's good and scrap", function* () {
-      const { reports, y, m1, m2, mon, tue } = yield* bookedWeek;
-      const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
-      const report = yield* reports.productionWaste(range);
-      expect(report.lines.map((l) => [l.day, l.reasonCode, l.scrapQty])).toEqual([
-        [mon, "SETUP", 100],
-        [tue, "RL", 200],
-      ]);
-      expect(report.lines[1]!.reasonDescription).toBe("Damaged by R&L");
-      expect(report.machines).toEqual([
-        { machineCode: m1, machineDescription: "Test machine", goodQty: 3100, scrapQty: 300 },
-      ]);
-      expect(yield* reports.productionWaste({ ...range, machineCode: m2 })).toEqual({
-        lines: [],
-        machines: [],
-      });
+  it("works out each machine's OEE over the working calendar", function* () {
+    const { reports, y, m1, m2 } = yield* bookedWeek;
+    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`) };
+    const report = yield* reports.productionOee({ ...range, machineCode: m1 });
+    let normalDays = 0;
+    for (let d = 1; d <= 31; d++) {
+      const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
+      if (dow >= 2 && dow <= 5) normalDays++;
+    }
+    // The catch-up Monday (8 h) and Tuesday (9.5 h) were worked; 2 h down.
+    const availability = 15.5 / 17.5;
+    const performance = 3.4 / 3.5;
+    const quality = 3100 / 3400;
+    expect(report.machines).toEqual([
+      {
+        machineCode: m1,
+        machineDescription: "Test machine",
+        availableHours: normalDays * 9.5 + 8,
+        daysWorked: 2,
+        plannedHours: 17.5,
+        setupHours: 0.5,
+        runHours: 3.5,
+        downHours: 2,
+        goodQty: 3100,
+        scrapQty: 300,
+        standardRunHours: 3.4,
+        availability: r4(availability),
+        performance: r4(performance),
+        quality: r4(quality),
+        oee: r4(availability * performance * quality),
+      },
+    ]);
+    expect(report.plantOee).toBe(r4(availability * performance * quality));
+
+    expect(yield* reports.productionOee({ ...range, machineCode: m2 })).toEqual({
+      machines: [],
+      plantOee: null,
     });
-
-    it("works out each machine's OEE over the working calendar", function* () {
-      const { reports, y, m1, m2 } = yield* bookedWeek;
-      const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`) };
-      const report = yield* reports.productionOee({ ...range, machineCode: m1 });
-      let normalDays = 0;
-      for (let d = 1; d <= 31; d++) {
-        const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
-        if (dow >= 2 && dow <= 5) normalDays++;
-      }
-      // The catch-up Monday (8 h) and Tuesday (9.5 h) were worked; 2 h down.
-      const availability = 15.5 / 17.5;
-      const performance = 3.4 / 3.5;
-      const quality = 3100 / 3400;
-      expect(report.machines).toEqual([
-        {
-          machineCode: m1,
-          machineDescription: "Test machine",
-          availableHours: normalDays * 9.5 + 8,
-          daysWorked: 2,
-          plannedHours: 17.5,
-          setupHours: 0.5,
-          runHours: 3.5,
-          downHours: 2,
-          goodQty: 3100,
-          scrapQty: 300,
-          standardRunHours: 3.4,
-          availability: r4(availability),
-          performance: r4(performance),
-          quality: r4(quality),
-          oee: r4(availability * performance * quality),
-        },
-      ]);
-      expect(report.plantOee).toBe(r4(availability * performance * quality));
-
-      expect(yield* reports.productionOee({ ...range, machineCode: m2 })).toEqual({
-        machines: [],
-        plantOee: null,
-      });
-    });
-  },
-);
+  });
+});

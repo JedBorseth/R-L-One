@@ -1,29 +1,21 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { describe, it as plain, vi } from "vitest";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { happenedAt } from "../src/transport/DriverService.ts";
-import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
-import { DriverHandlers } from "../src/transport/driverHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import { backTimes } from "../src/transport/tripTimes.ts";
 import {
+  decodeIds,
   fixtures,
   orderEntry,
   rolledBack,
   rpc,
   sql,
+  suite,
   takeNumbers,
-  testLayer,
   zz,
 } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 // A year end no other test uses, far enough on that nothing else of it is on a board.
 const EVE = "2037-12-31" as IsoDate;
@@ -75,17 +67,7 @@ const shipped = (date: IsoDate) =>
     return made.despatchNo;
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      TripHandlers,
-      TransportSetupHandlers,
-      DespatchHandlers,
-      DriverHandlers,
-      DeliveryBoardHandlers,
-    ),
-  ),
-)("trips over midnight and the year end", (it) => {
+suite("trips over midnight and the year end", (it) => {
   it.effect("keeps a trip still out on the driver's phone, and what is left in sight", () =>
     rolledBack(
       Effect.gen(function* () {

@@ -2,20 +2,12 @@ import { expect } from "@effect/vitest";
 import { businessDate, type SupplierRequest } from "@rl-one/domain";
 import { boardSpecOf, DEFAULT_SETTINGS, makeBoardPricer } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Asking several suppliers for the same prices, and buying at the one picked: the PO is at the
  * price quoted, and it becomes the price the buyer and the estimator start from.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(PurchasingHandlers, SupplierRequestHandlers, QuoteHandlers),
-);
 
 /** A board grade quotes can read an ECT and a flute from; each test takes an ECT of its own. */
 const grade = (ect: number) =>
@@ -36,7 +28,7 @@ const answer = (request: SupplierRequest, ...prices: ReadonlyArray<number | null
 /** 40 x 60 inch sheets: 16.67 sq ft, so 3,000 of them are 50 MSF. */
 const sheet = { width16ths: 640, length16ths: 960 };
 
-layer(TestLive)("supplier price requests", (it) => {
+suite("supplier price requests", (it) => {
   it("asks several suppliers, compares, and orders board from the one picked", function* () {
     const [a, b, c] = [
       yield* fixtures.supplier(),

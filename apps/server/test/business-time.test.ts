@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import { BUSINESS_TIME_ZONE, businessDate, businessFormat } from "@rl-one/domain";
-import { RpcHandlers } from "../src/handlers.ts";
-import { layer, sql, testLayer } from "./support.ts";
+import { sql, suite } from "./support.ts";
 
 const stamp = businessFormat("en-CA", {
   year: "numeric",
@@ -24,7 +23,7 @@ const plantTime = (at: Date) => {
  * and in the database (its time zone setting). They must give the same answer, or a screen
  * and the query behind it disagree about what today is.
  */
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("the plant's date and time", (it) => {
+suite("the plant's date and time", (it) => {
   // Every hour of a winter day, a summer day, and the days around the last clock change.
   const instants = [
     ...Array.from({ length: 24 }, (_, hour) => new Date(Date.UTC(2026, 11, 25, hour, 30))),

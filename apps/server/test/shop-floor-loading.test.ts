@@ -1,18 +1,14 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * Shop-floor loading (PCKt024, PCKt003, PCKt036): the loaded quantity and the bookable flag
  * of each operation, a machine's list of outstanding jobs with arrears, the board a job
  * needs against what was issued (PCKt011), issue dates, and where booked pallets go.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** An order's job for 1000 over two machines (m1 at seq 20, m2 at seq 30). */
 const newJob = (options: { board?: boolean; mill?: boolean } = {}) =>
@@ -72,7 +68,7 @@ const newJob = (options: { board?: boolean; mill?: boolean } = {}) =>
     return { client: rpc, woNo, m1, m2, partId, board, operatorCode, ops };
   }).pipe(Effect.orDie);
 
-layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
+suite("shop-floor loading", (it) => {
   it("printing loads the first operation and each booking loads the next", function* () {
     const { client, woNo, operatorCode, ops } = yield* newJob();
     const before = yield* ops;
@@ -117,10 +113,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
 
     // The second machine's step is planned later: off the list until the day reaches it.
     expect(yield* client.machineJobs({ machineCode: m2, through: today })).toEqual([]);
-    const later = yield* client.machineJobs({
-      machineCode: m2,
-      through: "2033-02-01" as IsoDate,
-    });
+    const later = yield* client.machineJobs({ machineCode: m2, through: "2033-02-01" as IsoDate });
     expect(later.map((j) => [j.seq, j.loadedQty, j.bookable])).toEqual([[30, 0, false]]);
 
     // Fully booked, it drops off the list.
@@ -158,12 +151,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
     expect([after.boardRequiredQty, after.boardIssuedQty]).toEqual([500, 300]);
 
     yield* client
-      .issueMaterial({
-        woNo,
-        palletId,
-        quantity: 10,
-        issuedAt: new Date(Date.now() + 86_400_000),
-      })
+      .issueMaterial({ woNo, palletId, quantity: 10, issuedAt: new Date(Date.now() + 86_400_000) })
       .pipe(refusedAs("ValidationFailed"));
 
     // A job whose spec names no board needs none.

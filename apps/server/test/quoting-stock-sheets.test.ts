@@ -2,10 +2,9 @@ import { expect } from "@effect/vitest";
 import { QuoteRpcs, type StockSheet, type StockSheetQuery } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { StockSheetsLive, stockSheetsHandlers } from "../src/quoting/stock-sheets-handlers.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
 
 /** The stock sheets RPC on its own; the other quoting RPCs are placeholders here. */
 const StockSheetHandlers = QuoteRpcs.toLayer(
@@ -16,8 +15,6 @@ const StockSheetHandlers = QuoteRpcs.toLayer(
     return { ...placeholders, ...(yield* stockSheetsHandlers) };
   }),
 ).pipe(Layer.provide(StockSheetsLive));
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** A made-up material; returns its id. */
 const material = (grade: string, fluteCode: string | null = null) =>

@@ -1,11 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { PriceChangeHandlers, SpecDeletionHandlers } from "../src/price-changes/handlers.ts";
-import { SpecCostingHandlers } from "../src/specs/costing-handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A board grade (material) to price. */
 const material = Effect.gen(function* () {
@@ -33,17 +28,7 @@ const costedSpec = (customerCode: string, machineCode: string) =>
     return spec;
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      EstimatingHandlers,
-      SpecHandlers,
-      SpecCostingHandlers,
-      PriceChangeHandlers,
-      SpecDeletionHandlers,
-    ),
-  ),
-)("bulk price changes, recosts and spec deletion", (it) => {
+suite("bulk price changes, recosts and spec deletion", (it) => {
   it("keeps a supplier material's price history and changes a supplier's prices", function* () {
     const supplierCode = yield* fixtures.supplier();
     const materialId = yield* material;
@@ -132,12 +117,7 @@ layer(
     expect(listed.map((c) => c.id)).toEqual([applied.id]);
 
     yield* rpc
-      .previewSupplierPriceChange({
-        supplierCode,
-        method: "amount",
-        value: -500,
-        rounding: "none",
-      })
+      .previewSupplierPriceChange({ supplierCode, method: "amount", value: -500, rounding: "none" })
       .pipe(refusedAs("ValidationFailed"));
     // The history shows costs.
     yield* rpc

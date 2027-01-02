@@ -1,22 +1,14 @@
 import { expect } from "@effect/vitest";
 import { BLIND_TAG_NEEDS_ADDRESS, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { fixtures, layer, orderEntry, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { decodeIds, fixtures, orderEntry, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What the delivery board says of a delivery reaches the BOL, the trip and the driver, however
  * the BOL is made; and a BOL taken off its trip after it shipped stays in sight
  * (docs/transport.md, "From the board to the driver" and "Shipped, not on a trip").
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const DAY = "2091-03-05" as IsoDate;
 const NEXT = "2091-03-06" as IsoDate;
@@ -88,11 +80,7 @@ const tags = Effect.gen(function* () {
   return { blind, morning, rush };
 }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(DeliveryBoardHandlers, DespatchHandlers, TripHandlers, TransportSetupHandlers),
-  ),
-)("from the delivery board to the driver", (it) => {
+suite("from the delivery board to the driver", (it) => {
   it.rolledBack(
     "ships a delivery tagged blind on a blind BOL, with its morning window",
     function* () {

@@ -1,12 +1,9 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
 
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
@@ -80,11 +77,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
       priceSource: "break",
       outstandingValue: 1000,
     });
-    expect(yield* jobOf(woNo)).toEqual({
-      quantity: 500,
-      dueOn: "2033-03-18",
-      planned: [500, 500],
-    });
+    expect(yield* jobOf(woNo)).toEqual({ quantity: 500, dueOn: "2033-03-18", planned: [500, 500] });
     expect(amended.amendments).toHaveLength(1);
     expect(amended.amendments[0]).toMatchObject({
       lineId: line.id,

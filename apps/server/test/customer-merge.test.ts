@@ -2,8 +2,7 @@ import { expect } from "@effect/vitest";
 import type { CustomerCode, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { HANDLED, MOVED_TABLES } from "../src/customers/CustomerMerge.ts";
-import { RpcHandlers } from "../src/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** Merging a duplicate customer into another (docs/departures.md, "Duplicate customers are merged"). */
 
@@ -32,7 +31,7 @@ const orderFor = (customerCode: string) =>
     return { orderNo: order.orderNo, partId: line.partId, specNo };
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => {
+suite("merging customers", (it) => {
   it("deals with every table that names a customer", function* () {
     const rows = yield* sql<{ name: string }>`
         SELECT DISTINCT name FROM (
@@ -61,12 +60,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("merging customers", (it) => 
     yield* rpc.createContact({ customerCode: from, surname: "ZZ Smith" });
     const first = yield* rpc.createDeliveryAddress({ customerCode: from, name: "ZZ Dock A" });
     const own = yield* rpc.createDeliveryAddress({ customerCode: into, name: "ZZ Dock B" });
-    yield* rpc.addComment({
-      kind: "customer",
-      key: from,
-      body: "ZZ said hello",
-      mentions: [],
-    });
+    yield* rpc.addComment({ kind: "customer", key: from, body: "ZZ said hello", mentions: [] });
     const quote = yield* rpc.createQuote({
       quoteType: "custom",
       customerCode: from,

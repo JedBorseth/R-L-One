@@ -1,14 +1,9 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, itemNumber } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
@@ -125,9 +120,7 @@ const booked = (woNo: number) =>
     `;
   }).pipe(Effect.orDie);
 
-const TestLive = testLayer(Layer.mergeAll(SalesOrderHandlers, ProductionHandlers));
-
-layer(TestLive)("changing an order line's item", (it) => {
+suite("changing an order line's item", (it) => {
   it("moves the line and its unstarted job to the corrected version", function* () {
     const { sql, orders, production, spec, line, woNo } = yield* ordered;
     const before = yield* stepsOf(woNo);
@@ -211,7 +204,7 @@ layer(TestLive)("changing an order line's item", (it) => {
   });
 });
 
-layer(TestLive)("cancelling a line whose job has started", (it) => {
+suite("cancelling a line whose job has started", (it) => {
   it("completes the job and writes off what it made", function* () {
     const { sql, orders, line, woNo } = yield* ordered;
     yield* booked(woNo);

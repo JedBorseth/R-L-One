@@ -1,14 +1,11 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * The booking rules from the owner's go-live questionnaire (2026-12-14): downtime and waste
@@ -86,7 +83,7 @@ const boardPallet = (partId: number, quantity = 600) =>
     });
   });
 
-layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking rules", (it) => {
+suite("booking rules", (it) => {
   it("seeds the owner's downtime and waste reasons as editable codes", function* () {
     const downtime = yield* rpc.listReferenceCodes({ kind: "downtime_reason" });
     expect(downtime.slice(0, 3).map((c) => c.description)).toEqual([

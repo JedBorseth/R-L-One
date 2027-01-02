@@ -1,13 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Customer price increases by ship date (docs/departures.md, "Price increases apply by ship
@@ -15,7 +10,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.t
  * Dates are in the past, as in selling-prices.test.ts, unless the test is rolled back.
  */
 
-const day = (s: string) => s as IsoDate;
 const BEFORE = day("2021-05-31");
 const EFFECTIVE = day("2021-06-01");
 const AFTER = day("2021-06-15");
@@ -97,17 +91,7 @@ const lineOf = (orderNo: number) =>
     return (yield* rpc.getSalesOrder({ orderNo })).lines[0]!;
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      CallOffHandlers,
-      DespatchHandlers,
-      OrderEntryHandlers,
-      QuoteHandlers,
-      SalesOrderHandlers,
-    ),
-  ),
-)("customer price increases on open orders", (it) => {
+suite("customer price increases on open orders", (it) => {
   it("bills a blanket order's call-offs by the day each ships", function* () {
     const { customerCode, spec } = yield* account();
     const line = yield* order(spec.specNo, 1000);
@@ -124,10 +108,7 @@ layer(
     // Nobody has gone through the list: the ship date alone decides, at the break the whole
     // 1000 was priced at.
     expect(yield* ship(customerCode, line.id, 300, BEFORE)).toEqual({ price: 1.5, goods: 450 });
-    expect(yield* ship(customerCode, line.id, 300, EFFECTIVE)).toEqual({
-      price: 1.65,
-      goods: 495,
-    });
+    expect(yield* ship(customerCode, line.id, 300, EFFECTIVE)).toEqual({ price: 1.65, goods: 495 });
     expect(yield* lineOf(line.orderNo)).toMatchObject({
       price: 1.65,
       priceIncreaseId: approved.id,

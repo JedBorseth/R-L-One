@@ -94,13 +94,7 @@ layer(
   it.rolledBack("keeps stored settings and rates as they were typed", function* () {
     const setup = yield* QuotingSetupRepo;
     const stored = { fxUSDCAD: 1.3812345678901234, oversPct: 0 };
-    const rates = {
-      price: 0.1,
-      tiny: 0.0000001,
-      none: null,
-      list: [1.005, null],
-      text: "1.10",
-    };
+    const rates = { price: 0.1, tiny: 0.0000001, none: null, list: [1.005, null], text: "1.10" };
     yield* sql`
             INSERT INTO quoting_settings (id, value) VALUES (1, ${JSON.stringify(stored)}::jsonb)
             ON CONFLICT (id) DO UPDATE SET value = excluded.value

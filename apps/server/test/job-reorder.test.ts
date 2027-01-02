@@ -1,23 +1,17 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate } from "@rl-one/domain";
+import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { describe, it as test } from "vitest";
-import { FloorHandlers } from "../src/floor/handlers.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import type { CalendarView } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { type ReorderStep, reorderedPlan, reorderedSeqs } from "../src/production/reorder.ts";
-import { fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Changing the order of a job's steps (`reorderJobOperations`): what may move, and what moves
  * with it.
  */
-
-const day = (s: string) => s as IsoDate;
 
 // ---------------------------------------------------------------------------------------
 // The plan and the step numbers, without a database
@@ -224,167 +218,164 @@ const decodeChanges = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ record: Schema.String, seq: Schema.NullOr(Schema.Unknown) })),
 );
 
-layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandlers)))(
-  "reordering a job's steps",
-  (it) => {
-    it("moves a step added in the wrong place, with its plan and the current step", function* () {
-      const t = yield* newJob;
-      const days = t.created.operations.map((o) => o.plannedOn!);
-      const added = yield* t.production.addJobOperation({
-        woNo: t.woNo,
-        seq: 50,
-        machineCode: yield* fixtures.machine(),
-      });
-      const after = yield* t.reorder([t.a, t.b, t.c, added.id], [added.id, t.a, t.b, t.c]);
-      expect(after.map((o) => o.id)).toEqual([added.id, t.a, t.b, t.c]);
-      // The others keep their numbers; the job keeps its days, in the new order.
-      expect(after.map((o) => o.seq)).toEqual([10, 20, 30, 40]);
-      expect(after.map((o) => o.plannedOn)).toEqual([...days, added.plannedOn]);
-      expect(after.map((o) => o.step?.state)).toEqual(["current", "later", "later", "later"]);
-      expect((yield* t.job).nextMachineCode).toBe(added.machineCode);
+suite("reordering a job's steps", (it) => {
+  it("moves a step added in the wrong place, with its plan and the current step", function* () {
+    const t = yield* newJob;
+    const days = t.created.operations.map((o) => o.plannedOn!);
+    const added = yield* t.production.addJobOperation({
+      woNo: t.woNo,
+      seq: 50,
+      machineCode: yield* fixtures.machine(),
+    });
+    const after = yield* t.reorder([t.a, t.b, t.c, added.id], [added.id, t.a, t.b, t.c]);
+    expect(after.map((o) => o.id)).toEqual([added.id, t.a, t.b, t.c]);
+    // The others keep their numbers; the job keeps its days, in the new order.
+    expect(after.map((o) => o.seq)).toEqual([10, 20, 30, 40]);
+    expect(after.map((o) => o.plannedOn)).toEqual([...days, added.plannedOn]);
+    expect(after.map((o) => o.step?.state)).toEqual(["current", "later", "later", "later"]);
+    expect((yield* t.job).nextMachineCode).toBe(added.machineCode);
 
-      // One change per step in History, with no number in between.
-      const changes = yield* t.sql`
+    // One change per step in History, with no number in between.
+    const changes = yield* t.sql`
           SELECT record_id AS record, changes->'seq' AS seq FROM change_history
           WHERE root_table = 'works_orders' AND root_id = ${String(t.woNo)}
             AND table_name = 'job_operations' AND action = 'update' AND changes ? 'seq'
         `.pipe(Effect.flatMap(decodeChanges));
-      expect(changes).toEqual([{ record: String(added.id), seq: [50, 10] }]);
+    expect(changes).toEqual([{ record: String(added.id), seq: [50, 10] }]);
+  });
+
+  it("refuses an order worked out from steps that have changed", function* () {
+    const t = yield* newJob;
+    const added = yield* t.production.addJobOperation({
+      woNo: t.woNo,
+      seq: 50,
+      machineCode: t.machines[0]!,
     });
-
-    it("refuses an order worked out from steps that have changed", function* () {
-      const t = yield* newJob;
-      const added = yield* t.production.addJobOperation({
-        woNo: t.woNo,
-        seq: 50,
-        machineCode: t.machines[0]!,
-      });
-      const stale = (from: ReadonlyArray<number>, to: ReadonlyArray<number>) =>
-        t.reorder(from, to).pipe(Effect.flip);
-      // Added.
-      expect(yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c])).toMatchObject({
-        _tag: "JobRouteChanged",
-        woNo: t.woNo,
-      });
-      // Removed.
-      yield* t.production.deleteJobOperation({ operationId: added.id });
-      // Moved by someone else: the second of two people is refused, and nothing is half done.
-      yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
-      expect((yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c]))._tag).toBe("JobRouteChanged");
-      expect((yield* t.job).operations.map((o) => o.id)).toEqual([t.a, t.c, t.b]);
-      // Not the job's steps.
-      expect((yield* stale([t.a, t.c, t.b], [t.a, t.c]))._tag).toBe("ValidationFailed");
-      expect((yield* stale([t.a, t.c, t.b], [t.a, t.c, t.c]))._tag).toBe("ValidationFailed");
+    const stale = (from: ReadonlyArray<number>, to: ReadonlyArray<number>) =>
+      t.reorder(from, to).pipe(Effect.flip);
+    // Added.
+    expect(yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c])).toMatchObject({
+      _tag: "JobRouteChanged",
+      woNo: t.woNo,
     });
+    // Removed.
+    yield* t.production.deleteJobOperation({ operationId: added.id });
+    // Moved by someone else: the second of two people is refused, and nothing is half done.
+    yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
+    expect((yield* stale([t.a, t.b, t.c], [t.b, t.a, t.c]))._tag).toBe("JobRouteChanged");
+    expect((yield* t.job).operations.map((o) => o.id)).toEqual([t.a, t.c, t.b]);
+    // Not the job's steps.
+    expect((yield* stale([t.a, t.c, t.b], [t.a, t.c]))._tag).toBe("ValidationFailed");
+    expect((yield* stale([t.a, t.c, t.b], [t.a, t.c, t.c]))._tag).toBe("ValidationFailed");
+  });
 
-    it("keeps a booked or complete step in its place, with nothing ahead of it", function* () {
-      const t = yield* newJob;
-      yield* t.production.bookProduction({
-        operationId: t.a,
-        goodQty: 5,
-        operatorCode: t.operatorCode,
-      });
-      const ids = [t.a, t.b, t.c];
-      const booked = yield* t.reorder(ids, [t.b, t.a, t.c]).pipe(refusedAs("InvalidState"));
-      expect("message" in booked && booked.message).toContain("has bookings");
-      // The steps after it are free.
-      yield* t.reorder(ids, [t.a, t.c, t.b]);
-
-      yield* t.production.completeOperation({ operationId: t.c });
-      const complete = yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]).pipe(Effect.flip);
-      expect("message" in complete && complete.message).toContain("is complete");
-      yield* t.production.completeOperation({ operationId: t.c, complete: false });
-      yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]);
+  it("keeps a booked or complete step in its place, with nothing ahead of it", function* () {
+    const t = yield* newJob;
+    yield* t.production.bookProduction({
+      operationId: t.a,
+      goodQty: 5,
+      operatorCode: t.operatorCode,
     });
+    const ids = [t.a, t.b, t.c];
+    const booked = yield* t.reorder(ids, [t.b, t.a, t.c]).pipe(refusedAs("InvalidState"));
+    expect("message" in booked && booked.message).toContain("has bookings");
+    // The steps after it are free.
+    yield* t.reorder(ids, [t.a, t.c, t.b]);
 
-    it("keeps a step with a timer on it, running or stopped for now", function* () {
-      const t = yield* newJob;
-      const timer = yield* t.floor.startTimer({
-        machineCode: t.machines[0]!,
-        operationId: t.a,
-        kind: "setup",
-        operatorCode: t.operatorCode,
-      });
-      const refused = t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]).pipe(Effect.flip);
-      expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
-      yield* t.sql`
+    yield* t.production.completeOperation({ operationId: t.c });
+    const complete = yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]).pipe(Effect.flip);
+    expect("message" in complete && complete.message).toContain("is complete");
+    yield* t.production.completeOperation({ operationId: t.c, complete: false });
+    yield* t.reorder([t.a, t.c, t.b], [t.a, t.b, t.c]);
+  });
+
+  it("keeps a step with a timer on it, running or stopped for now", function* () {
+    const t = yield* newJob;
+    const timer = yield* t.floor.startTimer({
+      machineCode: t.machines[0]!,
+      operationId: t.a,
+      kind: "setup",
+      operatorCode: t.operatorCode,
+    });
+    const refused = t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]).pipe(Effect.flip);
+    expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
+    yield* t.sql`
           UPDATE production_timers SET stopped_at = now(), held = true WHERE id = ${timer.id}
         `;
-      expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
-    });
+    expect(yield* refused).toMatchObject({ message: expect.stringContaining("a timer on it") });
+  });
 
-    it("the new last step is the one that completes the job", function* () {
-      const t = yield* newJob;
-      yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
-      const book = (operationId: number) =>
-        t.production.bookProduction({
-          operationId,
-          goodQty: 1000,
-          operatorCode: t.operatorCode,
-        });
-      yield* book(t.a);
-      // The step that was last no longer closes the job.
-      yield* book(t.c);
-      expect((yield* t.job).status).toBe("in_progress");
-      yield* book(t.b);
-      const done = yield* t.job;
-      expect(done.status).toBe("complete");
-      // A complete job's route is closed.
-      yield* t
-        .reorder([t.a, t.c, t.b], [t.a, t.b, t.c])
-        .pipe(refusedAs("InvalidState", { message: "job is complete" }));
-    });
+  it("the new last step is the one that completes the job", function* () {
+    const t = yield* newJob;
+    yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]);
+    const book = (operationId: number) =>
+      t.production.bookProduction({
+        operationId,
+        goodQty: 1000,
+        operatorCode: t.operatorCode,
+      });
+    yield* book(t.a);
+    // The step that was last no longer closes the job.
+    yield* book(t.c);
+    expect((yield* t.job).status).toBe("in_progress");
+    yield* book(t.b);
+    const done = yield* t.job;
+    expect(done.status).toBe("complete");
+    // A complete job's route is closed.
+    yield* t
+      .reorder([t.a, t.c, t.b], [t.a, t.b, t.c])
+      .pipe(refusedAs("InvalidState", { message: "job is complete" }));
+  });
 
-    it("a step on a purchase order can be passed until the work is sent", function* () {
-      const t = yield* newJob;
-      const process = yield* fixtures.referenceCode("outside_process", zz("XP"));
-      for (const operationId of [t.b, t.c]) {
-        yield* t.production.updateJobOperation({ operationId, outsideProcessCode: process });
-      }
-      const supplierCode = yield* fixtures.supplier();
-      const order = (operationId: number) =>
-        t.outwork.raiseOutworkOrder({
-          operationId,
-          supplierCode,
-          quantity: 1000,
-          price: 0.2,
-          dueOn: day("2040-03-07"),
-        });
-      yield* order(t.b);
-      yield* order(t.c);
-      const crossed = yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]).pipe(Effect.flip);
-      expect(crossed).toMatchObject({ message: expect.stringContaining("purchase orders") });
+  it("a step on a purchase order can be passed until the work is sent", function* () {
+    const t = yield* newJob;
+    const process = yield* fixtures.referenceCode("outside_process", zz("XP"));
+    for (const operationId of [t.b, t.c]) {
+      yield* t.production.updateJobOperation({ operationId, outsideProcessCode: process });
+    }
+    const supplierCode = yield* fixtures.supplier();
+    const order = (operationId: number) =>
+      t.outwork.raiseOutworkOrder({
+        operationId,
+        supplierCode,
+        quantity: 1000,
+        price: 0.2,
+        dueOn: day("2040-03-07"),
+      });
+    yield* order(t.b);
+    yield* order(t.c);
+    const crossed = yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]).pipe(Effect.flip);
+    expect(crossed).toMatchObject({ message: expect.stringContaining("purchase orders") });
 
-      // The machine step goes behind the first one, and waits for the work to be back.
-      const passed = yield* t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]);
-      expect(passed.map((o) => o.id)).toEqual([t.b, t.a, t.c]);
-      expect(passed[1]!.plannedOn! > "2040-03-07").toBe(true);
+    // The machine step goes behind the first one, and waits for the work to be back.
+    const passed = yield* t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]);
+    expect(passed.map((o) => o.id)).toEqual([t.b, t.a, t.c]);
+    expect(passed[1]!.plannedOn! > "2040-03-07").toBe(true);
 
-      const items = yield* t.outwork.listOutwork({ woNo: t.woNo });
-      const line = items.find((i) => i.operationId === t.b)!;
-      yield* t.outwork.recordOutworkSend({ poLineId: line.poLineId!, quantity: 100 });
-      const sent = yield* t.reorder([t.b, t.a, t.c], [t.a, t.b, t.c]).pipe(Effect.flip);
-      expect(sent).toMatchObject({ message: expect.stringContaining("is with its supplier") });
-    });
+    const items = yield* t.outwork.listOutwork({ woNo: t.woNo });
+    const line = items.find((i) => i.operationId === t.b)!;
+    yield* t.outwork.recordOutworkSend({ poLineId: line.poLineId!, quantity: 100 });
+    const sent = yield* t.reorder([t.b, t.a, t.c], [t.a, t.b, t.c]).pipe(Effect.flip);
+    expect(sent).toMatchObject({ message: expect.stringContaining("is with its supplier") });
+  });
 
-    it("keeps an outer step after a laminated box's sleeve", function* () {
-      const t = yield* newJob;
-      yield* t.sql`UPDATE job_operations SET piece = 'inner' WHERE id = ${t.b}`;
-      const refused = yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]).pipe(Effect.flip);
-      expect(refused).toMatchObject({ message: expect.stringContaining("inner sleeve") });
-      yield* t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]);
-    });
+  it("keeps an outer step after a laminated box's sleeve", function* () {
+    const t = yield* newJob;
+    yield* t.sql`UPDATE job_operations SET piece = 'inner' WHERE id = ${t.b}`;
+    const refused = yield* t.reorder([t.a, t.b, t.c], [t.a, t.c, t.b]).pipe(Effect.flip);
+    expect(refused).toMatchObject({ message: expect.stringContaining("inner sleeve") });
+    yield* t.reorder([t.a, t.b, t.c], [t.b, t.a, t.c]);
+  });
 
-    it("says which locked day is in the way, and leaves the route alone", function* () {
-      const t = yield* newJob;
-      yield* t.sql`
+  it("says which locked day is in the way, and leaves the route alone", function* () {
+    const t = yield* newJob;
+    yield* t.sql`
           UPDATE job_operations SET planned_on = ${businessDate()}::date, date_locked = true
           WHERE id = ${t.b}
         `;
-      yield* t
-        .reorder([t.a, t.b, t.c], [t.a, t.c, t.b])
-        .pipe(refusedAs("InvalidState", "unlock its day first"));
-      expect((yield* t.job).operations.map((o) => o.id)).toEqual([t.a, t.b, t.c]);
-    });
-  },
-);
+    yield* t
+      .reorder([t.a, t.b, t.c], [t.a, t.c, t.b])
+      .pipe(refusedAs("InvalidState", "unlock its day first"));
+    expect((yield* t.job).operations.map((o) => o.id)).toEqual([t.a, t.b, t.c]);
+  });
+});

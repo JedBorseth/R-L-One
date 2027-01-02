@@ -9,29 +9,8 @@ import {
   roundUpToPails,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { InkHandlers } from "../src/stock/inkHandlers.ts";
-import { ToolingHandlers } from "../src/tooling/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    InkHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    QueueHandlers,
-    ProductionHandlers,
-    ToolingHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** An open job for an item whose spec names print plate `plateNumber`. */
 const printedJob = (plateNumber: string) =>
@@ -50,7 +29,7 @@ const printedJob = (plateNumber: string) =>
     return { woNo: rows[0]!.id, customerCode };
   });
 
-layer(TestLive)("ink", (it) => {
+suite("ink", (it) => {
   it("covers a job with enough ink, and proposes what is short, at least a pail", () => {
     // 10 lb a job: 2 jobs need 20 lb; no amount per job: any ink covers them.
     expect(inkCovers(20, 2, 10)).toBe(true);
@@ -407,11 +386,7 @@ layer(TestLive)("ink", (it) => {
 
   it.rolledBack("an ink with no supplier takes the one it is first ordered from", function* () {
     const supplierCode = yield* fixtures.supplier();
-    const red = yield* rpc.upsertInk({
-      colour: `ZZ Red ${zz()}`,
-      inkType: "stock",
-      minStock: 20,
-    });
+    const red = yield* rpc.upsertInk({ colour: `ZZ Red ${zz()}`, inkType: "stock", minStock: 20 });
     const none = (yield* rpc.inkToOrder()).find((p) => p.supplierCode === null)!;
     expect(none.lines.some((l) => l.partId === red.partId)).toBe(true);
     // Three pails where two were suggested: the PO has 60 L.

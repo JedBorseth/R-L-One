@@ -1,22 +1,14 @@
 import { expect } from "@effect/vitest";
 import type { FreightMethod, IsoDate, UpdateFreightSettingsPayload } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { FreightHandlers } from "../src/freight/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { ScheduleHandlers } from "../src/transport/scheduleHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"). The method is one company-wide
  * setting, so every test that changes it runs `rolledBack`: other test files despatching at
  * the same time never see it.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const SETTINGS: UpdateFreightSettingsPayload = {
   method: "none",
@@ -113,9 +105,7 @@ const units = Effect.gen(function* () {
 const priced = (kind: "delivery_code" | "zone", price: number, priceUnit: string) =>
   fixtures.referenceCode(kind, zz(kind === "zone" ? "Z" : "D"), { price, priceUnit });
 
-layer(
-  testLayer(Layer.mergeAll(FreightHandlers, DespatchHandlers, InvoiceHandlers, ScheduleHandlers)),
-)("freight", (it) => {
+suite("freight", (it) => {
   it.rolledBack(
     "highlights a post code's rows on the delivery schedule, and zones them",
     function* () {
@@ -138,10 +128,7 @@ layer(
       });
       const row = (lineId: number) => rows.find((r) => r.salesOrderLineId === lineId);
       expect(row(plain.lineId)).toMatchObject({ zoneCode: zone, postcodeColour: "orange" });
-      expect(row(zoned.lineId)).toMatchObject({
-        zoneCode: accountZone,
-        postcodeColour: "orange",
-      });
+      expect(row(zoned.lineId)).toMatchObject({ zoneCode: accountZone, postcodeColour: "orange" });
       expect(row(none.lineId)).toMatchObject({ zoneCode: null, postcodeColour: null });
       const byDay = yield* rpc.deliveryScheduleByDay({ from: "2026-12-01" as IsoDate });
       const dayRow = byDay.flatMap((d) => d.rows).find((r) => r.salesOrderLineId === plain.lineId);
@@ -304,10 +291,7 @@ layer(
     // A city is in one zone, and a zone's rates start at different pallets.
     expect(
       yield* Effect.flip(rpc.saveFreightZone({ ...farZone, cities: ["testville"] })),
-    ).toMatchObject({
-      _tag: "ValidationFailed",
-      message: `Test-Ville is already in zone ${zone}`,
-    });
+    ).toMatchObject({ _tag: "ValidationFailed", message: `Test-Ville is already in zone ${zone}` });
     expect(
       yield* Effect.flip(
         rpc.saveFreightZone({ ...farZone, rates: [farZone.rates[0]!, farZone.rates[0]!] }),
@@ -338,9 +322,7 @@ layer(
       zoneCode: far,
       amount: 500,
     });
-    const nowhere = yield* rpc.proposeFreight({
-      customerCode: (yield* shipment()).customerCode,
-    });
+    const nowhere = yield* rpc.proposeFreight({ customerCode: (yield* shipment()).customerCode });
     expect(nowhere).toMatchObject({ zoneCode: null, amount: null });
 
     // As the freight method, with fuel, on a shipment; the bracket is the shipment's.
@@ -468,10 +450,7 @@ layer(
       });
       expect(unknown.proposal).toBeNull();
       expect(unknown.reason).toContain("every line");
-      const shipped = yield* rpc.createDespatch({
-        customerCode: partly.customerCode,
-        lines,
-      });
+      const shipped = yield* rpc.createDespatch({ customerCode: partly.customerCode, lines });
       expect(shipped.freight).toMatchObject({ amount: 80 });
     },
   );
@@ -520,10 +499,7 @@ layer(
       invoice = yield* rpc.getInvoice({ invoiceNo: none.invoiceNo! });
       expect(invoice.lines.filter((l) => l.isCharge).map((l) => l.goodsValue)).toEqual([40]);
 
-      const gone = yield* rpc.setDespatchFreight({
-        despatchNo: none.despatchNo,
-        freight: null,
-      });
+      const gone = yield* rpc.setDespatchFreight({ despatchNo: none.despatchNo, freight: null });
       expect(gone.freight).toBeNull();
       invoice = yield* rpc.getInvoice({ invoiceNo: none.invoiceNo! });
       expect(invoice.lines.filter((l) => l.isCharge)).toEqual([]);

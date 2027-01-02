@@ -1,12 +1,5 @@
 import { expect } from "@effect/vitest";
-import {
-  businessDate,
-  type CustomerCode,
-  type IsoDate,
-  type Role,
-  StaffUser,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { businessDate, type CustomerCode, type IsoDate, StaffUser } from "@rl-one/domain";
 import { KITTING_DEFAULT_RATES } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,25 +14,13 @@ import {
   refusedAs,
   rpc,
   sql,
+  staffNamed,
   testLayer,
   testUser,
   zz,
 } from "./support.ts";
 
 /** What follows a quote through its versions, its request and the rates it is priced from. */
-
-const staff = (name: string, roles: ReadonlyArray<Role>) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 const inDays = (days: number) => {
   const d = new Date(`${businessDate()}T12:00:00Z`);
@@ -141,8 +122,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   it.rolledBack(
     "sends an approved quote back for approval when its pallet price changes",
     function* () {
-      const rep = yield* staff("ZZ Rep", ["sales"]);
-      const boss = yield* staff("ZZ Boss", ["estimating"]);
+      const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+      const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
       yield* rpc.updateQuotingSettings({
         settings: {
           approval: {
@@ -172,8 +153,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   it.rolledBack(
     "asks for approval of a quote under the minimum margin, however small",
     function* () {
-      const rep = yield* staff("ZZ Rep", ["sales"]);
-      const boss = yield* staff("ZZ Boss", ["estimating"]);
+      const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+      const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
       const rules = (minMarginPct: number) =>
         rpc.updateQuotingSettings({
           settings: {
@@ -262,10 +243,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
       // Only the people made here.
       yield* sql`DELETE FROM staff_roles`;
       yield* sql`UPDATE quote_requests SET reminded_due_on = due_on`;
-      const rep = yield* staff("ZZ Rep", ["sales"]);
-      const first = yield* staff("ZZ First", ["estimating"]);
-      const second = yield* staff("ZZ Second", ["estimating"]);
-      const boss = yield* staff("ZZ Boss", ["manager"]);
+      const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+      const first = yield* staffNamed("ZZ First", ["estimating"]);
+      const second = yield* staffNamed("ZZ Second", ["estimating"]);
+      const boss = yield* staffNamed("ZZ Boss", ["manager"]);
       const bell = (user: StaffUser) =>
         rpc.listNotifications({}).pipe(
           as(user),

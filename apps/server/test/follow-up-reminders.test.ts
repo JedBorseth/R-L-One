@@ -1,31 +1,10 @@
 import { expect } from "@effect/vitest";
-import {
-  BUSINESS_TIME_ZONE,
-  type CustomerCode,
-  type IsoDate,
-  type Role,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { BUSINESS_TIME_ZONE, type CustomerCode, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import { TaskNotices } from "../src/notifications/TaskNotices.ts";
 import { base64url } from "../src/notifications/web-push.ts";
-import { as, fixtures, layer, rpc, sql, testLayer, testUser, zz } from "./support.ts";
-
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
+import { as, fixtures, rpc, sql, staffNamed, suite, testUser, zz } from "./support.ts";
 
 /** Today in Vancouver, and `days` from it, as the reminders count days. */
 const businessDay = (days = 0) =>
@@ -36,13 +15,13 @@ const businessDay = (days = 0) =>
     return row!.day as IsoDate;
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (it) => {
+suite("follow-up notifications", (it) => {
   it("tells someone given a follow-up, and takes it back when it no longer applies", function* () {
     const code = (yield* fixtures.customer(zz("FA"), { name: "ZZ Follow Co" })) as CustomerCode;
     const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
-    const austin = yield* staff(["sales"], "ZZ Austin");
-    const angela = yield* staff(["sales"], "ZZ Angela");
-    const driver = yield* staff(["driver"], "ZZ Driver");
+    const austin = yield* staffNamed("ZZ Austin", ["sales"]);
+    const angela = yield* staffNamed("ZZ Angela", ["sales"]);
+    const driver = yield* staffNamed("ZZ Driver", ["driver"]);
     const mine = (user: typeof austin) =>
       rpc.listNotifications({}).pipe(
         as(user),
@@ -70,11 +49,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
 
     // A task you give yourself, or one given to someone who can't see customers, tells no one.
     yield* rpc
-      .createCrmTask({
-        customerCode: code,
-        taskTypeCode: taskType,
-        dueOn: "2027-03-02" as IsoDate,
-      })
+      .createCrmTask({ customerCode: code, taskTypeCode: taskType, dueOn: "2027-03-02" as IsoDate })
       .pipe(as(angela));
     expect(yield* mine(angela)).toEqual([]);
     yield* rpc.createCrmTask({
@@ -114,7 +89,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("follow-up notifications", (i
       const notices = yield* TaskNotices;
       const code = (yield* fixtures.customer(zz("FD"), { name: "ZZ Due Co" })) as CustomerCode;
       const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
-      const luke = yield* staff(["sales"], "ZZ Luke");
+      const luke = yield* staffNamed("ZZ Luke", ["sales"]);
       const today = yield* businessDay();
       const reminders = () =>
         rpc.listNotifications({}).pipe(

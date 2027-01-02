@@ -4,36 +4,16 @@ import {
   type CustomerCode,
   DEFAULT_NOTIFICATION_SETTINGS,
   type IsoDate,
-  type Role,
   type StaffUser,
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { PushSender, sentPushes } from "../src/notifications/PushSender.ts";
 import { base64url } from "../src/notifications/web-push.ts";
 import { afterCommit, runAfterCommit } from "../src/shared/afterCommit.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from "./support.ts";
-
-/**
- * A member of staff with `roles` and a sign-in row. Read-only opens every record watched here, and
- * nothing is ever sent to everyone who holds it: test files running at the same time tell all
- * managers of a stopped machine or returned goods, on the bell and as a push.
- */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["readonly"]) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("W").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
+import { as, fixtures, refusedAs, rpc, sql, staffNamed, suite, testUser, zz } from "./support.ts";
 
 /** What someone's bell shows, oldest first: "kind label: excerpt". */
 const bell = (user: StaffUser) =>
@@ -93,11 +73,11 @@ const makeOrder = (customerCode: string) =>
     return { orderNo: order.orderNo, lineId: line.id, woNo: line.worksOrderNo! };
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
+suite("watching records", (it) => {
   it("tells watchers of every comment, though they never took part", function* () {
     const code = yield* fixtures.customer(zz("WA"), { name: "ZZ Watched Co" });
-    const author = yield* staff("ZZ Author");
-    const watcher = yield* staff("ZZ Watcher");
+    const author = yield* staffNamed("ZZ Author", ["readonly"]);
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
 
     // A watcher who wrote a comment hears nothing of it.
     yield* watch(author, "customer", code);
@@ -119,9 +99,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("tells each person once: a mention beats a reply, a reply beats watching", function* () {
     const code = yield* fixtures.customer(zz("WB"));
-    const author = yield* staff("ZZ Author");
-    const all = yield* staff("ZZ All");
-    const replier = yield* staff("ZZ Replier");
+    const author = yield* staffNamed("ZZ Author", ["readonly"]);
+    const all = yield* staffNamed("ZZ All", ["readonly"]);
+    const replier = yield* staffNamed("ZZ Replier", ["readonly"]);
     for (const person of [all, replier]) {
       yield* watch(person, "customer", code);
       yield* comment(person, code, "First");
@@ -150,9 +130,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
   it("never tells a disabled account, or someone whose roles don't open the record", function* () {
     const code = yield* fixtures.customer(zz("WC"));
     const { orderNo } = yield* makeOrder(code);
-    const left = yield* staff("ZZ Left");
-    const moved = yield* staff("ZZ Moved");
-    const driver = yield* staff("ZZ Driver", ["driver"]);
+    const left = yield* staffNamed("ZZ Left", ["readonly"]);
+    const moved = yield* staffNamed("ZZ Moved", ["readonly"]);
+    const driver = yield* staffNamed("ZZ Driver", ["driver"]);
     for (const person of [left, moved]) {
       yield* watch(person, "customer", code);
       yield* watch(person, "salesOrder", orderNo);
@@ -188,9 +168,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
           others: found.others.map((w) => w.name),
         })),
       );
-    const moved = yield* staff("ZZ Moved");
-    const left = yield* staff("ZZ Left");
-    const stopped = yield* staff("ZZ Stopped");
+    const moved = yield* staffNamed("ZZ Moved", ["readonly"]);
+    const left = yield* staffNamed("ZZ Left", ["readonly"]);
+    const stopped = yield* staffNamed("ZZ Stopped", ["readonly"]);
     expect(yield* get(moved)).toEqual({ watching: false, others: [] });
 
     for (const person of [moved, left, stopped]) yield* watch(person, "customer", code);
@@ -212,7 +192,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("tells watchers of key changes, but not of other edits or their own", function* () {
     const code = yield* fixtures.customer(zz("WD"), { name: "ZZ Change Co" });
-    const watcher = yield* staff("ZZ Watcher");
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     const { orderNo, lineId, woNo } = yield* makeOrder(code);
     const { specNo } = yield* fixtures.spec(code, { status: "unapproved" });
     yield* watch(watcher, "salesOrder", orderNo);
@@ -245,7 +225,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeNotices.pipe(Effect.provide(ChangeNotices.layer));
     const code = (yield* fixtures.customer(zz("WE"), { name: "ZZ Quote Co" })) as CustomerCode;
-    const watcher = yield* staff("ZZ Watcher", ["manager"]);
+    const watcher = yield* staffNamed("ZZ Watcher", ["manager"]);
     const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode: code });
     yield* watch(watcher, "quote", quote.quoteNo);
     yield* watch(watcher, "customer", code);
@@ -291,7 +271,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("sends one notification for a bulk action", function* () {
     const code = yield* fixtures.customer(zz("WF"));
-    const watcher = yield* staff("ZZ Watcher");
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     const device = yield* browser(watcher);
     const orderNos: Array<number> = [];
     for (let i = 0; i < 5; i++) {
@@ -299,9 +279,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
       yield* watch(watcher, "salesOrder", orderNo);
       orderNos.push(orderNo);
     }
-    yield* rpc.markOrderAcknowledgementsSent({
-      orderNos: orderNos as [number, ...Array<number>],
-    });
+    yield* rpc.markOrderAcknowledgementsSent({ orderNos: orderNos as [number, ...Array<number>] });
     const page = yield* rpc.listNotifications({}).pipe(as(watcher));
     expect(page.notifications).toHaveLength(1);
     expect(page.notifications[0]).toMatchObject({
@@ -321,7 +299,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
     const sql = yield* SqlClient.SqlClient;
     const changes = yield* ChangeNotices.pipe(Effect.provide(ChangeNotices.layer));
     const code = (yield* fixtures.customer(zz("WG"))) as CustomerCode;
-    const writer = yield* staff("ZZ Writer");
+    const writer = yield* staffNamed("ZZ Writer", ["readonly"]);
     const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode: code });
     yield* watch(writer, "quote", quote.quoteNo);
     yield* Effect.gen(function* () {
@@ -338,7 +316,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("honours the bell and push settings separately, and keeps mentions on the bell", function* () {
     const code = yield* fixtures.customer(zz("WH"));
-    const watcher = yield* staff("ZZ Watcher");
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     const device = yield* browser(watcher);
     const settings = () => rpc.getNotificationSettings().pipe(as(watcher));
     expect(yield* settings()).toEqual(DEFAULT_NOTIFICATION_SETTINGS);
@@ -380,7 +358,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
   it("turns off follow-ups given, and changes to watched records", function* () {
     const code = (yield* fixtures.customer(zz("WI"))) as CustomerCode;
     const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
-    const person = yield* staff("ZZ Person");
+    const person = yield* staffNamed("ZZ Person", ["readonly"]);
     const { orderNo } = yield* makeOrder(code);
     yield* watch(person, "salesOrder", orderNo);
     const off = { bell: false, push: false };
@@ -397,7 +375,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("watches what someone creates or comments on, only if they asked", function* () {
     const code = (yield* fixtures.customer(zz("WJ"))) as CustomerCode;
-    const person = yield* staff("ZZ Person", ["manager"]);
+    const person = yield* staffNamed("ZZ Person", ["manager"]);
     const watched = rpc.listWatchedRecords().pipe(
       as(person),
       Effect.map((list) => list.records.map((r) => `${r.kind} ${r.key}`).sort()),
@@ -433,8 +411,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("keeps a customer's watchers when its code changes", function* () {
     const code = (yield* fixtures.customer(zz("WK"))) as CustomerCode;
-    const watcher = yield* staff("ZZ Watcher");
-    const stopped = yield* staff("ZZ Stopped");
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
+    const stopped = yield* staffNamed("ZZ Stopped", ["readonly"]);
     yield* watch(watcher, "customer", code);
     yield* watch(stopped, "customer", code);
     yield* unwatch(stopped, "customer", code);
@@ -451,7 +429,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
 
   it("saves though a push fails, and pushes only once the save has landed", function* () {
     const code = yield* fixtures.customer(zz("WM"));
-    const watcher = yield* staff("ZZ Watcher");
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     yield* browser(watcher);
     yield* watch(watcher, "customer", code);
     const seen: Array<number> = [];

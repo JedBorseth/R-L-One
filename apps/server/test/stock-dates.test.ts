@@ -1,28 +1,11 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { PurchaseInvoiceHandlers } from "../src/purchasing/invoiceHandlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 const daysAgo = (n: number) => businessDate(new Date(Date.now() - n * 86_400_000));
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    DespatchHandlers,
-    ProductionHandlers,
-    PurchaseInvoiceHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    StockReportHandlers,
-  ),
-);
 
 /** What part `partId` is worth as at `asAt`, on the valuation screen. */
 const valueAt = (partId: number, asAt: IsoDate) =>
@@ -30,7 +13,7 @@ const valueAt = (partId: number, asAt: IsoDate) =>
     return (yield* rpc.stockValuation({ partId, asAt })).totalValue;
   });
 
-layer(TestLive)("stock value by the date on the paperwork (B-2)", (it) => {
+suite("stock value by the date on the paperwork (B-2)", (it) => {
   it("a receipt keyed late counts on the day it was received, in both accruals", function* () {
     const supplierCode = yield* fixtures.supplier();
     const [part] = yield* sql<{ id: number }>`
@@ -187,7 +170,7 @@ layer(TestLive)("stock value by the date on the paperwork (B-2)", (it) => {
   });
 });
 
-layer(TestLive)("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
+suite("valuations say what they leave out (B-20, B-21, B-24)", (it) => {
   it.rolledBack("the total and the counts cover every line, past the 5,000 listed", function* () {
     const from = zz("V");
     // Search and history triggers are most of the time 5,001 parts take.
@@ -261,12 +244,7 @@ layer(TestLive)("valuations say what they leave out (B-20, B-21, B-24)", (it) =>
         UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = NULL WHERE po_no = ${us}
       `;
     const accrual = yield* rpc.receivedNotInvoiced({ supplierCode });
-    expect(accrual).toMatchObject({
-      lineCount: 2,
-      homeTotal: 50,
-      noRateLines: 1,
-      noPriceLines: 0,
-    });
+    expect(accrual).toMatchObject({ lineCount: 2, homeTotal: 50, noRateLines: 1, noPriceLines: 0 });
     expect(accrual.lines.map((l) => l.homeValue)).toEqual([50, null]);
     const charges = yield* rpc.listUnbilledPurchaseCharges({ supplierCode });
     expect(charges.map((c) => c.homeValue)).toEqual([7, null]);

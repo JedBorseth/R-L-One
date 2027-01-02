@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ComplaintHandlers } from "../src/complaints/handlers.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { CustomerReturnHandlers } from "../src/despatch/returnHandlers.ts";
-import { ChangeHistoryHandlers } from "../src/history/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** Complaints: one record of what a customer was unhappy with and what was done about it. */
 
@@ -44,9 +38,7 @@ const returned = Effect.gen(function* () {
     customerCode,
     lines: [{ salesOrderLineId: lineId, quantity: 100 }],
   });
-  yield* rpc.issueInvoices({
-    invoiceNos: [despatch.invoiceNo!],
-  });
+  yield* rpc.issueInvoices({ invoiceNos: [despatch.invoiceNo!] });
   const ret = yield* rpc.recordCustomerReturn({
     despatchNo: despatch.despatchNo,
     reason: "damaged",
@@ -61,17 +53,7 @@ const returned = Effect.gen(function* () {
   };
 }).pipe(Effect.orDie);
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    ComplaintHandlers,
-    DespatchHandlers,
-    InvoiceHandlers,
-    CustomerReturnHandlers,
-    ChangeHistoryHandlers,
-  ),
-);
-
-layer(TestLive)("complaints", (it) => {
+suite("complaints", (it) => {
   it("keeps the return, the redo and the credit note on one record", function* () {
     const reasonCode = yield* reason;
     const r = yield* returned;

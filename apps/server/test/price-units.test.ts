@@ -1,16 +1,11 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { OrderReportHandlers } from "../src/reports/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { toPiecePrice, toUnitPrice } from "../src/sales/OrderPricing.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../src/shared/LineValue.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Spec breaks and customer bands hold a price per piece, whatever the spec's price unit
@@ -55,17 +50,7 @@ const cases = [
   { unit: "LOT", at1000: 1500, at500: 1000 },
 ] as const;
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      OrderEntryHandlers,
-      SalesOrderHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-      OrderReportHandlers,
-    ),
-  ),
-)("price units", (it) => {
+suite("price units", (it) => {
   for (const c of cases) {
     it(`prices a ${c.unit} item's order line in its unit, worth the same in dollars`, function* () {
       const { customerCode, specNo } = yield* specIn(c.unit);
@@ -145,11 +130,7 @@ layer(
       Effect.gen(function* () {
         const { specNo } = yield* specIn(unit);
         const order = { specNo, quantity, dueOn: DUE };
-        const first = yield* rpc.createOrderFromSpec({
-          ...order,
-          price,
-          priceReason: "ZZ agreed",
-        });
+        const first = yield* rpc.createOrderFromSpec({ ...order, price, priceReason: "ZZ agreed" });
         yield* withoutBreaks(specNo);
         const repeat = yield* rpc.createOrderFromSpec(order);
         expect(repeat.line.priceSource).toBe("band");

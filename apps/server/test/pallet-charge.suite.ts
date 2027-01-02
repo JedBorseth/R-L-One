@@ -2,15 +2,9 @@ import { expect } from "@effect/vitest";
 import { type IsoDate, type QuoteTypeId, STANDARD_PALLET } from "@rl-one/domain";
 import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, rolledBack, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The pallet charge from quote to invoice (docs/quoting.md, "The pallet charge"), and the
@@ -21,16 +15,6 @@ import { asRoles, fixtures, layer, rolledBack, rpc, sql, testLayer, zz } from ".
  * other file sees them; the long ones commit, as a transaction held open would keep every other
  * file waiting for the next order, BOL or invoice number.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    QuoteHandlers,
-    SpecHandlers,
-    SalesOrderHandlers,
-    DespatchHandlers,
-    InvoiceHandlers,
-  ),
-);
 
 const dueOn = "2027-02-01" as IsoDate;
 
@@ -44,9 +28,7 @@ const settings = (
   }>,
 ) =>
   Effect.gen(function* () {
-    yield* rpc.updateQuotingSettings({
-      settings: { palletPrices, approval: { required: "off" } },
-    });
+    yield* rpc.updateQuotingSettings({ settings: { palletPrices, approval: { required: "off" } } });
   });
 
 const STANDARD = { name: "Standard", price: 11, isDefault: true };
@@ -114,7 +96,7 @@ const holdItems = Effect.gen(function* () {
 });
 
 export const palletChargeSuite = () =>
-  layer(TestLive)("the pallet charge", (it) => {
+  suite("the pallet charge", (it) => {
     it.rolledBack(
       "starts a new quote at the default price, and leaves older quotes without one",
       function* () {
@@ -454,10 +436,7 @@ export const palletChargeSuite = () =>
         inputs: { ...(quote.inputs as object), msfOverride: 100 },
         copy: { palletPrice: null },
       });
-      const won = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
-        boughtIn: "receive_to_stock",
-      });
+      const won = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, boughtIn: "receive_to_stock" });
       yield* rpc.setSpecPalletPrice({ specNo: won.specNo, palletPrice: 14 });
       const requote = yield* rpc.requoteQuote({
         quoteNo: quote.quoteNo,
@@ -506,11 +485,7 @@ export const palletChargeSuite = () =>
       const customerCode = yield* customer;
       const small = yield* item(customerCode, 11);
       const large = yield* item(customerCode, 30);
-      const one = yield* rpc.createOrderFromSpec({
-        specNo: small.specNo,
-        quantity: 500,
-        dueOn,
-      });
+      const one = yield* rpc.createOrderFromSpec({ specNo: small.specNo, quantity: 500, dueOn });
       const two = yield* rpc.createOrderFromSpec({
         specNo: large.specNo,
         quantity: 500,
@@ -518,11 +493,7 @@ export const palletChargeSuite = () =>
         orderNo: one.order.orderNo,
       });
       // Another order at the first item's price.
-      const three = yield* rpc.createOrderFromSpec({
-        specNo: small.specNo,
-        quantity: 500,
-        dueOn,
-      });
+      const three = yield* rpc.createOrderFromSpec({ specNo: small.specNo, quantity: 500, dueOn });
       yield* stock(one.line.partId, [1000]);
       yield* stock(two.line.partId, [500]);
       // 2 + 2 + 1 pallets by line, but the load went on 4: two lines share one.
@@ -550,11 +521,7 @@ export const palletChargeSuite = () =>
       const customerCode = yield* customer;
       const small = yield* item(customerCode, 12);
       const large = yield* item(customerCode, 30);
-      const one = yield* rpc.createOrderFromSpec({
-        specNo: small.specNo,
-        quantity: 1000,
-        dueOn,
-      });
+      const one = yield* rpc.createOrderFromSpec({ specNo: small.specNo, quantity: 1000, dueOn });
       const two = yield* rpc.createOrderFromSpec({
         specNo: large.specNo,
         quantity: 1000,

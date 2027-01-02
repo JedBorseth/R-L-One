@@ -1,12 +1,7 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, summariseOrdersDue } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { OrderReportHandlers } from "../src/reports/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** An open sales order for `customerCode` dated `orderDate`; returns its number. */
 const salesOrder = (customerCode: string, orderDate: string) =>
@@ -39,11 +34,7 @@ const orderLine = (
     return rows[0]!.id;
   });
 
-const TestLive = testLayer(
-  Layer.mergeAll(OrderReportHandlers, PurchasingHandlers, ProductionHandlers, StockHandlers),
-);
-
-layer(TestLive)("order reports", (it) => {
+suite("order reports", (it) => {
   it("lists outstanding order lines by customer range, with free stock and routing", function* () {
     // Three customers next to each other in code order; the range takes the first two.
     const stem = zz("R").slice(0, 9);
@@ -169,10 +160,7 @@ layer(TestLive)("order reports", (it) => {
       [plain, "2033-05-10"],
       [calledOff, "2033-06-01"],
     ]);
-    const march = yield* rpc.outstandingOrdersReport({
-      ...mine,
-      dueTo: "2033-03-31" as IsoDate,
-    });
+    const march = yield* rpc.outstandingOrdersReport({ ...mine, dueTo: "2033-03-31" as IsoDate });
     expect(march).toEqual([]);
   });
 
@@ -246,10 +234,7 @@ layer(TestLive)("order reports", (it) => {
     // Sorting: by due date the back-to-back line is first, by order date the sundry one.
     const byDue = yield* rpc.listPurchaseOrderLines({ supplierCode });
     expect(byDue.map((l) => l.id)).toEqual([b2bLine.id, sundryLine.id]);
-    const byOrdered = yield* rpc.listPurchaseOrderLines({
-      supplierCode,
-      sortBy: "ordered",
-    });
+    const byOrdered = yield* rpc.listPurchaseOrderLines({ supplierCode, sortBy: "ordered" });
     expect(byOrdered.map((l) => l.id)).toEqual([sundryLine.id, b2bLine.id]);
 
     // Acknowledge one line: the unacknowledged filter leaves the other.
@@ -259,10 +244,7 @@ layer(TestLive)("order reports", (it) => {
     });
     expect(acked.acknowledgedAt).not.toBeNull();
     expect(acked.acknowledgedBy).toBe("ZZ Test");
-    const unacked = yield* rpc.listPurchaseOrderLines({
-      supplierCode,
-      unacknowledgedOnly: true,
-    });
+    const unacked = yield* rpc.listPurchaseOrderLines({ supplierCode, unacknowledgedOnly: true });
     expect(unacked.map((l) => l.id)).toEqual([sundryLine.id]);
     const cleared = yield* rpc.setPurchaseOrderLineAcknowledged({
       id: b2bLine.id,

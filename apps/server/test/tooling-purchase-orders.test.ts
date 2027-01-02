@@ -1,12 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { ToolingHandlers } from "../src/tooling/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Tooling POs (Trello card 69): dies and plates bought on a PO of their own, proposed by won
@@ -14,17 +9,7 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./
  * their cost next to what the customer is charged.
  */
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, ToolingHandlers, QueueHandlers));
-
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /** A customer's item and a die or plate proposal for it, as converting a quote makes one. */
 const proposal = (kind: "die" | "plate", charge: number, colours: ReadonlyArray<string> = []) =>
@@ -50,7 +35,7 @@ const refsOf = (specId: number) =>
     return rows[0]!;
   });
 
-layer(TestLive)("tooling purchase orders", (it) => {
+suite("tooling purchase orders", (it) => {
   it("a won quote's die goes on Tooling to order, a tooling PO buys it and receiving puts it in the register and on the item", function* () {
     const supplier = yield* fixtures.supplier();
     const { spec, needId } = yield* proposal("die", 300);
@@ -175,11 +160,7 @@ layer(TestLive)("tooling purchase orders", (it) => {
     });
 
     const renewed = yield* rpc.getTooling({ id: old.id });
-    expect(renewed).toMatchObject({
-      condition: "good",
-      dieType: "rotary",
-      location: "ZZ Rack 2",
-    });
+    expect(renewed).toMatchObject({ condition: "good", dieType: "rotary", location: "ZZ Rack 2" });
     expect(renewed.conditionNote).toContain(`PO ${po.poNo}`);
     const [plate] = yield* rpc.listTooling({ kind: "plate", search: plateNumber });
     expect(plate).toMatchObject({ colours: ["Black", "ZZ Red"], specNos: [spec.specNo] });

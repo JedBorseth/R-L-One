@@ -14,18 +14,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { AttachmentHandlers } from "../src/attachments/handlers.ts";
 import { attachmentRoutes } from "../src/attachments/routes.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
-import { ChangeHistoryHandlers } from "../src/history/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
 
 /** Files on records (docs/attachments.md): upload, list, download, rename, note, delete. */
-
-const TestLive = testLayer(Layer.mergeAll(AttachmentHandlers, ChangeHistoryHandlers));
 
 const decodeAttachment = Schema.decodeUnknownSync(AttachmentJson);
 const decodeError = Schema.decodeUnknownSync(AttachmentUploadErrorJson);
@@ -108,7 +103,7 @@ const purchaseOrder = (supplierCode: string) =>
     return poNo;
   });
 
-layer(TestLive)("attachments", (it) => {
+suite("attachments", (it) => {
   it("uploads, lists, downloads, renames, notes and deletes a file on a customer", function* () {
     const code = yield* fixtures.customer();
 
@@ -132,12 +127,7 @@ layer(TestLive)("attachments", (it) => {
       updatedBy: null,
       updatedAt: null,
     });
-    const second = yield* upload({
-      kind: "customer",
-      key: code,
-      fileName: "logo.PNG",
-      data: png,
-    });
+    const second = yield* upload({ kind: "customer", key: code, fileName: "logo.PNG", data: png });
     expect(second.contentType).toBe("image/png");
 
     // Newest first, without the content.
@@ -254,12 +244,7 @@ layer(TestLive)("attachments", (it) => {
       fileName: "po.pdf",
       data: pdf,
     });
-    const onSpec = yield* upload({
-      kind: "spec",
-      key: specNo,
-      fileName: "artwork.pdf",
-      data: pdf,
-    });
+    const onSpec = yield* upload({ kind: "spec", key: specNo, fileName: "artwork.pdf", data: pdf });
 
     // The shop floor reads an item's artwork, but not a customer's paperwork.
     const floor = asRoles(["shopfloor"]);

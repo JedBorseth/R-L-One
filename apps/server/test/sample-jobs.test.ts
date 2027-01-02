@@ -1,30 +1,7 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { FloorHandlers } from "../src/floor/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionPlanHandlers } from "../src/production/ProductionPlanRepo.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SearchHandlers } from "../src/search/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, testLayer } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    SpecHandlers,
-    ProductionHandlers,
-    ProductionPlanHandlers,
-    SalesOrderHandlers,
-    FloorHandlers,
-    QueueHandlers,
-    SearchHandlers,
-  ),
-);
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, refusedAs, rpc, suite } from "./support.ts";
 
 /**
  * A request for 5 samples of a fresh item still in design, whose one step runs on `machine`
@@ -69,7 +46,7 @@ const sampleRequest = Effect.gen(function* () {
   return { sql, specs: rpc, production: rpc, customerCode, machine, spec, board, sample, run };
 });
 
-layer(TestLive)("making samples", (it) => {
+suite("making samples", (it) => {
   it("raises one job for an unapproved item, however often it is pressed", function* () {
     const { specs, production, spec, sample, customerCode } = yield* sampleRequest;
     expect(sample).toMatchObject({ making: "to_make", job: null });

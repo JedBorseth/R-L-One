@@ -1,17 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { ScheduleHandlers } from "../src/transport/scheduleHandlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { firstId, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What the screens link between records with (navigation links between stages): a job's board
@@ -19,28 +10,9 @@ import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
  * an item and the purchase order lines bought for a sales order.
  */
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    DespatchHandlers,
-    InvoiceHandlers,
-    ProductionHandlers,
-    PurchasingHandlers,
-    QueueHandlers,
-    ScheduleHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
-
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
 
-layer(TestLive)("links between records", (it) => {
+suite("links between records", (it) => {
   it("returns the records each stage links to", function* () {
     const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
     const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
@@ -97,10 +69,7 @@ layer(TestLive)("links between records", (it) => {
     expect(jobs.map((j) => j.woNo)).toEqual([woNo]);
 
     // The schedule row names the item.
-    const rows = yield* rpc.deliverySchedule({
-      from: today,
-      to: addDays(today, 7) as IsoDate,
-    });
+    const rows = yield* rpc.deliverySchedule({ from: today, to: addDays(today, 7) as IsoDate });
     expect(rows.find((r) => r.salesOrderLineId === lineId)).toMatchObject({
       partId,
       specNo,

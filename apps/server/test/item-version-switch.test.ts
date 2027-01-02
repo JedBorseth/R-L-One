@@ -1,17 +1,14 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, itemNumber } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Trello card 60: an open line and its unstarted job switched to the latest version of their
  * item from a notice, the old printed job sheet voided, a new price approved before the line
  * takes it, and the switch readable in History.
  */
-
-const day = (s: string) => s as IsoDate;
 
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
@@ -62,7 +59,7 @@ const booked = (woNo: number) =>
     `;
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("switching to the latest version", (it) => {
+suite("switching to the latest version", (it) => {
   it("lists the line on the older version, and locks it once the job starts", function* () {
     const { client, spec, line, woNo, to } = yield* ordered;
     const [outdated] = yield* client.listOutdatedOrderLines({ specNo: spec.specNo });
@@ -164,10 +161,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("switching to the latest vers
     expect(changed.line.price).toBe(preview.newPrice);
     const order = yield* client.getSalesOrder({ orderNo: line.orderNo });
     expect(order.priceChanges).toEqual([]);
-    expect(order.amendments[0]).toMatchObject({
-      oldPrice: line.price,
-      newPrice: preview.newPrice,
-    });
+    expect(order.amendments[0]).toMatchObject({ oldPrice: line.price, newPrice: preview.newPrice });
   });
 
   it("takes the new item's price per pallet with its price", function* () {
@@ -209,11 +203,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("switching to the latest vers
     expect(approved).toMatchObject({ price: line.price, palletPrice: 40 });
 
     // With prices.edit it is taken at once: here back to the first item, which has none.
-    const back = yield* client.changeOrderLineItem({
-      ...target,
-      versionNo: 1,
-      useNewPrice: true,
-    });
+    const back = yield* client.changeOrderLineItem({ ...target, versionNo: 1, useNewPrice: true });
     expect(back).toMatchObject({ price: "changed", line: { palletPrice: null } });
   });
 

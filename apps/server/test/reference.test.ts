@@ -2,17 +2,15 @@ import { expect } from "@effect/vitest";
 import { type Role, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import {
   as,
   asRoles,
   fixtures,
-  layer,
   refusedAs,
   rolledBack,
   rpc,
   sql,
-  testLayer,
+  suite,
   testUser,
   zz,
 } from "./support.ts";
@@ -28,7 +26,7 @@ const causeMessages = (error: unknown): string => {
   return messages.join(" / ");
 };
 
-layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
+suite("reference RPCs", (it) => {
   it("adds, changes, retires and restores a code", function* () {
     const code = zz("R");
 
@@ -50,11 +48,7 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
     expect(retired.active).toBe(false);
     const active = yield* rpc.listReferenceCodes({ kind: "rep", limit: 500 });
     expect(active.map((c) => c.code)).not.toContain(code);
-    const all = yield* rpc.listReferenceCodes({
-      kind: "rep",
-      includeInactive: true,
-      limit: 500,
-    });
+    const all = yield* rpc.listReferenceCodes({ kind: "rep", includeInactive: true, limit: 500 });
     expect(all.map((c) => c.code)).toContain(code);
 
     const restored = yield* rpc.setReferenceCodeActive({ kind: "rep", code, active: true });
@@ -417,11 +411,7 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
 
     const refused = yield* Effect.all(
       [
-        rpc.upsertOutsideProcessContract({
-          processCode: zz("NOPE"),
-          supplierCode: one,
-          cost: 1,
-        }),
+        rpc.upsertOutsideProcessContract({ processCode: zz("NOPE"), supplierCode: one, cost: 1 }),
         rpc.upsertOutsideProcessContract({
           processCode: process,
           supplierCode: "ZZNOSUPP",

@@ -7,8 +7,7 @@ import {
 } from "@rl-one/domain";
 import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * An item brought over from the old system without its pieces, blank, board or route
@@ -63,7 +62,7 @@ const oldPartition = {
   out: [5, 7],
 } as const;
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("what an item has no record of", (it) => {
+suite("what an item has no record of", (it) => {
   it("works no sheets out for a partition with no pieces, until they are on file", function* () {
     const { client, specNo, woNo, proposal, gaps } = yield* jobFor(oldPartition);
 

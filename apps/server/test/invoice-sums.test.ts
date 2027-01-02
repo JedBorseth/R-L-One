@@ -1,20 +1,15 @@
 import { expect } from "@effect/vitest";
 import { type InvoiceDetail, roundLinePrice } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { decodeIds, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What holds of the money on every invoice, for any lines, prices, price units, tax codes, part
  * shipments and credits: its lines add up to its totals to the cent, and credited in full it
  * nets to nothing.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** The same cases every run, so a pull request never fails on one it did not cause. */
 const SEED = 20261231;
@@ -158,98 +153,95 @@ const expectNetsToNothing = (invoice: InvoiceDetail, credits: typeof Credits.Typ
     expect({ goods: left.map((l) => l.goods), tax }).toEqual({ goods: left.map(() => 0), tax: 0 });
   });
 
-layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))(
-  "the sums on invoices",
-  (it) => {
-    it.effect.prop(
-      "a manual invoice adds up, and credited in full nets to nothing",
-      { lines: Lines, credits: Credits },
-      ({ lines, credits }) => expectManualInvoice(lines, credits),
-      { timeout: 60_000, arbitrary: { runs: 25, seed: SEED } },
-    );
+suite("the sums on invoices", (it) => {
+  it.effect.prop(
+    "a manual invoice adds up, and credited in full nets to nothing",
+    { lines: Lines, credits: Credits },
+    ({ lines, credits }) => expectManualInvoice(lines, credits),
+    { timeout: 60_000, arbitrary: { runs: 25, seed: SEED } },
+  );
 
-    it("four codes that share GST and PST leave both odd cents on the largest line", function* () {
-      const lot = (tenThousandths: number) =>
-        ({ quantity: 1, tenThousandths, unit: "LOT", tax: 3 }) as const;
-      const invoice = yield* expectManualInvoice(
-        [lot(2_420_845), lot(260_745), lot(559_631), lot(1_265_110)],
-        {
-          parts: [
-            { by: "price", percent: 97 },
-            { by: "quantity", percent: 60 },
-          ],
-          rest: "quantity",
-        },
-      );
-      // GST 22.53 and PST 31.54 on 450.64. Rounded code by code the PST is 31.56: 2 cents too many.
-      expect(invoice).toMatchObject({ goodsTotal: 450.64, taxTotal: 54.07 });
-      // 242.09 at 12% is 29.0508: its GST 12.10 and PST 16.95, less the 2 cents.
-      expect(invoice.lines.map((l) => l.taxValue)).toEqual([29.03, 3.13, 6.72, 15.19]);
-    });
-
-    it.effect.prop(
-      "an order shipped in parts is billed for what it comes to, once",
+  it("four codes that share GST and PST leave both odd cents on the largest line", function* () {
+    const lot = (tenThousandths: number) =>
+      ({ quantity: 1, tenThousandths, unit: "LOT", tax: 3 }) as const;
+    const invoice = yield* expectManualInvoice(
+      [lot(2_420_845), lot(260_745), lot(559_631), lot(1_265_110)],
       {
-        lines: Lines,
-        percents: Schema.Array(whole(1, 99)).check(Schema.isMaxLength(2)),
-        tax: whole(0, TAXES.length - 1),
-        credits: Credits,
+        parts: [
+          { by: "price", percent: 97 },
+          { by: "quantity", percent: 60 },
+        ],
+        rest: "quantity",
       },
-      ({ lines, percents, tax, credits }) =>
-        Effect.gen(function* () {
-          const customerCode = yield* fixtures.customer(zz("C"), {
-            taxCode: yield* taxCode(TAXES[tax]!),
-          });
-          const { specVersionId } = yield* fixtures.spec(customerCode);
-          const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-          const orderNo = yield* (yield* Sequences).next("sales_order");
-          yield* sql`
+    );
+    // GST 22.53 and PST 31.54 on 450.64. Rounded code by code the PST is 31.56: 2 cents too many.
+    expect(invoice).toMatchObject({ goodsTotal: 450.64, taxTotal: 54.07 });
+    // 242.09 at 12% is 29.0508: its GST 12.10 and PST 16.95, less the 2 cents.
+    expect(invoice.lines.map((l) => l.taxValue)).toEqual([29.03, 3.13, 6.72, 15.19]);
+  });
+
+  it.effect.prop(
+    "an order shipped in parts is billed for what it comes to, once",
+    {
+      lines: Lines,
+      percents: Schema.Array(whole(1, 99)).check(Schema.isMaxLength(2)),
+      tax: whole(0, TAXES.length - 1),
+      credits: Credits,
+    },
+    ({ lines, percents, tax, credits }) =>
+      Effect.gen(function* () {
+        const customerCode = yield* fixtures.customer(zz("C"), {
+          taxCode: yield* taxCode(TAXES[tax]!),
+        });
+        const { specVersionId } = yield* fixtures.spec(customerCode);
+        const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+        const orderNo = yield* (yield* Sequences).next("sales_order");
+        yield* sql`
           INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
         `;
-          const order: Array<{ id: number; left: number; billed: number }> = [];
-          for (const [i, l] of lines.entries()) {
-            const [row] = yield* sql`
+        const order: Array<{ id: number; left: number; billed: number }> = [];
+        for (const [i, l] of lines.entries()) {
+          const [row] = yield* sql`
             INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                            price_unit_code, due_on)
             VALUES (${orderNo}, ${i + 1}, ${partId}, 'sales_only', ${l.quantity},
                     ${l.tenThousandths / 10_000}, ${l.unit}, '2026-12-01')
             RETURNING id
           `.pipe(Effect.flatMap(decodeIds));
-            order.push({ id: row!.id, left: l.quantity, billed: 0 });
-          }
-          yield* (yield* StockLedger).receive({
-            type: "production_receipt",
-            partId,
-            quantity: sum(lines.map((l) => l.quantity)),
-            unitCost: 0.4,
-            reference: "test stock",
+          order.push({ id: row!.id, left: l.quantity, billed: 0 });
+        }
+        yield* (yield* StockLedger).receive({
+          type: "production_receipt",
+          partId,
+          quantity: sum(lines.map((l) => l.quantity)),
+          unitCost: 0.4,
+          reference: "test stock",
+        });
+        const shipments = [...percents, 100];
+        const billed: Array<InvoiceDetail> = [];
+        for (const percent of shipments) {
+          const shipped = order.flatMap((l) => {
+            const quantity = Math.ceil((l.left * percent) / 100);
+            l.left -= quantity;
+            return quantity > 0 ? [{ salesOrderLineId: l.id, quantity }] : [];
           });
-          const shipments = [...percents, 100];
-          const billed: Array<InvoiceDetail> = [];
-          for (const percent of shipments) {
-            const shipped = order.flatMap((l) => {
-              const quantity = Math.ceil((l.left * percent) / 100);
-              l.left -= quantity;
-              return quantity > 0 ? [{ salesOrderLineId: l.id, quantity }] : [];
-            });
-            if (shipped.length === 0) continue;
-            const note = yield* rpc.createDespatch({ customerCode, lines: shipped });
-            const invoice = yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
-            expectAddsUp(invoice);
-            for (const line of invoice.lines) {
-              order.find((l) => l.id === line.salesOrderLineId)!.billed += line.goodsValue!;
-            }
-            billed.push(invoice);
+          if (shipped.length === 0) continue;
+          const note = yield* rpc.createDespatch({ customerCode, lines: shipped });
+          const invoice = yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
+          expectAddsUp(invoice);
+          for (const line of invoice.lines) {
+            order.find((l) => l.id === line.salesOrderLineId)!.billed += line.goodsValue!;
           }
-          for (const invoice of billed) yield* expectNetsToNothing(invoice, credits);
-          // Each shipment's share is rounded to the cent; a lot is one price, on the first.
-          for (const [i, l] of lines.entries()) {
-            const off = order[i]!.billed - worth(l.quantity, l.tenThousandths / 10_000, l.unit);
-            const cent = l.unit === "LOT" ? 0.005 : 0.005 * shipments.length;
-            expect(Math.abs(off)).toBeLessThanOrEqual(cent + 1e-6);
-          }
-        }),
-      { timeout: 60_000, arbitrary: { runs: 12, seed: SEED } },
-    );
-  },
-);
+          billed.push(invoice);
+        }
+        for (const invoice of billed) yield* expectNetsToNothing(invoice, credits);
+        // Each shipment's share is rounded to the cent; a lot is one price, on the first.
+        for (const [i, l] of lines.entries()) {
+          const off = order[i]!.billed - worth(l.quantity, l.tenThousandths / 10_000, l.unit);
+          const cent = l.unit === "LOT" ? 0.005 : 0.005 * shipments.length;
+          expect(Math.abs(off)).toBeLessThanOrEqual(cent + 1e-6);
+        }
+      }),
+    { timeout: 60_000, arbitrary: { runs: 12, seed: SEED } },
+  );
+});

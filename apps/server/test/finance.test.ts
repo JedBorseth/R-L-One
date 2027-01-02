@@ -1,27 +1,17 @@
 import { expect } from "@effect/vitest";
-import {
-  businessDate,
-  type IsoDate,
-  type IssuedInvoiceLineChange,
-  planPeriods,
-} from "@rl-one/domain";
+import { businessDate, type IssuedInvoiceLineChange, planPeriods } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { FinanceHandlers } from "../src/finance/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { OrderEntryHandlers } from "../src/sales/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import {
   asRoles,
+  day,
+  decodeIds,
   fixtures,
-  layer,
   refusedAs,
   rpc,
   sql,
-  testLayer,
+  suite,
   withoutCalendar,
   zz,
 } from "./support.ts";
@@ -32,9 +22,6 @@ import {
  * invoices (PCKs025) and credit-check overrides (PCKs017). The calendar is company-wide, so
  * every test that makes one runs rolled back.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const day = (s: string) => s as IsoDate;
 
 const plusDays = (iso: string, days: number) => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -94,9 +81,7 @@ const readyLine = (customerCode: string) =>
     return line!.id;
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(Layer.mergeAll(FinanceHandlers, InvoiceHandlers, DespatchHandlers, OrderEntryHandlers)),
-)("finance", (it) => {
+suite("finance", (it) => {
   it("plans weeks and calendar months", () => {
     const weeks = planPeriods("weeks", "2026-04-06", [4, 4, 5]);
     expect(weeks).toEqual([
@@ -128,11 +113,7 @@ layer(
 
       // A second year overlapping it, or numbered out of date order, is refused.
       yield* rpc
-        .createAccountingYear({
-          ...year,
-          yearNo: 2728,
-          beginsOn: day(plusDays(year.beginsOn, 7)),
-        })
+        .createAccountingYear({ ...year, yearNo: 2728, beginsOn: day(plusDays(year.beginsOn, 7)) })
         .pipe(refusedAs("ValidationFailed"));
 
       // Update Accounting Calendar: the next year starts the day after, shaped the same.
@@ -191,11 +172,7 @@ layer(
       structure: "months",
       beginsOn: day("2022-03-01"),
     });
-    expect(months.nextYear).toEqual({
-      yearNo: 2324,
-      beginsOn: "2023-03-01",
-      endsOn: "2024-02-29",
-    });
+    expect(months.nextYear).toEqual({ yearNo: 2324, beginsOn: "2023-03-01", endsOn: "2024-02-29" });
   });
 
   it.within(withoutCalendar)(
@@ -203,10 +180,7 @@ layer(
     function* () {
       const customerCode = yield* customer();
       // One year of two four-week periods; today is in the first.
-      const { years } = yield* rpc.createAccountingYear({
-        ...thisYear(),
-        periodWeeks: [4, 4],
-      });
+      const { years } = yield* rpc.createAccountingYear({ ...thisYear(), periodWeeks: [4, 4] });
       const after = day(plusDays(years[0]!.endsOn, 1));
       const noPeriod = { periodYearNo: null, periodNo: null };
       const find = (invoiceNo: number) => rpc.getInvoice({ invoiceNo });
@@ -405,10 +379,7 @@ layer(
       narrative: "ZZ short",
       lines: [{ invoiceLineId: first.lines[1]!.id, quantity: 1 }],
     });
-    yield* rpc.issueInvoices({
-      invoiceNos: [credit.invoiceNo],
-      invoiceDate: day("2019-03-31"),
-    });
+    yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo], invoiceDate: day("2019-03-31") });
     // US$100 at 1.30: GST 6.50, PST 9.10. And one with no rate, named instead of counted.
     const usd = yield* raise([{ price: 100 }], "2019-03-15");
     yield* sql`
@@ -696,9 +667,7 @@ layer(
         day("2026-12-01"),
       );
       yield* raise([{ description: "ZZ not issued", quantity: 1, price: 7 }]);
-      yield* rpc.issueInvoices({
-        invoiceNos: [sold.invoiceNo, pallet.invoiceNo, later.invoiceNo],
-      });
+      yield* rpc.issueInvoices({ invoiceNos: [sold.invoiceNo, pallet.invoiceNo, later.invoiceNo] });
 
       // The account moves; what the first rep sold, and its credit, stay theirs.
       yield* moveTo(unpaid);
@@ -762,10 +731,7 @@ layer(
       lines: [{ invoiceLineId: sold.lines[0]!.id, quantity: 1 }],
     });
     yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
-    const report = yield* rpc.salesByRep({
-      from: day("2026-10-10"),
-      to: day("2026-10-11"),
-    });
+    const report = yield* rpc.salesByRep({ from: day("2026-10-10"), to: day("2026-10-11") });
     expect(report.excludedItems).toContain(left);
     expect(report.excludedItems).not.toContain(paid);
     expect(
@@ -979,12 +945,7 @@ layer(
       { invoiceLineId: quantityLine!.id, quantity: 20 },
       { invoiceLineId: priceLine!.id, price: 10 },
     ]);
-    expect(amended).toMatchObject({
-      status: "issued",
-      goodsTotal: 50,
-      taxTotal: 2.5,
-      total: 52.5,
-    });
+    expect(amended).toMatchObject({ status: "issued", goodsTotal: 50, taxTotal: 2.5, total: 52.5 });
     const history = yield* rpc.listInvoiceAmendments({ invoiceNo: credit.invoiceNo });
     expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual([
       ["price", 2, "30", "10"],
@@ -1090,11 +1051,7 @@ layer(
       reason: "ZZ PO and cost only",
       lines: [{ invoiceLineId: boxes.id, customerPo: "ZZ-PO-9", costPrice: 1.5, price: 2 }],
     });
-    expect(amended.lines[0]).toMatchObject({
-      customerPo: "ZZ-PO-9",
-      goodsValue: 120,
-      taxValue: 6,
-    });
+    expect(amended.lines[0]).toMatchObject({ customerPo: "ZZ-PO-9", goodsValue: 120, taxValue: 6 });
     expect(amended).toMatchObject({ goodsTotal: 170, taxTotal: 8.5 });
     // A tax code with no rate is refused rather than charged at 0%.
     const unrated = yield* fixtures.referenceCode("tax_code", zz("TX"), {});
@@ -1159,11 +1116,7 @@ layer(
     yield* rpc.cancelCreditOverride({ id: override.id }).pipe(refusedAs("InvalidState"));
 
     // An open one can be cancelled, and then lets nothing through.
-    const spare = yield* rpc.createCreditOverride({
-      customerCode,
-      kind: "despatch",
-      reason: "ZZ",
-    });
+    const spare = yield* rpc.createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" });
     const cancelled = yield* rpc.cancelCreditOverride({ id: spare.id });
     expect(cancelled).toMatchObject({ status: "cancelled", cancelledBy: "ZZ Test" });
     yield* ship(second).pipe(refusedAs("InvalidState"));

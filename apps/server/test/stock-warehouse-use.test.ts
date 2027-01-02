@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A finished part of a new spec; returns its id. */
 const finishedPart = Effect.gen(function* () {
@@ -21,7 +20,7 @@ const worksOrder = (partId: number) =>
     return rows[0]!.woNo;
   });
 
-layer(testLayer(StockHandlers))("warehouse use", (it) => {
+suite("warehouse use", (it) => {
   it("takes stock used in our warehouse out as warehouse use, oldest free first", function* () {
     const partId = yield* finishedPart;
 
@@ -38,12 +37,7 @@ layer(testLayer(StockHandlers))("warehouse use", (it) => {
         UPDATE pallets SET created_at = now() - interval '2 days' WHERE id = ${first.id}
       `;
     const woNo = yield* worksOrder(partId);
-    yield* rpc.adjustStock({
-      partId,
-      quantityDelta: 20,
-      reasonText: "made",
-      worksOrderNo: woNo,
-    });
+    yield* rpc.adjustStock({ partId, quantityDelta: 20, reasonText: "made", worksOrderNo: woNo });
 
     // 40 empties the older pallet and takes 10 from the next; the job's stock is untouched.
     const after = yield* rpc.recordWarehouseUse({ partId, quantity: 40, note: "Packing" });

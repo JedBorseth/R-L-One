@@ -1,14 +1,12 @@
 import { expect } from "@effect/vitest";
 import type { PartStocktake } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { StockHandlers, StocktakeHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A fresh stock location, so a test's stocktake never overlaps another run's. */
 const location = () => fixtures.referenceCode("location", zz("L"));
 
-layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RPCs", (it) => {
+suite("stocktake RPCs", (it) => {
   it("names finished stock on the count list by the customer's reference", function* () {
     const where = yield* location();
     const customer = yield* fixtures.customer();
@@ -126,12 +124,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       // The 100 counted by part number is the other pallet.
       ifCounted: "add",
     });
-    expect(second.line).toMatchObject({
-      id: lineA.id,
-      countedQty: 140,
-      counts: 2,
-      variance: -10,
-    });
+    expect(second.line).toMatchObject({ id: lineA.id, countedQty: 140, counts: 2, variance: -10 });
     yield* rpc.recordStocktakeCount({ stocktakeId: take.id, lineId: lineB.id, quantity: 35 });
 
     // A mistaken count is deleted.
@@ -275,11 +268,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       [decimal, 7.5],
       [short, 6.75],
     ] as const) {
-      yield* rpc.recordStocktakeCount({
-        stocktakeId: take.id,
-        lineId: lineOf(partId),
-        quantity,
-      });
+      yield* rpc.recordStocktakeCount({ stocktakeId: take.id, lineId: lineOf(partId), quantity });
     }
 
     const posted = yield* rpc.postStocktake({ id: take.id });
@@ -337,11 +326,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     // 30 more leave after it: posting the 90 would put them back.
     yield* ship(30);
     expect(yield* now).toMatchObject({ currentQty: 60, movedSince: { before: 90 } });
-    yield* rpc.recordStocktakeCount({
-      stocktakeId: take.id,
-      code: still.partNo,
-      quantity: 98,
-    });
+    yield* rpc.recordStocktakeCount({ stocktakeId: take.id, code: still.partNo, quantity: 98 });
 
     // The moved line has to be confirmed before anything posts.
     const refused = yield* rpc.postStocktake({ id: take.id }).pipe(Effect.flip);
@@ -554,12 +539,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     );
     expect(elsewhere).toHaveProperty("message", expect.stringContaining(here));
     expect((yield* rpc.getStocktake({ id: take.id })).lineCount).toBe(1);
-    const found = yield* count({
-      code: partNo,
-      quantity: 3,
-      locationCode: there,
-      foundHere: true,
-    });
+    const found = yield* count({ code: partNo, quantity: 3, locationCode: there, foundHere: true });
     expect(found.line).toMatchObject({ locationCode: there, bookQty: 0, countedQty: 3 });
 
     // An import holds back rows for stock already counted, and refuses a whole-line count, as
@@ -620,10 +600,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     expect(yield* asked(a.partNo, 104, { ifCounted: "replace", countsSeen: seen })).toMatchObject([
       { id: corrected.count.id, quantity: 104 },
     ]);
-    const more = yield* count(a.partNo, 6, {
-      ifCounted: "add",
-      countsSeen: [corrected.count.id],
-    });
+    const more = yield* count(a.partNo, 6, { ifCounted: "add", countsSeen: [corrected.count.id] });
     expect(more.line).toMatchObject({ countedQty: 110, counts: 2 });
 
     // One counts the part, the other its pallet, either way round.
@@ -744,11 +721,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     expect((yield* totals).get(a)).toBe(11);
     // What was chosen about has changed since: it asks again.
     expect(
-      yield* rpc.importStocktakeCounts({
-        stocktakeId: take.id,
-        rows: waiting,
-        ifCounted: "add",
-      }),
+      yield* rpc.importStocktakeCounts({ stocktakeId: take.id, rows: waiting, ifCounted: "add" }),
     ).toMatchObject({ recorded: 0, counted: [{ row: 1 }, { row: 2 }] });
     yield* rpc.cancelStocktake({ id: take.id });
   });

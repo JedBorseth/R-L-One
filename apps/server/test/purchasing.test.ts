@@ -1,31 +1,9 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
+import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /** A stock job for a part; returns its number. */
 const worksOrder = (partId: number) =>
@@ -63,9 +41,7 @@ const otherPart = Effect.gen(function* () {
   `);
 });
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers, ProductionHandlers));
-
-layer(TestLive)("purchasing RPCs", (it) => {
+suite("purchasing RPCs", (it) => {
   it("blanks supplier prices for staff without costs.view", function* () {
     const supplierCode = yield* fixtures.supplier();
     const po = yield* rpc.createPurchaseOrder({
@@ -230,10 +206,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
 
     yield* rpc.cancelPurchaseOrderLine({ id: second!.id }).pipe(refusedAs("InvalidState"));
 
-    yield* rpc.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: second!.id, quantity: 60 }],
-    });
+    yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: second!.id, quantity: 60 }] });
     const done = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
     expect(done.status).toBe("complete");
     const receipts = yield* rpc.listGoodsReceipts({ poNo: po.poNo });
@@ -287,11 +260,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
     yield* rpc
       .updatePurchaseOrderLine({ id: labels!.id, quantity: 3000, reopen: true })
       .pipe(refusedAs("InvalidState"));
-    const inkChanged = yield* rpc.updatePurchaseOrderLine({
-      id: ink!.id,
-      quantity: 1,
-      price: 5,
-    });
+    const inkChanged = yield* rpc.updatePurchaseOrderLine({ id: ink!.id, quantity: 1, price: 5 });
     expect(inkChanged.value).toBe(5);
 
     const reopened = yield* rpc.updatePurchaseOrderLine({
@@ -744,11 +713,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
     yield* rpc
       .issueMaterial({ woNo: otherJobNo, palletId: palletId!, quantity: 10 })
       .pipe(refusedAs("InvalidState"));
-    const [issued] = yield* rpc.issueMaterial({
-      woNo: jobNo,
-      palletId: palletId!,
-      quantity: 10,
-    });
+    const [issued] = yield* rpc.issueMaterial({ woNo: jobNo, palletId: palletId!, quantity: 10 });
     expect(issued!.quantity).toBe(10);
   });
 
@@ -765,11 +730,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
       opened: { notes: "ZZ as raised" },
     });
     yield* rpc
-      .updatePurchaseOrder({
-        poNo: po.poNo,
-        notes: "ZZ second",
-        opened: { notes: "ZZ as raised" },
-      })
+      .updatePurchaseOrder({ poNo: po.poNo, notes: "ZZ second", opened: { notes: "ZZ as raised" } })
       .pipe(refusedAs("InvalidState", "Someone else changed the notes"));
 
     const id = po.lines[0]!.id;

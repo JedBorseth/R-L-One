@@ -1,30 +1,11 @@
 import { expect } from "@effect/vitest";
-import {
-  CurrentUser,
-  type Role,
-  STAFF_ALERT_IMAGES_MAX_BYTES,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import { CurrentUser, STAFF_ALERT_IMAGES_MAX_BYTES } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import { StaffAlerts } from "../src/notifications/StaffAlerts.ts";
-import { as, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-/** A member of staff with `roles`; none is someone still waiting for access. */
-const staff = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
+import { as, layer, refusedAs, rpc, sql, staffNamed, testLayer, zz } from "./support.ts";
 
 /** Every notification of `userId`, read or not. */
 const told = (userId: string) =>
@@ -40,12 +21,12 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
   timeout: 30_000,
 })("staff alerts", (it) => {
   it.rolledBack("reaches everyone with a role, from SYSTEM or the admin by name", function* () {
-    const admin = yield* staff(["admin"], "ZZ Admin");
-    const driver = yield* staff(["driver"], "ZZ Driver");
-    const leaver = yield* staff(["sales"], "ZZ Leaver");
-    const pending = yield* staff([], "ZZ Pending");
-    const outsider = yield* staff(["designer"], "ZZ Outside");
-    const both = yield* staff(["designer", "shopfloor"], "ZZ Both");
+    const admin = yield* staffNamed("ZZ Admin", ["admin"]);
+    const driver = yield* staffNamed("ZZ Driver", ["driver"]);
+    const leaver = yield* staffNamed("ZZ Leaver", ["sales"]);
+    const pending = yield* staffNamed("ZZ Pending", []);
+    const outsider = yield* staffNamed("ZZ Outside", ["designer"]);
+    const both = yield* staffNamed("ZZ Both", ["designer", "shopfloor"]);
     yield* sql`INSERT INTO staff_disabled (user_id) VALUES (${leaver.id})`;
 
     const message = `ZZ ${"closed on Friday ".repeat(20)}\nZZ end`;
@@ -95,15 +76,15 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
   });
 
   it.rolledBack("goes only to the roles and people picked, and says exactly who", function* () {
-    const admin = yield* staff(["admin"], "ZZ Admin");
-    const sales = yield* staff(["sales"], "ZZ Sales");
-    const floor = yield* staff(["shopfloor"], "ZZ Floor");
+    const admin = yield* staffNamed("ZZ Admin", ["admin"]);
+    const sales = yield* staffNamed("ZZ Sales", ["sales"]);
+    const floor = yield* staffNamed("ZZ Floor", ["shopfloor"]);
     // A name of their own: a role reaches the buyers other test files made, too.
     const buyerName = `ZZ Buyer ${zz("B")}`;
-    const buyer = yield* staff(["purchasing"], buyerName);
-    const outsider = yield* staff(["designer"], "ZZ Outside");
-    const leaver = yield* staff(["shopfloor"], "ZZ Leaver");
-    const pending = yield* staff([], "ZZ Pending");
+    const buyer = yield* staffNamed(buyerName, ["purchasing"]);
+    const outsider = yield* staffNamed("ZZ Outside", ["designer"]);
+    const leaver = yield* staffNamed("ZZ Leaver", ["shopfloor"]);
+    const pending = yield* staffNamed("ZZ Pending", []);
     yield* sql`INSERT INTO staff_disabled (user_id) VALUES (${leaver.id})`;
 
     // People alone: those two, and not whoever sent it.
@@ -170,10 +151,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
 
   it.rolledBack("carries pictures only the people it went to, and admins, can open", function* () {
     const alerts = yield* StaffAlerts;
-    const admin = yield* staff(["admin"], "ZZ Admin");
-    const other = yield* staff(["admin"], "ZZ Other Admin");
-    const sales = yield* staff(["sales"], "ZZ Sales");
-    const floor = yield* staff(["shopfloor"], "ZZ Floor");
+    const admin = yield* staffNamed("ZZ Admin", ["admin"]);
+    const other = yield* staffNamed("ZZ Other Admin", ["admin"]);
+    const sales = yield* staffNamed("ZZ Sales", ["sales"]);
+    const floor = yield* staffNamed("ZZ Floor", ["shopfloor"]);
     const to = { roles: [], userIds: [sales.id] };
 
     const sent = yield* rpc
@@ -229,9 +210,9 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
   });
 
   it.rolledBack("stays on the bell of someone who turned alerts off, without a push", function* () {
-    const admin = yield* staff(["admin"], "ZZ Admin");
-    const quiet = yield* staff(["sales"], "ZZ Quiet");
-    const loud = yield* staff(["sales"], "ZZ Loud");
+    const admin = yield* staffNamed("ZZ Admin", ["admin"]);
+    const quiet = yield* staffNamed("ZZ Quiet", ["sales"]);
+    const loud = yield* staffNamed("ZZ Loud", ["sales"]);
     const settings = yield* rpc
       .setNotificationSettings({ alert: { bell: false, push: false } })
       .pipe(as(quiet));
@@ -263,7 +244,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, StaffAlerts.layer)), {
   });
 
   it.rolledBack("is only for admins", function* () {
-    const manager = yield* staff(["manager"], "ZZ Manager");
+    const manager = yield* staffNamed("ZZ Manager", ["manager"]);
     yield* rpc
       .sendStaffAlert({ message: "ZZ alert", from: "system" })
       .pipe(as(manager), refusedAs("Forbidden", { permission: "users.manage" }));

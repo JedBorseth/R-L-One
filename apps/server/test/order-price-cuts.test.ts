@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { CustomerCode, IsoDate, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, staffNamed, testLayer } from "./support.ts";
+import { as, fixtures, refusedAs, rpc, staffNamed, suite } from "./support.ts";
 
 /** Order line prices typed below the quoted one (docs/sales.md, "A price below the quoted one"). */
 
@@ -14,9 +13,7 @@ const setup = (minMarginPct: number) =>
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["sales", "estimating"]);
     const approver = { approvers: [boss.email], autoApproveUnder: 0, minMarginPct };
-    yield* rpc.updateQuotingSettings({
-      settings: { approval: { required: "all", ...approver } },
-    });
+    yield* rpc.updateQuotingSettings({ settings: { approval: { required: "all", ...approver } } });
     const customerCode = (yield* fixtures.customer()) as CustomerCode;
     const { specNo } = yield* fixtures.spec(customerCode);
     return { client: rpc, rep, boss, customerCode, line: { specNo, quantity: 1000, dueOn: DUE } };
@@ -30,7 +27,7 @@ const bell = (user: StaffUser, orderNo: number) =>
       .map((n) => n.excerpt);
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("order line price cuts", (it) => {
+suite("order line price cuts", (it) => {
   it.rolledBack(
     "asks why a price is below the quoted one, keeps it and tells the approvers",
     function* () {

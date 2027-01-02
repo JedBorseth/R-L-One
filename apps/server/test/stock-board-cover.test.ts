@@ -8,21 +8,7 @@ import {
   suggestedOrderSheets,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(Layer.mergeAll(StockBoardHandlers, PurchasingHandlers));
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
+import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A 48" x 80" stock sheet (26.667 ft²) with 30 sheets free, used 20 a week over the last 13
@@ -70,7 +56,7 @@ const usedSheet = Effect.gen(function* () {
   return { materialId, partId, supplier };
 });
 
-layer(TestLive)("re-ordering stock sheets from usage", (it) => {
+suite("re-ordering stock sheets from usage", (it) => {
   it("works out usage, cover, suggestions and price tiers", () => {
     // Over a window longer than the history, usage is averaged over the history.
     expect(sheetsPerWeek(260, 13, 52)).toBe(20);

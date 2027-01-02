@@ -1,16 +1,9 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Outwork (go-live questionnaire P9): a route step, or a whole order line, done by a supplier
@@ -18,8 +11,6 @@ import { asRoles, fixtures, layer, refusedAs, rpc, testLayer, zz } from "./suppo
  * standard rate.
  */
 
-const day = (s: string) => s as IsoDate;
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeLines = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
 );
@@ -88,17 +79,7 @@ const newJob = (options: { job?: boolean } = {}) =>
     };
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      DespatchHandlers,
-      OutworkHandlers,
-      ProductionHandlers,
-      ProductionReportHandlers,
-      PurchasingHandlers,
-    ),
-  ),
-)("outwork", (it) => {
+suite("outwork", (it) => {
   it("an edited outwork line still covers its step, and is costed in local currency", function* () {
     const t = yield* newJob();
     yield* t.sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${t.supplierCode}`;
@@ -384,11 +365,7 @@ layer(
     ]);
     for (const refused of [
       t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") }),
-      t.production.bookProduction({
-        operationId: step,
-        goodQty: 10,
-        operatorCode: t.operatorCode,
-      }),
+      t.production.bookProduction({ operationId: step, goodQty: 10, operatorCode: t.operatorCode }),
       t.production.updateJobOperation({ operationId: step, outsideProcessCode: null }),
       t.production.deleteJobOperation({ operationId: step }),
       t.production.cancelWorksOrder({ woNo: t.woNo }),

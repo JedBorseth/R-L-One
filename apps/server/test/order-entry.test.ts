@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, QuoteRpcs } from "@rl-one/domain";
+import { QuoteRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
@@ -7,7 +7,7 @@ import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handl
 import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
 
 /**
  * Order entry as the owner answered the go-live questionnaire (2026-12-14): S1 one order with
@@ -24,7 +24,6 @@ const IncreaseHandlers = QuoteRpcs.toLayer(
   }),
 ).pipe(Layer.provide(IncreasesLive));
 
-const day = (s: string) => s as IsoDate;
 const DUE = day("2034-07-15");
 const LATER_DUE = day("2034-08-20");
 /** In the past, so other tests' impact windows do not move (selling-prices.test.ts). */
@@ -563,11 +562,7 @@ layer(
     const resized = yield* rpc.amendOrderLine({ lineId: first.id, quantity: 600 });
     expect(after(resized, first.id)).toMatchObject({ price: 2, rolledBackFrom: 2.2 });
 
-    const typed = yield* rpc.amendOrderLine({
-      lineId: first.id,
-      priceOption: "set",
-      price: 2.1,
-    });
+    const typed = yield* rpc.amendOrderLine({ lineId: first.id, priceOption: "set", price: 2.1 });
     expect(after(typed, first.id)).toMatchObject({
       price: 2.1,
       rolledBackFrom: null,
@@ -608,11 +603,7 @@ layer(
     yield* increase(customerCode);
     const line = { specNo: a.specNo, quantity: 500, dueOn: DUE };
     const enter = (extra: { price?: number; rollBackReason?: string }) =>
-      rpc.enterSalesOrder({
-        customerCode,
-        orderDate: EFFECTIVE,
-        lines: [{ ...line, ...extra }],
-      });
+      rpc.enterSalesOrder({ customerCode, orderDate: EFFECTIVE, lines: [{ ...line, ...extra }] });
     yield* enter({ price: 2, rollBackReason: "ZZ held" }).pipe(
       asRoles(["sales"]),
       refusedAs("Forbidden", { permission: "prices.edit" }),

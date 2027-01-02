@@ -1,11 +1,8 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, ORDER_STAGES, type OrderStage, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { as, asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Open orders by stage, and the order book's stage of each order. Each test asks about the
@@ -188,149 +185,140 @@ const shop = Effect.gen(function* () {
   return { customerCode, order };
 });
 
-layer(testLayer(Layer.mergeAll(SummaryHandlers, SalesOrderHandlers)))(
-  "open orders by stage",
-  (it) => {
-    const cases: ReadonlyArray<readonly [string, ReadonlyArray<LineState>, OrderStage]> = [
-      ["board on order", ["no_board"], "waiting_materials"],
-      ["no stock sheets free", ["no_free_stock_sheets"], "waiting_materials"],
-      ["goods bought in, not here", ["bought_in"], "waiting_materials"],
-      ["sold from stock there is none of", ["from_stock_none"], "waiting_materials"],
-      ["a kit whose component has no board", ["kit_no_board"], "waiting_materials"],
-      ["board held for the job", ["board_held"], "waiting_production"],
-      ["board issued, nothing booked", ["board_issued"], "waiting_production"],
-      ["stock sheets free", ["free_stock_sheets"], "waiting_production"],
-      ["a job needing no board", ["no_board_needed"], "waiting_production"],
-      ["its job cancelled", ["no_job"], "waiting_production"],
-      ["no lines", [], "waiting_production"],
-      ["its job running", ["running"], "in_production"],
-      ["its job running, part in stock", ["running_part_stock"], "in_production"],
-      ["a kit whose component is running", ["kit_running"], "in_production"],
-      ["all in stock", ["in_stock"], "ready_to_ship"],
-      ["its job finished a little short", ["finished_short"], "ready_to_ship"],
-      ["part of a line shipped", ["shipped_some"], "part_shipped"],
-      ["one line shipped, one waiting for board", ["line_complete", "no_board"], "part_shipped"],
-      // Where the furthest-behind open line is.
-      ["in stock, running and no board", ["in_stock", "running", "no_board"], "waiting_materials"],
-      ["in stock and not started", ["in_stock", "board_held"], "waiting_production"],
-      ["in stock and running", ["in_stock", "running"], "in_production"],
-      ["in stock, the other line cancelled", ["in_stock", "line_cancelled"], "ready_to_ship"],
-    ];
+suite("open orders by stage", (it) => {
+  const cases: ReadonlyArray<readonly [string, ReadonlyArray<LineState>, OrderStage]> = [
+    ["board on order", ["no_board"], "waiting_materials"],
+    ["no stock sheets free", ["no_free_stock_sheets"], "waiting_materials"],
+    ["goods bought in, not here", ["bought_in"], "waiting_materials"],
+    ["sold from stock there is none of", ["from_stock_none"], "waiting_materials"],
+    ["a kit whose component has no board", ["kit_no_board"], "waiting_materials"],
+    ["board held for the job", ["board_held"], "waiting_production"],
+    ["board issued, nothing booked", ["board_issued"], "waiting_production"],
+    ["stock sheets free", ["free_stock_sheets"], "waiting_production"],
+    ["a job needing no board", ["no_board_needed"], "waiting_production"],
+    ["its job cancelled", ["no_job"], "waiting_production"],
+    ["no lines", [], "waiting_production"],
+    ["its job running", ["running"], "in_production"],
+    ["its job running, part in stock", ["running_part_stock"], "in_production"],
+    ["a kit whose component is running", ["kit_running"], "in_production"],
+    ["all in stock", ["in_stock"], "ready_to_ship"],
+    ["its job finished a little short", ["finished_short"], "ready_to_ship"],
+    ["part of a line shipped", ["shipped_some"], "part_shipped"],
+    ["one line shipped, one waiting for board", ["line_complete", "no_board"], "part_shipped"],
+    // Where the furthest-behind open line is.
+    ["in stock, running and no board", ["in_stock", "running", "no_board"], "waiting_materials"],
+    ["in stock and not started", ["in_stock", "board_held"], "waiting_production"],
+    ["in stock and running", ["in_stock", "running"], "in_production"],
+    ["in stock, the other line cancelled", ["in_stock", "line_cancelled"], "ready_to_ship"],
+  ];
 
-    it("follows each line at the stage its order counts at: the furthest-behind open one", function* () {
-      const { order } = yield* shop;
-      const id = `zz-${zz("F").toLowerCase()}`;
-      const follower = staffUserWithRoles(
-        { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
-        ["sales"],
-      );
-      yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
-                     VALUES (${id}, 'ZZ Follower', ${follower.email}, true)`;
-      for (const [name, lines, stage] of cases) {
-        const orderNo = yield* order(lines);
-        yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
-                       VALUES (${id}, 'salesOrder', ${String(orderNo)}, true)`;
-        const { lines: followed } = yield* rpc
-          .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
-          .pipe(as(follower));
-        const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
-        expect(open, name).toHaveLength(
-          lines.filter((l) => l !== "line_cancelled" && l !== "line_complete").length,
-        );
-        if (stage === "part_shipped") {
-          // The order has shipped something; a line of it nothing left of says where it is.
-          expect(["part_shipped", "waiting_materials"], name).toContain(open[0]);
-        } else if (open.length > 0) {
-          const furthestBehind = ORDER_STAGES.find((s) => open.includes(s));
-          expect(furthestBehind, name).toBe(stage);
-        }
-      }
-    }, 60_000);
-
-    it.effect.each(cases)(
-      "counts an order once: %s",
-      ([, lines, stage]) =>
-        Effect.gen(function* () {
-          const { customerCode, order } = yield* shop;
-          yield* order(lines);
-          expect(yield* rpc.ordersByStage({ customerCode })).toEqual({
-            total: 1,
-            stages: ORDER_STAGES.map((s) => ({ stage: s, orders: s === stage ? 1 : 0 })),
-          });
-        }),
-      30_000,
+  it("follows each line at the stage its order counts at: the furthest-behind open one", function* () {
+    const { order } = yield* shop;
+    const id = `zz-${zz("F").toLowerCase()}`;
+    const follower = staffUserWithRoles(
+      { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
+      ["sales"],
     );
-
-    it("counts every open order in exactly one stage, and only open ones", function* () {
-      const { customerCode, order } = yield* shop;
-      for (const [, lines] of cases) yield* order(lines);
-      yield* order(["no_board"], "cancelled");
-      yield* order(["line_complete"], "complete");
-      const mine = yield* rpc.ordersByStage({ customerCode });
-      expect(mine.total).toBe(cases.length);
-      expect(mine.stages).toEqual(
-        ORDER_STAGES.map((stage) => ({
-          stage,
-          orders: cases.filter(([, , s]) => s === stage).length,
-        })),
+    yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
+                     VALUES (${id}, 'ZZ Follower', ${follower.email}, true)`;
+    for (const [name, lines, stage] of cases) {
+      const orderNo = yield* order(lines);
+      yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
+                       VALUES (${id}, 'salesOrder', ${String(orderNo)}, true)`;
+      const { lines: followed } = yield* rpc
+        .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
+        .pipe(as(follower));
+      const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
+      expect(open, name).toHaveLength(
+        lines.filter((l) => l !== "line_cancelled" && l !== "line_complete").length,
       );
-      // Everyone's: these among them, and still each once.
-      const all = yield* rpc.ordersByStage({});
-      expect(all.total).toBeGreaterThanOrEqual(cases.length);
-      expect(all.stages.reduce((n, s) => n + s.orders, 0)).toBe(all.total);
-    }, 30_000);
+      if (stage === "part_shipped") {
+        // The order has shipped something; a line of it nothing left of says where it is.
+        expect(["part_shipped", "waiting_materials"], name).toContain(open[0]);
+      } else if (open.length > 0) {
+        const furthestBehind = ORDER_STAGES.find((s) => open.includes(s));
+        expect(furthestBehind, name).toBe(stage);
+      }
+    }
+  }, 60_000);
 
-    it("gives each open order in the order book its stage, and filters by rep, due date and stage", function* () {
-      const { customerCode, order } = yield* shop;
-      const rep = yield* fixtures.referenceCode("rep", zz("R"));
-      yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
-      yield* order(["in_stock"]);
-      yield* order(["running"]);
-      yield* order(["no_board", "in_stock"]);
-      yield* order(["line_complete"], "complete");
-      const stagesOf = (rows: ReadonlyArray<{ orderNo: number; stage: OrderStage | null }>) =>
-        [...rows].sort((a, b) => a.orderNo - b.orderNo).map((r) => r.stage);
+  it.effect.each(cases)(
+    "counts an order once: %s",
+    ([, lines, stage]) =>
+      Effect.gen(function* () {
+        const { customerCode, order } = yield* shop;
+        yield* order(lines);
+        expect(yield* rpc.ordersByStage({ customerCode })).toEqual({
+          total: 1,
+          stages: ORDER_STAGES.map((s) => ({ stage: s, orders: s === stage ? 1 : 0 })),
+        });
+      }),
+    30_000,
+  );
 
-      const all = yield* rpc.pageSalesOrders({ customerCode });
-      expect(stagesOf(all.rows)).toEqual([
-        "ready_to_ship",
-        "in_production",
-        "waiting_materials",
-        null,
-      ]);
-      expect(all.rows.every((r) => r.repCode === rep)).toBe(true);
+  it("counts every open order in exactly one stage, and only open ones", function* () {
+    const { customerCode, order } = yield* shop;
+    for (const [, lines] of cases) yield* order(lines);
+    yield* order(["no_board"], "cancelled");
+    yield* order(["line_complete"], "complete");
+    const mine = yield* rpc.ordersByStage({ customerCode });
+    expect(mine.total).toBe(cases.length);
+    expect(mine.stages).toEqual(
+      ORDER_STAGES.map((stage) => ({
+        stage,
+        orders: cases.filter(([, , s]) => s === stage).length,
+      })),
+    );
+    // Everyone's: these among them, and still each once.
+    const all = yield* rpc.ordersByStage({});
+    expect(all.total).toBeGreaterThanOrEqual(cases.length);
+    expect(all.stages.reduce((n, s) => n + s.orders, 0)).toBe(all.total);
+  }, 30_000);
 
-      // The rep's orders are this customer's; another rep, or none, has none of them.
-      const mine = yield* rpc.pageSalesOrders({ repCodes: [rep], limit: 500 });
-      expect(mine.rows.map((r) => r.orderNo).sort()).toEqual(all.rows.map((r) => r.orderNo).sort());
-      const other = yield* fixtures.referenceCode("rep", zz("R"));
-      expect((yield* rpc.pageSalesOrders({ repCodes: [other] })).rows).toEqual([]);
-      expect((yield* rpc.pageSalesOrders({ customerCode, repCodes: [""] })).rows).toEqual([]);
+  it("gives each open order in the order book its stage, and filters by rep, due date and stage", function* () {
+    const { customerCode, order } = yield* shop;
+    const rep = yield* fixtures.referenceCode("rep", zz("R"));
+    yield* sql`UPDATE customers SET rep_code = ${rep} WHERE code = ${customerCode}`;
+    yield* order(["in_stock"]);
+    yield* order(["running"]);
+    yield* order(["no_board", "in_stock"]);
+    yield* order(["line_complete"], "complete");
+    const stagesOf = (rows: ReadonlyArray<{ orderNo: number; stage: OrderStage | null }>) =>
+      [...rows].sort((a, b) => a.orderNo - b.orderNo).map((r) => r.stage);
 
-      // Due by a day: open orders with an open line due by then.
-      const before = yield* rpc.pageSalesOrders({
-        customerCode,
-        dueBy: "2099-12-31" as IsoDate,
-      });
-      expect(before.rows).toEqual([]);
-      const due = yield* rpc.pageSalesOrders({
-        customerCode,
-        dueBy: "2100-01-01" as IsoDate,
-      });
-      expect(stagesOf(due.rows)).toEqual(["ready_to_ship", "in_production", "waiting_materials"]);
+    const all = yield* rpc.pageSalesOrders({ customerCode });
+    expect(stagesOf(all.rows)).toEqual([
+      "ready_to_ship",
+      "in_production",
+      "waiting_materials",
+      null,
+    ]);
+    expect(all.rows.every((r) => r.repCode === rep)).toBe(true);
 
-      const some = yield* rpc.pageSalesOrders({
-        customerCode,
-        stages: ["ready_to_ship", "in_production"],
-      });
-      expect(stagesOf(some.rows)).toEqual(["ready_to_ship", "in_production"]);
-    }, 30_000);
+    // The rep's orders are this customer's; another rep, or none, has none of them.
+    const mine = yield* rpc.pageSalesOrders({ repCodes: [rep], limit: 500 });
+    expect(mine.rows.map((r) => r.orderNo).sort()).toEqual(all.rows.map((r) => r.orderNo).sort());
+    const other = yield* fixtures.referenceCode("rep", zz("R"));
+    expect((yield* rpc.pageSalesOrders({ repCodes: [other] })).rows).toEqual([]);
+    expect((yield* rpc.pageSalesOrders({ customerCode, repCodes: [""] })).rows).toEqual([]);
 
-    it("shows anyone who sees orders, and no one else", function* () {
-      yield* rpc.ordersByStage({}).pipe(asRoles(["shopfloor"]));
-      yield* rpc
-        .ordersByStage({})
-        .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "orders.view" }));
+    // Due by a day: open orders with an open line due by then.
+    const before = yield* rpc.pageSalesOrders({ customerCode, dueBy: "2099-12-31" as IsoDate });
+    expect(before.rows).toEqual([]);
+    const due = yield* rpc.pageSalesOrders({ customerCode, dueBy: "2100-01-01" as IsoDate });
+    expect(stagesOf(due.rows)).toEqual(["ready_to_ship", "in_production", "waiting_materials"]);
+
+    const some = yield* rpc.pageSalesOrders({
+      customerCode,
+      stages: ["ready_to_ship", "in_production"],
     });
-  },
-);
+    expect(stagesOf(some.rows)).toEqual(["ready_to_ship", "in_production"]);
+  }, 30_000);
+
+  it("shows anyone who sees orders, and no one else", function* () {
+    yield* rpc.ordersByStage({}).pipe(asRoles(["shopfloor"]));
+    yield* rpc
+      .ordersByStage({})
+      .pipe(asRoles(["driver"]), refusedAs("Forbidden", { permission: "orders.view" }));
+  });
+});

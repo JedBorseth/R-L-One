@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
 import { type CustomerCode, type IsoDate, invoiceTaxWarning, taxPlaces } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Tax by province (docs/departures.md, "Tax codes come from a table by province"): which code
@@ -48,17 +42,7 @@ const invoiceTo = (customerCode: CustomerCode, deliveryAddressId: number) =>
     lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      CustomerHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-      ReferenceHandlers,
-      SalesOrderHandlers,
-    ),
-  ),
-)("tax by province", (it) => {
+suite("tax by province", (it) => {
   it("starts with accounting's codes, and none where they have none", function* () {
     const rows = yield* rpc.listProvinceTaxCodes();
     expect(rows.map((r) => r.place)).toEqual([...taxPlaces]);
@@ -145,10 +129,7 @@ layer(
     // A deposit is taxed by where its order goes: 13% in Ontario.
     yield* sql`UPDATE sales_orders SET delivery_address_id = ${ontario}
                    WHERE order_no = ${line.orderNo}`;
-    const deposit = yield* rpc.createDeposit({
-      salesOrderNo: line.orderNo,
-      of: { amount: 100 },
-    });
+    const deposit = yield* rpc.createDeposit({ salesOrderNo: line.orderNo, of: { amount: 100 } });
     expect(deposit).toMatchObject({ goodsTotal: 100, taxTotal: 13 });
     yield* rpc.voidInvoice({ invoiceNo: deposit.invoiceNo, reason: "ZZ" });
     yield* sql`UPDATE sales_orders SET delivery_address_id = NULL
@@ -267,12 +248,7 @@ layer(
     expect(raised).toMatchObject({
       taxTotal: 5,
       taxCheck: null,
-      taxProblem: {
-        problem: "wrong_tax",
-        taxCode: "G",
-        placeTaxCode: "H",
-        addressNumber: null,
-      },
+      taxProblem: { problem: "wrong_tax", taxCode: "G", placeTaxCode: "H", addressNumber: null },
     });
     // A code staff chose for the line is theirs, and so is an address's own.
     expect(
@@ -321,9 +297,7 @@ layer(
       expect(before.taxTotal).toBe(5);
       expect(invoiceTaxWarning(before.taxCheck)).toBe("no_address_code");
 
-      const saved = yield* rpc.saveProvinceTaxCodes({
-        codes: [{ place: "NS", taxCode: hst }],
-      });
+      const saved = yield* rpc.saveProvinceTaxCodes({ codes: [{ place: "NS", taxCode: hst }] });
       expect(saved.find((r) => r.place === "NS")?.taxCode).toBe(hst);
       expect(saved.find((r) => r.place === "ON")?.taxCode).toBe("H");
       expect((yield* invoiceTo(customerCode, site)).taxTotal).toBe(15);

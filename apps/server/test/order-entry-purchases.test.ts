@@ -1,12 +1,8 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { KitHandlers } from "../src/kits/handlers.ts";
-import { OrderEntryHandlers } from "../src/sales/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What order entry buys with the order (OrderlineBOX Batch Order Entry PCKt030 and Create
@@ -14,9 +10,6 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./
  * supplier PO, raised in the order's own transaction.
  */
 
-const TestLive = testLayer(Layer.mergeAll(OrderEntryHandlers, KitHandlers));
-
-const day = (s: string) => s as IsoDate;
 const DUE = day("2034-09-15");
 const BOARD_ON = day("2034-09-01");
 
@@ -99,7 +92,7 @@ const jobOf = (lineId: number) =>
     return (yield* Schema.decodeUnknownEffect(Schema.Array(JobRow))(rows).pipe(Effect.orDie))[0];
   });
 
-layer(TestLive)("buying with the order", (it) => {
+suite("buying with the order", (it) => {
   it("raises the job's board PO and the bought-in line's PO with the order", function* () {
     const s = yield* setup;
     const order = yield* rpc.enterSalesOrder({

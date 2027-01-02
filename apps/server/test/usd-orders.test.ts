@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, specChargeAt } from "@rl-one/domain";
+import { specChargeAt } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Customers on US dollars are ordered and invoiced in US dollars (docs/sales.md, "Orders in
@@ -20,7 +14,6 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./
  * shared quoting settings in parallel never see it.
  */
 
-const day = (s: string) => s as IsoDate;
 const DUE = day("2034-07-15");
 
 /** Sets the US$ selling divisor (Canadian dollars per US dollar). */
@@ -80,18 +73,7 @@ const stock = (partId: number, quantity: number) =>
     });
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      OrderEntryHandlers,
-      SalesOrderHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-      QuoteHandlers,
-      SpecHandlers,
-    ),
-  ),
-)("orders in US dollars", (it) => {
+suite("orders in US dollars", (it) => {
   it.rolledBack(
     "prices a US$ account's order at the divisor of the day and keeps it to the credit note",
     function* () {
@@ -278,11 +260,7 @@ layer(
       // C$18 ÷ 1.25, seen before the order is saved.
       const ask = { specNo: a.specNo, versionNo: 1, quantity: 500 };
       const preview = yield* rpc.previewOrderLine(ask);
-      expect(preview).toMatchObject({
-        currencyCode: "USD",
-        palletPrice: 14.4,
-        palletPriceCad: 18,
-      });
+      expect(preview).toMatchObject({ currencyCode: "USD", palletPrice: 14.4, palletPriceCad: 18 });
 
       const order = yield* rpc.enterSalesOrder({
         customerCode,

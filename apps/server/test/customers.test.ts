@@ -1,25 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { type CustomerCode, type IsoDate, StaffEmail } from "@rl-one/domain";
+import { type CustomerCode, StaffEmail } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { CustomerHandlers } from "../src/customers/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const newCode = (prefix = "C") => zz(prefix) as CustomerCode;
-const date = (s: string) => s as IsoDate;
 
-layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
+suite("customer RPCs", (it) => {
   it("creates, lists and gets a customer", function* () {
     const code = newCode();
 
@@ -291,12 +279,12 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     yield* rpc.recordOnboardingCheck({
       code,
       check: "new_customer_form",
-      receivedOn: date("2026-12-10"),
+      receivedOn: day("2026-12-10"),
     });
     yield* rpc.recordOnboardingCheck({
       code,
       check: "credit_application",
-      receivedOn: date("2026-12-11"),
+      receivedOn: day("2026-12-11"),
     });
 
     const converted = yield* rpc.convertProspect({ code });
@@ -316,7 +304,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     const form = yield* rpc.recordOnboardingCheck({
       code,
       check: "new_customer_form",
-      receivedOn: date("2026-12-12"),
+      receivedOn: day("2026-12-12"),
     });
     expect(form.onboarding.newCustomerForm).toEqual({
       receivedOn: "2026-12-12",
@@ -494,10 +482,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     yield* rpc.updateDeliveryAddress({ id: first.id, active: false });
     const active = yield* rpc.listDeliveryAddresses({ customerCode: code });
     expect(active.map((a) => a.number)).toEqual([2]);
-    const all = yield* rpc.listDeliveryAddresses({
-      customerCode: code,
-      includeInactive: true,
-    });
+    const all = yield* rpc.listDeliveryAddresses({ customerCode: code, includeInactive: true });
     expect(all.map((a) => a.number)).toEqual([1, 2]);
 
     yield* rpc
@@ -528,12 +513,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 
     // A state given with the other country is refused, and nothing is added.
     yield* rpc
-      .createDeliveryAddress({
-        customerCode: code,
-        name: "ZZ Wrong",
-        region: "WA",
-        country: "CA",
-      })
+      .createDeliveryAddress({ customerCode: code, name: "ZZ Wrong", region: "WA", country: "CA" })
       .pipe(refusedAs("ValidationFailed", { message: "WA is a US state: the country is US" }));
     // So is a name cut to two letters, on an address and on an account.
     yield* rpc
@@ -552,11 +532,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     yield* rpc
       .updateDeliveryAddress({ id: plant.id, country: "CA" })
       .pipe(refusedAs("ValidationFailed", { message: "NY is a US state: the country is US" }));
-    const home = yield* rpc.updateDeliveryAddress({
-      id: plant.id,
-      region: "BC",
-      country: "CA",
-    });
+    const home = yield* rpc.updateDeliveryAddress({ id: plant.id, region: "BC", country: "CA" });
     expect([home.region, home.country]).toEqual(["BC", "CA"]);
     // Any other change leaves the country alone.
     const renamed = yield* rpc.updateDeliveryAddress({ id: yard.id, name: "ZZ Yard 2" });
@@ -694,7 +670,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       customerCode: code,
       taskTypeCode: taskType,
       assignedTo: user,
-      dueOn: date("2027-02-01"),
+      dueOn: day("2027-02-01"),
       notes: "Call about the spring range",
     });
     expect(accountTask.specNo).toBeNull();
@@ -705,7 +681,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       specNo,
       taskTypeCode: taskType,
       assignedTo: user,
-      dueOn: date("2027-01-10"),
+      dueOn: day("2027-01-10"),
       ratingPct: 50,
     });
     expect(specTask.specNo).toBe(specNo);
@@ -715,25 +691,25 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         customerCode: code,
         specNo: otherSpecNo,
         taskTypeCode: taskType,
-        dueOn: date("2027-01-10"),
+        dueOn: day("2027-01-10"),
       })
       .pipe(refusedAs("ValidationFailed"));
     yield* rpc
-      .createCrmTask({ customerCode: code, taskTypeCode: "ZZNOTYPE", dueOn: date("2027-01-10") })
+      .createCrmTask({ customerCode: code, taskTypeCode: "ZZNOTYPE", dueOn: day("2027-01-10") })
       .pipe(refusedAs("UnknownReference"));
 
     // "My CRM": open tasks of one user, earliest due first.
     const mine = yield* rpc.listCrmTasks({ assignedTo: user });
     expect(mine.map((t) => t.id)).toEqual([specTask.id, accountTask.id]);
 
-    const moved = yield* rpc.updateCrmTask({ id: accountTask.id, dueOn: date("2027-01-05") });
+    const moved = yield* rpc.updateCrmTask({ id: accountTask.id, dueOn: day("2027-01-05") });
     expect(moved.dueOn).toBe("2027-01-05");
     expect(moved.notes).toBe("Call about the spring range");
 
     const done = yield* rpc.completeCrmTask({
       id: specTask.id,
       completionNote: "Spoke to buyer",
-      followUp: { taskTypeCode: taskType, dueOn: date("2027-03-01"), notes: "Chase decision" },
+      followUp: { taskTypeCode: taskType, dueOn: day("2027-03-01"), notes: "Chase decision" },
     });
     expect(done.completed.completedAt).toBeInstanceOf(Date);
     expect(done.completed.completionNote).toBe("Spoke to buyer");
@@ -762,7 +738,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     yield* rpc
       .completeCrmTask({
         id: accountTask.id,
-        followUp: { taskTypeCode: "ZZNOTYPE", dueOn: date("2027-04-01") },
+        followUp: { taskTypeCode: "ZZNOTYPE", dueOn: day("2027-04-01") },
       })
       .pipe(refusedAs("UnknownReference"));
     const stillOpen = yield* rpc.listCrmTasks({ assignedTo: user });
@@ -772,7 +748,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     const own = yield* rpc.createCrmTask({
       customerCode: code,
       taskTypeCode: taskType,
-      dueOn: date("2027-05-01"),
+      dueOn: day("2027-05-01"),
     });
     expect(own.assignedTo).toBe(testUser.email);
 
@@ -794,7 +770,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       rpc.createCrmTask({
         customerCode: code,
         taskTypeCode: taskType,
-        dueOn: date("2027-01-10"),
+        dueOn: day("2027-01-10"),
         ...(specNo === undefined ? {} : { specNo: specNo as never }),
       });
     const statusOf = (specId: number) =>
@@ -849,12 +825,12 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     const longAgo = yield* make("long ago");
     const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
     const contacted = (customerCode: CustomerCode, on: string) =>
-      rpc.logCustomerActivity({ customerCode, occurredOn: date(on), notes: "ZZ call" });
+      rpc.logCustomerActivity({ customerCode, occurredOn: day(on), notes: "ZZ call" });
     yield* contacted(lately, "2026-06-01");
     yield* contacted(lately, "2026-11-02");
     yield* contacted(longAgo, "2026-01-05");
     const due = (customerCode: CustomerCode, on: string) =>
-      rpc.createCrmTask({ customerCode, taskTypeCode: taskType, dueOn: date(on) });
+      rpc.createCrmTask({ customerCode, taskTypeCode: taskType, dueOn: day(on) });
     yield* due(longAgo, "2027-03-01");
     const done = yield* due(longAgo, "2027-01-01");
     yield* rpc.completeCrmTask({ id: done.id });
@@ -896,7 +872,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 
     const first = yield* rpc.logCustomerActivity({
       customerCode: code,
-      occurredOn: date("2026-11-02"),
+      occurredOn: day("2026-11-02"),
       contactId: smith.id,
       outcomeCode: outcome,
       notes: "Sample sent",
@@ -913,9 +889,9 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 
     const second = yield* rpc.logCustomerActivity({
       customerCode: code,
-      occurredOn: date("2026-12-01"),
+      occurredOn: day("2026-12-01"),
       notes: "Rang about pricing",
-      followUp: { taskTypeCode: taskType, dueOn: date("2027-01-12") },
+      followUp: { taskTypeCode: taskType, dueOn: day("2027-01-12") },
     });
     expect(second.followUp).toMatchObject({
       customerCode: code,
@@ -943,19 +919,19 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     yield* rpc
       .logCustomerActivity({
         customerCode: code,
-        occurredOn: date("2026-12-02"),
+        occurredOn: day("2026-12-02"),
         contactId: stranger.id,
       })
       .pipe(refusedAs("ValidationFailed"));
     yield* rpc
       .logCustomerActivity({
         customerCode: code,
-        occurredOn: date("2026-12-02"),
+        occurredOn: day("2026-12-02"),
         outcomeCode: "ZZNOOUT",
       })
       .pipe(refusedAs("UnknownReference", { field: "outcomeCode" }));
     yield* rpc
-      .logCustomerActivity({ customerCode: newCode("NOPE"), occurredOn: date("2026-12-02") })
+      .logCustomerActivity({ customerCode: newCode("NOPE"), occurredOn: day("2026-12-02") })
       .pipe(refusedAs("CustomerNotFound"));
 
     // A quote (spec version) and an order set the other dates.

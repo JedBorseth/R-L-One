@@ -1,17 +1,11 @@
 import { expect, vi } from "@effect/vitest";
-import {
-  type CustomerCode,
-  type IsoDate,
-  READS_ON_WRITE_PERMISSION,
-  RlOneRpcs,
-} from "@rl-one/domain";
+import { type CustomerCode, READS_ON_WRITE_PERMISSION, RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, rpc, signedIn, sql, testLayer, testUser, zz } from "./support.ts";
+import { day, fixtures, rpc, signedIn, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * The lookups in `READS_ON_WRITE_PERMISSION` run without the transaction a save gets
@@ -28,8 +22,6 @@ type Lookup = (typeof READS_ON_WRITE_PERMISSION)[number];
 
 const makeClient = RpcTest.makeClient(RlOneRpcs);
 type Client = Effect.Success<typeof makeClient>;
-
-const day = (s: string) => s as IsoDate;
 
 /** An order line on version 1 of an item, with its job, and everything else the lookups read. */
 const setUp = Effect.gen(function* () {
@@ -305,7 +297,7 @@ const savedRows = (s: SetUp) =>
     return saved;
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("lookups only those who may save", (it) => {
+suite("lookups only those who may save", (it) => {
   it("read and write nothing, in a transaction where Postgres refuses to", function* () {
     const sql = yield* SqlClient.SqlClient;
     const s = yield* setUp;

@@ -1,17 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { businessDate, type IsoDate } from "@rl-one/domain";
+import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
-import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { OrderStatusHandlers, StatusLinkHandlers } from "../src/status-links/handlers.ts";
 import { describeLine, type LineFacts, plannedReadyOn } from "../src/status-links/progress.ts";
 import { hashToken } from "../src/status-links/token.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, testUser } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { day, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
 
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
@@ -32,17 +25,7 @@ const orderFor = (customerCode?: string) =>
     return { customerCode: code, orderNo: order.orderNo, line };
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      StatusLinkHandlers,
-      OrderStatusHandlers,
-      SalesOrderHandlers,
-      CallOffHandlers,
-      OutworkHandlers,
-    ),
-  ),
-)("order-status links", (it) => {
+suite("order-status links", (it) => {
   it("creates a link whose token is stored only as a hash", function* () {
     const { orderNo, customerCode } = yield* orderFor();
 

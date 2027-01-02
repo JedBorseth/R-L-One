@@ -1,17 +1,9 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.ts";
 import { mondayOf } from "../src/transport/DeliveryBoardService.ts";
-import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
-import { DriverHandlers } from "../src/transport/driverHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Stops on the delivery board that are not deliveries (Trello card 77; docs/transport.md,
@@ -59,8 +51,6 @@ const poLines = (n: number, due: IsoDate) =>
     return { supplierCode, poNo: po.poNo, ids: po.lines.map((l) => l.id) };
   }).pipe(Effect.orDie);
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-
 /** A ZZ customer's open order line for 100, due on `dueOn`: a delivery card on the board. */
 const orderLine = (dueOn: string) =>
   Effect.gen(function* () {
@@ -82,18 +72,7 @@ const orderLine = (dueOn: string) =>
     return line!.id;
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      DeliveryBoardHandlers,
-      TripHandlers,
-      CollectionTripHandlers,
-      TransportSetupHandlers,
-      DriverHandlers,
-      PurchasingHandlers,
-    ),
-  ),
-)("board stops", (it) => {
+suite("board stops", (it) => {
   it.rolledBack("adds a quick stop and moves it between lanes, days and a trip", function* () {
     const monday = testMonday();
     const tuesday = plusDays(monday, 1);
@@ -145,12 +124,7 @@ layer(
     const lorry = yield* truck();
     const trip = yield* rpc.createTrip({ tripDate: thursday, truckCode: lorry.code });
     yield* rpc
-      .moveBoardStop({
-        stopId: added.stopId,
-        lane: "day",
-        date: tuesday,
-        tripNo: trip.tripNo,
-      })
+      .moveBoardStop({ stopId: added.stopId, lane: "day", date: tuesday, tripNo: trip.tripNo })
       .pipe(refusedAs("ValidationFailed"));
 
     // Onto Thursday's trip: one of its stops, on its load, off the clock (not on the map).
@@ -441,11 +415,7 @@ layer(
       date: wednesday,
       tripNo: trip.tripNo,
     });
-    yield* rpc.confirmCollection({
-      tripNo: trip.tripNo,
-      poLineId: mill.ids[0]!,
-      collected: true,
-    });
+    yield* rpc.confirmCollection({ tripNo: trip.tripNo, poLineId: mill.ids[0]!, collected: true });
     yield* sql`UPDATE trips SET status = 'planned' WHERE trip_no = ${trip.tripNo}`;
     yield* rpc
       .moveBoardStop({ stopId: millStop!.stopId, lane: "hold" })
@@ -460,10 +430,7 @@ layer(
     expect(shown!.lines.map((l) => l.collected)).toEqual([true, false]);
 
     // A line received in full has nothing left to collect: refused.
-    yield* rpc.receiveGoods({
-      poNo: shop.poNo,
-      lines: [{ poLineId: shop.ids[0]!, quantity: 10 }],
-    });
+    yield* rpc.receiveGoods({ poNo: shop.poNo, lines: [{ poLineId: shop.ids[0]!, quantity: 10 }] });
     yield* rpc
       .addPoPickup({ poLineIds: [shop.ids[0]!], lane: "hold" })
       .pipe(refusedAs("InvalidState"));

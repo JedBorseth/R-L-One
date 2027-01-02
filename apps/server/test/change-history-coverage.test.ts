@@ -12,18 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 import { RpcClient } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /** Codes at most 6 long (machines). */
 const short = () => zz("").slice(0, 6);
@@ -53,7 +42,7 @@ const steps = (
   entries: ReadonlyArray<{ action: string; table: string; label: string | null }>,
 ): Array<[string, string, string | null]> => entries.map((e) => [e.action, e.table, e.label]);
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("history of every save", (it) => {
+suite("history of every save", (it) => {
   it("names every recorded row by something Postgres can work out", function* () {
     const sql = yield* SqlClient.SqlClient;
     const tables = yield* sql<{ name: string; label: string | null; root: string | null }>`
@@ -266,10 +255,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("history of every save", (it)
         VALUES (${from}, 1, ${supplierCode}, '') RETURNING id`;
     yield* sql`UPDATE trip_pickups SET trip_no = ${to} WHERE id = ${stop!.id}`;
     for (const tripNo of [from, to]) {
-      const { entries } = yield* rpc.listRecordHistory({
-        kind: "trip",
-        key: String(tripNo),
-      });
+      const { entries } = yield* rpc.listRecordHistory({ kind: "trip", key: String(tripNo) });
       expect(entries[0]).toMatchObject({ table: "trip_pickups", label: supplierCode });
       expect(entries[0]!.fields).toEqual([
         expect.objectContaining({ field: "trip_no", before: String(from), after: String(to) }),
@@ -382,11 +368,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("history of every save", (it)
     const entries = yield* areaChanges("deliveryBoard", word);
     expect(entries.map((e) => e.action)).toEqual(["delete", "update", "insert"]);
     expect(entries[1]!.fields).toEqual([
-      expect.objectContaining({
-        field: "body",
-        before: `${word} first`,
-        after: `${word} second`,
-      }),
+      expect.objectContaining({ field: "body", before: `${word} first`, after: `${word} second` }),
     ]);
   });
 
@@ -415,10 +397,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("history of every save", (it)
     yield* rpc.deletePriceIncrease({ id: made!.id } as never);
     const [gone] = yield* areaChanges("priceIncreases", name);
     expect(gone).toMatchObject({ action: "delete", table: "price_increases", label: name });
-    const page = yield* rpc.listRecordHistory({
-      kind: "priceIncrease",
-      key: String(made!.id),
-    });
+    const page = yield* rpc.listRecordHistory({ kind: "priceIncrease", key: String(made!.id) });
     expect(steps(page.entries)).toContainEqual([
       "delete",
       "price_increase_customers",
@@ -433,12 +412,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("history of every save", (it)
     });
     const { partId } = yield* fixtures.boardPart();
     const add = (quantityDelta: number) =>
-      rpc.adjustStock({
-        confirmSharedStock: true,
-        partId,
-        quantityDelta,
-        reasonText: "ZZ found",
-      });
+      rpc.adjustStock({ confirmSharedStock: true, partId, quantityDelta, reasonText: "ZZ found" });
     yield* add(5);
     yield* add(7).pipe(viaAi);
     const movements = yield* rpc.listStockMovements({ partId });

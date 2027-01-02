@@ -1,13 +1,9 @@
 import { expect } from "@effect/vitest";
 import { planJobRolls } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A job's need of a roll grade against the rolls planned for it: every foot is needed once, held
@@ -81,11 +77,7 @@ const setup = (input: {
     return { rolls: rpc, jobs: rpc, woNo, palletIds, demand, grade, supplierCode };
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(RollStockHandlers, StockHandlers, StockReportHandlers, ProductionHandlers),
-  ),
-)("a job's rolls against its need", (it) => {
+suite("a job's rolls against its need", (it) => {
   it.prop(
     "takes the same feet in all, however much of the run a first roll has done",
     [

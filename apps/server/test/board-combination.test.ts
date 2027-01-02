@@ -6,38 +6,14 @@ import {
   emptyBoardCombination,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { firstId, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A board's linerboard combination (BoardCombination.ts): set on a board grade, or on an item
  * for a special board, and carried to every board PO raised for the item, whichever way it is
  * raised (Board to order, a board decision, or by hand).
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    EstimatingHandlers,
-    SpecHandlers,
-    PurchasingHandlers,
-    BoardDecisionHandlers,
-    ProductionHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 const gradeCombination: BoardCombination = {
   wall: "single",
@@ -104,7 +80,7 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
     return { supplier, material, specNo, woNo };
   });
 
-layer(TestLive)("linerboard combinations", (it) => {
+suite("linerboard combinations", (it) => {
   it("writes a combination on one line, outside liner first", () => {
     expect(combinationText(gradeCombination)).toBe(
       "42 lb kraft / 26 lb medium, c flute / 42 lb kraft",

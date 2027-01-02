@@ -1,30 +1,12 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, type Role, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, day, fixtures, refusedAs, rpc, sql, staffNamed, suite } from "./support.ts";
 
 /**
  * Moving a promised date (docs/sales.md, "Moved dates"), rush jobs, and telling Production of
  * new ones (docs/notifications.md, "New jobs").
  */
-
-const day = (s: string) => s as IsoDate;
-
-/** Made-up staff who can be told things. */
-const staff = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 /** An order for 100 of a made-up item with a job, due `dueOn`. */
 const orderDue = (dueOn: string) =>
@@ -41,7 +23,7 @@ const orderDue = (dueOn: string) =>
     return { client: rpc, customerCode, machine, line, order, woNo: line.worksOrderNo! };
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jobs", (it) => {
+suite("moved dates, rush and new jobs", (it) => {
   it("keeps the day first promised and counts on-time shipping from it", function* () {
     const { client, customerCode, line, order, woNo } = yield* orderDue("2033-05-02");
     const lineNow = () =>
@@ -79,7 +61,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jo
     expect(atRisk.rows.find((r) => r.woNo === woNo)).toMatchObject({ daysPastPromise: 9 });
 
     // Production may say the customer knows; saying it twice keeps who said it first.
-    const planner = yield* staff(["production"], "ZZ Planner");
+    const planner = yield* staffNamed("ZZ Planner", ["production"]);
     yield* client.recordCustomerTold({ changeId: moved.changeId }).pipe(as(planner));
     yield* client.recordCustomerTold({ changeId: moved.changeId });
     expect((yield* lineNow()).dateMove?.customerToldBy).toBe("ZZ Planner");
@@ -104,7 +86,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jo
 
   it("lets Production move a promised date, but only with a reason", function* () {
     const { client, line, order } = yield* orderDue("2033-05-16");
-    const planner = yield* staff(["production"], "ZZ Planner");
+    const planner = yield* staffNamed("ZZ Planner", ["production"]);
     const move = { targets: [{ salesOrderLineId: line.id }], dueOn: day("2033-05-23") };
     yield* client
       .rescheduleDeliveries(move)
@@ -124,9 +106,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jo
 
   it("marks a job's CAD ready with who and when, and stops nothing without it", function* () {
     const { client, machine, woNo } = yield* orderDue("2033-05-20");
-    const estimator = yield* staff(["estimating"], "ZZ Estimator");
-    const loader = yield* staff(["shopfloor"], "ZZ Loader");
-    const planner = yield* staff(["production"], "ZZ Planner");
+    const estimator = yield* staffNamed("ZZ Estimator", ["estimating"]);
+    const loader = yield* staffNamed("ZZ Loader", ["shopfloor"]);
+    const planner = yield* staffNamed("ZZ Planner", ["production"]);
     // Not marked, it plans as any job does.
     const [step] = (yield* client.getWorksOrder({ woNo })).operations;
     yield* client.planOperation({ operationId: step!.id, plannedOn: day("2033-05-18") });
@@ -235,8 +217,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("moved dates, rush and new jo
   });
 
   it("tells Production staff of a new job, but not whoever raised it", function* () {
-    const planner = yield* staff(["production"], "ZZ Planner");
-    const seller = yield* staff(["sales"], "ZZ Seller");
+    const planner = yield* staffNamed("ZZ Planner", ["production"]);
+    const seller = yield* staffNamed("ZZ Seller", ["sales"]);
     const { client, line, woNo } = yield* orderDue("2033-09-01");
     // Other test files raise jobs at the same time, and the planner is told of those too.
     const newJobs = (user: typeof planner) =>

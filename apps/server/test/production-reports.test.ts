@@ -1,12 +1,6 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Reports cover every booking in the database, and tests never clean up, so each test books
@@ -81,175 +75,172 @@ const bookedWeek = Effect.gen(function* () {
   return { production: rpc, reports: rpc, y, m1, m2, job, alice, bob, mon, tue, customerCode };
 });
 
-layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
-  "production report RPCs",
-  (it) => {
-    it("lists bookings by day, operator and job, corrections on their day", function* () {
-      const { reports, y, m1, m2, job, alice, bob, mon, tue, customerCode } = yield* bookedWeek;
-      const lines = yield* reports.productionReport({
-        from: day(`${y}-03-01`),
-        to: day(`${y}-03-31`),
-        machineCode: m1,
-      });
-      expect(
-        lines.map((l) => [
-          l.day,
-          l.operatorCode,
-          l.goodQty,
-          l.scrapQty,
-          l.setupHours,
-          l.runHours,
-          l.downHours,
-        ]),
-      ).toEqual([
-        [mon, alice, 700, 5, 0.5, 1, 0],
-        [tue, bob, 200, 0, 0, 0.3, 0.2],
-      ]);
-      expect(lines[0]).toMatchObject({
-        machineCode: m1,
-        machineDescription: "Test machine",
-        operatorName: "Test operator",
-        woNo: job.woNo,
-        orderNo: null,
-        customerCode,
-        customerName: "Test Customer",
-        areaSqFt: area(700),
-      });
-
-      // Only the days asked for; the second machine booked nothing.
-      const monday = yield* reports.productionReport({
-        from: day(mon),
-        to: day(mon),
-        machineCode: m1,
-      });
-      expect(monday.map((l) => l.day)).toEqual([mon]);
-      const none = yield* reports.productionReport({
-        from: day(`${y}-03-01`),
-        to: day(`${y}-03-31`),
-        machineCode: m2,
-      });
-      expect(none).toEqual([]);
-
-      yield* reports
-        .productionReport({ from: day(`${y}-01-01`), to: day(`${Number(y) + 1}-06-01`) })
-        .pipe(refusedAs("ValidationFailed"));
+suite("production report RPCs", (it) => {
+  it("lists bookings by day, operator and job, corrections on their day", function* () {
+    const { reports, y, m1, m2, job, alice, bob, mon, tue, customerCode } = yield* bookedWeek;
+    const lines = yield* reports.productionReport({
+      from: day(`${y}-03-01`),
+      to: day(`${y}-03-31`),
+      machineCode: m1,
+    });
+    expect(
+      lines.map((l) => [
+        l.day,
+        l.operatorCode,
+        l.goodQty,
+        l.scrapQty,
+        l.setupHours,
+        l.runHours,
+        l.downHours,
+      ]),
+    ).toEqual([
+      [mon, alice, 700, 5, 0.5, 1, 0],
+      [tue, bob, 200, 0, 0, 0.3, 0.2],
+    ]);
+    expect(lines[0]).toMatchObject({
+      machineCode: m1,
+      machineDescription: "Test machine",
+      operatorName: "Test operator",
+      woNo: job.woNo,
+      orderNo: null,
+      customerCode,
+      customerName: "Test Customer",
+      areaSqFt: area(700),
     });
 
-    it("sets standard time against booked time, with machine hours available", function* () {
-      const { reports, y, m1, mon, tue } = yield* bookedWeek;
-      const from = `${y}-03-01`;
-      const to = `${y}-03-31`;
-      const report = yield* reports.productionEfficiency({
-        from: day(from),
-        to: day(to),
-        machineCode: m1,
-      });
-      // Setup counts once, on the operation's first booking; run is good qty at 1000/h.
-      expect(report.lines.map((l) => [l.day, l.stdSetupHours, l.stdRunHours])).toEqual([
-        [mon, 0.5, 0.7],
-        [tue, 0, 0.2],
-      ]);
-      // No calendar rows that year, so the company week applies: Tuesday to Friday at
-      // 9.5 hours, and the 8-hour catch-up Monday only counts on the Monday it ran.
-      let normalDays = 0;
-      for (let d = 1; d <= 31; d++) {
-        const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
-        if (dow >= 2 && dow <= 5) normalDays++;
-      }
-      expect(report.machines).toEqual([
-        {
-          machineCode: m1,
-          availableHours: normalDays * 9.5 + 8,
-          days: [
-            { day: mon, hours: 8 },
-            { day: tue, hours: 9.5 },
-          ],
-        },
-      ]);
-
-      const otherCentre = yield* reports.productionEfficiency({
-        from: day(from),
-        to: day(to),
-        machineCode: m1,
-        costCentreCode: "ZZNONE",
-      });
-      expect(otherCentre).toEqual({ lines: [], machines: [] });
+    // Only the days asked for; the second machine booked nothing.
+    const monday = yield* reports.productionReport({
+      from: day(mon),
+      to: day(mon),
+      machineCode: m1,
     });
-
-    it("values production at standard labour and overhead", function* () {
-      const { reports, y, m1, job } = yield* bookedWeek;
-      const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
-      const [line, ...rest] = yield* reports.productionValuation(range);
-      expect(rest).toEqual([]);
-      // 0.5 h setup + 0.9 h run; crew hours 0.5 x 1 + 0.9 x 2 at 80 an hour.
-      expect(line).toMatchObject({
-        machineCode: m1,
-        woNo: job.woNo,
-        goodQty: 900,
-        stdMachineHours: 1.4,
-        stdLabourHours: 2.3,
-        labourValue: 184,
-        fixedOverheadValue: 0,
-      });
-      expect(line!.areaSqFt).toBeCloseTo(area(700) + area(200), 5);
-      const fullCrew = yield* reports.productionValuation({ ...range, fullCrewInSetup: true });
-      expect(fullCrew[0]).toMatchObject({ stdLabourHours: 2.8, labourValue: 224 });
+    expect(monday.map((l) => l.day)).toEqual([mon]);
+    const none = yield* reports.productionReport({
+      from: day(`${y}-03-01`),
+      to: day(`${y}-03-31`),
+      machineCode: m2,
     });
+    expect(none).toEqual([]);
 
-    it("counts every blank in a box in the board area made and scrapped", function* () {
-      const { reports, y, m1, job } = yield* bookedWeek;
-      const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
-      // Each box is two of its blank and one 24" x 12" second component.
-      yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
-      const [style] = yield* sql<{ id: number }>`
+    yield* reports
+      .productionReport({ from: day(`${y}-01-01`), to: day(`${Number(y) + 1}-06-01`) })
+      .pipe(refusedAs("ValidationFailed"));
+  });
+
+  it("sets standard time against booked time, with machine hours available", function* () {
+    const { reports, y, m1, mon, tue } = yield* bookedWeek;
+    const from = `${y}-03-01`;
+    const to = `${y}-03-31`;
+    const report = yield* reports.productionEfficiency({
+      from: day(from),
+      to: day(to),
+      machineCode: m1,
+    });
+    // Setup counts once, on the operation's first booking; run is good qty at 1000/h.
+    expect(report.lines.map((l) => [l.day, l.stdSetupHours, l.stdRunHours])).toEqual([
+      [mon, 0.5, 0.7],
+      [tue, 0, 0.2],
+    ]);
+    // No calendar rows that year, so the company week applies: Tuesday to Friday at
+    // 9.5 hours, and the 8-hour catch-up Monday only counts on the Monday it ran.
+    let normalDays = 0;
+    for (let d = 1; d <= 31; d++) {
+      const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
+      if (dow >= 2 && dow <= 5) normalDays++;
+    }
+    expect(report.machines).toEqual([
+      {
+        machineCode: m1,
+        availableHours: normalDays * 9.5 + 8,
+        days: [
+          { day: mon, hours: 8 },
+          { day: tue, hours: 9.5 },
+        ],
+      },
+    ]);
+
+    const otherCentre = yield* reports.productionEfficiency({
+      from: day(from),
+      to: day(to),
+      machineCode: m1,
+      costCentreCode: "ZZNONE",
+    });
+    expect(otherCentre).toEqual({ lines: [], machines: [] });
+  });
+
+  it("values production at standard labour and overhead", function* () {
+    const { reports, y, m1, job } = yield* bookedWeek;
+    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const [line, ...rest] = yield* reports.productionValuation(range);
+    expect(rest).toEqual([]);
+    // 0.5 h setup + 0.9 h run; crew hours 0.5 x 1 + 0.9 x 2 at 80 an hour.
+    expect(line).toMatchObject({
+      machineCode: m1,
+      woNo: job.woNo,
+      goodQty: 900,
+      stdMachineHours: 1.4,
+      stdLabourHours: 2.3,
+      labourValue: 184,
+      fixedOverheadValue: 0,
+    });
+    expect(line!.areaSqFt).toBeCloseTo(area(700) + area(200), 5);
+    const fullCrew = yield* reports.productionValuation({ ...range, fullCrewInSetup: true });
+    expect(fullCrew[0]).toMatchObject({ stdLabourHours: 2.8, labourValue: 224 });
+  });
+
+  it("counts every blank in a box in the board area made and scrapped", function* () {
+    const { reports, y, m1, job } = yield* bookedWeek;
+    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    // Each box is two of its blank and one 24" x 12" second component.
+    yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+    const [style] = yield* sql<{ id: number }>`
           INSERT INTO styles (style_no, flute_code, description)
           VALUES (${zz("H")}, 'ZZF', 'ZZ two-piece and lid') RETURNING id
         `;
-      yield* sql`
+    yield* sql`
           INSERT INTO style_components (style_id, component_no, description, quantity)
           VALUES (${style!.id}, 1, 'Half', 2), (${style!.id}, 2, 'Lid', 1)
         `;
-      yield* sql`
+    yield* sql`
           UPDATE spec_versions v
           SET style_id = ${style!.id}, blank2_width_16ths = 384, blank2_length_16ths = 192
           FROM parts p WHERE p.spec_version_id = v.id AND p.id = ${job.partId}
         `;
-      const boxes = (qty: number) => Math.round(qty * (2 * blankSqFt + 2) * 10) / 10;
-      const made = yield* reports.productionReport(range);
-      expect(made.map((l) => l.areaSqFt)).toEqual([boxes(700), boxes(200)]);
-      const [valued] = yield* reports.productionValuation(range);
-      expect(valued!.areaSqFt).toBeCloseTo(boxes(700) + boxes(200), 5);
-      const waste = yield* reports.productionWaste(range);
-      expect(waste.lines.map((l) => l.scrapAreaSqFt)).toEqual([boxes(5)]);
-    });
+    const boxes = (qty: number) => Math.round(qty * (2 * blankSqFt + 2) * 10) / 10;
+    const made = yield* reports.productionReport(range);
+    expect(made.map((l) => l.areaSqFt)).toEqual([boxes(700), boxes(200)]);
+    const [valued] = yield* reports.productionValuation(range);
+    expect(valued!.areaSqFt).toBeCloseTo(boxes(700) + boxes(200), 5);
+    const waste = yield* reports.productionWaste(range);
+    expect(waste.lines.map((l) => l.scrapAreaSqFt)).toEqual([boxes(5)]);
+  });
 
-    it("counts setup on the first booking that stands, not one taken back", function* () {
-      const { production, reports, y, m2, job, alice, bob, mon } = yield* bookedWeek;
-      const book = (operatorCode: string) =>
-        production.bookProduction({
-          operationId: job.operations.find((o) => o.machineCode === m2)!.id,
-          goodQty: 500,
-          setupHours: 0.5,
-          runHours: 0.5,
-          operatorCode,
-          bookedAt: at(mon),
-        });
-      const mistake = yield* book(alice);
-      yield* production.correctBooking({
-        bookingId: mistake.id,
-        goodQty: -500,
-        setupHours: -0.5,
-        runHours: -0.5,
+  it("counts setup on the first booking that stands, not one taken back", function* () {
+    const { production, reports, y, m2, job, alice, bob, mon } = yield* bookedWeek;
+    const book = (operatorCode: string) =>
+      production.bookProduction({
+        operationId: job.operations.find((o) => o.machineCode === m2)!.id,
+        goodQty: 500,
+        setupHours: 0.5,
+        runHours: 0.5,
+        operatorCode,
+        bookedAt: at(mon),
       });
-      yield* book(bob);
-      const report = yield* reports.productionEfficiency({
-        from: day(`${y}-03-01`),
-        to: day(`${y}-03-31`),
-        machineCode: m2,
-      });
-      expect(report.lines.map((l) => [l.operatorCode, l.stdSetupHours, l.stdRunHours])).toEqual([
-        [bob, 0.5, 0.5],
-      ]);
+    const mistake = yield* book(alice);
+    yield* production.correctBooking({
+      bookingId: mistake.id,
+      goodQty: -500,
+      setupHours: -0.5,
+      runHours: -0.5,
     });
-  },
-);
+    yield* book(bob);
+    const report = yield* reports.productionEfficiency({
+      from: day(`${y}-03-01`),
+      to: day(`${y}-03-31`),
+      machineCode: m2,
+    });
+    expect(report.lines.map((l) => [l.operatorCode, l.stdSetupHours, l.stdRunHours])).toEqual([
+      [bob, 0.5, 0.5],
+    ]);
+  });
+});

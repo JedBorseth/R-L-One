@@ -1,40 +1,22 @@
 import { expect } from "@effect/vitest";
 import { boardLateForRun, type IsoDate, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { addDays } from "../src/production/Calendar.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
 import {
   as,
   asRoles,
+  firstId,
   fixtures,
-  layer,
   refusedAs,
   rolledBack,
   rpc,
   sql,
-  testLayer,
+  suite,
   zz,
 } from "./support.ts";
 
-const TestLive = testLayer(
-  Layer.mergeAll(QueueHandlers, SalesOrderHandlers, PurchasingHandlers, StockHandlers),
-);
-
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /**
  * An open job for a spec on mill board from `supplierCode` (or cut from a stock sheet, or
@@ -104,7 +86,7 @@ const order = (
     return { orderNo, lineId };
   });
 
-layer(TestLive)("queues", (it) => {
+suite("queues", (it) => {
   it("follows a job's board from to order to issued", function* () {
     const supplierCode = yield* fixtures.supplier();
     const job = yield* boardJob({ supplierCode });
@@ -283,11 +265,7 @@ layer(TestLive)("queues", (it) => {
     const [po] = yield* rpc.raiseBoughtInPurchaseOrders({
       lines: [{ salesOrderLineId: lineId, supplierCode: cheap as never, quantity: 300 }],
     });
-    expect(po).toMatchObject({
-      type: "back_to_back",
-      supplierCode: cheap,
-      salesOrderNo: orderNo,
-    });
+    expect(po).toMatchObject({ type: "back_to_back", supplierCode: cheap, salesOrderNo: orderNo });
     expect(po?.lines.map((l) => [l.quantity, l.price, l.salesOrderLineId])).toEqual([
       [300, 0.9, lineId],
     ]);
@@ -474,7 +452,7 @@ const listed = (
     return line.suppliers.map((s) => names.get(s.supplierCode));
   });
 
-layer(TestLive)("the cheapest supplier of a bought-in item", (it) => {
+suite("the cheapest supplier of a bought-in item", (it) => {
   it("compares a price per thousand with a price each", function* () {
     // $900 a thousand is 90 cents.
     expect(

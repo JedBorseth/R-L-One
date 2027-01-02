@@ -1,9 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ItemFlagHandlers } from "../src/item-flags/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Item flags (Setup > Item flags; Trello card 70). Flags and what each type gets are
@@ -23,7 +20,7 @@ const costedSpec = (quoteType: string) =>
     return { ...spec, customerCode };
   });
 
-layer(testLayer(Layer.mergeAll(ItemFlagHandlers, SpecHandlers)))("item flags", (it) => {
+suite("item flags", (it) => {
   it.rolledBack("adds, renames and deletes flags; names are unique ignoring case", function* () {
     const name = zz("F");
     const added = yield* rpc.saveItemFlag({ name, colour: "teal" });
@@ -34,11 +31,7 @@ layer(testLayer(Layer.mergeAll(ItemFlagHandlers, SpecHandlers)))("item flags", (
     yield* rpc
       .saveItemFlag({ name: name.toLowerCase(), colour: "red" })
       .pipe(refusedAs("AlreadyExists"));
-    const renamed = yield* rpc.saveItemFlag({
-      id: added.id,
-      name: `${name}X`,
-      colour: "red",
-    });
+    const renamed = yield* rpc.saveItemFlag({ id: added.id, name: `${name}X`, colour: "red" });
     expect(renamed).toMatchObject({ id: added.id, name: `${name}X`, colour: "red" });
     yield* rpc.deleteItemFlag({ id: added.id });
     const setup = yield* rpc.listItemFlags();

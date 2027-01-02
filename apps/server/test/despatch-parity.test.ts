@@ -1,19 +1,17 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import {
   asRoles,
+  day,
   deliveredAsShipped,
   fixtures,
-  layer,
   refusedAs,
   rpc,
   sql,
-  testLayer,
+  suite,
   zz,
 } from "./support.ts";
 
@@ -25,7 +23,6 @@ import {
 
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
-const date = (value: string) => value as IsoDate;
 
 /** A customer with a finished part whose spec has `palletQty` per pallet and a box style. */
 const customerWithPart = (
@@ -102,7 +99,7 @@ const pallet = (partId: number, quantity: number) =>
     });
   });
 
-layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
+suite("despatch parity", (it) => {
   it("records the pallet count, pallet groups and pallets per line", function* () {
     const { customerCode, partId } = yield* customerWithPart();
     const order = yield* salesOrder(customerCode, [
@@ -260,10 +257,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
       depot,
     );
 
-    const all = yield* rpc.listDespatchableLines({
-      customerCode,
-      includeWithoutStock: true,
-    });
+    const all = yield* rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
     expect(all).toHaveLength(2);
     expect(all[0]).toMatchObject({
       salesOrderLineId: home.lineIds[0],
@@ -283,7 +277,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     const later = yield* rpc.listDespatchableLines({
       customerCode,
       includeWithoutStock: true,
-      dueFrom: date("2026-12-10"),
+      dueFrom: day("2026-12-10"),
     });
     expect(later.map((l) => l.salesOrderLineId)).toEqual([toDepot.lineIds[0]]);
     const atDepot = yield* rpc.listDespatchableLines({
@@ -313,10 +307,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
           UPDATE spec_versions v SET pallet_type_code = ${palletType}
           FROM parts p WHERE p.id = ${partId} AND v.id = p.spec_version_id
         `;
-    const typed = yield* rpc.listDespatchableLines({
-      customerCode,
-      includeWithoutStock: true,
-    });
+    const typed = yield* rpc.listDespatchableLines({ customerCode, includeWithoutStock: true });
     expect(typed[0]!.palletTypeCode).toBe(palletType);
 
     // No weight without a board: the shipper is told why the BOL has none.
@@ -338,7 +329,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
       `.pipe(Effect.flatMap(decodeIds));
 
     const result = yield* rpc.rescheduleDeliveries({
-      dueOn: date("2026-12-18"),
+      dueOn: day("2026-12-18"),
       targets: [
         { salesOrderLineId: a.lineIds[0]! },
         { salesOrderLineId: b.lineIds[0]!, callOffId: null },
@@ -369,7 +360,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     // A call-off of another line, or a closed line, is refused and nothing moves.
     yield* rpc
       .rescheduleDeliveries({
-        dueOn: date("2026-12-30"),
+        dueOn: day("2026-12-30"),
         targets: [
           { salesOrderLineId: a.lineIds[0]! },
           { salesOrderLineId: b.lineIds[0]!, callOffId: callOff!.id },
@@ -379,7 +370,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE id = ${b.lineIds[0]!}`;
     yield* rpc
       .rescheduleDeliveries({
-        dueOn: date("2026-12-30"),
+        dueOn: day("2026-12-30"),
         targets: [{ salesOrderLineId: b.lineIds[0]! }],
       })
       .pipe(refusedAs("InvalidState"));
@@ -421,7 +412,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     });
     const despatch = yield* rpc.createDespatch({
       customerCode,
-      despatchDate: date("2026-12-08"),
+      despatchDate: day("2026-12-08"),
       netWeight: 300,
       lines: [
         { salesOrderLineId: order.lineIds[0]!, quantity: 100 },
@@ -430,7 +421,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     });
     const onTime = yield* rpc.createDespatch({
       customerCode,
-      despatchDate: date("2026-12-10"),
+      despatchDate: day("2026-12-10"),
       lines: [{ salesOrderLineId: order.lineIds[1]!, quantity: 50 }],
     });
 
@@ -485,8 +476,8 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
     expect(
       yield* rpc.listDespatchHistory({
         customerCode,
-        from: date("2026-12-09"),
-        to: date("2026-12-10"),
+        from: day("2026-12-09"),
+        to: day("2026-12-10"),
       }),
     ).toHaveLength(1);
     expect(yield* rpc.listDespatchHistory({ despatchNo: onTime.despatchNo })).toHaveLength(1);

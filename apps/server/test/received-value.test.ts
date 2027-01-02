@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { PurchaseInvoiceHandlers } from "../src/purchasing/invoiceHandlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What received goods are worth adds up to what the supplier is owed: a lot price is one sum
@@ -17,16 +11,6 @@ import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
  */
 
 const today = "2033-03-31" as IsoDate;
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    OutworkHandlers,
-    ProductionHandlers,
-    PurchaseInvoiceHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-  ),
-);
 
 /** A sundry PO line for a stocked part at one price for the lot, from a new supplier. */
 const orderedLot = (quantity: number, price: number) =>
@@ -66,7 +50,7 @@ const orderedLot = (quantity: number, price: number) =>
 const total = (values: ReadonlyArray<number>) =>
   Math.round(values.reduce((s, v) => s + v, 0) * 100) / 100;
 
-layer(TestLive)("what received goods are worth", (it) => {
+suite("what received goods are worth", (it) => {
   // However the parts fall, and whether the line is closed short, met or over-received.
   it.effect.prop(
     "the receipts of a lot are owed its one sum, to the cent",

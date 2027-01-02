@@ -1,5 +1,4 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -8,11 +7,10 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
 
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
-const date = (value: string) => value as IsoDate;
 
 /** A customer with a finished part and an open order line of `quantity`. */
 const orderLine = (quantity: number) =>
@@ -94,7 +92,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
 
     const draft = yield* rpc.createDraftDespatch({
       customerCode: line.customerCode as never,
-      despatchDate: date("2026-12-18"),
+      despatchDate: day("2026-12-18"),
       haulier: "ZZ Haulage",
       lines: [{ salesOrderLineId: line.lineId, quantity: 50, palletCount: 2 }],
     });
@@ -146,9 +144,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
       })
       .pipe(refusedAs("ValidationFailed"));
 
-    const listed = yield* rpc.listDraftDespatches({
-      customerCode: line.customerCode as never,
-    });
+    const listed = yield* rpc.listDraftDespatches({ customerCode: line.customerCode as never });
     expect(listed.map((d) => d.draftNo)).toEqual([draft.draftNo]);
 
     // Confirming checks the stock as createDespatch does: 70 picked, 60 on hand.
@@ -181,10 +177,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     const confirmed = yield* rpc.getDraftDespatch({ draftNo: draft.draftNo });
     expect(confirmed).toMatchObject({ status: "confirmed", despatchNo: despatch.despatchNo });
     // A retry returns the same despatch; a second confirmation is refused.
-    const retry = yield* rpc.confirmDraftDespatch({
-      draftNo: draft.draftNo,
-      idempotencyKey: key,
-    });
+    const retry = yield* rpc.confirmDraftDespatch({ draftNo: draft.draftNo, idempotencyKey: key });
     expect(retry.despatchNo).toBe(despatch.despatchNo);
     yield* rpc.confirmDraftDespatch({ draftNo: draft.draftNo }).pipe(refusedAs("InvalidState"));
   });
@@ -266,10 +259,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
       draftNo: draft.draftNo,
       reason: "Customer rang to wait",
     });
-    expect(cancelled).toMatchObject({
-      status: "cancelled",
-      cancelReason: "Customer rang to wait",
-    });
+    expect(cancelled).toMatchObject({ status: "cancelled", cancelReason: "Customer rang to wait" });
     yield* rpc.confirmDraftDespatch({ draftNo: draft.draftNo }).pipe(refusedAs("InvalidState"));
     // Off the draft, the line is back in the "note not printed" list (it lists without
     // stock only when asked).
@@ -367,9 +357,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     const poNo = yield* backToBackPo(line, "customer");
 
     // Listed although nothing is in stock, with the PO that delivers it.
-    const [ready] = yield* rpc.listDespatchableLines({
-      customerCode: line.customerCode as never,
-    });
+    const [ready] = yield* rpc.listDespatchableLines({ customerCode: line.customerCode as never });
     expect(ready).toMatchObject({ salesOrderLineId: line.lineId, dropShipPoNo: poNo });
 
     const despatch = yield* rpc.createDespatch({
@@ -407,7 +395,7 @@ layer(testLayer(handlers))("draft despatch notes", (it) => {
     });
     const line = yield* orderLine(30);
     yield* stock(line.partId, 30);
-    const tripDate = date(`20${40 + Math.floor(Math.random() * 50)}-03-14`);
+    const tripDate = day(`20${40 + Math.floor(Math.random() * 50)}-03-14`);
     const trip = yield* rpc.createTrip({ tripDate, truckCode: truck.code });
     yield* rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.lineId] });
 

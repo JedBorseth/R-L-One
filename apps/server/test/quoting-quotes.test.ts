@@ -995,10 +995,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         title: "ZZ size search",
         inputs: { columns: { mode: "qty", values: [500] }, unitCost: 1, gpPct: 50 },
       });
-      const sent = yield* rpc.sendQuote({
-        quoteNo: first.quoteNo,
-        recipients: ["zz@example.com"],
-      });
+      const sent = yield* rpc.sendQuote({ quoteNo: first.quoteNo, recipients: ["zz@example.com"] });
       const again = yield* rpc.requoteQuote({
         quoteNo: sent.quoteNo,
         reason: "pricing",
@@ -2534,9 +2531,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(laterAck.total).toBe(1000);
       yield* rpc.cancelOrderLine({ lineId: later.line.id });
       // A cancelled order's says so to the customer, and is marked sent like any other.
-      const cancelled = yield* rpc.markOrderAcknowledgementSent({
-        orderNo: later.order.orderNo,
-      });
+      const cancelled = yield* rpc.markOrderAcknowledgementSent({ orderNo: later.order.orderNo });
       expect(cancelled).toMatchObject({ status: "cancelled", changedSinceSent: false });
       expect(cancelled.ackSentAt).not.toBeNull();
       yield* rpc.getOrderAcknowledgement({ orderNo: 2_000_000_000 }).pipe(refusedAs("NotFound"));
@@ -3417,11 +3412,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     yield* rpc.updateCustomer({ code, repCode: next.repCode as never });
     expect((yield* holders)[visit.id]).toBe(first.email);
     yield* rpc.updateCustomer({ code, repCode: first.repCode as never });
-    yield* rpc.updateCustomer({
-      code,
-      repCode: next.repCode as never,
-      moveFollowUps: true,
-    });
+    yield* rpc.updateCustomer({ code, repCode: next.repCode as never, moveFollowUps: true });
     // The quote's follow-up and what the old rep held; not somebody else's task.
     expect(yield* holders).toEqual({
       [sent.followUp!.taskId]: next.email,

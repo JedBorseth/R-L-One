@@ -2,24 +2,22 @@ import { expect } from "@effect/vitest";
 import {
   type CustomerCode,
   FOLLOWED_LINE_DAYS,
-  type IsoDate,
-  type Role,
   type StaffUser,
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 import {
   as,
   asRoles,
+  day,
   fixtures,
-  layer,
   refusedAs,
   rpc,
   sql,
-  testLayer,
+  staffNamed,
+  suite,
   testUser,
   zz,
 } from "./support.ts";
@@ -30,31 +28,12 @@ import {
  * the lines on "Orders I'm following".
  */
 
-const date = (iso: string) => iso as IsoDate;
 /** "Today" in these tests. */
-const TODAY = date("2027-06-15");
+const TODAY = day("2027-06-15");
 const daysBefore = (days: number) =>
-  date(new Date(Date.parse(`${TODAY}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10));
+  day(new Date(Date.parse(`${TODAY}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10));
 
 type Client = typeof rpc;
-
-/**
- * A member of staff with `roles` and a sign-in row. Read-only opens every record followed here,
- * and nothing is ever sent to everyone who holds it: test files running at the same time tell all
- * of Sales of a customer's request, and all managers of a stopped machine or returned goods.
- */
-const staff = (name: string, roles: ReadonlyArray<Role> = ["readonly"]) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("F").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 /** Links someone to a rep code, as an admin does on Setup › Users and roles. */
 const linkRep = (user: StaffUser, repCode: string | null) =>
@@ -83,7 +62,7 @@ const makeOrder = (customerCode: string, dueOn = "2027-06-20") =>
     const { order, line } = yield* rpc.createOrderFromSpec({
       specNo: specNo as never,
       quantity: 1000,
-      dueOn: date(dueOn),
+      dueOn: day(dueOn),
       customerPo: "ZZ-PO-7",
     });
     return {
@@ -152,14 +131,14 @@ const recordDelivery = (despatchNo: number, outcome: string, at = "2027-06-10T18
 const ship = (customerCode: string, lineId: number, quantity: number, on = "2027-06-09") =>
   rpc.createDespatch({
     customerCode: customerCode as CustomerCode,
-    despatchDate: date(on),
+    despatchDate: day(on),
     lines: [{ salesOrderLineId: lineId, quantity }],
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
+suite("following orders", (it) => {
   it("links someone to a rep in use, and only an admin does", function* () {
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staff("ZZ Rep");
+    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
     const mine = rpc.getMyPreferences().pipe(as(person));
     expect((yield* mine).repCode).toBeNull();
     yield* linkRep(person, rep).pipe(
@@ -179,13 +158,13 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
     });
     expect(yield* mine).toMatchObject({ repCode: rep, printImmediately: true });
     // Nobody new gets a retired code.
-    const other = yield* staff("ZZ Other");
+    const other = yield* staffNamed("ZZ Other", ["readonly"]);
     yield* linkRep(other, rep).pipe(refusedAs("UnknownReference", { field: "repCode" }));
   });
 
   it("narrows every list to a rep's customers, page by page, and to starred rows", function* () {
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staff("ZZ Rep");
+    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
     yield* linkRep(person, rep);
     const ours = yield* customerOf(rep);
     const theirs = yield* customerOf(null);
@@ -229,7 +208,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
         limit: 2,
         ...(after ? { after } : {}),
       });
-      const due = { dueFrom: date("2027-06-20"), dueTo: date("2027-06-20") };
+      const due = { dueFrom: day("2027-06-20"), dueTo: day("2027-06-20") };
       const orderNosOf = (rows: ReadonlyArray<{ readonly orderNo: number | null }>) =>
         [...new Set(rows.map((r) => r.orderNo))].sort((a, b) => a! - b!);
       return Effect.gen(function* () {
@@ -265,7 +244,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
     );
 
     // Someone linked to no rep has no customers of their own.
-    const unlinked = yield* staff("ZZ Nobody");
+    const unlinked = yield* staffNamed("ZZ Nobody", ["readonly"]);
     const none = yield* rpc.pageSalesOrders({ myCustomers: true }).pipe(as(unlinked));
     expect(none.rows).toEqual([]);
     // Whoever sees a list may narrow it, and sees no more of a customer for it.
@@ -278,12 +257,12 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
   it("stars a job through its order, and a stock job by itself", function* () {
     const code = yield* customerOf(null);
-    const person = yield* staff("ZZ Starrer");
+    const person = yield* staffNamed("ZZ Starrer", ["readonly"]);
     const { orderNo, woNo, partId } = yield* makeOrder(code);
     const stockJob = yield* rpc.createStockWorksOrder({
       partId,
       quantity: 100,
-      dueOn: date("2027-06-20"),
+      dueOn: day("2027-06-20"),
     });
     const stars = rpc.listStars().pipe(as(person));
     expect(yield* stars).toMatchObject({ orderNos: [], jobNos: [] });
@@ -304,17 +283,14 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
     expect((yield* stars).orderNos).toEqual([]);
     // A driver opens neither orders nor jobs.
     const driver = staffUserWithRoles(person, ["driver"]);
-    expect(yield* rpc.listStars().pipe(as(driver))).toMatchObject({
-      orderNos: [],
-      jobNos: [],
-    });
+    expect(yield* rpc.listStars().pipe(as(driver))).toMatchObject({ orderNos: [], jobNos: [] });
   });
 
   it("tells an order's watchers of its jobs and BOLs, once a call", function* () {
     const code = yield* customerOf(null, "ZZ Plant Co");
-    const follower = yield* staff("ZZ Follower");
-    const both = yield* staff("ZZ Both");
-    const jobOnly = yield* staff("ZZ Job only");
+    const follower = yield* staffNamed("ZZ Follower", ["readonly"]);
+    const both = yield* staffNamed("ZZ Both", ["readonly"]);
+    const jobOnly = yield* staffNamed("ZZ Job only", ["readonly"]);
     const { orderNo, lineId, woNo, partId } = yield* makeOrder(code);
     yield* star(follower, "salesOrder", orderNo);
     yield* star(both, "salesOrder", orderNo);
@@ -362,8 +338,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
   });
 
   it("tells a PO's watchers, and those of the order it is for, that goods arrived", function* () {
-    const watcher = yield* staff("ZZ Buyer");
-    const rep = yield* staff("ZZ Rep");
+    const watcher = yield* staffNamed("ZZ Buyer", ["readonly"]);
+    const rep = yield* staffNamed("ZZ Rep", ["readonly"]);
     const { orderNo, lineId } = yield* makeOrder(yield* customerOf(null));
     const other = yield* makeOrder(yield* customerOf(null));
     const supplierCode = yield* fixtures.supplier();
@@ -406,7 +382,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
   it("follows a line from PO to delivery, and drops it 7 days after", function* () {
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staff("ZZ Follower");
+    const person = yield* staffNamed("ZZ Follower", ["readonly"]);
     yield* linkRep(person, rep);
     const code = yield* customerOf(rep, "ZZ Tracked Co");
     const { orderNo, lineId, woNo, partId, specNo } = yield* makeOrder(code, daysBefore(3));
@@ -479,7 +455,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
     // Delivered four days before TODAY: it stays until the seventh day.
     const on = (days: number) =>
-      date(
+      day(
         new Date(Date.parse(`${daysBefore(4)}T00:00:00Z`) + days * 86_400_000)
           .toISOString()
           .slice(0, 10),
@@ -498,7 +474,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
   it("lists the most urgent first, and counts the rest", function* () {
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staff("ZZ Rep");
+    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
     yield* linkRep(person, rep);
     const code = yield* customerOf(rep);
     const later = yield* makeOrder(code, "2027-07-20");
@@ -518,8 +494,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
 
   it("tells whoever asked for a sample that it is made", function* () {
     const name = zz("Asker ");
-    const asker = yield* staff(name);
-    const watcher = yield* staff("ZZ Watcher");
+    const asker = yield* staffNamed(name, ["readonly"]);
+    const watcher = yield* staffNamed("ZZ Watcher", ["readonly"]);
     const code = yield* customerOf(null);
     const { specNo } = yield* fixtures.spec(code, { status: "pending" });
     yield* star(watcher, "spec", specNo);
@@ -559,7 +535,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
   it("watches new orders of a rep's customers, only if they asked", function* () {
     const sql = yield* SqlClient.SqlClient;
     const rep = yield* fixtures.referenceCode("rep", zz("R"));
-    const person = yield* staff("ZZ Rep");
+    const person = yield* staffNamed("ZZ Rep", ["readonly"]);
     yield* linkRep(person, rep);
     const ours = yield* customerOf(rep);
     const theirs = yield* customerOf(null);

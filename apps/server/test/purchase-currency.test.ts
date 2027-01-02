@@ -1,16 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate, PurchaseOrder } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { KitHandlers } from "../src/kits/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { PurchaseInvoiceHandlers } from "../src/purchasing/invoiceHandlers.ts";
-import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { fixtures, freeEct, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, freeEct, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Buying in US and Canadian dollars (docs/departures.md, "Buying in US dollars"), at C$1.38 to
@@ -75,20 +66,7 @@ const jobOn = (supplierMaterialId: number, boxes: number) =>
 const rateOf = (po: PurchaseOrder) => (po.currencyCode === "CAD" ? 1 : (po.exchangeRate ?? RATE));
 const inCad = (po: PurchaseOrder) => po.totalValue! * rateOf(po);
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    EstimatingHandlers,
-    KitHandlers,
-    PurchaseInvoiceHandlers,
-    PurchasingHandlers,
-    QuoteHandlers,
-    RollStockHandlers,
-    SalesOrderHandlers,
-    StockBoardHandlers,
-  ),
-);
-
-layer(TestLive)("board POs in the price's own money", (it) => {
+suite("board POs in the price's own money", (it) => {
   it.rolledBack("a US supplier's board for a job costs what its price on file says", function* () {
     yield* exchangeRate;
     const supplierCode = yield* supplierIn("USD");
@@ -199,7 +177,7 @@ layer(TestLive)("board POs in the price's own money", (it) => {
   );
 });
 
-layer(TestLive)("the cheapest board supplier across currencies", (it) => {
+suite("the cheapest board supplier across currencies", (it) => {
   it.rolledBack(
     "stock sheets are proposed from the supplier that is cheapest in Canadian dollars",
     function* () {
@@ -248,7 +226,7 @@ layer(TestLive)("the cheapest board supplier across currencies", (it) => {
   });
 });
 
-layer(TestLive)("Canadian costs on a US supplier's PO", (it) => {
+suite("Canadian costs on a US supplier's PO", (it) => {
   it.rolledBack("a kit's bought-in part is ordered at what the kit is costed at", function* () {
     yield* exchangeRate;
     /** A kit of one $1.38 part, 1,000 ordered: what the kits are costed at, and the PO. */
@@ -293,10 +271,7 @@ layer(TestLive)("Canadian costs on a US supplier's PO", (it) => {
           approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
         },
       });
-      yield* rpc.setQuotingRates({
-        ratesKey: "partition",
-        value: { chipRoll: { perTon: 690 } },
-      });
+      yield* rpc.setQuotingRates({ ratesKey: "partition", value: { chipRoll: { perTon: 690 } } });
       const quote = yield* rpc.createQuote({
         quoteType: "partition",
         customerCode: yield* fixtures.customer(),

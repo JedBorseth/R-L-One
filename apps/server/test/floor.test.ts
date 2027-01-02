@@ -10,17 +10,11 @@ import {
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { FloorHandlers } from "../src/floor/handlers.ts";
 import { countedUntil, overBookedText } from "../src/floor/TimerService.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Shop-floor timers from the owner's go-live questionnaire (2026-12-14): tablets at the
@@ -133,17 +127,7 @@ const floorAs = (user: ReturnType<typeof newStaff>) =>
     );
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      FloorHandlers,
-      OutworkHandlers,
-      ProductionHandlers,
-      ProductionReportHandlers,
-      PurchasingHandlers,
-    ),
-  ),
-)("shop floor", (it) => {
+suite("shop floor", (it) => {
   it("lists a machine's work for today in run order, what is behind first", function* () {
     const a = yield* newJob();
     const machines = [a.m1, a.m2] as const;
@@ -367,11 +351,7 @@ layer(
       wasteReasonCode: "SETUP",
       next: { kind: "down", downtimeReasonCode: "FORKLIFT" },
     });
-    expect(toDown.booking).toMatchObject({
-      goodQty: 400,
-      scrapQty: 12,
-      wasteReasonCode: "SETUP",
-    });
+    expect(toDown.booking).toMatchObject({ goodQty: 400, scrapQty: 12, wasteReasonCode: "SETUP" });
     expect(toDown.next).toMatchObject({
       kind: "down",
       downtimeReason: "Waiting for forklift",
@@ -1045,10 +1025,7 @@ layer(
     yield* backdate(next.id, 15);
     const stopped = yield* floor.stopTimer({ timerId: next.id, goodQty: 100 });
     expect(stopped.booking).toMatchObject({ goodQty: 100 });
-    expect(yield* hoursOn(op(m1))).toMatchObject({
-      runHours: about(0.67),
-      setupHours: about(0.2),
-    });
+    expect(yield* hoursOn(op(m1))).toMatchObject({ runHours: about(0.67), setupHours: about(0.2) });
     const timers = yield* sql<{ id: number; bookingId: number | null }>`
         SELECT id, booking_id AS "bookingId" FROM production_timers
         WHERE id IN (${run.id}, ${setup.id}, ${next.id})
@@ -1347,10 +1324,7 @@ layer(
     yield* sql`UPDATE job_operations SET run_hours = 8758.55 WHERE id = ${op(m1)}`.pipe(
       Effect.orDie,
     );
-    const undone = yield* production.correctBooking({
-      bookingId: booking.id,
-      runHours: -8758.55,
-    });
+    const undone = yield* production.correctBooking({ bookingId: booking.id, runHours: -8758.55 });
     expect(undone.runHours).toBe(-8758.55);
   });
 });

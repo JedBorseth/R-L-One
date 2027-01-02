@@ -1,10 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A bought-in product (version 1 of a spec bought in to receive to stock) and its part. */
 const boughtInProduct = (boughtInType: "receive_to_stock" | "supplier_despatch") =>
@@ -27,7 +23,7 @@ const newVersion = (specId: number, customerCode: string) =>
     return yield* fixtures.finishedPart(version!.id, customerCode);
   });
 
-layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it) => {
+suite("sundry and stocked-product PO entry", (it) => {
   it("codes sundry lines to an expense, defaulting the nominal from the supplier", function* () {
     const supplierCode = yield* fixtures.supplier();
     yield* sql`UPDATE suppliers SET default_nominal = '5100-ZZ' WHERE code = ${supplierCode}`;
@@ -66,10 +62,7 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
       })
       .pipe(refusedAs("ValidationFailed"));
     yield* rpc
-      .addPurchaseOrderLine({
-        poNo: po.poNo,
-        line: { description: "X", quantity: 1, packSize: 5 },
-      })
+      .addPurchaseOrderLine({ poNo: po.poNo, line: { description: "X", quantity: 1, packSize: 5 } })
       .pipe(refusedAs("ValidationFailed"));
   });
 

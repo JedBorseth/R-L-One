@@ -1,11 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { AttachmentHandlers } from "../src/attachments/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { ToolingHandlers } from "../src/tooling/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * Tooling POs carry the approved CAD from ordering to the die record (Trello card 114): each CAD
@@ -13,10 +8,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from ".
  * uploading it again; the send records which revision went; receiving checks the die against
  * it, keeps where it is shelved, and puts the PO's files on the die.
  */
-
-const TestLive = testLayer(Layer.mergeAll(AttachmentHandlers, PurchasingHandlers, ToolingHandlers));
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** A CAD kept in its row on item `specId`, approved `approvedDaysAgo` days ago (or not). */
 const itemCad = (specId: number, revision: string, approvedDaysAgo: number | null) =>
@@ -34,7 +25,7 @@ const itemCad = (specId: number, revision: string, approvedDaysAgo: number | nul
     return rows[0]!.id;
   });
 
-layer(TestLive)("tooling CAD revisions", (it) => {
+suite("tooling CAD revisions", (it) => {
   it("the item's current CAD goes on the PO and the die; the send and the receipt record it", function* () {
     const supplier = yield* fixtures.supplier();
     const customer = yield* fixtures.customer();
@@ -129,12 +120,7 @@ layer(TestLive)("tooling CAD revisions", (it) => {
         {
           poLineId: line.id,
           quantity: 1,
-          tooling: {
-            number,
-            location: "ZZ Shelf 7",
-            matches: false,
-            note: "Hand hole missing",
-          },
+          tooling: { number, location: "ZZ Shelf 7", matches: false, note: "Hand hole missing" },
         },
       ],
     });

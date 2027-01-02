@@ -1,21 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate, SpecDetail, SpecPartition } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { ItemNumbers } from "../src/shared/index.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const one = <A>(rows: ReadonlyArray<A>) => rows[0]!;
 
@@ -87,7 +74,7 @@ const createdOn = (specId: number, date: string) =>
     yield* sql`UPDATE specs SET created_at = ${date}::date WHERE id = ${specId}`;
   }).pipe(Effect.orDie);
 
-layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers)))("item RPCs", (it) => {
+suite("item RPCs", (it) => {
   it("keeps each component's blank and scores, for a style that has the components", function* () {
     const customerCode = yield* fixtures.customer();
     const { styleId } = yield* styleWithRoute;
@@ -239,10 +226,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers)))("item RPCs", 
         `;
       return one(rows).id;
     }).pipe(Effect.orDie);
-    const boarded = yield* rpc.updateSpecVersion({
-      specNo: spec.specNo,
-      stockBoardPartId: partId,
-    });
+    const boarded = yield* rpc.updateSpecVersion({ specNo: spec.specNo, stockBoardPartId: partId });
     expect(boarded.stockBoardPartId).toBe(partId);
     yield* rpc
       .updateSpecVersion({ specNo: spec.specNo, supplierMaterialId: sm })
@@ -1387,11 +1371,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers)))("item RPCs", 
     const before = yield* rpc.getSpec({ specNo: first.specNo });
     expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
 
-    const saved = yield* rpc.setToolLocation({
-      kind: "die",
-      ref: ` ${die} `,
-      location: " B-12 ",
-    });
+    const saved = yield* rpc.setToolLocation({ kind: "die", ref: ` ${die} `, location: " B-12 " });
     expect(saved).toMatchObject({ kind: "die", ref: die, location: "B-12" });
     yield* rpc.setToolLocation({ kind: "plate", ref: plate, location: "Cabinet 3" });
     const both = yield* rpc.getSpec({ specNo: first.specNo });

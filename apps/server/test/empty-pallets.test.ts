@@ -1,16 +1,8 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, palletsToOrderQty } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { EmptyPalletHandlers } from "../src/stock/emptyPalletHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(EmptyPalletHandlers, ProductionHandlers, PurchasingHandlers),
-);
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 const CodeRow = Schema.Struct({ code: Schema.NullOr(Schema.String), active: Schema.Boolean });
 const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(CodeRow));
@@ -18,7 +10,7 @@ const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(CodeRow));
 /** A size no other test has: "ZZAB x 48". */
 const newSize = () => `${zz().slice(0, 6)} x 48`;
 
-layer(TestLive)("empty pallets", (it) => {
+suite("empty pallets", (it) => {
   it("proposes what open jobs and the minimum need, less on hand and on order", () => {
     const base = { onHand: 0, onOrder: 0, minStock: 0, demand: 0, orderQty: 0 };
     expect(palletsToOrderQty(base)).toBe(0);

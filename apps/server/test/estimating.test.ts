@@ -1,9 +1,6 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
-const day = (s: string) => s as IsoDate;
 /** A fresh 6-character code for flutes and machines. */
 const code6 = () => zz().slice(0, 6);
 /** A random day in 2090, so repeated runs rarely share a calendar day. */
@@ -12,7 +9,7 @@ const futureDay = () => {
   return day(d.toISOString().slice(0, 10));
 };
 
-layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
+suite("estimating RPCs", (it) => {
   it("creates a style with a route filled from the machine standards", function* () {
     const flute = code6();
     yield* rpc.upsertFlute({ code: flute });

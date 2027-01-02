@@ -1,10 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { OrderEntryHandlers } from "../src/sales/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The US$ prices of an item's breaks (docs/sales.md, "Orders in US dollars"): what the item page
@@ -33,7 +30,7 @@ const itemIn = (currency: "CAD" | "USD") =>
     return { customerCode, ...spec };
   }).pipe(Effect.orDie);
 
-layer(testLayer(Layer.mergeAll(OrderEntryHandlers, SpecHandlers)))("an item's US$ prices", (it) => {
+suite("an item's US$ prices", (it) => {
   /** What order entry proposes for each of `quantities`, per the item's price unit. */
   const proposed = (specNo: string, quantities: ReadonlyArray<number>) =>
     Effect.forEach(quantities, (quantity) =>

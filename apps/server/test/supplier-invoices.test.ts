@@ -5,30 +5,14 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { FinanceHandlers } from "../src/finance/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import {
-  PurchaseInvoiceHandlers,
-  SupplierReturnHandlers,
-} from "../src/purchasing/invoiceHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Supplier returns (PCKt001err, PCKp062), supplier invoice matching (PCKt017) and the
  * unallocated receipts it leaves (PCKp066), and the order book's invoice columns (PCKt008).
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    PurchasingHandlers,
-    SupplierReturnHandlers,
-    PurchaseInvoiceHandlers,
-    FinanceHandlers,
-  ),
-);
 
 const decodeNumbers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Number })),
@@ -126,7 +110,7 @@ const stockOf = (partId: number) =>
       SELECT coalesce(sum(quantity), 0)::float8 AS value FROM pallets WHERE part_id = ${partId}
     `);
 
-layer(TestLive)("supplier returns and invoices", (it) => {
+suite("supplier returns and invoices", (it) => {
   it("returns goods to the supplier, putting stock and the PO line right", function* () {
     const r = yield* receivedPo;
     expect(yield* stockOf(r.partId)).toBe(10);
@@ -230,10 +214,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
 
     // For a credit: 7 off two pallets, back on both, and the follow-up is no longer asked for.
     const credit = yield* rpc.returnToSupplier({ ...back, quantity: 7 });
-    const cancelled = yield* rpc.cancelSupplierReturn({
-      id: credit.id,
-      reason: "ZZ wrong GRN",
-    });
+    const cancelled = yield* rpc.cancelSupplierReturn({ id: credit.id, reason: "ZZ wrong GRN" });
     expect(cancelled).toMatchObject({ cancelReason: "ZZ wrong GRN", cancelledByName: "ZZ Test" });
     expect(
       yield* sql`
@@ -250,11 +231,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
     expect(followUps[0]!.clearedAt).not.toBeNull();
 
     // To be sent again: refused once the replacement is in, until that receipt is cancelled.
-    const replace = yield* rpc.returnToSupplier({
-      ...back,
-      quantity: 10,
-      expectReplacement: true,
-    });
+    const replace = yield* rpc.returnToSupplier({ ...back, quantity: 10, expectReplacement: true });
     expect(yield* line).toMatchObject({ receivedQty: 0, status: "open" });
     const second = yield* rpc.receiveGoods({
       poNo: r.poNo,
@@ -275,11 +252,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
 
   it("keeps a return the supplier has credited", function* () {
     const r = yield* receivedPo;
-    const ret = yield* rpc.returnToSupplier({
-      grnLineId: r.grnLineId,
-      quantity: 2,
-      reason: "ZZ",
-    });
+    const ret = yield* rpc.returnToSupplier({ grnLineId: r.grnLineId, quantity: 2, reason: "ZZ" });
     const { followUps } = yield* rpc.getPurchaseOrder({ poNo: r.poNo });
     yield* rpc.clearPurchaseFollowUp({ id: followUps[0]!.id, note: "ZZ credit 77" });
     const refused = yield* rpc.cancelSupplierReturn({ id: ret.id, reason: "ZZ" }).pipe(Effect.flip);
@@ -363,10 +336,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       { invoiceNo, lineNo: 2, isCharge: true, poNo: null, value: 15, invoiceTotal: 25.4 },
     ]);
     expect(
-      yield* rpc.exportPurchaseInvoiceLines({
-        supplierCode: r.supplierCode,
-        status: "posted",
-      }),
+      yield* rpc.exportPurchaseInvoiceLines({ supplierCode: r.supplierCode, status: "posted" }),
     ).toEqual([]);
 
     const left = yield* rpc.listUnallocatedReceipts({ supplierCode: r.supplierCode });
@@ -594,10 +564,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
     const state = Effect.gen(function* () {
       const [found] = yield* rpc.listPurchaseInvoices({ supplierCode });
       const totals = yield* rpc.getSupplierPostingTotals({ supplierCode });
-      const listed = yield* rpc.listPurchaseInvoices({
-        supplierCode,
-        changedSinceExport: true,
-      });
+      const listed = yield* rpc.listPurchaseInvoices({ supplierCode, changedSinceExport: true });
       const [file] = (yield* rpc.listAccountingExports({ limit: 200 })).filter(
         (f) =>
           f.changed.some((d) => d.id === bill.id && f.kind === "supplier_invoices") ||
@@ -797,10 +764,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
           AND action = 'update'
         ORDER BY id DESC LIMIT 1
       `;
-    expect(kept).toEqual({
-      invoiceNo: [bill.invoiceNo, invoiceNo],
-      dueDate: ["2026-02-14", null],
-    });
+    expect(kept).toEqual({ invoiceNo: [bill.invoiceNo, invoiceNo], dueDate: ["2026-02-14", null] });
 
     const refuse = (change: object) =>
       rpc.updatePurchaseInvoice({ id: bill.id, ...change }).pipe(Effect.flip);

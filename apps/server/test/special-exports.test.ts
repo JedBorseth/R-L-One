@@ -1,19 +1,7 @@
 import { expect } from "@effect/vitest";
 import { type SpecStatus, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { SpecialExportHandlers } from "../src/special-exports/handlers.ts";
-import {
-  as,
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { as, asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /** RFC 4180 CSV back into rows of fields (quoted fields may hold commas, quotes, CRLF). */
 const parseCsv = (text: string): Array<Array<string>> => {
@@ -74,7 +62,7 @@ const salesWithoutContacts = new StaffUser({
   permissions: ["sales.view"],
 });
 
-layer(testLayer(SpecialExportHandlers))("Special Routines exports", (it) => {
+suite("Special Routines exports", (it) => {
   it("exports items one row per quantity break, prices only for prices.view", function* () {
     const customer = yield* fixtures.customer(zz("X"), { name: "ZZ Société, Ltée" });
     const { specNo } = yield* fixtures.spec(customer);
@@ -223,10 +211,7 @@ layer(testLayer(SpecialExportHandlers))("Special Routines exports", (it) => {
       accountType: "prospect",
     });
     expect(surnames(prospects.csv)).toEqual(["Mailme"]);
-    const lapsedOnly = yield* rpc.exportMarketingContacts({
-      sectorCode: sector,
-      lapsedOnly: true,
-    });
+    const lapsedOnly = yield* rpc.exportMarketingContacts({ sectorCode: sector, lapsedOnly: true });
     expect(surnames(lapsedOnly.csv)).toEqual(["Former"]);
 
     // No further contact: the whole account is left out.

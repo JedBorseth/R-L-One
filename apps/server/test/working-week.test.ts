@@ -1,15 +1,10 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate, sheetMisfits } from "@rl-one/domain";
+import { businessDate, sheetMisfits } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { describe, it as vit } from "vitest";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { suggestJob } from "../src/production/PlanSuggestions.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { fixtures, layer, refusedAs, rolledBack, rpc, sql, testLayer } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { day, fixtures, refusedAs, rolledBack, rpc, sql, suite } from "./support.ts";
 
 /** The owner's week: Monday catch-up 8 h, Tuesday to Friday 9.5 h, weekends closed. */
 const ownersWeek: CalendarView = {
@@ -151,240 +146,223 @@ const unplan = (woNo: number) =>
     yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
   });
 
-layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))(
-  "working week and suggestions",
-  (it) => {
-    it("resolves days from the working week, machine overrides and dated rows", function* () {
-      const plain = yield* fixtures.machine();
-      const long = yield* fixtures.machine();
+suite("working week and suggestions", (it) => {
+  it("resolves days from the working week, machine overrides and dated rows", function* () {
+    const plain = yield* fixtures.machine();
+    const long = yield* fixtures.machine();
 
-      const company = yield* rpc.workingWeek({});
-      expect(company.company.map((d) => [d.weekday, d.hours, d.catchUp])).toEqual([
-        [1, 8, true],
-        [2, 9.5, false],
-        [3, 9.5, false],
-        [4, 9.5, false],
-        [5, 9.5, false],
-        [6, 0, false],
-        [7, 0, false],
-      ]);
+    const company = yield* rpc.workingWeek({});
+    expect(company.company.map((d) => [d.weekday, d.hours, d.catchUp])).toEqual([
+      [1, 8, true],
+      [2, 9.5, false],
+      [3, 9.5, false],
+      [4, 9.5, false],
+      [5, 9.5, false],
+      [6, 0, false],
+      [7, 0, false],
+    ]);
 
-      // A few machines run 10-hour Mondays.
-      const week = yield* rpc.setWorkingWeekDay({
-        machineCode: long,
-        weekday: 1,
-        hours: 10,
-        catchUp: true,
-      });
-      expect(week.overrides.map((d) => [d.machineCode, d.weekday, d.hours, d.catchUp])).toEqual([
-        [long, 1, 10, true],
-      ]);
-      yield* rpc
-        .setWorkingWeekDay({ machineCode: long, weekday: 6, hours: 0, catchUp: true })
-        .pipe(refusedAs("ValidationFailed"));
-      yield* rpc.workingWeek({ machineCode: "ZZNONE" }).pipe(refusedAs("NotFound"));
+    // A few machines run 10-hour Mondays.
+    const week = yield* rpc.setWorkingWeekDay({
+      machineCode: long,
+      weekday: 1,
+      hours: 10,
+      catchUp: true,
+    });
+    expect(week.overrides.map((d) => [d.machineCode, d.weekday, d.hours, d.catchUp])).toEqual([
+      [long, 1, 10, true],
+    ]);
+    yield* rpc
+      .setWorkingWeekDay({ machineCode: long, weekday: 6, hours: 0, catchUp: true })
+      .pipe(refusedAs("ValidationFailed"));
+    yield* rpc.workingWeek({ machineCode: "ZZNONE" }).pipe(refusedAs("NotFound"));
 
-      // A Saturday overtime shift on one machine, marked catch-up.
-      yield* sql`
+    // A Saturday overtime shift on one machine, marked catch-up.
+    yield* sql`
         INSERT INTO calendar_days (machine_code, day, hours, catch_up)
         VALUES (${long}, '2033-03-12', 5, true)
       `;
-      const schedule = yield* rpc.machineSchedule({
-        from: day("2033-03-07"),
-        to: day("2033-03-13"),
-      });
-      const days = (code: string) =>
-        schedule.days
-          .filter((d) => d.machineCode === code)
-          .map((d) => [d.capacityHours, d.catchUp]);
-      expect(days(plain)).toEqual([
-        [8, true],
-        [9.5, false],
-        [9.5, false],
-        [9.5, false],
-        [9.5, false],
-        [0, false],
-        [0, false],
-      ]);
-      expect(days(long)).toEqual([
-        [10, true],
-        [9.5, false],
-        [9.5, false],
-        [9.5, false],
-        [9.5, false],
-        [5, true],
-        [0, false],
-      ]);
+    const schedule = yield* rpc.machineSchedule({ from: day("2033-03-07"), to: day("2033-03-13") });
+    const days = (code: string) =>
+      schedule.days.filter((d) => d.machineCode === code).map((d) => [d.capacityHours, d.catchUp]);
+    expect(days(plain)).toEqual([
+      [8, true],
+      [9.5, false],
+      [9.5, false],
+      [9.5, false],
+      [9.5, false],
+      [0, false],
+      [0, false],
+    ]);
+    expect(days(long)).toEqual([
+      [10, true],
+      [9.5, false],
+      [9.5, false],
+      [9.5, false],
+      [9.5, false],
+      [5, true],
+      [0, false],
+    ]);
 
-      const cleared = yield* rpc.clearWorkingWeekDay({ machineCode: long, weekday: 1 });
-      expect(cleared.overrides).toEqual([]);
+    const cleared = yield* rpc.clearWorkingWeekDay({ machineCode: long, weekday: 1 });
+    expect(cleared.overrides).toEqual([]);
+  });
+
+  it("plans by hand onto a catch-up Monday, but pushes later operations past it", function* () {
+    const m1 = yield* fixtures.machine();
+    const m2 = yield* fixtures.machine();
+    const { client, ops } = yield* stockJob([m1, m2], "2033-03-31");
+    yield* client.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
+    const planned = yield* client.planOperation({
+      operationId: ops[0]!.id,
+      plannedOn: day("2033-03-07"),
     });
+    // m1 stays on the catch-up Monday it was put on; m2 is pushed to Tuesday.
+    expect(planned.map((o) => o.plannedOn)).toEqual(["2033-03-07", "2033-03-08"]);
+  });
 
-    it("plans by hand onto a catch-up Monday, but pushes later operations past it", function* () {
-      const m1 = yield* fixtures.machine();
-      const m2 = yield* fixtures.machine();
-      const { client, ops } = yield* stockJob([m1, m2], "2033-03-31");
-      yield* client.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
-      const planned = yield* client.planOperation({
-        operationId: ops[0]!.id,
-        plannedOn: day("2033-03-07"),
-      });
-      // m1 stays on the catch-up Monday it was put on; m2 is pushed to Tuesday.
-      expect(planned.map((o) => o.plannedOn)).toEqual(["2033-03-07", "2033-03-08"]);
-    });
+  it("suggests plan dates back from the due date and plans them when accepted", function* () {
+    const m1 = yield* fixtures.machine();
+    const m2 = yield* fixtures.machine();
+    // Due Wednesday 2040-03-07 (see the suggestJob tests). A new job is planned on its
+    // suggestions straight away; taken back to the drawer, they are offered to accept.
+    const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
+    expect(ops.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+    yield* unplan(job.woNo);
 
-    it("suggests plan dates back from the due date and plans them when accepted", function* () {
-      const m1 = yield* fixtures.machine();
-      const m2 = yield* fixtures.machine();
-      // Due Wednesday 2040-03-07 (see the suggestJob tests). A new job is planned on its
-      // suggestions straight away; taken back to the drawer, they are offered to accept.
-      const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
-      expect(ops.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-      yield* unplan(job.woNo);
+    // The planning buffer is company-wide, and other test files read it (order-status ETAs)
+    // while this one runs: the rest runs in a transaction that is always rolled back.
+    yield* rolledBack(
+      Effect.gen(function* () {
+        const settings = yield* rpc.updatePlanningSettings({ bufferDays: 1 });
+        expect(settings.bufferDays).toBe(1);
 
-      // The planning buffer is company-wide, and other test files read it (order-status ETAs)
-      // while this one runs: the rest runs in a transaction that is always rolled back.
-      yield* rolledBack(
-        Effect.gen(function* () {
-          const settings = yield* rpc.updatePlanningSettings({ bufferDays: 1 });
-          expect(settings.bufferDays).toBe(1);
+        expect(job.sheetWidth16ths).toBe(293);
+        expect(job.sheetLength16ths).toBe(736);
+        const unplanned = (yield* rpc.unplannedOperations()).filter((o) => o.woNo === job.woNo);
+        expect(unplanned.map((o) => [o.sheetWidth16ths, o.sheetLength16ths])).toEqual([
+          [293, 736],
+          [293, 736],
+        ]);
 
-          expect(job.sheetWidth16ths).toBe(293);
-          expect(job.sheetLength16ths).toBe(736);
-          const unplanned = (yield* rpc.unplannedOperations()).filter((o) => o.woNo === job.woNo);
-          expect(unplanned.map((o) => [o.sheetWidth16ths, o.sheetLength16ths])).toEqual([
-            [293, 736],
-            [293, 736],
-          ]);
-
-          const suggested = yield* rpc.planSuggestions({ woNo: job.woNo });
-          expect(
-            suggested.map((s) => [s.operationId, s.machineCode, s.suggestedOn, s.late]),
-          ).toEqual([
+        const suggested = yield* rpc.planSuggestions({ woNo: job.woNo });
+        expect(suggested.map((s) => [s.operationId, s.machineCode, s.suggestedOn, s.late])).toEqual(
+          [
             [ops[0]!.id, m1, "2040-03-02", false],
             [ops[1]!.id, m2, "2040-03-06", false],
-          ]);
-          expect(suggested[0]).toMatchObject({
-            machineHours: 1.5,
-            days: 1,
-            finishesAfterDue: false,
-          });
-          const all = yield* rpc.planSuggestions({});
-          expect(all.filter((s) => s.woNo === job.woNo)).toHaveLength(2);
+          ],
+        );
+        expect(suggested[0]).toMatchObject({ machineHours: 1.5, days: 1, finishesAfterDue: false });
+        const all = yield* rpc.planSuggestions({});
+        expect(all.filter((s) => s.woNo === job.woNo)).toHaveLength(2);
 
-          // A bigger buffer moves the suggestion earlier.
-          yield* rpc.updatePlanningSettings({ bufferDays: 2 });
-          const buffered = yield* rpc.planSuggestions({ woNo: job.woNo });
-          expect(buffered.map((s) => s.suggestedOn)).toEqual(["2040-03-01", "2040-03-02"]);
-          yield* rpc.updatePlanningSettings({ bufferDays: 1 });
+        // A bigger buffer moves the suggestion earlier.
+        yield* rpc.updatePlanningSettings({ bufferDays: 2 });
+        const buffered = yield* rpc.planSuggestions({ woNo: job.woNo });
+        expect(buffered.map((s) => s.suggestedOn)).toEqual(["2040-03-01", "2040-03-02"]);
+        yield* rpc.updatePlanningSettings({ bufferDays: 1 });
 
-          // Accept the first only, then the rest.
-          const first = yield* rpc.acceptPlanSuggestions({ operationIds: [ops[0]!.id] });
-          expect(first.map((s) => s.operationId)).toEqual([ops[0]!.id]);
-          const rest = yield* rpc.planSuggestions({ woNo: job.woNo });
-          expect(rest.map((s) => [s.operationId, s.suggestedOn])).toEqual([
-            [ops[1]!.id, "2040-03-06"],
-          ]);
-          yield* rpc.acceptPlanSuggestions({ operationIds: [ops[1]!.id] });
-          const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
-          expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-          expect(yield* rpc.planSuggestions({ woNo: job.woNo })).toEqual([]);
-          // Accepting again changes nothing.
-          expect(yield* rpc.acceptPlanSuggestions({ operationIds: [ops[0]!.id] })).toEqual([]);
-        }),
-      );
-    });
+        // Accept the first only, then the rest.
+        const first = yield* rpc.acceptPlanSuggestions({ operationIds: [ops[0]!.id] });
+        expect(first.map((s) => s.operationId)).toEqual([ops[0]!.id]);
+        const rest = yield* rpc.planSuggestions({ woNo: job.woNo });
+        expect(rest.map((s) => [s.operationId, s.suggestedOn])).toEqual([
+          [ops[1]!.id, "2040-03-06"],
+        ]);
+        yield* rpc.acceptPlanSuggestions({ operationIds: [ops[1]!.id] });
+        const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
+        expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+        expect(yield* rpc.planSuggestions({ woNo: job.woNo })).toEqual([]);
+        // Accepting again changes nothing.
+        expect(yield* rpc.acceptPlanSuggestions({ operationIds: [ops[0]!.id] })).toEqual([]);
+      }),
+    );
+  });
 
-    it.rolledBack(
-      "proposes due dates over the plant's closures, on a day it is open",
-      function* () {
-        const proposed = (from: string, days?: number) =>
-          rpc
-            .proposedDueDate({ from: day(from), ...(days === undefined ? {} : { days }) })
-            .pipe(Effect.map((p) => p.dueOn));
-        // Friday 2040-03-02. Weekends count as days, but nothing is due on one.
-        expect(yield* proposed("2040-03-02", 0)).toBe("2040-03-02");
-        expect(yield* proposed("2040-03-02", 1)).toBe("2040-03-05");
-        expect(yield* proposed("2040-03-02", 5)).toBe("2040-03-07");
+  it.rolledBack("proposes due dates over the plant's closures, on a day it is open", function* () {
+    const proposed = (from: string, days?: number) =>
+      rpc
+        .proposedDueDate({ from: day(from), ...(days === undefined ? {} : { days }) })
+        .pipe(Effect.map((p) => p.dueOn));
+    // Friday 2040-03-02. Weekends count as days, but nothing is due on one.
+    expect(yield* proposed("2040-03-02", 0)).toBe("2040-03-02");
+    expect(yield* proposed("2040-03-02", 1)).toBe("2040-03-05");
+    expect(yield* proposed("2040-03-02", 5)).toBe("2040-03-07");
 
-        // Shut Monday to Wednesday, and one machine down on Thursday, which is no closure.
-        const machine = yield* fixtures.machine();
-        yield* sql`
+    // Shut Monday to Wednesday, and one machine down on Thursday, which is no closure.
+    const machine = yield* fixtures.machine();
+    yield* sql`
           INSERT INTO calendar_days (machine_code, day, hours)
           VALUES (NULL, '2040-03-05', 0), (NULL, '2040-03-06', 0), (NULL, '2040-03-07', 0),
                  (${machine}, '2040-03-08', 0)
         `;
-        expect(yield* proposed("2040-03-02", 1)).toBe("2040-03-08");
-        // Five days on is three more for the closure: Saturday, so Monday.
-        expect(yield* proposed("2040-03-02", 5)).toBe("2040-03-12");
+    expect(yield* proposed("2040-03-02", 1)).toBe("2040-03-08");
+    // Five days on is three more for the closure: Saturday, so Monday.
+    expect(yield* proposed("2040-03-02", 5)).toBe("2040-03-12");
 
-        // With no days given, the sales lead time.
-        yield* rpc.setLeadTimes({ salesDays: 4, purchaseDays: 0 });
-        expect(yield* proposed("2040-03-02")).toBe("2040-03-09");
-      },
-    );
+    // With no days given, the sales lead time.
+    yield* rpc.setLeadTimes({ salesDays: 4, purchaseDays: 0 });
+    expect(yield* proposed("2040-03-02")).toBe("2040-03-09");
+  });
 
-    it.rolledBack("takes a holiday put on every machine as the plant's", function* () {
-      const proposed = (from: string, days: number) =>
-        rpc.proposedDueDate({ from: day(from), days }).pipe(Effect.map((p) => p.dueOn));
-      const boardBy = (due: string) =>
-        sql<{ day: string }>`
+  it.rolledBack("takes a holiday put on every machine as the plant's", function* () {
+    const proposed = (from: string, days: number) =>
+      rpc.proposedDueDate({ from: day(from), days }).pipe(Effect.map((p) => p.dueOn));
+    const boardBy = (due: string) =>
+      sql<{ day: string }>`
               SELECT plant_working_days_before(${due}::date, 1)::text AS day
             `.pipe(Effect.map(([row]) => row!.day));
-      // Wednesday 2040-04-04, as the import brings a holiday over: machine by machine.
-      yield* fixtures.machine();
-      expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
-      expect(yield* boardBy("2040-04-05")).toBe("2040-04-04");
-      yield* sql`
+    // Wednesday 2040-04-04, as the import brings a holiday over: machine by machine.
+    yield* fixtures.machine();
+    expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
+    expect(yield* boardBy("2040-04-05")).toBe("2040-04-04");
+    yield* sql`
             INSERT INTO calendar_days (machine_code, day, hours, day_class)
             SELECT code, '2040-04-04', 0, 'holiday' FROM machines WHERE active
           `;
-      expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
-      // Nor is it counted in a lead time.
-      expect(yield* proposed("2040-04-03", 1)).toBe("2040-04-05");
-      expect(yield* boardBy("2040-04-05")).toBe("2040-04-03");
-      // A machine added since has no holiday of its own, and the plant is still shut.
-      yield* fixtures.machine();
-      expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
-      // The plant's own row says otherwise.
-      yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
+    expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
+    // Nor is it counted in a lead time.
+    expect(yield* proposed("2040-04-03", 1)).toBe("2040-04-05");
+    expect(yield* boardBy("2040-04-05")).toBe("2040-04-03");
+    // A machine added since has no holiday of its own, and the plant is still shut.
+    yield* fixtures.machine();
+    expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-05");
+    // The plant's own row says otherwise.
+    yield* sql`INSERT INTO calendar_days (machine_code, day, hours)
                      VALUES (NULL, '2040-04-04', 8)`;
-      expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
-    });
+    expect(yield* proposed("2040-04-04", 0)).toBe("2040-04-04");
+  });
 
-    it.rolledBack("plans several accepted suggestions in one call", function* () {
-      const m1 = yield* fixtures.machine();
-      const m2 = yield* fixtures.machine();
-      const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
-      yield* unplan(job.woNo);
-      // After the job has its number, the order the other tests that change it lock the two in.
-      yield* rpc.updatePlanningSettings({ bufferDays: 1 });
+  it.rolledBack("plans several accepted suggestions in one call", function* () {
+    const m1 = yield* fixtures.machine();
+    const m2 = yield* fixtures.machine();
+    const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
+    yield* unplan(job.woNo);
+    // After the job has its number, the order the other tests that change it lock the two in.
+    yield* rpc.updatePlanningSettings({ bufferDays: 1 });
 
-      const accepted = yield* rpc.acceptPlanSuggestions({
-        operationIds: [ops[0]!.id, ops[1]!.id],
-      });
-      expect(accepted.map((s) => [s.operationId, s.suggestedOn])).toEqual([
-        [ops[0]!.id, "2040-03-02"],
-        [ops[1]!.id, "2040-03-06"],
-      ]);
-      const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
-      expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-    });
+    const accepted = yield* rpc.acceptPlanSuggestions({ operationIds: [ops[0]!.id, ops[1]!.id] });
+    expect(accepted.map((s) => [s.operationId, s.suggestedOn])).toEqual([
+      [ops[0]!.id, "2040-03-02"],
+      [ops[1]!.id, "2040-03-06"],
+    ]);
+    const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
+    expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+  });
 
-    it("flags a job whose suggested start has passed and suggests it from today", function* () {
-      const m1 = yield* fixtures.machine();
-      const { client, job } = yield* stockJob([m1], "2020-01-07");
-      const today = businessDate();
-      // Made behind, it is planned from today.
-      const planned = job.operations[0]!.plannedOn!;
-      expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
-      yield* unplan(job.woNo);
-      const [only] = yield* client.planSuggestions({ woNo: job.woNo });
-      expect(only!.late).toBe(true);
-      expect(only!.finishesAfterDue).toBe(true);
-      expect(only!.latestStart < today).toBe(true);
-      expect(only!.suggestedOn >= today).toBe(true);
-      expect(only!.suggestedOn <= addDays(today, 7)).toBe(true);
-    });
-  },
-);
+  it("flags a job whose suggested start has passed and suggests it from today", function* () {
+    const m1 = yield* fixtures.machine();
+    const { client, job } = yield* stockJob([m1], "2020-01-07");
+    const today = businessDate();
+    // Made behind, it is planned from today.
+    const planned = job.operations[0]!.plannedOn!;
+    expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
+    yield* unplan(job.woNo);
+    const [only] = yield* client.planSuggestions({ woNo: job.woNo });
+    expect(only!.late).toBe(true);
+    expect(only!.finishesAfterDue).toBe(true);
+    expect(only!.latestStart < today).toBe(true);
+    expect(only!.suggestedOn >= today).toBe(true);
+    expect(only!.suggestedOn <= addDays(today, 7)).toBe(true);
+  });
+});

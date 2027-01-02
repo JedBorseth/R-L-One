@@ -1,13 +1,7 @@
 import { expect } from "@effect/vitest";
 import { checkSheet } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SheetSizeHandlers } from "../src/sheet-sizes/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Die-cut sheet sizes (Trello card 101): Setup > Supplier sheet limits, the item's die size and
@@ -15,20 +9,8 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.t
  * are company-wide, so tests that change them run `rolledBack`. Suppliers are made up (ZZ).
  */
 
-const TestLive = testLayer(
-  Layer.mergeAll(SheetSizeHandlers, SpecHandlers, PurchasingHandlers, ProductionHandlers),
-);
-
 /** Inches to sixteenths. */
 const s = (inches: number) => Math.round(inches * 16);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /** The card's five board suppliers as made-up ZZ suppliers A–E, with their limits (inches). */
 const CARD_LIMITS = [
@@ -55,7 +37,7 @@ const fiveSuppliers = Effect.gen(function* () {
   return { rpc, codes };
 });
 
-layer(TestLive)("die-cut sheet sizes", (it) => {
+suite("die-cut sheet sizes", (it) => {
   it.rolledBack(
     "checks a 19 x 23.5 sheet against the limits, and a change in Setup clears B",
     function* () {

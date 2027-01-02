@@ -1,22 +1,8 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import {
-  asRoles,
-  fixtures,
-  inSnapshot,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  zz,
-} from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, inSnapshot, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A stock job for `quantity` of a fresh customer's part over one fresh machine, due on
@@ -40,7 +26,7 @@ const stockJob = (quantity = 1000, dueOn = "2034-05-01") =>
     return { client: rpc, customerCode, machine, partId, job, book };
   });
 
-layer(testLayer(ProductionHandlers))("production list, stock jobs and stock receipts", (it) => {
+suite("production list, stock jobs and stock receipts", (it) => {
   it("values a stock job's stock at the item's cost", function* () {
     const { client, job, book } = yield* stockJob(1000);
     yield* book(1000);
@@ -89,10 +75,7 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
       outstandingOnly: true,
     });
     expect(stillOutstanding.map((w) => w.woNo)).toEqual([first.job.woNo]);
-    const cancelled = yield* client.listWorksOrders({
-      search: customerCode,
-      status: "cancelled",
-    });
+    const cancelled = yield* client.listWorksOrders({ search: customerCode, status: "cancelled" });
     expect(cancelled.map((w) => w.woNo)).toEqual([second.woNo]);
   });
 

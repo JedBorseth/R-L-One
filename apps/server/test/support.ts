@@ -4,6 +4,7 @@ import { expect, type Vitest, layer as withLayer } from "@effect/vitest";
 import {
   Authentication,
   CurrentUser,
+  type IsoDate,
   RlOneRpcs,
   type Role,
   type RpcName,
@@ -26,6 +27,7 @@ import * as Tracer from "effect/Tracer";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { HYPERDRIVE_CLIENT } from "../src/databaseClient.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
+import { RpcHandlers } from "../src/handlers.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
 import { holdNumbers, SharedLive } from "../src/shared/index.ts";
 import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
@@ -320,10 +322,16 @@ export const freeEct = Effect.gen(function* () {
   return free[Math.floor(Math.random() * free.length)]!;
 }).pipe(Effect.orDie);
 
-const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+/** A plain date, as the contract types it. */
+export const day = (date: string) => date as IsoDate;
+
+/** The ids a statement returned, and the first of them. */
+export const decodeIds = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int })),
+);
+export const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   rows.pipe(
-    Effect.flatMap(decodeId),
+    Effect.flatMap(decodeIds),
     Effect.map((r) => r[0]!.id),
     Effect.orDie,
   );
@@ -534,7 +542,7 @@ export const refusedAs =
     });
 
 /** Declares a test by its generator: `it("does this", function* () { … })`. */
-type Declare<R> = <Needs extends Effect.Effect<any, any, R | Scope.Scope>, A>(
+type Declare<R> = <Needs extends Effect.Effect<unknown, unknown, R | Scope.Scope>, A>(
   name: string,
   body: () => Generator<Needs, A, never>,
   timeout?: number,
@@ -585,3 +593,6 @@ export const layer =
       };
       define(Object.assign(declare, more) as never);
     });
+
+/** A file's tests, with the handlers of every RPC, signed in as `testUser`. */
+export const suite = layer(testLayer(RpcHandlers), { timeout: 60_000 });

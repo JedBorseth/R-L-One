@@ -1,10 +1,7 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate, jobMisfits, toolingNeeds } from "@rl-one/domain";
-import * as Layer from "effect/Layer";
 import { describe, it as vit } from "vitest";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * Reverse scores on a spec and a machine's most reverse tools (OrderlineBOX `maxrevtools`,
@@ -48,7 +45,7 @@ describe("reverse tools", () => {
   });
 });
 
-layer(testLayer(Layer.mergeAll(SpecHandlers, ProductionHandlers)))("reverse scores", (it) => {
+suite("reverse scores", (it) => {
   it("keeps a spec's reverse score lines, into a new version", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });

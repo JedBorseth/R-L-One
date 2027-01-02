@@ -1,14 +1,9 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, StockPallet } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { CloseOutHandlers } from "../src/production/closeOutHandlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Splitting a finished pallet only puts some of its boxes on another pallet: they are still the
@@ -49,17 +44,7 @@ const madeToStock = Effect.gen(function* () {
   };
 });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      SalesOrderHandlers,
-      ProductionHandlers,
-      CloseOutHandlers,
-      StockHandlers,
-      StockReportHandlers,
-    ),
-  ),
-)("stock on a split pallet", (it) => {
+suite("stock on a split pallet", (it) => {
   it("a pallet moved to another location keeps its job, quantity and cost", function* () {
     const j = yield* madeToStock;
     const before = (yield* j.stock.getPart({ id: j.partId })).pallets[0]!;

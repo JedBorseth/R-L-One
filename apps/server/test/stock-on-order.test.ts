@@ -1,29 +1,15 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { as, asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { as, asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** The planning page's "On order" view (`stockOnOrder`). */
 
-const TestLive = testLayer(Layer.mergeAll(QueueHandlers, PurchasingHandlers));
-
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
 const inDays = (days: number) => addDays(today, days) as IsoDate;
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /**
  * An open job for 1,000 boxes, one a sheet, on mill board (or cut from a stock sheet), with one
@@ -129,7 +115,7 @@ const look = (poNo: number, woNo?: number) =>
     })),
   );
 
-layer(TestLive)("stock on order", (it) => {
+suite("stock on order", (it) => {
   it("lists a job's board until it has all come in", function* () {
     const job = yield* boardJob({ plannedIn: 3 });
     const { poNo, lineId } = yield* boardPo(job);
@@ -258,10 +244,7 @@ layer(TestLive)("stock on order", (it) => {
     // A delivery within the supplier's 10%: the line stays, the job can run.
     const short = yield* boardJob({ plannedIn: 1 });
     const d = yield* boardPo(short);
-    yield* rpc.receiveGoods({
-      poNo: d.poNo,
-      lines: [{ poLineId: d.lineId, quantity: 950 }],
-    });
+    yield* rpc.receiveGoods({ poNo: d.poNo, lines: [{ poLineId: d.lineId, quantity: 950 }] });
     const shortView = yield* look(d.poNo, short.woNo);
     expect(shortView.line).toMatchObject({ outstandingQty: 50, job: { waiting: false } });
     expect(shortView.hidden).toBe(false);
@@ -269,10 +252,7 @@ layer(TestLive)("stock on order", (it) => {
     // More bought than the job needs: what it needs is in.
     const extra = yield* boardJob({ plannedIn: 1 });
     const e = yield* boardPo(extra, { quantity: 3000 });
-    yield* rpc.receiveGoods({
-      poNo: e.poNo,
-      lines: [{ poLineId: e.lineId, quantity: 1000 }],
-    });
+    yield* rpc.receiveGoods({ poNo: e.poNo, lines: [{ poLineId: e.lineId, quantity: 1000 }] });
     expect((yield* look(e.poNo, extra.woNo)).hidden).toBe(false);
   });
 
@@ -286,17 +266,11 @@ layer(TestLive)("stock on order", (it) => {
     // More of the first than it needs never stands in for the second.
     const a = yield* boardPo(job, { quantity: 1500 });
     const b = yield* boardPo(job, { quantity: 250, partId: second.partId, dueIn: 4 });
-    yield* rpc.receiveGoods({
-      poNo: a.poNo,
-      lines: [{ poLineId: a.lineId, quantity: 1500 }],
-    });
+    yield* rpc.receiveGoods({ poNo: a.poNo, lines: [{ poLineId: a.lineId, quantity: 1500 }] });
     const one = yield* look(b.poNo, job.woNo);
     expect(one.line?.job).toMatchObject({ waiting: true, runsBeforeStock: true });
     expect(one.hidden).toBe(true);
-    yield* rpc.receiveGoods({
-      poNo: b.poNo,
-      lines: [{ poLineId: b.lineId, quantity: 250 }],
-    });
+    yield* rpc.receiveGoods({ poNo: b.poNo, lines: [{ poLineId: b.lineId, quantity: 250 }] });
     expect((yield* look(b.poNo, job.woNo)).hidden).toBe(false);
   });
 

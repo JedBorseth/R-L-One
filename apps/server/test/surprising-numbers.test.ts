@@ -3,9 +3,8 @@ import { encodeSaidYes, type IsoDate, type NeedsConfirming, SAID_YES_HEADER } fr
 import * as Effect from "effect/Effect";
 import { RpcClient } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/StockLedger.ts";
-import { fixtures, layer, refusedAs, rpc, signedIn, sql, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, signedIn, sql, suite } from "./support.ts";
 
 /** "Is that right?" (docs/surprising-numbers.md): asked by the server, so no screen can skip it. */
 
@@ -34,7 +33,7 @@ const count = (table: "sales_orders" | "purchase_orders", where: string, code: s
     return (yield* sql`SELECT 1 FROM ${sql(table)} WHERE ${sql(where)} = ${code}`).length;
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a slip", (it) => {
+suite("a number that is probably a slip", (it) => {
   const setup = Effect.gen(function* () {
     const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();

@@ -1,11 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A customer price increase and the versions of an item (docs/departures.md, "Price increases apply by ship date"): an order dated before the increase pays the
@@ -13,7 +9,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.t
  * so other files' increase impact never sees these.
  */
 
-const day = (s: string) => s as IsoDate;
 const BEFORE = day("2031-02-28");
 const EFFECTIVE = day("2031-03-01");
 const DUE = day("2034-07-15");
@@ -83,9 +78,7 @@ const RAISED = [
   [1.65, 65],
 ];
 
-layer(
-  testLayer(Layer.mergeAll(SalesOrderHandlers, OrderEntryHandlers, SpecHandlers, QuoteHandlers)),
-)("customer price increases and item versions", (it) => {
+suite("customer price increases and item versions", (it) => {
   it.rolledBack(
     "keeps the old price on a new version until the approved increase takes effect",
     function* () {
@@ -120,10 +113,7 @@ layer(
         { quantity: 500, totalCostPer1000: 1300, priceEach: 2.2 },
         { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.65 },
       ];
-      yield* rpc.setSpecQtyBreaks({
-        specNo,
-        breaks: [{ quantity: 250, priceEach: 3 }, ...raised],
-      });
+      yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 250, priceEach: 3 }, ...raised] });
       expect(yield* pricesOn(specNo, 1, BEFORE)).toEqual([2, 1.5]);
       expect(yield* pricesOn(specNo, 1, EFFECTIVE)).toEqual([2.2, 1.65]);
 

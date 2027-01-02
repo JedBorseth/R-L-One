@@ -1,12 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers, QuoteHandlers));
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Marks a quote won. It is approved first: the quote tests switch approval on in the shared
@@ -30,7 +24,7 @@ const wonPartitionQuote = Effect.gen(function* () {
   return quote;
 });
 
-layer(TestLive)("chipboard rolls", (it) => {
+suite("chipboard rolls", (it) => {
   it("stocks roll parts in pounds with their width and basis weight", function* () {
     const grade = `ZZ chip ${zz()}`;
     const roll = yield* rpc.createPart({

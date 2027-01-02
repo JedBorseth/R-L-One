@@ -1,16 +1,8 @@
 import { expect } from "@effect/vitest";
-import type { CallOff, IsoDate } from "@rl-one/domain";
+import type { CallOff } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { deliveredAsShipped, fixtures, layer, refusedAs, rpc, testLayer } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { day, deliveredAsShipped, fixtures, refusedAs, rpc, suite } from "./support.ts";
 
 /** A blanket order line of 3000 from an approved spec, with its works order. */
 const blanketLine = Effect.gen(function* () {
@@ -40,17 +32,7 @@ const jobStock = (partId: number, quantity: number, worksOrderNo: number | null)
     });
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      SalesOrderHandlers,
-      CallOffHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-      SummaryHandlers,
-    ),
-  ),
-)("call-off schedules", (it) => {
+suite("call-off schedules", (it) => {
   it("refuses a schedule made from one that has changed since", function* () {
     const { order, line } = yield* blanketLine;
     // Two people open the empty schedule; the first saves.
@@ -122,10 +104,7 @@ layer(
       [2, "2033-05-01", 1000, "REL-ZZ2", false],
       [null, "2033-05-01", 1000, null, true],
     ]);
-    const dueApril = yield* rpc.listDespatchableLines({
-      customerCode,
-      dueTo: day("2033-04-15"),
-    });
+    const dueApril = yield* rpc.listDespatchableLines({ customerCode, dueTo: day("2033-04-15") });
     expect(dueApril.map((d) => d.callOffId)).toEqual([first!.id]);
 
     // The customer calls off the May instalment first.

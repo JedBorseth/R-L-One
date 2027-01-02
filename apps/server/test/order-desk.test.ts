@@ -1,23 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { CustomerCode, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rolledBack,
-  rpc,
-  sql,
-  testLayer,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The order desk's checks (docs/sales.md, "Customer POs" and "Price disputes"): the PO a customer
@@ -76,9 +61,7 @@ const ship = (customerCode: CustomerCode, lines: ReadonlyArray<Line>, quantity =
     return yield* rpc.getInvoice({ invoiceNo: note.invoiceNo! });
   });
 
-layer(
-  testLayer(Layer.mergeAll(SalesOrderHandlers, CallOffHandlers, DespatchHandlers, InvoiceHandlers)),
-)("order desk", (it) => {
+suite("order desk", (it) => {
   it("does not issue an invoice missing a required PO without a reason", function* () {
     const strict = yield* buyer(true);
     const missing = yield* ship(strict, [(yield* order(strict)).line]);

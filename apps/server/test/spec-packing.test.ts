@@ -1,13 +1,12 @@
 import { expect } from "@effect/vitest";
 import { specChargeAt } from "@rl-one/domain";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, testLayer } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, suite } from "./support.ts";
 
 /**
  * The spec editor's OrderlineBOX fields (PCKt001): hand holes and packing on a version, and
  * an additional charge's amount per quantity break (PCKt001dcp).
  */
-layer(testLayer(SpecHandlers))("item packing and charges per break", (it) => {
+suite("item packing and charges per break", (it) => {
   it("keeps hand holes and packing, and carries them to a new version", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { status: "pending" });

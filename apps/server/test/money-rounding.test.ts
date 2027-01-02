@@ -1,8 +1,8 @@
-import { expect, layer } from "@effect/vitest";
+import { expect } from "@effect/vitest";
 import { round } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { SqlLive, sql } from "./support.ts";
+import { layer, SqlLive, sql } from "./support.ts";
 
 /**
  * A quote's total is rounded in TypeScript and its order's line in Postgres: `round` must give

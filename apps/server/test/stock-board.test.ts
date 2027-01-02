@@ -1,48 +1,24 @@
 import { expect } from "@effect/vitest";
 import { stockBoardLevel, stockBoardReorderSheets, stockBoardSheetsForMsf } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
 import {
   HAS_SECOND_COMPONENT,
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../src/production/pieces.ts";
-import { StockBoardHandlers } from "../src/purchasing/stockBoardHandlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
 import {
   asRoles,
+  firstId,
   fixtures,
   freeEct,
   inSnapshot,
-  layer,
   refusedAs,
   rpc,
   sql,
-  testLayer,
+  suite,
   zz,
 } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    StockBoardHandlers,
-    StockHandlers,
-    StockReportHandlers,
-    QueueHandlers,
-    EstimatingHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /**
  * A 48" x 80" stock sheet (26.667 ft²) of a made-up grade with a minimum of 100 sheets, 50 on
@@ -87,7 +63,7 @@ const lineOf = (partId: number) =>
     return lines.find((l) => l.partId === partId);
   });
 
-layer(TestLive)("board stock", (it) => {
+suite("board stock", (it) => {
   it("is below its minimum when free sheets plus sheets on order are under it", () => {
     expect(stockBoardLevel({ available: 99, minStock: 100, reorderLevel: 0 })).toBe("below_min");
     expect(stockBoardLevel({ available: 100, minStock: 100, reorderLevel: 0 })).toBe("ok");
@@ -374,16 +350,12 @@ layer(TestLive)("board stock", (it) => {
     const { partId, supplierA } = yield* belowMinSheet;
     const stranger = yield* fixtures.supplier();
     yield* rpc
-      .raiseStockBoardPurchaseOrders({
-        lines: [{ partId, supplierCode: stranger, quantity: 10 }],
-      })
+      .raiseStockBoardPurchaseOrders({ lines: [{ partId, supplierCode: stranger, quantity: 10 }] })
       .pipe(refusedAs("ValidationFailed"));
 
     yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
     yield* rpc
-      .raiseStockBoardPurchaseOrders({
-        lines: [{ partId, supplierCode: supplierA, quantity: 10 }],
-      })
+      .raiseStockBoardPurchaseOrders({ lines: [{ partId, supplierCode: supplierA, quantity: 10 }] })
       .pipe(refusedAs("InvalidState"));
   });
 
@@ -445,7 +417,7 @@ const bookPricedSheet = Effect.gen(function* () {
   return { materialId, partId, mill, bookCode };
 });
 
-layer(TestLive)("stock sheet re-order: MSF, price and standard order", (it) => {
+suite("stock sheet re-order: MSF, price and standard order", (it) => {
   it("turns MSF into sheets, rounded up to whole sheets or bundles", () => {
     // 26.667 ft² a sheet: 1 MSF is 37.5 sheets, so 38.
     expect(stockBoardSheetsForMsf(1, 26.6667)).toBe(38);
@@ -540,7 +512,7 @@ layer(TestLive)("stock sheet re-order: MSF, price and standard order", (it) => {
   });
 });
 
-layer(TestLive)("board grade tests", (it) => {
+suite("board grade tests", (it) => {
   it("reads a new grade's test from its name, and keeps one typed in", function* () {
     const tag = zz("").slice(2, 7);
     const ect = yield* rpc.createMaterial({ grade: `ECT 44 C ${tag}` });
@@ -561,10 +533,7 @@ layer(TestLive)("board grade tests", (it) => {
                  AND NOT EXISTS (SELECT 1 FROM supplier_materials sm WHERE sm.material_id = materials.id)
                  AND NOT EXISTS (SELECT 1 FROM parts p WHERE p.material_id = materials.id)`;
     // Two letters make double wall: ZQ is double wall, so ECT 51 is one of its tests.
-    const added = yield* rpc.addStandardMaterials({
-      fluteCode: flute,
-      keys: ["ECT51", "275#"],
-    });
+    const added = yield* rpc.addStandardMaterials({ fluteCode: flute, keys: ["ECT51", "275#"] });
     expect(added.map((m) => [m.grade, m.ect, m.burstLbs, m.boardType])).toEqual([
       [`ECT 51 ${flute}`, 51, null, "double"],
       [`275# ${flute}`, null, 275, "double"],

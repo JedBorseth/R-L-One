@@ -8,37 +8,11 @@ import {
   rollFigures,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockRepo } from "../src/stock/RollStockRepo.ts";
 import { jobDemandOf } from "../src/stock/rollDemand.ts";
-import { RollStockHandlers, RollStockLive } from "../src/stock/rollStockHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    RollStockHandlers,
-    BoardLotHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    QueueHandlers,
-    ProductionHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
+import { RollStockLive } from "../src/stock/rollStockHandlers.ts";
+import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * An open job for `quantity` boxes cut one up from a `widthIn` x `lengthIn` sheet of board grade
@@ -81,7 +55,7 @@ const rollJob = (
 
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
 
-layer(TestLive)("roll stock", (it) => {
+suite("roll stock", (it) => {
   it("turns a roll's weight into tons, square feet and linear feet at its grade's basis weight", () => {
     // 2,350 lb of a 42" roll at 125 lb per 1,000 sq ft: 1.175 t, 18,800 sq ft, 18,800 ÷ 3.5 ft.
     const f = rollFigures(2350, 42, 125);
@@ -509,12 +483,7 @@ layer(TestLive)("roll stock", (it) => {
           markComplete: true,
           pallets: [{ quantity: 2000 }, { quantity: 400 }],
         },
-        {
-          poLineId: line42.id,
-          quantity: 2000,
-          markComplete: true,
-          pallets: [{ quantity: 2000 }],
-        },
+        { poLineId: line42.id, quantity: 2000, markComplete: true, pallets: [{ quantity: 2000 }] },
       ],
     });
     const onHand = (yield* rpc.rollStock()).rolls.filter((r) => r.grade === code);

@@ -3,36 +3,26 @@ import {
   carriedOver,
   type DowntimeLine,
   efficiencyOf,
-  type IsoDate,
   notOnTimeText,
   onTimeRate,
   onTimeStarted,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { it as plain } from "vitest";
-import { CompanyHandlers } from "../src/company/handlers.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { weekDowntime } from "../src/summaries/MorningNumbersRepo.ts";
 import {
   asRoles,
+  day,
   deliveredAsShipped,
   fixtures,
   inSnapshot,
-  layer,
   rpc,
   sql,
-  testLayer,
+  suite,
   zz,
 } from "./support.ts";
-
-const day = (value: string) => value as IsoDate;
 
 let year = 1970;
 /**
@@ -152,18 +142,7 @@ const quote = (
     }
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      SummaryHandlers,
-      DespatchHandlers,
-      ProductionHandlers,
-      ProductionReportHandlers,
-      InvoiceHandlers,
-      CompanyHandlers,
-    ),
-  ),
-)("morning numbers RPC", (it) => {
+suite("morning numbers RPC", (it) => {
   it("works out on-time shipping, downtime, quotes won, efficiency and revenue", function* () {
     const y = freshYear();
     let m = 8;
@@ -431,10 +410,7 @@ layer(
             rows.filter((r) => r.result === "on_time").length,
             rows.filter((r) => r.result === "not_shipped").length,
           ]).toEqual([figure.delivered + figure.overdue, figure.onTime, figure.overdue]);
-          const { share } = yield* rpc.despatchTimingCounts({
-            from: figure.from,
-            to: asOf,
-          });
+          const { share } = yield* rpc.despatchTimingCounts({ from: figure.from, to: asOf });
           expect(share).toMatchObject({
             onTime: figure.onTime,
             counted: figure.delivered + figure.overdue,
@@ -530,11 +506,7 @@ layer(
         [arrived, "on_time", 0],
         [short, "not_shipped", 1],
       ]);
-      const { share } = yield* rpc.despatchTimingCounts({
-        customerCode,
-        from: on(-1),
-        to,
-      });
+      const { share } = yield* rpc.despatchTimingCounts({ customerCode, from: on(-1), to });
       expect(share).toEqual({ onTime: 1, counted: 2, carriedOver: 0, started: true });
     }
 

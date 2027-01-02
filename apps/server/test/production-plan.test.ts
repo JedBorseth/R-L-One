@@ -1,36 +1,9 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { FloorHandlers } from "../src/floor/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionPlanHandlers } from "../src/production/ProductionPlanRepo.ts";
-import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    ProductionPlanHandlers,
-    ProductionHandlers,
-    FloorHandlers,
-    PurchasingHandlers,
-    BoardDecisionHandlers,
-    QueueHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
+import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * An open job for 1000, due in two weeks on an order line with a PO, for a spec 2 up with the
@@ -129,7 +102,7 @@ const receiveBoard = (partId: number, quantity: number, woNo: number | null = nu
     `;
   }).pipe(Effect.orDie);
 
-layer(TestLive)("production plan", (it) => {
+suite("production plan", (it) => {
   it("narrows the plan to one customer or one sales order", function* () {
     const a = yield* boardJob({ stockSheet: true, machines: 1 });
     const b = yield* boardJob({ stockSheet: true, machines: 1 });
@@ -295,9 +268,7 @@ layer(TestLive)("production plan", (it) => {
     const listed = tablet.jobs.find((j) => j.woNo === job.woNo);
     expect(listed?.board).toMatchObject({ stockQty: 800, locations: ["WHSE"], inStock: true });
 
-    const [summary] = yield* rpc.listWorksOrders({
-      customerCode: job.customerCode as never,
-    });
+    const [summary] = yield* rpc.listWorksOrders({ customerCode: job.customerCode as never });
     expect(summary).toMatchObject({ customerPo: "ZZ-PO-7", customerRef: "ZZ-REF-1" });
   });
 
@@ -329,11 +300,7 @@ layer(TestLive)("production plan", (it) => {
     });
     const chosen = yield* fixtures.boardPart();
     yield* receiveBoard(chosen.partId, 500);
-    yield* rpc.useStockBoardForJob({
-      woNo: job.woNo,
-      stockPartId: chosen.partId,
-      sheets: 500,
-    });
+    yield* rpc.useStockBoardForJob({ woNo: job.woNo, stockPartId: chosen.partId, sheets: 500 });
     // 500 for the trays and 1,000 for the lids, of which none has come.
     expect(yield* planBoard(job)).toMatchObject({ sheetsRequired: 1500, inStock: false });
   });

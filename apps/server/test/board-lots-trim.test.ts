@@ -1,15 +1,9 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { CloseOutHandlers } from "../src/production/closeOutHandlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, testLayer, testUser, zz } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, suite, testUser, zz } from "./support.ts";
 
 /**
  * Board by the sheet, by PO, and trim at $0 (docs/departures.md, "Board is tracked by the
@@ -18,7 +12,6 @@ import { fixtures, layer, refusedAs, rpc, testLayer, testUser, zz } from "./supp
  * by hand, rack trim, the trim cut-off, and splitting a finished pallet.
  */
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeQty = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ qty: Schema.Number })));
 
 /** A made-up board PO reference, as on a load tag. */
@@ -108,17 +101,7 @@ const byPo = (
     return acc;
   }, {});
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      ProductionHandlers,
-      CloseOutHandlers,
-      StockHandlers,
-      BoardLotHandlers,
-      PurchasingHandlers,
-    ),
-  ),
-)("board by the sheet and trim", (it) => {
+suite("board by the sheet and trim", (it) => {
   it("receives a board PO as one total of sheets, traced by its PO", function* () {
     const { lots, board } = yield* setup;
     const supplierCode = yield* fixtures.supplier();
@@ -185,11 +168,7 @@ layer(
     yield* receiveLot(600, 3, po);
     const a = yield* newJob;
     const b = yield* newJob;
-    const [spare] = yield* jobs.issueMaterial({
-      woNo: a.woNo,
-      partId: board.partId,
-      quantity: 10,
-    });
+    const [spare] = yield* jobs.issueMaterial({ woNo: a.woNo, partId: board.partId, quantity: 10 });
     // Returned twice with one key, after a lost answer: back in stock once.
     const back = { issueId: spare!.id, quantity: 4, idempotencyKey: `zz-return-${a.woNo}` };
     const returned = yield* jobs.reverseMaterialIssue(back);

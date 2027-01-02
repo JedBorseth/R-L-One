@@ -1,24 +1,9 @@
 import { expect } from "@effect/vitest";
-import { type CustomerCode, type Role, type StaffUser, staffUserWithRoles } from "@rl-one/domain";
+import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { IMPORT_USER } from "../src/quote-import/importUser.ts";
 import { ApprovalNotices } from "../src/quoting/ApprovalNotices.ts";
-import { as, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
-
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (name: string, roles: ReadonlyArray<Role>) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("Q").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
+import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
 
 /**
  * Two approvers, a named one whose role can't approve, a manager nobody named and two reps, with
@@ -27,12 +12,12 @@ const staff = (name: string, roles: ReadonlyArray<Role>) =>
  */
 const setUp = Effect.gen(function* () {
   const people = {
-    mike: yield* staff("ZZ Mike", ["estimating"]),
-    dana: yield* staff("ZZ Dana", ["manager"]),
-    unable: yield* staff("ZZ Unable", ["sales"]),
-    manager: yield* staff("ZZ Manager", ["manager"]),
-    rep: yield* staff("ZZ Rep", ["sales"]),
-    other: yield* staff("ZZ Other", ["sales"]),
+    mike: yield* staffNamed("ZZ Mike", ["estimating"]),
+    dana: yield* staffNamed("ZZ Dana", ["manager"]),
+    unable: yield* staffNamed("ZZ Unable", ["sales"]),
+    manager: yield* staffNamed("ZZ Manager", ["manager"]),
+    rep: yield* staffNamed("ZZ Rep", ["sales"]),
+    other: yield* staffNamed("ZZ Other", ["sales"]),
   };
   const name = (approvers: ReadonlyArray<StaffUser>) =>
     rpc.updateQuotingSettings({
@@ -60,7 +45,7 @@ const setUp = Effect.gen(function* () {
   return { client: rpc, name, make, bell, said, customerCode, ...people };
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote approvals", (it) => {
+suite("quote approvals", (it) => {
   it.rolledBack(
     "tells the approvers of a quote submitted, and its author of each answer",
     function* () {

@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { CustomerCode, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The house account (OrderlineBOX's STOCK customer): it owns RL's own generic items, which any
@@ -47,18 +41,7 @@ const priceList = (customerCode: string, partId: number) =>
     return rows.map((r) => [r.fromQty, r.price]);
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      CustomerHandlers,
-      SalesOrderHandlers,
-      OrderEntryHandlers,
-      StockHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-    ),
-  ),
-)("house account", (it) => {
+suite("house account", (it) => {
   it.rolledBack("is one account at most, and only setup may change it", function* () {
     const { house, a } = yield* setup;
     expect((yield* rpc.getCustomer({ code: house as CustomerCode })).houseAccount).toBe(true);
@@ -74,15 +57,9 @@ layer(
       .updateCustomer({ code: house as CustomerCode, houseAccount: false })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "setup.edit" }));
 
-    const cleared = yield* rpc.updateCustomer({
-      code: house as CustomerCode,
-      houseAccount: false,
-    });
+    const cleared = yield* rpc.updateCustomer({ code: house as CustomerCode, houseAccount: false });
     expect(cleared.houseAccount).toBe(false);
-    const moved = yield* rpc.updateCustomer({
-      code: a as CustomerCode,
-      houseAccount: true,
-    });
+    const moved = yield* rpc.updateCustomer({ code: a as CustomerCode, houseAccount: true });
     expect(moved.houseAccount).toBe(true);
   });
 
@@ -172,13 +149,7 @@ layer(
       const second = yield* rpc.enterSalesOrder({
         customerCode: b,
         lines: [
-          {
-            specNo: item.specNo,
-            quantity: 1000,
-            price: 1.4,
-            priceReason: "ZZ agreed",
-            dueOn: DUE,
-          },
+          { specNo: item.specNo, quantity: 1000, price: 1.4, priceReason: "ZZ agreed", dueOn: DUE },
         ],
       });
       expect(second.customerCode).toBe(b);

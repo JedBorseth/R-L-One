@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer } from "./support.ts";
+import { asRoles, fixtures, rpc, sql, suite } from "./support.ts";
 
 /** Today plus `offset` days, as an ISO date. */
 const day = (offset: number) =>
@@ -50,7 +49,7 @@ const priced = (
     `;
   }).pipe(Effect.orDie);
 
-layer(testLayer(SpecHandlers))("item price history", (it) => {
+suite("item price history", (it) => {
   it("reads the history in date order with the increases since the latest date", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode);

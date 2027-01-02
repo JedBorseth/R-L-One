@@ -1,11 +1,8 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, permissionsFor, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from "./support.ts";
+import { as, firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * Purchasing parity with OrderlineBOX: the collection schedule's linked order, pallets and
@@ -16,15 +13,6 @@ import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } fro
  * Board Shortages' due range and stock list (PCKe009).
  */
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, SalesOrderHandlers));
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 const decodeNumbers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Number })),
 );
@@ -47,7 +35,7 @@ const boughtInItem = (customerCode: string) =>
     return { ...spec, partId };
   });
 
-layer(TestLive)("purchasing parity", (it) => {
+suite("purchasing parity", (it) => {
   it("enters a back-to-back order and its PO together, and the PO follows the line", function* () {
     const customerCode = yield* fixtures.customer();
     const supplierCode = yield* fixtures.supplier();
@@ -234,10 +222,7 @@ layer(TestLive)("purchasing parity", (it) => {
       .updatePurchaseOrder({ poNo, salesOrderNo: otherOrder.salesOrderNo })
       .pipe(refusedAs("ValidationFailed"));
     // null goes back to following the order.
-    const following = yield* rpc.updatePurchaseOrder({
-      poNo,
-      customerDeliveryAddressId: null,
-    });
+    const following = yield* rpc.updatePurchaseOrder({ poNo, customerDeliveryAddressId: null });
     expect(following.customerDeliveryAddress?.name).toBe("ZZ Yard");
 
     // A PO raised for an order line follows that line's order, and is refused another
@@ -320,11 +305,7 @@ layer(TestLive)("purchasing parity", (it) => {
       lines: [{ description: "ZZ corner protectors", quantity: 20, price: 1.5 }],
     });
     expect(po).toMatchObject({ type: "sundry", salesOrderNo: orderNo, deliverTo: "company" });
-    expect(po.lines[0]).toMatchObject({
-      partId: null,
-      worksOrderNo: null,
-      salesOrderLineId: null,
-    });
+    expect(po.lines[0]).toMatchObject({ partId: null, worksOrderNo: null, salesOrderLineId: null });
 
     // Its lines show among the order's purchases, through the PO: no order line is named.
     const ofOrder = yield* rpc.listPurchaseOrderLines({ salesOrderNo: orderNo });

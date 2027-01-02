@@ -1,10 +1,6 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser } from "./support.ts";
 
 /** A customer with two machines and an approved spec routed over them. */
 const setup = (options: { status?: string; boughtIn?: boolean } = {}) =>
@@ -19,7 +15,7 @@ const setup = (options: { status?: string; boughtIn?: boolean } = {}) =>
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
 
-layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
+suite("sales order RPCs", (it) => {
   it("converts a quote into an order with part, customer price and works order", function* () {
     const { customerCode, m1, m2, specNo, specVersionId } = yield* setup();
 
@@ -781,11 +777,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     const { customerCode, specNo } = yield* setup();
     const line = { specNo, quantity: 500, dueOn: day("2033-03-04") };
     const { order } = yield* rpc.createOrderFromSpec(line);
-    yield* rpc.createOrderFromSpec({
-      ...line,
-      orderNo: order.orderNo,
-      orderType: "works_only",
-    });
+    yield* rpc.createOrderFromSpec({ ...line, orderNo: order.orderNo, orderType: "works_only" });
     // Two lines of 500 at 2.00: one is invoiced when it ships, the other never is.
     const ack = yield* rpc.getOrderAcknowledgement({ orderNo: order.orderNo });
     expect(ack.lines).toHaveLength(2);

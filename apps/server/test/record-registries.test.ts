@@ -8,9 +8,8 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { findRecords } from "../src/shared/recordNames.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The records that got files, comments and history after orders and jobs did: supplier invoices,
@@ -108,7 +107,7 @@ const records = Effect.gen(function* () {
   return keys;
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("records with shared panels", (it) => {
+suite("records with shared panels", (it) => {
   it.rolledBack("keep files, comments and history, each to itself", function* () {
     const sql = yield* SqlClient.SqlClient;
     const all = yield* records;

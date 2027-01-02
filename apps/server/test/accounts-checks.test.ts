@@ -1,19 +1,8 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type CustomerCode, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import {
-  asRoles,
-  fixtures,
-  inSnapshot,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, inSnapshot, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What accounts are asked to act on before and after goods ship: orders paid for first
@@ -50,7 +39,7 @@ const customerWithStock = Effect.gen(function* () {
   return { customerCode, order };
 }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they ship", (it) => {
+suite("orders paid for before they ship", (it) => {
   it("holds a new customer's first orders until a payment is recorded", function* () {
     const { customerCode, order } = yield* customerWithStock;
     const ship = (lineId: number) =>
@@ -154,10 +143,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they 
     expect(deposit).toMatchObject({ paymentTerms: "Due on receipt" });
     yield* rpc.issueInvoices({ invoiceNos: [deposit.invoiceNo] });
     const issued = yield* rpc.getInvoice({ invoiceNo: deposit.invoiceNo });
-    expect(issued).toMatchObject({
-      paymentTerms: "Due on receipt",
-      dueOn: deposit.invoiceDate,
-    });
+    expect(issued).toMatchObject({ paymentTerms: "Due on receipt", dueOn: deposit.invoiceDate });
     const pay = (amount: number, more: { shipAnyway?: boolean; note?: string } = {}) =>
       rpc
         .recordOrderPayment({ orderNo, receivedOn: today, amount, ...more })
@@ -172,10 +158,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they 
       note: "ZZ wire is on its way",
       recordedBy: "ZZ Test",
     });
-    yield* rpc.removeOrderPayment({
-      paymentId: letGo!.payments.at(-1)!.id,
-      reason: "ZZ no",
-    });
+    yield* rpc.removeOrderPayment({ paymentId: letGo!.payments.at(-1)!.id, reason: "ZZ no" });
     expect(yield* pay((deposit.total ?? 0) - 1)).toMatchObject({ due: false });
     yield* ship;
   });
@@ -238,7 +221,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("orders paid for before they 
   );
 });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("empty pallets collected", (it) => {
+suite("empty pallets collected", (it) => {
   it("wait for a credit note or a reason, and count in the customer's balance", function* () {
     const { customerCode, order } = yield* customerWithStock;
     const { lineId } = yield* order;
@@ -295,10 +278,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("empty pallets collected", (i
       invoiceNo,
       narrative: "ZZ pallets returned",
       lines: [
-        {
-          invoiceLineId: invoice.lines.find((l) => l.description === "Pallets")!.id,
-          quantity: 3,
-        },
+        { invoiceLineId: invoice.lines.find((l) => l.description === "Pallets")!.id, quantity: 3 },
       ],
     });
     // Credited straight away, whether or not anybody links it.

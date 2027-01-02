@@ -1,11 +1,10 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ToolingHandlers } from "../src/tooling/handlers.ts";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
-layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
+suite("tooling RPCs", (it) => {
   it("adds a die, edits it and finds it by search and condition", function* () {
     const number = `${zz("D")}-0`;
     const die = yield* rpc.createTooling({
@@ -390,11 +389,7 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
     yield* rpc.linkToolingSpec({ id: other.id, specNo: spec.specNo, linked: false });
     expect((yield* rpc.getTooling({ id: die.id })).specNos).toEqual([spec.specNo]);
 
-    const unlinked = yield* rpc.linkToolingSpec({
-      id: die.id,
-      specNo: spec.specNo,
-      linked: false,
-    });
+    const unlinked = yield* rpc.linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: false });
     expect(unlinked.specNos).toEqual([]);
     expect(yield* rpc.listTooling({ specNo: spec.specNo })).toHaveLength(1);
 

@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import {
   type AddBoardInput,
-  type IsoDate,
   type PriceBookBody,
   QuoteRpcs,
   type UpsertPriceBookInput,
@@ -12,6 +11,7 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
 import {
   asRoles,
+  day,
   fixtures,
   freeEct,
   layer,
@@ -33,8 +33,6 @@ const PriceBookHandlers = QuoteRpcs.toLayer(
     return { ...placeholders, ...(yield* priceBooksHandlers) };
   }),
 ).pipe(Layer.provide(PriceBooksLive));
-
-const day = (s: string) => s as IsoDate;
 
 /** A made-up two-tier book with invented round prices. */
 const body = (base = 100): PriceBookBody => ({

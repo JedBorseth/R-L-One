@@ -1,24 +1,10 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { maxQuantityFor } from "../src/despatch/DespatchService.ts";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
@@ -149,9 +135,7 @@ const orderStatus = (orderNo: number) =>
     return row!.status;
   }).pipe(Effect.orDie);
 
-const date = (value: string) => value as IsoDate;
-
-layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RPCs", (it) => {
+suite("despatch RPCs", (it) => {
   it("lists despatchable lines with job and free stock", function* () {
     const { customerCode, partId } = yield* customerWithPart();
     const order = yield* salesOrder(customerCode, [
@@ -175,10 +159,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     });
     expect(lines[1]).toMatchObject({ allocatedStock: 0, freeStock: 120 });
 
-    const dueSoon = yield* rpc.listDespatchableLines({
-      customerCode,
-      dueTo: date("2026-12-10"),
-    });
+    const dueSoon = yield* rpc.listDespatchableLines({ customerCode, dueTo: day("2026-12-10") });
     expect(dueSoon).toHaveLength(1);
 
     // A part with no stock is listed only on request.
@@ -211,7 +192,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
 
     const despatch = yield* rpc.createDespatch({
       customerCode,
-      despatchDate: date("2026-12-11"),
+      despatchDate: day("2026-12-11"),
       narrative: "Gate 3",
       haulier: "ZZ Haulage",
       lines: [
@@ -548,11 +529,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     yield* rpc.createDespatch({
       customerCode,
       lines: [
-        {
-          salesOrderLineId: lineId,
-          quantity: 600,
-          pallets: [{ palletId: first, quantity: 600 }],
-        },
+        { salesOrderLineId: lineId, quantity: 600, pallets: [{ palletId: first, quantity: 600 }] },
       ],
     });
     yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
@@ -655,10 +632,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       lines: [{ salesOrderLineId: makeOnly.lines[0]!.lineId, quantity: 50 }],
     });
     expect(none).toMatchObject({ status: "confirmed", invoiceNo: null, invoiceStatus: null });
-    const cancelled = yield* rpc.cancelDespatch({
-      despatchNo: none.despatchNo,
-      reason: "ZZ test",
-    });
+    const cancelled = yield* rpc.cancelDespatch({ despatchNo: none.despatchNo, reason: "ZZ test" });
     expect(cancelled.status).toBe("cancelled");
     expect(yield* lineState(makeOnly.lines[0]!.lineId)).toEqual({ qty: 0, status: "open" });
   });
@@ -1176,10 +1150,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
 
     const listed = yield* rpc.listDespatchableLines({ customerCode });
     const depotLine = listed.find((l) => l.salesOrderLineId === toDepot.lines[0]!.lineId);
-    expect(depotLine).toMatchObject({
-      deliveryAddressId: depot,
-      deliveryAddressName: "ZZ Depot",
-    });
+    expect(depotLine).toMatchObject({ deliveryAddressId: depot, deliveryAddressName: "ZZ Depot" });
     const homeLine = listed.find((l) => l.salesOrderLineId === home.lines[0]!.lineId);
     expect(homeLine).toMatchObject({ deliveryAddressId: null, deliveryAddressName: null });
 
@@ -1223,10 +1194,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     ]);
     yield* pallet(partId, 200);
     const ship = (lineId: number) =>
-      rpc.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: lineId, quantity: 100 }],
-      });
+      rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity: 100 }] });
     const first = yield* ship(order.lines[0]!.lineId);
     const second = yield* ship(order.lines[1]!.lineId);
     expect(first.proofOfDelivery).toBeNull();

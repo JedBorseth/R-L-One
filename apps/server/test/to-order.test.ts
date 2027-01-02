@@ -1,31 +1,15 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { InkHandlers } from "../src/stock/inkHandlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * The "To order" page (Trello card 117): a count on each tab, and one list of every PO raised
  * and not yet printed or sent, whatever it buys.
  */
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, QueueHandlers, InkHandlers));
-
-layer(TestLive)("to order", (it) => {
+suite("to order", (it) => {
   it("lists POs of every kind not sent, until each is printed or marked sent", function* () {
     const supplierCode = yield* fixtures.supplier();
     const { partId: board, materialId } = yield* fixtures.boardPart();

@@ -1,16 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate, ScheduleRow } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { ScheduleHandlers } from "../src/transport/scheduleHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A day far from any real one, a Wednesday so the plant works it, and the day after. */
 const testWednesday = (): IsoDate => {
@@ -105,11 +97,7 @@ const truck = (
     });
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(TripHandlers, TransportSetupHandlers, DespatchHandlers, ScheduleHandlers),
-  ),
-)("transport planning RPCs", (it) => {
+suite("transport planning RPCs", (it) => {
   it.rolledBack("keeps a vehicle's details and counts its stacked pallets", function* () {
     const saved = yield* rpc.saveTruck({
       code: zz("T"),
@@ -474,11 +462,7 @@ layer(
       const planned = mine(yield* rpc.deliverySchedule({ ...range, planned: "planned" }));
       expect(planned.map((r) => r.salesOrderLineId)).toEqual([covered.lineId]);
       const unplanned = mine(
-        yield* rpc.deliverySchedule({
-          ...range,
-          planned: "unplanned",
-          stock: "insufficient",
-        }),
+        yield* rpc.deliverySchedule({ ...range, planned: "unplanned", stock: "insufficient" }),
       );
       // Saturday's 10 would fit in the 20 free, but the lines due before it need them.
       expect(unplanned.map((r) => r.salesOrderLineId)).toEqual([

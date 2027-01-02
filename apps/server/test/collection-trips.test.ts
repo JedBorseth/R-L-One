@@ -1,24 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { FreightHandlers } from "../src/freight/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.ts";
-import { DriverHandlers } from "../src/transport/driverHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  takeNumbers,
-  testLayer,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, takeNumbers, zz } from "./support.ts";
 
 /**
  * Collection trips (OrderlineBOX PCKm031) and the collection schedule's status and trip
@@ -61,18 +44,7 @@ const poLines = (n: number, due: IsoDate) =>
     return { supplierCode, poNo: po.poNo, ids: po.lines.map((l) => l.id) };
   }).pipe(Effect.orDie);
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      CollectionTripHandlers,
-      TripHandlers,
-      TransportSetupHandlers,
-      PurchasingHandlers,
-      DriverHandlers,
-      FreightHandlers,
-    ),
-  ),
-)("collection trips", (it) => {
+suite("collection trips", (it) => {
   it("plans PO lines onto a collection trip that the delivery screens don't show", function* () {
     const date = testDate();
     const lorry = yield* truck;
@@ -206,10 +178,7 @@ layer(
     expect(line).toMatchObject({ id: a.ids[0], collectionTripNo: trip.tripNo });
 
     // A received line has nothing left to collect.
-    yield* rpc.receiveGoods({
-      poNo: a.poNo,
-      lines: [{ poLineId: a.ids[1]!, quantity: 10 }],
-    });
+    yield* rpc.receiveGoods({ poNo: a.poNo, lines: [{ poLineId: a.ids[1]!, quantity: 10 }] });
     const full = yield* rpc
       .planCollections({ tripNo: empty.tripNo, poLineIds: [a.ids[1]!] })
       .pipe(refusedAs("InvalidState"));
@@ -237,11 +206,7 @@ layer(
       tripNo: first.tripNo,
       collections: [{ poLineId: id, quantity: 6 }],
     });
-    expect(six.collections[0]).toMatchObject({
-      tripQty: 6,
-      tripQtySet: true,
-      collectedQty: null,
-    });
+    expect(six.collections[0]).toMatchObject({ tripQty: 6, tripQtySet: true, collectedQty: null });
 
     // While it is out, the line can't go on another trip.
     yield* rpc.setCollectionTripStatus({ tripNo: first.tripNo, status: "dispatched" });
@@ -425,11 +390,7 @@ layer(
       tripNo: trip.tripNo,
       collections: [{ poLineId: a.ids[0]!, pallets: 2 }],
     });
-    expect(counted.collections[0]).toMatchObject({
-      pallets: 2,
-      palletsSet: true,
-      palletTypes: [],
-    });
+    expect(counted.collections[0]).toMatchObject({ pallets: 2, palletsSet: true, palletTypes: [] });
     const cleared = yield* rpc.setTripCollections({
       tripNo: trip.tripNo,
       collections: [{ poLineId: a.ids[0]!, pallets: null }],
@@ -523,10 +484,7 @@ layer(
   it.rolledBack("leaves a truck out collecting that day out of Plan the day", function* () {
     yield* takeNumbers;
     const settings = yield* rpc.getTransportSettings();
-    yield* rpc.updateTransportSettings({
-      ...settings,
-      plantLocation: { lat: 49.05, lng: -122.3 },
-    });
+    yield* rpc.updateTransportSettings({ ...settings, plantLocation: { lat: 49.05, lng: -122.3 } });
     const date = testDate();
     const lorry = yield* truck;
     const a = yield* poLines(1, date);

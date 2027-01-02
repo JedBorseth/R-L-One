@@ -8,9 +8,8 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcClient } from "effect/rpc";
-import { RpcHandlers } from "../src/handlers.ts";
 import { Analytics, type UsageEvent } from "../src/shared/Analytics.ts";
-import { asRoles, layer, rpc, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, rpc, suite, testUser, zz } from "./support.ts";
 
 /** An `Analytics` that keeps what it is sent. */
 const recording = () => {
@@ -21,7 +20,7 @@ const recording = () => {
   return { events, analytics };
 };
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("usage analytics", (it) => {
+suite("usage analytics", (it) => {
   it.effect("records each save, as who made it and from where, and no reads", () => {
     const { events, analytics } = recording();
     return Effect.gen(function* () {

@@ -1,26 +1,12 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
 import { JOB_BOARD_JSON } from "../src/production/jobBoardSql.ts";
 import { WORKS_ORDER_JOINS } from "../src/production/rows.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { partFigures } from "../src/stock/figures.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * A stock works order for 1000 of a finished part routed over two fresh machines, due on
@@ -49,7 +35,7 @@ const stockJob = Effect.gen(function* () {
   return { client: rpc, customerCode, m1, m2, partId, spec, job, op, operatorCode };
 });
 
-layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
+suite("production RPCs", (it) => {
   it("creates a stock job with the item route and lists it", function* () {
     const { client, customerCode, m1, m2, job } = yield* stockJob;
     expect(job.salesOrderLineId).toBeNull();

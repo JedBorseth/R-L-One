@@ -2,20 +2,9 @@ import { expect } from "@effect/vitest";
 import { businessDate, type CustomerCode, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { holdNumbers, SEQUENCE_NAMES } from "../src/shared/Sequences.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  withoutCalendar,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, withoutCalendar, zz } from "./support.ts";
 
 /**
  * A closed accounting period's figures never change (docs/finance.md, "A closed period stays as it
@@ -127,7 +116,7 @@ const readyLine = (customerCode: CustomerCode) =>
     return { partId, orderNo: order.orderNo, lineId: line.id };
   });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period", (it) => {
+suite("a closed accounting period", (it) => {
   it.within(alone)(
     "closes no period when the first calendar is made, unless told which",
     function* () {
@@ -188,16 +177,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
     function* () {
       const customerCode = yield* newCustomer;
       const lines = [{ description: "ZZ boxes", quantity: 10, price: 2 }];
-      const waiting = yield* rpc.createManualInvoice({
-        customerCode,
-        invoiceDate: SHUT,
-        lines,
-      });
-      const counted = yield* rpc.createManualInvoice({
-        customerCode,
-        invoiceDate: SHUT,
-        lines,
-      });
+      const waiting = yield* rpc.createManualInvoice({ customerCode, invoiceDate: SHUT, lines });
+      const counted = yield* rpc.createManualInvoice({ customerCode, invoiceDate: SHUT, lines });
       yield* rpc.issueInvoices({ invoiceNos: [counted.invoiceNo] });
       const calendar = yield* close;
       // One pending and one issued, both dated before the open month ends.
@@ -370,10 +351,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a closed accounting period",
           UPDATE stocktake_counts SET counted_at = ${SHUT}::date + time '12:00' WHERE line_id = ${line}
         `;
       const before = yield* figures;
-      yield* rpc.postStocktake({
-        id: take.id,
-        confirmMoved: [{ lineId: line, currentQty: 20 }],
-      });
+      yield* rpc.postStocktake({ id: take.id, confirmMoved: [{ lineId: line, currentQty: 20 }] });
       const [moved] = yield* sql`
           SELECT moved_on::text AS "movedOn" FROM stock_movements
           WHERE part_id = ${glue.id} AND type = 'stocktake'

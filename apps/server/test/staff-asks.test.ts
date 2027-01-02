@@ -1,34 +1,20 @@
 import { expect } from "@effect/vitest";
-import { type CustomerCode, type Role, type StaffUser, staffUserWithRoles } from "@rl-one/domain";
+import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, fixtures, refusedAs, rpc, staffNamed, suite, zz } from "./support.ts";
 
 /**
  * Asking a colleague for a step only their role may do (docs/notifications.md). Each test rolls
  * back: a request goes to everyone of a role, the staff of tests running beside it too.
  */
 
-const staff = (name: string, roles: ReadonlyArray<Role>) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("A").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
-
 const setUp = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const desk = yield* staff("ZZ Desk", ["orderdesk"]);
-  const quoting = yield* staff("ZZ Quoting", ["estimating"]);
-  const warehouse = yield* staff("ZZ Warehouse", ["warehouse"]);
-  const accounts = yield* staff("ZZ Accounts", ["accounts"]);
+  const desk = yield* staffNamed("ZZ Desk", ["orderdesk"]);
+  const quoting = yield* staffNamed("ZZ Quoting", ["estimating"]);
+  const warehouse = yield* staffNamed("ZZ Warehouse", ["warehouse"]);
+  const accounts = yield* staffNamed("ZZ Accounts", ["accounts"]);
   const customerCode = (yield* fixtures.customer(zz("AK"), {
     name: "ZZ Asking Co",
   })) as CustomerCode;
@@ -45,7 +31,7 @@ const setUp = Effect.gen(function* () {
   return { sql, client: rpc, desk, quoting, warehouse, accounts, customerCode, bell, asked };
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("asking a colleague", (it) => {
+suite("asking a colleague", (it) => {
   it.rolledBack(
     "asks who can approve an item, once, and tells the asker when it is approved",
     function* () {
@@ -73,7 +59,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("asking a colleague", (it) =>
       expect(yield* t.asked(t.warehouse)).toEqual([]);
 
       // Again, by anyone: the same request, and nobody is told twice.
-      const other = yield* staff("ZZ Other desk", ["orderdesk"]);
+      const other = yield* staffNamed("ZZ Other desk", ["orderdesk"]);
       expect((yield* t.client.askStaff(about).pipe(as(other))).askedBy).toBe("ZZ Desk");
       expect((yield* t.client.askStaff(about).pipe(as(t.desk))).id).toBe(ask.id);
       expect(yield* t.bell(t.quoting)).toHaveLength(1);

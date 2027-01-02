@@ -1,17 +1,10 @@
 import { expect } from "@effect/vitest";
 import { BRIEF_NOTE_LENGTH, BriefRpcs, type IsoDate, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { BriefHandlers } from "../src/brief/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { as, asRoles, fixtures, layer, rpc, sql, testLayer, testUser, zz } from "./support.ts";
-
-const TestLive = testLayer(Layer.mergeAll(BriefHandlers, ProductionHandlers, QueueHandlers));
+import { as, asRoles, firstId, fixtures, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * The brief reads the whole company, and other tests share the database. So each test asks for
@@ -21,13 +14,6 @@ const TestLive = testLayer(Layer.mergeAll(BriefHandlers, ProductionHandlers, Que
 const PAST = "1900-01-01" as IsoDate;
 const FUTURE = "2401-01-01" as IsoDate;
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 /** A document number of no sequence, so a test holds no sequence's lock until it rolls back. */
 let nextNo = 1_500_000_000 + Math.floor(Math.random() * 500_000_000);
 const number = () => nextNo++;
@@ -137,7 +123,7 @@ const pallet = (partId: number, quantity: number, woNo: number | null = null) =>
 const brief = (asOf: IsoDate) =>
   RpcTest.makeClient(BriefRpcs).pipe(Effect.flatMap((client) => client.operationsBrief({ asOf })));
 
-layer(TestLive)("operations brief", (it) => {
+suite("operations brief", (it) => {
   it.rolledBack("finds the plant's next normal working day", function* () {
     const next = (asOf: IsoDate) => brief(asOf).pipe(Effect.map((b) => [b.asOf, b.nextWorkingDay]));
     const friday = addDays(FUTURE, 4);

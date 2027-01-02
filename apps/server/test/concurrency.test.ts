@@ -1,22 +1,11 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { KitHandlers } from "../src/kits/handlers.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { type SequenceName, StockLedger } from "../src/shared/index.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Two members of staff at once. Each race runs `holder` in a transaction that takes the lock
@@ -25,7 +14,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.t
  * holder committed while it waited.
  */
 
-const day = (s: string) => s as IsoDate;
 const decodeOne = <S extends Schema.Struct.Fields>(fields: S) =>
   Schema.decodeUnknownEffect(Schema.Array(Schema.Struct(fields)));
 const decodePid = decodeOne({ pid: Schema.Int });
@@ -161,22 +149,7 @@ const approvedKit = Effect.gen(function* () {
   return { sql, kit, kits: rpc, orders: rpc, crewLead, boxPart, partitionPart, receive };
 }).pipe(Effect.orDie);
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    SalesOrderHandlers,
-    DespatchHandlers,
-    KitHandlers,
-    OrderEntryHandlers,
-    OutworkHandlers,
-    ProductionHandlers,
-    PurchasingHandlers,
-    SpecHandlers,
-    TripHandlers,
-    RollStockHandlers,
-  ),
-);
-
-layer(TestLive)("two members of staff at once", (it) => {
+suite("two members of staff at once", (it) => {
   it("keeps an order line while the shop floor is timing its job", function* () {
     const { sql, orders, line, woNo, m1, opId, operatorCode } = yield* orderedJob;
     yield* sql`
@@ -344,12 +317,7 @@ layer(TestLive)("two members of staff at once", (it) => {
     expect(changes).toContainEqual(["stock", 300, 340]);
     expect(changes).toContainEqual(["new_job", 0, 60]);
     const boxes = (yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[0]!;
-    expect(boxes).toMatchObject({
-      requiredQty: 800,
-      onHandQty: 340,
-      toMakeQty: 460,
-      shortQty: 0,
-    });
+    expect(boxes).toMatchObject({ requiredQty: 800, onHandQty: 340, toMakeQty: 460, shortQty: 0 });
   });
 
   it("does not reopen an item version ordered while its status was being changed", function* () {
@@ -379,11 +347,7 @@ layer(TestLive)("two members of staff at once", (it) => {
     const spec = yield* fixtures.spec(yield* fixtures.customer());
     const result = yield* whileLocked(
       sql`UPDATE specs SET archived = true WHERE id = ${spec.specId}`,
-      rpc.createOrderFromSpec({
-        specNo: spec.specNo,
-        quantity: 500,
-        dueOn: day("2033-03-04"),
-      }),
+      rpc.createOrderFromSpec({ specNo: spec.specNo, quantity: 500, dueOn: day("2033-03-04") }),
     );
     expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
   });
@@ -476,10 +440,7 @@ layer(TestLive)("two members of staff at once", (it) => {
     });
     yield* waitsHoldingNothing(
       "bol",
-      rpc.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: line.id, quantity: 100 }],
-      }),
+      rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId: line.id, quantity: 100 }] }),
     );
     // Nothing to plan that day, which it says once it has the number.
     yield* waitsHoldingNothing(

@@ -1,17 +1,12 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { CustomerReturnHandlers } from "../src/despatch/returnHandlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** Customer returns against a despatch (docs/quote-to-invoice-gaps.md 5.10). */
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const LineState = Schema.Struct({
   status: Schema.String,
   despatchedQty: Schema.Number,
@@ -78,11 +73,7 @@ const stockOf = (partId: number) =>
     return row!.value;
   });
 
-const TestLive = testLayer(
-  Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CustomerReturnHandlers),
-);
-
-layer(TestLive)("customer returns", (it) => {
+suite("customer returns", (it) => {
   it("restocks goods on a new pallet at the despatched cost, leaving the order as it was", function* () {
     const d = yield* despatched;
     expect(yield* stockOf(d.partId)).toBe(0);
@@ -269,11 +260,7 @@ layer(TestLive)("customer returns", (it) => {
       rpc.listCustomerReturns({ despatchNo: d.despatchNo, credited: false }),
       (rows) => rows.map((r) => r.returnNo).sort((x, y) => x - y),
     );
-    expect(yield* goods).toMatchObject({
-      quantity: 400,
-      raisedQuantity: 400,
-      keptQuantity: null,
-    });
+    expect(yield* goods).toMatchObject({ quantity: 400, raisedQuantity: 400, keptQuantity: null });
 
     // Lowered for something else first: that is not the goods that come back later.
     yield* bill(390);

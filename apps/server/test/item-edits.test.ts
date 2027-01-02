@@ -1,15 +1,13 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * An approved or ordered item changed in place (docs/departures.md, "An item is edited in
  * place"): jobs not started follow it, started jobs and issued paperwork stay as they were.
  */
 
-const day = (s: string) => s as IsoDate;
 const DUE = day("2033-05-02");
 
 /** An item with a customer ref and a pallet quantity, on two orders of 1,000, each with a job. */
@@ -39,7 +37,7 @@ const ordered = Effect.gen(function* () {
   return { client: rpc, customerCode, specNo, specVersionId, customerRef, started, waiting };
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("items changed in place", (it) => {
+suite("items changed in place", (it) => {
   it("changes the packing of an ordered item without a reason", function* () {
     const { client, specNo, started, waiting } = yield* ordered;
     const before = yield* client.getSpec({ specNo });

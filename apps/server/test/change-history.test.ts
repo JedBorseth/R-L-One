@@ -14,25 +14,14 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { formatHistoryValue } from "../src/history/ChangeHistoryRepo.ts";
 import { HISTORY_FIELDS, mayRead } from "../src/history/fields.ts";
 import { historySession } from "../src/history/session.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { asRoles, fixtures, layer, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const code = () => zz("H") as CustomerCode;
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it) => {
+suite("the record of changes", (it) => {
   it("records who changed a customer, and each field before and after", function* () {
     const c = code();
     yield* rpc.createCustomer({ code: c, name: "ZZ Before", phone: "555-0100" });
@@ -309,10 +298,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
       lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
     });
     yield* rpc.recordPurchaseOrderSent({ poNo: po.poNo, method: "email" });
-    yield* rpc.updatePurchaseOrderLine({
-      id: po.lines[0]!.id,
-      worksOrderNo: line.worksOrderNo,
-    });
+    yield* rpc.updatePurchaseOrderLine({ id: po.lines[0]!.id, worksOrderNo: line.worksOrderNo });
     const { entries } = yield* rpc.listRecordHistory({
       kind: "purchaseOrder",
       key: String(po.poNo),

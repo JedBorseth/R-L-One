@@ -1,6 +1,5 @@
 import { expect } from "@effect/vitest";
 import {
-  type IsoDate,
   marginPctOf,
   markupPctOf,
   priceFromMarginPct,
@@ -15,7 +14,7 @@ import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handl
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { asRoles, day, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -26,8 +25,6 @@ const IncreaseHandlers = QuoteRpcs.toLayer(
     return { ...placeholders, ...(yield* increasesHandlers) };
   }),
 ).pipe(Layer.provide(IncreasesLive));
-
-const day = (s: string) => s as IsoDate;
 
 /** A delivery address of the customer. */
 const deliveryAddress = (customerCode: string, number: number) =>
@@ -250,10 +247,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
         .getDeliverToPricing({ customerPriceId: defaultList!.id })
         .pipe(refusedAs("ValidationFailed"));
       yield* rpc
-        .approveDeliverToPrices({
-          customerPriceId: list.id,
-          bands: [{ fromQty: 0, priceEach: 2 }],
-        })
+        .approveDeliverToPrices({ customerPriceId: list.id, bands: [{ fromQty: 0, priceEach: 2 }] })
         .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "prices.edit" }));
     });
 
@@ -329,10 +323,7 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
             bands,
             reason: "ZZ depot",
           });
-          const pricing = yield* rpc.approveDeliverToPrices({
-            customerPriceId: list.id,
-            bands,
-          });
+          const pricing = yield* rpc.approveDeliverToPrices({ customerPriceId: list.id, bands });
           const [band] = pricing.bands;
           return {
             currency: pricing.currencyCode,

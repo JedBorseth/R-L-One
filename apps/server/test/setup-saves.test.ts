@@ -1,30 +1,12 @@
 import { describe, expect } from "@effect/vitest";
-import * as Layer from "effect/Layer";
-import { CompanyHandlers } from "../src/company/handlers.ts";
-import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { FreightHandlers } from "../src/freight/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Setup forms send only what was changed, so two people changing different fields of one
  * record don't undo each other. A save that can't be split like that is refused when someone
  * else got there first.
  */
-layer(
-  testLayer(
-    Layer.mergeAll(
-      CompanyHandlers,
-      EstimatingHandlers,
-      FreightHandlers,
-      ReferenceHandlers,
-      RollStockHandlers,
-      TransportSetupHandlers,
-    ),
-  ),
-)("setup saves", (it) => {
+suite("setup saves", (it) => {
   describe("a field left out keeps what is saved", () => {
     it("for a driver and a truck", function* () {
       const driver = zz("D");

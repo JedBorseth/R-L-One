@@ -275,9 +275,7 @@ layer(testLayer(Layer.mergeAll(CustomerHandlers, NotionImport.layer)), { timeout
       expect(prospect.createdAt.toISOString()).toBe("2025-01-15T18:00:00.000Z");
       // Two dated entries and the last contact date, which no entry has.
       expect(prospect.sales.lastContactOn).toBe("2026-06-03");
-      const log = yield* rpc.listCustomerActivities({
-        customerCode: created.code as never,
-      });
+      const log = yield* rpc.listCustomerActivities({ customerCode: created.code as never });
       expect(log.map((a) => [a.occurredOn, a.notes])).toEqual(
         expect.arrayContaining([
           ["2026-05-20", "sent samples"],

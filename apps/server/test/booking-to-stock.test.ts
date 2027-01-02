@@ -3,9 +3,8 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, suite } from "./support.ts";
 
 /**
  * The old system's Booking screen: the last step booked complete, its goods into stock on the
@@ -52,7 +51,7 @@ const newJob = Effect.gen(function* () {
   return { client: rpc, sql, woNo, operationId: job.operations[0]!.id, operatorCode };
 }).pipe(Effect.orDie);
 
-layer(testLayer(ProductionHandlers))("booking a last step into stock", (it) => {
+suite("booking a last step into stock", (it) => {
   it("books the step and its goods to stock in one go, on the pallet breakdown", function* () {
     const { client, sql, woNo, operationId, operatorCode } = yield* newJob;
     const warehouse = yield* fixtures.referenceCode("warehouse", "ZZWH2");

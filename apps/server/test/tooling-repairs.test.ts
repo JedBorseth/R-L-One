@@ -1,14 +1,9 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { ToolingHandlers } from "../src/tooling/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Dies and plates that need repair (Trello card 105): a flag on the tool, raised on every open
@@ -16,11 +11,7 @@ import { fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
  * marked repaired or a repair PO line for it comes back.
  */
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, ToolingHandlers, QueueHandlers));
-
 const today = new Date().toISOString().slice(0, 10) as IsoDate;
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
  * An open sales order with one line to make, for an item whose spec names die or plate
@@ -60,7 +51,7 @@ const orderFor = (kind: "die" | "plate", number: string) =>
     return { orderNo, lineId: line!.id, spec, addJob };
   }).pipe(Effect.orDie);
 
-layer(TestLive)("tooling repairs", (it) => {
+suite("tooling repairs", (it) => {
   it("a die needing repair warns on its order and job, Tooling to order and the dashboard until it is repaired", function* () {
     const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     const order = yield* orderFor("die", die.number);
@@ -125,10 +116,7 @@ layer(TestLive)("tooling repairs", (it) => {
     expect(renoted.repairs).toHaveLength(1);
 
     // Repaired: every warning goes, the history stays.
-    const repaired = yield* rpc.markToolingRepaired({
-      id: die.id,
-      note: "Rule replaced in-house",
-    });
+    const repaired = yield* rpc.markToolingRepaired({ id: die.id, note: "Rule replaced in-house" });
     expect(repaired.repair).toBeNull();
     expect(repaired.repairs).toEqual([
       expect.objectContaining({

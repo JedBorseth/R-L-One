@@ -564,9 +564,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
     const prospect = yield* rpc.getCustomer({ code: ids.prospect as never });
     expect(prospect.accountType).toBe("prospect");
     expect((yield* rpc.getSupplier({ code: ids.supplier as never })).name).toBe("ZZ Board Mill");
-    const [seller] = yield* rpc.listSupplierContacts({
-      supplierCode: ids.supplier as never,
-    });
+    const [seller] = yield* rpc.listSupplierContacts({ supplierCode: ids.supplier as never });
     expect([seller?.surname, seller?.fax]).toEqual(["Seller", "555-0198"]);
 
     // The spec, its prices and route (the ISM pseudo-machine is dropped).
@@ -871,14 +869,8 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
 
     // Staff correct both codes in RL One; OrderlineBOX goes on sending the old ones.
     const renamed = { ...ids, customer: zz("N"), supplier: zz("W") };
-    yield* rpc.renameCustomer({
-      code: ids.customer as never,
-      newCode: renamed.customer as never,
-    });
-    yield* rpc.renameSupplier({
-      code: ids.supplier as never,
-      newCode: renamed.supplier as never,
-    });
+    yield* rpc.renameCustomer({ code: ids.customer as never, newCode: renamed.customer as never });
+    yield* rpc.renameSupplier({ code: ids.supplier as never, newCode: renamed.supplier as never });
 
     const again = yield* runImport({ input: writeSnapshot(ids, { customerName: "ZZ Renamed" }) });
     expect(refused(again)).toEqual([]);
@@ -919,10 +911,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
     yield* runImport({ input });
     expect(yield* footprint(third)).toEqual(before);
     expect((yield* footprint(renamed)).customers).toBe(1);
-    yield* rpc.renameCustomer({
-      code: third.customer as never,
-      newCode: ids.customer as never,
-    });
+    yield* rpc.renameCustomer({ code: third.customer as never, newCode: ids.customer as never });
     yield* runImport({ input });
     expect(yield* footprint(ids)).toEqual(before);
     expect((yield* footprint(third)).customers).toBe(1);
@@ -1010,9 +999,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       pallets: [],
       movements: [{ date: "2033-01-01", quantity: -10 }],
     });
-    put("other_reports", "customer-stock-status", {
-      rows: [{ spec_ref: part, min_stock: "250" }],
-    });
+    put("other_reports", "customer-stock-status", { rows: [{ spec_ref: part, min_stock: "250" }] });
     put("other_reports", "material-wip-valuation", { filename: "x.pdf", pdf_base64: "JVBERi0=" });
     // Stages RL One has no table for.
     put("trips", "list-delivery", { kind: "delivery", trips: [] });
@@ -1030,12 +1017,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
           out_qty: "400",
           price_per: "6.66/EAC",
         },
-        {
-          p_order: String(ids.sundryPo),
-          product: "ZZ tape",
-          out_qty: "10",
-          price_per: "5.00/EAC",
-        },
+        { p_order: String(ids.sundryPo), product: "ZZ tape", out_qty: "10", price_per: "5.00/EAC" },
       ],
     });
     put("lists", "stock", {

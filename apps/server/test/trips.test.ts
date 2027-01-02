@@ -1,31 +1,22 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, staffUserWithRoles, type TripStop } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { DeliveryBoardHandlers } from "../src/transport/deliveryBoardHandlers.ts";
-import { DriverHandlers } from "../src/transport/driverHandlers.ts";
-import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import {
   as,
   asRoles,
+  decodeIds,
   fixtures,
-  layer,
   orderEntry,
   refusedAs,
   rpc,
   sql,
+  suite,
   takeNumbers,
-  testLayer,
   testUser,
   zz,
 } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
  * A date of its own for each test, so boards don't mix. Gone by, because a load that comes back
@@ -157,17 +148,7 @@ const truck = (floorSpots: number, maxWeightLb: number) =>
 
 const PLANT = { lat: 49.05, lng: -122.3 };
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      TripHandlers,
-      TransportSetupHandlers,
-      DespatchHandlers,
-      DriverHandlers,
-      DeliveryBoardHandlers,
-    ),
-  ),
-)("trip RPCs", (it) => {
+suite("trip RPCs", (it) => {
   it("builds a trip from our own truck's despatches and checks its load", function* () {
     const date = testDate();
     const lorry = yield* truck(3, 1000);
@@ -212,11 +193,7 @@ layer(
     yield* rpc.deleteTrip({ tripNo: other.tripNo });
 
     // Reordered, with a sheet pallet taking two spots: over the truck's three.
-    const called = yield* rpc.setStopCalled({
-      tripNo: trip.tripNo,
-      despatchNo: two,
-      called: true,
-    });
+    const called = yield* rpc.setStopCalled({ tripNo: trip.tripNo, despatchNo: two, called: true });
     expect(called.stops[0]!.calledAt).not.toBeNull();
     const reordered = yield* rpc.setTripStops({
       tripNo: trip.tripNo,
@@ -511,11 +488,7 @@ layer(
     const spare = yield* truck(10, 5000);
     const c = yield* customer({ lat: 49.1, lng: -122.2 });
     const nos = [yield* despatch(c, date), yield* despatch(c, date), yield* despatch(c, date)];
-    const trip = yield* rpc.createTrip({
-      tripDate: date,
-      truckCode: lorry.code,
-      despatchNos: nos,
-    });
+    const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code, despatchNos: nos });
     const move = {
       tripNo: trip.tripNo,
       to: { truckCode: spare.code, driverCode: spare.usualDriverCode, departAt: null },
@@ -1049,11 +1022,7 @@ layer(
       rpc.getTrip({ tripNo: first.tripNo }),
       (trip) => trip.stops.find((s) => s.despatchNo === back)?.wentAgain,
     );
-    expect(yield* wentAgain).toEqual({
-      tripNo: second.tripNo,
-      delivered: false,
-      outcome: null,
-    });
+    expect(yield* wentAgain).toEqual({ tripNo: second.tripNo, delivered: false, outcome: null });
     yield* rpc
       .recordDelivery({
         ...signed,

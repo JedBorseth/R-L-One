@@ -1,18 +1,21 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SUNDRY_POS_NOT_SENT_WHERE } from "../src/purchasing/sendState.ts";
-import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser } from "./support.ts";
+import {
+  asRoles,
+  day,
+  decodeIds,
+  fixtures,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  testUser,
+} from "./support.ts";
 
 /**
  * Purchase order documents and housekeeping: printing board orders in a batch or by
@@ -20,19 +23,6 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser } fr
  * board orders in bulk (PCKs003), supplier quote requests (PCKp023), lead times (PCKs014) and
  * calling outwork off against a blanket PO (WIPm007).
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    PurchasingHandlers,
-    OutworkHandlers,
-    ReferenceHandlers,
-    SupplierRequestHandlers,
-    QueueHandlers,
-  ),
-);
-
-const day = (s: string) => s as IsoDate;
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
  * How many of the supplier's POs a queue's rule (`where`, on `po`) picks. The dashboard's
@@ -57,7 +47,7 @@ const boardFor = (supplierCode: string) =>
     return partId;
   });
 
-layer(TestLive)("po documents", (it) => {
+suite("po documents", (it) => {
   it("prints board orders in a batch, locks them, and unlocks one to change it", function* () {
     const supplierCode = yield* fixtures.supplier();
     const board = yield* boardFor(supplierCode);
@@ -89,9 +79,7 @@ layer(TestLive)("po documents", (it) => {
     const picked = yield* rpc.listPurchaseOrdersToPrint({ poNos: [sundry.poNo] });
     expect(picked.map((po) => po.poNo)).toEqual([sundry.poNo]);
 
-    const { marked } = yield* rpc.markPurchaseOrdersPrinted({
-      poNos: [first.poNo, second.poNo],
-    });
+    const { marked } = yield* rpc.markPurchaseOrdersPrinted({ poNos: [first.poNo, second.poNo] });
     expect(marked).toBe(2);
     // Printing again keeps the first print.
     expect((yield* rpc.markPurchaseOrdersPrinted({ poNos: [first.poNo] })).marked).toBe(0);
@@ -100,11 +88,7 @@ layer(TestLive)("po documents", (it) => {
     expect(printed.printedAt).not.toBeNull();
     expect(printed.printedByName).toBe(testUser.name);
     expect(
-      yield* rpc.listPurchaseOrdersToPrint({
-        type: "board",
-        supplierCode,
-        unprintedOnly: true,
-      }),
+      yield* rpc.listPurchaseOrdersToPrint({ type: "board", supplierCode, unprintedOnly: true }),
     ).toEqual([]);
 
     // Locked: the header and lines cannot change, nor can lines be added.
@@ -316,10 +300,7 @@ layer(TestLive)("po documents", (it) => {
     yield* rpc.recordPurchaseOrderSent({ poNo: first.poNo, method: "email" });
     expect(yield* state).toBe("sent");
     // Receiving it is not a change to the order.
-    yield* rpc.receiveGoods({
-      poNo: first.poNo,
-      lines: [{ poLineId: line!.id, quantity: 1 }],
-    });
+    yield* rpc.receiveGoods({ poNo: first.poNo, lines: [{ poLineId: line!.id, quantity: 1 }] });
     expect(yield* state).toBe("sent");
   });
 
@@ -462,10 +443,7 @@ layer(TestLive)("po documents", (it) => {
     expect(open.map((r) => r.requestNo)).toEqual([request.requestNo]);
 
     yield* rpc
-      .recordSupplierRequestReply({
-        requestNo: request.requestNo,
-        prices: [{ seq: 9, price: 1 }],
-      })
+      .recordSupplierRequestReply({ requestNo: request.requestNo, prices: [{ seq: 9, price: 1 }] })
       .pipe(refusedAs("ValidationFailed"));
     const replied = yield* rpc.recordSupplierRequestReply({
       requestNo: request.requestNo,

@@ -1,17 +1,12 @@
 import { expect } from "@effect/vitest";
 import type { CommentKind } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { CommentHandlers } from "../src/comments/handlers.ts";
-import { RecordTabsHandlers } from "../src/record-tabs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /** The counts on a record page's tabs (docs/ui.md). */
 
-const TestLive = testLayer(Layer.merge(RecordTabsHandlers, CommentHandlers));
-
-layer(TestLive)("Record tabs", (it) => {
+suite("Record tabs", (it) => {
   const addFile = (column: string, value: string | number) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

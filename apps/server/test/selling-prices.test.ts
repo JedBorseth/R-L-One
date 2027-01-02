@@ -9,6 +9,7 @@ import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import {
   asRoles,
+  day,
   fixtures,
   layer,
   refusedAs,
@@ -36,8 +37,6 @@ const IncreaseHandlers = QuoteRpcs.toLayer(
     return { ...placeholders, ...(yield* increasesHandlers) };
   }),
 ).pipe(Layer.provide(IncreasesLive));
-
-const day = (s: string) => s as IsoDate;
 
 /**
  * Prices go by the order date, not today, so these dates are in the past: an applied customer

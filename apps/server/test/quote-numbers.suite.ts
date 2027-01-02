@@ -1,12 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { Quote, QuoteTypeId } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What a quote says and what follows from it agree: its order's total, the sheets and hours of
@@ -15,10 +10,6 @@ import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
  * `quoting-quotes.test.ts` runs these after its own, as it does the conversions: they change the
  * shared quoting settings and rate tables, in transactions that are rolled back.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(QuoteHandlers, SalesOrderHandlers, PurchasingHandlers, ProductionHandlers),
-);
 
 /** No approval and no overs, a minimum order value, and the rates given over the placeholders. */
 const quoting = (options: { minimum?: number; rates?: Readonly<Record<string, object>> } = {}) =>
@@ -98,7 +89,7 @@ const priced = (quote: Quote) => {
 };
 
 export const quoteNumbersSuite = () =>
-  layer(TestLive)("a quote's numbers", (it) => {
+  suite("a quote's numbers", (it) => {
     it.rolledBack(
       "total to the same cent as its order",
       function* () {
@@ -160,10 +151,7 @@ export const quoteNumbersSuite = () =>
       function* () {
         const machineCode = yield* unratedMachine;
         yield* quoting({
-          rates: {
-            custom: { workcenters: [{ key: "wc_slitter", machineCode }] },
-            partition: {},
-          },
+          rates: { custom: { workcenters: [{ key: "wc_slitter", machineCode }] }, partition: {} },
         });
         // 1,000 units of strips, 4 off a 40 × 48 sheet, slit at 500 sheets an hour.
         const strips = (piecesPerUnit: number) =>

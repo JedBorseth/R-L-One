@@ -1,30 +1,23 @@
 import { expect } from "@effect/vitest";
-import {
-  type CustomerCode,
-  type Role,
-  type SaveQuoteSetInput,
-  staffUserWithRoles,
-} from "@rl-one/domain";
+import type { CustomerCode, SaveQuoteSetInput } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { SupplierRequestNotices } from "../src/purchasing/SupplierRequestNotices.ts";
-import { as, asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import {
+  as,
+  asRoles,
+  fixtures,
+  layer,
+  refusedAs,
+  rpc,
+  sql,
+  staffNamed,
+  testLayer,
+  zz,
+} from "./support.ts";
 
 /** Quotes won before there is an item, approved price by price, in parts, and their terms. */
-
-const staff = (name: string, roles: ReadonlyArray<Role>) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 const approval = (required: "all" | "off", approvers: ReadonlyArray<string> = []) => ({
   approval: { required, approvers, autoApproveUnder: 0, minMarginPct: 0 },
@@ -88,8 +81,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
     it.rolledBack(
       "approves a quote price by price, and lets an approver take it back",
       function* () {
-        const rep = yield* staff("ZZ Rep", ["sales"]);
-        const boss = yield* staff("ZZ Boss", ["estimating"]);
+        const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+        const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
         yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
         const { quoteNo } = yield* priced(yield* fixtures.customer(), { 500: 2, 1000: 1.8 });
         yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
@@ -283,8 +276,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
 
     it.rolledBack("says when a supplier's reply is due and when it has come in", function* () {
       const notices = yield* SupplierRequestNotices;
-      const buyer = yield* staff("ZZ Buyer", ["purchasing"]);
-      const estimator = yield* staff("ZZ Estimator", ["estimating"]);
+      const buyer = yield* staffNamed("ZZ Buyer", ["purchasing"]);
+      const estimator = yield* staffNamed("ZZ Estimator", ["estimating"]);
       const { quoteNo } = yield* rpc.createQuote({ quoteType: "partition" }).pipe(as(estimator));
       const { requestNo, breaks } = yield* rpc
         .createSupplierRequest({

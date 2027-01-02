@@ -1,14 +1,11 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, rpc, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, rpc, suite, zz } from "./support.ts";
 
 /** What making goods again costs, and what order entry says about it the next time. */
 
-const day = (s: string) => s as IsoDate;
 const DUE = day("2033-06-01");
 
 /** A Wednesday, a year of its own per run: the morning numbers cover the whole database. */
@@ -60,7 +57,7 @@ const remade = Effect.gen(function* () {
   return { client: rpc, sql, customerCode, specNo, order, woNo, returnNo, redo, bol, issue };
 }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("redo cost", (it) => {
+suite("redo cost", (it) => {
   it("costs a return's remake, and the job split off it, in the week board was issued", function* () {
     const { client, customerCode, order, woNo, returnNo, redo, issue } = yield* remade;
     const { monday, date, year } = yield* wednesday;
@@ -168,7 +165,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("redo cost", (it) => {
   });
 });
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("an item's past problems", (it) => {
+suite("an item's past problems", (it) => {
   it("tells order entry of its returns, redos, complaints and last job's notes", function* () {
     const { client, sql, customerCode, specNo, order, returnNo, redo } = yield* remade;
     const preview = client
@@ -200,12 +197,8 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("an item's past problems", (i
     // Another item of the customer has no such history.
     const { specNo: other } = yield* fixtures.spec(customerCode);
     expect(
-      (yield* client.previewOrderLine({
-        specNo: other,
-        versionNo: 1,
-        customerCode,
-        quantity: 500,
-      })).itemHistory,
+      (yield* client.previewOrderLine({ specNo: other, versionNo: 1, customerCode, quantity: 500 }))
+        .itemHistory,
     ).toEqual({ problemCount: 0, problems: [], lastJobNote: null });
   });
 });

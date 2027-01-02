@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** An item on its first version with 500 free in stock on two pallets and 100 held for a job. */
 const stockedItem = Effect.gen(function* () {
@@ -21,7 +20,7 @@ const stockedItem = Effect.gen(function* () {
   return { ...spec, partId };
 }).pipe(Effect.orDie);
 
-layer(testLayer(SpecHandlers))("an item's stock by version", (it) => {
+suite("an item's stock by version", (it) => {
   it("shows each version's stock and brings the free stock across on approval", function* () {
     const item = yield* stockedItem;
     const stock = (detail: { versions: ReadonlyArray<{ stock: number; freeStock: number }> }) =>

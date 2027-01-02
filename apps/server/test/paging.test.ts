@@ -1,19 +1,7 @@
 import { describe, expect, it as test } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { decodeCursor, encodeCursor } from "../src/shared/Paging.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /** Every page of a `page*` RPC, following `next` until the last. */
 const allPages = <Row, E, R>(
@@ -45,20 +33,7 @@ describe("cursors", () => {
   });
 });
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    SalesOrderHandlers,
-    CustomerHandlers,
-    SpecHandlers,
-    PurchasingHandlers,
-    StockHandlers,
-    SupplierHandlers,
-    ProductionHandlers,
-    ReferenceHandlers,
-  ),
-);
-
-layer(TestLive)("paged lists", (it) => {
+suite("paged lists", (it) => {
   it("pages the order book past any cap, with search, filters and sort", function* () {
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode);
@@ -232,10 +207,7 @@ layer(TestLive)("paged lists", (it) => {
     expect(onStop.rows.map((c) => c.code)).toEqual([newest, ...tied, oldest]);
     expect(onStop.sizes).toEqual([2, 2]);
 
-    const either = yield* rpc.pageCustomers({
-      search: tag,
-      creditStatuses: ["on_stop", "refer"],
-    });
+    const either = yield* rpc.pageCustomers({ search: tag, creditStatuses: ["on_stop", "refer"] });
     expect(either.rows.map((c) => c.code)).toEqual([newest, refer, ...tied, inactive, oldest]);
   });
 
@@ -384,10 +356,7 @@ layer(TestLive)("paged lists", (it) => {
     expect(pos.rows.map((po) => po.poNo)).toEqual([...placed].sort((a, b) => b - a));
     const open = yield* rpc.pagePurchaseOrders({ supplierCode, statuses: ["open"] });
     expect(open.rows).toHaveLength(3);
-    const received = yield* rpc.pagePurchaseOrders({
-      supplierCode,
-      statuses: ["part_received"],
-    });
+    const received = yield* rpc.pagePurchaseOrders({ supplierCode, statuses: ["part_received"] });
     expect(received.rows).toEqual([]);
     const found = yield* rpc.pagePurchaseOrders({ search: String(placed[1]) });
     expect(found.rows.map((po) => po.poNo)).toContain(placed[1]);

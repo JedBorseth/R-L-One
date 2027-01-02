@@ -5,9 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { RpcClient } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
 import { Background } from "../src/shared/afterCommit.ts";
-import { layer, rpc, signedIn, sql, testLayer, zz } from "./support.ts";
+import { rpc, signedIn, sql, suite, zz } from "./support.ts";
 
 /** A call as the browser sends one that must save once. */
 const under =
@@ -23,7 +22,7 @@ const contacts = (code: string) =>
     return rows.length;
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("saves sent again", (it) => {
+suite("saves sent again", (it) => {
   const customer = Effect.gen(function* () {
     const code = zz("SA") as CustomerCode;
     yield* rpc.createCustomer({ code, name: "ZZ Saved once" });

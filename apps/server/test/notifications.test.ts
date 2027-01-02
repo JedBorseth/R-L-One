@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
-import { isPushEndpoint, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { isPushEndpoint } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import { sentPushes } from "../src/notifications/PushSender.ts";
 import {
   base64url,
@@ -9,7 +8,7 @@ import {
   generateVapidKeys,
   vapidAuthorization,
 } from "../src/notifications/web-push.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from "./support.ts";
+import { as, fixtures, refusedAs, rpc, sql, staffNamed, suite, testUser, zz } from "./support.ts";
 
 const decoder = new TextDecoder();
 
@@ -72,24 +71,6 @@ const decrypt = async (
   return decoder.decode(plain.slice(0, -1));
 };
 
-/**
- * A member of staff with `roles` and a sign-in row, so they can write and be mentioned. Mostly
- * "readonly": the tests below read everything on a person's bell, and other test files' price cuts,
- * requests and returns are sent to everyone in Sales or Quoting, but never to a read-only account.
- */
-const staff = (roles: ReadonlyArray<Role>, name = "ZZ Person") =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
-
 /** A push subscription for a made-up browser. */
 const subscription = (path = "ok") =>
   Effect.promise(async () => {
@@ -105,7 +86,7 @@ const subscription = (path = "ok") =>
     };
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications", (it) => {
+suite("comments and notifications", (it) => {
   it("signs a push", function* () {
     const vapid = yield* Effect.promise(generateVapidKeys);
     const header = yield* Effect.promise(() =>
@@ -138,8 +119,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
 
   it("notifies who a comment mentions, and pushes it to their browsers", function* () {
     const customer = yield* fixtures.customer(zz("CM"), { name: "ZZ Mention Co" });
-    const austin = yield* staff(["readonly"], "ZZ Austin");
-    const driver = yield* staff(["driver"], "ZZ Driver");
+    const austin = yield* staffNamed("ZZ Austin", ["readonly"]);
+    const driver = yield* staffNamed("ZZ Driver", ["driver"]);
     const { keys, input } = yield* subscription();
     yield* rpc.subscribePush(input).pipe(as(austin));
 
@@ -195,9 +176,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
 
   it("tells everyone in the conversation about a reply", function* () {
     const customer = yield* fixtures.customer(zz("CR"));
-    const angela = yield* staff(["readonly"], "ZZ Angela");
-    const austin = yield* staff(["readonly"], "ZZ Austin");
-    const luke = yield* staff(["readonly"], "ZZ Luke");
+    const angela = yield* staffNamed("ZZ Angela", ["readonly"]);
+    const austin = yield* staffNamed("ZZ Austin", ["readonly"]);
+    const luke = yield* staffNamed("ZZ Luke", ["readonly"]);
 
     yield* rpc
       .addComment({
@@ -235,14 +216,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
 
   it("clears read notifications from the bell after a week, keeping the comment", function* () {
     const customer = yield* fixtures.customer(zz("CE"));
-    const austin = yield* staff(["readonly"], "ZZ Austin");
+    const austin = yield* staffNamed("ZZ Austin", ["readonly"]);
     for (const body of ["@ZZ Austin first", "@ZZ Austin second", "@ZZ Austin third"]) {
-      yield* rpc.addComment({
-        kind: "customer",
-        key: customer,
-        body,
-        mentions: [austin.email],
-      });
+      yield* rpc.addComment({ kind: "customer", key: customer, body, mentions: [austin.email] });
     }
     const [third, second, first] = (yield* rpc.listNotifications({}).pipe(as(austin)))
       .notifications;
@@ -268,7 +244,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
 
   it("counts what is unread on every page, even one with nothing on it", function* () {
     const customer = yield* fixtures.customer(zz("CP"));
-    const austin = yield* staff(["readonly"], "ZZ Austin");
+    const austin = yield* staffNamed("ZZ Austin", ["readonly"]);
     const list = (input: { readonly before?: number; readonly limit?: number }) =>
       rpc.listNotifications(input).pipe(
         as(austin),
@@ -281,12 +257,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     expect(yield* list({})).toEqual({ excerpts: [], unread: 0, nextBefore: null });
 
     for (const body of ["@ZZ Austin first", "@ZZ Austin second"]) {
-      yield* rpc.addComment({
-        kind: "customer",
-        key: customer,
-        body,
-        mentions: [austin.email],
-      });
+      yield* rpc.addComment({ kind: "customer", key: customer, body, mentions: [austin.email] });
     }
     const [second, first] = (yield* rpc.listNotifications({}).pipe(as(austin))).notifications;
     expect(yield* list({ limit: 1 })).toEqual({
@@ -309,9 +280,9 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
 
   it("lets only the author change or delete a comment", function* () {
     const customer = yield* fixtures.customer(zz("CE"));
-    const author = yield* staff(["readonly"], "ZZ Author");
-    const other = yield* staff(["readonly"], "ZZ Other");
-    const late = yield* staff(["readonly"], "ZZ Late");
+    const author = yield* staffNamed("ZZ Author", ["readonly"]);
+    const other = yield* staffNamed("ZZ Other", ["readonly"]);
+    const late = yield* staffNamed("ZZ Late", ["readonly"]);
 
     const posted = yield* rpc
       .addComment({
@@ -345,7 +316,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
   });
 
   it("refuses records the user can't open, and records that don't exist", function* () {
-    const driver = yield* staff(["driver"]);
+    const driver = yield* staffNamed("ZZ Person", ["driver"]);
     yield* rpc.listComments({ kind: "quote", key: "1" }).pipe(as(driver), refusedAs("Forbidden"));
     yield* rpc
       .addComment({ kind: "customer", key: zz("NO"), body: "Hi", mentions: [] })
@@ -380,7 +351,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
   });
 
   it("forgets a browser whose subscription has gone, and refuses other addresses", function* () {
-    const user = yield* staff(["readonly"]);
+    const user = yield* staffNamed("ZZ Person", ["readonly"]);
     const { input } = yield* subscription("gone");
     yield* rpc.subscribePush(input).pipe(as(user));
     const test = yield* rpc.sendTestPush({ endpoint: input.endpoint }).pipe(as(user));

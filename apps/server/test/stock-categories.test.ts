@@ -1,8 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { StockHandlers, StockReportHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A works order for a part, open or complete; returns its number. */
 const worksOrder = (partId: number, status = "open") =>
@@ -28,7 +26,7 @@ const leftover = (
     `;
   });
 
-layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers)))("stock categories", (it) => {
+suite("stock categories", (it) => {
   it("sorts board into stock sheets, custom sheets and trim, and rolls apart", function* () {
     const grade = zz("G");
     const { materialId, partId: sheetId } = yield* fixtures.boardPart(grade);
@@ -114,10 +112,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers)))("stock cate
         reasonText: "count",
       });
     }
-    const customOnly = yield* rpc.materialStockValuation({
-      include: "bespoke",
-      kind: "board",
-    });
+    const customOnly = yield* rpc.materialStockValuation({ include: "bespoke", kind: "board" });
     const ids = customOnly.lines.map((l) => l.partId);
     expect(ids).toContain(custom.id);
     expect(ids).not.toContain(trim.id);

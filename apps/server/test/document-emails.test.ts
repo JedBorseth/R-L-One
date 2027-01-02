@@ -2,7 +2,6 @@ import { expect } from "@effect/vitest";
 import { type CustomerCode, EMAIL_ATTACHED_MAX_BYTES, type EmailedDocument } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 import { EmailLinks } from "../src/mail/EmailLinks.ts";
@@ -16,6 +15,7 @@ import {
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import {
   asRoles,
+  decodeIds,
   fixtures,
   layer,
   orderEntry,
@@ -56,8 +56,6 @@ const reset = Effect.ensuring(
     mailer = loggingMailer;
   }),
 );
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const PDF = new TextEncoder().encode("%PDF-1.7 ZZ");
 const SITE = "https://zz.example.com";
@@ -393,10 +391,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, TestMailer, EmailLinks.layer)), { ti
       yield* email([second, first]);
       expect(sent).toHaveLength(1);
       for (const no of [first, second]) {
-        const { emails } = yield* rpc.getDocumentEmailing({
-          document: "invoice",
-          numbers: [no],
-        });
+        const { emails } = yield* rpc.getDocumentEmailing({ document: "invoice", numbers: [no] });
         expect(emails.map((e) => [e.number, e.outcome])).toEqual([[no, "sent"]]);
       }
     });

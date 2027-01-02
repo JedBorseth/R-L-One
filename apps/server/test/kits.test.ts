@@ -1,19 +1,11 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate, SpecKit } from "@rl-one/domain";
+import type { SpecKit } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { KitHandlers } from "../src/kits/handlers.ts";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
-const day = (s: string) => s as IsoDate;
 const decodePallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ worksOrderNo: Schema.NullOr(Schema.Int), quantity: Schema.Number })),
 );
@@ -83,18 +75,7 @@ const boughtInPart = Effect.gen(function* () {
   return { partId: part!.id, partNo };
 }).pipe(Effect.orDie);
 
-const TestLive = testLayer(
-  Layer.mergeAll(
-    KitHandlers,
-    OutworkHandlers,
-    SalesOrderHandlers,
-    ProductionHandlers,
-    PurchasingHandlers,
-    DespatchHandlers,
-  ),
-);
-
-layer(TestLive)("kit RPCs", (it) => {
+suite("kit RPCs", (it) => {
   it("enters a kit's components on its item and costs components plus labour", function* () {
     const { sql, box, partition, kit, kits, machine } = yield* kitSpecs;
     const entered = yield* kits.setSpecComponents({
@@ -240,12 +221,7 @@ layer(TestLive)("kit RPCs", (it) => {
     }
     const [boxes, partitions] = progress.components;
     // The 300 in stock are held for the kit; 200 more are made on a job of their own.
-    expect(boxes).toMatchObject({
-      requiredQty: 500,
-      onHandQty: 300,
-      toMakeQty: 200,
-      shortQty: 0,
-    });
+    expect(boxes).toMatchObject({ requiredQty: 500, onHandQty: 300, toMakeQty: 200, shortQty: 0 });
     expect(boxes!.jobs.map((j) => [j.quantity, j.status, j.dueOn])).toEqual([
       [200, "open", "2033-04-01"],
     ]);
@@ -716,12 +692,7 @@ layer(TestLive)("kit RPCs", (it) => {
     const ready = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
     expect(ready.components[1]).toMatchObject({ onHandQty: 210, onOrderQty: 0 });
     expect(ready.readyQty).toBe(100);
-    yield* kits.assembleKits({
-      woNo: kitWoNo,
-      quantity: 100,
-      crewLeadCode: crewLead,
-      crewSize: 2,
-    });
+    yield* kits.assembleKits({ woNo: kitWoNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
 
     // The kits are all assembled, so the job is complete and the 10 left over are free.
     expect((yield* rpc.getWorksOrder({ woNo: kitWoNo })).status).toBe("complete");
@@ -759,10 +730,7 @@ layer(TestLive)("kit RPCs", (it) => {
     for (const [index, spec] of [box, partition].entries()) {
       const component = progress.components[index]!;
       expect(component.specNo).toBe(spec.specNo);
-      yield* rpc.bookToStock({
-        woNo: component.jobs[0]!.woNo,
-        quantity: component.requiredQty,
-      });
+      yield* rpc.bookToStock({ woNo: component.jobs[0]!.woNo, quantity: component.requiredQty });
     }
     yield* kits.assembleKits({ woNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
     expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("complete");

@@ -1,32 +1,15 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, type Role, staffUserWithRoles } from "@rl-one/domain";
+import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, day, fixtures, refusedAs, rpc, staffNamed, suite, zz } from "./support.ts";
 
 /** Design requests: what we ask the outside designer to draw, and what they do with it. */
 
-const day = (s: string) => s as IsoDate;
-
-/** Somebody with `roles` and a sign-in row. */
-const person = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
-
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("design requests", (it) => {
+suite("design requests", (it) => {
   it("go to the designer, come back with a question and a drawing, and are accepted", function* () {
     const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Tray Co" });
-    const asker = yield* person(["sales"], "ZZ Asker");
-    const designer = yield* person(["designer"], "ZZ Designer");
+    const asker = yield* staffNamed("ZZ Asker", ["sales"]);
+    const designer = yield* staffNamed("ZZ Designer", ["designer"]);
     const news = (user: typeof asker) =>
       rpc.listNotifications({}).pipe(
         as(user),
@@ -80,11 +63,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("design requests", (it) => {
     const sent = yield* rpc
       .moveDesignRequest({ requestNo, status: "review", cadNo: "ZZ-CAD-1" })
       .pipe(as(designer));
-    expect(sent).toMatchObject({
-      status: "review",
-      cadNo: "ZZ-CAD-1",
-      movedByName: "ZZ Designer",
-    });
+    expect(sent).toMatchObject({ status: "review", cadNo: "ZZ-CAD-1", movedByName: "ZZ Designer" });
     yield* rpc
       .moveDesignRequest({ requestNo, status: "done" })
       .pipe(as(designer), refusedAs("InvalidState"));

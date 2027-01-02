@@ -1,23 +1,16 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
-import { fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { decodeIds, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Board issued costs the job (PCKt011; go-live questionnaire P7, 2026-12-14): finished stock
  * goes in at the order line's cost price plus, for each box, its sheets times what the board
  * issued cost a sheet less the planned cost (docs/departures.md).
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
  * An order job for 1000 at a cost price of 4.00 each, two up on a ZZ stock sheet whose register
@@ -138,9 +131,7 @@ const putOnStock = (woNo: number, partId: number, sheets: number, up: number) =>
 const Few = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 
-layer(
-  testLayer(Layer.mergeAll(ProductionHandlers, StockHandlers, BoardLotHandlers, RollStockHandlers)),
-)("job board costing", (it) => {
+suite("job board costing", (it) => {
   it("says how many of the sheets issued came from stock with no cost", function* () {
     // Nothing says what the sheet costs, its register included.
     const { client, woNo, board } = yield* newJob(0);
@@ -234,11 +225,7 @@ layer(
   it("costs stock board picked with no pallet cost at what the picker was shown", function* () {
     const { client, woNo, board } = yield* newJob();
     const costing = client.getWorksOrder({ woNo }).pipe(Effect.map((job) => job.costs?.board));
-    yield* client.issueMaterial({
-      woNo,
-      palletId: yield* pallet(board.partId, 0),
-      quantity: 250,
-    });
+    yield* client.issueMaterial({ woNo, palletId: yield* pallet(board.partId, 0), quantity: 250 });
     // Its register cost: $0.00 would have made the boxes look free of board.
     expect(yield* costing).toMatchObject({ issuedSheets: 250, issuedCost: 805 });
     // Now some of the free sheets say what they cost.

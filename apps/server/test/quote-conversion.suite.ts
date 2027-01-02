@@ -17,7 +17,6 @@ import {
 } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { KitHandlers } from "../src/kits/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
@@ -32,6 +31,7 @@ import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import {
   asRoles,
+  decodeIds,
   fixtures,
   freeEct,
   layer,
@@ -77,7 +77,6 @@ const TestLive = testLayer(
   WorkerSqlLive,
 );
 
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 export const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   rows.pipe(
     Effect.flatMap(decodeIds),
@@ -469,29 +468,14 @@ export const quoteConversionSuite = () =>
           readonly blank?: boolean;
         }> = [
           { type: "pad", inputs: (d) => withBoard({ ...d, L: 40, W: 48 }, b), board: true },
-          {
-            type: "tray",
-            inputs: (d) => withBoard({ ...d, L: 15, W: 11, D: 3 }, b),
-            board: true,
-          },
-          {
-            type: "wrap",
-            inputs: (d) => withBoard({ ...d, L: 24, W: 16, D: 6 }, b),
-            board: true,
-          },
+          { type: "tray", inputs: (d) => withBoard({ ...d, L: 15, W: 11, D: 3 }, b), board: true },
+          { type: "wrap", inputs: (d) => withBoard({ ...d, L: 24, W: 16, D: 6 }, b), board: true },
           { type: "specialty", inputs: (d) => withBoard(d, b), board: true },
           {
             type: "diecut",
             inputs: (d) =>
               withBoard(
-                {
-                  ...d,
-                  L: 10,
-                  W: 8,
-                  D: 3,
-                  dcShape: "mailer",
-                  die: { cost: 0, number: "ZZDIE7" },
-                },
+                { ...d, L: 10, W: 8, D: 3, dcShape: "mailer", die: { cost: 0, number: "ZZDIE7" } },
                 b,
               ),
             board: true,
@@ -631,20 +615,10 @@ export const quoteConversionSuite = () =>
           says: ["Scores / slots: ZZ slot 3 in"],
         },
         tray: {
-          inputs: (d) => ({
-            L: 15,
-            W: 11,
-            D: 3,
-            machines: on(d, "machines", "aopack", "jumbo"),
-          }),
+          inputs: (d) => ({ L: 15, W: 11, D: 3, machines: on(d, "machines", "aopack", "jumbo") }),
         },
         wrap: {
-          inputs: (d) => ({
-            L: 24,
-            W: 16,
-            D: 6,
-            machines: on(d, "machines", "aopack", "jumbo"),
-          }),
+          inputs: (d) => ({ L: 24, W: 16, D: 6, machines: on(d, "machines", "aopack", "jumbo") }),
         },
         specialty: { inputs: (d) => ({ machines: on(d, "machines", "jumbo") }) },
         diecut: {
@@ -674,11 +648,7 @@ export const quoteConversionSuite = () =>
         custom_lamination: {
           inputs: () => {
             const layer = { board: b, msfOverride: null, machine: "none" };
-            return {
-              blankW: 40,
-              blankL: 48,
-              layers: [layer, { ...layer, boardSupplied: true }],
-            };
+            return { blankW: 40, blankL: 48, layers: [layer, { ...layer, boardSupplied: true }] };
           },
         },
         kitting: {
@@ -866,11 +836,7 @@ export const quoteConversionSuite = () =>
           ...(d as object),
           columns: { mode: "qty", values: [500, 5000] },
         }));
-        const costs = rpc.getKitPartCosts({
-          itemNos: [],
-          partIds: [],
-          quoteNos: [quote.quoteNo],
-        });
+        const costs = rpc.getKitPartCosts({ itemNos: [], partIds: [], quoteNos: [quote.quoteNo] });
         const [part] = yield* costs;
         expect(part).toMatchObject({ quoteNo: quote.quoteNo, itemNo: null, partId: null });
         const columns = (
@@ -1523,10 +1489,7 @@ export const quoteConversionSuite = () =>
           [null, partId, 4],
         ]);
         // A kit with its components is approved like any item.
-        const approved = yield* rpc.setSpecStatus({
-          specNo: result.specNo,
-          status: "approved",
-        });
+        const approved = yield* rpc.setSpecStatus({ specNo: result.specNo, status: "approved" });
         expect(approved.status).toBe("approved");
 
         // Components belong to a kitted quote only.
@@ -1672,10 +1635,7 @@ export const quoteConversionSuite = () =>
         // Picked at conversion, whatever the copy gave.
         const { quote: second } = yield* bothWays();
         yield* rpc.saveQuote({ quoteNo: second.quoteNo, copy: { prices: "other" } });
-        const assembled = yield* rpc.convertQuote({
-          quoteNo: second.quoteNo,
-          otherPrice: false,
-        });
+        const assembled = yield* rpc.convertQuote({ quoteNo: second.quoteNo, otherPrice: false });
         const made = yield* rpc.getSpec({ specNo: assembled.specNo });
         expect(made.qtyBreaks[0]?.priceEach).toBeCloseTo(own.unitPrice!, 4);
         const { quote: single } = yield* quoteFor("partition", (d) => ({
@@ -1748,11 +1708,7 @@ export const quoteConversionSuite = () =>
               H: 12,
               sheet: { ...(d as { sheet: object }).sheet, mode: "custom", layout: "sets" },
               // Slotted, pieces together: strips on one sheet (Trello card 121).
-              cutting: {
-                ...(d as { cutting: object }).cutting,
-                method: "slotted",
-                together: true,
-              },
+              cutting: { ...(d as { cutting: object }).cutting, method: "slotted", together: true },
               pallet: { perPallet: 0, bundleQty: 10 },
             },
             quoteBoard(grade, book),
@@ -1880,10 +1836,7 @@ export const quoteConversionSuite = () =>
         const preview = yield* rpc.previewQuoteConversion({ quoteNo: pad.quoteNo });
         const supplierMaterialId = listed.supplierMaterialIds[0]!;
         expect(preview.suggestedBoard).toEqual({ kind: "supplier", id: supplierMaterialId });
-        const divided = yield* rpc.convertQuote({
-          quoteNo: pad.quoteNo,
-          order: { breakSeq: 1 },
-        });
+        const divided = yield* rpc.convertQuote({ quoteNo: pad.quoteNo, order: { breakSeq: 1 } });
         const divider = yield* rpc.getSpec({ specNo: divided.specNo });
         expect(divider.supplierMaterialId).toBe(supplierMaterialId);
         expect(divider.description).toMatch(/^ZZ bottle divider/);
@@ -2104,10 +2057,7 @@ export const quoteConversionSuite = () =>
         const first = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
         expect(first.rollGrade).toEqual({ quoted, code, supplierCode, adds: true });
         expect(yield* materials).toBe(0);
-        const result = yield* rpc.convertQuote({
-          quoteNo: quote.quoteNo,
-          order: { breakSeq: 1 },
-        });
+        const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
         const spec = yield* rpc.getSpec({ specNo: result.specNo });
         expect(spec.supplierMaterialId).not.toBeNull();
 
@@ -2391,10 +2341,7 @@ export const quoteConversionSuite = () =>
             },
           };
         });
-        const result = yield* rpc.convertQuote({
-          quoteNo: quote.quoteNo,
-          order: { breakSeq: 1 },
-        });
+        const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
         // Finished size 24 × 40 and an inch of trim: a 25 × 41 sheet.
         const spec = yield* rpc.getSpec({ specNo: result.specNo });
         expect(spec).toMatchObject({
@@ -2566,13 +2513,7 @@ export const quoteConversionSuite = () =>
                 inputs: {
                   ...inputs("ZZ plates C")(q.inputs),
                   priceExtras: [
-                    {
-                      kind: "outside",
-                      label: "ZZ coating",
-                      cost: 0.1,
-                      per: "piece",
-                      markup: true,
-                    },
+                    { kind: "outside", label: "ZZ coating", cost: 0.1, per: "piece", markup: true },
                     {
                       kind: "outside",
                       label: "ZZ litho print",
@@ -2583,13 +2524,7 @@ export const quoteConversionSuite = () =>
                       currency: "CAD",
                       shipping: 150,
                     },
-                    {
-                      kind: "outside",
-                      label: "Freight in",
-                      cost: 40,
-                      per: "order",
-                      markup: false,
-                    },
+                    { kind: "outside", label: "Freight in", cost: 40, per: "order", markup: false },
                   ],
                 },
               }),
@@ -3162,10 +3097,7 @@ export const quoteConversionSuite = () =>
           [display, null, 'Pick its type: its style is "Display"'],
         ]);
         // A person may know better than its style.
-        const [picked] = yield* rpc.previewQuoteTypeChange({
-          quoteNos: [display],
-          to: "diecut",
-        });
+        const [picked] = yield* rpc.previewQuoteTypeChange({ quoteNos: [display], to: "diecut" });
         expect(picked).toMatchObject({ to: "diecut", blocked: null });
 
         yield* rpc.changeQuoteType({ quoteNo: sent, to: "tray" }).pipe(refusedAs("InvalidState"));

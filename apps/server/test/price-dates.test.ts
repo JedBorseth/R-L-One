@@ -18,6 +18,7 @@ import {
   refusedAs,
   rpc,
   sql,
+  suite,
   testLayer,
   testUser,
   zz,
@@ -350,7 +351,7 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
   },
 );
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("customer increases with exclusions", (it) => {
+suite("customer increases with exclusions", (it) => {
   it("leaves the items and board grades on the list at their price", function* () {
     const customerCode = yield* fixtures.customer();
     const raised = yield* fixtures.spec(customerCode);

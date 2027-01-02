@@ -7,32 +7,7 @@ import {
   INNER_SLEEVE_COMPONENT,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { BoardSupplierRuleHandlers } from "../src/purchasing/BoardSupplierRules.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { BoardLotHandlers } from "../src/stock/boardLotHandlers.ts";
-import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { fixtures, freeEct, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    PurchasingHandlers,
-    SupplierHandlers,
-    ProductionHandlers,
-    BoardSupplierRuleHandlers,
-    BoardLotHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
+import { firstId, fixtures, freeEct, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A board grade with suppliers' area price bands; returns the grade's id. */
 const grade = (
@@ -161,7 +136,7 @@ const proposalsOf = (woNo: number) =>
 
 const kinds = (p: BoardProposal | undefined) => p?.hints.map((h) => h.kind) ?? [];
 
-layer(TestLive)("job board proposals", (it) => {
+suite("job board proposals", (it) => {
   it("prices an order from the band its area falls in", () => {
     const bands = [
       { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },

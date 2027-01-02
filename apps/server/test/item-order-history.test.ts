@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate, SalesOrderLine } from "@rl-one/domain";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { asRoles, fixtures, layer, rpc, testLayer } from "./support.ts";
+import type { SalesOrderLine } from "@rl-one/domain";
+import { asRoles, day, fixtures, rpc, suite } from "./support.ts";
 
 /**
  * Customer Order History By Spec (PCKe010): the item page's Order history reads every order
@@ -10,12 +9,10 @@ import { asRoles, fixtures, layer, rpc, testLayer } from "./support.ts";
  * ordered it, its selling price and its cost each.
  */
 
-const day = (s: string) => s as IsoDate;
-
 /** The item's lines are due on these days, in this order: Monday to Friday. */
 const DUE = ["2033-03-07", "2033-03-08", "2033-03-09", "2033-03-10", "2033-03-11"].map(day);
 
-layer(testLayer(SalesOrderHandlers))("an item's order history", (it) => {
+suite("an item's order history", (it) => {
   it("pages every order line of the item, each with its customer, price and cost", function* () {
     const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();

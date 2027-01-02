@@ -1,37 +1,19 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, type Role, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
 import {
   as,
   asRoles,
+  day,
   fixtures,
-  layer,
   refusedAs,
   rpc,
   sql,
-  testLayer,
+  staffNamed,
+  suite,
   testUser,
-  zz,
 } from "./support.ts";
 
 /** Quote requests: the queue of what people asked us to price, and the quotes that answer them. */
-
-const day = (s: string) => s as IsoDate;
-
-/** A member of staff with `roles` and a sign-in row. */
-const staff = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 const contactOf = (customerCode: string) =>
   Effect.gen(function* () {
@@ -41,7 +23,7 @@ const contactOf = (customerCode: string) =>
     return row!.id;
   }).pipe(Effect.orDie);
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote requests", (it) => {
+suite("quote requests", (it) => {
   it("takes a request from a customer or a company not on file, and from nobody else", function* () {
     const customerCode = yield* fixtures.customer();
     const other = yield* contactOf(yield* fixtures.customer());
@@ -85,7 +67,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote requests", (it) => {
 
   it("tells whoever a request is given to, once", function* () {
     const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Asking Co" });
-    const estimator = yield* staff(["estimating"], "ZZ Estimator");
+    const estimator = yield* staffNamed("ZZ Estimator", ["estimating"]);
     const { requestNo } = yield* rpc.createQuoteRequest({
       title: "ZZ shipper",
       customerCode,
@@ -104,10 +86,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("quote requests", (it) => {
     yield* rpc.updateQuoteRequest({ requestNo, details: "ZZ kraft" });
     expect(yield* mine).toHaveLength(1);
 
-    const queue = yield* rpc.pageQuoteRequests({
-      assignedTo: estimator.email,
-      status: "open",
-    });
+    const queue = yield* rpc.pageQuoteRequests({ assignedTo: estimator.email, status: "open" });
     expect(queue.rows.map((r) => [r.requestNo, r.assignedToName])).toEqual([
       [requestNo, "ZZ Estimator"],
     ]);

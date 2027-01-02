@@ -259,10 +259,7 @@ layer(TestLive, { timeout: "60 seconds" })("inventory import", (it) => {
         ...item("ZZ1", { kind: "item", itemNo: specNo }, 5, 3),
         accounts: { asset: "ZZ-1530", revenue: income, cost: "ZZ-5010" },
       },
-      {
-        ...item("ZZ2", { kind: "other" }, 5, 3),
-        accounts: { asset: "ZZ-1540", revenue: unknown },
-      },
+      { ...item("ZZ2", { kind: "other" }, 5, 3), accounts: { asset: "ZZ-1540", revenue: unknown } },
       item("ZZ3", { kind: "other" }, 5, 3),
     ]);
     expect(report.accounts).toMatchObject({ kept: 2, unknownIncome: [unknown], clashes: [] });

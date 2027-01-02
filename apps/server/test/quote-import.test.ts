@@ -188,11 +188,7 @@ layer(TestLive)("loading old quotes", (it) => {
     expect(unmatched.results[0]?.outcome).toBe("no customer");
     expect(unmatched.unmatchedFolders).toEqual([{ folder: "ZZ Nobody - 2026", items: 1 }]);
     const matched = yield* QuoteImport.use((s) =>
-      s.run({
-        items: [orphan],
-        matches: new Map([["ZZ Nobody - 2026", customer]]),
-        dryRun: true,
-      }),
+      s.run({ items: [orphan], matches: new Map([["ZZ Nobody - 2026", customer]]), dryRun: true }),
     );
     expect(matched.results[0]).toMatchObject({ outcome: "created", customerCode: customer });
   });

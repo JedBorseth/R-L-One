@@ -2,19 +2,7 @@ import { expect } from "@effect/vitest";
 import { IsoDate, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import {
-  as,
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { as, asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const decodeWo = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
 
@@ -29,7 +17,7 @@ const worksOrder = (partId: number) =>
     return rows[0]!.woNo;
   });
 
-layer(testLayer(StockHandlers))("stock RPCs", (it) => {
+suite("stock RPCs", (it) => {
   it("finds board by its size however it is typed, whatever its part number says", function* () {
     const board = yield* fixtures.boardPart();
     // As imported: the size in sixteenths in the number, and none in the description.
@@ -133,12 +121,7 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
     expect(pallet.worksOrderNo).toBeNull();
 
     yield* rpc
-      .adjustStock({
-        confirmSharedStock: true,
-        partId,
-        quantityDelta: -10,
-        reasonText: "damaged",
-      })
+      .adjustStock({ confirmSharedStock: true, partId, quantityDelta: -10, reasonText: "damaged" })
       .pipe(refusedAs("ValidationFailed"));
 
     yield* rpc

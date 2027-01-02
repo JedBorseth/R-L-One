@@ -1,20 +1,19 @@
 import { expect } from "@effect/vitest";
-import { notOnTimeText, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { notOnTimeText, type staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { RpcHandlers } from "../src/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
 import {
   as,
   asRoles,
+  decodeIds,
   fixtures,
-  layer,
   orderEntry,
   refusedAs,
   rolledBack,
   rpc,
   sql,
-  testLayer,
+  staffNamed,
+  suite,
   testUser,
   zz,
 } from "./support.ts";
@@ -25,20 +24,6 @@ import {
  */
 
 type Client = typeof rpc;
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-
-const staff = (name: string, roles: ReadonlyArray<Role> = ["sales"]) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("P").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles)
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
 
 /** A BOL of two lines, 10 and 20, on an order `enteredBy` put in; its invoice is pending. */
 const shipped = (deliveryMethod: "own_truck" | "carrier" | "pickup", enteredBy?: string) =>
@@ -106,7 +91,7 @@ const listed = (customerCode: string) =>
     .pageDespatches({ customerCode: customerCode as never, openProblem: true })
     .pipe(Effect.map((page) => page.rows.map((row) => row.despatchNo)));
 
-layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office", (it) => {
+suite("deliveries from the office", (it) => {
   it("records a pickup with its signature, once, and refuses what a trip records", function* () {
     const { no } = yield* shipped("pickup");
     const receipt = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
@@ -313,7 +298,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
   });
 
   it("warns on the second invoice when returned goods ship again before a credit", function* () {
-    const accounts = yield* staff("ZZ Accounts", ["accounts"]);
+    const accounts = yield* staffNamed("ZZ Accounts", ["accounts"]);
     const { bol, no, customerCode, invoiceNo } = yield* shipped("carrier");
     yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
     const line = bol.lines[0]!;
@@ -453,10 +438,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
       narrative: "ZZ pallets of a refused load",
       lines: [{ invoiceLineId: goodsOnly.pallets.id, quantity: 2 }],
     });
-    expect(yield* problemOf(goodsOnly.no)).toMatchObject({
-      handled: "return",
-      stillBilled: false,
-    });
+    expect(yield* problemOf(goodsOnly.no)).toMatchObject({ handled: "return", stillBilled: false });
 
     const both = yield* refusedWithCharge;
     const goods = (yield* rpc.getInvoice({ invoiceNo: both.invoiceNo })).lines[0]!;
@@ -572,10 +554,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
     expect(yield* listed(customerCode)).toEqual([]);
     yield* rpc.setDespatchDelivery({ despatchNo: no, deliveryMethod: "carrier" });
     // Tried again, and it arrived.
-    yield* rpc.recordDeliveryWithoutTrip({
-      ...recorded(no),
-      idempotencyKey: `zz-second-${no}`,
-    });
+    yield* rpc.recordDeliveryWithoutTrip({ ...recorded(no), idempotencyKey: `zz-second-${no}` });
     expect(yield* listed(customerCode)).toEqual([]);
   });
 
@@ -691,10 +670,10 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
   });
 
   it("tells the rep and whoever entered the order of a problem, each once", function* () {
-    const rep = yield* staff("ZZ Rep");
-    const desk = yield* staff("ZZ Desk");
-    const watcher = yield* staff("ZZ Watcher");
-    const bystander = yield* staff("ZZ Bystander");
+    const rep = yield* staffNamed("ZZ Rep", ["sales"]);
+    const desk = yield* staffNamed("ZZ Desk", ["sales"]);
+    const watcher = yield* staffNamed("ZZ Watcher", ["sales"]);
+    const bystander = yield* staffNamed("ZZ Bystander", ["sales"]);
     const { no, customerCode, orderNo } = yield* shipped("carrier", desk.id);
     const repCode = yield* fixtures.referenceCode("rep", zz("R"), {});
     yield* sql`UPDATE customers SET rep_code = ${repCode} WHERE code = ${customerCode}`;
@@ -739,7 +718,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("deliveries from the office",
   });
 
   it("says a pickup is ready, once, and only a pickup still waiting", function* () {
-    const desk = yield* staff("ZZ Desk");
+    const desk = yield* staffNamed("ZZ Desk", ["sales"]);
     const { no } = yield* shipped("pickup", desk.id);
     const ready = { despatchNo: no, ready: true };
     const marked = yield* rpc.setReadyForPickup(ready);

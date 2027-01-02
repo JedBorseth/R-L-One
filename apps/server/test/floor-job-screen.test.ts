@@ -8,11 +8,8 @@ import {
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
-import { FloorHandlers } from "../src/floor/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * The shop floor job screen (Trello cards 102 and 106): where the job goes next, the item's
@@ -71,102 +68,99 @@ const floorAs = (user: ReturnType<typeof newStaff>) =>
     );
   });
 
-layer(testLayer(Layer.mergeAll(FloorHandlers, ProductionHandlers)))(
-  "shop floor job screen",
-  (it) => {
-    it("tells the operator the item, its flags and where the job goes next", function* () {
-      const { floor, woNo, m1, m2, spec } = yield* newJob();
-      const first = yield* floor.floorJob({ machineCode: m1, woNo });
-      expect(first).toMatchObject({ specNo: spec.specNo, nextMachineCode: m2 });
-      expect(first.flagIds ?? []).toEqual([]);
-      const last = yield* floor.floorJob({ machineCode: m2, woNo });
-      expect(last.nextMachineCode).toBeNull();
+suite("shop floor job screen", (it) => {
+  it("tells the operator the item, its flags and where the job goes next", function* () {
+    const { floor, woNo, m1, m2, spec } = yield* newJob();
+    const first = yield* floor.floorJob({ machineCode: m1, woNo });
+    expect(first).toMatchObject({ specNo: spec.specNo, nextMachineCode: m2 });
+    expect(first.flagIds ?? []).toEqual([]);
+    const last = yield* floor.floorJob({ machineCode: m2, woNo });
+    expect(last.nextMachineCode).toBeNull();
+  });
+
+  it("saves the operator's run order for today, and brings a job forward to today", function* () {
+    const a = yield* newJob();
+    const machines = [a.m1, a.m2] as const;
+    const b = yield* newJob(machines);
+    const c = yield* newJob(machines);
+    const later = yield* newJob(machines);
+    yield* plan(a.op(a.m1), today, 1);
+    yield* plan(b.op(a.m1), today, 2);
+    yield* plan(c.op(a.m1), daysFrom(today, -2), 1);
+    yield* plan(later.op(a.m1), daysFrom(today, 3), 1);
+    const before = yield* a.floor.floorMachine({ machineCode: a.m1 });
+    expect(before.jobs.map((j) => j.woNo)).toEqual([c.woNo, a.woNo, b.woNo]);
+
+    // The operator drags b to the top; the rest keep their order after it.
+    yield* a.floor.reorderFloorJobs({ machineCode: a.m1, operationIds: [b.op(a.m1)] });
+    const after = yield* a.floor.floorMachine({ machineCode: a.m1 });
+    expect(after.jobs.map((j) => j.woNo)).toEqual([b.woNo, c.woNo, a.woNo]);
+    expect(after.jobs.every((j) => j.plannedOn === today)).toBe(true);
+
+    // A job not on today's list can't be slipped in.
+    yield* a.floor
+      .reorderFloorJobs({ machineCode: a.m1, operationIds: [later.op(a.m1), a.op(a.m1)] })
+      .pipe(refusedAs("InvalidState"));
+    yield* a.floor
+      .reorderFloorJobs({ machineCode: a.m1, operationIds: [a.op(a.m1), a.op(a.m1)] })
+      .pipe(refusedAs("InvalidState"));
+    yield* a.floor
+      .reorderFloorJobs({ machineCode: "ZZNONE", operationIds: [a.op(a.m1)] })
+      .pipe(refusedAs("NotFound"));
+  });
+
+  it("keeps notes for next time; the writer and the office may change them", function* () {
+    const { floor, woNo, m1, spec } = yield* newJob();
+    const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
+    const writer = yield* floorAs(newStaff());
+    const other = yield* floorAs(newStaff());
+
+    const note = yield* writer.addItemRunNote({
+      specNo: spec.specNo,
+      machineCode: m1,
+      note: "Run slower on the last 100: the scores crack.",
+      woNo,
+      operatorCode,
     });
-
-    it("saves the operator's run order for today, and brings a job forward to today", function* () {
-      const a = yield* newJob();
-      const machines = [a.m1, a.m2] as const;
-      const b = yield* newJob(machines);
-      const c = yield* newJob(machines);
-      const later = yield* newJob(machines);
-      yield* plan(a.op(a.m1), today, 1);
-      yield* plan(b.op(a.m1), today, 2);
-      yield* plan(c.op(a.m1), daysFrom(today, -2), 1);
-      yield* plan(later.op(a.m1), daysFrom(today, 3), 1);
-      const before = yield* a.floor.floorMachine({ machineCode: a.m1 });
-      expect(before.jobs.map((j) => j.woNo)).toEqual([c.woNo, a.woNo, b.woNo]);
-
-      // The operator drags b to the top; the rest keep their order after it.
-      yield* a.floor.reorderFloorJobs({ machineCode: a.m1, operationIds: [b.op(a.m1)] });
-      const after = yield* a.floor.floorMachine({ machineCode: a.m1 });
-      expect(after.jobs.map((j) => j.woNo)).toEqual([b.woNo, c.woNo, a.woNo]);
-      expect(after.jobs.every((j) => j.plannedOn === today)).toBe(true);
-
-      // A job not on today's list can't be slipped in.
-      yield* a.floor
-        .reorderFloorJobs({ machineCode: a.m1, operationIds: [later.op(a.m1), a.op(a.m1)] })
-        .pipe(refusedAs("InvalidState"));
-      yield* a.floor
-        .reorderFloorJobs({ machineCode: a.m1, operationIds: [a.op(a.m1), a.op(a.m1)] })
-        .pipe(refusedAs("InvalidState"));
-      yield* a.floor
-        .reorderFloorJobs({ machineCode: "ZZNONE", operationIds: [a.op(a.m1)] })
-        .pipe(refusedAs("NotFound"));
+    expect(note).toMatchObject({
+      specNo: spec.specNo,
+      machineCode: m1,
+      note: "Run slower on the last 100: the scores crack.",
+      woNo,
+      canChange: true,
     });
-
-    it("keeps notes for next time; the writer and the office may change them", function* () {
-      const { floor, woNo, m1, spec } = yield* newJob();
-      const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
-      const writer = yield* floorAs(newStaff());
-      const other = yield* floorAs(newStaff());
-
-      const note = yield* writer.addItemRunNote({
-        specNo: spec.specNo,
-        machineCode: m1,
-        note: "Run slower on the last 100: the scores crack.",
-        woNo,
-        operatorCode,
-      });
-      expect(note).toMatchObject({
-        specNo: spec.specNo,
-        machineCode: m1,
-        note: "Run slower on the last 100: the scores crack.",
-        woNo,
-        canChange: true,
-      });
-      expect(note.operatorName).toBeTruthy();
-      const everywhere = yield* writer.addItemRunNote({
-        specNo: spec.specNo,
-        note: "Bundles of 25.",
-      });
-      expect(everywhere.machineCode).toBeNull();
-
-      const seen = yield* other.itemRunNotes({ specNo: spec.specNo });
-      expect(seen.map((n) => n.id)).toEqual([everywhere.id, note.id]);
-      expect(seen.every((n) => !n.canChange)).toBe(true);
-      yield* other
-        .updateItemRunNote({ id: note.id, note: "Never mind" })
-        .pipe(refusedAs("Forbidden"));
-      yield* other.deleteItemRunNote({ id: note.id }).pipe(refusedAs("Forbidden"));
-
-      const changed = yield* writer.updateItemRunNote({
-        id: note.id,
-        note: "Run slower on the last 200.",
-      });
-      expect(changed).toMatchObject({ note: "Run slower on the last 200." });
-      expect(changed.updatedAt).not.toBeNull();
-
-      // The office (the test user is an admin) may put anyone's note right or remove it.
-      const office = yield* floor.itemRunNotes({ specNo: spec.specNo });
-      expect(office.every((n) => n.canChange)).toBe(true);
-      yield* floor.deleteItemRunNote({ id: everywhere.id });
-      const left = yield* floor.itemRunNotes({ specNo: spec.specNo });
-      expect(left.map((n) => n.id)).toEqual([note.id]);
-
-      yield* floor.itemRunNotes({ specNo: "ZZNOITEM" }).pipe(refusedAs("NotFound"));
-      yield* writer
-        .addItemRunNote({ specNo: spec.specNo, note: "x", operatorCode: "ZZNOBODY" })
-        .pipe(refusedAs("UnknownReference"));
+    expect(note.operatorName).toBeTruthy();
+    const everywhere = yield* writer.addItemRunNote({
+      specNo: spec.specNo,
+      note: "Bundles of 25.",
     });
-  },
-);
+    expect(everywhere.machineCode).toBeNull();
+
+    const seen = yield* other.itemRunNotes({ specNo: spec.specNo });
+    expect(seen.map((n) => n.id)).toEqual([everywhere.id, note.id]);
+    expect(seen.every((n) => !n.canChange)).toBe(true);
+    yield* other
+      .updateItemRunNote({ id: note.id, note: "Never mind" })
+      .pipe(refusedAs("Forbidden"));
+    yield* other.deleteItemRunNote({ id: note.id }).pipe(refusedAs("Forbidden"));
+
+    const changed = yield* writer.updateItemRunNote({
+      id: note.id,
+      note: "Run slower on the last 200.",
+    });
+    expect(changed).toMatchObject({ note: "Run slower on the last 200." });
+    expect(changed.updatedAt).not.toBeNull();
+
+    // The office (the test user is an admin) may put anyone's note right or remove it.
+    const office = yield* floor.itemRunNotes({ specNo: spec.specNo });
+    expect(office.every((n) => n.canChange)).toBe(true);
+    yield* floor.deleteItemRunNote({ id: everywhere.id });
+    const left = yield* floor.itemRunNotes({ specNo: spec.specNo });
+    expect(left.map((n) => n.id)).toEqual([note.id]);
+
+    yield* floor.itemRunNotes({ specNo: "ZZNOITEM" }).pipe(refusedAs("NotFound"));
+    yield* writer
+      .addItemRunNote({ specNo: spec.specNo, note: "x", operatorCode: "ZZNOBODY" })
+      .pipe(refusedAs("UnknownReference"));
+  });
+});

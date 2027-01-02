@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Supplier on-time. Each test asks about suppliers of its own, as at 15 March of a year far
@@ -50,7 +49,7 @@ const purchase = (supplierCode: string, year: string, line: Line) =>
     }
   }).pipe(Effect.orDie);
 
-layer(testLayer(SummaryHandlers))("supplier on-time", (it) => {
+suite("supplier on-time", (it) => {
   it("counts lines on time, late, part delivered, overdue and with no due date", function* () {
     const y = randomYear();
     const asOf = `${y}-03-15` as IsoDate;

@@ -1,10 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { ProductionHandlers } from "../src/production/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { decodeIds, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * Putting production mistakes right (docs/quote-to-invoice-gaps.md 4.2, 4.4, 4.7, 3.9):
@@ -12,8 +10,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
  * complete job can be reopened, a correction rechecks whether the job is still complete, and
  * completing frees the board still held for the job.
  */
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. */
 const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
@@ -85,7 +81,7 @@ const boardPallet = (partId: number, quantity = 600, woNo: number | null = null)
 const ticks = (job: { operations: ReadonlyArray<{ completedAt: Date | null }> }) =>
   job.operations.map((o) => o.completedAt !== null);
 
-layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
+suite("job lifecycle", (it) => {
   it("asks why before completing a job whose board was never issued", function* () {
     const { client, woNo, board } = yield* newJob({ board: true });
     const refused = yield* client.completeWorksOrder({ woNo }).pipe(refusedAs("ValidationFailed"));

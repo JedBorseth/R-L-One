@@ -2,7 +2,6 @@ import { expect } from "@effect/vitest";
 import { type CustomerCode, type IsoDate, PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import {
@@ -19,6 +18,7 @@ import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
 import {
   asRoles,
+  decodeIds,
   fixtures,
   layer,
   orderEntry,
@@ -60,8 +60,6 @@ const reset = Effect.ensuring(
     mailer = loggingMailer;
   }),
 );
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const testDate = (): IsoDate => {
   const year = 2040 + Math.floor(Math.random() * 50);
@@ -197,10 +195,7 @@ layer(
     const key = `zz-once-${despatchNo}`;
     yield* deliver(s.tripNo, despatchNo, { key });
     // With an invoice, too, the customer gets their own copy, never the photo.
-    const copy = yield* rpc.getProofOfDelivery({
-      despatchNo,
-      forCustomer: true,
-    });
+    const copy = yield* rpc.getProofOfDelivery({ despatchNo, forCustomer: true });
     expect(Array.from(copy.data)).toEqual(Array.from(COPY));
 
     expect(sent).toHaveLength(1);
@@ -222,11 +217,7 @@ layer(
     expect(message.text).not.toContain("ZZ Driver");
     // The customer's copy, never the receipt (which may hold the photo).
     expect(message.attachments).toEqual([
-      {
-        name: `proof-of-delivery-BOL-${despatchNo}.jpg`,
-        contentType: "image/jpeg",
-        content: COPY,
-      },
+      { name: `proof-of-delivery-BOL-${despatchNo}.jpg`, contentType: "image/jpeg", content: COPY },
     ]);
 
     // Sent again from the phone's queue: recorded once, emailed once.
@@ -315,10 +306,7 @@ layer(
       expect(yield* emailing(scanned)).toMatchObject({ hasCustomerCopy: false, emails: [] });
       yield* rpc.emailProofOfDelivery({ despatchNo: scanned }).pipe(refusedAs("InvalidState"));
       // A scan goes with the invoice as it is.
-      const signed = yield* rpc.getProofOfDelivery({
-        despatchNo: scanned,
-        forCustomer: true,
-      });
+      const signed = yield* rpc.getProofOfDelivery({ despatchNo: scanned, forCustomer: true });
       expect(signed.fileName).toBe("signed-bol.pdf");
 
       // A delivery queued on a phone before it drew a customer's copy.

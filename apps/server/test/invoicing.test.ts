@@ -1,14 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+import { asRoles, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A customer on a 13% tax code. */
 const customer = () =>
@@ -44,7 +38,7 @@ const despatchInvoice = (customerCode: string) =>
     return despatch.invoiceNo!;
   }).pipe(Effect.orDie);
 
-layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPCs", (it) => {
+suite("invoice RPCs", (it) => {
   it("returns what the printed invoice shows: addresses, terms and GST and PST apart", function* () {
     const gstPst = yield* fixtures.referenceCode("tax_code", zz("TX"), {
       ratePct: 12,
@@ -134,10 +128,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     const listed = yield* rpc.listInvoices({ customerCode, type: "manual_invoice" });
     expect(listed.map((i) => i.invoiceNo)).toEqual([invoice.invoiceNo]);
 
-    const voided = yield* rpc.voidInvoice({
-      invoiceNo: invoice.invoiceNo,
-      reason: "Keyed twice",
-    });
+    const voided = yield* rpc.voidInvoice({ invoiceNo: invoice.invoiceNo, reason: "Keyed twice" });
     expect(voided.status).toBe("void");
     expect(voided.narrative).toContain("Keyed twice");
   });
@@ -204,10 +195,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
 
     const issued = yield* rpc.issueInvoices({ invoiceNos: [b] });
     expect(issued[0]!.issuedAt).toBeInstanceOf(Date);
-    const posted = yield* rpc.markInvoicesPosted({
-      invoiceNos: [a, b],
-      postingRef: "BATCH-ZZ",
-    });
+    const posted = yield* rpc.markInvoicesPosted({ invoiceNos: [a, b], postingRef: "BATCH-ZZ" });
     expect(posted.map((i) => [i.status, i.postingRef])).toEqual([
       ["posted", "BATCH-ZZ"],
       ["posted", "BATCH-ZZ"],
@@ -357,13 +345,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     const { specVersionId } = yield* fixtures.spec(customerCode);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     yield* (yield* StockLedger)
-      .receive({
-        type: "production_receipt",
-        partId,
-        quantity: 100,
-        unitCost: 1,
-        reference: "ZZ",
-      })
+      .receive({ type: "production_receipt", partId, quantity: 100, unitCost: 1, reference: "ZZ" })
       .pipe(Effect.orDie);
     yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
     const line = { description: "", partId, quantity: 10, price: 1, costPrice: 1 };
@@ -595,14 +577,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     expect(added).toMatchObject({ goodsTotal: 1190, taxTotal: 141.7, total: 1331.7 });
     expect(added.lines).toMatchObject([
       { lineNo: 1, addedByHand: false },
-      {
-        lineNo: 2,
-        isCharge: true,
-        addedByHand: true,
-        goodsValue: 90,
-        taxCode,
-        spaceBefore: true,
-      },
+      { lineNo: 2, isCharge: true, addedByHand: true, goodsValue: 90, taxCode, spaceBefore: true },
       { lineNo: 3, description: "ZZ die", goodsValue: 100, taxValue: 0 },
     ]);
 

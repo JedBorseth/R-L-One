@@ -1,15 +1,12 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { type Role, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What the office changes on an order reaching the floor (docs/notifications.md, "Jobs the
  * office changes"): printed job sheets void, Production told, jobs closed and jobs raised.
  */
-
-const day = (s: string) => s as IsoDate;
 
 /** Made-up staff who can be told things. */
 const staff = (role: Role) =>
@@ -57,7 +54,7 @@ const printed = Effect.gen(function* () {
   return { client: rpc, planner, customerCode, line, order, woNo, job, told, ship };
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("jobs the office changes", (it) => {
+suite("jobs the office changes", (it) => {
   it("voids the printed sheet when a line's quantity or date moves its job", function* () {
     const { client, line, woNo, job, told } = yield* printed;
     const preview = yield* client.previewOrderLineAmendment({ lineId: line.id, quantity: 700 });
@@ -218,7 +215,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("jobs the office changes", (i
   });
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("an order's date and acknowledgement", (it) => {
+suite("an order's date and acknowledgement", (it) => {
   it("corrects the date until goods ship, re-pricing only when asked", function* () {
     const { client, customerCode, line, order, ship } = yield* printed;
     const { orderNo } = order;

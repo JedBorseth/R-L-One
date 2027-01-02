@@ -1,12 +1,7 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./support.ts";
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * What cancelling a job or an order line, or changing a line's quantity, does to what is on
@@ -15,15 +10,10 @@ import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer } from "./supp
  * with its order line only when staff confirm it, never when received on or locked.
  */
 
-const day = (s: string) => s as IsoDate;
 const DUE = day("2033-05-02");
 
 const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, unknown>) =>
   query as Effect.Effect<ReadonlyArray<A>>;
-
-const TestLive = testLayer(
-  Layer.mergeAll(SalesOrderHandlers, ProductionHandlers, PurchasingHandlers),
-);
 
 /** A board PO for `woNo` with one line of `quantity` sheets, printed (locked) if asked. */
 const boardOnOrder = (input: {
@@ -83,7 +73,7 @@ const backToBack = (quantity: number) =>
     };
   }).pipe(Effect.orDie);
 
-layer(TestLive)("what is on order when a job or order line changes", (it) => {
+suite("what is on order when a job or order line changes", (it) => {
   it("cancelling a job frees its board and cancels or keeps board on order", function* () {
     const ledger = yield* StockLedger;
     const supplierCode = yield* fixtures.supplier();
@@ -165,11 +155,7 @@ layer(TestLive)("what is on order when a job or order line changes", (it) => {
     });
     // Keeping needs no purchasing permission.
     yield* rpc.cancelWorksOrder({ woNo: kept, boardPo: "keep" }).pipe(asRoles(["production"]));
-    expect(yield* poLine(onOrder.poLineId)).toEqual({
-      status: "open",
-      woNo: null,
-      quantity: 300,
-    });
+    expect(yield* poLine(onOrder.poLineId)).toEqual({ status: "open", woNo: null, quantity: 300 });
   });
 
   it("a back-to-back PO line changes with its order line only as confirmed", function* () {
@@ -210,10 +196,7 @@ layer(TestLive)("what is on order when a job or order line changes", (it) => {
 
     // A printed PO is locked: explained, and neither line changes.
     yield* sql`UPDATE purchase_orders SET printed_at = '2033-04-02' WHERE po_no = ${poNo}`;
-    const lockedPreview = yield* rpc.previewOrderLineAmendment({
-      lineId: line.id,
-      quantity: 500,
-    });
+    const lockedPreview = yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 500 });
     expect(lockedPreview.purchaseLines[0]).toMatchObject({
       proposedQuantity: null,
       locked: `PO ${poNo} was printed on 04/02/33 and is locked: unlock it to change it`,

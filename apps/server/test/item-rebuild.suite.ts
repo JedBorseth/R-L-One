@@ -1,30 +1,13 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { QuoteHandlers } from "../src/quoting/handlers.ts";
-import { ItemRebuildHandlers } from "../src/quoting/item-rebuild-handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { firstId, freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
+import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Rebuilding an old item from a quote of it (docs/quoting.md, "Rebuild an item from a quote"),
  * with the real engines and made-up ZZ items. Run by `quoting-quotes.test.ts` beside the
  * conversion tests, whose shared settings and rate tables these change too.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    ItemRebuildHandlers,
-    QuoteHandlers,
-    SpecHandlers,
-    SalesOrderHandlers,
-    OrderEntryHandlers,
-    ProductionHandlers,
-  ),
-);
 
 const machine = fixtures.machine();
 
@@ -87,7 +70,7 @@ const oldDieCut = Effect.gen(function* () {
 }).pipe(Effect.orDie);
 
 export const itemRebuildSuite = () =>
-  layer(TestLive)("rebuilding an item from a quote", (it) => {
+  suite("rebuilding an item from a quote", (it) => {
     it.within(withQuoting({}))(
       "an old die cut with only a guillotine step is the same item with every step timed",
       function* () {
@@ -96,11 +79,7 @@ export const itemRebuildSuite = () =>
 
         const start = yield* rpc.getItemRebuild({ specNo });
         expect(start).toMatchObject({ versionNo: 1, quoteType: "diecut", open: null });
-        const quote = yield* rpc.startItemRebuild({
-          specNo,
-          versionNo: 1,
-          quoteType: "diecut",
-        });
+        const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
         expect(quote.rebuild).toMatchObject({ specNo, versionNo: 1 });
         expect(quote.customerCode).toBe((yield* rpc.getSpec({ specNo })).customerCode);
         const seeded = quote.inputs as {
@@ -112,10 +91,7 @@ export const itemRebuildSuite = () =>
         expect(seeded.dcMachine).toBe("rotary");
         // It keeps its own board, and who was priced is told, so the dialog can say they differ.
         const converts = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
-        expect(converts.suggestedBoard).toEqual({
-          kind: "supplier",
-          id: item.supplierMaterialId,
-        });
+        expect(converts.suggestedBoard).toEqual({ kind: "supplier", id: item.supplierMaterialId });
         expect(converts.pricedBy[0]).toMatchObject({ supplierCode: item.priced });
         expect(converts.boards.find((b) => b.id === item.supplierMaterialId)?.matches).toBe(true);
 
@@ -244,11 +220,7 @@ export const itemRebuildSuite = () =>
           `;
         const start = yield* rpc.getItemRebuild({ specNo });
         expect(start.quoteType).toBe("partition");
-        const quote = yield* rpc.startItemRebuild({
-          specNo,
-          versionNo: 1,
-          quoteType: "partition",
-        });
+        const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "partition" });
         expect(quote.rebuild!.notes.join(" ")).toContain("is one cell");
         expect(quote.inputs).toMatchObject({ cellType: "12 cell - 3 x 4", H: 10 });
 
@@ -404,11 +376,7 @@ export const itemRebuildSuite = () =>
         const item = yield* oldDieCut;
         const { specNo, guillotine } = item;
         const about = { prices: "item", approve: true, moveStock: false } as const;
-        const first = yield* rpc.startItemRebuild({
-          specNo,
-          versionNo: 1,
-          quoteType: "diecut",
-        });
+        const first = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
         yield* rpc.applyItemRebuild({ ...about, quoteNo: first.quoteNo });
         const costed = yield* rpc.getSpec({ specNo });
         // Bigger sheet and trim, and a step put first, from before an item said its costing was
@@ -426,11 +394,7 @@ export const itemRebuildSuite = () =>
           `;
         const old = yield* rpc.getSpec({ specNo });
 
-        const quote = yield* rpc.startItemRebuild({
-          specNo,
-          versionNo: 2,
-          quoteType: "diecut",
-        });
+        const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 2, quoteType: "diecut" });
         expect(quote.rebuild!.notes.join(" ")).toMatch(/changed after it was costed.*sheet .* → /);
         const inputs = quote.inputs as {
           readonly dieSheet: { readonly trimW: number; readonly trimL: number };

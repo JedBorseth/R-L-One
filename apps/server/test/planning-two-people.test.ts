@@ -1,8 +1,7 @@
 import { expect } from "@effect/vitest";
 import { type IsoDate, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Planning while other people work: nobody's change is written over unseen, a bulk move goes
@@ -10,7 +9,6 @@ import { as, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./suppo
  * day a job runs are flagged and told.
  */
 
-const day = (s: string) => s as IsoDate;
 /** Mondays and Tuesdays nobody else's tests plan on. */
 const MON = day("2034-06-05");
 const TUE = day("2034-06-06");
@@ -62,7 +60,7 @@ const plan = (steps: ReadonlyArray<readonly [number, IsoDate]>) =>
     }
   });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("planning with other people", (it) => {
+suite("planning with other people", (it) => {
   it("never saves a setup typed for one machine on another", function* () {
     const { a, b } = yield* twins;
     const { client, ops, steps, woNo } = yield* orderJob([a]);

@@ -1,13 +1,8 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
-import { OrderEntryHandlers, SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { SpecHandlers } from "../src/specs/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * A ship-to of its own on an order line, and what a shipment out of Canada needs for customs
@@ -49,17 +44,7 @@ const stock = (partId: number, quantity: number) =>
     });
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      OrderEntryHandlers,
-      SalesOrderHandlers,
-      DespatchHandlers,
-      InvoiceHandlers,
-      SpecHandlers,
-    ),
-  ),
-)("a ship-to per order line", (it) => {
+suite("a ship-to per order line", (it) => {
   it("ships each ship-to on a BOL of its own", function* () {
     const { customerCode, a, b, depot, us } = yield* setup;
     const order = yield* rpc.enterSalesOrder({
@@ -102,10 +87,7 @@ layer(
     // The customer reads it on their acknowledgement, and an order that moves leaves it be.
     const ack = yield* rpc.getOrderAcknowledgement({ orderNo: order.orderNo });
     expect(ack.lines.map((l) => l.shipTo?.name)).toEqual([undefined, "ZZ depot 2", undefined]);
-    const moved = yield* rpc.updateSalesOrder({
-      orderNo: order.orderNo,
-      deliveryAddressId: null,
-    });
+    const moved = yield* rpc.updateSalesOrder({ orderNo: order.orderNo, deliveryAddressId: null });
     expect(moved.lines.map((l) => l.shipTo?.deliveryAddressId)).toEqual([undefined, us, undefined]);
   });
 

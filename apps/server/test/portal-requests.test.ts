@@ -1,33 +1,10 @@
 import { expect } from "@effect/vitest";
-import {
-  businessDate,
-  CustomerRequest,
-  type IsoDate,
-  MAX_OPEN_PORTAL_REQUESTS,
-  StaffUser,
-} from "@rl-one/domain";
+import { businessDate, CustomerRequest, MAX_OPEN_PORTAL_REQUESTS, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { CustomerRequestHandlers, PortalRequestHandlers } from "../src/portal-requests/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { OrderStatusHandlers, StatusLinkHandlers } from "../src/status-links/handlers.ts";
-import {
-  as,
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
+import { as, asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
-const day = (s: string) => s as IsoDate;
 const WANTED = day("2034-05-02");
 
 /**
@@ -62,18 +39,7 @@ const orderRequest = (token: string, specNo: string) => ({
   wantedOn: WANTED,
 });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      StatusLinkHandlers,
-      OrderStatusHandlers,
-      PortalRequestHandlers,
-      CustomerRequestHandlers,
-      SalesOrderHandlers,
-      QueueHandlers,
-    ),
-  ),
-)("customer portal requests", (it) => {
+suite("customer portal requests", (it) => {
   it("only a customer-wide link with requests allowed opens the requests", function* () {
     const { customerCode, specNo, token } = yield* customerWithLink;
 

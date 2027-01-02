@@ -1,19 +1,10 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** What a cancelled BOL, or board issued and returned, must not go on standing in the way of. */
-
-const TestLive = testLayer(
-  Layer.mergeAll(DespatchHandlers, ProductionHandlers, PurchasingHandlers, StockHandlers),
-);
 
 /** An order of one line for `quantity` of `partId`, shipped from stock with no job of its own. */
 const order = (customerCode: string, partId: number, quantity: number) =>
@@ -40,10 +31,7 @@ const made = Effect.gen(function* () {
   });
   const receipt = yield* rpc.bookToStock({ woNo, quantity: 400, reason: "ZZ counted" });
   const salesOrderLineId = yield* order(customerCode, partId, 300);
-  const ship = rpc.createDespatch({
-    customerCode,
-    lines: [{ salesOrderLineId, quantity: 300 }],
-  });
+  const ship = rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId, quantity: 300 }] });
   const shipAll = Effect.gen(function* () {
     const all = yield* order(customerCode, partId, 400);
     return yield* rpc.createDespatch({
@@ -54,7 +42,7 @@ const made = Effect.gen(function* () {
   return { jobs: rpc, despatch: rpc, woNo, receipt, partId, ship, shipAll };
 });
 
-layer(TestLive)("what a cancelled shipment leaves behind", (it) => {
+suite("what a cancelled shipment leaves behind", (it) => {
   it("reverses a receipt once the BOL that shipped it is cancelled, not before", function* () {
     const { jobs, despatch, woNo, receipt, ship } = yield* made;
     const bol = yield* ship;

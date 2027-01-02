@@ -1,21 +1,10 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { monthOf, weekStart } from "../src/summaries/SummaryRepo.ts";
-import { asRoles, fixtures, layer, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
-/**
- * The summaries cover the whole database, and other tests, earlier runs (tests never clean
- * up) and the seed add to it. Each test dates its records in a random year far ahead, so
- * the months it asks about hold only its records; figures that are not bounded by date
- * are checked as "at least".
- */
-const day = (value: string) => value as IsoDate;
 const usedYears = new Set<number>();
 /** A random year no other test in this file has: two that drew the same one saw each other's orders. */
 const randomYear = (): string => {
@@ -55,7 +44,7 @@ const order = (
     return orderNo;
   }).pipe(Effect.orDie);
 
-layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs", (it) => {
+suite("summary RPCs", (it) => {
   it("counts months across year ends", () => {
     expect(monthOf("2041-01-31", -1)).toBe("2040-12");
     expect(monthOf("2041-01-31", -13)).toBe("2039-12");

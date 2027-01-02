@@ -1,13 +1,9 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { OutworkHandlers } from "../src/outwork/handlers.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from "./support.ts";
+import { firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * The buyer's part of a job (docs/quote-to-invoice-gaps.md, section 3): board top-ups, jobs
@@ -15,15 +11,6 @@ import { fixtures, layer, refusedAs, rpc, sql, testLayer, testUser, zz } from ".
  * goods receipt booked by mistake.
  */
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, OutworkHandlers, ProductionHandlers));
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 const decodeQuantities = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ quantity: Schema.Number })),
 );
@@ -80,7 +67,7 @@ const palletQuantity = (palletId: number) =>
     return rows[0]!.quantity;
   });
 
-layer(TestLive)("the buyer's part of a job", (it) => {
+suite("the buyer's part of a job", (it) => {
   it("proposes a top-up for a job short of board, counting what is on order and held", function* () {
     const { supplierCode, supplierMaterialId } = yield* boardGrade;
     // 700 off, two a sheet: 350 sheets.
@@ -108,11 +95,7 @@ layer(TestLive)("the buyer's part of a job", (it) => {
       poNo: first!.poNo,
       lines: [{ poLineId: first!.lines[0]!.id, quantity: 100 }],
     });
-    expect((yield* proposalOf)!).toMatchObject({
-      orderedSheets: 0,
-      heldSheets: 100,
-      sheets: 250,
-    });
+    expect((yield* proposalOf)!).toMatchObject({ orderedSheets: 0, heldSheets: 100, sheets: 250 });
   });
 
   it("asks nobody to buy board for an order that has shipped", function* () {
@@ -326,10 +309,7 @@ layer(TestLive)("the buyer's part of a job", (it) => {
       .getPurchaseOrder({ poNo: po.poNo })
       .pipe(Effect.map(({ lines: [l] }) => [l!.status, l!.receivedQty, l!.outstandingQty]));
     const receive = (quantity: number, markComplete = false) =>
-      rpc.receiveGoods({
-        poNo: po.poNo,
-        lines: [{ poLineId: id, quantity, markComplete }],
-      });
+      rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: id, quantity, markComplete }] });
 
     // 600 of the 1,000 came and the line was closed; then the buyer reopened it for 1,200.
     yield* receive(600, true);

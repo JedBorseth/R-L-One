@@ -2,8 +2,7 @@ import { expect } from "@effect/vitest";
 import { EDITING_LAPSES_MS, staffUserWithRoles } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PageEditingHandlers } from "../src/page-editing/handlers.ts";
-import { as, layer, rolledBack, rpc, sql, testLayer, zz } from "./support.ts";
+import { as, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
 /** A signed-in member of staff called `name`. */
 const staff = (name: string) =>
@@ -21,7 +20,7 @@ const feed = Effect.gen(function* () {
     SELECT editing FROM live_changes WHERE txid = pg_current_xact_id()::text::bigint`;
 });
 
-layer(testLayer(PageEditingHandlers))("who is editing a page", (it) => {
+suite("who is editing a page", (it) => {
   it("names everyone else editing it, once each, until they stop", function* () {
     const page = `/orders/${zz("P")}`;
     const [ann, bob] = [yield* staff("ZZ Ann"), yield* staff("ZZ Bob")];

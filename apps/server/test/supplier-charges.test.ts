@@ -1,19 +1,14 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate } from "@rl-one/domain";
+import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { postingTotals } from "../src/finance/postingTotals.ts";
-import { RpcHandlers } from "../src/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * Supplier tax, credit notes and charges (docs/departures.md, "Supplier invoices are matched in
  * RL One" and "Landed cost"): a PO's own charges, duty that names a PO or a job, the job's share
  * of both, and the totals accounting checks its keying against.
  */
-
-const day = (s: string) => s as IsoDate;
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /** A PO of two lines (10 at 2.50, 10 at 7.50) from a new supplier, not received yet. */
 const newPo = Effect.gen(function* () {
@@ -49,7 +44,7 @@ const newJob = Effect.gen(function* () {
   return line.worksOrderNo!;
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("supplier charges, tax and credits", (it) => {
+suite("supplier charges, tax and credits", (it) => {
   it("puts charges on a PO, bills each once, and keeps what is billed", function* () {
     const { client, supplierCode, po, poNo } = yield* newPo;
     const tariff = yield* fixtures.referenceCode("supplier_charge", zz("TF"), {

@@ -1,23 +1,10 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate, WeekCrew } from "@rl-one/domain";
+import type { WeekCrew } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import {
-  asRoles,
-  fixtures,
-  layer,
-  refusedAs,
-  rpc,
-  sql,
-  testLayer,
-  testUser,
-  zz,
-} from "./support.ts";
-
-const day = (s: string) => s as IsoDate;
+import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
  * A fresh stock job for 1000 routed over `machines`, due Thursday 2033-03-03. A new job is
@@ -95,7 +82,7 @@ const statements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /** A random Monday well in the future, so repeated runs do not share a week. */
 const randomMonday = () => day(addDays("2035-01-01", 7 * Math.floor(Math.random() * 5000)));
 
-layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
+suite("planning board RPCs", (it) => {
   it("lists a job's unplanned operations, with the operation before each", function* () {
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
@@ -182,11 +169,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       [opC, null, null],
     ]);
     // First in the day's order, across both machines of the resource.
-    const moved = yield* client.moveOperation({
-      operationId: opC,
-      plannedOn: monday,
-      position: 0,
-    });
+    const moved = yield* client.moveOperation({ operationId: opC, plannedOn: monday, position: 0 });
     expect(moved.map((o) => [o.id, o.plannedOn, o.sequenceOnDay])).toEqual([[opC, monday, 1]]);
     expect(yield* runOrder([opA, opB, opC])).toEqual([
       [opC, 1, monday],
@@ -265,11 +248,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
         }),
       );
     yield* client
-      .moveOperation({
-        operationId: first.id,
-        machineCode: retired,
-        plannedOn: day("2033-06-03"),
-      })
+      .moveOperation({ operationId: first.id, machineCode: retired, plannedOn: day("2033-06-03") })
       .pipe(refusedAs("ValidationFailed"));
 
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
@@ -545,11 +524,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       lock: true,
     });
     const unplanned = yield* client.unplanOperation({ operationId: ops[0]!.id });
-    expect(unplanned[0]).toMatchObject({
-      plannedOn: null,
-      sequenceOnDay: null,
-      dateLocked: false,
-    });
+    expect(unplanned[0]).toMatchObject({ plannedOn: null, sequenceOnDay: null, dateLocked: false });
     const drawer = (yield* client.unplannedOperations()).filter((o) => o.woNo === job.woNo);
     expect(drawer.map((o) => o.operationId)).toEqual([ops[0]!.id, ops[1]!.id]);
 
@@ -672,11 +647,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
     const friday = addDays(monday, -3);
     const sheet = (operator: string) => ({
       people: [
-        {
-          id: "p1",
-          operator,
-          lines: [{ id: "l1", machine: "ZZM", order: null, note: "+1 temp" }],
-        },
+        { id: "p1", operator, lines: [{ id: "l1", machine: "ZZM", order: null, note: "+1 temp" }] },
       ],
       temp: [{ id: "t1", machine: "Gluing", people: "2", note: "ZZ rush" }],
       track: [{ id: "k1", text: "ZZ job due Dec 9" }],
@@ -818,11 +789,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
 
     // An operator may run two machines in a week; machines come in planning order.
     yield* rpc.setMachineCrew({ weekOf: week, machineCode: folder, operatorCodes: [ann] });
-    const both = yield* rpc.setMachineCrew({
-      weekOf: week,
-      machineCode: old,
-      operatorCodes: [cy],
-    });
+    const both = yield* rpc.setMachineCrew({ weekOf: week, machineCode: old, operatorCodes: [cy] });
     expect(ours(both).map((a) => a[0])).toEqual([folder, press, press, old]);
     expect(both.assignments.find((a) => a.operatorCode === cy)!.operatorName).toBe(cy);
 

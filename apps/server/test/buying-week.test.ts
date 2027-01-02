@@ -1,29 +1,13 @@
 import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import {
-  PurchaseInvoiceHandlers,
-  SupplierReturnHandlers,
-} from "../src/purchasing/invoiceHandlers.ts";
-import { StockReportHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
  * What a week of buying does to a PO line's money: goods billed before they come, sent back and
  * credited, and a PO cancelled part way. The four figures of a line must always agree:
  * received + billed not received = invoiced - credited + received not billed.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    PurchasingHandlers,
-    SupplierReturnHandlers,
-    PurchaseInvoiceHandlers,
-    StockReportHandlers,
-  ),
-);
 
 const TODAY = businessDate();
 const no = (kind: string) => `ZZ${kind}-${zz().slice(2)}`;
@@ -64,7 +48,7 @@ const openReasons = (poNo: number) =>
     return open.map((f) => [f.reason, f.quantity] as const);
   });
 
-layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
+suite("a week of buying", (it) => {
   it("asks once for the credit of damaged goods that go back", function* () {
     const po = yield* openPo(10);
     const grn = yield* rpc.receiveGoods({
@@ -251,20 +235,14 @@ layer(TestLive, { timeout: "60 seconds" })("a week of buying", (it) => {
     yield* rpc
       .cancelPurchaseOrder({ poNo: undone.poNo, received: "cancel_receipts" })
       .pipe(asRoles(["orderdesk"]), refusedAs("Forbidden"));
-    const gone = yield* rpc.cancelPurchaseOrder({
-      poNo: undone.poNo,
-      received: "cancel_receipts",
-    });
+    const gone = yield* rpc.cancelPurchaseOrder({ poNo: undone.poNo, received: "cancel_receipts" });
     expect(gone.status).toBe("cancelled");
     expect(gone.receipts.every((r) => r.cancelledAt !== null)).toBe(true);
   });
 
   it("asks for the rest of a line closed short only when the buyer wants it", function* () {
     const po = yield* openPo(100);
-    yield* rpc.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId: po.poLineId, quantity: 40 }],
-    });
+    yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.poLineId, quantity: 40 }] });
     yield* rpc.completePurchaseOrderLine({ id: po.poLineId, askForRest: false });
     expect(yield* openReasons(po.poNo)).toEqual([]);
 

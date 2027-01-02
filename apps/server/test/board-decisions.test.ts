@@ -1,40 +1,26 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { addDays } from "../src/production/Calendar.ts";
-import { ProductionHandlers } from "../src/production/handlers.ts";
-import { ProductionPlanHandlers } from "../src/production/ProductionPlanRepo.ts";
-import { BoardDecisionHandlers } from "../src/purchasing/boardDecisionHandlers.ts";
-import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
-import { QueueHandlers } from "../src/queues/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { as, asRoles, fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import {
+  as,
+  asRoles,
+  decodeIds,
+  firstId,
+  fixtures,
+  refusedAs,
+  rpc,
+  sql,
+  staffNamed,
+  suite,
+  zz,
+} from "./support.ts";
 
 /**
  * Board sourcing decisions (BoardDecision.ts): the office sends a job, the decider chooses
  * stock sheets or an order (or sends it back), and the office processes it.
  */
-
-const TestLive = testLayer(
-  Layer.mergeAll(
-    BoardDecisionHandlers,
-    PurchasingHandlers,
-    ProductionHandlers,
-    ProductionPlanHandlers,
-    QueueHandlers,
-    StockHandlers,
-  ),
-);
-
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
-const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-  rows.pipe(
-    Effect.flatMap(decodeIds),
-    Effect.map((r) => r[0]!.id),
-    Effect.orDie,
-  );
 
 /**
  * A board grade one supplier sells at $100/MSF, an open job of 700 on it (blank 18 5/16" x
@@ -107,20 +93,6 @@ const addSecondComponent = (woNo: number) =>
     `;
   });
 
-/** A member of staff with `roles` and a sign-in row, to send, decide and be told. */
-const staff = (roles: ReadonlyArray<Role>, name: string) =>
-  Effect.gen(function* () {
-    const id = `zz-${zz("U").toLowerCase()}`;
-    const email = `${id}@rlpackaging.ca`;
-    yield* sql`
-      INSERT INTO auth_user (id, name, email, email_verified) VALUES (${id}, ${name}, ${email}, true)
-    `;
-    for (const role of roles) {
-      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, ${role})`;
-    }
-    return staffUserWithRoles({ id, email, name }, roles);
-  }).pipe(Effect.orDie);
-
 const decodeTold = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -134,7 +106,7 @@ const decodeTold = Schema.decodeUnknownEffect(
 
 const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
 
-layer(TestLive)("board sourcing decisions", (it) => {
+suite("board sourcing decisions", (it) => {
   it("sends a job, decides on stock sheets and puts them on the job sheet", function* () {
     const s = yield* setup;
 
@@ -257,11 +229,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
       setAsideSheets: 350,
       note,
     });
-    const issue = rpc.issueMaterial({
-      woNo: s.woNo,
-      partId: line.partId!,
-      quantity: 350,
-    });
+    const issue = rpc.issueMaterial({ woNo: s.woNo, partId: line.partId!, quantity: 350 });
     expect(yield* Effect.flip(issue)).toMatchObject({ _tag: "InsufficientStock", available: 0 });
 
     const grnLineId = job.setAsideBoard[0]!.grnLineId;
@@ -285,11 +253,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
         all.find((p) => p.worksOrderNo === s.woNo),
       );
       // 35 sheets, 4 up, make 140 of 700: the other 560 take 280 of the item's sheets, 2 up.
-      yield* rpc.useStockBoardForJob({
-        woNo: s.woNo,
-        stockPartId: s.stockPartId,
-        sheets: 35,
-      });
+      yield* rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets: 35 });
       const rest = yield* proposalOf;
       expect(rest).toMatchObject({
         neededSheets: 280,
@@ -321,11 +285,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
       // Enough of them, or as near as a delivery may be short, leaves nothing to order.
       const near = yield* anotherJob(s.woNo);
-      yield* rpc.useStockBoardForJob({
-        woNo: near,
-        stockPartId: s.stockPartId,
-        sheets: 160,
-      });
+      yield* rpc.useStockBoardForJob({ woNo: near, stockPartId: s.stockPartId, sheets: 160 });
       const left = yield* rpc.listJobBoardProposals({});
       expect(left.map((p) => p.worksOrderNo)).not.toContain(near);
     },
@@ -356,11 +316,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
         INSERT INTO materials (grade, flute_code, description)
         VALUES (${`${zz("G")} C`}, 'C', 'ZZ other board') RETURNING id`);
     yield* sql`UPDATE parts SET material_id = ${other} WHERE id = ${s.stockPartId}`;
-    yield* rpc.useStockBoardForJob({
-      woNo: s.woNo,
-      stockPartId: s.stockPartId,
-      sheets: 175,
-    });
+    yield* rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets: 175 });
     const moved = yield* rpc.getJobSheet({ woNo: s.woNo });
     expect(moved.fluteCode).toBe("C");
   });
@@ -599,11 +555,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
         })
         .pipe(Effect.map((rows) => rows.find((r) => r.woNo === woNo)?.board));
     expect(yield* board(s.woNo)).toMatchObject({ stockQty: 400, promisedQty: 0, inStock: true });
-    expect(yield* board(second)).toMatchObject({
-      stockQty: 100,
-      promisedQty: 300,
-      inStock: false,
-    });
+    expect(yield* board(second)).toMatchObject({ stockQty: 100, promisedQty: 300, inStock: false });
 
     // What the first job is issued is no longer promised, nor in stock.
     yield* rpc.issueMaterial({ woNo: s.woNo, partId: s.stockPartId, quantity: 300 });
@@ -831,10 +783,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
   it("sends a decision back to the office, and takes it again when sent again", function* () {
     const s = yield* setup;
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo });
-    yield* rpc.returnBoardDecision({
-      id: sent.id,
-      note: "Can the customer take a heavier board?",
-    });
+    yield* rpc.returnBoardDecision({ id: sent.id, note: "Can the customer take a heavier board?" });
     yield* rpc
       .decideBoardSourcing({ id: sent.id, choice: "order", supplierCode: s.supplier, sheets: 1 })
       .pipe(refusedAs("InvalidState"));
@@ -899,12 +848,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo }).pipe(asRoles(["sales"]));
     yield* rpc
-      .decideBoardSourcing({
-        id: sent.id,
-        choice: "order",
-        supplierCode: s.supplier,
-        sheets: 350,
-      })
+      .decideBoardSourcing({ id: sent.id, choice: "order", supplierCode: s.supplier, sheets: 350 })
       .pipe(asRoles(["sales"]), refusedAs("Forbidden", { permission: "purchasing.decide" }));
 
     const decided = yield* rpc
@@ -1012,11 +956,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
     const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
     expect(job.boardPartId).toBe(otherPartId);
     expect(job.boardRequiredQty).toBe(180);
-    const [issued] = yield* rpc.issueMaterial({
-      woNo: s.woNo,
-      partId: otherPartId,
-      quantity: 180,
-    });
+    const [issued] = yield* rpc.issueMaterial({ woNo: s.woNo, partId: otherPartId, quantity: 180 });
     expect(issued?.substitute).toBe(false);
   });
 
@@ -1045,8 +985,8 @@ layer(TestLive)("board sourcing decisions", (it) => {
 
   it("needs a question to send back, tells who sent the job, and tells the decider the answer", function* () {
     const s = yield* setup;
-    const office = yield* staff(["sales"], "ZZ Office");
-    const decider = yield* staff(["purchasing"], "ZZ Decider");
+    const office = yield* staffNamed("ZZ Office", ["sales"]);
+    const decider = yield* staffNamed("ZZ Decider", ["purchasing"]);
     const sent = yield* rpc.sendForBoardDecision({ woNo: s.woNo }).pipe(as(office));
 
     // A question of spaces is no question: refused, and nothing changes.
@@ -1148,10 +1088,7 @@ layer(TestLive)("board sourcing decisions", (it) => {
           UPDATE works_orders SET board_required_on = '2035-06-01' WHERE wo_no = ${s.woNo}
         `;
     const [dated] = yield* rpc.listBoardDecisions({ woNo: s.woNo });
-    expect(dated).toMatchObject({
-      boardRequiredOn: "2035-06-01",
-      boardRequiredEstimated: false,
-    });
+    expect(dated).toMatchObject({ boardRequiredOn: "2035-06-01", boardRequiredEstimated: false });
     const options = yield* rpc.getBoardDecisionOptions({ id: sent.id });
     expect(options.proposal).toMatchObject({
       requiredBy: "2035-06-01",

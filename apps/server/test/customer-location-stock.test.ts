@@ -1,14 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { StockHandlers } from "../src/stock/handlers.ts";
-import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { ScheduleHandlers } from "../src/transport/scheduleHandlers.ts";
-import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { fixtures, layer, refusedAs, rpc, sql, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A customer with a finished part; returns both. */
 const customerWithPart = (areaCode?: string) =>
@@ -57,18 +50,7 @@ const allPages = <Row, E, R>(
     return { rows, sizes };
   });
 
-layer(
-  testLayer(
-    Layer.mergeAll(
-      StockHandlers,
-      DespatchHandlers,
-      ReferenceHandlers,
-      ScheduleHandlers,
-      SummaryHandlers,
-      TripHandlers,
-    ),
-  ),
-)("customer location stock", (it) => {
+suite("customer location stock", (it) => {
   it("makes a location a customer location only for a customer that exists", function* () {
     const customerCode = yield* fixtures.customer(zz("C"));
     const code = zz("L");
@@ -94,12 +76,7 @@ layer(
     const job = yield* worksOrder(partId);
     yield* rpc.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
     yield* rpc.adjustStock({ partId, quantityDelta: 15, reasonText: "found" });
-    yield* rpc.adjustStock({
-      partId,
-      quantityDelta: 7,
-      reasonText: "found",
-      worksOrderNo: job,
-    });
+    yield* rpc.adjustStock({ partId, quantityDelta: 7, reasonText: "found", worksOrderNo: job });
     const before = yield* rpc.stockValuation({ partId });
 
     // 12: the first free pallet whole, and 2 split off the second.
@@ -208,9 +185,7 @@ layer(
     expect(yield* fail([move, { ...move, quantity: 7 }])).toMatchObject({
       _tag: "InsufficientStock",
     });
-    expect(physicalAt(yield* rpc.customerLocationStock({ customerCode }))).toEqual({
-      WHSE: 10,
-    });
+    expect(physicalAt(yield* rpc.customerLocationStock({ customerCode }))).toEqual({ WHSE: 10 });
     yield* rpc
       .transferCustomerLocationStock({ customerCode: "ZZNOBODY", lines: [move] })
       .pipe(refusedAs("NotFound"));
@@ -253,9 +228,7 @@ layer(
       quantity: 6,
       jobNo: woNo,
     });
-    expect(physicalAt(yield* rpc.customerLocationStock({ customerCode }))).toEqual({
-      [bay]: 16,
-    });
+    expect(physicalAt(yield* rpc.customerLocationStock({ customerCode }))).toEqual({ [bay]: 16 });
 
     yield* rpc.movePallet({ palletId: pallet.id, locationCode: site });
     yield* rpc

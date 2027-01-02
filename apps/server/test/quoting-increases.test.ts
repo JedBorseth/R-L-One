@@ -1,11 +1,12 @@
 import { expect } from "@effect/vitest";
-import { type IsoDate, QuoteRpcs } from "@rl-one/domain";
+import { QuoteRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import {
   asRoles,
+  day,
   fixtures,
   layer,
   refusedAs,
@@ -26,8 +27,6 @@ const IncreaseHandlers = QuoteRpcs.toLayer(
     return { ...placeholders, ...(yield* increasesHandlers) };
   }),
 ).pipe(Layer.provide(IncreasesLive));
-
-const day = (s: string) => s as IsoDate;
 
 /** A made-up book with invented round prices, and a key the schema does not know. */
 const bookBody = {
@@ -646,9 +645,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const trayPart = yield* fixtures.finishedPart(tray.specVersionId, a);
     const first = yield* invoice(a, 6000, 30, { partId: trayPart });
     yield* invoice(a, 1000, 20, { partId: trayPart, type: "credit_note", credits: first });
-    yield* invoice(a, 95_000, 30, {
-      partId: yield* fixtures.finishedPart(box.specVersionId, a),
-    });
+    yield* invoice(a, 95_000, 30, { partId: yield* fixtures.finishedPart(box.specVersionId, a) });
 
     const impactOf = (limits: { readonly styleNo?: string }) =>
       Effect.gen(function* () {
@@ -668,11 +665,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       specCount: 2,
     });
     const trays = yield* impactOf({ styleNo });
-    expect(trays.rows[0]).toMatchObject({
-      annualSales: 5000,
-      revenueIncrease: 500,
-      specCount: 1,
-    });
+    expect(trays.rows[0]).toMatchObject({ annualSales: 5000, revenueIncrease: 500, specCount: 1 });
     expect(trays.totalRevenueIncrease).toBe(500);
   });
 

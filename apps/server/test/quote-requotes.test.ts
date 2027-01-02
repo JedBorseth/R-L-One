@@ -2,8 +2,7 @@ import { expect } from "@effect/vitest";
 import type { CustomerCode, Quote, StaffUser } from "@rl-one/domain";
 import type { CalcResult } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { as, fixtures, layer, refusedAs, rpc, staffNamed, testLayer } from "./support.ts";
+import { as, fixtures, refusedAs, rpc, staffNamed, suite } from "./support.ts";
 
 /**
  * What a requote, a quote with a cost missing, and a quote for somebody's request must say to the
@@ -44,7 +43,7 @@ const newCustomer = Effect.suspend(() =>
   Effect.map(fixtures.customer(), (code) => code as CustomerCode),
 );
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it) => {
+suite("requotes and approvals", (it) => {
   it.rolledBack(
     "bills a die and plates once: a requote or copy of an ordered item says so",
     function* () {
@@ -167,10 +166,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it
       // Nothing else is on order, so there is nowhere to add it.
       expect((yield* rpc.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
 
-      const converted = yield* rpc.convertQuote({
-        quoteNo: requote.quoteNo,
-        order: { breakSeq },
-      });
+      const converted = yield* rpc.convertQuote({ quoteNo: requote.quoteNo, order: { breakSeq } });
       const order = yield* rpc.getSalesOrder({ orderNo: converted.salesOrderNo! });
       expect(order.charges.map((c) => c.value)).toEqual([400, 150]);
       const events = converted.quote.events.filter((e) => e.action === "tooling_billed_again");
@@ -191,15 +187,8 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("requotes and approvals", (it
       const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
       yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
       const first = yield* rpc.convertQuote({ quoteNo, order: { breakSeq } });
-      const requote = yield* rpc.requoteQuote({
-        quoteNo,
-        reason: "pricing",
-        prices: "as_sent",
-      });
-      const second = yield* rpc.convertQuote({
-        quoteNo: requote.quoteNo,
-        order: { breakSeq },
-      });
+      const requote = yield* rpc.requoteQuote({ quoteNo, reason: "pricing", prices: "as_sent" });
+      const second = yield* rpc.convertQuote({ quoteNo: requote.quoteNo, order: { breakSeq } });
       const orderNo = first.salesOrderNo!;
       expect((yield* rpc.getSalesOrder({ orderNo })).unbilledTooling).toEqual([]);
 

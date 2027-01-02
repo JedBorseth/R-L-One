@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { RpcHandlers } from "../src/handlers.ts";
-import { fixtures, layer, refusedAs, rpc, testLayer, zz } from "./support.ts";
+import { fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
  * Careless input: one record edited in two tabs, part of a sheet or box, and numbers and names
@@ -13,14 +12,10 @@ const changedBy = (what: string) => ({
   message: expect.stringContaining(`changed the ${what}`),
 });
 
-layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
+suite("rough input", (it) => {
   it("refuses the second save of a customer, supplier, part or machine edited twice", function* () {
     const code = yield* fixtures.customer();
-    yield* rpc.updateCustomer({
-      code: code as never,
-      city: "ZZ Theirs",
-      opened: { city: "" },
-    });
+    yield* rpc.updateCustomer({ code: code as never, city: "ZZ Theirs", opened: { city: "" } });
     const customer = yield* rpc
       .updateCustomer({ code: code as never, city: "ZZ Mine", opened: { city: "" } })
       .pipe(Effect.flip);
@@ -40,11 +35,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
       .pipe(Effect.flip);
     expect(supplier).toMatchObject(changedBy("city"));
 
-    const part = yield* rpc.createPart({
-      kind: "other",
-      partNo: zz("P"),
-      description: "ZZ tape",
-    });
+    const part = yield* rpc.createPart({ kind: "other", partNo: zz("P"), description: "ZZ tape" });
     yield* rpc.updatePart({
       id: part.id,
       description: "ZZ theirs",
@@ -56,11 +47,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
     expect(renamed).toMatchObject(changedBy("description"));
 
     const machine = yield* fixtures.machine();
-    yield* rpc.updateMachine({
-      code: machine,
-      setupMinutes: 45,
-      opened: { setupMinutes: 30 },
-    });
+    yield* rpc.updateMachine({ code: machine, setupMinutes: 45, opened: { setupMinutes: 30 } });
     const setup = yield* rpc
       .updateMachine({ code: machine, setupMinutes: 20, opened: { setupMinutes: 30 } })
       .pipe(Effect.flip);
@@ -91,19 +78,10 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
     expect(yield* named("ZZ mine").pipe(Effect.flip)).toMatchObject(changedBy("description"));
 
     const supplierCode = (yield* fixtures.supplier()) as never;
-    const part = yield* rpc.createPart({
-      kind: "other",
-      partNo: zz("P"),
-      description: "ZZ tape",
-    });
+    const part = yield* rpc.createPart({ kind: "other", partNo: zz("P"), description: "ZZ tape" });
     yield* rpc.upsertSupplierPartPrice({ supplierCode, partId: part.id, price: 1 });
     const costs = (price: number) =>
-      rpc.upsertSupplierPartPrice({
-        supplierCode,
-        partId: part.id,
-        price,
-        opened: { price: 1 },
-      });
+      rpc.upsertSupplierPartPrice({ supplierCode, partId: part.id, price, opened: { price: 1 } });
     yield* costs(2);
     expect(yield* costs(3).pipe(Effect.flip)).toMatchObject(changedBy("price"));
   });
@@ -129,11 +107,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
         confirmSharedStock: true,
       })
       .pipe(refusedAs("ValidationFailed", { message: expect.stringMatching(/whole/) }));
-    const glue = yield* rpc.createPart({
-      kind: "other",
-      partNo: zz("K"),
-      description: "ZZ glue",
-    });
+    const glue = yield* rpc.createPart({ kind: "other", partNo: zz("K"), description: "ZZ glue" });
     const drum = yield* rpc.adjustStock({
       partId: glue.id,
       quantityDelta: 1.5,
@@ -161,10 +135,7 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("rough input", (it) => {
       .receiveGoods({ poNo: po.poNo, lines: [{ poLineId, quantity: 1.5 }] })
       .pipe(Effect.flip);
     expect(half).toMatchObject(notWhole);
-    const grn = yield* rpc.receiveGoods({
-      poNo: po.poNo,
-      lines: [{ poLineId, quantity: 100 }],
-    });
+    const grn = yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId, quantity: 100 }] });
     const back = yield* rpc
       .returnToSupplier({ grnLineId: grn.lines[0]!.id, quantity: 1.5, reason: "ZZ crushed" })
       .pipe(Effect.flip);
