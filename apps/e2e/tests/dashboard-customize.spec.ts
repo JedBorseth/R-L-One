@@ -80,6 +80,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
   await expect(
     panelHeadings(page).filter({ hasNotText: "Board decisions sent back" }).nth(1),
   ).toHaveText("Orders this week");
+  await page.context().close();
 });
 
 test("Customize offers only the panels someone may see", async ({ pageAs }) => {
