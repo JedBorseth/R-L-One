@@ -80,17 +80,20 @@ export async function approvedItem(
   return specNo;
 }
 
-/** Orders `quantity` of an item for `dueIn` days from today. `woNo` is the job its line raised. */
+/** Orders `quantity` of an item for `dueOn`, or `dueIn` days from today. `woNo` is the job its line raised. */
 export async function orderItem(
   rpc: Rpc,
   specNo: string,
   quantity: number,
   {
-    dueIn,
+    dueIn = 10,
+    dueOn = businessDaysFromToday(dueIn),
     ...more
-  }: { dueIn: number } & Omit<Sent<"createOrderFromSpec">, "specNo" | "quantity" | "dueOn">,
+  }: { dueIn?: number; dueOn?: string } & Omit<
+    Sent<"createOrderFromSpec">,
+    "specNo" | "quantity" | "dueOn"
+  > = {},
 ) {
-  const dueOn = businessDaysFromToday(dueIn);
   const made = await rpc.createOrderFromSpec({ specNo, quantity, dueOn, ...more });
   return {
     ...made,
@@ -113,6 +116,7 @@ export async function orderedItem(
     quantity = 1000,
     price = 1.5,
     dueIn = 10,
+    dueOn: due = businessDaysFromToday(dueIn),
     customerPo,
     customer = {},
     ...item
@@ -121,6 +125,7 @@ export async function orderedItem(
     quantity?: number;
     price?: number;
     dueIn?: number;
+    dueOn?: string;
     customerPo?: string;
     customer?: Partial<Sent<"createCustomer">>;
   } & Parameters<typeof approvedItem>[3] = {},
@@ -128,7 +133,7 @@ export async function orderedItem(
   const code = await customerNamed(rpc, name, customer);
   const specNo = await approvedItem(rpc, code, description, item);
   const po = customerPo === undefined ? {} : { customerPo };
-  const made = await orderItem(rpc, specNo, quantity, { price, dueIn, ...po });
+  const made = await orderItem(rpc, specNo, quantity, { price, dueOn: due, ...po });
   const { orderNo } = made.order;
   const { id: lineId, lineNo, partId, partNo, dueOn } = made.line;
   const ref = `${orderNo}/${lineNo}`;

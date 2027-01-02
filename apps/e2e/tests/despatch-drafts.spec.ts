@@ -1,11 +1,19 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { expect, rpcOf, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob, testCode } from "./print-helpers.ts";
-import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
+import { testCode } from "./print-helpers.ts";
+import { addCode, addStock, approvedItem, closeWith, customerNamed, orderItem } from "./records.ts";
 import { contains, openDialog, press, rowWith, says } from "./screen.ts";
-import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
+import {
+  createShipment,
+  draftBol,
+  newSite,
+  readyToShip,
+  restChoice,
+  restFollows,
+  toShipOf,
+} from "./shipping-helpers.ts";
+import { tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -15,25 +23,13 @@ test.describe.configure({ timeout: 180_000 });
  * customer (PCKt009). Every record is a made-up ZZ one.
  */
 
-/** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
-async function readyLine(page: Page, stock: number) {
-  const job = await newJob(rpcOf(page.request));
-  await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
-  const [line] = await rpcOf(page.request).listDespatchableLines({
-    customerCode: job.code,
-    includeWithoutStock: true,
-  });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
-}
-
 test("saves a draft note, lists it as not confirmed, prints it and confirms it", async ({
   page,
   rpc,
 }) => {
-  const { code, orderNo, ref, woNo } = await readyLine(page, 1000);
+  const { code, orderNo, ref, woNo } = await readyToShip(rpc, 1000);
   const dialog = await createShipment(page, code, ref);
-  await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+  await toShipOf(dialog, ref).fill("400");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
   await restFollows(dialog, ref);
   await press(dialog, "Save as draft");
@@ -43,13 +39,11 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draftNo}`);
   await expect(page.getByText("To confirm").first()).toBeVisible();
   // Nothing has shipped: the order line still owes all 1,000.
-  const lineRow = rowWith(page, ref);
-  await says(lineRow, "400", "1,000", "Will follow");
+  await says(rowWith(page, ref), "400", "1,000", "Will follow");
 
   // The delivery requirements: on a draft not yet confirmed, not among "note not printed".
   await page.goto(`/despatch/requirements?customer=${code}&report=not_confirmed`);
-  const requirement = rowWith(page, ref);
-  await expect(requirement).toContainText(`D${draftNo}`);
+  await expect(rowWith(page, ref)).toContainText(`D${draftNo}`);
   await page.goto(`/despatch/requirements?customer=${code}&report=not_printed`);
   await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible();
 
@@ -88,10 +82,10 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 });
 
 test("ships the pallet that was loaded, not the one on the pick list", async ({ page, rpc }) => {
-  const { line, ref } = await readyLine(page, 1000);
+  const { code, lineId, ref } = await readyToShip(rpc, 1000);
 
   const linePallets = async () =>
-    (await rpc.listLinePallets({ salesOrderLineIds: [line.salesOrderLineId] }))[0]!.pallets;
+    (await rpc.listLinePallets({ salesOrderLineIds: [lineId] }))[0]!.pallets;
   const [picked] = await linePallets();
   if (!picked) throw new Error("the job's stock is on no pallet");
   // A second pallet of the box, in a rack of its own.
@@ -104,16 +98,12 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
     locationCode: rack,
     reasonText: "ZZ e2e second pallet",
   });
-  const draft = await rpc.createDraftDespatch({
-    customerCode: line.customerCode,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
-  });
+  const draftNo = await draftBol(rpc, code, lineId, 200);
+  await rpc.markDraftDespatchPrinted({ draftNo });
 
-  await rpc.markDraftDespatchPrinted({ draftNo: draft.draftNo });
-
-  await page.goto(`/despatches/drafts/${draft.draftNo}`);
+  await page.goto(`/despatches/drafts/${draftNo}`);
   await press(page, "Confirm shipment…", { timeout: 30_000 });
-  const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
+  const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
   const from = (palletId: number) =>
     confirm.getByRole("spinbutton", { name: `Loaded from pallet ${palletId} for line ${ref}` });
   // The pick list's pallet stands until somebody says otherwise.
@@ -124,9 +114,8 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   await from(picked.palletId).fill("");
   // 10 short, off the pallet that went.
   await from(other.id).fill("190");
-  await expect(
-    confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }),
-  ).toHaveValue("190");
+  const loaded = confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` });
+  await expect(loaded).toHaveValue("190");
   await restFollows(confirm, ref);
   await press(confirm, "Ship and invoice");
   await expect(page).toHaveURL(/\/despatches\/\d+$/);
@@ -136,25 +125,22 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
 });
 
 test("cancels a draft note", async ({ page, rpc }) => {
-  const { code, line } = await readyLine(page, 200);
-  const draft = await rpc.createDraftDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
-  });
+  const { code, lineId } = await readyToShip(rpc, 200);
+  const draftNo = await draftBol(rpc, code, lineId, 200);
   await page.goto("/despatch");
   await page.getByRole("tab", { name: /Draft notes/ }).click();
   await page.getByPlaceholder("Search drafts…").fill(code);
-  await page.getByRole("link", { name: `D${draft.draftNo}`, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draft.draftNo}`);
-  const dialog = await openDialog(page, "Cancel draft", `Cancel D${draft.draftNo}`);
+  await page.getByRole("link", { name: `D${draftNo}`, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draftNo}`);
+  const dialog = await openDialog(page, "Cancel draft", `Cancel D${draftNo}`);
   await dialog.getByLabel("Reason").fill("ZZ customer asked to wait");
   await closeWith(dialog, "Cancel draft");
   await expect(page.getByText("ZZ customer asked to wait")).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm shipment…" })).toBeHidden();
 });
 
-test("prints a balance list of what goes and what is still owed", async ({ page }) => {
-  const { code, ref } = await readyLine(page, 100);
+test("prints a balance list of what goes and what is still owed", async ({ page, rpc }) => {
+  const { code, ref } = await readyToShip(rpc, 100);
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
   await page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` }).fill("600");
@@ -166,81 +152,54 @@ test("prints a balance list of what goes and what is still owed", async ({ page 
   expect(pdf.text).toContain("1,000 600 400");
 });
 
-test("ships a trip's planned lines for one customer onto the trip", async ({ page, rpc }) => {
-  const { code, line, ref } = await readyLine(page, 1000);
-  const driverCode = testCode().slice(0, 8);
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveDriver({ code: driverCode, name: `ZZ Driver ${driverCode}` });
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 20,
-    maxWeightLb: 40_000,
-    usualDriverCode: driverCode,
-  });
-  try {
-    const trip = await rpc.createTrip({ tripDate: businessToday(), truckCode });
-    await rpc.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.salesOrderLineId] });
+test("ships a trip's planned lines for one customer onto the trip", async ({
+  page,
+  rpc,
+  newTruckAndDriver,
+}) => {
+  const { code, lineId, ref } = await readyToShip(rpc, 1000);
+  const { truckCode } = await newTruckAndDriver({ floorSpots: 20, maxWeightLb: 40_000 });
+  const tripNo = await tripWith(rpc, businessToday(), truckCode);
+  await rpc.planOrderLines({ tripNo, salesOrderLineIds: [lineId] });
 
-    await page.goto(`/despatch?trip=${trip.tripNo}&customer=${code}`);
-    await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible();
-    // The trip's lines for the customer start selected.
-    await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
-    const dialog = await openDialog(page, "Create shipment…", "Create BOL");
-    await closeWith(dialog, "Ship and invoice");
+  await page.goto(`/despatch?trip=${tripNo}&customer=${code}`);
+  await expect(page.getByText(`Shipping RT-${tripNo} for ${code}`)).toBeVisible();
+  // The trip's lines for the customer start selected.
+  await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
+  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
+  await closeWith(dialog, "Ship and invoice");
 
-    const after = await rpc.getTrip({ tripNo: trip.tripNo });
-    expect(after.stops).toHaveLength(1);
-  } finally {
-    await rpc.setTruckActive({ code: truckCode, active: false });
-  }
+  expect((await rpc.getTrip({ tripNo })).stops).toHaveLength(1);
 });
 
-test("ships a back-to-back line straight from the supplier with no stock", async ({ page }) => {
-  const request = page.request;
-  const customer = testCode("", 10);
-  await rpcOf(request).createCustomer({ code: customer, name: `ZZ Drop Ship ${customer}` });
-  const spec = await rpcOf(request).createSpec({
-    customerCode: customer,
-    description: "ZZ bought-in tray",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 64,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
+test("ships a back-to-back line straight from the supplier with no stock", async ({
+  page,
+  rpc,
+}) => {
+  const customer = await customerNamed(rpc, "ZZ Drop Ship");
+  const specNo = await approvedItem(rpc, customer, "ZZ bought-in tray", {
     palletQty: 100,
     boughtIn: true,
     boughtInType: "receive_to_stock",
+    breaks: [{ quantity: 100, priceEach: 2 }],
   });
-  await priceAndApprove(rpcOf(request), spec.specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await orderItem(rpcOf(request), spec.specNo, 100, { price: 2, dueIn: 15 });
+  const { line: ordered } = await orderItem(rpc, specNo, 100, { price: 2, dueIn: 15 });
   const supplier = testCode("", 10);
-  await rpcOf(request).createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
-  const site = await rpcOf(request).createDeliveryAddress({
-    customerCode: customer,
-    name: "ZZ Site",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-  });
-  const order = await rpcOf(request).enterBackToBackOrder({
+  await rpc.createSupplier({ code: supplier, name: `ZZ Supplier ${supplier}` });
+  const site = await newSite(rpc, customer);
+  const order = await rpc.enterBackToBackOrder({
     customerCode: customer,
     supplierCode: supplier,
     deliveryAddressId: site.id,
     deliverTo: "customer",
-    lines: [{ specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) }],
+    lines: [{ specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) }],
   });
   const ref = `${order.salesOrderNo}/1`;
   const poNo = order.purchaseOrder.poNo;
 
   // Some of the item on our own shelf changes nothing: the supplier still ships this line.
-  const [part] = await rpcOf(request).listParts({ search: spec.specNo, kind: "finished" });
-  await rpcOf(request).adjustStock({
-    confirmSharedStock: true,
-    partId: part!.id,
-    quantityDelta: 40,
-    reasonText: "ZZ e2e drop-ship",
-  });
+  await addStock(rpc, ordered.partId, 40);
 
   // Listed with the PO that delivers it.
   // A wide window, so the list has room for its Back-to-back PO column whatever else it holds.
@@ -254,9 +213,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await expect(
     dialog.getByRole("checkbox", { name: `Supplier ships line ${ref} direct` }),
   ).toBeChecked();
-  await expect(
-    dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
-  ).toHaveValue("250");
+  await expect(toShipOf(dialog, ref)).toHaveValue("250");
   await dialog.getByRole("checkbox", { name: "The supplier already has this order" }).check();
   await closeWith(dialog, "Ship and invoice");
 });

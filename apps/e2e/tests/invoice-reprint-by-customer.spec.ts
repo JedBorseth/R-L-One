@@ -1,28 +1,19 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { issue, manualInvoice } from "./invoice-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
-import { newTaxCode } from "./records.ts";
+import { chooseCustomer } from "./pickers.ts";
+import { taxedCustomer } from "./records.ts";
 import { contains, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-/**
- * A made-up ZZ customer with one manual invoice, issued and posted; returns its code and
- * invoice number.
- */
+/** A customer with one manual invoice, issued and posted. */
 async function customerWithInvoice(rpc: Rpc, description: string) {
-  const code = testCode();
-  // Zero-rated: an invoice cannot be issued without a tax code.
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Reprint ${code}`, taxCode: tax.code });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    customerPo: `ZZPO-${code}`,
-    lines: [{ description, quantity: 100, price: 2 }],
-  });
-  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-  await rpc.markInvoicesPosted({ invoiceNos: [invoice.invoiceNo], postingRef: "ZZ-E2E" });
-  return { code, invoiceNo: invoice.invoiceNo };
+  const { code } = await taxedCustomer(rpc, "ZZ Reprint");
+  const { invoiceNo } = await manualInvoice(rpc, code, [{ description, quantity: 100, price: 2 }]);
+  await issue(rpc, invoiceNo);
+  await rpc.markInvoicesPosted({ invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
+  return { code, invoiceNo };
 }
 
 /**
@@ -40,9 +31,7 @@ test("reprints one customer's invoices, on their own or inside a number range", 
 
   // A customer on its own: every invoice of theirs, marked "Copy".
   await page.goto("/invoices/print");
-  await page.getByRole("combobox", { name: "Customer" }).click();
-  await page.getByPlaceholder("Search customer name or code…").fill(first.code);
-  await page.getByRole("option", { name: new RegExp(first.code) }).click();
+  await chooseCustomer(page, first.code);
   await page.getByLabel('Reprint: mark every page "Copy"').check();
   await press(page, "Show invoices");
   await expect(page).toHaveURL(new RegExp(`customer=${first.code}`));

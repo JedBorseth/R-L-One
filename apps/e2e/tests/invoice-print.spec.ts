@@ -1,14 +1,15 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { creditNote, issue, manualInvoice } from "./invoice-helpers.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { addCode, closeWith, customerNamed } from "./records.ts";
 import { contains, openDialog, shows } from "./screen.ts";
+import { zeroRate } from "./shipping-helpers.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /** A ZZ customer in BC on a made-up GST + PST code, with a manual invoice of two lines. */
 async function bcInvoice(rpc: Rpc) {
-  const code = testCode();
-  const taxCode = `ZZGP${code.slice(-4)}`;
+  const taxCode = testCode("GP");
   await addCode(rpc, "tax_code", taxCode, "ZZ GST + PST", {
     ratePct: 12,
     components: [
@@ -16,9 +17,7 @@ async function bcInvoice(rpc: Rpc) {
       { name: "PST", ratePct: 7, registrationNo: "ZZ-PST-0001" },
     ],
   });
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Invoice ${code}`,
+  const code = await customerNamed(rpc, "ZZ Invoice", {
     addressLines: ["1 ZZ Mill Road"],
     city: "Testville",
     region: "BC",
@@ -26,14 +25,10 @@ async function bcInvoice(rpc: Rpc) {
     paymentTerms: "Net 30",
     taxCode,
   });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    customerPo: `PO-${code}`,
-    lines: [
-      { description: "ZZ cartons", quantity: 2500, price: 400, priceUnitCode: "THO" },
-      { description: "ZZ print plates", quantity: 2, price: 150 },
-    ],
-  });
+  const cartons = { description: "ZZ cartons", quantity: 2500, price: 400, priceUnitCode: "THO" };
+  const plates = { description: "ZZ print plates", quantity: 2, price: 150 };
+  const po = { customerPo: `PO-${code}` };
+  const invoice = await manualInvoice(rpc, code, [cartons, plates], po);
   return { code, taxCode, invoice };
 }
 
@@ -71,7 +66,7 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   expect(after.status).toBe("pending");
 
   // Once issued, it prints without the draft notice.
-  await rpc.issueInvoices({ invoiceNos: [no] });
+  await issue(rpc, no);
   await page.reload();
   const issued = (await downloadPdf(page)).text;
   expect(issued).toContain("1,456.00 CAD");
@@ -80,13 +75,9 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
 
 test("prints a credit note and several documents in one run", async ({ page, rpc }) => {
   const { invoice } = await bcInvoice(rpc);
-  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-  const credit = await rpc.createCreditNote({
-    invoiceNo: invoice.invoiceNo,
-    narrative: "ZZ damaged in transit",
-    goodsBack: "not_returned",
-    lines: [{ invoiceLineId: invoice.lines[1]!.id, quantity: 1 }],
-  });
+  await issue(rpc, invoice.invoiceNo);
+  const plate = { invoiceLineId: invoice.lines[1]!.id, quantity: 1 };
+  const credit = await creditNote(rpc, invoice.invoiceNo, "ZZ damaged in transit", plate);
 
   await page.goto(`/invoices/print?nos=${invoice.invoiceNo},${credit.invoiceNo}`);
   await expect(page.getByRole("heading", { name: "2 invoices and credit notes" })).toBeVisible();
@@ -107,9 +98,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
 }) => {
   test.setTimeout(120_000);
   const { code, despatchNo } = await delivery(rpc, testDate(), { lat: 49.1, lng: -122.3 });
-  const taxCode = `ZZX${code.slice(-5)}`;
-  await addCode(rpc, "tax_code", taxCode, "ZZ no tax", { ratePct: 0 });
-  await rpc.updateCustomer({ code, taxCode });
+  await zeroRate(rpc, code);
   const { invoiceNo } = await rpc.getDespatch({ despatchNo });
 
   await page.goto(`/customers/${code}?tab=details`);
@@ -130,7 +119,7 @@ test("holds an invoice for the signed BOL, then prints the two as one PDF", asyn
     contentType: "application/pdf",
     data: Buffer.from(alone.bytes).toString("base64"),
   });
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
   await page.reload();
   await page.getByRole("checkbox", { name: "With signed BOL" }).check();
   await expect(page).toHaveURL(/signedBol=/);

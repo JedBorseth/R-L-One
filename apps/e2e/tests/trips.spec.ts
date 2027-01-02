@@ -1,12 +1,34 @@
 import { openCommandMenu } from "./command-menu.ts";
+import { openAddresses } from "./customer-helpers.ts";
 import { businessToday } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { holdCalls } from "./lost-answer.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { isRefused, linksTo, openDialog, pickAction, press, says } from "./screen.ts";
-import { delivery, dropShip, testDate } from "./transport-helpers.ts";
+import {
+  choose,
+  fitsWidth,
+  isRefused,
+  linksTo,
+  openDialog,
+  pickAction,
+  press,
+  says,
+} from "./screen.ts";
+import { delivery, dropShip, ON_MAP, plantOnMap, testDate, tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
+
+/** The BOLs on a trip, in the order of its stops. */
+const stopsOf = async (rpc: Rpc, tripNo: number) =>
+  (await rpc.getTrip({ tripNo })).stops.map((stop) => stop.despatchNo);
+
+/** Four BOLs of that day, each to a customer a little further north. */
+async function fourLoads(rpc: Rpc, date: string) {
+  const load = async (i: number) =>
+    (await delivery(rpc, date, { lat: 49.1 + i / 10, lng: -122.3 })).despatchNo;
+  return [await load(0), await load(1), await load(2), await load(3)] as const;
+}
 
 test("plans the day's deliveries into a trip, morning stop first, and sends it out", async ({
   page,
@@ -14,11 +36,9 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   newTruckAndDriver,
 }) => {
   const date = testDate();
-  const { truckCode, truckName, driverName } = await newTruckAndDriver({
-    floorSpots: 2,
-    maxWeightLb: 2000,
-  });
-  const anyTime = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
+  const size = { floorSpots: 2, maxWeightLb: 2000 };
+  const { truckCode, truckName, driverName } = await newTruckAndDriver(size);
+  const anyTime = await delivery(rpc, date, ON_MAP);
   const morning = await delivery(rpc, date, { lat: 49.2, lng: -122.6 }, { deliveryWindow: "am" });
   // Trips start from the plant: put it on the map if nobody has yet.
   await plantOnMap(rpc);
@@ -44,10 +64,8 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
 
   const trip = page.getByRole("article").filter({ hasText: String(morning.despatchNo) });
   await expect(trip).toContainText(String(anyTime.despatchNo));
-  await expect(trip.getByRole("link", { name: /Google Maps/ }).first()).toHaveAttribute(
-    "href",
-    /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/,
-  );
+  const maps = trip.getByRole("link", { name: /Google Maps/ }).first();
+  await expect(maps).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/);
   const stops = trip.getByRole("listitem");
   await expect(stops.first()).toContainText(String(morning.despatchNo));
   await says(stops.first(), `PO PO-${morning.code}BOL ${morning.despatchNo}`, "Morning");
@@ -68,11 +86,7 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   // It fits a phone.
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(trip).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    ),
-  ).toBeLessThanOrEqual(0);
+  await fitsWidth(page);
 
   // Out on the road it is locked.
   await press(trip, "Truck has left");
@@ -93,9 +107,8 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   await newTruck({ floorSpots: 4, maxWeightLb: 2000 });
   // One going to the account's own address, one to a site of its customer's.
   const lost = await delivery(rpc, date, null);
-  const site = await delivery(rpc, date, null, {
-    site: { name: "ZZ Far Yard", addressLines: ["9 ZZ Yard Road"], city: "Othertown" },
-  });
+  const farYard = { name: "ZZ Far Yard", addressLines: ["9 ZZ Yard Road"], city: "Othertown" };
+  const site = await delivery(rpc, date, null, { site: farYard });
   await plantOnMap(rpc);
 
   await page.goto(`/trips?date=${date}`);
@@ -113,9 +126,8 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   const yard = place("ZZ Far Yard");
   await yard.getByRole("textbox").fill("somewhere near the bridge");
   await isRefused(yard, "Save", "No location in that");
-  await yard
-    .getByRole("textbox")
-    .fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
+  const pasted = "https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3";
+  await yard.getByRole("textbox").fill(pasted);
   await press(yard, "Save");
   await says(plan.getByRole("region", { name: "Planned trip 1" }), String(site.despatchNo));
   await expect(yard).toHaveCount(0);
@@ -138,7 +150,7 @@ test("a BOL the supplier delivers never waits for our truck", async ({ page, rpc
   const date = testDate();
   await newTruck({ floorSpots: 4, maxWeightLb: 2000 });
   await plantOnMap(rpc);
-  const ours = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
+  const ours = await delivery(rpc, date, ON_MAP);
   const { code, dropShipNo } = await dropShip(rpc, date);
 
   await page.goto(`/trips?date=${date}`);
@@ -158,21 +170,16 @@ test("an address that moves loses its old place on the map, and the trips board 
 }) => {
   // Today's: the list is the soonest first, and as long as other tests make it.
   const date = businessToday();
-  const stop = await delivery(
-    rpc,
-    date,
-    { lat: 49.1, lng: -122.3 },
-    {
-      site: { name: `ZZ Yard ${testCode()}`, addressLines: ["9 ZZ Yard Road"], city: "Testville" },
-    },
-  );
-  const [site] = await rpc.listDeliveryAddresses({ customerCode: stop.code });
+  const site = {
+    name: `ZZ Yard ${testCode()}`,
+    addressLines: ["9 ZZ Yard Road"],
+    city: "Testville",
+  };
+  const stop = await delivery(rpc, date, ON_MAP, { site });
 
-  await page.goto(`/customers/${stop.code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  const card = page.getByRole("tabpanel").getByRole("region", { name: "Address 1" });
+  const card = (await openAddresses(page, stop.code)).getByRole("region", { name: "Address 1" });
   await expect(card).not.toContainText("Not on the map");
-  await pickAction(card, `Actions for ${site!.name}`, "Edit");
+  await pickAction(card, `Actions for ${site.name}`, "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit address 1" });
   await dialog.getByLabel("City", { exact: true }).fill("Othertown");
   await expect(dialog.getByRole("status")).toContainText("saving clears it");
@@ -185,7 +192,7 @@ test("an address that moves loses its old place on the map, and the trips board 
   const list = page.getByRole("list", { name: "Addresses not on the map" });
   const all = page.getByRole("button", { name: /^Show all/ });
   if (await all.isVisible()) await all.click();
-  const lost = list.getByRole("listitem").filter({ hasText: site!.name });
+  const lost = list.getByRole("listitem").filter({ hasText: site.name });
   await says(lost, "Othertown", "1 BOL");
   await lost.getByRole("textbox").fill("https://maps.app.goo.gl/ZZzz");
   await isRefused(lost, "Save", "short link");
@@ -206,17 +213,9 @@ test("a truck that has left keeps the address and the place it was sent to", asy
   const { truckCode, driverCode } = await newTruckAndDriver({ floorSpots: 4, maxWeightLb: 2000 });
   await plantOnMap(rpc);
   const name = `ZZ Yard ${testCode()}`;
-  const stop = await delivery(
-    rpc,
-    date,
-    { lat: 49.1, lng: -122.3 },
-    { site: { name, addressLines: ["9 ZZ Yard Road"], city: "Testville" } },
-  );
-  const { tripNo } = await rpc.createTrip({
-    tripDate: date,
-    truckCode,
-    despatchNos: [stop.despatchNo],
-  });
+  const site = { name, addressLines: ["9 ZZ Yard Road"], city: "Testville" };
+  const stop = await delivery(rpc, date, ON_MAP, { site });
+  const tripNo = await tripWith(rpc, date, truckCode, stop);
   await rpc.setTripStatus({ tripNo, status: "dispatched" });
 
   await page.goto(`/trips?date=${date}`);
@@ -224,8 +223,7 @@ test("a truck that has left keeps the address and the place it was sent to", asy
   const km = (await trip.innerText()).match(/about [\d.,]+ km/)![0];
 
   // The customer moves while the truck is on its way.
-  await page.goto(`/customers/${stop.code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await openAddresses(page, stop.code);
   await pickAction(page, `Actions for ${name}`, "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(dialog).toContainText("One already out keeps where it was sent.");
@@ -255,12 +253,9 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
   // A weekday: the delivery board shows no weekend.
   let date = testDate();
   while ([0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay())) date = testDate();
-  const { truckCode, truckName, driverCode, driverName } = await newTruckAndDriver({
-    floorSpots: 4,
-    stackHigh: 2,
-    maxWeightLb: 2000,
-  });
-  const other = await newTruck({ floorSpots: 4, stackHigh: 2, maxWeightLb: 2000 });
+  const size = { floorSpots: 4, stackHigh: 2, maxWeightLb: 2000 };
+  const { truckCode, truckName, driverCode, driverName } = await newTruckAndDriver(size);
+  const other = await newTruck(size);
   const [first, second] = [
     await rpc.createTrip({ tripDate: date, truckCode, driverCode, departAt: "08:00" }),
     await rpc.createTrip({ tripDate: date, truckCode: other.truckCode, departAt: "08:30" }),
@@ -269,8 +264,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
   await page.goto(`/trips?date=${date}`);
   const card = page.getByRole("article", { name: `RT-${second.tripNo}` });
   const dialog = await openDialog(card, `Edit RT-${second.tripNo}`, `Edit RT-${second.tripNo}`);
-  await dialog.getByRole("combobox", { name: "Driver", exact: true }).click();
-  await page.getByRole("option", { name: new RegExp(driverName) }).click();
+  await choose(dialog, /^Driver$/, new RegExp(driverName));
   // What the truck takes, in the words Plan the day uses.
   const room = "8 pallet spaces (4 on the floor, 2 high), 2,000 lb";
   await expect(dialog.getByRole("combobox", { name: "Truck", exact: true })).toContainText(
@@ -307,17 +301,14 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   // Its trip is deleted at the end, and a shipped BOL off its trip waits on every day after: later
   // than any day another test plans.
   const date = testDate().replace(/^\d{4}/, "2097");
-  const { truckCode, truckName, driverName } = await newTruckAndDriver({
-    floorSpots: 1,
-    maxWeightLb: 2000,
-  });
-  const stop = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
+  const size = { floorSpots: 1, maxWeightLb: 2000 };
+  const { truckCode, truckName, driverName } = await newTruckAndDriver(size);
+  const stop = await delivery(rpc, date, ON_MAP);
 
   await page.goto(`/trips?date=${date}`);
   await pickAction(page, `Add BOL ${stop.despatchNo} to a trip`, "New trip");
   const dialog = page.getByRole("dialog", { name: "New trip" });
-  await dialog.getByRole("combobox", { name: "Truck", exact: true }).click();
-  await page.getByRole("option", { name: new RegExp(truckName) }).click();
+  await choose(dialog, /^Truck$/, new RegExp(truckName));
   await closeWith(dialog, "Save");
 
   const trip = page.getByRole("article").filter({ hasText: truckName });
@@ -334,11 +325,11 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await expect(page).toHaveURL(new RegExp(`/trips\\?.*date=${date}`));
 
   // A sheet pallet takes two floor spots: the truck is over.
-  await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).fill("2");
-  await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).blur();
+  const spots = trip.getByLabel(`Spots for BOL ${stop.despatchNo}`);
+  await spots.fill("2");
+  await spots.blur();
   await expect(trip).toContainText("2 / 1 · over");
   // Spots that can't be go back to what is saved.
-  const spots = trip.getByLabel(`Spots for BOL ${stop.despatchNo}`);
   await spots.fill("99");
   await spots.blur();
   await expect(page.getByText("Floor spots: a whole number from 1 to 60")).toBeVisible();
@@ -364,16 +355,12 @@ test("the BOLs on the print buttons are the BOLs that print, without a cancelled
   const date = testDate().replace(/^\d{4}/, "2096");
   const { truckCode, truckName } = await newTruck({ maxWeightLb: 5000 });
   const stops = [
-    await delivery(rpc, date, { lat: 49.1, lng: -122.3 }),
+    await delivery(rpc, date, ON_MAP),
     await delivery(rpc, date, { lat: 49.2, lng: -122.4 }),
     await delivery(rpc, date, { lat: 49.3, lng: -122.5 }),
   ];
   const [back] = stops;
-  const { tripNo } = await rpc.createTrip({
-    tripDate: date,
-    truckCode,
-    despatchNos: stops.map((s) => s.despatchNo),
-  });
+  const tripNo = await tripWith(rpc, date, truckCode, ...stops);
   await page.goto(`/trips?date=${date}`);
   const day = page.getByRole("group", { name: "Print the day" });
   const trip = page.getByRole("article").filter({ hasText: truckName });
@@ -403,13 +390,9 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
 }) => {
   const date = testDate();
   const { truckCode } = await newTruck({ maxWeightLb: 9000 });
-  const drops: Array<number> = [];
-  for (let i = 0; i < 4; i++) {
-    drops.push((await delivery(rpc, date, { lat: 49.1 + i / 100, lng: -122.3 })).despatchNo);
-  }
-  const [a, b, c, d] = drops as [number, number, number, number];
+  const [a, b, c, d] = await fourLoads(rpc, date);
   const { tripNo } = await rpc.createTrip({ tripDate: date, truckCode, despatchNos: [a, b, c] });
-  const order = async () => (await rpc.getTrip({ tripNo })).stops.map((s) => s.despatchNo);
+  const order = () => stopsOf(rpc, tripNo);
   // On a phone, where a stop's customer keeps room to be read.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(`/trips?date=${date}`);
@@ -425,17 +408,10 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
   await expect.poll(order).toEqual([c, a, b]);
 
   // A colleague adds a BOL; a change made before this screen shows it is refused.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    await held;
-    await route.continue();
-  });
+  const held = await holdCalls(page);
   await press(trip, `Move BOL ${b} up`);
   await rpc.setTripStops({ tripNo, stops: [c, a, b, d].map((despatchNo) => ({ despatchNo })) });
-  release();
+  held.release();
   await expect(page.getByText(/Someone else has just changed its stops/)).toBeVisible();
   expect(await order()).toEqual([c, a, b, d]);
 });
@@ -447,13 +423,9 @@ test("loads go on a trip as fast as they are pressed, and several at once", asyn
 }) => {
   const date = testDate();
   const { truckCode } = await newTruck({ maxWeightLb: 20000 });
-  const loads: Array<number> = [];
-  for (let i = 0; i < 4; i++) {
-    loads.push((await delivery(rpc, date, { lat: 49.1 + i / 10, lng: -122.3 })).despatchNo);
-  }
-  const [a, b, c, d] = loads as [number, number, number, number];
+  const [a, b, c, d] = await fourLoads(rpc, date);
   const { tripNo } = await rpc.createTrip({ tripDate: date, truckCode });
-  const on = async () => (await rpc.getTrip({ tripNo })).stops.map((s) => s.despatchNo);
+  const on = () => stopsOf(rpc, tripNo);
 
   await page.goto(`/trips?date=${date}`);
   const add = (no: number) => page.getByRole("button", { name: `Add BOL ${no} to a trip` });

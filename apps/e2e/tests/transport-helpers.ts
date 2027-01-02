@@ -1,7 +1,8 @@
 import { businessDaysFromToday } from "./dates.ts";
 import type { Rpc } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { orderItem, priceAndApprove } from "./records.ts";
+import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { shipLine } from "./shipping-helpers.ts";
 
 /** A day of its own, far from any real one, so no other test's despatches land on it. */
 export const testDate = () => {
@@ -19,6 +20,20 @@ export async function plantOnMap(rpc: Rpc) {
   }
 }
 
+/** Where a customer is, when a test only needs it on the map. */
+export const ON_MAP = { lat: 49.1, lng: -122.3 };
+
+/** A trip of `truckCode` on `date` with these BOLs as its stops, in this order. Returns its number. */
+export async function tripWith(
+  rpc: Rpc,
+  date: string,
+  truckCode: string,
+  ...bols: ReadonlyArray<{ despatchNo: number }>
+) {
+  const despatchNos = bols.map((bol) => bol.despatchNo);
+  return (await rpc.createTrip({ tripDate: date, truckCode, despatchNos })).tripNo;
+}
+
 /** A made-up ZZ customer on the map, with one pallet shipped on our truck that day. */
 export async function delivery(
   rpc: Rpc,
@@ -33,7 +48,7 @@ export async function delivery(
     readonly site?: { readonly name: string; readonly [field: string]: unknown };
   } = {},
 ) {
-  const { code, woNo } = await newJob(rpc);
+  const { code, woNo, lineId } = await newJob(rpc);
   await rpc.updateCustomer({
     code,
     location,
@@ -43,22 +58,18 @@ export async function delivery(
     ...(options.phone ? { phone: options.phone } : {}),
   });
   await rpc.bookToStock({ woNo, quantity: 250, pallets: [{ quantity: 250 }] });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
   const site = options.site
     ? await rpc.createDeliveryAddress({ customerCode: code, location, ...options.site })
     : null;
-  const despatch = await rpc.createDespatch({
-    customerCode: code,
+  const { despatchNo } = await shipLine(rpc, code, lineId, 250, {
     ...(site ? { deliveryAddressId: site.id } : {}),
     despatchDate: date,
     deliveryMethod: "own_truck",
     deliveryWindow: options.deliveryWindow ?? "any",
     ...(options.callAheadNote ? { callAhead: true, callAheadNote: options.callAheadNote } : {}),
     grossWeight: 400,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250 }],
   });
-  return { code, name: `ZZ Print ${code}`, despatchNo: despatch.despatchNo };
+  return { code, name: `ZZ Print ${code}`, despatchNo };
 }
 
 /** An order for 250 and the back-to-back PO for it, delivered straight to the customer unless said. */
@@ -70,41 +81,26 @@ export async function boughtForOrder(
     deliverTo = "customer",
   }: { dueOn?: string; requiredBy?: string; deliverTo?: "customer" | "company" } = {},
 ) {
-  const code = testCode();
+  const code = await customerNamed(rpc, "ZZ Direct");
   const supplierCode = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Direct ${code}` });
   await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ mailer",
     // Bought, so nobody makes it: its order lines raise no job.
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 2 }]);
+  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 2 }]);
   // The finished part is made with the spec's first order.
-  await orderItem(rpc, spec.specNo, 100, { price: 2, dueIn: 20 });
+  await orderItem(rpc, specNo, 100, { price: 2, dueIn: 20 });
   const order = await rpc.enterBackToBackOrder({
     customerCode: code,
     supplierCode,
     deliverTo,
-    lines: [
-      {
-        specNo: spec.specNo,
-        quantity: 250,
-        sellPrice: 2,
-        supplierPrice: 0.8,
-        dueOn,
-        requiredBy,
-      },
-    ],
+    lines: [{ specNo, quantity: 250, sellPrice: 2, supplierPrice: 0.8, dueOn, requiredBy }],
   });
-  return {
-    code,
-    supplierCode,
-    orderNo: order.salesOrderNo,
-    poNo: order.purchaseOrder.poNo,
-  };
+  return { code, supplierCode, orderNo: order.salesOrderNo, poNo: order.purchaseOrder.poNo };
 }
 
 /** A BOL set to our truck that day for goods a supplier takes straight to the customer. */

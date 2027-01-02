@@ -29,15 +29,30 @@ export const shipLine = (
   more: Omit<Parameters<Rpc["createDespatch"]>[0], "customerCode" | "lines"> = {},
 ) => rpc.createDespatch({ customerCode, ...more, lines: [{ salesOrderLineId, quantity }] });
 
+/** Takes tax off the customer: with no tax code its invoices could not be issued. */
+export async function zeroRate(rpc: Rpc, customerCode: string) {
+  const { code } = await newTaxCode(rpc, 0);
+  await rpc.updateCustomer({ code: customerCode, taxCode: code });
+}
+
 /**
- * `quantity` of a job's 1,000 shipped. Its invoice carries no tax: with no tax code it could not be
- * issued. `bolLineId` is the line of the BOL.
+ * `quantity` shipped of a job's 1,000, `stock` of which were booked; `more` is the rest of the BOL.
+ * Its invoice, not issued yet, carries no tax. `bolLineId` is the line of the BOL.
  */
-export async function shippedJob(rpc: Rpc, quantity = 600) {
-  const job = await readyToShip(rpc);
-  await rpc.updateCustomer({ code: job.code, taxCode: (await newTaxCode(rpc, 0)).code });
-  const bol = await shipLine(rpc, job.code, job.lineId, quantity);
-  const { despatchNo, invoiceNo, lines } = bol;
+export async function shippedJob(
+  rpc: Rpc,
+  quantity = 600,
+  { stock = 1000, ...more }: { stock?: number } & Parameters<typeof shipLine>[4] = {},
+) {
+  const job = await readyToShip(rpc, stock);
+  await zeroRate(rpc, job.code);
+  const { despatchNo, invoiceNo, lines } = await shipLine(
+    rpc,
+    job.code,
+    job.lineId,
+    quantity,
+    more,
+  );
   return { ...job, despatchNo, invoiceNo, bolLineId: lines[0]!.id };
 }
 
@@ -60,3 +75,30 @@ export async function createShipment(page: Page, code: string, ...refs: Readonly
   }
   return openDialog(page, "Create shipment…", "Create BOL");
 }
+
+/** How many of line `ref` Create BOL ships. */
+export const toShipOf = (dialog: Locator, ref: string) =>
+  dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
+
+/** A draft BOL for `quantity` of one order line. Returns its number. */
+export const draftBol = async (rpc: Rpc, customerCode: string, lineId: number, quantity: number) =>
+  (
+    await rpc.createDraftDespatch({
+      customerCode,
+      lines: [{ salesOrderLineId: lineId, quantity }],
+    })
+  ).draftNo;
+
+/** A delivery address of the customer's, "ZZ Site" in Othertown unless `more` says otherwise. */
+export const newSite = (
+  rpc: Rpc,
+  customerCode: string,
+  more: Partial<Parameters<Rpc["createDeliveryAddress"]>[0]> = {},
+) =>
+  rpc.createDeliveryAddress({
+    customerCode,
+    name: "ZZ Site",
+    addressLines: ["9 ZZ Yard"],
+    city: "Othertown",
+    ...more,
+  });

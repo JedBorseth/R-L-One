@@ -54,25 +54,25 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
   page,
   rpc,
 }) => {
-  const small = await createTestMachine(rpc, {
+  const resource = await createTestMachine(rpc, {
     description: "ZZ limits press",
     isPlanningResource: true,
   });
   // Takes panels up to 10": the job's 18 5/16" panels are too big.
   const small = await createTestMachine(rpc, {
     description: "ZZ small slotter",
-    planningResourceCode: small,
+    planningResourceCode: resource,
     maxPanel16ths: 10 * 16,
   });
   const roomy = await createTestMachine(rpc, {
     description: "ZZ roomy slotter",
-    planningResourceCode: small,
+    planningResourceCode: resource,
   });
-  const woNo = await newJob(rpc, small);
+  const woNo = await newJob(rpc, resource);
 
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("table", { name: "Job status" });
-  await pickAction(route, `Change step 10 (${small})`, "Change machine");
+  await pickAction(route, `Change step 10 (${resource})`, "Change machine");
   const move = page.getByRole("dialog");
   await choose(move, "New machine", new RegExp(`^${small} · `));
   const check = move.getByRole("alert").filter({ hasText: "Outside machine tolerances" });
@@ -85,8 +85,8 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
 });
 
 test("re-plans a job's dates and cancels it from the job screen", async ({ page, rpc }) => {
-  const small = await createTestMachine(rpc, { description: "ZZ replan press" });
-  const woNo = await newJob(rpc, small);
+  const machineCode = await createTestMachine(rpc, { description: "ZZ replan press" });
+  const woNo = await newJob(rpc, machineCode);
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("No date yet")).toBeVisible();

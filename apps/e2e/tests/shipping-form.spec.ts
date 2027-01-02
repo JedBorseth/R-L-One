@@ -1,11 +1,19 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, rpcOf, test } from "./fixtures.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { holdCalls } from "./lost-answer.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { orderItem } from "./records.ts";
+import { addStock, orderItem } from "./records.ts";
 import { choose, openDialog, press, says } from "./screen.ts";
-import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
+import {
+  createShipment,
+  newSite,
+  readyToShip,
+  restChoice,
+  restFollows,
+  shipLine,
+  toShipOf,
+} from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -15,48 +23,26 @@ test.describe.configure({ timeout: 180_000 });
  * Every record is a made-up ZZ one.
  */
 
-type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
-
-const readyLines = (page: Page, customerCode: string) =>
-  rpcOf(page.request).listDespatchableLines({ customerCode });
-
-/** A made-up customer's order line for 1,000 with `stock` booked to stock. */
-async function readyJob(page: Page, stock: number) {
-  const job = await newJob(rpcOf(page.request));
-  await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
-  const [line] = await readyLines(page, job.code);
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
-}
-
 /** Another order of the same item for the same customer, all of it in stock. */
-async function secondLine(page: Page, job: { code: string; specNo: string }, quantity: number) {
-  const made = await orderItem(rpcOf(page.request), job.specNo, quantity, {
-    price: 1.5,
-    customerPo: `PO2-${job.code}`,
-    dueIn: 12,
-  });
-  await rpcOf(page.request).bookToStock({ woNo: made.line.worksOrderNo, quantity });
-  const line = (await readyLines(page, job.code)).find((l) => l.orderNo === made.order.orderNo);
-  if (!line) throw new Error("the second order line is not ready to ship");
-  return { line, ref: `${line.orderNo}/${line.lineNo}` };
+async function secondLine(rpc: Rpc, job: { code: string; specNo: string }, quantity: number) {
+  const po2 = { price: 1.5, customerPo: `PO2-${job.code}`, dueIn: 12 };
+  const { woNo, order, line } = await orderItem(rpc, job.specNo, quantity, po2);
+  await rpc.bookToStock({ woNo, quantity });
+  return { lineId: line.id, ref: `${order.orderNo}/${line.lineNo}` };
 }
 
-const ship = (page: Page, customerCode: string, line: Ready, quantity: number) =>
-  rpcOf(page.request).createDespatch({
-    customerCode,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity }],
-  });
-
-test("keeps each line's quantity when someone else ships another ticked line", async ({ page }) => {
-  const a = await readyJob(page, 1000);
-  const b = await secondLine(page, a, 500);
+test("keeps each line's quantity when someone else ships another ticked line", async ({
+  page,
+  rpc,
+}) => {
+  const a = await readyToShip(rpc);
+  const b = await secondLine(rpc, a, 500);
   const dialog = await createShipment(page, a.code, a.ref, b.ref);
-  await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a.ref}` }).fill("120");
-  const quantity = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b.ref}` });
+  await toShipOf(dialog, a.ref).fill("120");
+  const quantity = toShipOf(dialog, b.ref);
   await expect(quantity).toHaveValue("500");
 
-  await ship(page, a.code, a.line, 1000);
+  await shipLine(rpc, a.code, a.lineId, 1000);
   // Without a live connection the lists are read again every 10 seconds.
   await expect(dialog.getByText(`Line ${a.ref} is no longer ready to ship`)).toBeVisible({
     timeout: 25_000,
@@ -64,15 +50,18 @@ test("keeps each line's quantity when someone else ships another ticked line", a
   await expect(quantity).toHaveValue("500");
 
   // The last line goes too: the dialog says so instead of emptying.
-  await ship(page, a.code, b.line, 500);
+  await shipLine(rpc, a.code, b.lineId, 500);
   await expect(dialog.getByText("Nothing here is left to ship.")).toBeVisible({ timeout: 25_000 });
   // The × is also named Close.
   await dialog.getByRole("button", { name: "Close" }).first().click();
   await expect(dialog).toBeHidden();
 });
 
-test("says what is wrong in view, and stays open until the shipment is saved", async ({ page }) => {
-  const { code, ref } = await readyJob(page, 400);
+test("says what is wrong in view, and stays open until the shipment is saved", async ({
+  page,
+  rpc,
+}) => {
+  const { code, ref } = await readyToShip(rpc, 400);
   const dialog = await createShipment(page, code, ref);
   const shipIt = dialog.getByRole("button", { name: "Ship and invoice" });
   const draft = dialog.getByRole("button", { name: "Save as draft" });
@@ -100,29 +89,21 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   await expect(pallets).toHaveValue("2");
 
   // While it saves, nothing closes the dialog or starts a second shipment.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"createDespatch"')) await held;
-    await route.continue();
-  });
+  const held = await holdCalls(page, "createDespatch");
   await shipIt.click();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await expect(draft).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await expect(discard).toBeHidden();
-  release();
+  held.release();
   await expect(dialog).toBeHidden();
-  const bol = page.getByRole("dialog", { name: /^BOL \d+$/ });
-  await expect(bol).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^BOL \d+$/ })).toBeVisible();
 });
 
-test("fits a phone, and so do the filters of the lists around it", async ({ page }) => {
+test("fits a phone, and so do the filters of the lists around it", async ({ page, rpc }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const { code, ref } = await readyJob(page, 400);
+  const { code, ref } = await readyToShip(rpc, 400);
   const dialog = await createShipment(page, code, ref);
   const edge = (await dialog.boundingBox())!;
   for (const name of [`Quantity to ship for line ${ref}`, `Pallets for line ${ref}`]) {
@@ -157,10 +138,11 @@ test("fits a phone, and so do the filters of the lists around it", async ({ page
 
 test("a Ship box keeps its number under the mouse wheel, and takes whole boxes only", async ({
   page,
+  rpc,
 }) => {
-  const { code, ref } = await readyJob(page, 100);
+  const { code, ref } = await readyToShip(rpc, 100);
   const dialog = await createShipment(page, code, ref);
-  const box = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
+  const box = toShipOf(dialog, ref);
   await box.fill("20");
   await box.hover();
   await page.mouse.wheel(0, 200);
@@ -173,8 +155,8 @@ test("a Ship box keeps its number under the mouse wheel, and takes whole boxes o
   await expect(box).toHaveValue("2.5");
 });
 
-test("a balance list quantity can be typed over", async ({ page }) => {
-  const { code, ref } = await readyJob(page, 100);
+test("a balance list quantity can be typed over", async ({ page, rpc }) => {
+  const { code, ref } = await readyToShip(rpc, 100);
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
   const box = page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` });
@@ -191,22 +173,10 @@ test("a BOL shows the whole address and its quantity, and refuses an impossible 
   page,
   rpc,
 }) => {
-  const { code, line } = await readyJob(page, 400);
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ Site",
-    addressLines: ["9 ZZ Yard"],
-    city: "Othertown",
-    region: "WA",
-    postcode: "98230",
-    country: "US",
-  });
-  const { despatchNo } = await rpc.createDespatch({
-    customerCode: code,
-    deliveryAddressId: site.id,
-    moveOrdersToAddress: true,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 10 }],
-  });
+  const { code, lineId } = await readyToShip(rpc, 400);
+  const site = await newSite(rpc, code, { region: "WA", postcode: "98230", country: "US" });
+  const toSite = { deliveryAddressId: site.id, moveOrdersToAddress: true };
+  const { despatchNo } = await shipLine(rpc, code, lineId, 10, toSite);
 
   await page.goto(`/despatches/${despatchNo}/print`);
   expect(between((await downloadPdf(page)).text, `PO-${code}`, "Total")).toContain("10");
@@ -231,19 +201,11 @@ test("gives stock two orders want to the one due first, and never ships more tha
   rpc,
 }) => {
   const job = await newJob(rpc);
-  const second = await orderItem(rpc, job.specNo, 1000, {
-    price: 1.5,
-    customerPo: `PO2-${job.code}`,
-    dueIn: 12,
-  });
+  const po2 = { price: 1.5, customerPo: `PO2-${job.code}`, dueIn: 12 };
+  const second = await orderItem(rpc, job.specNo, 1000, po2);
   // Free stock, for neither order's job: enough for part of one.
-  await rpc.adjustStock({
-    partId: second.line.partId,
-    quantityDelta: 700,
-    reasonText: "ZZ e2e opening stock",
-    confirmSharedStock: true,
-  });
-  const a = `${job.orderNo}/1`;
+  await addStock(rpc, second.line.partId, 700);
+  const a = job.ref;
   const b = `${second.order.orderNo}/1`;
 
   await page.goto(`/orders/${job.orderNo}`);
@@ -258,8 +220,8 @@ test("gives stock two orders want to the one due first, and never ships more tha
   await expect(waiting).toContainText("of 700 in stock");
 
   const dialog = await createShipment(page, job.code, a, b);
-  const ofA = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${a}` });
-  const ofB = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b}` });
+  const ofA = toShipOf(dialog, a);
+  const ofB = toShipOf(dialog, b);
   await expect(ofA).toHaveValue("700");
   await expect(ofB).toHaveValue("");
   await says(dialog.getByTestId("despatch-blocked-reason"), `is left in stock for line ${b}`);

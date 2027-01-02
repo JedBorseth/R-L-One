@@ -1,33 +1,21 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
-import { closeWith, newTaxCode } from "./records.ts";
+import { closeWith } from "./records.ts";
 import { choose, isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
+import { shippedJob } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
 /** Complaints, with the return and redo that answered them. Every record is a made-up ZZ one. */
 
-/** A job's stock booked and shipped, and part of it sent back. */
+/** Part of a shipped job sent back. */
 async function returned(rpc: Rpc) {
-  const job = await newJob(rpc);
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.updateCustomer({ code: job.code, taxCode: tax.code });
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: job.code,
-    includeWithoutStock: true,
-  });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc.createDespatch({
-    customerCode: job.code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 600 }],
-  });
+  const job = await shippedJob(rpc);
   const { returnNo } = await rpc.recordCustomerReturn({
-    despatchNo: despatch.despatchNo,
+    despatchNo: job.despatchNo,
     reason: "damaged",
-    lines: [{ despatchLineId: despatch.lines[0]!.id, quantity: 50, disposition: "scrap" }],
+    lines: [{ despatchLineId: job.bolLineId, quantity: 50, disposition: "scrap" }],
   });
-  return { ...job, despatchNo: despatch.despatchNo, returnNo };
+  return { ...job, returnNo };
 }
 
 test("raises a complaint from a BOL, links the return and redo job, and closes it", async ({
@@ -65,9 +53,8 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await expect(rowWith(linked, "Redo job")).toContainText(String(r.woNo));
 
   // Order entry says so when the item is ordered again, linked to the complaint.
-  const order = await rpc.getSalesOrder({ orderNo: r.orderNo });
   const entry = await page.context().newPage();
-  await entry.goto(`/specs/${order.lines[0]!.specNo}`);
+  await entry.goto(`/specs/${r.specNo}`);
   await entry.getByRole("link", { name: "New order" }).click({ timeout: 30_000 });
   const entryLine = entry.getByRole("region", { name: "Line 1", exact: true });
   await entryLine.getByLabel("Quantity", { exact: true }).fill("500");
@@ -107,7 +94,8 @@ test("finds the order by the customer's PO, then starts its return and its redo 
 
   await page.goto("/complaints");
   const raise = await openDialog(page, "Raise complaint", "Raise a complaint", { timeout: 30_000 });
-  await raise.getByRole("combobox", { name: "Order or their PO" }).click();
+  const order = raise.getByRole("combobox", { name: "Order or their PO" });
+  await order.click();
   await page.getByPlaceholder("Their PO, or our order number…").fill(customerPo);
   await page
     .getByRole("option")
@@ -116,7 +104,6 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   // The order says whose it is.
   await expect(raise.getByRole("combobox", { name: "Customer" })).toContainText(r.code);
   // Typing an order again and pressing Enter picks it: it never clears the one there.
-  const order = raise.getByRole("combobox", { name: "Order or their PO" });
   await order.click();
   await expect(page.getByRole("option", { name: "None" })).toBeVisible();
   await page.getByPlaceholder("Their PO, or our order number…").fill(customerPo);

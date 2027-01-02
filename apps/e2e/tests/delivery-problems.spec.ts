@@ -1,9 +1,9 @@
 import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { isRefused, openDialog, press, rowWith, says } from "./screen.ts";
-import { testDate } from "./transport-helpers.ts";
+import { isRefused, openDialog, press, rowWith, says, signOn } from "./screen.ts";
+import { readyToShip, shipLine } from "./shipping-helpers.ts";
+import { testDate, tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -16,14 +16,9 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 250 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  const { despatchNo, invoiceNo } = await rpc.createDespatch({
-    customerCode: code,
-    deliveryMethod: "pickup",
-    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 250 }],
-  });
+  const { code, lineId } = await readyToShip(rpc, 250);
+  const pickedUp = { deliveryMethod: "pickup" } as const;
+  const { despatchNo, invoiceNo } = await shipLine(rpc, code, lineId, 250, pickedUp);
 
   // Ready: marking it emails nobody. Someone sends the message, or copies it.
   await page.goto(`/despatches/${despatchNo}`);
@@ -50,15 +45,7 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await isRefused(form, "Save delivery", "Say what was wrong with the load.");
   await form.getByLabel("What was wrong").fill("ZZ one bundle missing");
   await form.getByRole("spinbutton", { name: / delivered$/ }).fill("200");
-  const pad = form.getByLabel(/^Customer's signature: sign/);
-  await pad.scrollIntoViewIfNeeded();
-  const box = await pad.boundingBox();
-  if (!box) throw new Error("no signature pad");
-  await page.mouse.move(box.x + 30, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 90, box.y + 30, { steps: 5 });
-  await page.mouse.move(box.x + 160, box.y + box.height - 30, { steps: 5 });
-  await page.mouse.up();
+  await signOn(form.getByLabel(/^Customer's signature: sign/));
   await closeWith(form, "Save delivery");
   const record = page.getByRole("region", { name: "Delivery", exact: true });
   await says(record, "Received by ZZ Picker", "200 of 250 arrived");
@@ -116,142 +103,123 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
 test("a load that came back is warned about on its invoice, and its order says it is owed", async ({
   page,
   rpc,
+  newTruckAndDriver,
 }) => {
-  const { code, orderNo, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
+  const { code, orderNo, lineId, ref } = await readyToShip(rpc);
   // It ships today, as on-time shipping counts nothing later. A load that came back waits for a trip
   // on every day after it did, so it comes back later than any day another test plans (`testDate`).
   const today = businessToday();
   const date = testDate().replace(/^\d{4}/, "2096");
-  const { despatchNo, invoiceNo } = await rpc.createDespatch({
-    customerCode: code,
-    despatchDate: today,
-    deliveryMethod: "own_truck",
-    lines: [{ salesOrderLineId: line!.salesOrderLineId, quantity: 1000 }],
-  });
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveDriver({ code: truckCode, name: `ZZ Driver ${truckCode}` });
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 5000,
-    usualDriverCode: truckCode,
-  });
-  const newTrip = () => rpc.createTrip({ tripDate: date, truckCode, despatchNos: [despatchNo] });
+  const onOurTruck = { despatchDate: today, deliveryMethod: "own_truck" } as const;
+  const bol = await shipLine(rpc, code, lineId, 1000, onOurTruck);
+  const { despatchNo, invoiceNo } = bol;
+  const { truckCode } = await newTruckAndDriver({ maxWeightLb: 5000 });
   const attempt = { despatchNo, location: null, capturedAt: `${date}T20:00:00.000Z` };
-  try {
-    const first = await newTrip();
-    await rpc.recordNotDelivered({
-      ...attempt,
-      tripNo: first.tripNo,
-      reason: "ZZ customer closed",
-      idempotencyKey: `zz-back-${despatchNo}`,
-    });
+  const first = await tripWith(rpc, date, truckCode, bol);
+  await rpc.recordNotDelivered({
+    ...attempt,
+    tripNo: first,
+    reason: "ZZ customer closed",
+    idempotencyKey: `zz-back-${despatchNo}`,
+  });
 
-    // Nobody bills it by mistake: the invoice names the load and says what happened.
-    await page.goto(`/invoices/${invoiceNo}`);
-    const warning = page.getByRole("note", { name: "Delivery warning" });
-    await expect(warning).toContainText(
-      `BOL ${despatchNo} was not delivered and waits for another trip: ZZ customer closed`,
-    );
-    const issue = await openDialog(page, "Issue", undefined, { exact: true });
-    await expect(issue).toContainText(`BOL ${despatchNo} was not delivered`);
-    await press(issue, "Cancel");
+  // Nobody bills it by mistake: the invoice names the load and says what happened.
+  await page.goto(`/invoices/${invoiceNo}`);
+  const warning = page.getByRole("note", { name: "Delivery warning" });
+  await expect(warning).toContainText(
+    `BOL ${despatchNo} was not delivered and waits for another trip: ZZ customer closed`,
+  );
+  const issue = await openDialog(page, "Issue", undefined, { exact: true });
+  await expect(issue).toContainText(`BOL ${despatchNo} was not delivered`);
+  await press(issue, "Cancel");
 
-    // Everything shipped and nothing arrived: the order says that, not that it is complete.
-    await page.goto(`/orders/${orderNo}`);
-    const owed = page.getByRole("note", { name: "Not all delivered" });
-    await expect(owed).toContainText(
-      `BOL ${despatchNo} was not delivered: 0 of 1,000 delivered, 1,000 outstanding.`,
-    );
-    await says(page.getByRole("heading", { level: 1 }), "Shipped, not all delivered");
-    await expect(page.getByText("100% shipped, 1,000 not delivered")).toBeVisible();
-    // So does the order book.
-    const listed = rowWith(page, String(orderNo));
-    await page.goto(`/orders?view=all&rep=all&q=${orderNo}`);
-    await expect(listed).toContainText("Shipped, not all delivered");
-    await page.goto(`/orders/${orderNo}`);
-    await expect(owed).toBeVisible();
+  // Everything shipped and nothing arrived: the order says that, not that it is complete.
+  await page.goto(`/orders/${orderNo}`);
+  const owed = page.getByRole("note", { name: "Not all delivered" });
+  await expect(owed).toContainText(
+    `BOL ${despatchNo} was not delivered: 0 of 1,000 delivered, 1,000 outstanding.`,
+  );
+  await says(page.getByRole("heading", { level: 1 }), "Shipped, not all delivered");
+  await expect(page.getByText("100% shipped, 1,000 not delivered")).toBeVisible();
+  // So does the order book.
+  const listed = rowWith(page, String(orderNo));
+  await page.goto(`/orders?view=all&rep=all&q=${orderNo}`);
+  await expect(listed).toContainText("Shipped, not all delivered");
+  await page.goto(`/orders/${orderNo}`);
+  await expect(owed).toBeVisible();
 
-    // Delivered on its next trip, it is complete and there is nothing to warn of.
-    const second = await newTrip();
-    // Until then, wherever it reads late or not delivered says why, and when it goes again.
-    const [year, month, day] = date.split("-");
-    const goesAgain = `Going again ${month}/${day}/${year!.slice(2)} on RT-${second.tripNo}`;
-    const why = `Came back: ZZ customer closed. ${goesAgain}`;
-    await page.reload();
-    await expect(rowWith(page, "1,000 not delivered")).toContainText(why);
-    await page.goto(`/despatches/${despatchNo}`);
-    await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain);
-    const late = rowWith(page, `${orderNo}/1`);
-    await page.goto(`/despatches?view=lines&customer=${code}`);
-    await expect(late).toContainText("Late");
-    /** At a laptop's widths, sidebar open: the row says when it was due, how late it is and why. */
-    const reads = async (...headings: ReadonlyArray<string>) => {
-      for (const width of [1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        for (const heading of headings) {
-          await expect(
-            page.getByRole("columnheader", { name: heading, exact: true }),
-          ).toBeVisible();
-        }
-        await expect(late.locator('td[data-col="Due"]')).toBeVisible();
-        await expect(late.locator('td[data-col="Off by"]')).toHaveText(/^\d+ days( late)?$/);
-        // In a column of its own or, where there is no room for that, the result's tooltip.
-        await expect(
-          late
-            .getByText(why)
-            .or(late.locator(`[title*="${why}"]`))
-            .filter({ visible: true })
-            .first(),
-        ).toBeVisible();
-        const over = await page
-          .locator("[data-table-frame] [data-fit]")
-          .evaluate((box) => box.scrollWidth - box.clientWidth);
-        expect(over).toBeLessThanOrEqual(1);
+  // Delivered on its next trip, it is complete and there is nothing to warn of.
+  const second = await tripWith(rpc, date, truckCode, bol);
+  // Until then, wherever it reads late or not delivered says why, and when it goes again.
+  const [year, month, day] = date.split("-");
+  const goesAgain = `Going again ${month}/${day}/${year!.slice(2)} on RT-${second}`;
+  const why = `Came back: ZZ customer closed. ${goesAgain}`;
+  await page.reload();
+  await expect(rowWith(page, "1,000 not delivered")).toContainText(why);
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(page.getByRole("region", { name: "Not delivered" })).toContainText(goesAgain);
+  const late = rowWith(page, ref);
+  await page.goto(`/despatches?view=lines&customer=${code}`);
+  await expect(late).toContainText("Late");
+  /** At a laptop's widths, sidebar open: the row says when it was due, how late it is and why. */
+  const reads = async (...headings: ReadonlyArray<string>) => {
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const heading of headings) {
+        await expect(page.getByRole("columnheader", { name: heading, exact: true })).toBeVisible();
       }
-    };
-    await reads("Due", "Off by", "On time");
-    // For the same dates, the list and the On-time shipping report have the same share. A To date
-    // still to come counts up to today, and both say so.
-    const share = page.getByTestId("on-time-share");
-    for (const [to, says] of [
-      [today, "0% · 0 of 1 on or before due"],
-      [date, "0% · 0 of 1 on or before due, up to today"],
-    ] as const) {
-      await page.goto(`/despatches?view=lines&customer=${code}&from=${today}&to=${to}`);
-      await expect(share).toContainText(`${says}, counted as`);
-      await page.goto(`/reports/on-time-shipping?customer=${code}&from=${today}&to=${to}`);
-      await expect(share).toHaveText(says);
+      await expect(late.locator('td[data-col="Due"]')).toBeVisible();
+      await expect(late.locator('td[data-col="Off by"]')).toHaveText(/^\d+ days( late)?$/);
+      // In a column of its own or, where there is no room for that, the result's tooltip.
+      await expect(
+        late
+          .getByText(why)
+          .or(late.locator(`[title*="${why}"]`))
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+      const over = await page
+        .locator("[data-table-frame] [data-fit]")
+        .evaluate((box) => box.scrollWidth - box.clientWidth);
+      expect(over).toBeLessThanOrEqual(1);
     }
-    await reads("Due", "Delivered", "Off by", "Result");
-    // Dates that haven't started have no percentage, with nothing shipped on them to count either.
-    const ahead = `customer=${code}&from=2099-01-01&to=2099-01-31`;
-    const notStarted = "These dates haven't started yet, so there is no on-time figure.";
-    for (const path of ["/despatches?view=lines&", "/reports/on-time-shipping?"]) {
-      await page.goto(`${path}${ahead}`);
-      await expect(share).toHaveText(notStarted);
-    }
-    await page.goto(`/orders/${orderNo}`);
-
-    await rpc.recordDelivery({
-      ...attempt,
-      tripNo: second.tripNo,
-      outcome: "delivered",
-      receiverName: "ZZ Receiver",
-      note: "",
-      receipt: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3, 4]).toString("base64"),
-      idempotencyKey: `zz-again-${despatchNo}`,
-    });
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
-    await expect(owed).toBeHidden();
-    await page.goto(`/invoices/${invoiceNo}`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo));
-    await expect(warning).toBeHidden();
-  } finally {
-    await rpc.setTruckActive({ code: truckCode, active: false });
+  };
+  await reads("Due", "Off by", "On time");
+  // For the same dates, the list and the On-time shipping report have the same share. A To date
+  // still to come counts up to today, and both say so.
+  const share = page.getByTestId("on-time-share");
+  for (const [to, says] of [
+    [today, "0% · 0 of 1 on or before due"],
+    [date, "0% · 0 of 1 on or before due, up to today"],
+  ] as const) {
+    await page.goto(`/despatches?view=lines&customer=${code}&from=${today}&to=${to}`);
+    await expect(share).toContainText(`${says}, counted as`);
+    await page.goto(`/reports/on-time-shipping?customer=${code}&from=${today}&to=${to}`);
+    await expect(share).toHaveText(says);
   }
+  await reads("Due", "Delivered", "Off by", "Result");
+  // Dates that haven't started have no percentage, with nothing shipped on them to count either.
+  const ahead = `customer=${code}&from=2099-01-01&to=2099-01-31`;
+  const notStarted = "These dates haven't started yet, so there is no on-time figure.";
+  for (const path of ["/despatches?view=lines&", "/reports/on-time-shipping?"]) {
+    await page.goto(`${path}${ahead}`);
+    await expect(share).toHaveText(notStarted);
+  }
+  await page.goto(`/orders/${orderNo}`);
+
+  await rpc.recordDelivery({
+    ...attempt,
+    tripNo: second,
+    outcome: "delivered",
+    receiverName: "ZZ Receiver",
+    note: "",
+    receipt: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 1, 2, 3, 4]).toString("base64"),
+    idempotencyKey: `zz-again-${despatchNo}`,
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
+  await expect(owed).toBeHidden();
+  await page.goto(`/invoices/${invoiceNo}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo));
+  await expect(warning).toBeHidden();
 });

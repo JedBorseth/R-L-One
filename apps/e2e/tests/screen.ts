@@ -91,3 +91,34 @@ export async function openPage(page: Page, path: string, title: Name) {
 export function contains(text: string | undefined, ...parts: ReadonlyArray<string>) {
   for (const part of parts) expect(text).toContain(part);
 }
+
+/** The page is no wider than the screen: nothing of it scrolls sideways. */
+export async function fitsWidth(page: Page) {
+  const tooWide = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(tooWide).toBeLessThanOrEqual(0);
+}
+
+/** A picture of one pixel called `name`, for a file box: what a phone's camera would hand over. */
+export const photo = (name: string) => ({
+  name,
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+});
+
+/** Signs on a signature pad: a squiggle across it. */
+export async function signOn(pad: Locator) {
+  const { mouse } = pad.page();
+  await pad.scrollIntoViewIfNeeded();
+  const box = await pad.boundingBox();
+  if (!box) throw new Error("no signature pad");
+  await mouse.move(box.x + 30, box.y + box.height / 2);
+  await mouse.down();
+  await mouse.move(box.x + 90, box.y + 30, { steps: 5 });
+  await mouse.move(box.x + 160, box.y + box.height - 30, { steps: 5 });
+  await mouse.up();
+}

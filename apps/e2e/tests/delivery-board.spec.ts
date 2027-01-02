@@ -1,10 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
-import { businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
-import { drop } from "./drag.ts";
+import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
+import { dragOver, drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
-import { CARTON, customerNamed, priceAndApprove } from "./records.ts";
-import { fillIn, linksTo, openDialog, pickAction, press, says } from "./screen.ts";
+import { addStock, orderedItem } from "./records.ts";
+import { choose, fillIn, linksTo, openDialog, pickAction, press, says, shows } from "./screen.ts";
+import { ON_MAP, plantOnMap, tripWith } from "./transport-helpers.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -22,120 +23,74 @@ const dayText = (iso: string) =>
   `${new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${shownDate(iso)}`;
 
 /** A ZZ customer's order line due on `dueOn`, starred by the signed-in user. */
-async function newOrder(rpc: Rpc, dueOn: string) {
-  return (await newOrderLine(rpc, dueOn)).order;
+async function starredLine(rpc: Rpc, dueOn: string) {
+  const line = await orderedItem(rpc, "ZZ Delivery", { dueOn });
+  await rpc.setRecordWatch({ kind: "salesOrder", key: String(line.orderNo), watching: true });
+  return line;
 }
 
-/** The same, with its line's id; `stocked`: free stock of its part covers it. */
-async function newOrderLine(rpc: Rpc, dueOn: string, stocked = false) {
-  const code = await customerNamed(rpc, "ZZ Delivery");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ delivery carton",
-    ...CARTON,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const created = await rpc.createOrderFromSpec({
-    specNo: spec.specNo,
-    quantity: 1000,
-    price: 1.5,
-    dueOn,
-  });
-  if (stocked)
-    await rpc.adjustStock({
-      confirmSharedStock: true,
-      partId: created.line.partId,
-      quantityDelta: 1000,
-      reasonText: "ZZ e2e stock",
-    });
-  await rpc.setRecordWatch({
-    kind: "salesOrder",
-    key: String(created.order.orderNo),
-    watching: true,
-  });
-  return {
-    order: `${created.order.orderNo}/${created.line.lineNo}`,
-    lineId: created.line.id,
-    code,
-  };
-}
+/** The board from the week of `week`, starred orders only, so its lanes hold this test's orders. */
+const openBoard = (page: Page, week: string) =>
+  page.goto(`/trips/schedule?view=board&starred=true&week=${week}`);
 
-/**
- * Drags with the mouse in small steps, letting go only once the board announces the card is
- * over `over` (what a screen reader hears): a release before then drops it where it was last.
- */
-async function drag(page: Page, source: Locator, target: Locator, over: string) {
-  await target.scrollIntoViewIfNeeded();
-  await source.scrollIntoViewIfNeeded();
-  const from = await source.boundingBox();
-  if (!from) throw new Error("drag source is not visible");
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  const announced = page.locator('[id^="DndLiveRegion-"]').filter({ hasText: `is over ${over}.` });
-  await expect(async () => {
-    const to = await target.boundingBox();
-    if (!to) throw new Error("drop target is not visible");
-    await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 16), { steps: 8 });
-    await expect(announced).toHaveCount(1, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-  await drop(page);
-}
+/** A lane of the board: "unscheduled", "hold" or a day. */
+const laneOf = (page: Page, lane: string) => page.locator(`section[data-delivery-lane="${lane}"]`);
+
+/** The card of order line `ref` in a lane, on a trip or in a trip's column. */
+const cardOf = (where: Page | Locator, ref: string) =>
+  where.getByRole("button", { name: new RegExp(`^Order ${ref} for `) });
+
+const noteSaying = (where: Locator, text: string) =>
+  where.locator("[data-delivery-note]").filter({ hasText: text });
 
 test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc, newTruck }) => {
   test.setTimeout(120_000);
   // On the board of its own week, a Monday is the first day after the holding lanes, on screen
   // with them whatever today is. A day past the edge makes the board scroll under the pointer.
   const day = nextMonday();
-  const order = await newOrder(rpc, day);
+  const { ref } = await starredLine(rpc, day);
   const { truckCode } = await newTruck();
-  const trip = await rpc.createTrip({ tripDate: day, truckCode });
+  const tripNo = await tripWith(rpc, day, truckCode);
 
-  // The board, starred orders only, so the lanes hold this test's order.
-  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
+  await openBoard(page, day);
   await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
-  const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
-  const card = (lane: Locator) =>
-    lane.getByRole("button", { name: new RegExp(`^Order ${order} for `) });
-  await expect(card(unscheduled)).toBeVisible();
-  await expect(card(unscheduled)).toContainText(`Due ${shownDate(day)}`);
+  const waiting = cardOf(laneOf(page, "unscheduled"), ref);
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toContainText(`Due ${shownDate(day)}`);
 
   // Dropped on a day that has a trip: which trip is asked.
-  const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
-  await drag(page, card(unscheduled), dayLane.locator("header"), dayText(day));
+  const dayLane = laneOf(page, day);
+  await dragOver(waiting, dayLane.locator("header"), dayText(day));
   const ask = page.getByRole("dialog", { name: `Which trip on ${dayText(day)}?` });
   await expect(ask).toBeVisible();
-  await ask.getByLabel(new RegExp(`^Trip \\d+ \\(RT-${trip.tripNo}\\) · `)).check();
+  await ask.getByLabel(new RegExp(`^Trip \\d+ \\(RT-${tripNo}\\) · `)).check();
   await press(ask, "Move");
-  await expect(
-    page.getByText(
-      new RegExp(`^Order ${order} to ${dayText(day)}, Trip \\d+ \\(RT-${trip.tripNo}\\)$`),
-    ),
-  ).toBeVisible();
-  const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
-  await expect(card(onTrip)).toBeVisible();
+  const moved = new RegExp(`^Order ${ref} to ${dayText(day)}, Trip \\d+ \\(RT-${tripNo}\\)$`);
+  await expect(page.getByText(moved)).toBeVisible();
+  const onTrip = dayLane.locator(`[data-trip="${tripNo}"]`);
+  const card = cardOf(onTrip, ref);
+  await expect(card).toBeVisible();
 
   // It stays there after a reload: the move was saved.
   await page.reload();
-  await expect(card(onTrip)).toBeVisible();
+  await expect(card).toBeVisible();
 
   // Without dragging: the card's menu moves it to Hold, off the trip.
-  await card(onTrip).hover();
-  await pickAction(onTrip, `Actions: order ${order}`, "Move to…");
-  const moveDialog = page.getByRole("dialog", { name: `Move order ${order}` });
+  await card.hover();
+  await pickAction(onTrip, `Actions: order ${ref}`, "Move to…");
+  const moveDialog = page.getByRole("dialog", { name: `Move order ${ref}` });
   await moveDialog.getByLabel("Lane").click();
   await page.getByRole("option", { name: "Hold" }).click();
   await press(moveDialog, "Move");
-  const hold = page.locator('section[data-delivery-lane="hold"]');
-  await expect(card(hold)).toBeVisible();
-  await expect(card(onTrip)).toHaveCount(0);
+  await expect(cardOf(laneOf(page, "hold"), ref)).toBeVisible();
+  await expect(card).toHaveCount(0);
 
   // A note on the day: added, then deleted.
   const text = `ZZ pickup 10am ish ${testCode()}`;
   const noteDialog = await openDialog(dayLane, "Add a note", `Note on ${dayText(day)}`);
   await noteDialog.getByLabel("Note").fill(text);
   await press(noteDialog, "Save note");
-  const note = dayLane.locator("[data-delivery-note]").filter({ hasText: text });
+  const note = noteSaying(dayLane, text);
   await expect(note).toBeVisible();
   await note.hover();
   await pickAction(note, "Actions: note", "Delete");
@@ -150,12 +105,10 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   test.setTimeout(120_000);
   // The last day the board shows: its lane is well past the edge of a laptop's screen.
   await page.setViewportSize({ width: 1366, height: 768 });
-  const day = new Date(`${nextMonday()}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + 11);
-  const friday = day.toISOString().slice(0, 10);
-  const order = await newOrder(rpc, friday);
+  const friday = addDays(nextMonday(), 11);
+  const { ref } = await starredLine(rpc, friday);
   const { truckCode } = await newTruck();
-  const trip = await rpc.createTrip({ tripDate: friday, truckCode });
+  const tripNo = await tripWith(rpc, friday, truckCode);
 
   // Its own line in the menu, shown as the one open (Trello card 141).
   await page.goto("/");
@@ -166,17 +119,16 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   await expect(page).toHaveURL(/\/trips\/schedule/);
   await expect(link).toHaveAttribute("data-active", "true");
 
-  await page.goto(`/trips/schedule?view=board&starred=true&week=${nextMonday()}`);
-  const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
-  const name = new RegExp(`^Order ${order} for `);
-  const waiting = unscheduled.getByRole("button", { name });
+  await openBoard(page, nextMonday());
+  const unscheduled = laneOf(page, "unscheduled");
+  const waiting = cardOf(unscheduled, ref);
   await expect(waiting).toBeVisible();
 
   // What waits stays on screen beside the trip, however far along the trip's day is. Other tests
   // star orders too, so this one may be some way down the lane's own list.
   await waiting.scrollIntoViewIfNeeded();
   await expect(waiting).toBeInViewport();
-  const onto = page.locator(`[data-trip="${trip.tripNo}"]`);
+  const onto = page.locator(`[data-trip="${tripNo}"]`);
 
   // Held at the screen's edge below where the days between end, the card still slides the board.
   const strip = page.locator('[data-scroll-x="delivery-board"]:not([data-scroll-bar])');
@@ -211,11 +163,10 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   await expect(onto).toBeInViewport();
   await expect(waiting).toBeInViewport();
 
-  await press(unscheduled, `Add to trip: order ${order}`);
-  await page.getByRole("menuitem", { name: new RegExp(`\\(RT-${trip.tripNo}\\)`) }).click();
-  await expect(onto.getByRole("button", { name })).toBeVisible();
+  await pickAction(unscheduled, `Add to trip: order ${ref}`, new RegExp(`\\(RT-${tripNo}\\)`));
+  await expect(cardOf(onto, ref)).toBeVisible();
   await expect(waiting).toHaveCount(0);
-  await expect(onto.getByRole("button", { name: `Change trip: order ${order}` })).toBeVisible();
+  await expect(onto.getByRole("button", { name: `Change trip: order ${ref}` })).toBeVisible();
 });
 
 test("puts a lane's cards in order and shows only what is ready to deliver", async ({
@@ -224,18 +175,18 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
 }) => {
   test.setTimeout(120_000);
   const day = nextWeekday();
-  const ready = await newOrderLine(rpc, day, true);
-  const shortA = await newOrderLine(rpc, day);
-  const shortB = await newOrderLine(rpc, day);
+  const ready = await starredLine(rpc, day);
+  await addStock(rpc, ready.partId, 1000);
+  const shortA = await starredLine(rpc, day);
+  const shortB = await starredLine(rpc, day);
   const mine = [ready, shortA, shortB];
   // On Hold one after another: each goes last.
   for (const line of mine)
     await rpc.moveDeliveryCard({ salesOrderLineId: line.lineId, callOffSeq: null, lane: "hold" });
 
   await page.goto("/trips/schedule?view=board&starred=true");
-  const hold = page.locator('section[data-delivery-lane="hold"]');
-  const card = (order: string) =>
-    hold.getByRole("button", { name: new RegExp(`^Order ${order} for `) });
+  const hold = laneOf(page, "hold");
+  const card = (line: { ref: string }) => cardOf(hold, line.ref);
   /** This test's orders in Hold, top first (other tests star orders too). */
   const holdOrder = async () =>
     (
@@ -244,9 +195,9 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
         .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""))
     )
       .map((label) => label.split(" ")[1])
-      .filter((order) => mine.some((l) => l.order === order));
-  await expect(card(shortB.order)).toBeVisible();
-  await expect.poll(holdOrder).toEqual([ready.order, shortA.order, shortB.order]);
+      .filter((order) => mine.some((l) => l.ref === order));
+  await expect(card(shortB)).toBeVisible();
+  await expect.poll(holdOrder).toEqual([ready.ref, shortA.ref, shortB.ref]);
 
   // The lanes' scroll bar is pinned at the top too, and scrolls the board (Trello card 73).
   const topBar = page.locator('[data-scroll-bar="top"]');
@@ -262,25 +213,23 @@ test("puts a lane's cards in order and shows only what is ready to deliver", asy
   await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
 
   // Dragged up in front of the first: the order is saved for everyone (Trello card 75).
-  await drag(page, card(shortB.order), card(ready.order), `the place of Order ${ready.order}`);
-  await expect.poll(holdOrder).toEqual([shortB.order, ready.order, shortA.order]);
+  await dragOver(card(shortB), card(ready), `the place of Order ${ready.ref}`);
+  await expect.poll(holdOrder).toEqual([shortB.ref, ready.ref, shortA.ref]);
   await page.reload();
-  await expect(card(shortB.order)).toBeVisible();
-  await expect.poll(holdOrder).toEqual([shortB.order, ready.order, shortA.order]);
+  await expect(card(shortB)).toBeVisible();
+  await expect.poll(holdOrder).toEqual([shortB.ref, ready.ref, shortA.ref]);
 
   // Stock: only what its stock covers, ready to deliver; then only what is short (card 74).
-  await page.getByLabel("Stock", { exact: true }).click();
-  await page.getByRole("option", { name: "Ready (enough stock)" }).click();
+  await choose(page, /^Stock$/, "Ready (enough stock)");
   await expect(page).toHaveURL(/stock=sufficient/);
-  await expect(card(ready.order)).toBeVisible();
-  await expect(card(shortA.order)).toHaveCount(0);
-  await expect(card(shortB.order)).toHaveCount(0);
-  await page.getByLabel("Stock", { exact: true }).click();
-  await page.getByRole("option", { name: "Short" }).click();
-  await expect(card(ready.order)).toHaveCount(0);
-  await expect(card(shortA.order)).toBeVisible();
-  await expect(card(shortB.order)).toBeVisible();
-  await expect(card(shortA.order)).toContainText("Stock short");
+  await expect(card(ready)).toBeVisible();
+  await expect(card(shortA)).toHaveCount(0);
+  await expect(card(shortB)).toHaveCount(0);
+  await choose(page, /^Stock$/, "Short");
+  await expect(card(ready)).toHaveCount(0);
+  await expect(card(shortA)).toBeVisible();
+  await expect(card(shortB)).toBeVisible();
+  await expect(card(shortA)).toContainText("Stock short");
 });
 
 test("tags a delivery, sets its delivery window, and prints its BOL back on the board", async ({
@@ -289,20 +238,17 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
 }) => {
   test.setTimeout(120_000);
   await stubPrint(page);
-  const day = nextWeekday();
-  const order = await newOrder(rpc, day);
+  const { ref } = await starredLine(rpc, nextWeekday());
   const nextWeek = businessDaysFromToday(7);
 
-  // Next week's board, starred orders only: the card waits in Unscheduled.
-  await page.goto(`/trips/schedule?view=board&starred=true&week=${nextWeek}`);
-  const unscheduled = page.locator('section[data-delivery-lane="unscheduled"]');
-  const card = unscheduled.locator("[data-delivery-card]").filter({
-    has: page.getByRole("button", { name: new RegExp(`^Order ${order} for `) }),
-  });
+  // Next week's board: the card waits in Unscheduled.
+  await openBoard(page, nextWeek);
+  const cards = laneOf(page, "unscheduled").locator("[data-delivery-card]");
+  const card = cards.filter({ has: cardOf(page, ref) });
   await expect(card).toBeVisible();
 
   // Tags from the list, ticked one right after another: each is saved, none lost to the next.
-  await press(card, `Tags: order ${order}`);
+  await press(card, `Tags: order ${ref}`);
   const tick = (name: string) => page.getByRole("menuitemcheckbox", { name, exact: true });
   await tick("Morning").click();
   await tick("Blind ship").click();
@@ -316,7 +262,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await page.reload();
   await says(card, "Morning", "Blind ship");
   await expect(card).not.toContainText("Rush");
-  await press(card, `Tags: order ${order}`);
+  await press(card, `Tags: order ${ref}`);
   await tick("Blind ship").click();
   await page.keyboard.press("Escape");
   await expect(card).not.toContainText("Blind ship");
@@ -328,7 +274,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await press(tagsDialog, "Add tag");
   await expect(tagsDialog.getByLabel(`Tag name: ${tagName}`)).toBeVisible();
   await press(tagsDialog, "Done");
-  await press(card, `Tags: order ${order}`);
+  await press(card, `Tags: order ${ref}`);
   await page.getByRole("menuitemcheckbox", { name: tagName }).click();
   await page.keyboard.press("Escape");
   await expect(card).toContainText(tagName);
@@ -341,26 +287,26 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await expect(card).toContainText("Morning");
 
   // A delivery window, with a note.
-  await press(card, `Appointment: order ${order}`);
-  const appt = page.getByRole("dialog", { name: `Appointment for order ${order}` });
+  await press(card, `Appointment: order ${ref}`);
+  const appt = page.getByRole("dialog", { name: `Appointment for order ${ref}` });
   await appt.getByLabel("Delivery window").click();
   await fillIn(appt, { From: "08:00", To: "12:00", Note: "ZZ dock 4" }, { exact: true });
   await press(appt, "Save appointment");
   await says(card, "Appt 8:00–12:00", "ZZ dock 4");
 
   // Print BOL: makes the BOL (a draft note), opens it to print, and comes back to this board.
-  const make = await openDialog(card, `Print BOL: order ${order}`, `Print BOL for order ${order}`);
+  const make = await openDialog(card, `Print BOL: order ${ref}`, `Print BOL for order ${ref}`);
   await press(make, "Make BOL and print");
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print\?back=/);
   await expect(page.getByRole("link", { name: "Delivery board" })).toBeVisible();
   await press(page, "Print", { exact: true });
   await expect(page).toHaveURL(/\/trips\/schedule\?/);
   await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
-  await expect(card.getByRole("button", { name: `Reprint BOL: order ${order}` })).toBeVisible();
+  await expect(card.getByRole("button", { name: `Reprint BOL: order ${ref}` })).toBeVisible();
   await expect(card).toContainText(/BOL D\d+ printed \d\d\/\d\d\/\d\d/);
 
   // Every button fits inside the card, Reprint BOL and Ship side by side (Trello card 84).
-  await expect(card.getByRole("button", { name: `Ship order ${order}` })).toBeVisible();
+  await expect(card.getByRole("button", { name: `Ship order ${ref}` })).toBeVisible();
   const fit = await card.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const actions = el.querySelector("[data-card-actions]");
@@ -381,7 +327,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   expect(fit).toEqual({ outside: [], sideBySide: true, overflowing: false });
 
   // Reprint, then Back without printing: the same board again.
-  await press(card, `Reprint BOL: order ${order}`);
+  await press(card, `Reprint BOL: order ${ref}`);
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print/);
   await page.getByRole("link", { name: "Delivery board" }).click();
   await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
@@ -395,21 +341,19 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
-  const order = await newOrder(rpc, day);
+  const { ref, orderNo } = await starredLine(rpc, day);
   const { truckCode, truckName } = await newTruck({ floorSpots: 12 });
 
   // From the day's week, so the Trips tab (one week) shows it too.
-  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
-  const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
-  const card = (where: Locator) =>
-    where.getByRole("button", { name: new RegExp(`^Order ${order} for `) });
-  await expect(card(page.locator('section[data-delivery-lane="unscheduled"]'))).toBeVisible();
+  await openBoard(page, day);
+  const dayLane = laneOf(page, day);
+  const card = (where: Locator) => cardOf(where, ref);
+  const unscheduled = laneOf(page, "unscheduled");
+  await expect(card(unscheduled)).toBeVisible();
 
   // Add trip at the top of the day: our truck, in two clicks.
   await pickAction(dayLane, `Add trip on ${dayText(day)}`, new RegExp(truckName));
-  await expect(
-    page.getByText(new RegExp(`^RT-\\d+ added on ${dayText(day)}: ${truckName}$`)),
-  ).toBeVisible();
+  await shows(page, new RegExp(`^RT-\\d+ added on ${dayText(day)}: ${truckName}$`));
   const ourTrip = dayLane.locator("[data-trip]").filter({ hasText: truckName });
   await expect(ourTrip).toBeVisible();
   const tripNo = Number(await ourTrip.getAttribute("data-trip"));
@@ -437,10 +381,10 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   // The card's Trip picker: onto our trip without the move dialog, then onto the courier.
   const pickTrip = async (from: Locator, name: RegExp) => {
     await card(from).hover();
-    await press(from, `Actions: order ${order}`);
+    await press(from, `Actions: order ${ref}`);
     await page.getByRole("menuitemradio", { name }).click();
   };
-  await pickTrip(page.locator('section[data-delivery-lane="unscheduled"]'), new RegExp(truckName));
+  await pickTrip(unscheduled, new RegExp(truckName));
   await expect(card(ourTrip)).toBeVisible();
   await pickTrip(ourTrip, new RegExp(carrier));
   await expect(card(courier)).toBeVisible();
@@ -457,22 +401,17 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   await expect(card(courierColumn)).toBeVisible();
 
   // Dragged onto our trip: the trip has the order line.
-  await drag(page, card(courierColumn), ourColumn, `${dayText(day)}, ${tripName} (RT-${tripNo})`);
+  await dragOver(card(courierColumn), ourColumn, `${dayText(day)}, ${tripName} (RT-${tripNo})`);
   await expect(card(ourColumn)).toBeVisible();
-  await expect(async () => {
-    const saved = await rpc.getTrip({ tripNo });
-    expect(saved.lines.map((l) => String(l.orderNo))).toEqual([order.split("/")[0]]);
-  }).toPass({ timeout: 10_000 });
+  const ordersOnTrip = async () => (await rpc.getTrip({ tripNo })).lines.map((l) => l.orderNo);
+  await expect.poll(ordersOnTrip, { timeout: 10_000 }).toEqual([orderNo]);
 
   // Onto "Not on a trip": off the trip, still planned for the day.
-  await drag(page, card(ourColumn), notOnTrip, "Not on a trip");
+  await dragOver(card(ourColumn), notOnTrip, "Not on a trip");
   await expect(card(notOnTrip)).toBeVisible();
   await expect(notOnTrip).toContainText(`Planned ${dayText(day)}`);
   await expect(card(ourColumn)).toHaveCount(0);
-  await expect(async () => {
-    const saved = await rpc.getTrip({ tripNo });
-    expect(saved.lines).toEqual([]);
-  }).toPass({ timeout: 10_000 });
+  await expect.poll(ordersOnTrip, { timeout: 10_000 }).toEqual([]);
 });
 
 test("drags notes among a trip's cards, colours them, and sends the trip to Google Maps", async ({
@@ -482,45 +421,39 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
 }) => {
   test.setTimeout(150_000);
   const day = nextWeekday();
-  const first = await newOrderLine(rpc, day);
-  const second = await newOrderLine(rpc, day);
+  const first = await starredLine(rpc, day);
+  const second = await starredLine(rpc, day);
   // The first customer is on the map; the second has no address, so Google Maps skips it.
   await rpc.updateCustomer({
     code: first.code,
-    location: { lat: 49.1, lng: -122.3 },
+    location: ON_MAP,
     addressLines: ["1 ZZ Road"],
     city: "Testville",
     region: "BC",
   });
   await plantOnMap(rpc);
   const { truckCode } = await newTruck();
-  const trip = await rpc.createTrip({ tripDate: day, truckCode });
-  for (const line of [first, second])
-    await rpc.moveDeliveryCard({
-      salesOrderLineId: line.lineId,
-      callOffSeq: null,
-      lane: "day",
-      date: day,
-      tripNo: trip.tripNo,
-    });
+  const tripNo = await tripWith(rpc, day, truckCode);
+  const onIt = { callOffSeq: null, lane: "day", date: day, tripNo } as const;
+  for (const { lineId } of [first, second])
+    await rpc.moveDeliveryCard({ salesOrderLineId: lineId, ...onIt });
 
-  await page.goto(`/trips/schedule?view=board&starred=true&week=${day}`);
-  const dayLane = page.locator(`section[data-delivery-lane="${day}"]`);
-  const onTrip = dayLane.locator(`[data-trip="${trip.tripNo}"]`);
+  await openBoard(page, day);
+  const dayLane = laneOf(page, day);
+  const onTrip = dayLane.locator(`[data-trip="${tripNo}"]`);
   await expect(onTrip.locator("[data-delivery-card]")).toHaveCount(2);
   const tripName = (await onTrip.getAttribute("aria-label"))!.split(",")[0]!;
 
   // A note on the trip, from its menu, in blue: at the top of the trip.
   const text = `ZZ back door only ${testCode()}`;
   await onTrip.hover();
-  await pickAction(onTrip, `Actions: ${tripName}, RT-${trip.tripNo}`, "Add a note…");
-  const noteDialog = page.getByRole("dialog", {
-    name: `Note on ${dayText(day)}, ${tripName} (RT-${trip.tripNo})`,
-  });
+  await pickAction(onTrip, `Actions: ${tripName}, RT-${tripNo}`, "Add a note…");
+  const onTheTrip = `${dayText(day)}, ${tripName} (RT-${tripNo})`;
+  const noteDialog = page.getByRole("dialog", { name: `Note on ${onTheTrip}` });
   await noteDialog.getByLabel("Note").fill(text);
   await noteDialog.getByRole("radio", { name: "Blue" }).check();
   await press(noteDialog, "Save note");
-  const note = onTrip.locator("[data-delivery-note]").filter({ hasText: text });
+  const note = noteSaying(onTrip, text);
   await expect(note).toHaveAttribute("data-note-colour", "blue");
   const order = () =>
     onTrip
@@ -531,12 +464,9 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   await expect.poll(order).toEqual(["note", firstKey, secondKey]);
 
   // Dragged between the trip's two order lines: it stays there, for everyone.
-  await drag(
-    page,
-    note.getByRole("button", { name: `Note: ${text}` }),
-    onTrip.locator(`[data-delivery-card="${secondKey}"]`),
-    `the place of Order ${second.order}`,
-  );
+  const handle = note.getByRole("button", { name: `Note: ${text}` });
+  const lower = onTrip.locator(`[data-delivery-card="${secondKey}"]`);
+  await dragOver(handle, lower, `the place of Order ${second.ref}`);
   await expect.poll(order).toEqual([firstKey, "note", secondKey]);
   await page.reload();
   await expect.poll(order).toEqual([firstKey, "note", secondKey]);
@@ -557,20 +487,20 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   await page.keyboard.press("Escape");
 
   // The trip's own page sends its planned lines too, not only the plant (Trello card 82).
-  await page.goto(`/trips?date=${day}&trip=${trip.tripNo}`);
-  const card = page.getByRole("article").filter({ hasText: `RT-${trip.tripNo}` });
+  await page.goto(`/trips?date=${day}&trip=${tripNo}`);
+  const card = page.getByRole("article").filter({ hasText: `RT-${tripNo}` });
   await linksTo(card, "Open in Google Maps", /waypoints=49\.100000,-122\.300000/);
   await expect(card.locator("[data-maps-skipped]")).toContainText(`ZZ Delivery ${second.code}`);
 
   // The Trips tab: the note sits in the trip's column, and one is added there too.
   await page.goto(`/trips/schedule?view=trips&starred=true&week=${day}`);
-  const column = page.locator(`[data-trip-column="t${trip.tripNo}"]`);
-  await expect(column.locator("[data-delivery-note]").filter({ hasText: text })).toBeVisible();
+  const column = page.locator(`[data-trip-column="t${tripNo}"]`);
+  await expect(noteSaying(column, text)).toBeVisible();
   const secondNote = `ZZ ring ahead ${testCode()}`;
   const tabDialog = await openDialog(column, "Add a note", /^Note on /);
   await tabDialog.getByLabel("Note").fill(secondNote);
   await press(tabDialog, "Save note");
-  const added = column.locator("[data-delivery-note]").filter({ hasText: secondNote });
+  const added = noteSaying(column, secondNote);
   await expect(added).toHaveAttribute("data-note-colour", "yellow");
   await expect(
     column.getByRole("button", { name: `Send ${tripName} to Google Maps` }),

@@ -1,9 +1,8 @@
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { choose, contains, fillIn, openDialog, press, says } from "./screen.ts";
-import { restFollows } from "./shipping-helpers.ts";
+import { createShipment, readyToShip, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -11,8 +10,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 400 });
+  const { code, ref } = await readyToShip(rpc, 400);
 
   // The customer takes deliveries between set times and wants a call first.
   await page.goto(`/customers/${code}?tab=details`);
@@ -31,15 +29,9 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   await says(details, "Our truck · 07:00–11:30 · Freight collect", "Ring the ZZ dock 30 min out");
 
   // The despatch dialog shows them, and this one goes by carrier instead.
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const ref = `${line.orderNo}/${line.lineNo}`;
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
-  await expect(dialog).toContainText("Our truck · 07:00–11:30 · Freight collect");
-  await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
+  const dialog = await createShipment(page, code, ref);
+  await says(dialog, "Our truck · 07:00–11:30 · Freight collect");
+  await says(dialog, "Call ahead: Ring the ZZ dock 30 min out");
   await press(dialog, "Change");
   await choose(dialog, "Delivery method", "Carrier", { exact: true });
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");

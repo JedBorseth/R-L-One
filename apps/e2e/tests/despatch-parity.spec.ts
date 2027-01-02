@@ -1,10 +1,17 @@
-import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
-import { expect, rpcOf, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
+import { expect, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
-import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
+import { choose, fillIn, openDialog, openPage, photo, press, rowWith, says } from "./screen.ts";
+import {
+  createShipment,
+  linesToShip,
+  newSite,
+  readyToShip,
+  restChoice,
+  restFollows,
+  shipLine,
+  toShipOf,
+} from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,38 +21,16 @@ test.describe.configure({ timeout: 120_000 });
  * history line by line (SOPe018). Every record is a made-up ZZ one.
  */
 
-/** A 1 x 1 pixel PNG, standing in for a photo of a signed bill of lading. */
-const PIXEL_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  "base64",
-);
-
-/**
- * A made-up customer's order line for 1,000 at $1.50 (250 a pallet), due in 10 days, with
- * `stock` booked to stock.
- */
-async function readyLine(page: Page, stock: number) {
-  const job = await newJob(rpcOf(page.request));
-  if (stock > 0) await rpcOf(page.request).bookToStock({ woNo: job.woNo, quantity: stock });
-  const [line] = await rpcOf(page.request).listDespatchableLines({
-    customerCode: job.code,
-    includeWithoutStock: true,
-  });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  return { ...job, line };
-}
-
 test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed back date", async ({
   page,
   rpc,
 }) => {
-  const { code, line } = await readyLine(page, 1000);
-  const ref = `${line.orderNo}/${line.lineNo}`;
+  const { code, ref } = await readyToShip(rpc);
   const dialog = await createShipment(page, code, ref);
   const despatchNo = 100000 + Math.floor(Math.random() * 390000);
   const yesterday = businessDaysFromToday(-1);
 
-  await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("620");
+  await toShipOf(dialog, ref).fill("620");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("3");
   await dialog.getByLabel("BOL number").fill(String(despatchNo));
   await dialog.getByLabel("Pallets", { exact: true }).fill("3");
@@ -79,11 +64,7 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   // The signed BOL goes on it there, without opening its page.
   const proof = sheet.getByRole("region", { name: "Proof of delivery" });
   await expect(proof).toContainText("No signed proof of delivery yet");
-  await sheet.getByLabel("Proof of delivery file").setInputFiles({
-    name: "zz-signed-bol.png",
-    mimeType: "image/png",
-    buffer: PIXEL_PNG,
-  });
+  await sheet.getByLabel("Proof of delivery file").setInputFiles(photo("zz-signed-bol.png"));
   await expect(proof).toContainText("zz-signed-bol.png");
   await expect(sheet.getByText("No proof of delivery", { exact: true })).toHaveCount(0);
 });
@@ -92,9 +73,8 @@ test("closes a line short and adds the customer's PO the order came without", as
   page,
   rpc,
 }) => {
-  const { code, orderNo, woNo, line } = await readyLine(page, 950);
+  const { code, orderNo, woNo, ref } = await readyToShip(rpc, 950);
   await rpc.updateSalesOrder({ orderNo, customerPo: "" });
-  const ref = `${line.orderNo}/${line.lineNo}`;
   const dialog = await createShipment(page, code, ref);
   const po = `PO-LATE-${code}`;
 
@@ -122,16 +102,11 @@ test("closes a line short and adds the customer's PO the order came without", as
 });
 
 test("ships to another delivery address and moves the order there", async ({ page, rpc }) => {
-  const { code, orderNo, line } = await readyLine(page, 300);
-  const site = await rpc.createDeliveryAddress({
-    customerCode: code,
-    name: "ZZ New Site",
-    addressLines: ["5 ZZ Lane"],
-    city: "Othertown",
-  });
-  const dialog = await createShipment(page, code, `${line.orderNo}/${line.lineNo}`);
+  const { code, orderNo, ref } = await readyToShip(rpc, 300);
+  const site = await newSite(rpc, code, { name: "ZZ New Site" });
+  const dialog = await createShipment(page, code, ref);
   await dialog.getByRole("spinbutton", { name: /Quantity to ship/ }).fill("100");
-  await restFollows(dialog, `${line.orderNo}/${line.lineNo}`);
+  await restFollows(dialog, ref);
   await choose(dialog, "Deliver to", /ZZ New Site/);
   const submit = dialog.getByRole("button", { name: "Ship and invoice" });
   await submit.click();
@@ -140,23 +115,20 @@ test("ships to another delivery address and moves the order there", async ({ pag
   await submit.click();
   await expect(dialog).toBeHidden();
 
-  const order = await rpc.getSalesOrder({ orderNo });
-  expect(order.deliveryAddressId).toBe(site.id);
+  expect((await rpc.getSalesOrder({ orderNo })).deliveryAddressId).toBe(site.id);
 });
 
 test("reschedules delivery requirements and notes an order from the list", async ({
   page,
   rpc,
 }) => {
-  const { code, orderNo, line } = await readyLine(page, 0);
+  const { code, orderNo, ref, line } = await readyToShip(rpc, 0);
   expect(line.palletsRequired).toBe(4);
   const later = businessDaysFromToday(20);
 
-  await openPage(
-    page,
-    `/despatch/requirements?customer=${code}&from=${businessDaysFromToday(5)}&to=${businessDaysFromToday(15)}&value=true`,
-    "Delivery requirements",
-  );
+  const dates = `from=${businessDaysFromToday(5)}&to=${businessDaysFromToday(15)}`;
+  const requirements = `/despatch/requirements?customer=${code}`;
+  await openPage(page, `${requirements}&${dates}&value=true`, "Delivery requirements");
   const row = rowWith(page, `PO-${code}`);
   await expect(row).toBeVisible();
   // 1,000 at 250 a pallet, worth $1,500.00.
@@ -166,11 +138,11 @@ test("reschedules delivery requirements and notes an order from the list", async
   await expect(row).toContainText("$1,500.00");
 
   // A due-from date after it leaves it out.
-  await page.goto(`/despatch/requirements?customer=${code}&from=${businessDaysFromToday(11)}`);
+  await page.goto(`${requirements}&from=${businessDaysFromToday(11)}`);
   await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible();
 
   // Note the order, then see its flag.
-  await page.goto(`/despatch/requirements?customer=${code}`);
+  await page.goto(requirements);
   const notes = await openDialog(page, `Notes on order ${orderNo}`, `Notes on order ${orderNo}`);
   await expect(notes).toContainText("No notes yet.");
   await notes.getByLabel("Add a note").fill("ZZ customer asks for a morning drop");
@@ -178,16 +150,13 @@ test("reschedules delivery requirements and notes an order from the list", async
   await expect(page.getByRole("button", { name: `Notes on order ${orderNo}` })).toContainText("1");
 
   // Reschedule the selected line.
-  await page.getByRole("checkbox", { name: `Select ${line.orderNo}/${line.lineNo}` }).check();
+  await page.getByRole("checkbox", { name: `Select ${ref}` }).check();
   await page.getByLabel("New due date").fill(later);
   // Later than promised: it asks why.
   await choose(page, "Why it moves", "Board late");
   await press(page, "Reschedule");
   await expect(page.getByText("1 line rescheduled")).toBeVisible();
-  const [moved] = await rpc.listDespatchableLines({
-    customerCode: code,
-    includeWithoutStock: true,
-  });
+  const [moved] = await linesToShip(rpc, code);
   expect(moved?.dueOn).toBe(later);
 });
 
@@ -195,18 +164,11 @@ test("lists shipping history line by line, late ones flagged, by value or weight
   page,
   rpc,
 }) => {
-  const { code, line } = await readyLine(page, 1000);
+  const { code, lineId } = await readyToShip(rpc);
   // Due in 10 days: one part shipped after the line's due date, one before it.
-  await rpc.createDespatch({
-    customerCode: code,
-    despatchDate: businessDaysFromToday(12),
-    netWeight: 400,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
-  });
-  const { despatchNo } = await rpc.createDespatch({
-    customerCode: code,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
-  });
+  const shippedLate = { despatchDate: businessDaysFromToday(12), netWeight: 400 };
+  await shipLine(rpc, code, lineId, 400, shippedLate);
+  const { despatchNo } = await shipLine(rpc, code, lineId, 100);
 
   // The address it had before it joined BOLs still opens it, filters and all.
   await page.goto(`/despatch/history?customer=${code}`);

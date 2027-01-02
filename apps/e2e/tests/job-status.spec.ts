@@ -9,7 +9,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { press, says } from "./screen.ts";
+import { says } from "./screen.ts";
 
 // Wide enough for every column of the job status table: a narrower screen leaves some out.
 test.use({ viewport: { width: 1680, height: 900 } });
@@ -96,10 +96,9 @@ test("shows the job as a status table: facts, a row a step, and which steps are 
   await expect(tick).toHaveAttribute("aria-pressed", "false");
   await tick.click();
   await expect(page.getByText("Step 10 complete")).toBeVisible();
-  await expect(status.getByRole("button", { name: `Reopen step 10 (${pressCode})` })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    status.getByRole("button", { name: `Reopen step 10 (${pressCode})` }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(rows.nth(1)).toContainText("Complete");
   await expect(rows.nth(2).getByTitle("Step 2 of 2, the current step")).toContainText("Current");
 });

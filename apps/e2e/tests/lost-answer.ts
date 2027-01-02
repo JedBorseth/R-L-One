@@ -13,15 +13,15 @@ export async function loseFirstAnswer(page: Page, tag: string) {
   return () => calls;
 }
 
-/** Keeps every call of `tag` from the server until `release()`. `calls()` is how many were made. */
-export async function holdCalls(page: Page, tag: string) {
+/** Keeps every call (of `tag`, if named) from the server until `release()`. `calls()` is how many were made. */
+export async function holdCalls(page: Page, tag?: string) {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
   let calls = 0;
   await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes(`"${tag}"`)) {
+    if (tag === undefined || route.request().postData()?.includes(`"${tag}"`)) {
       calls += 1;
       await held;
     }

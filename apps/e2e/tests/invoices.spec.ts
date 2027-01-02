@@ -1,8 +1,13 @@
 import type { Page } from "@playwright/test";
 import { canSeedSql, sql } from "./db.ts";
-import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { closeWith, customerNamed, newTaxCode } from "./records.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import {
+  chooseInvoiceCustomer,
+  issue,
+  manualInvoice,
+  openManualInvoice,
+} from "./invoice-helpers.ts";
+import { closeWith, customerNamed, newTaxCode, taxedCustomer } from "./records.ts";
 import {
   choose,
   fillIn,
@@ -21,29 +26,18 @@ test.setTimeout(60_000);
 
 /** A fresh ZZ customer with two manual invoices to issue. */
 async function makeInvoices(rpc: Rpc) {
-  const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code, and these totals carry no tax.
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Invoice Test ${code}`,
-    taxCode: tax.code,
+  const { code } = await taxedCustomer(rpc, "ZZ Invoice Test", {
     addressLines: ["1 Test Lane", "Testville"],
     postcode: "Z0Z 0Z0",
   });
-  const invoiceNos: Array<number> = [];
-  for (const [i, price] of [0.55, 0.62].entries()) {
-    const invoice = await rpc.createManualInvoice({
-      customerCode: code,
-      customerPo: `ZZPO-${code}-${i}`,
-      lines: [
-        { description: "ZZ test carton", quantity: 1000, price },
-        { description: "ZZ test tooling", quantity: 1, price: 50 },
-      ],
-    });
-    invoiceNos.push(invoice.invoiceNo);
-  }
-  return { code, invoiceNos };
+  const make = async (price: number, customerPo: string) => {
+    const carton = { description: "ZZ test carton", quantity: 1000, price };
+    const tooling = { description: "ZZ test tooling", quantity: 1, price: 50 };
+    return (await manualInvoice(rpc, code, [carton, tooling], { customerPo })).invoiceNo;
+  };
+  const first = await make(0.55, `ZZPO-${code}-0`);
+  return { code, first, invoiceNos: [first, await make(0.62, `ZZPO-${code}-1`)] as const };
 }
 
 /** Opens the register and narrows it to one customer through the search box. */
@@ -73,8 +67,7 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   page,
   rpc,
 }) => {
-  const { code, invoiceNos } = await makeInvoices(rpc);
-  const [first] = invoiceNos as [number, number];
+  const { code, first } = await makeInvoices(rpc);
   await openRegister(page, code);
   await expect(rowWith(page, code)).toHaveCount(2);
 
@@ -91,8 +84,7 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
 });
 
 test("links from the invoice sheet to the invoice's own page", async ({ page, rpc }) => {
-  const { code, invoiceNos } = await makeInvoices(rpc);
-  const [first] = invoiceNos as [number, number];
+  const { code, first } = await makeInvoices(rpc);
   await openRegister(page, code);
   await rowOf(page, first).click();
   await page.getByRole("dialog").getByRole("link", { name: "Open full page" }).click();
@@ -178,30 +170,30 @@ test("reaches an invoice older than the register's 12 months by its date", async
   rpc,
 }) => {
   const { code, invoiceNos } = await makeInvoices(rpc);
-  const old = invoiceNos[0]!;
+  const [old, recent] = invoiceNos;
   await rpc.issueInvoices({ invoiceNos: [old], invoiceDate: "2020-03-02" });
   await rpc.markInvoicesPosted({ invoiceNos: [old], postingRef: "ZZ-OLD" });
 
   // The other one is dated today: the register has it and not the old one.
   await openRegister(page, code);
-  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible();
+  await expect(rowOf(page, recent)).toBeVisible();
   await expect(rowOf(page, old)).toHaveCount(0);
 
   await fillIn(page, { "Dated from": "2020-03-01", "Dated to": "2020-03-31" });
   await expect(page).toHaveURL(/from=2020-03-01.*to=2020-03-31/);
   await expect(rowOf(page, old)).toBeVisible();
-  await expect(rowOf(page, invoiceNos[1]!)).toHaveCount(0);
+  await expect(rowOf(page, recent)).toHaveCount(0);
 
   await page.getByRole("link", { name: "Show the last 12 months" }).click();
-  await expect(rowOf(page, invoiceNos[1]!)).toBeVisible();
+  await expect(rowOf(page, recent)).toBeVisible();
 });
 
 test("names each tax code on a manual invoice and warns about one with no rate", async ({
   page,
+  rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const { request } = page;
-  const rated = await newTaxCode(rpcOf(request), 5);
+  const rated = await newTaxCode(rpc, 5);
   // Like a code imported from OrderlineBOX: no description and no rate. Setup refuses a tax
   // code without a rate, so only the importer (here, SQL) makes one.
   const unrated = testCode("TX", 10);
@@ -210,7 +202,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
      VALUES ('tax_code', $1, '', '{}')`,
     [unrated],
   );
-  const code = await customerNamed(rpcOf(request), "ZZ Tax Label", {
+  const code = await customerNamed(rpc, "ZZ Tax Label", {
     taxCode: unrated,
     addressLines: ["1 Test Lane"],
     postcode: "Z0Z 0Z0",
@@ -229,8 +221,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
   await says(warning, `Tax code ${unrated} has no rate set`, "Setup > Codes");
 
   // A code with a rate reads by its description, and the warning goes.
-  await taxPicker.click();
-  await page.getByRole("option", { name: rated.label, exact: true }).click();
+  await choose(dialog, "Tax code, line 1", rated.label, { exact: true });
   await expect(taxPicker).toHaveText(rated.label);
   await expect(warning).toBeHidden();
 
@@ -240,8 +231,7 @@ test("names each tax code on a manual invoice and warns about one with no rate",
 });
 
 test("voids a pending manual invoice after asking for a reason", async ({ page, rpc }) => {
-  const { code, invoiceNos } = await makeInvoices(rpc);
-  const [first] = invoiceNos as [number, number];
+  const { code, first } = await makeInvoices(rpc);
   await openRegister(page, code);
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
@@ -267,9 +257,8 @@ test("raises credit notes against an issued invoice, never more than was invoice
   page,
   rpc,
 }) => {
-  const { code, invoiceNos } = await makeInvoices(rpc);
-  const [first] = invoiceNos as [number, number];
-  await rpc.issueInvoices({ invoiceNos: [first] });
+  const { code, first } = await makeInvoices(rpc);
+  await issue(rpc, first);
 
   // From the invoice page: credit part of the first line.
   await page.goto(`/invoices/${first}`);

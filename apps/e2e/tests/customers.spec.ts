@@ -1,6 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { newCustomerForm, openCustomers } from "./customer-helpers.ts";
 import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
+import { holdCalls } from "./lost-answer.ts";
+import { chooseCustomer } from "./pickers.ts";
 import { addCode, closeWith, customerNamed, newTaxCode } from "./records.ts";
 import {
   choose,
@@ -13,17 +16,6 @@ import {
   says,
 } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
-
-/**
- * Open the list and wait until it has loaded. The list renders only in the
- * browser, so once it shows, React has hydrated and the buttons work.
- */
-async function openCustomers(page: Page) {
-  await page.goto("/customers");
-  await expect(
-    page.getByRole("table").or(page.getByText("No customers yet")).first(),
-  ).toBeVisible();
-}
 
 /** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
@@ -38,6 +30,18 @@ async function addCustomer(page: Page, code: string, name: string) {
   return dialog;
 }
 
+/** The one row left says `text`. */
+async function onlyRow(rows: Locator, text: string) {
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(text);
+}
+
+/** The top of a customer's record, with its name and badges. */
+const recordHeader = (page: Page) =>
+  page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+
+const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+
 test("creates a customer and opens its record", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);
@@ -45,9 +49,7 @@ test("creates a customer and opens its record", async ({ page }) => {
   await addCustomer(page, code, "ZZ Playwright Test Co");
 
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
-  await expect(
-    page.getByRole("heading", { level: 1, name: "ZZ Playwright Test Co" }),
-  ).toBeVisible();
+  await expect(title(page, "ZZ Playwright Test Co")).toBeVisible();
   await expect(page.getByRole("tab", { name: /Orders/ })).toBeVisible();
   await expect(page.getByRole("tabpanel").getByText("No orders yet")).toBeVisible();
 });
@@ -58,22 +60,8 @@ test("Enter goes through a new customer's boxes to the save button, and nothing 
 }) => {
   const code = testCode();
   const tax = await newTaxCode(rpc);
-  let saves = 0;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"createCustomer"')) {
-      saves += 1;
-      await held;
-    }
-    await route.continue();
-  });
-  await openCustomers(page);
-  const dialog = await openDialog(page, "New customer", "New customer");
-  await fillIn(dialog, { Code: code, Name: "ZZ Half Filled Co" }, { exact: true });
-  await choose(dialog, "Tax code", tax.label, { exact: true });
+  const saves = await holdCalls(page, "createCustomer");
+  const dialog = await newCustomerForm(page, code, "ZZ Half Filled Co", tax.label);
 
   // Everything it needs is there, so the browser would have saved it here.
   const province = dialog.getByLabel("Province / state", { exact: true });
@@ -84,7 +72,7 @@ test("Enter goes through a new customer's boxes to the save button, and nothing 
   await expect(postcode).toBeFocused();
   await postcode.fill("T0Z 1A1");
   await expect(dialog).not.toHaveAttribute("data-saving");
-  expect(saves).toBe(0);
+  expect(saves.calls()).toBe(0);
 
   // From the last box it goes to the button that saves, and there it saves.
   const shipsToBilling = dialog.getByRole("checkbox", { name: "Ships to the billing address" });
@@ -92,25 +80,22 @@ test("Enter goes through a new customer's boxes to the save button, and nothing 
   await shipsToBilling.press("Enter");
   const add = dialog.getByRole("button", { name: "Add customer" });
   await expect(add).toBeFocused();
-  expect(saves).toBe(0);
+  expect(saves.calls()).toBe(0);
   await add.press("Enter");
   await expect(dialog).toHaveAttribute("data-saving", "");
   await postcode.click({ force: true });
   await postcode.pressSequentially("X");
   await expect(postcode).toHaveValue("T0Z 1A1");
-  release();
+  saves.release();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
-  expect(saves).toBe(1);
+  expect(saves.calls()).toBe(1);
 });
 
 test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
   page,
   rpc,
 }) => {
-  // Three different codes: made in the same millisecond, two differ only by one random character.
-  const codes = new Set<string>();
-  while (codes.size < 3) codes.add(testCode());
-  const [tag, near, far] = [...codes] as [string, string, string];
+  const [tag, near, far] = [testCode(), testCode(), testCode()];
   await rpc.createCustomer({
     code: near,
     name: `ZZ Near ${tag}`,
@@ -154,11 +139,9 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   await expect(rows.first()).toContainText(far);
 
   await page.getByLabel("Search").fill(`${tag.toLowerCase()} road`);
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(near);
+  await onlyRow(rows, near);
   await page.getByLabel("Search").fill(`zedton ${tag}`);
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(far);
+  await onlyRow(rows, far);
 
   // Links saved when the list had those columns still open it, and still filter by credit.
   for (const sort of ["postcode", "-creditStatus", "-createdAt"]) {
@@ -166,8 +149,7 @@ test("lists where a customer is, finds it by street or city, and says it is on s
     await expect(rows).toHaveCount(2);
   }
   await page.goto(`/customers?q=${tag}&f=creditStatus:on_stop`);
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(near);
+  await onlyRow(rows, near);
 });
 
 test("lists customers before prospects, and either on its own", async ({ page, rpc }) => {
@@ -181,11 +163,9 @@ test("lists customers before prospects, and either on its own", async ({ page, r
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(customer);
   await page.getByRole("tab", { name: "Prospects", exact: true }).click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(prospect);
+  await onlyRow(rows, prospect);
   await page.getByRole("tab", { name: "Customers", exact: true }).click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(customer);
+  await onlyRow(rows, customer);
   await page.getByRole("tab", { name: "Everyone", exact: true }).click();
   await expect(rows).toHaveCount(2);
 });
@@ -205,7 +185,7 @@ test("edits a customer and adds a contact", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);
   await addCustomer(page, code, "ZZ Edit Me Ltd");
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Edit Me Ltd" })).toBeVisible();
+  await expect(title(page, "ZZ Edit Me Ltd")).toBeVisible();
 
   const sheet = await openDialog(page, "Edit", /Edit ZZ Edit Me Ltd/);
   // The whole account is in view on an office screen, first field to last, without scrolling.
@@ -217,7 +197,7 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await sheet.getByLabel("Name", { exact: true }).fill("ZZ Edited Ltd");
   await fillIn(sheet, { "Payment terms": "Net 45", City: "Zedton", Province: "on" });
   await closeWith(sheet, "Save");
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Edited Ltd" })).toBeVisible();
+  await expect(title(page, "ZZ Edited Ltd")).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).click();
   await expect(page.getByRole("tabpanel", { name: "Details" })).toContainText("Net 45");
   await expect(page.getByRole("region", { name: "Bill to" })).toContainText("Zedton ON");
@@ -266,17 +246,13 @@ test("flags an account as a cash account for export", async ({ page, rpc }) => {
   await sheet.getByLabel("Apply delivery charge").check();
   await closeWith(sheet, "Save");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByText("Cash account")).toBeVisible();
-  await expect(header.getByText("Export", { exact: true })).toBeVisible();
+  await expect(recordHeader(page).getByText("Cash account")).toBeVisible();
+  await expect(recordHeader(page).getByText("Export", { exact: true })).toBeVisible();
   await expect(page.getByRole("tabpanel", { name: "Details" }).getByText("Applies")).toBeVisible();
 });
 
 test("sets an account's codes, email invoices and delivery restrictions", async ({ page, rpc }) => {
-  // Made in the same millisecond, two codes differ only by one random character.
-  const codes = new Set<string>();
-  while (codes.size < 3) codes.add(testCode());
-  const [code, classification, lapsed] = [...codes] as [string, string, string];
+  const [code, classification, lapsed] = [testCode(), testCode(), testCode()];
   await addCode(rpc, "lapsed_reason", lapsed, "ZZ Closed down");
   await addCode(rpc, "classification", classification, "ZZ Cartons", {
     marginFromPct: 20,
@@ -315,26 +291,20 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
 });
 
 test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) => {
-  // Made in the same millisecond, two codes differ only by one random character.
-  const codes = new Set<string>();
-  while (codes.size < 4) codes.add(testCode());
-  const [code, area, sector, source] = [...codes] as [string, string, string, string];
+  const [code, area, sector, source] = [testCode(), testCode(), testCode(), testCode()];
   const tables = [
     { kind: "area", code: area, description: "ZZ North", label: "Area" },
     { kind: "sector", code: sector, description: "ZZ Food", label: "Sector" },
     { kind: "enquiry_source", code: source, description: "ZZ Trade show", label: "Enquiry source" },
   ];
-  for (const { kind, code: refCode, description } of tables) {
-    await addCode(rpc, kind, refCode, description);
-  }
+  for (const table of tables) await addCode(rpc, table.kind, table.code, table.description);
   await rpc.createCustomer({ code, name: "ZZ Sourced Ltd", accountType: "prospect" });
   await openPage(page, `/customers/${code}?tab=details`, "ZZ Sourced Ltd");
 
   // A prospect has the same Edit window as a customer.
   const sheet = await openDialog(page, "Edit", /Edit ZZ Sourced Ltd/, { exact: true });
   for (const { code: refCode, description, label } of tables) {
-    await sheet.getByRole("combobox", { name: label, exact: true }).click();
-    await page.getByRole("option", { name: `${refCode} · ${description}`, exact: true }).click();
+    await choose(sheet, label, `${refCode} · ${description}`, { exact: true });
   }
   await closeWith(sheet, "Save");
 
@@ -346,10 +316,7 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
 });
 
 test("changes an account's code and refuses one another account has", async ({ page, rpc }) => {
-  // Made in the same millisecond, two codes differ only by one random character.
-  const codes = new Set<string>();
-  while (codes.size < 3) codes.add(testCode());
-  const [code, newCode, taken] = [...codes] as [string, string, string];
+  const [code, newCode, taken] = [testCode(), testCode(), testCode()];
   await rpc.createCustomer({ code, name: "ZZ Miskeyed Ltd" });
   await rpc.createCustomer({ code: taken, name: "ZZ Taken Ltd" });
   await openPage(page, `/customers/${code}`, "ZZ Miskeyed Ltd");
@@ -365,12 +332,11 @@ test("changes an account's code and refuses one another account has", async ({ p
   await field.fill(newCode);
   await press(dialog, "Change code");
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
+  await expect(title(page, "ZZ Miskeyed Ltd")).toBeVisible();
 });
 
 test("records the checks and converts a prospect under a new code", async ({ page, rpc }) => {
-  const code = testCode();
-  const newCode = testCode();
+  const [code, newCode] = [testCode(), testCode()];
   const tax = await newTaxCode(rpc);
   await rpc.createCustomer({
     code,
@@ -402,9 +368,8 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await press(convert, "Convert");
 
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByText("Customer", { exact: true })).toBeVisible();
-  await expect(header.getByText("Cash account")).toBeVisible();
+  await expect(recordHeader(page).getByText("Customer", { exact: true })).toBeVisible();
+  await expect(recordHeader(page).getByText("Cash account")).toBeVisible();
   await expect(page.getByRole("button", { name: "Convert to customer" })).toHaveCount(0);
   // The new code's record opens on its first tab.
   await page.getByRole("tab", { name: "Details" }).click();
@@ -421,8 +386,7 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   const sheet = await openDialog(page, "Edit", /Edit ZZ Pipeline/);
   await choose(sheet, "Stage", "Quoted", { exact: true });
   await closeWith(sheet, "Save");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByText("Quoted", { exact: true })).toBeVisible();
+  await expect(recordHeader(page).getByText("Quoted", { exact: true })).toBeVisible();
 
   // The list shows it, and its Stage filter keeps it while leaving out accounts with none.
   await page.goto(`/customers?q=${code}&f=stage:quoted`);
@@ -436,7 +400,7 @@ test("lists the account's contact log", async ({ page, rpc }) => {
   const code = testCode();
   await openCustomers(page);
   await addCustomer(page, code, "ZZ Contact Log Ltd");
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Contact Log Ltd" })).toBeVisible();
+  await expect(title(page, "ZZ Contact Log Ltd")).toBeVisible();
 
   await rpc.logCustomerActivity({
     customerCode: code,
@@ -460,9 +424,7 @@ test("merges a customer entered twice, and the duplicate points at the one that 
   page,
   rpc,
 }) => {
-  const codes = new Set<string>();
-  while (codes.size < 3) codes.add(testCode());
-  const [twice, kept, usd] = [...codes] as [string, string, string];
+  const [twice, kept, usd] = [testCode(), testCode(), testCode()];
   await rpc.createCustomer({ code: twice, name: `ZZ Twice ${twice}` });
   await rpc.createCustomer({ code: kept, name: `ZZ Kept ${kept}` });
   await rpc.createCustomer({ code: usd, name: `ZZ Dollars ${usd}`, currencyCode: "USD" });
@@ -471,18 +433,13 @@ test("merges a customer entered twice, and the duplicate points at the one that 
 
   const dialog = await openDialog(page, "Merge into…", /^Merge ZZ Twice/);
   const go = dialog.getByRole("button", { name: "Merge customers" });
-  const pick = async (code: string) => {
-    await dialog.getByRole("combobox", { name: "Customer that stays" }).click();
-    await page.getByPlaceholder("Search customer name or code…").fill(code);
-    await page.getByRole("option").filter({ hasText: code }).click();
-  };
   await expect(go).toBeDisabled();
   // Two currencies can't be put together: it says so, and there is nothing to press.
-  await pick(usd);
+  await chooseCustomer(dialog, usd, "Customer that stays");
   await expect(dialog.getByRole("alert")).toContainText("USD");
   await expect(go).toBeDisabled();
 
-  await pick(kept);
+  await chooseCustomer(dialog, kept, "Customer that stays");
   await expect(dialog.getByRole("region", { name: "What moves" })).toContainText("1 contact");
   await go.click();
   await expect(page).toHaveURL(new RegExp(`/customers/${kept}$`));
@@ -497,20 +454,17 @@ test("merges a customer entered twice, and the duplicate points at the one that 
 });
 
 test("filters customers by their analysis codes", async ({ page, rpc }) => {
-  const codes = new Set<string>();
-  while (codes.size < 3) codes.add(testCode());
-  const [inArea, elsewhere, area] = [...codes] as [string, string, string];
+  const [inArea, elsewhere, area] = [testCode(), testCode(), testCode()];
   await addCode(rpc, "area", area, `ZZ Area ${area}`);
   await rpc.createCustomer({ code: inArea, name: `ZZ Filed ${area}`, areaCode: area });
   await rpc.createCustomer({ code: elsewhere, name: `ZZ Filed ${area}` });
 
   await openCustomers(page);
   await page.getByLabel("Search").fill(`ZZ Filed ${area}`);
-  const row = (code: string) => rowWith(page, code);
-  await expect(row(inArea)).toBeVisible();
-  await expect(row(elsewhere)).toBeVisible();
+  await expect(rowWith(page, inArea)).toBeVisible();
+  await expect(rowWith(page, elsewhere)).toBeVisible();
   await press(page, "Filter by Area");
   await page.getByRole("option", { name: new RegExp(area) }).click();
-  await expect(row(elsewhere)).toHaveCount(0);
-  await expect(row(inArea)).toBeVisible();
+  await expect(rowWith(page, elsewhere)).toHaveCount(0);
+  await expect(rowWith(page, inArea)).toBeVisible();
 });

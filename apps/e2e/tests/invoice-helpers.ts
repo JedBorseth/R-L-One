@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { Rpc } from "./fixtures.ts";
 import { press } from "./screen.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -48,3 +49,25 @@ export async function pickInvoiceLineItem(page: Page, dialog: Locator, text: str
     await expect(trigger).toContainText(text, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 }
+
+type ManualInvoice = Parameters<Rpc["createManualInvoice"]>[0];
+
+/** A manual invoice for the customer, not issued yet. `more` is the rest of its heading. */
+export const manualInvoice = (
+  rpc: Rpc,
+  customerCode: string,
+  lines: ManualInvoice["lines"] = [{ description: "ZZ boxes", quantity: 1, price: 100 }],
+  more: Omit<ManualInvoice, "customerCode" | "lines"> = {},
+) => rpc.createManualInvoice({ customerCode, ...more, lines });
+
+/** Issues an invoice or a credit note. */
+export const issue = (rpc: Rpc, invoiceNo: number) =>
+  rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+
+/** A credit note for `quantity` of one line of an invoice, for goods the customer kept. */
+export const creditNote = (
+  rpc: Rpc,
+  invoiceNo: number,
+  narrative: string,
+  line: { invoiceLineId: number; quantity: number; price?: number },
+) => rpc.createCreditNote({ invoiceNo, narrative, goodsBack: "not_returned", lines: [line] });

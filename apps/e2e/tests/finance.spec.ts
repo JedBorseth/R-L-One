@@ -1,8 +1,9 @@
 import * as NodeFs from "node:fs/promises";
 import { addDays, businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { issue, manualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./print-helpers.ts";
-import { addCode, closeWith, customerNamed, newTaxCode, priceAndApprove } from "./records.ts";
+import { addCode, approvedItem, closeWith, customerNamed, taxedCustomer } from "./records.ts";
 import {
   choose,
   contains,
@@ -25,16 +26,11 @@ test.describe.configure({ timeout: 120_000 });
 
 /** An issued manual invoice for a new ZZ customer: 100 at 2.00, zero-rated. */
 async function issuedInvoice(rpc: Rpc) {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Finance ${code}`, taxCode: tax.code });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    customerPo: "ZZ-PO-OLD",
-    lines: [{ description: "ZZ finance boxes", quantity: 100, price: 2, costPrice: 1 }],
-  });
-  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-  return { code, invoiceNo: invoice.invoiceNo };
+  const { code } = await taxedCustomer(rpc, "ZZ Finance");
+  const boxes = { description: "ZZ finance boxes", quantity: 100, price: 2, costPrice: 1 };
+  const { invoiceNo } = await manualInvoice(rpc, code, [boxes], { customerPo: "ZZ-PO-OLD" });
+  await issue(rpc, invoiceNo);
+  return { code, invoiceNo };
 }
 
 test("amends an issued invoice with a reason and shows who changed what", async ({ page, rpc }) => {
@@ -50,10 +46,8 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await closeWith(dialog, "Save amendment");
 
   await expect(page.getByText("Amendments", { exact: true })).toBeVisible();
-  const priceRow = rowWith(page, "Price, line 1");
-  await says(priceRow, "2.5", "ZZ price agreed after issue");
-  const quantityRow = rowWith(page, "Quantity, line 1");
-  await says(quantityRow, "100", "80");
+  await says(rowWith(page, "Price, line 1"), "2.5", "ZZ price agreed after issue");
+  await says(rowWith(page, "Quantity, line 1"), "100", "80");
   await expect(rowWith(page, "ZZ-PO-NEW").first()).toBeVisible();
 
   // Posted, it is corrected by a credit note: Amend goes.
@@ -131,10 +125,7 @@ test("an invoice amended after its export is listed until QuickBooks is correcte
 
 test("lists void numbers with why, for the auditor", async ({ page, rpc }) => {
   const { code } = await issuedInvoice(rpc);
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ typed twice", quantity: 1, price: 5, costPrice: 1 }],
-  });
+  const { invoiceNo } = await manualInvoice(rpc, code);
   await rpc.voidInvoice({ invoiceNo, reason: "ZZ typed twice by mistake" });
 
   await page.goto("/finance/export");
@@ -144,18 +135,9 @@ test("lists void numbers with why, for the auditor", async ({ page, rpc }) => {
 
 test("a credit override lets one order through for an account on stop", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ On stop");
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ override carton",
-    length16ths: 192,
-    width16ths: 160,
-    depth16ths: 128,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 500, priceEach: 2 }]);
+  const specNo = await approvedItem(rpc, code, "ZZ override carton");
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
-  const order = { specNo: spec.specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
+  const order = { specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
 
   await page.goto(`/finance/credit-overrides?customer=${code}`);
   await expect(page.getByRole("heading", { name: "Credit overrides" })).toBeVisible();
@@ -244,51 +226,41 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   );
 
   // Period end, with an invoice still to issue: the list of what to finish says so.
-  const customerCode = testCode();
-  // An invoice needs a tax code to be issued.
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({
-    code: customerCode,
-    name: `ZZ Period ${customerCode}`,
-    taxCode: tax.code,
-  });
-  const pending = await rpc.createManualInvoice({
-    customerCode,
-    invoiceDate: open!.endsOn,
-    lines: [{ description: "ZZ late boxes", quantity: 1, price: 5 }],
-  });
+  const { code } = await taxedCustomer(rpc, "ZZ Period");
+  const pending = await manualInvoice(rpc, code, undefined, { invoiceDate: open!.endsOn });
   await page.reload();
   const current = page.getByTestId("current-period");
+  const period = current.locator(".font-mono").first();
   await expect(current).toBeVisible();
   await says(page.getByTestId("month-end-list"), /[1-9][\d,]* pending sales invoice/);
-  const before = (await current.locator(".font-mono").first().textContent()) ?? "";
+  const before = (await period.textContent()) ?? "";
   await press(page, `Close ${monthName(open!.startsOn)}`);
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText(`Close ${monthName(open!.startsOn)}?`);
   // The pending invoice raised above would go into the next period: said before closing.
   await expect(confirm.getByTestId("pending-warning")).toContainText("still pending");
   await closeWith(confirm, "Close period");
-  await expect(current.locator(".font-mono").first()).not.toHaveText(before);
+  await expect(period).not.toHaveText(before);
   await expect(rowWith(page, before).first()).toContainText("Closed");
 
   // Its date is in the closed month: the invoice is issued dated today, said before it is saved.
   await page.goto(`/invoices/${pending.invoiceNo}`);
   await press(page, "Issue", { exact: true, timeout: 30_000 });
-  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
-  const moved = issue.getByRole("status", { name: "Dated in a closed month" });
+  const dialog = page.getByRole("dialog", { name: "Issue 1 document?" });
+  const moved = dialog.getByRole("status", { name: "Dated in a closed month" });
   await expect(moved).toContainText(`Invoice ${pending.invoiceNo} is dated`);
   await expect(moved).toContainText("in a closed month, so it is issued dated");
   // A date typed in the closed month is refused, with the first one allowed.
-  await issue.getByLabel("Invoice date").fill(open!.endsOn);
-  await expect(issue.getByText("whose figures can't change: use")).toBeVisible();
-  await press(issue, "Issue", { exact: true });
-  await expect(issue.getByText("is in a closed accounting period")).toBeVisible();
+  await dialog.getByLabel("Invoice date").fill(open!.endsOn);
+  await expect(dialog.getByText("whose figures can't change: use")).toBeVisible();
+  await press(dialog, "Issue", { exact: true });
+  await expect(dialog.getByText("is in a closed accounting period")).toBeVisible();
   // One after the last account year has no period to go in, and the dialog says what to do.
-  const noPeriod = issue.getByRole("status", { name: "No accounting period" });
+  const noPeriod = dialog.getByRole("status", { name: "No accounting period" });
   const lastDay = (await readCalendar()).years.at(-1)!.periods.at(-1)!.endsOn;
-  await issue.getByLabel("Invoice date").fill(lastDay);
+  await dialog.getByLabel("Invoice date").fill(lastDay);
   await expect(noPeriod).toHaveCount(0);
-  await issue.getByLabel("Invoice date").fill(addDays(lastDay, 1));
+  await dialog.getByLabel("Invoice date").fill(addDays(lastDay, 1));
   await expect(noPeriod).toContainText(
     `There is no accounting period for ${monthName(addDays(lastDay, 1))}: create next year in`,
   );
@@ -298,13 +270,13 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await expect(toPeriods).toHaveAttribute("tabindex", "-1");
   // Years further on, next year alone is not enough.
   const farYear = Number(lastDay.slice(0, 4)) + 4;
-  await issue.getByLabel("Invoice date").fill(`${farYear}-01-15`);
+  await dialog.getByLabel("Invoice date").fill(`${farYear}-01-15`);
   await expect(noPeriod).toContainText(
     `Account years up to ${farYear} are needed: create them in Accounting periods`,
   );
-  await issue.getByLabel("Invoice date").fill("");
-  await press(issue, "Issue", { exact: true });
-  await expect(issue).toBeHidden();
+  await dialog.getByLabel("Invoice date").fill("");
+  await press(dialog, "Issue", { exact: true });
+  await expect(dialog).toBeHidden();
   const issued = await rpc.getInvoice({ invoiceNo: pending.invoiceNo });
   expect(issued.status).toBe("issued");
   expect(issued.invoiceDate > open!.endsOn).toBe(true);
@@ -312,71 +284,54 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await page.goto("/finance/calendar");
   await expect(current).toBeVisible();
   // A colleague closes the period while this confirmation is open: it closes nothing more.
-  const label = (await current.locator(".font-mono").first().textContent()) ?? "";
+  const label = (await period.textContent()) ?? "";
   const second = (await readCalendar()).current!;
   const { yearNo, periodNo } = second;
   await press(page, `Close ${monthName(second.startsOn)}`);
   await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
   await rpc.closeAccountingPeriod({ yearNo, periodNo });
-  await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
-    label,
-    { timeout: 25_000 },
-  );
-  const after = await page
-    .locator('[data-testid="current-period"] .font-mono')
-    .first()
-    .textContent();
+  await expect(period).not.toHaveText(label, { timeout: 25_000 });
+  const after = await period.textContent();
   await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
   await press(confirm, "Close period");
   await expect(confirm.getByRole("alert")).toBeVisible();
   await press(confirm, "Cancel");
-  await expect(current.locator(".font-mono").first()).toHaveText(after ?? "");
+  await expect(period).toHaveText(after ?? "");
 
   // An Admin opens the last one closed again, with a reason, which the page keeps.
   await press(page, `Reopen ${monthName(second.startsOn)}`);
   const reopen = page.getByRole("dialog", { name: `Reopen ${monthName(second.startsOn)}?` });
   await isRefused(reopen, "Reopen period", "Say why");
-  const why = `ZZ late freight bill ${customerCode}`;
+  const why = `ZZ late freight bill ${code}`;
   await reopen.getByLabel("Why it is opened again").fill(why);
   await closeWith(reopen, "Reopen period");
-  await expect(current.locator(".font-mono").first()).toHaveText(label);
+  await expect(period).toHaveText(label);
   await expect(rowWith(page, why)).toContainText("Reopened");
 });
 
 test("adds up a period's sales tax, an invoice of two lines once", async ({ page, rpc }) => {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, 5);
-  await rpc.createCustomer({ code, name: `ZZ Tax ${code}`, taxCode: tax.code });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [
-      { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
-      { description: "ZZ plates", quantity: 1, price: 100 },
-    ],
-  });
-  await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+  const { code, tax } = await taxedCustomer(rpc, "ZZ Tax", { ratePct: 5 });
+  const { invoiceNo } = await manualInvoice(rpc, code, [
+    { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
+    { description: "ZZ plates", quantity: 1, price: 100 },
+  ]);
+  await issue(rpc, invoiceNo);
 
   const today = businessDaysFromToday(0);
   await openPage(page, `/finance/sales-tax?from=${today}&to=${today}`, "Sales tax");
   // The tax code is this test's own, so its row is this invoice alone: 5% of $300, not of $600.
-  const row = rowWith(page, tax.code);
-  await says(row, "$300.00", "$15.00");
+  await says(rowWith(page, tax.code), "$300.00", "$15.00");
 });
 
 test("shows what each rep sold and their commission, plates left out", async ({ page, rpc }) => {
-  const code = testCode();
-  const rep = `R${code.slice(-7)}`;
-  const tax = await newTaxCode(rpc, 0);
+  const rep = testCode("R", 8);
   await addCode(rpc, "rep", rep, `ZZ Rep ${rep}`);
-  await rpc.createCustomer({ code, name: `ZZ Rep sales ${code}`, taxCode: tax.code, repCode: rep });
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [
-      { description: "ZZ rep boxes", quantity: 100, price: 12 },
-      { description: "ZZ print plates", quantity: 1, price: 300 },
-    ],
-  });
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  const { code } = await taxedCustomer(rpc, "ZZ Rep sales", { repCode: rep });
+  const { invoiceNo } = await manualInvoice(rpc, code, [
+    { description: "ZZ rep boxes", quantity: 100, price: 12 },
+    { description: "ZZ print plates", quantity: 1, price: 300 },
+  ]);
+  await issue(rpc, invoiceNo);
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.locator("main")).toContainText(`ZZ Rep ${rep}`);
 
@@ -388,10 +343,8 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
   await expect(rowWith(page, `ZZ Rep ${rep}`)).toContainText("Commission 5%");
 
   await page.goto("/reports/sales-by-rep");
-  const totals = rowWith(
-    page.getByRole("table", { name: "Sales by rep", exact: true }),
-    `ZZ Rep ${rep}`,
-  );
+  const reps = page.getByRole("table", { name: "Sales by rep", exact: true });
+  const totals = rowWith(reps, `ZZ Rep ${rep}`);
   await says(totals, "$1,500.00", "$1,200.00", "5%", "$60.00");
   await totals.getByRole("link", { name: `ZZ Rep ${rep}` }).click();
   const invoices = page.getByRole("table", { name: "Invoices", exact: true });

@@ -1,34 +1,28 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { emailForRoles } from "./auth.ts";
-import { businessDaysFromToday, shownDate } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { isRefused, linksTo, openDialog, press, says, shows } from "./screen.ts";
-import { delivery, testDate } from "./transport-helpers.ts";
+import {
+  fitsWidth,
+  isRefused,
+  linksTo,
+  openDialog,
+  photo,
+  press,
+  says,
+  shows,
+  signOn,
+} from "./screen.ts";
+import { delivery, ON_MAP, testDate, tripWith } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
-/** A 1×1 PNG, standing in for the camera. */
-const PHOTO = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-const today = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(new Date());
-
-/** A squiggle on the signature pad. */
-async function sign(page: Page, pad: Locator) {
-  await expect(page).toHaveURL(/[?&]stop=\d/);
-  await pad.scrollIntoViewIfNeeded();
-  const box = await pad.boundingBox();
-  if (!box) throw new Error("no signature pad");
-  await page.mouse.move(box.x + 30, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 90, box.y + 30, { steps: 5 });
-  await page.mouse.move(box.x + 160, box.y + box.height - 30, { steps: 5 });
-  await page.mouse.up();
+/** Signs the delivery form: once it is the page's own, which its address says. */
+async function sign(form: Locator) {
+  await expect(form.page()).toHaveURL(/[?&]stop=\d/);
+  await signOn(form.getByLabel(/^Signature: sign/));
 }
 
 test("a driver sees their stops on a phone and signs for deliveries, even offline", async ({
@@ -47,23 +41,11 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   const palletSize = `${testCode()} x 48`;
   await rpc.upsertPalletSize({ code: palletSize, description: palletSize, stocked: true });
   const date = testDate();
-  const first = await delivery(
-    rpc,
-    date,
-    { lat: 49.1, lng: -122.3 },
-    { callAheadNote: "Ring the ZZ dock 30 min out", phone: "604-555-0142" },
-  );
-  const second = await delivery(
-    rpc,
-    date,
-    { lat: 49.2, lng: -122.4 },
-    { site: { name: "ZZ Dock", phone: "604-555-0143 313", contactName: "ZZ Dana Dock" } },
-  );
-  const trip = await rpc.createTrip({
-    tripDate: today(),
-    truckCode,
-    despatchNos: [first.despatchNo, second.despatchNo],
-  });
+  const callAhead = { callAheadNote: "Ring the ZZ dock 30 min out", phone: "604-555-0142" };
+  const first = await delivery(rpc, date, ON_MAP, callAhead);
+  const site = { name: "ZZ Dock", phone: "604-555-0143 313", contactName: "ZZ Dana Dock" };
+  const second = await delivery(rpc, date, { lat: 49.2, lng: -122.4 }, { site });
+  const tripNo = await tripWith(rpc, businessToday(), truckCode, first, second);
 
   const page = await pageAs(["driver"]);
   await page.setViewportSize({ width: 375, height: 800 });
@@ -71,7 +53,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   await page.goto("/");
   await expect(page).toHaveURL(/\/driver$/);
   await expect(page.getByRole("heading", { name: "Driver mode" })).toBeVisible();
-  const tripSection = page.getByRole("region", { name: `RT-${trip.tripNo}` });
+  const tripSection = page.getByRole("region", { name: `RT-${tripNo}` });
   const stop1 = tripSection.getByRole("listitem", { name: `Stop 1: ${first.name}` });
   await says(stop1, "1 ZZ Road", `PO PO-${first.code}BOL ${first.despatchNo}`);
   await expect(stop1.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:6045550142");
@@ -94,11 +76,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   await page.context().setOffline(false);
   await called.check();
   await expect(stop1.getByRole("checkbox", { name: `Called ${first.name}` })).toBeChecked();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    ),
-  ).toBeLessThanOrEqual(0);
+  await fitsWidth(page);
 
   // At the door: short by a pallet, with a photo.
   await press(stop1, `Deliver to ${first.name}`);
@@ -118,17 +96,13 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   await press(form, "Count empty pallets collected");
   await form.getByLabel(`Empty pallets ${palletSize}`).fill("4");
   await isRefused(form, "Confirm delivery", "Get a signature first");
-  await sign(page, form.getByLabel(/^Signature: sign/));
+  await sign(form);
   // The phone's Back asks before it throws a signature away.
   await page.goBack();
   const leave = page.getByRole("dialog", { name: "Leave this delivery?" });
   await press(leave, "Stay");
   await expect(form.getByLabel("Received by")).toHaveValue("ZZ Receiver");
-  await form.getByLabel("Photo of the delivery").setInputFiles({
-    name: "delivery.png",
-    mimeType: "image/png",
-    buffer: PHOTO,
-  });
+  await form.getByLabel("Photo of the delivery").setInputFiles(photo("delivery.png"));
   await expect(form.getByRole("img", { name: "Delivery" })).toBeVisible();
   await press(form, "Confirm delivery");
   await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
@@ -143,9 +117,9 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   });
 
   // The trip's BOLs print together, in the order of its stops.
-  await office.goto(`/trips?date=${today()}`);
+  await office.goto(`/trips?date=${businessToday()}`);
   await office
-    .getByRole("article", { name: `RT-${trip.tripNo}` })
+    .getByRole("article", { name: `RT-${tripNo}` })
     .getByRole("link", { name: "Print 2 BOLs" })
     .click({ timeout: 30_000 });
   await expect(office.getByRole("heading", { level: 1 })).toHaveText("2 BOLs to print");
@@ -154,9 +128,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   // The office is told it was signed for before cancelling it.
   await office.goto(`/despatches/${first.despatchNo}`);
   await press(office, "Cancel BOL", { timeout: 30_000 });
-  await expect(
-    office.getByRole("dialog").getByText("ZZ Receiver signed for this shipment."),
-  ).toBeVisible();
+  await shows(office.getByRole("dialog"), "ZZ Receiver signed for this shipment.");
 
   // No signal at the next stop: the signature waits on the phone.
   await page.context().setOffline(true);
@@ -166,16 +138,14 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   await expect(next).toBeVisible();
   await page.goBack();
   await expect(next).toBeHidden();
-  await press(
-    page.getByRole("listitem", { name: `Stop 2: ${second.name}` }),
-    `Deliver to ${second.name}`,
-  );
+  const last = page.getByRole("listitem", { name: `Stop 2: ${second.name}` });
+  await press(last, `Deliver to ${second.name}`);
   await next.getByLabel("Received by").fill("ZZ Second Receiver");
-  await sign(page, next.getByLabel(/^Signature: sign/));
+  await sign(next);
   await press(next, "Confirm delivery");
   await shows(page, "Saved on this phone.", "1 signed delivery waiting to send.");
   await press(page, "All stops");
-  await says(page.getByRole("listitem", { name: `Stop 2: ${second.name}` }), "waiting to send");
+  await says(last, "waiting to send");
 
   // Opened again with no signal, the phone shows the stops it kept and what waits to send, from
   // the address the installed app opens too.
@@ -200,11 +170,8 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
   await expect(page.getByText("1 signed delivery waiting to send.")).toBeHidden({
     timeout: 45_000,
   });
-  await expect(page.getByRole("listitem", { name: `Stop 2: ${second.name}` })).toContainText(
-    "signed by ZZ Second Receiver",
-  );
-  const done = await rpc.getTrip({ tripNo: trip.tripNo });
-  expect(done.status).toBe("done");
+  await expect(last).toContainText("signed by ZZ Second Receiver");
+  expect((await rpc.getTrip({ tripNo })).status).toBe("done");
 
   // The office sees what the driver recorded on the BOL.
   await office.goto(`/despatches/${first.despatchNo}`);
@@ -223,20 +190,16 @@ test("a driver is told a load was refused, or that the office cancelled it", asy
 }) => {
   const { truckCode, driverCode } = await newTruckAndDriver({ maxWeightLb: 5000 });
   const date = testDate();
-  const refused = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
+  const refused = await delivery(rpc, date, ON_MAP);
   const cancelled = await delivery(rpc, date, { lat: 49.2, lng: -122.4 });
-  await rpc.createTrip({
-    tripDate: date,
-    truckCode,
-    despatchNos: [refused.despatchNo, cancelled.despatchNo],
-  });
+  await tripWith(rpc, date, truckCode, refused, cancelled);
   await page.goto(`/driver?driver=${driverCode}&date=${date}`);
   await press(page, `Deliver to ${refused.name}`, { timeout: 30_000 });
   let form = page.getByRole("region", { name: `Deliver to ${refused.name}` });
   await form.getByLabel("Received by").fill("ZZ Receiver");
   await form.getByRole("radio", { name: "Refused" }).click();
   await form.getByLabel("What happened? (required)").fill("ZZ wrong size");
-  await sign(page, form.getByLabel(/^Signature: sign/));
+  await sign(form);
   await press(form, "Confirm delivery");
   await expect(page.getByRole("heading", { name: "Refused" })).toBeVisible();
 
@@ -244,7 +207,7 @@ test("a driver is told a load was refused, or that the office cancelled it", asy
   await press(page, `Next stop: ${cancelled.name}`);
   form = page.getByRole("region", { name: `Deliver to ${cancelled.name}` });
   await form.getByLabel("Received by").fill("ZZ Receiver");
-  await sign(page, form.getByLabel(/^Signature: sign/));
+  await sign(form);
   await rpc.cancelDespatch({ despatchNo: cancelled.despatchNo, reason: "ZZ test" });
   await press(form, "Confirm delivery");
   await expect(page.getByRole("heading", { name: "Not taken" })).toBeVisible();
@@ -268,10 +231,8 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     if (!body?.includes('"sentAt"')) return route.fallback();
     await route.continue({ postData: body.replace(/,"sentAt":"[^"]*"/g, "") });
   });
-  const drop = await delivery(rpc, date, { lat: 49.1, lng: -122.3 });
-  const newTrip = () =>
-    rpc.createTrip({ tripDate: date, truckCode, despatchNos: [drop.despatchNo] });
-  const first = await newTrip();
+  const drop = await delivery(rpc, date, ON_MAP);
+  const first = await tripWith(rpc, date, truckCode, drop);
   await page.goto(`/driver?driver=${driverCode}&date=${date}`);
   await press(page, `Not delivered to ${drop.name}`, { timeout: 30_000 });
   const failed = page.getByRole("dialog", { name: `Not delivered: BOL ${drop.despatchNo}` });
@@ -290,35 +251,35 @@ test("a load that comes back goes on another trip, and what was recorded can be 
   await expect(
     page.getByRole("button", { name: `Add BOL ${drop.despatchNo} to a trip` }),
   ).toBeVisible();
-  await expect(page.getByText(`Came back from RT-${first.tripNo}: Customer closed`)).toBeVisible();
+  await expect(page.getByText(`Came back from RT-${first}: Customer closed`)).toBeVisible();
   // Until then it can still be delivered on the first trip.
   await page.goto(`/driver?driver=${driverCode}&date=${date}`);
-  const firstTrip = page.getByRole("region", { name: `RT-${first.tripNo}` });
+  const firstTrip = page.getByRole("region", { name: `RT-${first}` });
   const afterAll = firstTrip.getByRole("button", { name: `Deliver to ${drop.name} after all` });
   await afterAll.click({ timeout: 30_000 });
-  const second = await newTrip();
+  const second = await tripWith(rpc, date, truckCode, drop);
   // The form that was open says where the load is now, before anyone signs.
   const moved = page.getByRole("region", { name: `Deliver to ${drop.name}` });
-  await says(moved.getByRole("alert"), `It is on RT-${second.tripNo} now: deliver it there.`);
+  await says(moved.getByRole("alert"), `It is on RT-${second} now: deliver it there.`);
   await expect(moved.getByRole("button", { name: "Confirm delivery" })).toBeDisabled();
   await press(moved, "All stops");
-  await expect(firstTrip).toContainText(`It is on RT-${second.tripNo} now: deliver it there.`);
+  await expect(firstTrip).toContainText(`It is on RT-${second} now: deliver it there.`);
   await expect(afterAll).toBeHidden();
   // The new trip has it to do, and comes before the one that is done.
-  const secondTrip = page.getByRole("region", { name: `RT-${second.tripNo}` });
+  const secondTrip = page.getByRole("region", { name: `RT-${second}` });
   await expect(secondTrip).toContainText("1 of 1 to go");
   await expect(
     secondTrip.getByRole("button", { name: `Deliver to ${drop.name}`, exact: true }),
   ).toBeVisible();
-  await says(page.getByRole("region", { name: /^RT-/ }).first(), `RT-${second.tripNo}`);
+  await says(page.getByRole("region", { name: /^RT-/ }).first(), `RT-${second}`);
   await page.goto(`/despatches/${drop.despatchNo}`);
   const attempt = page.getByRole("region", { name: "Not delivered" });
-  await says(attempt, new RegExp(`Going again \\d\\d/\\d\\d/98 on RT-${second.tripNo}`));
+  await says(attempt, new RegExp(`Going again \\d\\d/\\d\\d/98 on RT-${second}`));
   await expect(attempt).toContainText("Customer closed");
 
   // Signed for on the second trip, by the wrong name: put right in driver mode.
   await rpc.recordDelivery({
-    tripNo: second.tripNo,
+    tripNo: second,
     despatchNo: drop.despatchNo,
     outcome: "delivered",
     receiverName: "ZZ Wrong Name",
@@ -329,7 +290,7 @@ test("a load that comes back goes on another trip, and what was recorded can be 
     idempotencyKey: `zz-change-${drop.despatchNo}`,
   });
   await page.goto(`/driver?driver=${driverCode}&date=${date}`);
-  const again = page.getByRole("region", { name: `RT-${second.tripNo}` });
+  const again = page.getByRole("region", { name: `RT-${second}` });
   const change = await openDialog(
     again,
     `Change delivery to ${drop.name}`,
@@ -364,20 +325,12 @@ test("a trip still out at midnight stays on the phone until it is done", async (
 }) => {
   const { truckCode, driverCode } = await newTruckAndDriver({ maxWeightLb: 5000 });
   const yesterday = businessDaysFromToday(-1);
-  const drop = await delivery(rpc, yesterday, { lat: 49.1, lng: -122.3 });
-  const trip = await rpc.createTrip({
-    tripDate: yesterday,
-    truckCode,
-    despatchNos: [drop.despatchNo],
-  });
+  const drop = await delivery(rpc, yesterday, ON_MAP);
+  const tripNo = await tripWith(rpc, yesterday, truckCode, drop);
   // One of yesterday's that never left is still the driver's to do.
-  const waiting = await delivery(rpc, yesterday, { lat: 49.1, lng: -122.3 });
-  const notStarted = await rpc.createTrip({
-    tripDate: yesterday,
-    truckCode,
-    despatchNos: [waiting.despatchNo],
-  });
-  await rpc.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
+  const waiting = await delivery(rpc, yesterday, ON_MAP);
+  const notStarted = await tripWith(rpc, yesterday, truckCode, waiting);
+  await rpc.setTripStatus({ tripNo, status: "dispatched" });
   try {
     // The office's new day doesn't lose sight of it.
     const office = await page.context().newPage();
@@ -387,7 +340,7 @@ test("a trip still out at midnight stays on the phone until it is done", async (
       new RegExp(`From ${shownDate(yesterday)}: .*trips? still out, .*trips? not started`),
     );
     await left.getByRole("link", { name: `From ${shownDate(yesterday)}` }).click();
-    await expect(office.getByRole("article", { name: `RT-${trip.tripNo}` })).toBeVisible();
+    await expect(office.getByRole("article", { name: `RT-${tripNo}` })).toBeVisible();
     await office.goto("/trips/schedule?view=board");
     await expect(office.getByRole("region", { name: "Left from earlier days" })).toContainText(
       `From ${shownDate(yesterday)}`,
@@ -397,9 +350,9 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     // The phone's clock is just short of today's midnight, and behind the office's.
     await page.clock.install({ time: new Date(`${businessDaysFromToday(0)}T06:55:00Z`) });
     await page.goto(`/driver?driver=${driverCode}`);
-    const section = page.getByRole("region", { name: `RT-${trip.tripNo}` });
+    const section = page.getByRole("region", { name: `RT-${tripNo}` });
     await expect(section).toContainText(`from ${shownDate(yesterday)}`);
-    await expect(page.getByRole("region", { name: `RT-${notStarted.tripNo}` })).toContainText(
+    await expect(page.getByRole("region", { name: `RT-${notStarted}` })).toContainText(
       `from ${shownDate(yesterday)}: not started`,
     );
     await press(section, `Deliver to ${drop.name}`);
@@ -413,7 +366,7 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     await loaded;
     await expect(form.getByLabel("Received by")).toHaveValue("ZZ Receiver");
     await expect(form.getByRole("alert")).toHaveCount(0);
-    await sign(page, form.getByLabel(/^Signature: sign/));
+    await sign(form);
     const pressed = Date.now();
     await press(form, "Confirm delivery");
     await expect(page.getByText("Signed and sent to the office.")).toBeVisible();
@@ -424,7 +377,7 @@ test("a trip still out at midnight stays on the phone until it is done", async (
     const { delivery: record } = await rpc.getDespatch({ despatchNo: drop.despatchNo });
     expect(Math.abs(Date.parse(record!.capturedAt) - pressed)).toBeLessThan(120_000);
   } finally {
-    await rpc.deleteTrip({ tripNo: notStarted.tripNo });
+    await rpc.deleteTrip({ tripNo: notStarted });
     await rpc.cancelDespatch({ despatchNo: waiting.despatchNo, reason: "ZZ test" });
   }
 });

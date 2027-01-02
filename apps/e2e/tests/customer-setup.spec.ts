@@ -1,16 +1,19 @@
+import { newCustomerForm, openAddresses } from "./customer-helpers.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect, test } from "./fixtures.ts";
+import { manualInvoice } from "./invoice-helpers.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
-import { newJob } from "./print-helpers.ts";
 import { newQuote, openQuote, testCode } from "./quotes-helpers.ts";
-import { addCode, CARTON, closeWith, newTaxCode, priceAndApprove } from "./records.ts";
+import {
+  addCode,
+  approvedItem,
+  closeWith,
+  customerNamed,
+  newTaxCode,
+  taxedCustomer,
+} from "./records.ts";
 import { choose, fillIn, linksTo, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
-
-async function approvedSpec(rpc: Rpc, customerCode: string, description: string) {
-  const { specNo } = await rpc.createSpec({ customerCode, description, ...CARTON });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
-  return specNo;
-}
+import { readyToShip, shipLine } from "./shipping-helpers.ts";
 
 test("adds a customer with its tax code and currency, and makes its PO required", async ({
   page,
@@ -18,10 +21,7 @@ test("adds a customer with its tax code and currency, and makes its PO required"
 }) => {
   const tax = await newTaxCode(rpc, 13);
   const code = testCode();
-  await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  const dialog = await openDialog(page, "New customer", "New customer");
-  await fillIn(dialog, { Code: code, Name: "ZZ Taxed Co" }, { exact: true });
+  const dialog = await newCustomerForm(page, code, "ZZ Taxed Co");
   // A customer account can't be added without its tax code.
   await press(dialog, "Add customer");
   await expect(dialog.getByText("Pick the customer's tax code")).toBeVisible();
@@ -54,11 +54,7 @@ test("adds a customer with its buyer, who is then the contact on their quotes", 
   test.slow();
   const tax = await newTaxCode(rpc, 13);
   const code = testCode();
-  await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  const dialog = await openDialog(page, "New customer", "New customer");
-  await fillIn(dialog, { Code: code, Name: "ZZ Buying Co" }, { exact: true });
-  await choose(dialog, "Tax code", tax.label, { exact: true });
+  const dialog = await newCustomerForm(page, code, "ZZ Buying Co", tax.label);
   await fillIn(dialog, { "Company phone": "555-0100", "Company email": "office@zz-test.example" });
 
   // An email is someone's: the name is asked for.
@@ -81,11 +77,8 @@ test("adds a customer with its buyer, who is then the contact on their quotes", 
   await says(row, "Buyer", "555-0123", "bea@zz-test.example");
 
   // Their only contact, so a new quote is to them, and its customer's copy for their attention.
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode: code,
-    title: "ZZ for the buyer",
-  });
+  const title = "ZZ for the buyer";
+  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: code, title });
   await openQuote(page, quote);
   await says(page.getByRole("combobox", { name: "Contact", exact: true }), "ZZ Bea Buyerson");
   await page.goto(`/quotes/${quote.quoteNo}/print`);
@@ -98,12 +91,7 @@ test("opens a customer with a separate ship-to and keeps its standing instructio
 }) => {
   const tax = await newTaxCode(rpc, 5);
   const code = testCode();
-  const name = `ZZ Two Sites ${code}`;
-  await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  const dialog = await openDialog(page, "New customer", "New customer");
-  await fillIn(dialog, { Code: code, Name: name }, { exact: true });
-  await choose(dialog, "Tax code", tax.label, { exact: true });
+  const dialog = await newCustomerForm(page, code, `ZZ Two Sites ${code}`, tax.label);
 
   const billing = dialog.getByRole("group", { name: "Billing address (bill-to)" });
   await fillIn(billing, { "Billing street address": "1 ZZ Office Row", City: "Billzed" });
@@ -154,12 +142,8 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   page,
   rpc,
 }) => {
-  const tax = await newTaxCode(rpc, 5);
-  const code = testCode();
-  await rpc.createCustomer({ code, name: "ZZ Sites Ltd", taxCode: tax.code });
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  const panel = page.getByRole("tabpanel");
+  const { code, tax } = await taxedCustomer(rpc, "ZZ Sites", { ratePct: 5 });
+  const panel = await openAddresses(page, code);
   await expect(panel.getByText("No delivery addresses")).toBeVisible();
 
   const dialog = await openDialog(panel, "Add address", "New delivery address");
@@ -214,19 +198,11 @@ test("warns that goods to a province with no tax code take the customer's until 
 }) => {
   // It opens the customer, its address and two invoices, each on a page of its own.
   test.slow();
-  const gst = await newTaxCode(rpc, 5);
+  const inAlberta = { ratePct: 5, city: "Zedton", region: "AB" };
+  const { code, tax: gst } = await taxedCustomer(rpc, "ZZ Provinces", inAlberta);
   const hst = await newTaxCode(rpc, 13);
-  const code = testCode();
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Provinces ${code}`,
-    city: "Zedton",
-    region: "AB",
-    taxCode: gst.code,
-  });
 
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await openAddresses(page, code);
   await page.getByRole("button", { name: "Add address" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New delivery address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Far Yard");
@@ -247,12 +223,7 @@ test("warns that goods to a province with no tax code take the customer's until 
   await expect(card.getByRole("note", { name: "Tax warning" })).toContainText(gst.code);
 
   const [site] = await rpc.listDeliveryAddresses({ customerCode: code });
-  const raise = () =>
-    rpc.createManualInvoice({
-      customerCode: code,
-      deliveryAddressId: site?.id,
-      lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
-    });
+  const raise = () => manualInvoice(rpc, code, undefined, { deliveryAddressId: site?.id });
   const before = await raise();
 
   // The invoice says so before it is issued, on its page and in the Issue box.
@@ -267,8 +238,7 @@ test("warns that goods to a province with no tax code take the customer's until 
   await press(issue, "Cancel");
 
   // Choosing a code clears it in the form at once, and on the card once saved.
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await openAddresses(page, code);
   await pickAction(card, "Actions for ZZ Far Yard", "Edit");
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(edit.getByRole("note", { name: "Tax warning" })).toBeVisible();
@@ -294,16 +264,11 @@ test("warns that goods to a province with no tax code take the customer's until 
 });
 
 test("gives a delivery address its own delivery code and zone", async ({ page, rpc }) => {
-  const tax = await newTaxCode(rpc, 5);
-  const code = testCode();
-  const delivery = testCode();
-  const zone = testCode();
+  const { code } = await taxedCustomer(rpc, "ZZ Zoned", { ratePct: 5 });
+  const [delivery, zone] = [testCode(), testCode()];
   await addCode(rpc, "delivery_code", delivery, "ZZ North run");
   await addCode(rpc, "zone", zone, "ZZ Far");
-  await rpc.createCustomer({ code, name: "ZZ Zoned Ltd", taxCode: tax.code });
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  const panel = page.getByRole("tabpanel");
+  const panel = await openAddresses(page, code);
   const dialog = await openDialog(panel, "Add address", "New delivery address");
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ North Yard");
   await dialog.getByLabel("City").fill("Zedton");
@@ -314,9 +279,7 @@ test("gives a delivery address its own delivery code and zone", async ({ page, r
   await says(card, `Delivery ${delivery}`, `Zone ${zone}`);
 
   // The dialog opens on what was saved, and a code goes back to the customer's.
-  const openEdit = async () => {
-    await pickAction(card, "Actions for ZZ North Yard", "Edit");
-  };
+  const openEdit = () => pickAction(card, "Actions for ZZ North Yard", "Edit");
   await openEdit();
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await expect(edit.getByRole("combobox", { name: "Delivery code" })).toContainText(delivery);
@@ -340,14 +303,10 @@ test("puts a delivery address in a US state in the US, and its BOL prints the co
   page,
   rpc,
 }) => {
-  // A made-up ZZ customer's job, to ship to the new address.
-  const { code, woNo } = await newJob(rpc);
-  await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
-  const panel = page.getByRole("tabpanel");
+  const { code, lineId } = await readyToShip(rpc, 300);
+  const panel = await openAddresses(page, code);
   const dialog = await openDialog(panel, "Add address", "New delivery address");
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Stateside Yard");
-  await dialog.getByLabel("Address", { exact: true }).fill("5 ZZ Border Road");
+  await fillIn(dialog, { Name: "ZZ Stateside Yard", Address: "5 ZZ Border Road" }, { exact: true });
   await dialog.getByLabel("City").fill("Zedattle");
   // The state says which country the address is in.
   const country = dialog.getByRole("combobox", { name: "Country" });
@@ -369,15 +328,8 @@ test("puts a delivery address in a US state in the US, and its BOL prints the co
   expect(site?.country).toBe("US");
 
   // The BOL for goods shipped there prints the country under the address.
-  await rpc.bookToStock({ woNo, quantity: 300 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const { despatchNo: no } = await rpc.createDespatch({
-    customerCode: code,
-    deliveryAddressId: site?.id,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
-  });
-  await page.goto(`/despatches/${no}/print`);
+  const bol = await shipLine(rpc, code, lineId, 300, { deliveryAddressId: site?.id });
+  await page.goto(`/despatches/${bol.despatchNo}/print`);
   const shipTo = between((await downloadPdf(page)).text, "SHIP TO", "Delivery");
   expect(shipTo).toContain("5 ZZ Border Road");
   expect(shipTo).toMatch(/Zedattle WA[^A-Z]* US( |$)/);
@@ -387,11 +339,10 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   page,
   rpc,
 }) => {
-  const tax = await newTaxCode(rpc, 5);
-  const code = testCode();
-  const name = `ZZ New Site ${code}`;
-  await rpc.createCustomer({ code, name, taxCode: tax.code, poRequired: true });
-  await approvedSpec(rpc, code, "ZZ site carton");
+  const { code, name } = await taxedCustomer(rpc, "ZZ New Site", { ratePct: 5, poRequired: true });
+  await approvedItem(rpc, code, "ZZ site carton", {
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
 
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByText(`${name} needs a PO number on every order.`)).toBeVisible();
@@ -405,8 +356,8 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   await page.getByPlaceholder("Item, part number, their reference or description…").fill("ZZ site");
   await page.getByRole("option").filter({ hasText: "ZZ site carton" }).first().click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
-  await line.getByLabel("Quantity", { exact: true }).fill("1000");
-  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+  const due = businessDaysFromToday(15);
+  await fillIn(line, { Quantity: "1000", "Due date": due }, { exact: true });
 
   // The first save stops to ask for the PO; a second one would go ahead without it.
   await press(page, "Enter order");
@@ -426,20 +377,15 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
 
 test("won't issue an invoice with no tax code", async ({ page, rpc }) => {
   const tax = await newTaxCode(rpc, 5);
-  const code = testCode();
-  await rpc.createCustomer({ code, name: "ZZ Untaxed Ltd" });
-  const invoice = await rpc.createManualInvoice({
-    customerCode: code,
-    lines: [{ description: "ZZ print plates", quantity: 2, price: 150 }],
-  });
-  const no = invoice.invoiceNo;
+  const code = await customerNamed(rpc, "ZZ Untaxed");
+  const { invoiceNo } = await manualInvoice(rpc, code);
 
   await page.goto(`/customers/${code}?tab=details`);
   const details = page.getByRole("tabpanel", { name: "Details" });
   await expect(details).toContainText("Not set: invoices can't be issued");
 
   // The register opens the invoice in its side sheet, which has Issue.
-  await page.goto(`/invoices?invoice=${no}`);
+  await page.goto(`/invoices?invoice=${invoiceNo}`);
   const confirm = await openDialog(page, "Issue", "Issue 1 document?", { exact: true });
   await press(confirm, "Issue", { exact: true });
   await expect(confirm.getByRole("alert")).toContainText(
@@ -448,7 +394,7 @@ test("won't issue an invoice with no tax code", async ({ page, rpc }) => {
   await press(confirm, "Cancel");
 
   await page.goto(`/customers/${code}?tab=details`);
-  const sheet = await openDialog(page, "Edit", /Edit ZZ Untaxed Ltd/);
+  const sheet = await openDialog(page, "Edit", /Edit ZZ Untaxed/);
   await choose(sheet, "Tax code", tax.label, { exact: true });
   await closeWith(sheet, "Save");
   await expect(details).toContainText(tax.code);
