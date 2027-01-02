@@ -82,7 +82,7 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import {
   appointmentFor,
   appointmentJson,
@@ -1816,7 +1816,9 @@ export class DespatchService extends Context.Service<DespatchService>()(
         blind: boolean,
       ) {
         const refuse = Effect.fn("DespatchService.setBlind.refuse")(function* (message: string) {
-          yield* requireRecord(sql, "Despatch", ["despatch_notes", "despatch_no"], despatchNo);
+          yield* sql`
+            SELECT despatch_no AS "despatchNo" FROM despatch_notes WHERE despatch_no = ${despatchNo}
+          `.pipe(readNos, oneOr(notFound("Despatch", despatchNo)));
           return yield* invalidState("Despatch", despatchNo, message);
         });
         if (blind) {
