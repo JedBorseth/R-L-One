@@ -103,7 +103,9 @@ checking.
    box says why and nothing was saved.
    When somebody typed more pieces a sheet than the sheet can hold, it asks **Is that right?** first:
    the floor is told that number, and the job would run short of sheets. It asks only about what the
-   quantity you order is made with.
+   quantity you order is made with. It asks the same way when a Custom quote's blank is for an earlier
+   size, style or flute, because the item would be made with that blank: go back and click **Take the
+   new blank** on the quote.
 
 Staff who can't enter orders get the same dialog without the order's details, and **Create item**.
 
