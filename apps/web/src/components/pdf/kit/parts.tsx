@@ -59,7 +59,7 @@ export function SheetPage({
   );
 }
 
-const capitals = (size: number, spacing: number): PdfStyle => ({
+export const capitals = (size: number, spacing: number): PdfStyle => ({
   letterSpacing: u(size * spacing),
   textTransform: "uppercase",
 });

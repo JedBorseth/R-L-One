@@ -1,6 +1,5 @@
 import { Defs, LinearGradient, Rect, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import type { Machine } from "@rl-one/domain";
-import type { ReactNode } from "react";
 import type { Fit } from "@/components/pdf/kit/fit";
 import type { OnLayout } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
