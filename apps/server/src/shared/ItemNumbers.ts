@@ -6,7 +6,6 @@ import {
   itemNumber,
   NO_CUSTOMER_PREFIX,
   suggestItemPrefix,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,21 +15,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { invalid } from "./refusals.ts";
 import { rowsOf } from "./rows.ts";
 
-const decodePrefixes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ prefix: Schema.String })),
-);
-const decodeOwners = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String })),
-);
-const decodeCustomers = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      prefix: Schema.NullOr(Schema.String),
-      accountPrefix: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const readPrefixes = rowsOf({ prefix: Schema.String });
+const readOwners = rowsOf({ customerCode: Schema.String });
+const readCustomers = rowsOf({
+  name: Schema.String,
+  prefix: Schema.NullOr(Schema.String),
+  accountPrefix: Schema.NullOr(Schema.String),
+});
 const readNumbers = rowsOf({ n: Schema.Int });
 const readDrafts = rowsOf({ id: Schema.Int, n: Schema.Int });
 
@@ -47,49 +38,8 @@ const ACCOUNT_PREFIX = `nullif(substring(code from '^([A-Z]{2,5})[0-9]*$'), '${N
  * Call everything that hands out a number inside the transaction that writes it: a rollback
  * then gives the number back.
  */
-export class ItemNumbers extends Context.Service<
-  ItemNumbers,
-  {
-    /**
-     * Checks letters staff typed for a customer: trimmed and upper-cased, "" or null clears
-     * (`null`), otherwise two to five letters, not XXX, not another customer's.
-     */
-    readonly checkPrefix: (
-      input: string | null,
-      customerCode: string,
-    ) => Effect.Effect<string | null, ValidationFailed | ItemPrefixTaken>;
-    /** The letters the customer's next number takes, without keeping anything. */
-    readonly previewPrefix: (customerCode: CustomerCode) => Effect.Effect<string, CustomerNotFound>;
-    /**
-     * The customer's next new number (CPP1001), past any an item or quote already has. A
-     * customer with no letters keeps the ones picked: those its account code starts with, else
-     * some suggested from its name.
-     */
-    readonly next: (customerCode: string) => Effect.Effect<string>;
-    /**
-     * The next free version of an item, counting its quotes' versions too, so a decimal names
-     * one design whether it was quoted, made or both. Holds the item until the transaction ends.
-     */
-    readonly nextVersion: (itemNo: string) => Effect.Effect<number>;
-    /**
-     * The customer's draft quotes take its new letters and keep their number. Sent, won and
-     * lost quotes keep theirs, as do requotes, which carry the number they were first sent on.
-     */
-    readonly followCustomer: (customerCode: string, prefix: string) => Effect.Effect<void>;
-    /**
-     * Checks a number staff typed to renumber item `specId` of `customerCode` to, at each of
-     * the item's versions: no other item, part or quote has it and no other item had it (told
-     * first, as the more particular), then that its letters are no other customer's. Holds the letters until the transaction ends.
-     */
-    readonly checkRenumber: (input: {
-      readonly itemNo: string;
-      readonly specId: number;
-      readonly customerCode: string;
-      readonly versionNos: ReadonlyArray<number>;
-    }) => Effect.Effect<void, ValidationFailed | ItemPrefixTaken>;
-  }
->()("rl-one/shared/ItemNumbers") {
-  static readonly make = Effect.gen(function* () {
+export class ItemNumbers extends Context.Service<ItemNumbers>()("rl-one/shared/ItemNumbers", {
+  make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
     const lock = sql`SELECT pg_advisory_xact_lock(hashtext('rl-one:item-prefixes'))`.pipe(
@@ -110,9 +60,8 @@ export class ItemNumbers extends Context.Service<
           AND customer_code IS NOT NULL AND customer_code <> ${customerCode}
         LIMIT 1
       `.pipe(
-        Effect.flatMap(decodeOwners),
-        Effect.map((rows) => rows[0]?.customerCode),
-        Effect.orDie,
+        readOwners,
+        Effect.map(([owner]) => owner?.customerCode),
       );
 
     /** All letters another customer uses, or will by default from its account code. */
@@ -129,9 +78,8 @@ export class ItemNumbers extends Context.Service<
         WHERE coalesce(substring(item_no from '^[A-Z]+'), quote_code) IS NOT NULL
           AND customer_code IS NOT NULL AND customer_code <> ${customerCode}
       `.pipe(
-        Effect.flatMap(decodePrefixes),
+        readPrefixes,
         Effect.map((rows) => new Set(rows.map((r) => r.prefix))),
-        Effect.orDie,
       );
 
     const customerOf = (customerCode: string) =>
@@ -139,11 +87,24 @@ export class ItemNumbers extends Context.Service<
         SELECT name, item_prefix AS prefix, ${sql.literal(ACCOUNT_PREFIX)} AS "accountPrefix"
         FROM customers WHERE code = ${customerCode}
       `.pipe(
-        Effect.flatMap(decodeCustomers),
-        Effect.map((rows) => rows[0]),
-        Effect.orDie,
+        readCustomers,
+        Effect.map(([customer]) => customer),
       );
 
+    /** Refuses letters another customer uses. */
+    const refuseTaken = Effect.fnUntraced(function* (prefix: string, customerCode: string) {
+      // Letters the customer already has stay its own, even with one of its items moved away.
+      if ((yield* customerOf(customerCode))?.prefix === prefix) return;
+      const owner = yield* ownerOf(prefix, customerCode);
+      if (owner !== undefined) {
+        return yield* new ItemPrefixTaken({ itemPrefix: prefix, customerCode: owner });
+      }
+    });
+
+    /**
+     * Checks letters staff typed for a customer: trimmed and upper-cased, "" or null clears
+     * (`null`), otherwise two to five letters, not XXX, not another customer's.
+     */
     const checkPrefix = Effect.fn("ItemNumbers.checkPrefix")(function* (
       input: string | null,
       customerCode: string,
@@ -157,12 +118,7 @@ export class ItemNumbers extends Context.Service<
         return yield* invalid("The item letters are two to five letters, like CPP");
       }
       yield* lock;
-      // Letters the customer already has stay its own, even with one of its items moved away.
-      if ((yield* customerOf(customerCode))?.prefix === prefix) return prefix;
-      const owner = yield* ownerOf(prefix, customerCode);
-      if (owner !== undefined) {
-        return yield* new ItemPrefixTaken({ itemPrefix: prefix, customerCode: owner });
-      }
+      yield* refuseTaken(prefix, customerCode);
       return prefix;
     });
 
@@ -179,6 +135,7 @@ export class ItemNumbers extends Context.Service<
       return suggestItemPrefix(customer.name, yield* takenBy(customerCode));
     });
 
+    /** The letters the customer's next number takes, without keeping anything. */
     const previewPrefix = Effect.fn("ItemNumbers.previewPrefix")(function* (
       customerCode: CustomerCode,
     ) {
@@ -215,6 +172,11 @@ export class ItemNumbers extends Context.Service<
         Effect.orDie,
       );
 
+    /**
+     * The customer's next new number (CPP1001), past any an item or quote already has. A
+     * customer with no letters keeps the ones picked: those its account code starts with, else
+     * some suggested from its name.
+     */
     const next = Effect.fn("ItemNumbers.next")(function* (customerCode: string) {
       const prefix = yield* prefixOf(customerCode);
       for (;;) {
@@ -227,6 +189,10 @@ export class ItemNumbers extends Context.Service<
       }
     });
 
+    /**
+     * The next free version of an item, counting its quotes' versions too, so a decimal names
+     * one design whether it was quoted, made or both. Holds the item until the transaction ends.
+     */
     const nextVersion = Effect.fn("ItemNumbers.nextVersion")(function* (itemNo: string) {
       yield* sql`
         SELECT pg_advisory_xact_lock(hashtext('rl-one:item-version'), hashtext(${itemNo}))
@@ -243,6 +209,10 @@ export class ItemNumbers extends Context.Service<
       return version;
     });
 
+    /**
+     * The customer's draft quotes take its new letters and keep their number. Sent, won and
+     * lost quotes keep theirs, as do requotes, which carry the number they were first sent on.
+     */
     const followCustomer = Effect.fn("ItemNumbers.followCustomer")(function* (
       customerCode: string,
       prefix: string,
@@ -263,6 +233,11 @@ export class ItemNumbers extends Context.Service<
       }
     });
 
+    /**
+     * Checks a number staff typed to renumber item `specId` of `customerCode` to, at each of
+     * the item's versions: no other item, part or quote has it and no other item had it (told
+     * first, as the more particular), then that its letters are no other customer's. Holds the letters until the transaction ends.
+     */
     const checkRenumber = Effect.fn("ItemNumbers.checkRenumber")(function* (input: {
       readonly itemNo: string;
       readonly specId: number;
@@ -296,23 +271,11 @@ export class ItemNumbers extends Context.Service<
         return yield* invalid(`${had} the number ${taken.number}: pick another`);
       }
       const letters = /^[A-Z]+/.exec(itemNo)?.[0];
-      if (letters !== undefined && (yield* customerOf(customerCode))?.prefix !== letters) {
-        const owner = yield* ownerOf(letters, customerCode);
-        if (owner !== undefined) {
-          return yield* new ItemPrefixTaken({ itemPrefix: letters, customerCode: owner });
-        }
-      }
+      if (letters !== undefined) yield* refuseTaken(letters, customerCode);
     });
 
-    return ItemNumbers.of({
-      checkPrefix,
-      previewPrefix,
-      next,
-      nextVersion,
-      followCustomer,
-      checkRenumber,
-    });
-  });
-
+    return { checkPrefix, previewPrefix, next, nextVersion, followCustomer, checkRenumber };
+  }),
+}) {
   static readonly layer = Layer.effect(ItemNumbers, ItemNumbers.make);
 }
