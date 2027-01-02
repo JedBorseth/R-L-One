@@ -9,9 +9,8 @@ const floorSearch = searchParams({
 });
 
 /**
- * The tablet at a machine: its jobs for today and its setup, run and downtime timers. The
- * staff layout gives it the whole screen. The machine is remembered on the device, so the
- * server cannot know it and everything below is rendered in the browser.
+ * The tablet at a machine. The machine is remembered on the device, so the server cannot know it
+ * and everything below is rendered in the browser.
  */
 export const Route = createFileRoute("/_staff/floor")({
   validateSearch: floorSearch,

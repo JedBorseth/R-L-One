@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { BookingWarningNote } from "./job-flags";
 import { kindSolid } from "./kinds";
 import { minutesText } from "./pace";
-import { BookedHours, Rail, RailButtons } from "./rail";
+import { BookedHours, Rail, RailButtons, wideButton } from "./rail";
 import { startProblems } from "./start-checks";
 import { bigButton, ControlButton, card } from "./touch";
 
@@ -87,12 +87,18 @@ export function IdleRail({
   });
   const stops = problems.filter((p) => p.stops);
   const blocked = stops.length > 0;
+  const heldSeconds = job.heldSetupSeconds + job.heldRunSeconds;
   // The booking warning has its own line; the rest (tooling, ink) are listed under it.
   const warnings = problems.filter((p) => !p.stops && p.key !== "sheet" && p.key !== "previous");
   const bookingWho = problems.find((p) => p.key === "sheet" || p.key === "previous")?.who;
   // Its job has an earlier step to run first. The planner's order is a guide, so it can start.
   const waits = job.step?.state === "later" ? job.step : null;
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
+  const start = (kind: TimerKind) => ({
+    busy: starting === kind,
+    disabled,
+    onClick: () => onStart(job, kind),
+  });
   return (
     <Rail>
       <section aria-label="Machine" className={cn(card, "flex flex-1 flex-col gap-4 p-5")}>
@@ -104,9 +110,7 @@ export function IdleRail({
             Job <span className="font-mono">{job.woNo}</span>
             {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
-          {!blocked && (
-            <BookingWarningNote job={job} what="start" who={bookingWho} className="mt-2" />
-          )}
+          {!blocked && <BookingWarningNote job={job} what="start" who={bookingWho} />}
           {!blocked && warnings.length > 0 && (
             <ul data-testid="start-warnings" className="mt-2 space-y-1.5">
               {warnings.map((w) => (
@@ -119,10 +123,10 @@ export function IdleRail({
               ))}
             </ul>
           )}
-          {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
+          {heldSeconds > 0 && (
             <p className="mt-2 text-lg font-medium">
-              {minutesText((job.heldSetupSeconds + job.heldRunSeconds) / 60)} stopped for now
-              earlier; it is booked with the next timer.
+              {minutesText(heldSeconds / 60)} stopped for now earlier; it is booked with the next
+              timer.
             </p>
           )}
         </div>
@@ -152,34 +156,22 @@ export function IdleRail({
             icon={WrenchIcon}
             label="Start setup"
             detail={job.setupMinutes > 0 ? `${minutesText(job.setupMinutes)} planned` : undefined}
-            busy={starting === "setup"}
-            disabled={disabled}
-            className={cn(
-              kindSolid.setup,
-              "hover:bg-floor-setup/90 col-span-2 min-h-24 short:min-h-18",
-            )}
-            onClick={() => onStart(job, "setup")}
+            {...start("setup")}
+            className={cn(kindSolid.setup, wideButton, "hover:bg-floor-setup/90")}
           />
           <ControlButton
             icon={PlayIcon}
             label="Start run"
             detail={runMinutes === null ? undefined : `${minutesText(runMinutes)} planned`}
-            busy={starting === "run"}
-            disabled={disabled}
-            className={cn(
-              kindSolid.run,
-              "hover:bg-floor-run/90 col-span-2 min-h-24 short:min-h-18",
-            )}
-            onClick={() => onStart(job, "run")}
+            {...start("run")}
+            className={cn(kindSolid.run, wideButton, "hover:bg-floor-run/90")}
           />
           <ControlButton
             icon={PauseIcon}
             label="Start downtime"
-            busy={starting === "down"}
-            disabled={disabled}
+            {...start("down")}
             variant="outline"
             className="bg-card col-span-2 [&>svg]:text-floor-down dark:[&>svg]:text-critical-ink"
-            onClick={() => onStart(job, "down")}
           />
         </RailButtons>
       )}
