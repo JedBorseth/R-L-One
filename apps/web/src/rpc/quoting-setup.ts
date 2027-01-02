@@ -44,7 +44,7 @@ export const quotingRatesImpactAtom = (input: QuotingRatesImpactInput) =>
  * quoting settings read it from `getQuotingSetup`; a new US$ purchase order fills its
  * exchange rate from this, which every signed-in user may read.
  */
-export const latestFxRateAtom = query("latestFxRate", undefined);
+export const latestFxRateAtom = query("latestFxRate");
 
 /** Today's US$ buying and selling rates; read it through `useCadRates()` (`lib/cad-rates.ts`). */
 export const exchangeRatesAtom = query("getExchangeRates", undefined, { timeToLive: "10 minutes" });

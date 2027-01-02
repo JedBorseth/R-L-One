@@ -1,6 +1,6 @@
-import type { BoardOrderKind, IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
-import { pagedQuery, wholeListAtom } from "@/lib/paged-list";
-import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
+import type { IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
+import { type PagedPayload, pagedQuery, wholeListAtom } from "@/lib/paged-list";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every purchasing query. */
 export const purchasingKey = "purchasing";
@@ -63,16 +63,12 @@ export const rollNeedsAtom = (
 export const raiseRollPurchaseOrderAtom = RlOneClient.mutation("raiseRollPurchaseOrder");
 
 /** Board Shortages' due range: proposals for jobs due between two dates (either may be open). */
-export const jobBoardProposalsInRangeAtom = (range: {
-  readonly dueFrom?: IsoDate;
-  readonly dueTo?: IsoDate;
-}) => query("listJobBoardProposals", range);
+export const jobBoardProposalsInRangeAtom = (range: Payload<"listJobBoardProposals">) =>
+  query("listJobBoardProposals", range);
 
 /** Jobs whose item names no board, due in a range. */
-export const jobsWithoutBoardInRangeAtom = (range: {
-  readonly dueFrom?: IsoDate;
-  readonly dueTo?: IsoDate;
-}) => query("listJobsWithoutBoard", range);
+export const jobsWithoutBoardInRangeAtom = (range: Payload<"listJobsWithoutBoard">) =>
+  query("listJobsWithoutBoard", range);
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
 /** Holds free sheets of a job's own size for it, instead of buying them. */
@@ -139,29 +135,16 @@ export const recordPurchaseOrderSentAtom = RlOneClient.mutation("recordPurchaseO
 export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt");
 
 /** Printing board orders in a run (PCKp005, PCKp045) and the lock it puts on them (PCKs016). */
-export const purchaseOrdersToPrintAtom = (filter: {
-  readonly poNos?: ReadonlyArray<number>;
-  readonly type?: "board" | "sundry" | "stocked_product" | "back_to_back" | "tooling";
-  readonly supplierCode?: string;
-  readonly orderedFrom?: IsoDate;
-  readonly orderedTo?: IsoDate;
-  readonly unprintedOnly?: boolean;
-  readonly boardKind?: BoardOrderKind;
-}) => query("listPurchaseOrdersToPrint", filter);
+export const purchaseOrdersToPrintAtom = (filter: Payload<"listPurchaseOrdersToPrint">) =>
+  query("listPurchaseOrdersToPrint", filter);
 /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
-export const boardOrdersToPrintAtom = (filter: {
-  readonly kind: BoardOrderKind;
-  readonly printed: boolean;
-}) => query("listBoardOrdersToPrint", filter);
+export const boardOrdersToPrintAtom = (filter: Payload<"listBoardOrdersToPrint">) =>
+  query("listBoardOrdersToPrint", filter);
 export const markPurchaseOrdersPrintedAtom = RlOneClient.mutation("markPurchaseOrdersPrinted");
 export const unlockPurchaseOrderAtom = RlOneClient.mutation("unlockPurchaseOrder");
 
 /** Old board orders nothing needs (PCKs003), and cancelling several lines at once. */
-export const staleBoardOrderLinesAtom = (filter: {
-  readonly orderedBefore: IsoDate;
-  readonly customerFrom?: string;
-  readonly customerTo?: string;
-}) =>
+export const staleBoardOrderLinesAtom = (filter: PagedPayload<"pageStaleBoardOrderLines">) =>
   wholeListAtom("pageStaleBoardOrderLines", filter, {
     reactivityKeys: [purchasingKey],
     rowKey: (line) => line.id,
@@ -170,12 +153,7 @@ export const cancelPurchaseOrderLinesAtom = RlOneClient.mutation("cancelPurchase
 
 /** Supplier quote requests (PCKp023). */
 export const supplierRequestsKey = "supplier-requests";
-export const supplierRequestsList = (filter: {
-  readonly supplierCode?: string;
-  readonly specNo?: string;
-  readonly quoteNo?: number;
-  readonly includeClosed?: boolean;
-}) =>
+export const supplierRequestsList = (filter: PagedPayload<"pageSupplierRequests">) =>
   pagedQuery("pageSupplierRequests", filter, {
     reactivityKeys: [supplierRequestsKey],
     rowKey: (request) => request.requestNo,

@@ -22,15 +22,15 @@ export const floorMachineQuery = (machineCode: string) =>
 export const runningTimersAtom = RlOneClient.query("runningTimers", undefined, live);
 
 /** The operator the signed-in account is linked to. */
-export const floorOperatorAtom = queriesOf(operatorAccountsKey, keys.referenceCodes)(
-  "floorOperator",
-  undefined,
-);
+export const floorOperatorAtom = queriesOf(
+  operatorAccountsKey,
+  keys.referenceCodes,
+)("floorOperator");
 
-export const operatorAccountsAtom = queriesOf(operatorAccountsKey, keys.referenceCodes)(
-  "listOperatorAccounts",
-  undefined,
-);
+export const operatorAccountsAtom = queriesOf(
+  operatorAccountsKey,
+  keys.referenceCodes,
+)("listOperatorAccounts");
 
 export const operatorAccountKeys = [operatorAccountsKey];
 export const linkMyOperatorAtom = RlOneClient.mutation("linkMyOperator");

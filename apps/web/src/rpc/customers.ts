@@ -2,7 +2,7 @@ import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { orderBookPaging } from "@/rpc/orders";
 import { provinceTaxKey } from "@/rpc/setup";
-import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
@@ -149,10 +149,8 @@ export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
 export const renameCustomerMutation = RlOneClient.mutation("renameCustomer");
 export const mergeCustomersMutation = RlOneClient.mutation("mergeCustomers");
 /** What merging `code` into `intoCode` would move; asked again each time the dialog opens. */
-export const customerMergePreviewAtom = (input: {
-  readonly code: CustomerCode;
-  readonly intoCode: CustomerCode;
-}) => RlOneClient.query("previewCustomerMerge", input, { timeToLive: 0 });
+export const customerMergePreviewAtom = (input: Payload<"previewCustomerMerge">) =>
+  RlOneClient.query("previewCustomerMerge", input, { timeToLive: 0 });
 export const createContactMutation = RlOneClient.mutation("createContact");
 export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
 export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");

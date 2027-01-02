@@ -50,7 +50,7 @@ export const toolingGapsAtom = (kind: ToolingKind) =>
 
 /** How long an unused die or plate is kept (Setup > Die types): what the disposal list holds. */
 export const toolingSettingsKey = "toolingSettings";
-export const toolingSettingsAtom = queriesOf(toolingSettingsKey)("getToolingSettings", undefined);
+export const toolingSettingsAtom = queriesOf(toolingSettingsKey)("getToolingSettings");
 export const setToolingSettingsAtom = RlOneClient.mutation("setToolingSettings");
 
 /** Names a die or plate on an item, or takes it off. */
@@ -61,7 +61,7 @@ export const linkToolingSpecAtom = RlOneClient.mutation("linkToolingSpec");
  * them, retired ones only shown on the dies that have them.
  */
 export const dieTypesKey = "dieTypes";
-export const dieTypesAtom = queriesOf(dieTypesKey)("listDieTypes", undefined);
+export const dieTypesAtom = queriesOf(dieTypesKey)("listDieTypes");
 export const saveDieTypeAtom = RlOneClient.mutation("saveDieType");
 export const setDieTypeRetiredAtom = RlOneClient.mutation("setDieTypeRetired");
 export const reorderDieTypesAtom = RlOneClient.mutation("reorderDieTypes");

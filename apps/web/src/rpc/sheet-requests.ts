@@ -17,10 +17,7 @@ export const machineSheetRequestsQuery = (machineCode: string) =>
 
 export const forkliftBoardAtom = RlOneClient.query("forkliftBoard", undefined, live);
 
-export const sheetRequestMachinesAtom = queriesOf(sheetRequestsKey)(
-  "sheetRequestMachines",
-  undefined,
-);
+export const sheetRequestMachinesAtom = queriesOf(sheetRequestsKey)("sheetRequestMachines");
 
 export const requestSheetsAtom = RlOneClient.mutation("requestSheets");
 export const cancelSheetRequestAtom = RlOneClient.mutation("cancelSheetRequest");

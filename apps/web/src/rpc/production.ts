@@ -7,7 +7,7 @@ import type {
 } from "@rl-one/domain";
 import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { stockKey } from "@/rpc/stock";
-import { editedCodesQuery, queriesOf, RlOneClient } from "@/rpc-client";
+import { editedCodesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Production atoms: works orders (jobs), the machine schedule and production bookings.
@@ -63,7 +63,7 @@ export const machineDaysQuery = (machineCode: string, from: IsoDate, to: IsoDate
 export const machinesAtom = queriesOf(machinesKey)("listMachines", {});
 
 /** Operations nobody has planned yet: the planning board's drawer. */
-export const unplannedOperationsAtom = query("unplannedOperations", undefined);
+export const unplannedOperationsAtom = query("unplannedOperations");
 
 /** Planning-board moves: machine, day and run order; or back to the drawer. */
 export const moveOperationAtom = RlOneClient.mutation("moveOperation");
@@ -131,12 +131,7 @@ export const fetchMachineJobsAtom = RlOneClient.lookup("machineJobs");
 export const fetchWorksOrderAtom = RlOneClient.lookup("getWorksOrder");
 export const amendJobReceiptAtom = RlOneClient.mutation("amendJobReceipt");
 /** The planning board's what-if: the plan after unsaved moves. */
-export const planWhatIfQuery = (payload: {
-  readonly from: IsoDate;
-  readonly to: IsoDate;
-  readonly doneFrom?: IsoDate;
-  readonly moves: ReadonlyArray<PlanMove>;
-}) => query("planWhatIf", payload);
+export const planWhatIfQuery = (payload: Payload<"planWhatIf">) => query("planWhatIf", payload);
 /** The steps whose day some moves would change, later steps that follow included. */
 export const planMovesPreviewQuery = (moves: readonly [PlanMove, ...ReadonlyArray<PlanMove>]) =>
   query("previewPlanMoves", { moves });

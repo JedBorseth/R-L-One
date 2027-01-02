@@ -1,6 +1,6 @@
 import type { IsoDate, PurchaseInvoiceStatus, PurchaseInvoiceType } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
-import { editedCodesQuery, filled, queriesOf, RlOneClient } from "@/rpc-client";
+import { editedCodesQuery, type Filters, filled, queriesOf, RlOneClient } from "@/rpc-client";
 import { purchasingKey } from "./purchasing";
 
 const query = queriesOf(purchasingKey);
@@ -11,14 +11,9 @@ const query = queriesOf(purchasingKey);
  * order book's invoice columns.
  */
 
-export const supplierReturnsAtom = (filter: {
-  readonly supplierCode?: string | undefined;
-  readonly grnNo?: number | undefined;
-  readonly returnedFrom?: IsoDate | undefined;
-  readonly returnedTo?: IsoDate | undefined;
-  /** False leaves out returns cancelled as mistakes. */
-  readonly cancelled?: boolean | undefined;
-}) => query("listSupplierReturns", { ...filled(filter), limit: 2000 });
+/** `cancelled: false` leaves out returns cancelled as mistakes. */
+export const supplierReturnsAtom = (filter: Filters<"listSupplierReturns">) =>
+  query("listSupplierReturns", { ...filled(filter), limit: 2000 });
 
 export const returnToSupplierAtom = RlOneClient.mutation("returnToSupplier");
 export const cancelSupplierReturnAtom = RlOneClient.mutation("cancelSupplierReturn");
@@ -28,16 +23,12 @@ export const unallocatedReceiptsAtom = (filter: { readonly supplierCode: string 
   query("listUnallocatedReceipts", { supplierCode: filter.supplierCode, limit: 5000 });
 
 /** Goods received and not invoiced as at a day, with totals that cover every line. */
-export const receivedNotInvoicedAtom = (filter: {
-  readonly supplierCode?: string | undefined;
-  readonly asOf?: IsoDate | undefined;
-}) => query("receivedNotInvoiced", filled(filter));
+export const receivedNotInvoicedAtom = (filter: Filters<"receivedNotInvoiced">) =>
+  query("receivedNotInvoiced", filled(filter));
 
 /** Goods billed and not received as at a day: not come yet, or sent back and not credited. */
-export const billedNotReceivedAtom = (filter: {
-  readonly supplierCode?: string | undefined;
-  readonly asOf?: IsoDate | undefined;
-}) => query("billedNotReceived", filled(filter));
+export const billedNotReceivedAtom = (filter: Filters<"billedNotReceived">) =>
+  query("billedNotReceived", filled(filter));
 
 /** What suppliers billed off the PO price, and their extra charges. */
 export const purchaseVariancesAtom = (filter: {
@@ -85,18 +76,12 @@ export const supplierPostingTotalsAtom = (filter: PurchaseInvoicesFilter) =>
   query("getSupplierPostingTotals", purchaseInvoicesPayload(filter));
 
 /** Charges on purchase orders no supplier invoice bills yet. */
-export const unbilledPurchaseChargesAtom = (filter: {
-  readonly supplierCode?: string | undefined;
-  readonly asOf?: IsoDate | undefined;
-}) => query("listUnbilledPurchaseCharges", filled(filter));
+export const unbilledPurchaseChargesAtom = (filter: Filters<"listUnbilledPurchaseCharges">) =>
+  query("listUnbilledPurchaseCharges", filled(filter));
 
 /** Purchase orders with charges on them, and what their goods cost to land. */
-export const landedCostsAtom = (filter: {
-  readonly supplierCode?: string | undefined;
-  readonly poNo?: number | undefined;
-  readonly orderedFrom?: IsoDate | undefined;
-  readonly orderedTo?: IsoDate | undefined;
-}) => query("listLandedCosts", filled(filter));
+export const landedCostsAtom = (filter: Filters<"listLandedCosts">) =>
+  query("listLandedCosts", filled(filter));
 
 /** Read on demand (a download), so it leaves the cached screens fresh. */
 export const exportPurchaseInvoiceLinesLookup = RlOneClient.lookup("exportPurchaseInvoiceLines");

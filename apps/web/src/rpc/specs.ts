@@ -116,10 +116,10 @@ export const setSpecPalletPriceMutation = RlOneClient.mutation("setSpecPalletPri
  * Existing items by their pallet charge against the default pallet price (Setup › Quoting rates
  * › Pallet prices › Apply to items).
  */
-export const itemPalletChargeCountsAtom = queriesOf(specsKey, quotingSetupKey)(
-  "countItemPalletCharges",
-  undefined,
-);
+export const itemPalletChargeCountsAtom = queriesOf(
+  specsKey,
+  quotingSetupKey,
+)("countItemPalletCharges");
 
 /** Gives existing items the default pallet price: only those with none, or all of them. */
 export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPalletCharge");

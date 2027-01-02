@@ -18,7 +18,7 @@ const query = queriesOf(...emptyPalletKeys);
 export const palletSizesAtom = (includeInactive = false) =>
   query("listPalletSizes", includeInactive ? { includeInactive: true } : {});
 export const emptyPalletHistoryAtom = (code: string) => query("emptyPalletHistory", { code });
-export const emptyPalletsToOrderAtom = query("emptyPalletsToOrder", undefined);
+export const emptyPalletsToOrderAtom = query("emptyPalletsToOrder");
 
 export const upsertPalletSizeAtom = RlOneClient.mutation("upsertPalletSize");
 export const countEmptyPalletsAtom = RlOneClient.mutation("countEmptyPallets");

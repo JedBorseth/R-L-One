@@ -9,7 +9,7 @@ export const itemFlagsKey = "itemFlags";
 
 const query = queriesOf(itemFlagsKey);
 
-export const itemFlagsAtom = query("listItemFlags", undefined);
+export const itemFlagsAtom = query("listItemFlags");
 
 export const specFlagsAtom = (specNo: string) => query("getSpecFlags", { specNo });
 

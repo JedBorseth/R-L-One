@@ -1,6 +1,6 @@
 import { estimatingKey } from "@/rpc/estimating";
 import { specsKey } from "@/rpc/specs";
-import { queriesOf, RlOneClient } from "@/rpc-client";
+import { type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Bulk price changes, recosts and spec deletions (docs/departures.md, "Bulk price
@@ -25,11 +25,8 @@ export const supplierPriceChangesAtom = queriesOf(supplierPriceChangesKey)(
   "listSupplierPriceChanges",
   {},
 );
-export const supplierPriceHistoryAtom = (query: {
-  readonly supplierMaterialId?: number;
-  readonly supplierCode?: string;
-  readonly changeId?: number;
-}) => queriesOf(supplierPriceChangesKey, estimatingKey)("listSupplierPriceHistory", query);
+export const supplierPriceHistoryAtom = (query: Payload<"listSupplierPriceHistory">) =>
+  queriesOf(supplierPriceChangesKey, estimatingKey)("listSupplierPriceHistory", query);
 
 export const previewSpecDeletionLookup = RlOneClient.lookup("previewSpecDeletion");
 export const deleteSpecsMutation = RlOneClient.mutation("deleteSpecs");

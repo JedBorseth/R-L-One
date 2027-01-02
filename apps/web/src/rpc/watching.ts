@@ -11,9 +11,9 @@ export const recordWatchQuery = (kind: CommentKind, key: string) =>
   query("getRecordWatch", { kind, key });
 
 /** Everything the signed-in user watches. */
-export const watchedRecordsQuery = query("listWatchedRecords", undefined);
+export const watchedRecordsQuery = query("listWatchedRecords");
 
 export const setRecordWatchMutation = RlOneClient.mutation("setRecordWatch");
 
 /** The orders and jobs the signed-in user watches, which every list's stars read. */
-export const starsQuery = query("listStars", undefined);
+export const starsQuery = query("listStars");

@@ -18,7 +18,7 @@ export const accountingCalendarAtom = queriesOf(
   calendarKey,
   invoicesKey,
   purchasingKey,
-)("getAccountingCalendar", undefined);
+)("getAccountingCalendar");
 
 export const createAccountingYearMutation = RlOneClient.mutation("createAccountingYear");
 export const updateAccountingYearMutation = RlOneClient.mutation("updateAccountingYear");
@@ -45,16 +45,16 @@ export const salesTaxAtom = (from: IsoDate, to: IsoDate) =>
 
 export const incomeAccountRulesKey = "incomeAccountRules";
 /** Which income account each style, and each line that is not an item, is charged to. */
-export const incomeAccountRulesAtom = queriesOf(incomeAccountRulesKey, keys.referenceCodes)(
-  "listIncomeAccountRules",
-  undefined,
-);
+export const incomeAccountRulesAtom = queriesOf(
+  incomeAccountRulesKey,
+  keys.referenceCodes,
+)("listIncomeAccountRules");
 export const setIncomeAccountRuleAtom = RlOneClient.mutation("setIncomeAccountRule");
 /** Items and stock parts with accounts of their own, those unlike their style's first. */
-export const itemAccountsAtom = queriesOf(incomeAccountRulesKey, keys.referenceCodes)(
-  "listItemAccounts",
-  undefined,
-);
+export const itemAccountsAtom = queriesOf(
+  incomeAccountRulesKey,
+  keys.referenceCodes,
+)("listItemAccounts");
 export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
 /** Void invoice and credit note numbers dated from/to, with why. */
 export const voidInvoicesAtom = (range: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
@@ -64,10 +64,7 @@ export const voidInvoicesAtom = (range: { readonly from?: IsoDate; readonly to?:
 export const commissionSettingsKey = "commissionSettings";
 export const salesByRepQuery = (input: SalesByRepPayload) =>
   queriesOf(invoicesKey, keys.referenceCodes, commissionSettingsKey)("salesByRep", input);
-export const commissionSettingsAtom = queriesOf(commissionSettingsKey)(
-  "getCommissionSettings",
-  undefined,
-);
+export const commissionSettingsAtom = queriesOf(commissionSettingsKey)("getCommissionSettings");
 export const setCommissionSettingsMutation = RlOneClient.mutation("setCommissionSettings");
 
 export const amendIssuedInvoiceMutation = RlOneClient.mutation("amendIssuedInvoice");

@@ -33,16 +33,13 @@ export const quoteListFirstPage = firstPageAtom("pageQuotes", {}, quoteListPagin
 const query = queriesOf(quotesKey);
 
 /** The customers and authors of every quote on file: the list's filters. */
-export const quoteFilterOptionsAtom = query("listQuoteFilterOptions", undefined);
+export const quoteFilterOptionsAtom = query("listQuoteFilterOptions");
 
 /** Totals, counts and lost reasons over every quote a filter matches. */
 export const quoteSummaryQuery = (filter: QuoteFilter) => query("summarizeQuotes", filter);
 
 /** The signed-in user's quote follow-ups due by today (CRM tasks a send raised). */
-export const myQuoteFollowUpsAtom = queriesOf(quotesKey, crmTasksKey)(
-  "listMyQuoteFollowUps",
-  undefined,
-);
+export const myQuoteFollowUpsAtom = queriesOf(quotesKey, crmTasksKey)("listMyQuoteFollowUps");
 
 /**
  * Drafts that can go to the customer now: priced, and approved or not needing it. `mine`

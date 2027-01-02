@@ -37,7 +37,7 @@ export const setNumberSequenceMutation = RlOneClient.mutation("setNumberSequence
 
 /** Lead times (PCKs014): they propose due dates on order entry and purchase orders. */
 export const leadTimesKey = "leadTimes";
-export const leadTimesAtom = queriesOf(leadTimesKey)("getLeadTimes", undefined);
+export const leadTimesAtom = queriesOf(leadTimesKey)("getLeadTimes");
 /** The due date to suggest `days` (or the sales lead time) from a day, past closures and holidays. */
 export const proposedDueDateQuery = (input: ProposedDueDateInput) =>
   queriesOf(leadTimesKey, calendarKey)("proposedDueDate", input);
@@ -45,15 +45,12 @@ export const setLeadTimesMutation = RlOneClient.mutation("setLeadTimes");
 
 /** How a new order is filled in: whether its jobs start ticked for Board decisions. */
 export const orderEntrySettingsKey = "orderEntrySettings";
-export const orderEntrySettingsAtom = queriesOf(orderEntrySettingsKey)(
-  "getOrderEntrySettings",
-  undefined,
-);
+export const orderEntrySettingsAtom = queriesOf(orderEntrySettingsKey)("getOrderEntrySettings");
 export const setOrderEntrySettingsMutation = RlOneClient.mutation("setOrderEntrySettings");
 
 /** Tax by province: the tax code goods delivered to each province take. */
 export const provinceTaxKey = "provinceTaxCodes";
-export const provinceTaxCodesAtom = queriesOf(provinceTaxKey)("listProvinceTaxCodes", undefined);
+export const provinceTaxCodesAtom = queriesOf(provinceTaxKey)("listProvinceTaxCodes");
 export const saveProvinceTaxCodesMutation = RlOneClient.mutation("saveProvinceTaxCodes");
 
 /** The working week: the company's, and one machine's overrides when `machineCode` is set. */
@@ -64,5 +61,5 @@ export const clearWorkingWeekDayMutation = RlOneClient.mutation("clearWorkingWee
 
 /** Planning settings (the buffer before the due date for suggested dates). */
 export const planningSettingsKey = "planningSettings";
-export const planningSettingsAtom = queriesOf(planningSettingsKey)("planningSettings", undefined);
+export const planningSettingsAtom = queriesOf(planningSettingsKey)("planningSettings");
 export const updatePlanningSettingsMutation = RlOneClient.mutation("updatePlanningSettings");

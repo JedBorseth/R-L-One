@@ -5,7 +5,7 @@ import type {
   ListTripsPayload,
 } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
-import { queriesOf, RlOneClient } from "@/rpc-client";
+import { type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 import { customersListKey } from "./customers";
 import { despatchKey } from "./despatch";
 
@@ -29,10 +29,7 @@ export const tripBoardAtom = (date: string) => query("getTripBoard", { date: dat
 export const tripAtom = (tripNo: number) => query("getTrip", { tripNo });
 
 /** Addresses with deliveries of ours to come that are not on the map. */
-export const unmappedPlacesAtom = queriesOf(tripsKey, customersListKey)(
-  "listUnmappedPlaces",
-  undefined,
-);
+export const unmappedPlacesAtom = queriesOf(tripsKey, customersListKey)("listUnmappedPlaces");
 
 export const createTripMutation = RlOneClient.mutation("createTrip");
 export const updateTripMutation = RlOneClient.mutation("updateTrip");
@@ -59,9 +56,8 @@ export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
     rowKey: (row) => `${row.salesOrderLineId}-${row.callOffSeq ?? 0}`,
   });
 
-export const deliveryScheduleByDayAtom = (
-  input: Parameters<typeof RlOneClient.query<"deliveryScheduleByDay">>[1],
-) => query("deliveryScheduleByDay", input);
+export const deliveryScheduleByDayAtom = (input: Payload<"deliveryScheduleByDay">) =>
+  query("deliveryScheduleByDay", input);
 
 /** The delivery board: the schedule as lanes (docs/transport.md, "Delivery board"). */
 export const deliveryBoardAtom = (input: DeliveryBoardPayload) => query("deliveryBoard", input);
@@ -74,7 +70,7 @@ export const setDeliveryCardAppointmentMutation = RlOneClient.mutation(
 );
 
 /** The delivery board's tags (Trello card 78): staff keep the list themselves. */
-export const deliveryTagsAtom = query("listDeliveryTags", undefined);
+export const deliveryTagsAtom = query("listDeliveryTags");
 export const saveDeliveryTagMutation = RlOneClient.mutation("saveDeliveryTag");
 export const deleteDeliveryTagMutation = RlOneClient.mutation("deleteDeliveryTag");
 export const saveDeliveryNoteMutation = RlOneClient.mutation("saveDeliveryNote");

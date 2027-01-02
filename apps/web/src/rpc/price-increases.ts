@@ -30,10 +30,14 @@ export const priceChangeKeys = (increase: PriceIncrease) => [
   salesOrdersKey,
 ];
 
+/** Queries about one increase, which may refetch on other keys too. */
+const increaseQuery = (id: number, ...alsoOn: ReadonlyArray<string>) =>
+  queriesOf(priceIncreasesKey, `priceIncrease:${id}`, ...alsoOn);
+
 export const priceIncreasesAtom = queriesOf(priceIncreasesKey)("listPriceIncreases", {});
 
 export const priceIncreaseImpactAtom = (id: number) =>
-  queriesOf(priceIncreasesKey, `priceIncrease:${id}`)("priceIncreaseImpact", { id });
+  increaseQuery(id)("priceIncreaseImpact", { id });
 
 /** Active price books, for a supplier increase's book. */
 export const priceBooksForIncreasesAtom = queriesOf(priceBooksKey, quotingSetupKey)(
@@ -43,28 +47,19 @@ export const priceBooksForIncreasesAtom = queriesOf(priceBooksKey, quotingSetupK
 
 /** The letter to each customer (or one customer) a customer increase covers. */
 export const priceIncreaseLettersQuery = (id: number, customerCode?: string) =>
-  queriesOf(
-    priceIncreasesKey,
-    `priceIncrease:${id}`,
+  increaseQuery(
+    id,
     specsKey,
     customerPricesKey,
   )("priceIncreaseLetters", customerCode === undefined ? { id } : { id, customerCode });
 
 /** Order lines priced at an increase, or rolled back from it. */
 export const priceIncreaseLinesQuery = (id: number) =>
-  queriesOf(
-    priceIncreasesKey,
-    `priceIncrease:${id}`,
-    salesOrdersKey,
-  )("listOrderLines", { priceIncreaseId: id, limit: 500 });
+  increaseQuery(id, salesOrdersKey)("listOrderLines", { priceIncreaseId: id, limit: 500 });
 
 /** Open order lines entered before an increase that it has still to raise. */
 export const waitingLinesQuery = (id: number) =>
-  queriesOf(
-    priceIncreasesKey,
-    `priceIncrease:${id}`,
-    salesOrdersKey,
-  )("listIncreaseOrderLines", { increaseId: id });
+  increaseQuery(id, salesOrdersKey)("listIncreaseOrderLines", { increaseId: id });
 
 /** The same for every increase, for the notice on the list of increases. */
 export const allWaitingLinesAtom = queriesOf(priceIncreasesKey, salesOrdersKey)(

@@ -14,16 +14,11 @@ export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");
 
 /** Alerts admins sent (Setup > Staff alerts). */
 export const staffAlertsKey = "staffAlerts";
-export const staffAlertsQuery = queriesOf(staffAlertsKey, notificationsKey)(
-  "listStaffAlerts",
-  undefined,
-);
+export const staffAlertsQuery = queriesOf(staffAlertsKey, notificationsKey)("listStaffAlerts");
 export const sendStaffAlertMutation = RlOneClient.mutation("sendStaffAlert");
 
 /** What the signed-in user is notified about, which they set for themselves. */
 export const notificationSettingsKey = "notificationSettings";
-export const notificationSettingsQuery = queriesOf(notificationSettingsKey)(
-  "getNotificationSettings",
-  undefined,
-);
+export const notificationSettingsQuery =
+  queriesOf(notificationSettingsKey)("getNotificationSettings");
 export const setNotificationSettingsMutation = RlOneClient.mutation("setNotificationSettings");

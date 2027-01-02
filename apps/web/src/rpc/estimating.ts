@@ -1,4 +1,4 @@
-import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Estimating master data: board grades with their supplier prices, and styles with their
@@ -10,27 +10,17 @@ export const estimatingKey = "estimating";
 
 const query = queriesOf(estimatingKey);
 
-export const materialsAtom = (filter: {
-  readonly search?: string;
-  readonly fluteCode?: string;
-  readonly includeInactive?: boolean;
-}) => query("listMaterials", filter);
+export const materialsAtom = (filter: Payload<"listMaterials">) => query("listMaterials", filter);
 
-export const supplierMaterialsAtom = (filter: {
-  readonly materialId?: number;
-  readonly supplierCode?: string;
-  readonly includeInactive?: boolean;
-}) => query("listSupplierMaterials", filter);
+export const supplierMaterialsAtom = (filter: Payload<"listSupplierMaterials">) =>
+  query("listSupplierMaterials", filter);
 
 /** Who each grade is bought from first (Setup > Board grades > Preferred suppliers). */
-export const boardSupplierRulesAtom = query("listBoardSupplierRules", undefined);
+export const boardSupplierRulesAtom = query("listBoardSupplierRules");
 export const saveBoardSupplierRuleAtom = RlOneClient.mutation("saveBoardSupplierRule");
 export const removeBoardSupplierRuleAtom = RlOneClient.mutation("removeBoardSupplierRule");
 
-export const stylesAtom = (filter: {
-  readonly fluteCode?: string;
-  readonly includeRetired?: boolean;
-}) => query("listStyles", filter);
+export const stylesAtom = (filter: Payload<"listStyles">) => query("listStyles", filter);
 
 export const styleAtom = (id: number) => query("getStyle", { id });
 

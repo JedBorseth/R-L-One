@@ -99,7 +99,7 @@ export const billedNotShippedAtom = queriesOf(
   invoicesKey,
   despatchKey,
   salesOrdersKey,
-)("listBilledNotShipped", undefined);
+)("listBilledNotShipped");
 
 /** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
@@ -111,7 +111,7 @@ export const customerPartsAtom = (customerCode: string) =>
 
 export const companyKey = "company";
 /** RL Packaging's own details, for the letterhead and footer of printed invoices. */
-export const companySettingsAtom = queriesOf(companyKey)("getCompanySettings", undefined);
+export const companySettingsAtom = queriesOf(companyKey)("getCompanySettings");
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
 /**

@@ -22,7 +22,7 @@ export const inksAtom = (includeInactive = false) =>
 export const plateInksAtom = (toolingId: number) => query("listPlateInks", { toolingId });
 export const jobInksAtom = (woNo: number, asOf: string) =>
   query("jobInks", { woNo, asOf: asOf as IsoDate });
-export const inkToOrderAtom = query("inkToOrder", undefined);
+export const inkToOrderAtom = query("inkToOrder");
 
 export const upsertInkAtom = RlOneClient.mutation("upsertInk");
 export const setPlateInksAtom = RlOneClient.mutation("setPlateInks");

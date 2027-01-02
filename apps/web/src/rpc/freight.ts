@@ -10,8 +10,8 @@ export const freightKey = "freight";
 
 const query = queriesOf(freightKey);
 
-export const freightSettingsAtom = query("getFreightSettings", undefined);
-export const deliveryPostCodesAtom = query("listDeliveryPostCodes", undefined);
+export const freightSettingsAtom = query("getFreightSettings");
+export const deliveryPostCodesAtom = query("listDeliveryPostCodes");
 export const zoneCodesAtom = codesQuery("zone");
 export const unitCodesAtom = codesQuery("unit");
 
@@ -20,7 +20,7 @@ export const saveDeliveryPostCodeMutation = RlOneClient.mutation("saveDeliveryPo
 export const deleteDeliveryPostCodeMutation = RlOneClient.mutation("deleteDeliveryPostCode");
 
 /** The zone rate card: what a delivery to each zone costs (empty without `prices.view`). */
-export const freightRateCardAtom = query("getFreightRateCard", undefined);
+export const freightRateCardAtom = query("getFreightRateCard");
 export const saveFreightZoneMutation = RlOneClient.mutation("saveFreightZone");
 export const deleteFreightZoneMutation = RlOneClient.mutation("deleteFreightZone");
 /** What the rate card gives for a delivery to one of a customer's addresses. */

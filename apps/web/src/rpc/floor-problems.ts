@@ -22,10 +22,7 @@ export const floorProblemsQuery = (show: "open" | "fixed") =>
 export const jobFloorProblemsQuery = (woNo: number) =>
   RlOneClient.query("listFloorProblems", { woNo }, live);
 
-export const floorProblemSettingsAtom = queriesOf(floorProblemsKey)(
-  "floorProblemSettings",
-  undefined,
-);
+export const floorProblemSettingsAtom = queriesOf(floorProblemsKey)("floorProblemSettings");
 
 export const reportFloorProblemAtom = RlOneClient.mutation("reportFloorProblem");
 export const answerFloorProblemAtom = RlOneClient.mutation("answerFloorProblem");

@@ -15,10 +15,10 @@ export const rollStockKeys = [rollStockKey, stockKey, purchasingKey];
 
 const query = queriesOf(...rollStockKeys);
 
-export const rollGradesAtom = query("listRollGrades", undefined);
-export const rollSupplierRulesAtom = query("listRollSupplierRules", undefined);
-export const rollStockAtom = query("rollStock", undefined);
-export const rollJobDemandAtom = query("rollJobDemand", undefined);
+export const rollGradesAtom = query("listRollGrades");
+export const rollSupplierRulesAtom = query("listRollSupplierRules");
+export const rollStockAtom = query("rollStock");
+export const rollJobDemandAtom = query("rollJobDemand");
 export const rollStockToOrderAtom = query("rollStockToOrder", {});
 
 /** A job's rolls (card 99): refetched by a change to roll stock or to the job's bookings. */

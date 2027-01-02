@@ -1,7 +1,7 @@
 import type { StockPartKind } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
-import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Queries and mutations behind the Stock screen. Every query passes `stockKey`, so a stock
@@ -27,7 +27,7 @@ export const stockValuationAtom = query("stockValuation", {});
 export const minimumStockAtom = query("minimumStockList", {});
 
 /** How many pallets are on hand, and how many of them are allocated to jobs. */
-export const openPalletCountsAtom = query("openPalletCounts", undefined);
+export const openPalletCountsAtom = query("openPalletCounts");
 
 /** Open pallets of one part (built in render; identical payloads share one atom). */
 export const partPalletsAtom = (partId: number) => query("listPallets", { partId, limit: 500 });
@@ -69,10 +69,8 @@ export const createPartAtom = RlOneClient.mutation("createPart");
 export const updatePartAtom = RlOneClient.mutation("updatePart");
 
 /** Board stock: stock sheet sizes against their minimums (built in render; payloads share atoms). */
-export const stockBoardAtom = (query: {
-  readonly includeJobBoard?: boolean;
-  readonly includeInactive?: boolean;
-}) => queriesOf(stockKey, purchasingKey)("listStockBoard", query);
+export const stockBoardAtom = (query: Payload<"listStockBoard">) =>
+  queriesOf(stockKey, purchasingKey)("listStockBoard", query);
 
 export const raiseStockBoardPurchaseOrdersAtom = RlOneClient.mutation(
   "raiseStockBoardPurchaseOrders",
@@ -82,15 +80,7 @@ export const raiseStockBoardPurchaseOrdersAtom = RlOneClient.mutation(
  * A review of stock sheets being ordered (MSF, price breaks, weeks of cover, the suggestion
  * from usage); orders nothing. Built in render from a settled payload.
  */
-export const stockBoardReviewAtom = (payload: {
-  readonly lines: ReadonlyArray<{
-    readonly partId: number;
-    readonly supplierCode: string;
-    readonly quantity: number;
-    readonly pricePerMsf?: number;
-  }>;
-  readonly poNo?: number;
-}) =>
+export const stockBoardReviewAtom = (payload: Payload<"reviewStockBoardOrder">) =>
   queriesOf(stockKey, purchasingKey)("reviewStockBoardOrder", payload, { timeToLive: "1 minute" });
 
 export const setStockBoardSettingsAtom = RlOneClient.mutation("setStockBoardSettings");
@@ -110,11 +100,7 @@ export const fetchPalletAtom = RlOneClient.lookup("listPallets");
  * Board sheets per PO lot: one part's, the lots a job can be issued (free and held for it), or
  * trim only. Built in render; identical payloads share one atom.
  */
-export const boardLotsAtom = (payload: {
-  readonly partId?: number;
-  readonly woNo?: number;
-  readonly trimOnly?: boolean;
-}) => query("listBoardLots", payload);
+export const boardLotsAtom = (payload: Payload<"listBoardLots">) => query("listBoardLots", payload);
 
 /** Recall tracing from a board PO number. */
 export const traceBoardPoAtom = (poRef: string) => query("traceBoardPo", { poRef });

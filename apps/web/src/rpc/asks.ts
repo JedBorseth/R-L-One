@@ -10,7 +10,7 @@ export const staffAskQuery = (kind: StaffAskKind, recordKey: string) =>
   queriesOf(asksKey)("getStaffAsk", { kind, recordKey });
 
 /** What waits on the signed-in user. */
-export const staffAsksQuery = queriesOf(asksKey)("listStaffAsks", undefined);
+export const staffAsksQuery = queriesOf(asksKey)("listStaffAsks");
 
 export const askStaffMutation = RlOneClient.mutation("askStaff");
 export const closeStaffAskMutation = RlOneClient.mutation("closeStaffAsk");

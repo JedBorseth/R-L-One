@@ -7,7 +7,7 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
  */
 export const sheetSizesKey = "sheetSizes";
 
-export const sheetSizeSetupAtom = queriesOf(sheetSizesKey)("getSheetSizeSetup", undefined);
+export const sheetSizeSetupAtom = queriesOf(sheetSizesKey)("getSheetSizeSetup");
 
 export const saveSupplierSheetLimitMutation = RlOneClient.mutation("saveSupplierSheetLimit");
 export const removeSupplierSheetLimitMutation = RlOneClient.mutation("removeSupplierSheetLimit");
