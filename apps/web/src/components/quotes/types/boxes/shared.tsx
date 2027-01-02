@@ -3,7 +3,6 @@ import {
   BOX_STYLES,
   type BoxesInputs,
   type BoxesRates,
-  type BoxOrderLine,
   boxesRatesOf,
   boxGeometry,
   boxMachineCost,
@@ -56,8 +55,8 @@ import { EditScoresButton, ScoresLink } from "./score-editor.tsx";
 /** Pieces the box quote forms share (boxes-form.tsx). */
 
 export type BoxFormProps = QuoteFormProps<BoxesInputs>;
+type BoxOrderLine = BoxesInputs["orderSheets"][number];
 
-/** What every piece of a box form is given: the form's own props, its fields and the rates. */
 export interface BoxParts extends BoxFormProps {
   readonly f: FieldsOf<BoxesInputs>;
   readonly R: BoxesRates;
@@ -71,7 +70,6 @@ export const boxParts = (props: BoxFormProps): BoxParts => ({
 export const boxGeometryOf = ({ inputs, R, ctx }: BoxParts) =>
   boxGeometry(inputs, R, ctx.settings, "");
 
-/** A summary line from the last calculation ("Blank (W × L)", "$/MSF", ...). */
 export const summary = (result: CalcResult, label: string | RegExp): string | null =>
   result.summary.find((s) => (typeof label === "string" ? s.label === label : label.test(s.label)))
     ?.value ?? null;
@@ -98,7 +96,6 @@ export function IdOdSelect(p: BoxParts) {
   );
 }
 
-/** "C flute allowances: length +0.1875, …": what turns inside sizes into outside ones. */
 export function Allowances(p: BoxParts) {
   const { dims, blank } = boxGeometryOf(p);
   if (!dims) return null;
@@ -117,11 +114,7 @@ const ByHand = (props: ComponentProps<"span">) => (
   <span className="font-medium text-amber-700 dark:text-amber-400" {...props} />
 );
 
-/**
- * The sheet to order (the blank) and its mill scores, as the calculation works them out for the
- * sheet order, or as set by hand in the score editor. "Blank" when the sheet ordered is another
- * size or several up.
- */
+/** "Blank" when the sheet ordered is another size or several up. */
 export function SheetAndScores({ className, ...p }: BoxParts & { readonly className: string }) {
   const { inputs, onChange, ctx } = p;
   const g = boxGeometryOf(p);
@@ -191,11 +184,9 @@ export function SheetAndScores({ className, ...p }: BoxParts & { readonly classN
   );
 }
 
-/** What the scores and score notes are for, for a section's help. */
 export const SCORES_HELP =
   "Edit scores… opens the score editor: change, add, reorder or reverse the scores worked out from the sizes, or unlock Change sheet size to set the blank's width and length by hand. Score notes go on the sheet order and the job, at no charge.";
 
-/** The popup that picks a stock sheet for a box quote, and puts `uses` of it in the quote. */
 export const useBoxStock = (
   { inputs, R, readOnly, f }: BoxParts,
   what?: string,
@@ -224,7 +215,6 @@ export function TypedSheet({
   readonly line: BoxOrderLine;
   readonly onChange: (patch: Partial<BoxOrderLine>) => void;
   readonly name?: string;
-  /** Twelfths of the row (`span`) each size takes, and the number. */
   readonly sizes: 2 | 3;
   readonly count: 2 | 3;
   readonly stock?: ReactNode;
@@ -252,7 +242,6 @@ export function TypedSheet({
   );
 }
 
-/** Board picker and the manual $/MSF. The price in use is beside the prices. */
 export function BoardSection({ inputs, onChange, f, R, ctx, result, readOnly }: BoxParts) {
   const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
   // Pads and die cuts can be cut from hex: a box can't be folded from it.
@@ -312,7 +301,6 @@ export function BoardSection({ inputs, onChange, f, R, ctx, result, readOnly }: 
   );
 }
 
-/** Colours, coverage and plates, for a box printed on the Jumbo. */
 export function PrintSection({ inputs, f, ctx }: BoxParts) {
   // A specialty quote saved before its printing could be priced keeps its price until someone
   // asks for it here.
@@ -346,7 +334,6 @@ export function MachinesSection({
   const costs = R.machines
     .filter(
       (m) =>
-        // A die cut quote picks its die cutter above.
         !(st.dieCut && DIE_CUTTERS.includes(m.key as DieCutter)) &&
         (st.machineKeys === null || st.machineKeys.includes(m.key) || inputs.machines[m.key]),
     )
@@ -429,8 +416,8 @@ export function MachinesSection({
 }
 
 /**
- * The sheet bought from the supplier (the blank 1 up, or a size and number up typed in), its
- * overs, and the stock sheet small runs are cut from (rl-erp's "actual sheet").
+ * The sheet bought from the supplier, and the stock sheet small runs are cut from (rl-erp's
+ * "actual sheet").
  */
 export function OrderSheetSection(p: BoxParts) {
   const { inputs, f, R, ctx, readOnly } = p;
@@ -564,7 +551,6 @@ export function OrderSheetSection(p: BoxParts) {
  * and die cut cut from that sheet (stock layout); other boxes order it at its number up.
  */
 export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps) {
-  // Off a roll there is no sheet to pick.
   if (inputs.rollStock) return null;
   const R = boxesRatesOf(ctx);
   return (
@@ -581,7 +567,6 @@ export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps
   );
 }
 
-/** The quote's gross profit, taken by every break that has none of its own. */
 export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
   // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
   const { gpPct } = boxesRatesOf(ctx);
@@ -602,7 +587,6 @@ export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
   );
 }
 
-/** Truck freight, and how the job goes on pallets and trucks. */
 export function BoxShipping(props: BoxFormProps) {
   const { inputs, result, readOnly } = props;
   const { f, R } = boxParts(props);

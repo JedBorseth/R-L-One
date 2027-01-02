@@ -7,9 +7,6 @@ import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm
 import { DieNumberInput } from "./die-number-input.tsx";
 import { fieldsOf, positive } from "./fields-of.ts";
 
-/** Pieces the quote types' forms share. */
-
-/** What the sizes typed come to, under them: a muted line. */
 export function LiveLine({ children }: { readonly children: ReactNode }) {
   return (
     <p className="bg-muted/60 rounded-md px-2.5 py-1.5 text-xs leading-relaxed tabular-nums">
@@ -27,7 +24,6 @@ export function Live({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** A part of a section that starts closed. */
 export function Fold({
   title,
   className,
@@ -69,7 +65,6 @@ export function LevelPicker({
   );
 }
 
-/** Times the gluing cost. */
 export function GluingDifficulty(
   props: Pick<ComponentProps<typeof LevelPicker>, "value" | "onChange">,
 ) {
@@ -85,7 +80,6 @@ export function RollStockButtons({
   onPick,
 }: {
   readonly chips: ReadonlyArray<SheeterChip>;
-  /** The material's name. */
   readonly picked: string;
   readonly onPick: (chip: SheeterChip) => void;
 }) {
@@ -106,7 +100,6 @@ export function RollStockButtons({
   );
 }
 
-/** A button that reads as a link, in the line under a box. */
 export function HintLink(props: ComponentProps<typeof Button>) {
   return <Button variant="link" size="xs" className="h-auto p-0 text-[11px]" {...props} />;
 }
@@ -143,7 +136,6 @@ export function PerPalletInput({
   );
 }
 
-/** The die: its number, new or existing, and a new one's one-time cost. */
 export function DieFields({
   die,
   onChange,

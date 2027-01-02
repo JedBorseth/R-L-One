@@ -36,11 +36,7 @@ const MACHINES = (Object.keys(CUSTOM_LAMINATION_MACHINES) as Array<CustomLaminat
   (value) => ({ value, label: CUSTOM_LAMINATION_MACHINES[value] }),
 );
 
-/**
- * Custom laminated quote form (engine: @rl-one/domain quoting/types/custom-lamination.ts): the
- * blank every layer is cut to, the layers (board, machine, and printing on the outside one),
- * and the laminator.
- */
+/** The engine is @rl-one/domain quoting/types/custom-lamination.ts. */
 export function CustomLaminationForm({
   inputs,
   onChange,

@@ -10,9 +10,8 @@ interface BoardFields {
 }
 
 /**
- * The board of a box, piece or layer, with its typed price beside the picker's first row, label
- * and all, so the two take no more height than the picker. The picker's first row keeps clear of
- * it and wraps instead. On a narrow form the price goes under the picker.
+ * The typed price sits beside the picker's first row, label and all, so the two take no more height
+ * than the picker; that row keeps clear of it and wraps. On a narrow form it goes underneath.
  */
 export function BoardAndPrice({
   of,

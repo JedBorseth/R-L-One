@@ -19,7 +19,6 @@ export function InksSection({
 }: {
   readonly inks: JobPrint["inks"];
   readonly onChange: (inks: JobPrint["inks"]) => void;
-  /** Where the printing's cost goes: "add the printing as an extra ...". */
   readonly costing: string;
 }) {
   const rows = rowsOf(inks, onChange);
@@ -65,7 +64,6 @@ export function InksSection({
   );
 }
 
-/** Printing on a partition or sheet (docs/quoting.md, "Printing on a partition or sheet"). */
 export function JobPrintSection<I extends BaseInputs>({
   inputs,
   onChange,

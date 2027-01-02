@@ -32,10 +32,7 @@ import { Fold, Live, RollStockButtons } from "./parts.tsx";
 import { PricingField } from "./pricing.tsx";
 import { startingHint } from "./starting-rate.tsx";
 
-/**
- * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock
- * priced per ton, two sheets laminated into one piece, and the roll-length calculators.
- */
+/** Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js). */
 export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormProps<SheeterInputs>) {
   const f = fieldsOf(I, (patch) => onChange({ ...I, ...patch }));
   const R = useMemo(() => sheeterRates(ctx), [ctx]);
@@ -174,7 +171,6 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
   );
 }
 
-/** The markup every break takes unless it has a margin of its own. */
 export function SheeterPricing({ inputs, onChange }: QuoteFormProps<SheeterInputs>) {
   return (
     <PricingField

@@ -13,7 +13,6 @@ export const topColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null
 
 /** A size, price or count typed in place of a worked-out one; blank or 0 goes back to that one. */
 export const positive = (v: number | null) => (v && v > 0 ? v : null);
-/** A whole number, 1 or more. */
 export const countOf = (v: number | null) => Math.max(1, Math.round(v ?? 1));
 
 /**
@@ -105,7 +104,6 @@ export const ratesOf = <T extends object>(
 const patched = <T>(list: ReadonlyArray<T>, i: number, patch: Partial<T>): ReadonlyArray<T> =>
   list.map((x, j) => (j === i ? { ...x, ...patch } : x));
 
-/** The rows of a list: what changes, moves and removes each. */
 export const rowsOf = <T extends object>(
   list: ReadonlyArray<T>,
   set: (next: ReadonlyArray<T>) => void,
@@ -116,9 +114,7 @@ export const rowsOf = <T extends object>(
     add: (...rows: ReadonlyArray<T>) => set([...list, ...rows]),
     change: (i: number, patch: Partial<T>) => set(patched(list, i, patch)),
     replace: (i: number, row: T) => set(list.with(i, row)),
-    /** The boxes of row `i`. */
     fields: (i: number) => fieldsOf(list[i] as T, (patch) => set(patched(list, i, patch))),
-    /** `LineItem`'s buttons. */
     onRemove: (i: number) => () => set(list.filter((_, j) => j !== i)),
     moves: (i: number) => ({
       onUp: i > 0 ? moveTo(i, i - 1) : undefined,

@@ -19,16 +19,15 @@ import { withOptional } from "./flags.ts";
 import { Shape } from "./parts.tsx";
 
 /**
- * The sizes of a die-cut quote (docs/quoting.md, "Finished size and sheet size"): one piece, how
- * many the die cuts out, the finished size (the die), the trim, and the sheet size they add up to,
- * with the sheet drawn beside them. Every die-cut quote type shows this one table.
+ * The sizes of a die-cut quote (docs/quoting.md, "Finished size and sheet size"), with the sheet
+ * drawn beside them. Every die-cut quote type shows this one table.
  */
 
 type Piece = { readonly w: number; readonly l: number };
 
 /**
- * One size of the table. A size that can't be used (a sheet smaller than its die) stays as typed
- * and says why, and the quote keeps the last one that could.
+ * A size that can't be used (a sheet smaller than its die) stays as typed and says why, and the
+ * quote keeps the last one that could.
  */
 function SizeCell({
   label,
@@ -38,9 +37,7 @@ function SizeCell({
 }: {
   readonly label: string;
   readonly value: number;
-  /** Null when taken, else what is wrong with it. */
   readonly onCommit: (value: number) => string | null;
-  /** A count, not inches. */
   readonly whole?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -91,7 +88,6 @@ const Plain = ({ inches }: { readonly inches: number }) => (
   <span className="block pr-6 text-right text-sm tabular-nums">{inchesText(inches)}</span>
 );
 
-/** The two columns: how the layout, a piece and the labels name each. */
 const SIDES = [
   { side: "W", of: "w", word: "width", way: "across" },
   { side: "L", of: "l", word: "length", way: "along" },
@@ -107,10 +103,8 @@ function SizeRow({
 }: {
   readonly name: ReactNode;
   readonly note?: ReactNode;
-  /** What stands under "Width" and "Length". */
   readonly cell: (side: Side) => ReactNode;
   readonly strong?: boolean;
-  /** The row's shading in the drawing. */
   readonly swatch?: string;
 }) {
   return (
@@ -131,7 +125,6 @@ function SizeRow({
   );
 }
 
-/** The sheet from above: the trim round the die, and the pieces the die cuts out. */
 export function DieSheetDrawing({ lay }: { readonly lay: DieSheetLayout }) {
   const { sheetW, sheetL, finishedW, finishedL, across, along } = lay;
   if (!(sheetW > 0 && sheetL > 0 && finishedW > 0 && finishedL > 0)) return null;
@@ -204,11 +197,9 @@ export function DieSheetFields({
 }: {
   readonly value: DieSheet;
   readonly onChange: (value: DieSheet) => void;
-  /** One piece, inches, the way it is quoted. */
   readonly piece: Piece;
   /** Left out when the piece's size is worked out from others (a mailer). */
   readonly onPiece?: ((patch: Partial<Piece>) => void) | undefined;
-  /** Gap between pieces, inches. */
   readonly gutter?: number | undefined;
   /** The stock sheet it is cut from: its size sets the trim. Undefined for a sheet made to size. */
   readonly stock?: { readonly sheetW: number; readonly sheetL: number } | undefined;

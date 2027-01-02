@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { NumberInput } from "../fields.tsx";
 
-/**
- * The margin a quote's breaks take unless they have their own, under the rows of "Quantities
- * and prices". Each quote type's `Pricing` is made of these.
- */
+/** Each quote type's `Pricing`, under the rows of "Quantities and prices", is made of these. */
 export function PricingField({
   label,
   value,
@@ -17,7 +14,6 @@ export function PricingField({
   readonly label: string;
   readonly value: number | null;
   readonly onChange: (pct: number | null) => void;
-  /** Said after the field: what a blank means, a guide. */
   readonly note?: ReactNode | undefined;
   readonly allowBlank?: boolean | undefined;
   readonly placeholder?: string | undefined;
@@ -48,7 +44,6 @@ export function PricingField({
   );
 }
 
-/** A quote's gross profit %, from 0 to 95. */
 export function GpField({
   onChange,
   ...field

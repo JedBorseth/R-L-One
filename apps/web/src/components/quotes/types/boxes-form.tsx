@@ -396,7 +396,6 @@ function StrippingField({ f, R }: BoxParts) {
   );
 }
 
-/** What a pad is made of, its size and its scores. */
 function PadFields({ inputs, onChange, ctx, f }: BoxParts) {
   return (
     <>
@@ -438,7 +437,6 @@ export function PadForm(props: BoxFormProps) {
   return rollStock ? <PadRollForm {...p} stock={rollStock} /> : <PadBoardForm {...p} />;
 }
 
-/** Pads cut off a roll: sheeted to size, or sheeted and die cut. */
 function PadRollForm({ stock, ...p }: BoxParts & { readonly stock: PadRollStock }) {
   const { inputs, onChange, ctx, result, readOnly, f, R } = p;
   const over = useOverLayout();

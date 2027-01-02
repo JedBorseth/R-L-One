@@ -31,12 +31,9 @@ import { fieldsOf } from "../fields-of.ts";
 import { withOptional } from "../flags.ts";
 
 /**
- * The quote's score editor (Trello card 50): Edit item's score editor in a dialog, starting
- * from the scores in use (set by hand, else worked out from the sizes). Saving keeps them on
- * the quote as `scoreOverride`; scores that match the worked-out ones, with no reverse scores,
- * save as none, so they follow the sizes again. The blank's width and length are locked until
- * Change sheet size (Trello card 52); a size other than the worked-out one saves as
- * `blankOverride`.
+ * Edit item's score editor in a dialog (Trello cards 50 and 52). Scores that match the worked-out
+ * ones, with no reverse scores, save as none, so they follow the sizes again; so does a blank of
+ * the worked-out size.
  */
 
 const to16ths = (inches: ReadonlyArray<number>) => inches.map((x) => Math.round(x * 16));
@@ -54,7 +51,6 @@ interface Draft {
   readonly cross: ReadonlyArray<string>;
   readonly reverse: ReadonlyArray<number>;
   readonly note: string;
-  /** The blank's width and length as typed, inches. */
   readonly width: string;
   readonly length: string;
 }
@@ -251,7 +247,6 @@ function ScoreEditorBody({
   );
 }
 
-/** A link among the sheet's figures (`SheetAndScores`), its icon in line with the text. */
 export function ScoresLink(props: ComponentProps<typeof Button>) {
   return (
     <Button
@@ -263,7 +258,6 @@ export function ScoresLink(props: ComponentProps<typeof Button>) {
   );
 }
 
-/** "Edit scores…": opens the score editor, for a box whose scores are worked out. */
 export function EditScoresButton({ inputs, onChange, ctx }: Props) {
   const [open, setOpen] = useState(false);
   return (

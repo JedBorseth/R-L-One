@@ -9,10 +9,8 @@ import { type ReactNode, useMemo } from "react";
 import { Shape } from "../parts.tsx";
 
 /**
- * The pallet card under "Qty per pallet" (docs/quoting.md, "Pallets and trucks"): a top view
- * of one layer on the pallet, the quantity per pallet, the load, the truck, and the pallets
- * and truck loads each quantity column takes. None of it is a price, so it shows with no
- * truck rate typed. Partition quotes use its parts.
+ * The pallet card under "Qty per pallet" (docs/quoting.md, "Pallets and trucks"). None of it is a
+ * price, so it shows with no truck rate typed.
  */
 
 export const plural = (n: number, one: string) => (n === 1 ? one : `${one}s`);
@@ -24,7 +22,6 @@ const truckLoadsText = (n: number) => {
   return `${shown} ${n > 0 && n <= 1 ? "truck" : "trucks"}`;
 };
 
-/** Top view of one layer: the pallet's outline and the pieces on it, overhang and all. */
 function PalletLayerView({
   pallet,
   unit,
@@ -49,7 +46,6 @@ function PalletLayerView({
   const minY = Math.min(...ys) - pad;
   const w = Math.max(...xs) - Math.min(...xs) + 2 * pad;
   const h = Math.max(...ys) - Math.min(...ys) + 2 * pad;
-  // Deck boards across the pallet, for a recognisable top view.
   const boards = [0.08, 0.3, 0.5, 0.7, 0.92].map((f) => f * P.l);
   return (
     <svg
@@ -102,7 +98,6 @@ function PalletLayerView({
   );
 }
 
-/** "1 in over each side, 0.5 in over each end", or nothing. */
 const overhangText = (p: PalletFacts) => {
   const o = p.load.overhang;
   const parts = [
@@ -134,10 +129,7 @@ const workedText = (p: PalletFacts) => {
     : `${intText(full)}, rounded down to ${intText(p.worked)} per pallet (${bundles})`;
 };
 
-/**
- * The answer, "450 per pallet (30 bundles of 15)", with the working (`children`) behind a closed
- * "How" beside it (Trello card 59).
- */
+/** The working (`children`) is behind a closed "How" (Trello card 59). */
 export function PalletAnswer({
   pallet,
   children,
@@ -165,7 +157,6 @@ export function PalletAnswer({
   );
 }
 
-/** A pallet seen from above with what is said of it, and the pallets each quantity takes. */
 export function PalletPanel({
   label,
   pallet,
@@ -178,7 +169,6 @@ export function PalletPanel({
   readonly pallet: PalletFacts;
   readonly drawn: boolean;
   readonly columns: CalcResult["columns"];
-  /** "boxes". */
   readonly unit: string;
   readonly children: ReactNode;
 }) {

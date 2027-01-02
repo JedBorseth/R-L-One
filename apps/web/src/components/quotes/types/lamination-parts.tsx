@@ -41,7 +41,6 @@ import { PieceStockSheetField } from "./piece-stock-sheet.tsx";
 /** What the Laminated and Custom laminated forms share. */
 
 type Size = { readonly w: number; readonly l: number };
-/** What a laminated box's piece and a custom laminated quote's layer both have. */
 type Piece = Pick<
   LaminationPiece,
   "board" | "msfOverride" | "stockSheet" | "print" | "twoSheets" | "boardSupplied"
@@ -49,7 +48,6 @@ type Piece = Pick<
 
 export const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
 
-/** The ticks of a piece or layer. */
 export function PieceTicks<P extends Piece>({
   piece,
   onChange,
@@ -80,7 +78,6 @@ export function PieceTicks<P extends Piece>({
   );
 }
 
-/** A piece's or layer's board and price, the stock sheet it is cut from, and its printing. */
 export function PieceBoard({
   name,
   at,
@@ -97,7 +94,6 @@ export function PieceBoard({
   readonly name: string;
   /** Its name in the calculation: "outer", "layer1". */
   readonly at: string;
-  /** The first quantity's column. */
   readonly column: CalcColumn | undefined;
   readonly piece: Piece;
   readonly onChange: (patch: Partial<Piece>) => void;
@@ -147,10 +143,7 @@ export function PieceBoard({
   );
 }
 
-/**
- * The laminator: crew, rates, set-up, speed, glue and spoilage, with a live line of what they
- * come to (`children` adds to it).
- */
+/** `children` adds to the live line of what the crew and rates come to. */
 export function LaminatorSection({
   lam,
   onChange,
@@ -162,7 +155,6 @@ export function LaminatorSection({
   readonly lam: LaminationLam;
   readonly onChange: (lam: LaminationLam) => void;
   readonly help: ReactNode;
-  /** The first quantity's column, for how many of `each` are made. */
   readonly column: CalcColumn | undefined;
   readonly each: "piece" | "layer";
   readonly children: ReactNode;
@@ -199,8 +191,8 @@ const CUTTERS = (
 ).map((value) => ({ value, label: LAMINATION_DIE_CUTTERS[value] }));
 
 /**
- * What can be done after the laminator: die cutting and gluing the joint (docs/quoting.md, "Die
- * cutting a laminated quote" and "Gluing a laminated quote").
+ * Die cutting and gluing the joint (docs/quoting.md, "Die cutting a laminated quote" and "Gluing a
+ * laminated quote").
  */
 export function AfterLaminating<I extends LaminationDieCutInputs>({
   inputs,
@@ -214,7 +206,6 @@ export function AfterLaminating<I extends LaminationDieCutInputs>({
   readonly onChange: (next: I) => void;
   /** One laminated piece, inches, when the die can be laid out on a sheet; else null. */
   readonly piece: Size | null;
-  /** Why it can't be, for the hint under the number out. */
   readonly noSheet: string;
   readonly ctx: QuotingContext;
   readonly readOnly: boolean;

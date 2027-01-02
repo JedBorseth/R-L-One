@@ -23,13 +23,12 @@ export const dieText = (die: Tooling): string =>
     .join(" · ");
 
 const listed = <A,>(
-  result: AsyncResult.AsyncResult<ReadonlyArray<A> | undefined, unknown>,
+  result: AsyncResult.AsyncResult<ReadonlyArray<A> | null, unknown>,
 ): ReadonlyArray<A> => (AsyncResult.isSuccess(result) ? (result.value ?? []) : []);
 
 /**
- * A quote's die number: the dies on file are offered as it is typed, with their size and number
- * out, and under the box is what the register says of the one named. A die not made yet may
- * still have a number, so any text is taken.
+ * The dies on file are offered as it is typed. A die not made yet may still have a number, so any
+ * text is taken.
  */
 export function DieNumberInput({
   label,

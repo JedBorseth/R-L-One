@@ -65,16 +65,12 @@ import { Fold, HintLink, LevelPicker, Live, Shape } from "./parts.tsx";
 import { GpField, PricingField } from "./pricing.tsx";
 import { startingHint } from "./starting-rate.tsx";
 
-/**
- * Partitions (rl-erp legacy/js/templates/partition.js): cells from the box size, 40pt
- * chipboard off the roll or corrugated stock / custom sheets, machines, sheets to order.
- */
+/** Partitions (rl-erp legacy/js/templates/partition.js). */
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(v));
-/** A price per MSF worked out from another one, as money is shown. */
 const toCents = (v: number) => Math.round(v * 100) / 100;
-/** The sizes, with short labels (Trello card 58); a screen reader says `of` too. */
+/** Short labels (Trello card 58); a screen reader says `of` too. */
 const SIZES = [
   { side: "L", of: "Box inside", name: "Length" },
   { side: "W", of: "Box inside", name: "Width" },
@@ -88,7 +84,6 @@ const withDieState = <T extends object>(inputs: T, die: "die" | "die2", s: Tooli
     s.status,
   );
 
-/** A new die's one-time cost, and what is said of it. */
 function NewDie({
   label,
   what = label,
@@ -98,7 +93,6 @@ function NewDie({
   ...cost
 }: {
   readonly label: string;
-  /** Names the state's controls. */
   readonly what?: string;
   readonly title: string;
   readonly state: ToolingState;
@@ -127,10 +121,7 @@ function NewDie({
   );
 }
 
-/**
- * The whole-partition sheet from above: Width across, Length down, the strips H wide and the
- * pieces on them, long pieces darker.
- */
+/** The whole-partition sheet from above, long pieces darker. */
 function SetSheetView({
   layout,
   h,
@@ -208,8 +199,7 @@ export function PartitionForm({
   });
 
   const setMaterial = (material: "chip" | "board") => {
-    // Chipboard comes off the roll (its "stock", through the sheeter) and is die cut; corrugated
-    // starts on a custom sheet and is usually slotted. Either can be changed afterwards.
+    // Where each material usually starts; either can be changed afterwards.
     const toChip = material !== "board";
     const mode = toChip
       ? I.sheet.mode === "custom"
@@ -252,14 +242,12 @@ export function PartitionForm({
 
   const sheetMode = I.sheet.mode;
   const layoutMode = g.mode;
-  // Whole partitions on one sheet (Trello card 54): one sheet line for the set.
   const sets = I.sheet.layout === "sets" && !pad;
   const rollWidths = [0, ...R.rollWidths];
   if (!rollWidths.includes(I.sheet.rollW)) rollWidths.push(I.sheet.rollW);
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Partition" hint="box size and cell count">
-        {/* One line (Trello card 58), which wraps when narrow. */}
         <div className="flex flex-wrap items-end gap-2">
           <SelectInput
             label="Cells"
@@ -724,7 +712,6 @@ export function PartitionForm({
                   value,
                   label: DIE_CUTTER_LABELS[value],
                 }))}
-                // Flatbed and handfed sheets are stripped by hand.
                 onChange={(dcMachine) => set({ dcMachine, strip: strippedByHand(dcMachine) })}
               />
               <NewDie
@@ -856,7 +843,6 @@ export function PartitionForm({
                     min={0}
                     max={LIMITS.overs}
                     allowBlank
-                    // The size goes on following the layout.
                     onChange={(oversPct) => line.set({ auto, oversPct })}
                   />
                 </FieldGrid>
@@ -894,7 +880,6 @@ export function PartitionForm({
   );
 }
 
-/** The gross profit every break takes unless it has its own, and the discount off all of them. */
 export function PartitionPricing({ inputs, onChange }: QuoteFormProps<PartitionInputs>) {
   return (
     <>
@@ -1217,7 +1202,6 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
           </summary>
           <div className="mt-3 space-y-2">
             {R.cells.map((c, i) => {
-              // The first row's labels head the columns.
               const heading = (label: string) => (i === 0 ? label : undefined);
               const name = <span className="flex h-9 items-center truncate text-sm">{c.name}</span>;
               const row = cells.fields(i);

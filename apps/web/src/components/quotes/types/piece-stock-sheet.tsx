@@ -4,10 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useStockSheetDialog } from "./choose-stock.tsx";
 import { LiveLine } from "./parts.tsx";
 
-/**
- * A laminated piece or layer cut from a stock sheet (docs/quoting.md, "Stock sheets"). Usually
- * its blank is ordered to size, so this is one quiet button until a sheet is chosen.
- */
+/** A laminated piece or layer cut from a stock sheet (docs/quoting.md, "Stock sheets"). */
 export function PieceStockSheetField({
   what,
   board,
@@ -17,7 +14,6 @@ export function PieceStockSheetField({
   onChange,
   readOnly,
 }: {
-  /** "Outer piece", "Layer 2": names the buttons. */
   readonly what: string;
   readonly board: BoardSpec;
   /** The piece, inches; it keeps its direction on the sheet. */

@@ -23,7 +23,6 @@ import { hasNoAmount, ToolingStateFields, withToolingState } from "../../to-conf
 import { fieldsOf, rowsOf } from "../fields-of.ts";
 import { inkSwatch } from "./ink-swatch.ts";
 
-/** How printing is priced, for the "?" beside the row's name. */
 export function PrintHelp({ ctx }: { readonly ctx: QuotingContext }) {
   const R = boxesRatesOf(ctx);
   return (
@@ -36,10 +35,6 @@ export function PrintHelp({ ctx }: { readonly ctx: QuotingContext }) {
   );
 }
 
-/**
- * What a quote prints: a row per ink colour (its name, stock or custom, what it adds), the ink
- * coverage and the plates.
- */
 export function InkFields({
   print,
   onChange,
@@ -194,7 +189,6 @@ export function InkFields({
   );
 }
 
-/** Swatch, name, stock or custom, what it adds (under the name when narrow), remove. */
 const ROW =
   "grid grid-cols-[1.5rem_minmax(0,1fr)_6rem_2rem] items-center gap-x-2 @md:grid-cols-[1.5rem_minmax(0,1fr)_7rem_8.5rem_2rem]";
 

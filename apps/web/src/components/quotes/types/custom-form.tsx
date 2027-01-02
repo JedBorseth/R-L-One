@@ -80,17 +80,12 @@ import { InksSection } from "./job-print-section.tsx";
 import { fedBy, MachineCodeField, useMachineFedRates } from "./machine-code-field.tsx";
 import { PricingField } from "./pricing.tsx";
 
-/** What every section is given: the form's own props, its fields and its largest quantity. */
 interface SectionProps extends QuoteFormProps<CustomInputs> {
   readonly f: FieldsOf<CustomInputs>;
   readonly top: CalcColumn | null;
 }
 
-/**
- * Custom (free-form) quote form: rl-erp's custom quote editor (legacy/js/modules/quotes.js).
- * Board lines, operations, extras, tooling and freight, each with a live hint at the largest
- * quantity.
- */
+/** Custom (free-form) quotes: rl-erp's custom quote editor (legacy/js/modules/quotes.js). */
 export function CustomForm(props: QuoteFormProps<CustomInputs>) {
   const { inputs, onChange } = props;
   const p: SectionProps = {
@@ -118,7 +113,6 @@ export function CustomForm(props: QuoteFormProps<CustomInputs>) {
   );
 }
 
-/** The target margin every break takes unless it has its own; blank takes the rate table's. */
 export function CustomPricing({ inputs, onChange, ctx }: QuoteFormProps<CustomInputs>) {
   const R = customRates(ctx);
   return (
@@ -133,7 +127,6 @@ export function CustomPricing({ inputs, onChange, ctx }: QuoteFormProps<CustomIn
   );
 }
 
-/** Style, inside size, blank, waste and overhead. */
 function BoxSection({ inputs, f, ctx }: SectionProps) {
   const [blankOpen, setBlankOpen] = useState(false);
   const { style } = inputs;
@@ -144,7 +137,6 @@ function BoxSection({ inputs, f, ctx }: SectionProps) {
   const blank = customSuggestBlank(style, inputs.dims, flute);
   const sheet = first && first.sheetW > 0 && first.sheetL > 0 ? first : null;
   const outs = blank && sheet ? customOutsOnSheet(blank, sheet.sheetW, sheet.sheetL) : 0;
-  /** Puts the suggested blank on the quote, and its sheet on the first board line. */
   const putBlank = (patch: Partial<CustomBoardLine>) => {
     const [line = newCustomBoardLine("Box"), ...others] = inputs.board;
     f.set({ blank, board: [{ ...line, ...patch }, ...others] });
@@ -247,9 +239,8 @@ function BoxSection({ inputs, f, ctx }: SectionProps) {
 }
 
 /**
- * What the die cuts out and the sheet it needs (docs/quoting.md, "Finished size and sheet size").
- * They set the first board line's sheet size and outs. A quote whose sheet was typed keeps it
- * until it is worked out from the die.
+ * The die sets the first board line's sheet size and outs (docs/quoting.md, "Finished size and sheet
+ * size"). A quote whose sheet was typed keeps it until it is worked out from the die.
  */
 function DieSection({ inputs, f, ctx, readOnly }: SectionProps) {
   const trim = boxesRatesOf(ctx).dcTrim;
@@ -402,7 +393,6 @@ function BoardLineRow({
   readonly i: number;
   readonly line: CustomBoardLine;
   readonly f: FieldsOf<CustomBoardLine>;
-  /** The quote's blank, cut from its first line; null when the line has none. */
   readonly blank: CustomInputs["blank"];
   /** The die that sets its sheet size and outs; null when they are typed. */
   readonly die: DieSheetLayout | null;
@@ -428,7 +418,6 @@ function BoardLineRow({
     what: die ? "Die" : "Blank",
     readOnly,
   });
-  // Hex has its own chooser, beside its thickness.
   const choosable = board && !isHexBoard(board);
   const worked = (key: string) => top?.values[`board.${i}.${key}`];
   const source = worked("source") as CustomCostSource | undefined;
@@ -517,7 +506,6 @@ function BoardLineRow({
           hex={fromStock}
         />
       )}
-      {/* A board that isn't listed carries its own price. */}
       {!board?.custom && (
         <FieldGrid cols={3}>
           <NumberInput
@@ -714,10 +702,7 @@ function OpsSection({ inputs, f, ctx, top }: SectionProps) {
   );
 }
 
-/**
- * The extras a Custom quote saved in a list of its own, before every type had the same Extras
- * section: priced as they were. New ones go in that section.
- */
+/** Quotes saved before every type had the same Extras section keep their own list, priced as it was. */
 function OwnExtrasSection({ inputs, f, top }: SectionProps) {
   const rows = rowsOf(inputs.extras, (extras) => f.set({ extras }));
   return (
@@ -935,7 +920,6 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
                     { value: "manual", label: "Manual" },
                     { value: "outside", label: "Outside" },
                   ]}
-                  // A step made in-house has no outside process.
                   onChange={(kind) =>
                     row.set(kind === "outside" ? { kind } : { kind, outsideProcessCode: null })
                   }

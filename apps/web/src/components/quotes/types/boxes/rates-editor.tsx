@@ -47,10 +47,7 @@ function CutterRates({ ctx }: Pick<RatesEditorProps, "ctx">) {
   );
 }
 
-/**
- * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
- * Values still equal to the shipped defaults say so (../starting-rate.tsx).
- */
+/** rl-erp's "B&P Hourly" and box & pad rules. */
 
 const DEFAULTS = defaultBoxesRates();
 

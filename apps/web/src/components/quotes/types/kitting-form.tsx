@@ -62,10 +62,7 @@ const SPEEDS = {
   },
 } as const;
 
-/**
- * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
- * hour, minutes per kit or fixed hours. What else goes in the price is under Extras.
- */
+/** Kitted quotes (rl-erp laminate.js 'kitting'). */
 export function KittingForm({
   inputs,
   onChange,
@@ -211,9 +208,8 @@ const sameCosts = (a: KittingPart["costs"], b: KittingPart["costs"]) =>
   a.length === b.length && a.every((x, i) => x.qty === b[i]?.qty && x.cost === b[i]?.cost);
 
 /**
- * The items, bought-in parts and quoted parts in one kit. Picking one reads what it costs at each
- * quantity; a cost typed over it stays, one for every quantity or one for each. The convert dialog
- * starts from these.
+ * Picking a part reads what it costs at each quantity; a cost typed over it stays. The convert
+ * dialog starts from these.
  */
 function KitParts({
   parts,
@@ -237,7 +233,6 @@ function KitParts({
       () => customerQuotesQuery(customerCode ?? ""),
     ),
   );
-  /** The customer's quotes a kit can take a part from. */
   const quotes = (AsyncResult.isSuccess(quoted) ? (quoted.value ?? []) : [])
     .filter((q) => q.quoteType !== "kitting")
     .map((q) => ({
@@ -456,7 +451,6 @@ function KitParts({
   );
 }
 
-/** The margin every break takes unless it has its own. */
 export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<KittingInputs>) {
   const top = topColumn(result.columns);
   return (

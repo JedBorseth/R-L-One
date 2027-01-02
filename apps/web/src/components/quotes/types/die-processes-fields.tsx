@@ -23,10 +23,7 @@ import { withOptional } from "./flags.ts";
 
 const STRIPPING = ["None", "1", "2", "3", "4"].map((label, i) => ({ value: String(i), label }));
 
-/**
- * A die cutting process for the larger quantities (docs/quoting.md, "A process for each break"):
- * short runs stay on the quote's own cutter, and each of these takes over from its quantity.
- */
+/** Die cutting processes that take over from a quantity (docs/quoting.md, "A process for each break"). */
 export function DieProcessesFields({
   value,
   onChange,

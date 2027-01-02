@@ -16,10 +16,6 @@ import { PerPalletInput } from "./parts.tsx";
 
 const BUNDLES: ReadonlyArray<number> = [5, 10, 15, 20, 25];
 
-/**
- * The sums behind the answer: "13 bundles of 25 a layer × 2 layers on a 40 × 48 pallet = 650
- * per pallet".
- */
 const workedText = ({ facts, bundlesPerLayer: n }: PartitionPallet) => {
   const { layers, pallet } = facts.load;
   return `${intText(n)} ${plural(n, "bundle")} of ${intText(facts.bundleQty)} a layer × ${intText(layers)} ${plural(layers, "layer")} on a ${inchesText(pallet.w)} × ${inchesText(pallet.l)} pallet = ${intText(facts.worked)} per pallet`;

@@ -58,7 +58,6 @@ type Props = QuoteFormProps<LaminationInputs>;
 const sizeOf = (blank: string | null) => blank?.split(" · ")[0] ?? null;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** "Sheet 8 × 46 in, 1 up · 1,050 sheets for 1,000": a piece's sheet at the first quantity. */
 function PieceSheets({
   which,
   column,
@@ -259,11 +258,7 @@ function PieceSection({
   );
 }
 
-/**
- * Laminated quote form (engine: @rl-one/domain quoting/types/lamination.ts, a port of rl-erp's
- * laminate.js 'lamination', round 19): the finished box inside, or the blank both pieces are
- * cut to; an outer and an inner piece; and the laminator.
- */
+/** The engine, @rl-one/domain quoting/types/lamination.ts, is a port of rl-erp's laminate.js. */
 export function LaminationForm(props: Props) {
   const { inputs, onChange, result, readOnly, ctx } = props;
   const f = fieldsOf(inputs, (patch) => onChange({ ...inputs, ...patch }));
@@ -361,7 +356,6 @@ export function LaminationForm(props: Props) {
   );
 }
 
-/** The margin every break takes unless it has its own (Laminated and Custom laminated). */
 export function LaminationPricing({
   inputs,
   onChange,
