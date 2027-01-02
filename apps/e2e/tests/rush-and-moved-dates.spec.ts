@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
@@ -12,6 +12,22 @@ test.use({ storageState: STAFF_STATE });
 
 /** Another screen's change can take a moment to arrive. */
 const CATCH_UP = { timeout: 30_000 };
+
+/** How many lines the text in `cell` takes: the height of all of it, over that of one line of it. */
+const linesOfText = (cell: Locator) =>
+  cell.evaluate((el) => {
+    const range = document.createRange();
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const boxes: Array<DOMRect> = [];
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      range.selectNodeContents(node);
+      // One box for each line the text is on.
+      boxes.push(...range.getClientRects());
+    }
+    const top = Math.min(...boxes.map((box) => box.top));
+    const bottom = Math.max(...boxes.map((box) => box.bottom));
+    return Math.round((bottom - top) / Math.max(...boxes.map((box) => box.height)));
+  });
 
 test("a job marked rush shows it on its order, the plan and its job sheet", async ({
   page,
@@ -92,8 +108,14 @@ test("a date we move keeps the promise, says why, and records telling the custom
   const line = lines.getByRole("row").nth(1);
   await expect(line).toContainText(`${shownDate(promised)}Board late · ZZ mill down`);
   await expect(line).toContainText("Not told");
-  // One record, one line: a second line of text would make the row taller than this.
-  expect((await line.boundingBox())?.height).toBeLessThan(40);
+  // Each on one line. The row's own height doesn't say so: its Production cell ("Next: <machine>")
+  // may take two lines, and does when the widths come out that way.
+  await expect
+    .poll(async () => ({
+      promised: await linesOfText(line.locator('td[data-col="promised"]')),
+      customerTold: await linesOfText(line.locator('td[data-col="customerTold"]')),
+    }))
+    .toEqual({ promised: 1, customerTold: 1 });
   await line.getByRole("button", { name: "Mark told" }).click();
   await expect(line.getByTitle(`Customer told ${shownDate(businessToday())}`)).toBeVisible(
     CATCH_UP,
