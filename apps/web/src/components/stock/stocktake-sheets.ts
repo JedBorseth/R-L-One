@@ -47,7 +47,6 @@ const cents = (value: bigint) => {
 };
 
 export interface SheetValue {
-  /** The frozen book stock. */
   readonly book: number;
   /** The stock counted; `null` while nothing on the sheet is counted. */
   readonly counted: number | null;

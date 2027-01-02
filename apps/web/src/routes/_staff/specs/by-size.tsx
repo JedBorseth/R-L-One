@@ -20,24 +20,20 @@ import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { date, formatDate, inches, qty, size, text } from "@/lib/format";
-import { pagedQuery } from "@/lib/paged-list";
+import { type PagedPayload, pagedQuery } from "@/lib/paged-list";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { stylesAtom } from "@/rpc/estimating";
 
 /** In inches, as the screen writes it. */
 const DEFAULT_TOLERANCE = String(SPEC_SIZE_TOLERANCE_16THS / 16);
 
-/** A size as typed. A URL typed by hand (`?w=12.5`) carries a bare number, read as its text. */
-const sizeText = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) ? String(value) : string(value);
-
 const bySizeSearch = searchParams({
-  l: sizeText,
-  w: sizeText,
-  d: sizeText,
-  tol: sizeText,
+  l: string,
+  w: string,
+  d: string,
+  tol: string,
   customer: string,
-  style: sizeText,
+  style: string,
   archived: boolean,
 });
 
@@ -50,24 +46,13 @@ export const Route = createFileRoute("/_staff/specs/by-size")({
  * Inches as typed by staff, to sixteenths: "18", "18.3125", "18 5/16", "18-5/16", "5/16".
  * Null when it doesn't read as a non-negative size.
  */
-function parseInches(input: string | number | undefined): number | null {
-  const value = input === undefined ? undefined : String(input).trim();
-  if (!value) return null;
-  const mixed = value.match(/^(\d+)(?:[\s-]+(\d+)\/(\d+))?"?$/);
-  const fraction = value.match(/^(\d+)\/(\d+)"?$/);
-  const decimal = value.match(/^(\d*\.\d+|\d+\.?)"?$/);
-  let result: number | null = null;
-  if (fraction) {
-    const den = Number(fraction[2]);
-    result = den > 0 ? Number(fraction[1]) / den : null;
-  } else if (mixed) {
-    const den = mixed[3] ? Number(mixed[3]) : 1;
-    result = den > 0 ? Number(mixed[1]) + (mixed[2] ? Number(mixed[2]) / den : 0) : null;
-  } else if (decimal) {
-    result = Number(decimal[1]);
-  }
-  return result === null || !Number.isFinite(result) ? null : Math.round(result * 16);
-}
+const parseInches = (text = ""): number | null => {
+  const typed = text.trim().match(/^(?:(\d*\.\d+|\d+\.?)|(?:(\d+)[\s-]+)?(\d+)\/(\d+))"?$/);
+  if (!typed) return null;
+  const [, decimal, whole = 0, over, under] = typed;
+  const result = decimal ? Number(decimal) : Number(whole) + Number(over) / Number(under);
+  return Number.isFinite(result) ? Math.round(result * 16) : null;
+};
 
 const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
   {
@@ -214,7 +199,7 @@ function SizeInput({
   onChange,
 }: {
   label: string;
-  placeholder?: string;
+  placeholder?: string | undefined;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -279,27 +264,22 @@ function BySizePage() {
       >
         <div className="space-y-4">
           <FilterBar>
-            <SizeInput
-              label="Length"
-              value={search.l ?? ""}
-              onChange={(v) => setSearch({ l: v || undefined })}
-            />
-            <SizeInput
-              label="Width"
-              value={search.w ?? ""}
-              onChange={(v) => setSearch({ w: v || undefined })}
-            />
-            <SizeInput
-              label="Depth"
-              value={search.d ?? ""}
-              onChange={(v) => setSearch({ d: v || undefined })}
-            />
-            <SizeInput
-              label={`Tolerance (default ${DEFAULT_TOLERANCE})`}
-              placeholder={DEFAULT_TOLERANCE}
-              value={search.tol ?? ""}
-              onChange={(v) => setSearch({ tol: v || undefined })}
-            />
+            {(
+              [
+                ["l", "Length"],
+                ["w", "Width"],
+                ["d", "Depth"],
+                ["tol", `Tolerance (default ${DEFAULT_TOLERANCE})`, DEFAULT_TOLERANCE],
+              ] as const
+            ).map(([key, label, placeholder]) => (
+              <SizeInput
+                key={key}
+                label={label}
+                placeholder={placeholder}
+                value={search[key] ?? ""}
+                onChange={(v) => setSearch({ [key]: v || undefined })}
+              />
+            ))}
             <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}
@@ -323,10 +303,13 @@ function BySizePage() {
             </p>
           ) : (
             <Matches
-              l={l}
-              w={w}
-              d={d}
-              tolerance={tolerance}
+              size={{
+                length16ths: l,
+                width16ths: w,
+                depth16ths: d,
+                ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+                ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
+              }}
               customer={search.customer}
               style={search.style}
               archived={search.archived ?? false}
@@ -338,31 +321,23 @@ function BySizePage() {
   );
 }
 
+type SizeQuery = PagedPayload<"pageQuotesBySize">;
+
 function Matches({
-  l,
-  w,
-  d,
-  tolerance,
+  size,
   customer,
   style,
   archived,
 }: {
-  l: number;
-  w: number;
-  d: number;
-  tolerance: number | null;
-  customer: string | undefined;
-  style: string | undefined;
-  archived: boolean;
+  readonly size: SizeQuery;
+  readonly customer: string | undefined;
+  readonly style: string | undefined;
+  readonly archived: boolean;
 }) {
   const items = pagedQuery(
     "pageSpecsBySize",
     {
-      length16ths: l,
-      width16ths: w,
-      depth16ths: d,
-      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+      ...size,
       ...(style ? { styleNo: style } : {}),
       ...(archived ? { includeArchived: true } : {}),
     },
@@ -393,7 +368,7 @@ function Matches({
                 quotes too.
               </p>
             ) : (
-              <QuoteMatches l={l} w={w} d={d} tolerance={tolerance} customer={customer} />
+              <QuoteMatches size={size} />
             )}
           </MatchList>
         )}
@@ -402,30 +377,8 @@ function Matches({
   );
 }
 
-function QuoteMatches({
-  l,
-  w,
-  d,
-  tolerance,
-  customer,
-}: {
-  l: number;
-  w: number;
-  d: number;
-  tolerance: number | null;
-  customer: string | undefined;
-}) {
-  const quotes = pagedQuery(
-    "pageQuotesBySize",
-    {
-      length16ths: l,
-      width16ths: w,
-      depth16ths: d,
-      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
-    },
-    { rowKey: (m) => String(m.quoteNo) },
-  );
+function QuoteMatches({ size }: { readonly size: SizeQuery }) {
+  const quotes = pagedQuery("pageQuotesBySize", size, { rowKey: (m) => String(m.quoteNo) });
   return (
     <PagedView query={quotes} noun="quotes">
       {(rows) => (

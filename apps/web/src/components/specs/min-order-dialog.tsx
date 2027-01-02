@@ -1,15 +1,13 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { SpecDetail } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { PriceInput } from "@/components/price-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useCustomerCurrency } from "@/lib/customer-currency";
-import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import { foreignTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { setSpecMinOrderValuesMutation, specsKey } from "@/rpc/specs";
 
 const valuesOf = (spec: SpecDetail) =>
@@ -35,42 +33,31 @@ export function MinOrderDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const currency = useCustomerCurrency(spec.customerCode);
-  const save = useAtomSet(setSpecMinOrderValuesMutation, { mode: "promiseExit" });
+  const { run, busy, error, refuse } = useSave(setSpecMinOrderValuesMutation, [specsKey]);
   const [values, setValues] = useState(() => valuesOf(spec));
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const invalid = Object.values(values).some(
     (v) => v.trim() !== "" && !(Number(v) >= 0 && Number.isFinite(Number(v))),
   );
 
   const change = (next: boolean) => {
-    if (pending) return;
+    if (busy) return;
     if (next) setValues(valuesOf(spec));
-    setError(null);
+    refuse(null);
     onOpenChange(next);
   };
 
   const confirm = async () => {
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        minimums: spec.qtyBreaks.map((b) => {
-          const raw = (values[b.quantity] ?? "").trim();
-          return { quantity: b.quantity, minOrderValue: raw === "" ? null : Number(raw) };
-        }),
-      },
-      reactivityKeys: [specsKey],
+    const saved = await run({
+      specNo: spec.specNo,
+      versionNo: spec.versionNo,
+      minimums: spec.qtyBreaks.map(({ quantity }) => {
+        const raw = (values[quantity] ?? "").trim();
+        return { quantity, minOrderValue: raw === "" ? null : Number(raw) };
+      }),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success("Minimum order values saved");
-      onOpenChange(false);
-      return;
-    }
-    setError(describeExit(exit));
+    if (!saved) return;
+    toast.success("Minimum order values saved");
+    onOpenChange(false);
   };
 
   return (
@@ -103,9 +90,9 @@ export function MinOrderDialog({
         <DialogButtons
           quiet
           onCancel={() => change(false)}
-          locked={pending}
-          save={pending ? "Saving…" : "Save"}
-          disabled={pending || invalid}
+          locked={busy}
+          save={busy ? "Saving…" : "Save"}
+          disabled={busy || invalid}
           onSave={confirm}
         />
       </DialogContent>

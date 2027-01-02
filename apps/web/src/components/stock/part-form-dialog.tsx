@@ -1,23 +1,18 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { materialOptionLabel, type StockPart, unitChoice, unitsOnce } from "@rl-one/domain";
-import { parseInches } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CylinderIcon, LayersIcon, PackageIcon, ScissorsIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { useListed } from "@/components/customers/code-choices";
+import { boxesFor, useForm } from "@/components/customers/record-form";
+import { dialogAbout } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
-import { Refusal } from "@/components/refusal";
 import { useSharedForm } from "@/components/shared-edit";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
+import { useSave } from "@/lib/use-save";
 import {
   createPartAtom,
   stockKey,
@@ -25,9 +20,11 @@ import {
   unitCodesAtom,
   updatePartAtom,
 } from "@/rpc/stock";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
+import { StockForm } from "./stock-form";
+import { HintedTick } from "./tight-fields";
+import { inchesTo16ths } from "./trim-fields";
 
-/** Opens the form for a new part, or for editing an existing one. */
 export type PartFormMode =
   /** `board`: start on a stock board size (Board stock's New sheet size). */
   | { readonly kind: "new"; readonly board?: boolean }
@@ -54,64 +51,27 @@ const PartFormSchema = Schema.Struct({
   reorderLevel: optionalAmount,
   maxStock: optionalAmount,
   active: Schema.Boolean,
+  /** The warehouse team uses this stock (Used in warehouse). */
   warehouseUse: Schema.Boolean,
 });
 
+type PartFormValues = typeof PartFormSchema.Type;
+
+const { Amount, Select, Text } = boxesFor<PartFormValues>();
+
 /** What the form adds: board sheets, trim (board offcuts), a roll or another item. */
-type PartFormKind = "board" | "trim" | "other" | "roll";
-
-interface PartFormValues {
-  kind: PartFormKind;
-  partNo: string;
-  description: string;
-  materialId: string;
-  deckle: string;
-  chop: string;
-  grade: string;
-  rollWidthIn: number | undefined;
-  lbPerMsf: number | undefined;
-  unitCode: string;
-  isStockBoard: boolean;
-  sheetCost: number | undefined;
-  minStock: number | undefined;
-  reorderLevel: number | undefined;
-  /** Finished parts only. */
-  maxStock: number | undefined;
-  active: boolean;
-  /** Used in our warehouse: the warehouse team uses this stock (Used in warehouse). */
-  warehouseUse: boolean;
-}
-
-/** A sheet size typed in inches ("48 1/2", "48.5") as sixteenths; null when unreadable. */
-const toSixteenths = (text: string): number | null => {
-  const inches = parseInches(text);
-  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : null;
-};
+const KINDS = [
+  ["board", "Board", LayersIcon],
+  ["trim", "Trim (offcut)", ScissorsIcon],
+  ["roll", "Roll", CylinderIcon],
+  ["other", "Other item", PackageIcon],
+] as const;
 
 /**
  * Adds a board size or a stocked item, or edits a part's description, unit, cost and stock
  * levels. Finished parts come from sales orders, so they are edited here but not added.
  */
-export function PartFormDialog({
-  mode,
-  onOpenChange,
-  onCreated,
-}: {
-  /** `null` closes the dialog. */
-  readonly mode: PartFormMode | null;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onCreated?: (part: StockPart) => void;
-}) {
-  return (
-    <Dialog open={mode !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-        {mode && (
-          <PartFormBody mode={mode} onDone={() => onOpenChange(false)} onCreated={onCreated} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const PartFormDialog = dialogAbout("mode", "gap-0 p-0 sm:max-w-[520px]", PartFormBody);
 
 function PartFormBody({
   mode,
@@ -122,9 +82,8 @@ function PartFormBody({
   readonly onDone: () => void;
   readonly onCreated?: ((part: StockPart) => void) | undefined;
 }) {
-  const create = useAtomSet(createPartAtom, { mode: "promiseExit" });
-  const update = useAtomSet(updatePartAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const create = useSave(createPartAtom, [stockKey], stockErrors);
+  const update = useSave(updatePartAtom, [stockKey], stockErrors);
   const editing = mode.kind === "edit" ? mode.part : null;
   // Without `costs.view` the cost comes back blank: hide it and never send it, so it's kept.
   const showCost = useAccess().can("costs.view");
@@ -158,81 +117,74 @@ function PartFormBody({
 
   /** The figures typed; one left empty is not sent. */
   const amountsOf = (value: PartFormValues) => ({
-    ...(showCost && value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
-    ...(value.minStock !== undefined ? { minStock: value.minStock } : {}),
-    ...(value.reorderLevel !== undefined ? { reorderLevel: value.reorderLevel } : {}),
+    ...(showCost && value.sheetCost !== undefined && { sheetCost: value.sheetCost }),
+    ...(value.minStock !== undefined && { minStock: value.minStock }),
+    ...(value.reorderLevel !== undefined && { reorderLevel: value.reorderLevel }),
   });
   const changesOf = (part: StockPart, value: PartFormValues) => ({
-    ...(part.kind === "finished" ? { maxStock: value.maxStock ? value.maxStock : null } : {}),
+    ...(part.kind === "finished" && { maxStock: value.maxStock || null }),
     description: value.description.trim(),
-    ...(part.isTrim ? {} : { isStockBoard: value.isStockBoard }),
+    ...(!part.isTrim && { isStockBoard: value.isStockBoard }),
     active: value.active,
     warehouseUse: value.warehouseUse,
-    ...(part.kind === "roll" && value.lbPerMsf ? { lbPerMsf: value.lbPerMsf } : {}),
-    ...(value.unitCode ? { unitCode: value.unitCode } : {}),
+    ...(part.kind === "roll" && value.lbPerMsf && { lbPerMsf: value.lbPerMsf }),
+    ...(value.unitCode && { unitCode: value.unitCode }),
     ...amountsOf(value),
   });
 
-  const form = usePartForm(defaultValues, async (value) => {
-    setServerError(null);
-    if (editing) {
-      const exit = await update({
-        payload: { id: editing.id, ...shared.changes((v) => changesOf(editing, v)) },
-        reactivityKeys: [stockKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Saved ${exit.value.partNo}`);
-        onDone();
-      } else {
-        shared.refused();
-        setServerError(mutationErrorMessage(exit.cause));
-      }
-      return;
-    }
-
-    const partNo = value.partNo.trim();
-    const description = value.description.trim();
-    let board = {};
-    if (value.kind === "board" || value.kind === "trim") {
-      const deckle16ths = toSixteenths(value.deckle);
-      const chop16ths = toSixteenths(value.chop);
-      if (!value.materialId) return setServerError("Choose the board grade.");
-      if (deckle16ths === null) return setServerError("Enter the width in inches, e.g. 48.5.");
-      if (chop16ths === null) return setServerError("Enter the length in inches, e.g. 62.75.");
-      board = { materialId: Number(value.materialId), deckle16ths, chop16ths };
-    } else if (value.kind === "roll") {
-      if (!value.grade.trim()) return setServerError("Enter the grade, e.g. 40pt chipboard.");
-      if (!value.rollWidthIn) return setServerError("Enter the roll width in inches.");
-      if (!value.lbPerMsf) return setServerError("Enter the basis weight, lb per MSF.");
-      board = {
-        grade: value.grade.trim(),
-        rollWidthIn: value.rollWidthIn,
-        lbPerMsf: value.lbPerMsf,
-      };
-    } else if (partNo === "") {
-      return setServerError("Enter a part number.");
-    }
-    const exit = await create({
-      payload: {
-        kind: value.kind === "trim" ? "board" : value.kind,
-        ...(value.kind === "trim"
-          ? { isTrim: true, isStockBoard: false }
-          : { isStockBoard: value.kind !== "other" && value.isStockBoard }),
-        ...(partNo ? { partNo } : {}),
-        ...(description ? { description } : {}),
-        ...board,
-        ...amountsOf(value),
-        ...(value.unitCode ? { unitCode: value.unitCode } : {}),
-      },
-      reactivityKeys: [stockKey],
+  const saveChanges = async (part: StockPart) => {
+    const saved = await update.run({
+      id: part.id,
+      ...shared.changes((v) => changesOf(part, v)),
     });
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Added ${exit.value.partNo}`);
-      onDone();
-      onCreated?.(exit.value);
-    } else {
-      setServerError(mutationErrorMessage(exit.cause));
+    if (!saved) return shared.refused();
+    toast.success(`Saved ${saved.value.partNo}`);
+    onDone();
+  };
+
+  /** What only a part of its kind has, or why it can't be added. */
+  const ownOf = (value: PartFormValues) => {
+    if (value.kind === "other") return value.partNo.trim() ? {} : "Enter a part number.";
+    if (value.kind === "roll") {
+      const { rollWidthIn, lbPerMsf } = value;
+      const grade = value.grade.trim();
+      if (!grade) return "Enter the grade, e.g. 40pt chipboard.";
+      if (!rollWidthIn) return "Enter the roll width in inches.";
+      if (!lbPerMsf) return "Enter the basis weight, lb per MSF.";
+      return { grade, rollWidthIn, lbPerMsf };
     }
+    const deckle16ths = inchesTo16ths(value.deckle);
+    const chop16ths = inchesTo16ths(value.chop);
+    if (!value.materialId) return "Choose the board grade.";
+    if (deckle16ths === null) return "Enter the width in inches, e.g. 48.5.";
+    if (chop16ths === null) return "Enter the length in inches, e.g. 62.75.";
+    return { materialId: Number(value.materialId), deckle16ths, chop16ths };
+  };
+
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(PartFormSchema) },
+    onSubmit: async ({ value }) => {
+      if (editing) return saveChanges(editing);
+      const own = ownOf(value);
+      if (typeof own === "string") return create.refuse(own);
+      const partNo = value.partNo.trim();
+      const description = value.description.trim();
+      const saved = await create.run({
+        ...(value.kind === "trim"
+          ? { kind: "board", isTrim: true, isStockBoard: false }
+          : { kind: value.kind, isStockBoard: value.kind !== "other" && value.isStockBoard }),
+        ...(partNo && { partNo }),
+        ...(description && { description }),
+        ...own,
+        ...amountsOf(value),
+        ...(value.unitCode && { unitCode: value.unitCode }),
+      });
+      if (!saved) return;
+      toast.success(`Added ${saved.value.partNo}`);
+      onDone();
+      onCreated?.(saved.value);
+    },
   });
 
   const shared = useSharedForm(form, {
@@ -249,193 +201,167 @@ function PartFormBody({
   });
   useDirtyDialog(shared.dirty);
   return (
-    <form onSubmit={submits(() => form.handleSubmit())}>
-      <DialogHead framed title={editing ? "Edit part" : "New part"}>
-        {editing ? (
-          <>
-            <span className="font-mono">{editing.partNo}</span>: description, unit, cost, the stock
-            levels that drive re-ordering, and whether our warehouse uses it.
-          </>
-        ) : (
-          "A board size, trim (offcuts kept to use again), a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
-        )}
-      </DialogHead>
-
-      <div className="grid gap-5 px-6 py-5">
+    <form.AppForm>
+      <StockForm
+        title={editing ? "Edit part" : "New part"}
+        hint={
+          editing ? (
+            <>
+              <span className="font-mono">{editing.partNo}</span>: description, unit, cost, the
+              stock levels that drive re-ordering, and whether our warehouse uses it.
+            </>
+          ) : (
+            "A board size, trim (offcuts kept to use again), a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
+          )
+        }
+        error={(editing ? update : create).error}
+        onSave={() => form.handleSubmit()}
+        onCancel={onDone}
+        buttons={<form.SubmitButton>{editing ? "Save part" : "Add part"}</form.SubmitButton>}
+      >
         {!editing && (
-          <form.Field name="kind">
-            {(field) => (
-              <Field>
-                <FieldLabel>Type</FieldLabel>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  className="w-full"
-                  value={field.state.value}
-                  onValueChange={(v) => {
-                    if (v !== "board" && v !== "trim" && v !== "other" && v !== "roll") return;
-                    field.handleChange(v);
-                    form.setFieldValue("isStockBoard", v === "board" || v === "roll");
-                  }}
-                >
-                  <ToggleGroupItem value="board" className="flex-1" aria-label="Board">
-                    <LayersIcon />
-                    Board
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="trim" className="flex-1" aria-label="Trim (offcut)">
-                    <ScissorsIcon />
-                    Trim (offcut)
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="roll" className="flex-1" aria-label="Roll">
-                    <CylinderIcon />
-                    Roll
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="other" className="flex-1" aria-label="Other item">
-                    <PackageIcon />
-                    Other item
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
-            )}
-          </form.Field>
-        )}
+          <>
+            <form.Field name="kind">
+              {(field) => (
+                <Field>
+                  <FieldLabel>Type</FieldLabel>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    className="w-full"
+                    value={field.state.value}
+                    onValueChange={(next) => {
+                      const kind = KINDS.find(([k]) => k === next)?.[0];
+                      if (!kind) return;
+                      field.handleChange(kind);
+                      form.setFieldValue("isStockBoard", kind === "board" || kind === "roll");
+                    }}
+                  >
+                    {KINDS.map(([kind, label, Icon]) => (
+                      <ToggleGroupItem
+                        key={kind}
+                        value={kind}
+                        className="flex-1"
+                        aria-label={label}
+                      >
+                        <Icon />
+                        {label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </Field>
+              )}
+            </form.Field>
 
-        <form.Subscribe selector={(s) => s.values.kind}>
-          {(kind) =>
-            !editing && (kind === "board" || kind === "trim") ? (
-              <>
-                <MaterialField form={form} />
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <form.AppField name="deckle">
-                    {(f) => (
-                      <f.TextField
+            <form.Subscribe selector={(s) => s.values.kind}>
+              {(kind) =>
+                kind === "other" ? (
+                  <Text name="partNo" label="Part no." placeholder="e.g. TAPE-48" />
+                ) : kind === "roll" ? (
+                  <>
+                    <Text name="grade" label="Grade" placeholder="40pt chipboard" />
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Amount
+                        name="rollWidthIn"
+                        reads="size"
+                        label="Roll width (in)"
+                        min={0}
+                        step="any"
+                      />
+                      <Amount name="lbPerMsf" label="Basis weight (lb / MSF)" min={0} step="any" />
+                    </div>
+                    <Text
+                      name="partNo"
+                      label="Part no."
+                      description="Leave blank to number it from the grade and width."
+                    />
+                  </>
+                ) : (
+                  <>
+                    <MaterialField />
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Text
+                        name="deckle"
                         reads="size"
                         label="Width (in)"
                         placeholder="48.5"
                         inputMode="decimal"
                       />
-                    )}
-                  </form.AppField>
-                  <form.AppField name="chop">
-                    {(f) => (
-                      <f.TextField
+                      <Text
+                        name="chop"
                         reads="size"
                         label="Length (in)"
                         placeholder="62.75"
                         inputMode="decimal"
                       />
-                    )}
-                  </form.AppField>
-                </div>
-                <form.AppField name="partNo">
-                  {(f) => (
-                    <f.TextField
+                    </div>
+                    <Text
+                      name="partNo"
                       label="Part no."
-                      description={
-                        kind === "trim"
-                          ? "Leave blank to number it from the grade and size in inches, e.g. TRIM ECT 32 C-24x30."
-                          : "Leave blank to number it from the grade and size in inches, e.g. ECT 32 C-48x96."
-                      }
+                      description={`Leave blank to number it from the grade and size in inches, e.g. ${kind === "trim" ? "TRIM ECT 32 C-24x30" : "ECT 32 C-48x96"}.`}
                     />
-                  )}
-                </form.AppField>
-              </>
-            ) : !editing && kind === "roll" ? (
-              <>
-                <form.AppField name="grade">
-                  {(f) => <f.TextField label="Grade" placeholder="40pt chipboard" />}
-                </form.AppField>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <form.AppField name="rollWidthIn">
-                    {(f) => (
-                      <f.NumberField reads="size" label="Roll width (in)" min={0} step="any" />
-                    )}
-                  </form.AppField>
-                  <form.AppField name="lbPerMsf">
-                    {(f) => <f.NumberField label="Basis weight (lb / MSF)" min={0} step="any" />}
-                  </form.AppField>
-                </div>
-                <form.AppField name="partNo">
-                  {(f) => (
-                    <f.TextField
-                      label="Part no."
-                      description="Leave blank to number it from the grade and width."
-                    />
-                  )}
-                </form.AppField>
-              </>
-            ) : !editing ? (
-              <form.AppField name="partNo">
-                {(f) => <f.TextField label="Part no." placeholder="e.g. TAPE-48" />}
-              </form.AppField>
-            ) : null
-          }
-        </form.Subscribe>
+                  </>
+                )
+              }
+            </form.Subscribe>
+          </>
+        )}
 
-        <form.AppField name="description">
-          {(f) => <f.TextField label="Description" />}
-        </form.AppField>
+        <Text name="description" label="Description" />
 
         {editing?.kind === "roll" && (
-          <form.AppField name="lbPerMsf">
-            {(f) => (
-              <f.NumberField
-                label="Basis weight (lb / MSF)"
-                description="Turns the roll's weight into MSF and linear feet."
-                min={0}
-                step="any"
-              />
-            )}
-          </form.AppField>
+          <Amount
+            name="lbPerMsf"
+            label="Basis weight (lb / MSF)"
+            description="Turns the roll's weight into MSF and linear feet."
+            min={0}
+            step="any"
+          />
         )}
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <UnitField form={form} />
+          <UnitField />
           {showCost && (
             <form.Subscribe selector={(s) => s.values.kind}>
               {(kind) => (
-                <form.AppField name="sheetCost">
-                  {(f) => (
-                    <f.NumberField
-                      label={
-                        kind === "board" || kind === "trim"
-                          ? "Cost per sheet"
-                          : kind === "roll"
-                            ? "Cost per lb"
-                            : "Unit cost"
-                      }
-                      min={0}
-                      step="any"
-                      placeholder="0.00"
-                    />
-                  )}
-                </form.AppField>
+                <Amount
+                  name="sheetCost"
+                  label={
+                    kind === "other"
+                      ? "Unit cost"
+                      : kind === "roll"
+                        ? "Cost per lb"
+                        : "Cost per sheet"
+                  }
+                  min={0}
+                  step="any"
+                  placeholder="0.00"
+                />
               )}
             </form.Subscribe>
           )}
-          <form.AppField name="minStock">
-            {(f) => <f.NumberField label="Minimum stock" min={0} step="any" placeholder="0" />}
-          </form.AppField>
-          <form.AppField name="reorderLevel">
-            {(f) => <f.NumberField label="Re-order level" min={0} step="any" placeholder="0" />}
-          </form.AppField>
+          <Amount name="minStock" label="Minimum stock" min={0} step="any" placeholder="0" />
+          <Amount name="reorderLevel" label="Re-order level" min={0} step="any" placeholder="0" />
           {editing?.kind === "finished" && (
-            <form.AppField name="maxStock">
-              {(f) => (
-                <f.NumberField label="Maximum stock" min={0} step="any" placeholder="No maximum" />
-              )}
-            </form.AppField>
+            <Amount
+              name="maxStock"
+              label="Maximum stock"
+              min={0}
+              step="any"
+              placeholder="No maximum"
+            />
           )}
         </div>
 
         <div className="grid gap-3">
           <form.Subscribe selector={(s) => s.values.kind}>
             {(kind) =>
-              kind === "board" ? (
+              kind === "board" && (
                 <form.Field name="isStockBoard">
                   {(field) => (
-                    <CheckRow
+                    <HintedTick
                       id="part-stock-board"
+                      className="gap-3"
                       label="Stock sheet"
                       hint="Kept in stock for any job. Leave it unticked for a custom sheet, bought for one job."
                       checked={field.state.value}
@@ -443,120 +369,70 @@ function PartFormBody({
                     />
                   )}
                 </form.Field>
-              ) : null
+              )
             }
           </form.Subscribe>
           {editing && (
-            <form.Field name="warehouseUse">
-              {(field) => (
-                <CheckRow
-                  id="part-warehouse-use"
-                  label="Used in our warehouse"
-                  hint="Our own warehouse team uses this stock. It lists under Warehouse use, and Used in warehouse takes it out of stock."
-                  checked={field.state.value}
-                  onChange={field.handleChange}
-                />
-              )}
-            </form.Field>
-          )}
-          {editing && (
-            <form.Field name="active">
-              {(field) => (
-                <CheckRow
-                  id="part-active"
-                  label="Active"
-                  hint="Inactive parts drop out of the stock list and pickers."
-                  checked={field.state.value}
-                  onChange={field.handleChange}
-                />
-              )}
-            </form.Field>
+            <>
+              <form.Field name="warehouseUse">
+                {(field) => (
+                  <HintedTick
+                    id="part-warehouse-use"
+                    className="gap-3"
+                    label="Used in our warehouse"
+                    hint="Our own warehouse team uses this stock. It lists under Warehouse use, and Used in warehouse takes it out of stock."
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="active">
+                {(field) => (
+                  <HintedTick
+                    id="part-active"
+                    className="gap-3"
+                    label="Active"
+                    hint="Inactive parts drop out of the stock list and pickers."
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.Field>
+            </>
           )}
         </div>
 
         {shared.notice}
-        <Refusal message={serverError} />
-      </div>
-
-      <DialogButtons framed onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>{editing ? "Save part" : "Add part"}</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+      </StockForm>
+    </form.AppForm>
   );
 }
 
-function usePartForm(
-  defaultValues: PartFormValues,
-  onSubmit: (value: PartFormValues) => Promise<void>,
-) {
-  return useAppForm({
-    defaultValues,
-    validators: { onChange: Schema.toStandardSchemaV1(PartFormSchema) },
-    onSubmit: ({ value }) => onSubmit(value),
-  });
-}
-
-type PartForm = ReturnType<typeof usePartForm>;
-
-function MaterialField({ form }: { readonly form: PartForm }) {
-  const materials = AsyncResult.getOrElse(useAtomValue(stockMaterialsAtom), () => []);
+function MaterialField() {
+  const materials = useListed(stockMaterialsAtom);
   return (
-    <form.AppField name="materialId">
-      {(f) => (
-        <f.SelectField
-          label="Grade"
-          placeholder={materials.length === 0 ? "No board grades set up" : "Choose a grade"}
-          options={materials.map((m) => ({
-            value: String(m.id),
-            label: materialOptionLabel(m),
-          }))}
-        />
-      )}
-    </form.AppField>
+    <Select
+      name="materialId"
+      label="Grade"
+      placeholder={materials.length === 0 ? "No board grades set up" : "Choose a grade"}
+      options={materials.map((m) => ({ value: String(m.id), label: materialOptionLabel(m) }))}
+    />
   );
 }
 
-function UnitField({ form }: { readonly form: PartForm }) {
-  const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
+function UnitField() {
+  const form = useForm();
+  const units = useListed(unitCodesAtom);
   if (units.length === 0) return null;
   return (
-    <form.AppField name="unitCode">
-      {(f) => (
-        <f.SelectField
-          label="Unit"
-          none="Each"
-          options={unitsOnce(units, form.getFieldValue("unitCode")).map((u) => ({
-            value: u.code,
-            label: unitChoice(u),
-          }))}
-        />
-      )}
-    </form.AppField>
-  );
-}
-
-function CheckRow({
-  id,
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly hint: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
-      <div className="grid gap-0.5">
-        <Label htmlFor={id}>{label}</Label>
-        <p className="text-muted-foreground text-xs">{hint}</p>
-      </div>
-    </div>
+    <Select
+      name="unitCode"
+      label="Unit"
+      none="Each"
+      options={unitsOnce(units, String(form.getFieldValue("unitCode"))).map((u) => ({
+        value: u.code,
+        label: unitChoice(u),
+      }))}
+    />
   );
 }

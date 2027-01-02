@@ -1,11 +1,10 @@
-import { useAtomValue } from "@effect/atom-react";
 import { type BoardCombination, cleanCombination, combinationText } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { BoardCombinationEditor } from "@/components/estimating/board-combination";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAccess } from "@/lib/access";
+import { useLoaded } from "@/lib/use-loaded";
 import { queryIf } from "@/rpc/allowed";
 import { materialsAtom, supplierMaterialsAtom } from "@/rpc/estimating";
 import type { SpecBoard } from "./spec-board-picker";
@@ -40,7 +39,6 @@ export function SpecBoardCombination({
   readonly value: SpecCombinationValue;
   readonly onChange: (next: SpecCombinationValue) => void;
 }) {
-  const ids = { grade: useId(), own: useId() };
   const grade = useGradeCombination(board, savedBoard, savedGradeCombination);
   if (board.source === "none") return null;
   return (
@@ -61,28 +59,16 @@ export function SpecBoardCombination({
         className="gap-2"
       >
         <span className="text-sm font-medium">Linerboard combination</span>
-        <div className="flex items-start gap-2.5">
-          <RadioGroupItem id={ids.grade} value="grade" className="mt-0.5" />
-          <Label htmlFor={ids.grade} className="grid gap-0.5 font-normal">
-            <span>The board grade's</span>
-            <span className="text-muted-foreground text-xs">
-              {grade.combination
-                ? combinationText(grade.combination)
-                : grade.known
-                  ? "The grade has none: add it on Setup › Board grades, or give the item its own."
-                  : "As Setup › Board grades has it for the grade."}
-            </span>
-          </Label>
-        </div>
-        <div className="flex items-start gap-2.5">
-          <RadioGroupItem id={ids.own} value="own" className="mt-0.5" />
-          <Label htmlFor={ids.own} className="grid gap-0.5 font-normal">
-            <span>This item's own, for a special board</span>
-            <span className="text-muted-foreground text-xs">
-              Printed on its board purchase orders and job sheet instead of the grade's.
-            </span>
-          </Label>
-        </div>
+        <FromWhere value="grade" label="The board grade's">
+          {grade.combination
+            ? combinationText(grade.combination)
+            : grade.known
+              ? "The grade has none: add it on Setup › Board grades, or give the item its own."
+              : "As Setup › Board grades has it for the grade."}
+        </FromWhere>
+        <FromWhere value="own" label="This item's own, for a special board">
+          Printed on its board purchase orders and job sheet instead of the grade's.
+        </FromWhere>
       </RadioGroup>
       {value.own && (
         <BoardCombinationEditor
@@ -91,6 +77,27 @@ export function SpecBoardCombination({
           onChange={(combination) => onChange({ own: true, combination })}
         />
       )}
+    </div>
+  );
+}
+
+function FromWhere({
+  value,
+  label,
+  children,
+}: {
+  readonly value: string;
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2.5">
+      <RadioGroupItem id={id} value={value} className="mt-0.5" />
+      <Label htmlFor={id} className="grid gap-0.5 font-normal">
+        <span>{label}</span>
+        <span className="text-muted-foreground text-xs">{children}</span>
+      </Label>
     </div>
   );
 }
@@ -108,17 +115,11 @@ function useGradeCombination(
       ? board.supplierMaterialId === saved.supplierMaterialId
       : board.stockBoardPartId === saved.stockBoardPartId);
   const lookUp = !unchanged && board.source === "mill" && board.supplierMaterialId !== null;
-  const prices = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(lookUp && canCall("listSupplierMaterials"), () => supplierMaterialsAtom({})),
-    ),
-    () => null,
+  const prices = useLoaded(
+    queryIf(lookUp && canCall("listSupplierMaterials"), () => supplierMaterialsAtom({})),
   );
-  const materials = AsyncResult.getOrElse(
-    useAtomValue(
-      queryIf(lookUp && canCall("listMaterials"), () => materialsAtom({ includeInactive: true })),
-    ),
-    () => null,
+  const materials = useLoaded(
+    queryIf(lookUp && canCall("listMaterials"), () => materialsAtom({ includeInactive: true })),
   );
   if (unchanged) return { combination: savedCombination, known: true };
   const materialId = prices?.find((p) => p.id === board.supplierMaterialId)?.materialId;

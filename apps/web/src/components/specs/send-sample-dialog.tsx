@@ -1,58 +1,42 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   type CustomerCode,
   type DeliveryAddress,
-  IsoDate,
   type SpecSample,
   sampleSubject,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useDirtyDialog } from "@/components/confirm";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { Choice } from "@/components/choice";
+import { boxesFor, dayText, trimmed } from "@/components/customers/record-form";
+import { DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
-import { useAppForm, useFormDirty } from "@/components/form";
-import { Refusal } from "@/components/refusal";
+import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
-import { date, formatInteger, formatPlace, todayIso } from "@/lib/format";
+import { formatPlace, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { sendSpecSampleMutation, specSamplesKey } from "@/rpc/specs";
+import { SampleForm, sampleLine, toIsoDate } from "./sample-form";
 
-const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+const atMost = (length: number) =>
+  Schema.String.check(Schema.isMaxLength(length, { message: `${length} characters at most` }));
 
-/** What `sendSpecSample` takes. */
-interface SendSample {
-  readonly id: number;
-  readonly sentOn: IsoDate | null;
-  readonly sentVia?: string;
-  readonly sentReference?: string;
-  readonly sentTo?: string;
-}
-
-const SendSampleForm = Schema.Struct({
-  sentOn: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the date it was sent" }),
-  ),
-  sentVia: Schema.String.check(Schema.isMaxLength(60, { message: "60 characters at most" })),
-  sentReference: Schema.String.check(Schema.isMaxLength(60, { message: "60 characters at most" })),
-  sentTo: Schema.String.check(Schema.isMaxLength(500, { message: "500 characters at most" })),
+const SampleSending = Schema.Struct({
+  sentOn: dayText("Pick the date it was sent"),
+  sentVia: atMost(60),
+  sentReference: atMost(60),
+  sentTo: atMost(500),
 });
+
+const { Text, Area } = boxesFor<typeof SampleSending.Type>();
 
 /** A name and address as the packing slip prints it, a line each. */
 const addressText = (
@@ -75,7 +59,7 @@ interface ShipTo {
  * Where a sample can go, first where the customer's orders go: the default delivery address, or
  * the account's own when it has none.
  */
-export const shipToChoices = (
+const shipToChoices = (
   customer: Customer | null,
   addresses: ReadonlyArray<DeliveryAddress>,
 ): ReadonlyArray<ShipTo> => {
@@ -98,30 +82,14 @@ export const shipToChoices = (
   return addresses.some((a) => a.isDefault) ? [...sites, ...own] : [...own, ...sites];
 };
 
-/** Records that a sample went to the customer, or corrects what was recorded. */
-export function SendSampleDialog({
-  sample,
-  onOpenChange,
-}: {
-  readonly sample: SpecSample | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={sample !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {sample && <SendSampleBody sample={sample} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SendSampleBody({
-  sample,
-  onDone,
-}: {
+interface Sending {
   readonly sample: SpecSample;
   readonly onDone: () => void;
-}) {
+}
+
+export const SendSampleDialog = dialogAbout("sample", "sm:max-w-lg", SendSampleBody);
+
+function SendSampleBody({ sample, onDone }: Sending) {
   const { can, canCall } = useAccess();
   const code = sample.customerCode as CustomerCode;
   // Staff who can't see contacts can't see where it goes: they record only that it went.
@@ -135,9 +103,7 @@ function SendSampleBody({
   return (
     <>
       <DialogHead title={sample.sentOn === null ? "Mark sample as sent" : "Correct sending"}>
-        Sample {sample.sampleNo} of {sampleSubject(sample)}
-        {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
-        {date(sample.requestedOn)}.
+        {sampleLine(sample)}
       </DialogHead>
       {AsyncResult.isInitial(customer) || AsyncResult.isInitial(addresses) ? (
         <div role="status" aria-busy="true" aria-label="Loading">
@@ -163,26 +129,17 @@ function SendSampleFields({
   seesAddresses,
   choices,
   onDone,
-}: {
-  readonly sample: SpecSample;
+}: Sending & {
   readonly seesAddresses: boolean;
   readonly choices: ReadonlyArray<ShipTo>;
-  readonly onDone: () => void;
 }) {
-  const send = useAtomSet(sendSpecSampleMutation, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const { run, error } = useSave(sendSpecSampleMutation, [specSamplesKey]);
   const [takingBack, setTakingBack] = useState(false);
-  const save = async (payload: SendSample, done: string) => {
-    setServerError(null);
-    const exit = await send({ payload, reactivityKeys: [specSamplesKey] });
-    if (Exit.isSuccess(exit)) {
-      toast.success(done, {
-        description: `For ${sampleSubject(exit.value)}`,
-      });
-      onDone();
-    } else {
-      setServerError(describeExit(exit));
-    }
+  const save = async (sent: Omit<Parameters<typeof run>[0], "id">, done: string) => {
+    const saved = await run({ id: sample.id, ...sent });
+    if (!saved) return;
+    toast.success(done, { description: `For ${sampleSubject(saved.value)}` });
+    onDone();
   };
   const form = useAppForm({
     defaultValues: {
@@ -191,96 +148,76 @@ function SendSampleFields({
       sentReference: sample.sentReference,
       sentTo: sample.sentTo || (choices[0]?.text ?? ""),
     },
-    validators: { onChange: Schema.toStandardSchemaV1(SendSampleForm) },
-    onSubmit: ({ value }) =>
-      save(
-        {
-          id: sample.id,
-          sentOn: toIsoDate(value.sentOn),
-          sentVia: value.sentVia.trim(),
-          sentReference: value.sentReference.trim(),
-          ...(seesAddresses ? { sentTo: value.sentTo.trim() } : {}),
-        },
+    validators: { onChange: Schema.toStandardSchemaV1(SampleSending) },
+    onSubmit: ({ value }) => {
+      const { sentOn, sentTo, ...how } = trimmed(value);
+      return save(
+        { sentOn: toIsoDate(sentOn), ...how, ...(seesAddresses ? { sentTo } : {}) },
         `Sample ${sample.sampleNo} marked as sent`,
-      ),
+      );
+    },
   });
   const takeBack = async () => {
     setTakingBack(true);
-    await save({ id: sample.id, sentOn: null }, `Sample ${sample.sampleNo} is not sent after all`);
+    await save({ sentOn: null }, `Sample ${sample.sampleNo} is not sent after all`);
     setTakingBack(false);
   };
 
-  useDirtyDialog(useFormDirty(form));
   return (
-    <form noValidate onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <form.AppField name="sentOn">
-          {(f) => <f.TextField label="Sent on" type="date" />}
-        </form.AppField>
-        <form.AppField name="sentVia">
-          {(f) => <f.TextField label="Sent by" placeholder="e.g. courier, our truck, the rep" />}
-        </form.AppField>
-        <form.AppField name="sentReference">
-          {(f) => <f.TextField label="Tracking no." className="sm:col-span-2" />}
-        </form.AppField>
-        {seesAddresses && (
-          <>
-            {choices.length > 1 && (
-              <FieldBox
-                id="sample-ship-to"
-                label="Use an address on file"
-                className="sm:col-span-2"
-              >
-                <Select
-                  onValueChange={(key) => {
-                    const choice = choices.find((c) => c.key === key);
-                    if (choice) form.setFieldValue("sentTo", choice.text);
-                  }}
-                >
-                  <SelectTrigger id="sample-ship-to" className="w-full">
-                    <SelectValue placeholder="Choose an address…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {choices.map((c) => (
-                      <SelectItem key={c.key} value={c.key}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FieldBox>
-            )}
-            <form.AppField name="sentTo">
-              {(f) => (
-                <f.TextareaField
-                  label="Ship to"
-                  rows={5}
-                  className="sm:col-span-2"
-                  description="Printed on the packing slip as it is here."
-                />
-              )}
-            </form.AppField>
-          </>
-        )}
-      </div>
-
-      <Refusal message={serverError} />
-
-      <DialogFooter>
-        {sample.sentOn !== null && (
-          <Button variant="outline" className="sm:mr-auto" disabled={takingBack} onClick={takeBack}>
-            Not sent after all
+    <SampleForm
+      form={form}
+      error={error}
+      save={
+        <DialogFooter>
+          {sample.sentOn !== null && (
+            <Button
+              variant="outline"
+              className="sm:mr-auto"
+              disabled={takingBack}
+              onClick={takeBack}
+            >
+              Not sent after all
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onDone}>
+            Cancel
           </Button>
-        )}
-        <Button variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <form.AppForm>
           <form.SubmitButton>
             {sample.sentOn === null ? "Mark as sent" : "Save changes"}
           </form.SubmitButton>
-        </form.AppForm>
-      </DialogFooter>
-    </form>
+        </DialogFooter>
+      }
+      onDone={onDone}
+    >
+      <Text name="sentOn" label="Sent on" type="date" />
+      <Text name="sentVia" label="Sent by" placeholder="e.g. courier, our truck, the rep" />
+      <Text name="sentReference" label="Tracking no." className="sm:col-span-2" />
+      {seesAddresses && (
+        <>
+          {choices.length > 1 && (
+            <FieldBox id="sample-ship-to" label="Use an address on file" className="sm:col-span-2">
+              <Choice
+                value={undefined}
+                onChange={(key) => {
+                  const choice = choices.find((c) => c.key === key);
+                  if (choice) form.setFieldValue("sentTo", choice.text);
+                }}
+                options={choices.map((c) => [c.key, c.label])}
+                placeholder="Choose an address…"
+                id="sample-ship-to"
+                className="w-full"
+              />
+            </FieldBox>
+          )}
+          <Area
+            name="sentTo"
+            label="Ship to"
+            rows={5}
+            className="sm:col-span-2"
+            description="Printed on the packing slip as it is here."
+          />
+        </>
+      )}
+    </SampleForm>
   );
 }

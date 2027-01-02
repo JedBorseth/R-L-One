@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type Code, StocktakeOverlap, type StocktakeScope } from "@rl-one/domain";
 import { stocktakeScopes } from "@rl-one/domain/literals";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -18,14 +17,15 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { createStocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
-import { mutationErrorMessage } from "./rpc-errors";
+import { stockErrors } from "./rpc-errors";
 import { scopeLabels } from "./stocktake";
 
 const isOverlap = Schema.is(StocktakeOverlap);
 
-/** Freezes a count list for the chosen scope and opens the stocktake. */
 export function NewStocktakeDialog({
   open,
   onOpenChange,
@@ -33,68 +33,58 @@ export function NewStocktakeDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const create = useAtomSet(createStocktakeAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
   const [scope, setScope] = useState<StocktakeScope>("all");
   const [location, setLocation] = useState<string | undefined>(undefined);
   const [customer, setCustomer] = useState<string | undefined>(undefined);
   const [description, setDescription] = useState("");
   const [linesPerSheet, setLinesPerSheet] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [overlap, setOverlap] = useState<StocktakeOverlap | null>(null);
-  const [saving, setSaving] = useState(false);
+  const create = useSave(createStocktakeAtom, [stocktakeKey], (exit) => {
+    const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;
+    if (!isOverlap(failure)) return describeExit(exit, stockErrors);
+    setOverlap(failure);
+    return null;
+  });
 
   const submit = async (leaveOutCounting = false) => {
-    setError(null);
     setOverlap(null);
     const customerCode = scope === "material" ? undefined : accountCode(customer);
     if (customer && scope !== "material" && !customerCode) {
-      setError("A customer account code is letters and digits only.");
-      return;
+      return create.refuse("A customer account code is letters and digits only.");
     }
     const perSheet = linesPerSheet.trim();
     if (perSheet !== "" && !/^\d+$/.test(perSheet)) {
-      setError("Lines per count sheet is a whole number.");
-      return;
+      return create.refuse("Lines per count sheet is a whole number.");
     }
     const sheetSize = perSheet === "" ? undefined : Number(perSheet);
     if (sheetSize !== undefined && (sheetSize < 1 || sheetSize > 500)) {
-      setError("A count sheet holds from 1 to 500 lines.");
-      return;
+      return create.refuse("A count sheet holds from 1 to 500 lines.");
     }
-    setSaving(true);
-    const exit = await create({
-      payload: {
-        scope,
-        ...(description.trim() ? { description: description.trim() } : {}),
-        ...(location ? { locationCode: location as typeof Code.Type } : {}),
-        ...(customerCode ? { customerCode: customerCode as never } : {}),
-        ...(sheetSize ? { linesPerSheet: sheetSize } : {}),
-        ...(leaveOutCounting ? { leaveOutCounting } : {}),
-      },
-      reactivityKeys: [stocktakeKey],
+    const saved = await create.run({
+      scope,
+      ...(description.trim() && { description: description.trim() }),
+      ...(location && { locationCode: location as typeof Code.Type }),
+      ...(customerCode && { customerCode: customerCode as never }),
+      ...(sheetSize && { linesPerSheet: sheetSize }),
+      ...(leaveOutCounting && { leaveOutCounting }),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Stocktake ${exit.value.id} frozen`, {
-        description: `${qty(exit.value.lineCount)} lines to count on ${qty(exit.value.sheets)} count sheets.`,
-      });
-      onOpenChange(false);
-      void navigate({
-        to: "/stock/stocktakes/$stocktakeId",
-        params: { stocktakeId: String(exit.value.id) },
-      });
-    } else {
-      const failure = Cause.squash(exit.cause);
-      if (isOverlap(failure)) setOverlap(failure);
-      else setError(mutationErrorMessage(exit.cause));
-    }
+    if (!saved) return;
+    const { id, lineCount, sheets } = saved.value;
+    toast.success(`Stocktake ${id} frozen`, {
+      description: `${qty(lineCount)} lines to count on ${qty(sheets)} count sheets.`,
+    });
+    onOpenChange(false);
+    void navigate({
+      to: "/stock/stocktakes/$stocktakeId",
+      params: { stocktakeId: String(id) },
+    });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
-        <KeepOpen while={saving} />
+        <KeepOpen while={create.busy} />
         <form className="grid gap-4" onSubmit={submits(submit)}>
           <DialogHead title="New stocktake">
             Freezes the book stock of every part in scope, per location, as the count list. Avoid
@@ -161,12 +151,12 @@ export function NewStocktakeDialog({
           {overlap && (
             <OpenStocktakes
               overlap={overlap}
-              saving={saving}
+              saving={create.busy}
               onOpen={() => onOpenChange(false)}
               onLeaveOut={() => void submit(true)}
             />
           )}
-          <Refusal message={error} />
+          <Refusal message={create.error} />
           <DialogButtons
             onCancel={() => onOpenChange(false)}
             save={
@@ -175,7 +165,7 @@ export function NewStocktakeDialog({
                 Freeze count list
               </>
             }
-            disabled={saving}
+            disabled={create.busy}
           />
         </form>
       </DialogContent>

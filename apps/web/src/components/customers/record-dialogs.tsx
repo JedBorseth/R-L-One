@@ -38,7 +38,8 @@ export function FormDialog({
   ...content
 }: {
   readonly trigger?: ReactNode;
-  readonly title: ReactNode;
+  /** Left out when what is in it names itself. */
+  readonly title?: ReactNode;
   readonly hint?: ReactNode;
   readonly open?: boolean | undefined;
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
@@ -51,7 +52,7 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent {...content}>
-        <DialogHead title={title}>{hint}</DialogHead>
+        {title !== undefined && <DialogHead title={title}>{hint}</DialogHead>}
         {open && children(() => setOpen(false))}
       </DialogContent>
     </Dialog>
