@@ -8,8 +8,15 @@ import {
   MailFailed,
   type MailMessage,
 } from "../src/mail/Mailer.ts";
-import { deliveryAddress, newItem, purchaseOrder, salesOrder } from "./records.ts";
-import { type Columns, fixtures, insert, rpc } from "./support.ts";
+import {
+  deliveryAddress,
+  newItem,
+  purchaseOrder,
+  readyToShip,
+  salesOrder,
+  shipLines,
+} from "./records.ts";
+import { type Columns, fixtures, insert, rpc, zz } from "./support.ts";
 
 /** What tests of invoices, emails and the office's lists need first, as `records.ts` is for the rest. */
 
@@ -104,3 +111,33 @@ export const receive = (
   quantity: number,
   more: Partial<Parameters<typeof rpc.receiveGoods>[0]["lines"][number]> = {},
 ) => rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity, ...more }] });
+
+/** A customer charged so many percent of tax, and the code it is charged by. */
+export const taxedCustomer = (ratePct: number, columns: Columns = {}) =>
+  Effect.gen(function* () {
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct });
+    const customerCode = yield* fixtures.customer(zz("C"), { taxCode, ...columns });
+    return { customerCode, taxCode };
+  });
+
+type Invoice = Parameters<typeof rpc.createManualInvoice>[0];
+
+/** A manual invoice, still pending. `issuedInvoice` gives one that is issued. */
+export const draftInvoice = (
+  customerCode: string,
+  lines: Invoice["lines"],
+  more: Partial<Invoice> = {},
+) => rpc.createManualInvoice({ customerCode, lines, ...more });
+
+/** Ships the whole of a customer's new order of one line, at a cost of 1.00 each; its invoice is pending. */
+export const shipped = (
+  customerCode: string,
+  line: NonNullable<Parameters<typeof readyToShip>[0]>[number],
+  more: Parameters<typeof readyToShip>[1] = {},
+) =>
+  Effect.gen(function* () {
+    const sold = { orderType: "sales_only", ...line };
+    const order = yield* readyToShip([sold], { customerCode, unitCost: 1, ...more });
+    const bol = yield* shipLines(customerCode, [[order.lineId, line.quantity ?? 100]]);
+    return { ...order, despatchNo: bol.despatchNo, invoiceNo: bol.invoiceNo! };
+  });
