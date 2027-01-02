@@ -21,6 +21,7 @@ import {
   laminationDieLayout,
   specOnDieSheet,
 } from "./lamination-die-sheet.ts";
+import { isRecord, recordOf } from "./shared.ts";
 
 /**
  * Die cutting a laminated product after it is laminated (docs/quoting.md, "Die cutting a
@@ -66,9 +67,6 @@ export const newLaminationDieCut = (trim?: number): LaminationDieCut => ({
   die: { cost: 0, number: "" },
 });
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 /** Laminated pieces cut to a stroke, laminated one by one. */
 export const laminationNumberOut = (dc: Pick<LaminationDieCut, "numberOut">): number =>
   Math.max(1, Math.round(num(dc.numberOut)) || 1);
@@ -93,6 +91,18 @@ const dieNoteText = (die: CuttingDie): string => {
   return [has ? "die" : "new die", die.number].filter(Boolean).join(" ");
 };
 
+/** The die laid out on its sheet when it can be, and the pieces a stroke cuts out either way. */
+const cutOf = <I extends LaminationDieCutInputs>(
+  type: LaminationSheetType<I>,
+  inputs: I,
+  ctx: QuotingContext,
+) => {
+  const dc = inputs.dieCut;
+  const lay = laminationDieLayout(type, inputs, dc?.sheet, ctx);
+  const out = lay?.out ?? (dc ? laminationNumberOut(dc) : 1);
+  return { dc, lay, out, cutter: dc && cutterOf(dc, out, ctx) };
+};
+
 /** The cutter as this job runs it: its set-up, its double-wall speed and what they cost. */
 const cutterOf = (dc: LaminationDieCut, out: number, ctx: QuotingContext) => {
   const R = boxesRatesOf(ctx);
@@ -103,55 +113,59 @@ const cutterOf = (dc: LaminationDieCut, out: number, ctx: QuotingContext) => {
   return {
     ...machineCalc({ ...row, basis: "sheet", pcsPerHr: speed * out }, ctx.settings),
     stripPerPc: strippedByHand(dc.machine) ? num(R.stripPerPc) * dc.stripDiff : 0,
-    stripMachineCode: R.stripMachineCode ?? null,
+    stripMachineCode: R.stripMachineCode,
   };
 };
 
-const cutColumn = (
-  col: CalcColumn,
-  cutter: NonNullable<ReturnType<typeof cutterOf>>,
-): CalcColumn => {
-  if (!(col.qty > 0)) return col;
-  const made = num(col.values.made) || col.qty;
-  const f = made / col.qty;
-  return withLaminatedStep(
-    col,
-    {
-      dcSetup: cutter.setup / col.qty,
-      dcRun: cutter.perPc * f,
-      dcStrip: cutter.stripPerPc * f,
-    },
-    num(cutter.setupHrs) + (cutter.pcsPerHr > 0 ? made / cutter.pcsPerHr : 0),
-  );
-};
-
-/** A laminated column with a step after the laminator: its costs a piece, by row, and its hours. */
+/**
+ * The columns with a step after the laminator: `costsOf` its costs a piece by row, for the good
+ * pieces and the pieces made, and its hours.
+ */
 export const withLaminatedStep = (
-  col: CalcColumn,
-  costs: Readonly<Record<string, number>>,
-  hours: number,
-): CalcColumn => {
-  const added = Object.values(costs).reduce((a, x) => a + x, 0);
-  const cost = col.costPerPc + added;
-  const price = col.pricePerPc + priceFromMargin(added, col.gpPct);
-  const labourHrs = col.labourHrs + hours;
-  return {
-    ...col,
-    costPerPc: cost,
-    pricePerPc: price,
-    total: price * col.qty,
-    marginPct: marginOf(price, cost),
-    labourHrs,
-    values: {
-      ...col.values,
-      ...costs,
-      costShown: cost,
-      sell: price,
-      orderTotal: price * col.qty,
+  columns: ReadonlyArray<CalcColumn>,
+  step: { readonly setupHrs: number; readonly pcsPerHr: number },
+  costsOf: (qty: number, made: number) => Readonly<Record<string, number>>,
+): ReadonlyArray<CalcColumn> =>
+  columns.map((col) => {
+    if (!(col.qty > 0)) return col;
+    const made = num(col.values.made) || col.qty;
+    const costs = costsOf(col.qty, made);
+    const added = Object.values(costs).reduce((a, x) => a + x, 0);
+    const cost = col.costPerPc + added;
+    const price = col.pricePerPc + priceFromMargin(added, col.gpPct);
+    const hours = num(step.setupHrs) + (step.pcsPerHr > 0 ? made / step.pcsPerHr : 0);
+    const labourHrs = col.labourHrs + hours;
+    const total = price * col.qty;
+    return {
+      ...col,
+      costPerPc: cost,
+      pricePerPc: price,
+      total,
+      marginPct: marginOf(price, cost),
       labourHrs,
-    },
-  };
-};
+      values: {
+        ...col.values,
+        ...costs,
+        costShown: cost,
+        sell: price,
+        orderTotal: total,
+        labourHrs,
+      },
+    };
+  });
+
+/** A step after the laminator, one person on it, on the route of a won quote. */
+export const laminatedStepRoute = (
+  step: Pick<SpecRouteDraft, "machineKey" | "label" | "runPerHour">,
+  setupHrs: number,
+  machineCode: string | null | undefined,
+): SpecRouteDraft => ({
+  ...step,
+  setupMinutes: Math.round(num(setupHrs) * 600) / 10,
+  basis: "pieces",
+  operators: 1,
+  machineCode: machineCode ?? null,
+});
 
 /** Rows of a step after the laminator, put in above the total cost. */
 export const beforeCost = (
@@ -170,15 +184,12 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
   ...engine,
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
-    const dieCut = readDieCut(isRecord(raw) ? raw.dieCut : undefined);
+    const dieCut = readDieCut(recordOf(raw).dieCut);
     return dieCut === null ? inputs : { ...inputs, dieCut };
   },
   calc: (inputs, ctx): CalcResult => {
-    const dc = inputs.dieCut;
-    const lay = laminationDieLayout(type, inputs, dc?.sheet, ctx);
-    const out = lay?.out ?? (dc ? laminationNumberOut(dc) : 1);
+    const { dc, lay, out, cutter } = cutOf(type, inputs, ctx);
     const result = lay ? calcOnDieSheet(engine, type, inputs, lay, ctx) : engine.calc(inputs, ctx);
-    const cutter = dc ? cutterOf(dc, out, ctx) : null;
     if (!dc || !cutter) return result;
     const label = LAMINATION_DIE_CUTTERS[dc.machine];
     const cutting: ReadonlyArray<CalcRow> = [
@@ -202,7 +213,11 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
     const hasRate = cutter.hourly > 0 && cutter.pcsPerHr > 0;
     return {
       ...result,
-      columns: result.columns.map((c) => cutColumn(c, cutter)),
+      columns: withLaminatedStep(result.columns, cutter, (qty, made) => ({
+        dcSetup: cutter.setup / qty,
+        dcRun: cutter.perPc * (made / qty),
+        dcStrip: cutter.stripPerPc * (made / qty),
+      })),
       rows: beforeCost(result.rows, cutting),
       warnings: [
         ...result.warnings,
@@ -239,36 +254,29 @@ export const withLaminationDieCut = <I extends LaminationDieCutInputs>(
       : d;
   },
   toSpec: (inputs, column, ctx) => {
-    const dc = inputs.dieCut;
-    const lay = laminationDieLayout(type, inputs, dc?.sheet, ctx);
-    const out = lay?.out ?? (dc ? laminationNumberOut(dc) : 1);
+    const { dc, lay, out, cutter } = cutOf(type, inputs, ctx);
     const draft = lay
       ? specOnDieSheet(engine, type, inputs, lay, column, ctx)
       : engine.toSpec(inputs, column, ctx);
-    const cutter = dc ? cutterOf(dc, out, ctx) : null;
     if (!dc || !cutter) return draft;
     const label = `${LAMINATION_DIE_CUTTERS[dc.machine]} die cut after laminating`;
     const steps: ReadonlyArray<SpecRouteDraft> = [
-      {
-        machineKey: dc.machine,
-        label,
-        setupMinutes: Math.round(num(cutter.setupHrs) * 600) / 10,
-        runPerHour: cutter.pcsPerHr,
-        basis: "pieces",
-        operators: 1,
-        machineCode: cutter.machineCode ?? null,
-      },
+      laminatedStepRoute(
+        { machineKey: dc.machine, label, runPerHour: cutter.pcsPerHr },
+        cutter.setupHrs,
+        cutter.machineCode,
+      ),
       ...(cutter.stripPerPc > 0
         ? [
-            {
-              machineKey: "stripping",
-              label: `Hand strip waste (difficulty ${dc.stripDiff})`,
-              setupMinutes: 0,
-              runPerHour: 1000,
-              basis: "pieces" as const,
-              operators: 1,
-              machineCode: cutter.stripMachineCode,
-            },
+            laminatedStepRoute(
+              {
+                machineKey: "stripping",
+                label: `Hand strip waste (difficulty ${dc.stripDiff})`,
+                runPerHour: 1000,
+              },
+              0,
+              cutter.stripMachineCode,
+            ),
           ]
         : []),
     ];

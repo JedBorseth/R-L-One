@@ -90,16 +90,14 @@ export const withEveryMachine = (rates: CustomRates, ctx: QuotingContext): Custo
   return { ...rates, workcenters: [...listed, ...others] };
 };
 
-/** Where staff enter a work centre's rate. */
-export const centreRateHome = (key: string): string =>
-  key.startsWith(BOX_CENTRE)
-    ? "on Quoting rates, under Boxes"
-    : key.startsWith(SETUP_CENTRE)
-      ? "in Setup › Machines"
-      : "on Quoting rates, under Custom";
-
 /** What to say of an operation whose work centre has no hourly rate; null when it has one. */
 export const noCentreRate = (w: CustomWorkCentre): string | null =>
   w.ratePerHr > 0
     ? null
-    : `${w.name} has no rate yet, so the price has nothing in it for this step. Enter its rate ${centreRateHome(w.key)}.`;
+    : `${w.name} has no rate yet, so the price has nothing in it for this step. Enter its rate ${
+        w.key.startsWith(BOX_CENTRE)
+          ? "on Quoting rates, under Boxes"
+          : w.key.startsWith(SETUP_CENTRE)
+            ? "in Setup › Machines"
+            : "on Quoting rates, under Custom"
+      }.`;

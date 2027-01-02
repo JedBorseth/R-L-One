@@ -7,6 +7,7 @@ import {
   truckLoad,
   wholeBundles,
 } from "../../pallet.ts";
+import { r3 } from "../shared.ts";
 
 /**
  * Partitions on a pallet (Trello card 56, December 2026): "We will almost always ship as an
@@ -34,19 +35,13 @@ import {
  *   per pallet        = bundles a layer × layers × bundle qty
  */
 
-/** Bundles are multiples of this many partitions. */
-export const PARTITION_BUNDLE_STEP = 5;
-
 /** A bundle quantity as staff use them: a multiple of 5, at least 5 (15 when not a number). */
 export const partitionBundleQty = (v: unknown, fallback = 15): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
-  return Math.max(
-    PARTITION_BUNDLE_STEP,
-    Math.round(n / PARTITION_BUNDLE_STEP) * PARTITION_BUNDLE_STEP,
-  );
+  return Math.max(5, Math.round(n / 5) * 5);
 };
 
-export interface CollapsedPartition extends Size2 {
+interface CollapsedPartition extends Size2 {
   /** Inches of stack per partition. */
   readonly thickness: number;
 }
@@ -73,12 +68,12 @@ export const collapsedPartition = (g: {
   const length = Math.max(endL, endS) - Math.min(startL, startS);
   return {
     w: H,
-    l: Math.round(length * 1000) / 1000,
+    l: r3(length),
     thickness: (nL + nS) * Math.max(0, g.boardsPerPiece) * Math.max(0, g.caliper),
   };
 };
 
-export interface PartitionPalletRates {
+interface PartitionPalletRates {
   readonly pallet: Size2;
   readonly overhang: number;
   /** Highest stack on the pallet, inches. */

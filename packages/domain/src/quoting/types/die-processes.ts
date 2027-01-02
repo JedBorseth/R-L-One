@@ -12,6 +12,7 @@ import type {
 import { dieText } from "./boxes/calc.ts";
 import { DIE_CUTTER_LABELS } from "./boxes/geometry.ts";
 import { type CuttingDie, type DieCutter, readDie } from "./boxes/inputs.ts";
+import { isRecord, recordOf } from "./shared.ts";
 
 /**
  * A die cutting process per break (docs/quoting.md, "A process for each break"): a short run on
@@ -43,7 +44,7 @@ export interface DieProcessInputs extends BaseInputs {
 }
 
 /** How a quote type says how it is die cut. */
-export interface DieProcessType<I> {
+interface DieProcessType<I> {
   readonly isDieCut: (inputs: I) => boolean;
   /** The die cutters it runs on; a process on another runs on the first. */
   readonly cutters: ReadonlyArray<DieCutter>;
@@ -57,15 +58,11 @@ export interface DieProcessType<I> {
   ) => ReadonlyArray<OverLayout>;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 const readProcesses = (
   raw: unknown,
   cutters: ReadonlyArray<DieCutter>,
 ): ReadonlyArray<DieProcess> => {
   if (!Array.isArray(raw)) return [];
-  const taken = new Set<number>();
   return raw
     .filter(isRecord)
     .map((p): DieProcess => {
@@ -82,7 +79,7 @@ const readProcesses = (
       };
     })
     .sort((a, b) => a.fromQty - b.fromQty)
-    .filter((p) => !taken.has(p.fromQty) && taken.add(p.fromQty))
+    .filter((p, i, all) => p.fromQty !== all[i - 1]?.fromQty)
     .slice(0, MAX_DIE_PROCESSES);
 };
 
@@ -92,13 +89,15 @@ export const dieProcessAt = (
   qty: number,
 ): DieProcess | null => processes.filter((p) => qty >= p.fromQty).at(-1) ?? null;
 
-const processText = (p: DieProcess): string =>
-  [
+const processSummary = (p: DieProcess) => ({
+  label: `Die cut from ${intText(p.fromQty)}`,
+  value: [
     DIE_CUTTER_LABELS[p.machine],
     ...(p.up ? [`${p.up} out`] : []),
     ...(p.stripDiff > 0 ? [`stripping ${p.stripDiff}`] : []),
     dieText(p.die),
-  ].join(" · ");
+  ].join(" · "),
+});
 
 /** The quote priced on one process, and the breaks that take it. */
 interface Run {
@@ -188,7 +187,6 @@ const priceOnProcesses = <I extends DieProcessInputs>(
     );
   });
   const { rows, split } = mergeRows(used);
-  const label = (r: Run) => (r.process ? DIE_CUTTER_LABELS[r.process.machine] : "Quote's own");
   const { overLayout: _own, ...firstResult } = first.result;
   return {
     ...firstResult,
@@ -201,7 +199,14 @@ const priceOnProcesses = <I extends DieProcessInputs>(
           used.map((r, n) => [`${key}__${n}`, r === run ? (col.values[key] ?? null) : null]),
         ),
       );
-      return { ...col, values: { ...col.values, ...shown, dieProcess: label(run) } };
+      return {
+        ...col,
+        values: {
+          ...col.values,
+          ...shown,
+          dieProcess: run.process ? DIE_CUTTER_LABELS[run.process.machine] : "Quote's own",
+        },
+      };
     }),
     rows: [
       ...rows.slice(0, 1),
@@ -235,11 +240,6 @@ const priceOnProcesses = <I extends DieProcessInputs>(
   };
 };
 
-const processSummary = (p: DieProcess) => ({
-  label: `Die cut from ${intText(p.fromQty)}`,
-  value: processText(p),
-});
-
 /** A type's `engine` with a die cutting process of their own for its larger breaks. */
 export const withDieProcesses = <I extends DieProcessInputs>(
   engine: QuoteEngine<I>,
@@ -250,10 +250,7 @@ export const withDieProcesses = <I extends DieProcessInputs>(
     ...engine,
     normalize: (raw, ctx) => {
       const inputs = engine.normalize(raw, ctx);
-      const dieProcesses = readProcesses(
-        isRecord(raw) ? raw.dieProcesses : undefined,
-        type.cutters,
-      );
+      const dieProcesses = readProcesses(recordOf(raw).dieProcesses, type.cutters);
       return dieProcesses.length === 0 ? inputs : { ...inputs, dieProcesses };
     },
     calc: (inputs, ctx) => {
@@ -264,19 +261,11 @@ export const withDieProcesses = <I extends DieProcessInputs>(
     },
     describe: (inputs, ctx) => {
       const d = engine.describe(inputs, ctx);
-      const processes = processesOf(inputs);
-      return processes.length === 0
-        ? d
-        : {
-            ...d,
-            lines: [
-              ...d.lines,
-              ...processes.map(
-                (p) =>
-                  `${intText(p.fromQty)} and up: ${DIE_CUTTER_LABELS[p.machine].toLowerCase()} die cut`,
-              ),
-            ],
-          };
+      const more = processesOf(inputs).map(
+        (p) =>
+          `${intText(p.fromQty)} and up: ${DIE_CUTTER_LABELS[p.machine].toLowerCase()} die cut`,
+      );
+      return more.length === 0 ? d : { ...d, lines: [...d.lines, ...more] };
     },
     toSpec: (inputs, column, ctx) => {
       const process = dieProcessAt(processesOf(inputs), column.qty);

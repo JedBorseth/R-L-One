@@ -22,6 +22,8 @@
  * hand fix n; the layout is then the least trim for that many.
  */
 
+import { fit, r3 } from "../shared.ts";
+
 /** Trim within this many percentage points of the least counts as the same. */
 export const TRIM_TIE_PCT = 1;
 
@@ -34,6 +36,8 @@ export interface PartitionStrip {
   readonly used: number;
 }
 
+type Run = "length" | "width";
+
 export interface PartitionSetLayout {
   /** Whole partitions per sheet (0 = not even one fits). */
   readonly sets: number;
@@ -41,7 +45,7 @@ export interface PartitionSetLayout {
   readonly sheetW: number;
   readonly sheetL: number;
   /** Strips run along the sheet's Length ("length") or across its Width ("width"). */
-  readonly run: "length" | "width";
+  readonly run: Run;
   /** Strips cut from the sheet, each H wide. */
   readonly strips: number;
   /** What each strip carries, most strips first. */
@@ -67,16 +71,13 @@ export interface PartitionSetPieces {
 }
 
 const EPS = 1e-9;
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /**
  * A sheet or strip length to 0.001", never shorter than the pieces on it: a size in millimetres
  * has more decimals, and rounded down it would no longer hold them.
  */
 const r3Up = (v: number) => Math.ceil(v * 1000 - 1e-6) / 1000;
-const fit = (span: number, piece: number) =>
-  piece > 0 && span > 0 ? Math.max(0, Math.floor(span / piece + EPS)) : 0;
 
-const NONE: PartitionSetLayout = {
+export const NO_PARTITION_SETS: PartitionSetLayout = {
   sets: 0,
   sheetW: 0,
   sheetL: 0,
@@ -90,6 +91,7 @@ const NONE: PartitionSetLayout = {
 const MAX_STRIPS = 200;
 const MAX_SETS = 500;
 
+/** A strip's `a` long pieces and `b` short ones, and the inches they use. */
 interface Pattern {
   readonly a: number;
   readonly b: number;
@@ -100,23 +102,22 @@ interface Pattern {
  * The strips a strip `S` long can carry: for each count of long pieces the most short pieces
  * that fit with them (the rest are never better).
  */
-const stripPatterns = (p: PartitionSetPieces, S: number): ReadonlyArray<Pattern> => {
-  const out: Array<Pattern> = [];
-  const maxA = p.longN > 0 ? fit(S, p.longL) : 0;
-  for (let a = 0; a <= maxA; a++) {
-    const rest = S - a * p.longL;
-    const b = p.shortN > 0 ? fit(rest + EPS, p.shortL) : 0;
-    if (a === 0 && b === 0) continue;
-    out.push({ a, b, used: a * p.longL + b * p.shortL });
-  }
-  return out;
-};
+const stripPatterns = (p: PartitionSetPieces, S: number): ReadonlyArray<Pattern> =>
+  Array.from({ length: (p.longN > 0 ? fit(S, p.longL) : 0) + 1 }, (_, a) => {
+    const b = p.shortN > 0 ? fit(S - a * p.longL + EPS, p.shortL) : 0;
+    return { a, b, used: a * p.longL + b * p.shortL };
+  }).filter((x) => x.a > 0 || x.b > 0);
 
-interface Plan {
-  readonly strips: number;
-  readonly patterns: ReadonlyArray<PartitionStrip>;
+interface Plan extends Pick<PartitionSetLayout, "strips" | "patterns"> {
   /** Longest strip used, inches. */
   readonly used: number;
+}
+
+/** Strips laid so far: the most short pieces carried, and the strips that carry them. */
+interface Laid {
+  readonly b: number;
+  readonly strip?: Pattern;
+  readonly before?: Laid;
 }
 
 /**
@@ -130,75 +131,41 @@ const planFor = (
   sets: number,
   k: number,
 ): Plan | null => {
-  if (!(sets > 0) || !patterns.length || !(k > 0)) return null;
   const needA = sets * pieces.longN;
   const needB = sets * pieces.shortN;
-  // best[A] = most short pieces with A long pieces (capped at needA) after j strips; how[j][A]
-  // the pattern taken at strip j and the A before it, to read the plan back.
-  let best = new Array<number>(needA + 1).fill(-1);
-  best[0] = 0;
-  const how: Array<Array<{ readonly p: number; readonly from: number } | null>> = [];
+  // best[A]: the most short pieces with A long pieces (capped at needA) after j strips.
+  let best = new Array<Laid>(needA + 1);
+  best[0] = { b: 0 };
   for (let j = 1; j <= k; j++) {
-    const next = new Array<number>(needA + 1).fill(-1);
-    const step: Array<{ readonly p: number; readonly from: number } | null> = new Array(
-      needA + 1,
-    ).fill(null);
-    for (let A = 0; A <= needA; A++) {
-      const B = best[A] as number;
-      if (B < 0) continue;
-      patterns.forEach((pt, pi) => {
-        const A2 = Math.min(needA, A + pt.a);
-        const B2 = Math.min(needB, B + pt.b);
-        if (B2 > (next[A2] as number)) {
-          next[A2] = B2;
-          step[A2] = { p: pi, from: A };
-        }
-      });
-    }
-    how.push(step);
+    const next: typeof best = new Array(needA + 1);
+    best.forEach((before, A) => {
+      for (const strip of patterns) {
+        const A2 = Math.min(needA, A + strip.a);
+        const b = Math.min(needB, before.b + strip.b);
+        if (b > (next[A2]?.b ?? -1)) next[A2] = { b, strip, before };
+      }
+    });
     best = next;
-    if ((best[needA] as number) >= needB) {
-      // Read the plan back from strip j to strip 1.
-      const counts = new Map<number, number>();
-      let A = needA;
-      for (let s = j - 1; s >= 0; s--) {
-        const h = how[s]?.[A];
-        if (!h) break;
-        counts.set(h.p, (counts.get(h.p) ?? 0) + 1);
-        A = h.from;
-      }
-      const list = [...counts.entries()]
-        .map(([pi, n]) => {
-          const pt = patterns[pi] as Pattern;
-          return { n, long: pt.a, short: pt.b, used: r3(pt.used) };
-        })
-        .sort((x, y) => y.n - x.n || y.long - x.long);
-      // One pattern on every strip is simpler to cut: use it when it needs no more strips.
-      const single = patterns
-        .map((pt) => ({
-          pt,
-          m: Math.max(
-            needA > 0 ? (pt.a > 0 ? Math.ceil(needA / pt.a) : Infinity) : 0,
-            needB > 0 ? (pt.b > 0 ? Math.ceil(needB / pt.b) : Infinity) : 0,
-          ),
-        }))
-        .filter((x) => x.m <= j)
-        .sort((x, y) => x.m - y.m || x.pt.used - y.pt.used)[0];
-      if (single) {
-        return {
-          strips: single.m,
-          patterns: [
-            { n: single.m, long: single.pt.a, short: single.pt.b, used: r3(single.pt.used) },
-          ],
-          used: single.pt.used,
-        };
-      }
-      return {
-        strips: j,
-        patterns: list,
-        used: Math.max(...[...counts.keys()].map((pi) => (patterns[pi] as Pattern).used)),
-      };
-    }
+    const done = best[needA];
+    if (!done || done.b < needB) continue;
+    // One pattern on every strip is simpler to cut: use it when it needs no more strips.
+    const stripsOf = (need: number, carried: number) => (need > 0 ? Math.ceil(need / carried) : 0);
+    const single = patterns
+      .map((pt) => ({ pt, n: Math.max(stripsOf(needA, pt.a), stripsOf(needB, pt.b)) }))
+      .filter((x) => x.n <= j)
+      .sort((x, y) => x.n - y.n || x.pt.used - y.pt.used)[0];
+    const counts = new Map<Pattern, number>();
+    if (single) counts.set(single.pt, single.n);
+    else
+      for (let at: Laid | undefined = done; at?.strip; at = at.before)
+        counts.set(at.strip, (counts.get(at.strip) ?? 0) + 1);
+    return {
+      strips: single?.n ?? j,
+      patterns: [...counts]
+        .map(([pt, n]) => ({ n, long: pt.a, short: pt.b, used: r3(pt.used) }))
+        .sort((x, y) => y.n - x.n || y.long - x.long),
+      used: Math.max(...[...counts.keys()].map((pt) => pt.used)),
+    };
   }
   return null;
 };
@@ -249,16 +216,9 @@ const setsIn = (pieces: PartitionSetPieces, row: ReadonlyArray<number>): number 
   return most;
 };
 
-/** The fewest strips that carry `sets`, from the sets each count of strips carries (0 = none do). */
-const stripsFor = (setsByStrips: ReadonlyArray<number>, sets: number): number => {
-  const j = setsByStrips.findIndex((n) => n >= sets);
-  return j < 0 ? 0 : j + 1;
-};
-
 /** The most sets `k` strips `S` long can carry (0 when none). */
 const mostSets = (pieces: PartitionSetPieces, S: number, k: number): number => {
-  const rows = frontier(pieces, stripPatterns(pieces, S), k);
-  const last = rows[rows.length - 1];
+  const last = frontier(pieces, stripPatterns(pieces, S), k).at(-1);
   return last ? setsIn(pieces, last) : 0;
 };
 
@@ -270,12 +230,10 @@ const validPieces = (p: PartitionSetPieces) =>
   (p.longN === 0 || p.longL > 0) &&
   (p.shortN === 0 || p.shortL > 0);
 
-const setArea = (p: PartitionSetPieces) => p.h * (p.longN * p.longL + p.shortN * p.shortL);
-
 /** A layout before its strips are read back: how many sets, strips and how long. */
 interface Candidate {
   readonly sets: number;
-  readonly run: "length" | "width";
+  readonly run: Run;
   /** Strips and their length. */
   readonly strips: number;
   readonly len: number;
@@ -285,23 +243,25 @@ interface Candidate {
   readonly area: number;
 }
 
-const trimOf = (p: PartitionSetPieces, sets: number, area: number) =>
-  area > 0 ? Math.max(0, (1 - (sets * setArea(p)) / area) * 100) : 0;
+/** Of a sheet's `area`, the % that `sets` partitions leave. */
+export const partitionSetTrim = (p: PartitionSetPieces, sets: number, area: number) => {
+  const used = sets * (p.h * (p.longN * p.longL + p.shortN * p.shortL));
+  return area > 0 ? Math.max(0, (1 - used / area) * 100) : 0;
+};
 
 /**
  * Least trim (within `TRIM_TIE_PCT`), then the most sets, then the least trim, then the smaller
  * sheet: the winner and every candidate as good, for `simplest` to choose between.
  */
 const pickCutDown = (cands: ReadonlyArray<Candidate>): ReadonlyArray<Candidate> => {
-  if (!cands.length) return [];
   const least = Math.min(...cands.map((c) => c.trimPct));
-  const near = cands.filter((c) => c.trimPct <= least + TRIM_TIE_PCT + EPS);
-  const sorted = [...near].sort(
-    (x, y) => y.sets - x.sets || x.trimPct - y.trimPct || x.area - y.area,
-  );
-  const top = sorted[0] as Candidate;
+  const sorted = cands
+    .filter((c) => c.trimPct <= least + TRIM_TIE_PCT + EPS)
+    .sort((x, y) => y.sets - x.sets || x.trimPct - y.trimPct || x.area - y.area);
+  const top = sorted[0];
   return sorted.filter(
     (c) =>
+      top &&
       c.sets === top.sets &&
       Math.abs(c.trimPct - top.trimPct) < 1e-6 &&
       Math.abs(c.area - top.area) < 1e-6,
@@ -310,14 +270,14 @@ const pickCutDown = (cands: ReadonlyArray<Candidate>): ReadonlyArray<Candidate> 
 
 /** Of layouts as good as each other, the one with the fewest kinds of strip (strips along the Length on a tie). */
 const simplest = (layouts: ReadonlyArray<PartitionSetLayout>): PartitionSetLayout =>
-  [...layouts]
+  layouts
     .filter((l) => l.sets > 0)
     .sort(
       (x, y) =>
         x.patterns.length - y.patterns.length ||
         x.sheetW * x.sheetL - y.sheetW * y.sheetL ||
         Number(x.run !== "length") - Number(y.run !== "length"),
-    )[0] ?? NONE;
+    )[0] ?? NO_PARTITION_SETS;
 
 /** The set counts to try: the typed one, else every count up to the most. */
 const setCounts = (typed: number, most: number) =>
@@ -329,10 +289,8 @@ const setCounts = (typed: number, most: number) =>
  */
 const usedLengths = (p: PartitionSetPieces, S: number): ReadonlyArray<number> => {
   const out = new Set<number>();
-  const maxA = p.longN > 0 ? fit(S, p.longL) : 0;
-  for (let a = 0; a <= maxA; a++) {
-    const maxB = p.shortN > 0 ? fit(S - a * p.longL + EPS, p.shortL) : 0;
-    for (let b = a === 0 ? 1 : 0; b <= maxB; b++) {
+  for (const { a, b: most } of stripPatterns(p, S)) {
+    for (let b = a === 0 ? 1 : 0; b <= most; b++) {
       out.add(Math.min(S, r3Up(a * p.longL + b * p.shortL)));
     }
   }
@@ -354,14 +312,14 @@ const lengthsToTry = (
   most: number,
 ): ReadonlyArray<number> => {
   const all = usedLengths(p, S);
-  const patterns = stripPatterns(p, S).length || 1;
-  const cost = all.length * k * Math.max(1, most * p.longN) * patterns;
+  const patterns = stripPatterns(p, S);
+  const cost = all.length * k * Math.max(1, most * p.longN) * (patterns.length || 1);
   if (cost <= LENGTH_BUDGET) return all;
   const setLen = p.longN * p.longL + p.shortN * p.shortL;
   const rows = Array.from({ length: setLen > 0 ? fit(S, setLen) : 0 }, (_, i) =>
     Math.min(S, r3Up((i + 1) * setLen)),
   );
-  const fullest = stripPatterns(p, S).map((x) => Math.min(S, r3Up(x.used)));
+  const fullest = patterns.map((x) => Math.min(S, r3Up(x.used)));
   return [...new Set([S, ...rows, ...fullest])];
 };
 
@@ -372,7 +330,7 @@ const lengthsToTry = (
  */
 const candidates = (
   p: PartitionSetPieces,
-  run: "length" | "width",
+  run: Run,
   S: number,
   k: number,
   typed: number,
@@ -385,10 +343,18 @@ const candidates = (
   for (const len of cutDown ? lengthsToTry(p, S, k, most) : [S]) {
     const byStrips = frontier(p, stripPatterns(p, len), k, most).map((row) => setsIn(p, row));
     for (const n of setCounts(typed, most)) {
-      const j = stripsFor(byStrips, n);
+      const j = byStrips.findIndex((carried) => carried >= n) + 1;
       if (j === 0) continue;
       const a = area(j, len);
-      out.push({ sets: n, run, strips: j, len, trimPct: trimOf(p, n, a), area: a, ...extra });
+      out.push({
+        sets: n,
+        run,
+        strips: j,
+        len,
+        trimPct: partitionSetTrim(p, n, a),
+        area: a,
+        ...extra,
+      });
     }
   }
   return out;
@@ -400,9 +366,8 @@ const layoutOf = (
   c: Candidate,
   sheet: (plan: Plan) => { readonly w: number; readonly l: number },
 ): PartitionSetLayout => {
-  const k = c.strips;
-  const plan = planFor(p, stripPatterns(p, c.len), c.sets, k);
-  if (!plan) return NONE;
+  const plan = planFor(p, stripPatterns(p, c.len), c.sets, c.strips);
+  if (!plan) return NO_PARTITION_SETS;
   const s = sheet(plan);
   return {
     sets: c.sets,
@@ -411,7 +376,7 @@ const layoutOf = (
     run: c.run,
     strips: plan.strips,
     patterns: plan.patterns,
-    trimPct: trimOf(p, c.sets, s.w * s.l),
+    trimPct: partitionSetTrim(p, c.sets, s.w * s.l),
     ...(c.rollW === undefined ? {} : { roll: true, rollW: c.rollW }),
   };
 };
@@ -426,9 +391,10 @@ const partitionSetsOnSheetRaw = (
   SL: number,
   typed = 0,
   /** Which way the strips may run. */
-  runs: ReadonlyArray<"length" | "width"> = ["length", "width"],
+  runs: ReadonlyArray<Run> = ["length", "width"],
 ): PartitionSetLayout => {
-  if (!validPieces(p) || !(SW > 0 && SL > 0)) return { ...NONE, sheetW: SW, sheetL: SL };
+  if (!validPieces(p) || !(SW > 0 && SL > 0))
+    return { ...NO_PARTITION_SETS, sheetW: SW, sheetL: SL };
   const layouts: Array<PartitionSetLayout> = [];
   for (const run of runs) {
     const S = run === "length" ? SL : SW;
@@ -439,7 +405,7 @@ const partitionSetsOnSheetRaw = (
   }
   const top = Math.max(0, ...layouts.map((l) => l.sets));
   const best = simplest(layouts.filter((l) => l.sets === top));
-  return best.sets > 0 ? best : { ...NONE, sheetW: SW, sheetL: SL };
+  return best.sets > 0 ? best : { ...NO_PARTITION_SETS, sheetW: SW, sheetL: SL };
 };
 
 /**
@@ -452,7 +418,7 @@ const partitionSetsCustomRaw = (
   maxL: number,
   typed = 0,
 ): PartitionSetLayout => {
-  if (!validPieces(p) || !(maxW > 0 && maxL > 0)) return NONE;
+  if (!validPieces(p) || !(maxW > 0 && maxL > 0)) return NO_PARTITION_SETS;
   const cands: Array<Candidate> = [];
   for (const run of ["length", "width"] as const) {
     const S = run === "length" ? maxL : maxW;
@@ -480,7 +446,7 @@ const partitionSetsOnRollRaw = (
   maxL: number,
   typed = 0,
 ): PartitionSetLayout => {
-  if (!validPieces(p) || !(maxL > 0)) return NONE;
+  if (!validPieces(p) || !(maxL > 0)) return NO_PARTITION_SETS;
   const cands: Array<Candidate> = [];
   for (const RW of widths.filter((w) => w > 0)) {
     // Strips across the roll: each RW long, stacked along the sheet's length.
@@ -547,10 +513,11 @@ export const partitionSetsOnRoll = memo("roll", partitionSetsOnRollRaw);
 /** "4 rows of 2 long + 3 short", "6 rows of 1 long + 3 short, 2 rows of 3 long". */
 export const partitionStripsText = (lay: PartitionSetLayout): string =>
   lay.patterns
-    .map((s) => {
-      const parts = [s.long > 0 ? `${s.long} long` : null, s.short > 0 ? `${s.short} short` : null]
-        .filter((x): x is string => x !== null)
-        .join(" + ");
-      return `${s.n} ${s.n === 1 ? "row" : "rows"} of ${parts}`;
+    .map(({ n, long, short }) => {
+      const parts = [
+        ...(long > 0 ? [`${long} long`] : []),
+        ...(short > 0 ? [`${short} short`] : []),
+      ];
+      return `${n} ${n === 1 ? "row" : "rows"} of ${parts.join(" + ")}`;
     })
     .join(", ");

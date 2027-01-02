@@ -1,15 +1,9 @@
 import { clamp, num, numOr } from "../common.ts";
-import type {
-  BaseInputs,
-  CalcResult,
-  CalcRow,
-  QuoteEngine,
-  QuotingContext,
-  SpecRouteDraft,
-} from "../types.ts";
+import type { BaseInputs, CalcResult, CalcRow, QuoteEngine, QuotingContext } from "../types.ts";
 import { machineCalc } from "./boxes/rates.ts";
 import { boxesRatesOf } from "./boxes.ts";
-import { beforeCost, withLaminatedStep } from "./lamination-die-cut.ts";
+import { beforeCost, laminatedStepRoute, withLaminatedStep } from "./lamination-die-cut.ts";
+import { isRecord, recordOf } from "./shared.ts";
 
 /**
  * Gluing the joint of a laminated product (docs/quoting.md, "Gluing a laminated quote"), on the
@@ -27,9 +21,6 @@ export interface LaminationGluingInputs extends BaseInputs {
   /** The joint is glued after laminating; left out when the quote does not price it. */
   readonly gluing?: LaminationGluing;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The gluer as this job runs it: finished pieces an hour, every joint glued. */
 const gluerOf = (g: LaminationGluing, joints: number, ctx: QuotingContext) => {
@@ -59,13 +50,10 @@ export const withLaminationGluing = <I extends LaminationGluingInputs>(
   },
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
-    const g = isRecord(raw) ? raw.gluing : undefined;
-    return isRecord(g)
-      ? {
-          ...inputs,
-          gluing: { difficulty: clamp(Math.round(numOr(g.difficulty, 1)) || 1, 1, 4) },
-        }
-      : inputs;
+    const g = recordOf(raw).gluing;
+    if (!isRecord(g)) return inputs;
+    const difficulty = clamp(Math.round(numOr(g.difficulty, 1)) || 1, 1, 4);
+    return { ...inputs, gluing: { difficulty } };
   },
   calc: (inputs, ctx): CalcResult => {
     const result = engine.calc(inputs, ctx);
@@ -87,15 +75,10 @@ export const withLaminationGluing = <I extends LaminationGluingInputs>(
     ];
     return {
       ...result,
-      columns: result.columns.map((c) => {
-        if (!(c.qty > 0)) return c;
-        const made = num(c.values.made) || c.qty;
-        return withLaminatedStep(
-          c,
-          { glueSetup: gluer.setup / c.qty, glueRun: (gluer.perPc * made) / c.qty },
-          num(gluer.setupHrs) + (gluer.pcsPerHr > 0 ? made / gluer.pcsPerHr : 0),
-        );
-      }),
+      columns: withLaminatedStep(result.columns, gluer, (qty, made) => ({
+        glueSetup: gluer.setup / qty,
+        glueRun: (gluer.perPc * made) / qty,
+      })),
       rows: beforeCost(result.rows, rows),
     };
   },
@@ -109,15 +92,15 @@ export const withLaminationGluing = <I extends LaminationGluingInputs>(
     const joints = jointsOf(inputs);
     const gluer = g ? gluerOf(g, joints, ctx) : null;
     if (!g || !gluer) return draft;
-    const step: SpecRouteDraft = {
-      machineKey: "gluing",
-      label: `Glue the joint (difficulty ${g.difficulty}${joints > 1 ? `, ${joints} joints` : ""})`,
-      setupMinutes: Math.round(num(gluer.setupHrs) * 600) / 10,
-      runPerHour: Math.round(gluer.pcsPerHr * 100) / 100,
-      basis: "pieces",
-      operators: 1,
-      machineCode: gluer.machineCode ?? null,
-    };
+    const step = laminatedStepRoute(
+      {
+        machineKey: "gluing",
+        label: `Glue the joint (difficulty ${g.difficulty}${joints > 1 ? `, ${joints} joints` : ""})`,
+        runPerHour: Math.round(gluer.pcsPerHr * 100) / 100,
+      },
+      gluer.setupHrs,
+      gluer.machineCode,
+    );
     const { joint, ...rest } = draft;
     return {
       ...rest,
