@@ -67,8 +67,8 @@ test("adds a stocked item and a board size", async ({ page, rpc, retirePartLater
   for (const p of created) retirePartLater(p.id);
   await page.keyboard.press("Escape");
 
-  // A board size is numbered from its grade and its width x length in inches.
-  const grade = `ZZ ${testCode()}`;
+  // A board size is numbered from its grade's first ten characters and its width x length in inches.
+  const grade = testCode();
   await rpc.createMaterial({ grade, description: "ZZ e2e part form board" });
   const boardPartNo = `${grade}-20.3125x46.625`;
 

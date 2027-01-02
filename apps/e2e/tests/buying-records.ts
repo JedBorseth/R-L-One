@@ -89,12 +89,17 @@ export const stockAt = (rpc: Rpc, partId: number, quantity: number, locationCode
 
 type Stocked = { quantity?: number; locationCode?: string } & Partial<Sent<"createPart">>;
 
-/** A part that is neither board nor a box, with one pallet of `quantity` when that is given. */
+/**
+ * A part that is neither board nor a box, with one pallet of `quantity` when that is given. Board
+ * keeps the number and the description its grade and size give it.
+ */
 export async function stockedPart(rpc: Rpc, { quantity = 0, locationCode, ...part }: Stocked = {}) {
   const { id: partId, partNo } = await rpc.createPart({
     kind: "other",
-    ...(part.kind !== "board" && { partNo: testCode("PT-", 14) }),
-    description: "ZZ e2e stocked item",
+    ...(part.kind !== "board" && {
+      partNo: testCode("PT-", 14),
+      description: "ZZ e2e stocked item",
+    }),
     ...part,
   });
   const pallet = quantity > 0 ? await stockAt(rpc, partId, quantity, locationCode) : undefined;
@@ -274,7 +279,7 @@ export async function pickPart(form: Locator, label: string, partNo: string) {
 
 /** Opens "New stocktake" on the stocktakes and chooses the location to count. Returns the dialog. */
 export async function startStocktake(page: Page, location: string) {
-  await page.goto("/stock/stocktakes");
+  await openPage(page, "/stock/stocktakes", "Stocktakes");
   // The list renders in the browser only: once it has, the page is hydrated and clickable.
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const dialog = await openDialog(page, "New stocktake", "New stocktake");

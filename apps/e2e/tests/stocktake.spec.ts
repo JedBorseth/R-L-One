@@ -213,7 +213,6 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   const { partNo, palletId } = await stockedPart(rpc, { quantity: 20, locationCode: location });
 
   const dialog = await startStocktake(page, location);
-  await expect(page.getByRole("heading", { level: 1, name: "Stocktakes" })).toBeVisible();
   await dialog.getByRole("radio", { name: "Material" }).click();
   await press(dialog, "Freeze count list");
 

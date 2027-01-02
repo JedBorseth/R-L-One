@@ -61,6 +61,7 @@ const receiptTick = (page: Page, grnNo: number) =>
 /** Opens "Return to supplier" on a receipt's line 1. */
 async function openReturn(page: Page, grnNo: number) {
   await page.goto(`/goods-in/${grnNo}`);
+  await expect(page.getByRole("heading", { name: `Goods received note ${grnNo}` })).toBeVisible();
   // The returns list loads in the browser: once it shows, the page is interactive.
   await expect(
     page.getByText("Nothing from this receipt has gone back to the supplier."),
@@ -76,7 +77,6 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
 }) => {
   const r = await receivedPo(rpc);
   const dialog = await openReturn(page, r.grnNo);
-  await expect(page.getByRole("heading", { name: `Goods received note ${r.grnNo}` })).toBeVisible();
   await fillIn(dialog, { "Quantity returned": "4", Reason: "ZZ wrong gauge" });
   await dialog.getByRole("checkbox", { name: "The supplier sends them again" }).click();
   await closeWith(dialog, "Return goods");
