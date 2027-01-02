@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type BookToStockInput,
   type CheckWarning,
@@ -7,29 +7,29 @@ import {
   type WorksOrder,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { TickLabel } from "@/components/tick-box";
 import { FieldDescription } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { given } from "@/lib/given";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { bookToStockAtom, productionKey } from "@/rpc/production";
 import { locationCodesAtom, stockKey, warehouseCodesAtom } from "@/rpc/stock";
+import { FormDialog, JobCounts, type JobDialogProps, JobLine } from "./job-dialog";
 import { CheckWarnings, LastOffCheck } from "./last-off-check";
-import { PalletQuantities, type PalletSplit, usePalletSplit } from "./pallet-quantities";
+import { PalletQuantities, usePalletSplit } from "./pallet-quantities";
 import { describeFailure } from "./status";
 
 /**
@@ -54,28 +54,20 @@ export const stockWarning = (job: WorksOrder, quantity: number, madeNow = 0): st
 };
 
 /** "Book to stock" on a job: finished goods off the job into stock, on pallets. */
-export function BookToStockDialog({
+export const BookToStockDialog = ({
   job,
-  open,
-  onOpenChange,
   className,
   floor = false,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  ...dialog
+}: JobDialogProps & {
   readonly className?: string;
   /** On a machine's tablet: its labels go back to the machine. */
   readonly floor?: boolean;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("sm:max-w-[560px]", className)}>
-        {open && <BookToStockFields job={job} floor={floor} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+}) => (
+  <FormDialog {...dialog} className={cn("sm:max-w-[560px]", className)}>
+    {(close) => <BookToStockFields job={job} floor={floor} onDone={close} />}
+  </FormDialog>
+);
 
 /** The quantity typed; 0 while it isn't a whole number yet (`useStockBooking` says so). */
 const toNumber = (text: string) => {
@@ -122,32 +114,7 @@ const factsAfter = (facts: JobCheckFacts, now: StockBookingContext): JobCheckFac
  * warehouse and stock location, labels, and the close-out checks. Shared by Book to stock and
  * the booking dialog, which books a last step and its stock in one go.
  */
-export interface StockBooking {
-  readonly job: WorksOrder;
-  readonly quantityText: string;
-  readonly setQuantity: (text: string) => void;
-  readonly qty: number;
-  readonly split: PalletSplit;
-  readonly warehouseCode: string;
-  readonly setWarehouseCode: (code: string) => void;
-  readonly defaultWarehouse: string | undefined;
-  readonly locationCode: string;
-  readonly setLocationCode: (code: string) => void;
-  readonly printLabels: boolean;
-  readonly setPrintLabels: (on: boolean) => void;
-  readonly facts: JobCheckFacts | null;
-  readonly final: boolean;
-  readonly setFinal: (final: boolean) => void;
-  readonly initials: string;
-  readonly setInitials: (initials: string) => void;
-  readonly reason: string;
-  readonly setReason: (reason: string) => void;
-  readonly warnings: ReadonlyArray<CheckWarning>;
-  /** Why it can't be booked as it is; null when it can. */
-  readonly problem: string | null;
-  /** What the server is sent, less the idempotency key and notes. */
-  readonly payload: () => Omit<BookToStockInput, "idempotencyKey" | "notes">;
-}
+export type StockBooking = ReturnType<typeof useStockBooking>;
 
 /**
  * The state of a stock booking on `job`. The quantity starts at what the job has made and not
@@ -158,7 +125,7 @@ export function useStockBooking(
   now: StockBookingContext = NOTHING_NOW,
   /** False while the stock half is not wanted: its checks are not read. */
   enabled = true,
-): StockBooking {
+) {
   const waiting = Math.max(0, job.madeQty + now.madeNow - job.bookedToStockQty);
   const [ownQuantity, setOwnQuantity] = useState<string | null>(null);
   // Opened straight after a booking, the job may still be refetching: until someone types a
@@ -220,12 +187,12 @@ export function useStockBooking(
           lastOffInitials: initials,
         })),
   ];
+  /** Why it can't be booked as it is; null when it can. */
   const problem =
-    (quantityText.trim() !== "" && !Number.isInteger(Number(quantityText))
+    quantityText.trim() !== "" && !Number.isInteger(Number(quantityText))
       ? "Enter a whole number: part of a box can't go into stock."
-      : null) ??
-    split.problem ??
-    (warnings.length > 0 && reason.trim() === "" ? "Say why this stock is going in." : null);
+      : (split.problem ??
+        (warnings.length > 0 && reason.trim() === "" ? "Say why this stock is going in." : null));
 
   return {
     job,
@@ -249,20 +216,24 @@ export function useStockBooking(
     setReason,
     warnings,
     problem,
-    payload: () => ({
+    /** What the server is sent, less the idempotency key and notes. */
+    payload: (): Omit<BookToStockInput, "idempotencyKey" | "notes"> => ({
       woNo: job.woNo,
       quantity: qty,
-      pallets: split.quantities.map((q) => ({
-        quantity: q,
+      pallets: split.quantities.map((quantity) => ({
+        quantity,
         ...(job.palletTypeCode ? { palletTypeCode: job.palletTypeCode } : {}),
       })),
-      ...(warnings.length > 0 ? { reason: reason.trim() } : {}),
-      ...(locationCode ? { locationCode } : {}),
-      // The default warehouse is left unsaid: a pallet with none is in it.
-      ...(warehouseCode && warehouseCode !== defaultWarehouse ? { warehouseCode } : {}),
-      ...(readFacts !== null
-        ? { final, ...(final && initials.trim() ? { lastOffInitials: initials.trim() } : {}) }
-        : {}),
+      ...given({
+        reason: warnings.length > 0 ? reason.trim() : undefined,
+        locationCode: locationCode || undefined,
+        // The default warehouse is left unsaid: a pallet with none is in it.
+        warehouseCode:
+          warehouseCode && warehouseCode !== defaultWarehouse ? warehouseCode : undefined,
+        final: readFacts === null ? undefined : final,
+        lastOffInitials:
+          readFacts !== null && final && initials.trim() ? initials.trim() : undefined,
+      }),
     }),
   };
 }
@@ -331,18 +302,19 @@ export function StockBookingFields({
       {stock.qty > 0 && <PalletQuantities split={stock.split} />}
 
       {facts !== null && stock.qty > 0 && (
-        <Label className="text-sm font-normal">
-          <Checkbox checked={stock.final} onCheckedChange={(v) => stock.setFinal(v === true)} />
-          The last of the job: nothing more is coming off the machine
-        </Label>
-      )}
-      {facts !== null && stock.qty > 0 && stock.final && (
-        <LastOffCheck
-          facts={facts}
-          initials={stock.initials}
-          onInitials={stock.setInitials}
-          idPrefix="stock"
-        />
+        <>
+          <TickLabel checked={stock.final} onChange={stock.setFinal}>
+            The last of the job: nothing more is coming off the machine
+          </TickLabel>
+          {stock.final && (
+            <LastOffCheck
+              facts={facts}
+              initials={stock.initials}
+              onInitials={stock.setInitials}
+              idPrefix="stock"
+            />
+          )}
+        </>
       )}
 
       <CheckWarnings
@@ -378,13 +350,13 @@ export function StockBookingFields({
             />
           </FieldBox>
         )}
-        <Label className="pb-2 text-sm font-normal">
-          <Checkbox
-            checked={stock.printLabels}
-            onCheckedChange={(v) => stock.setPrintLabels(v === true)}
-          />
+        <TickLabel
+          className="pb-2 text-sm"
+          checked={stock.printLabels}
+          onChange={stock.setPrintLabels}
+        >
           Print pallet labels
-        </Label>
+        </TickLabel>
       </div>
       {stock.printLabels && stock.qty > 0 && (
         <FieldDescription className="-mt-3">
@@ -405,77 +377,46 @@ function BookToStockFields({
   readonly floor: boolean;
   readonly onDone: () => void;
 }) {
-  const bookToStock = useAtomSet(bookToStockAtom, { mode: "promiseExit" });
+  const save = useSave(bookToStockAtom, [productionKey, stockKey], describeFailure);
   const booked = useStockBooked(floor);
   // One key per dialog: a double submit or a retry after a timeout receives once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const stock = useStockBooking(job);
   const [notes, setNotes] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // A fixed problem clears its message.
   useEffect(() => {
-    if (stock.problem === null) setError(null);
+    if (stock.problem === null) save.refuse(null);
   }, [stock.problem]);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (stock.problem !== null) {
-      setError(stock.problem);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const exit = await bookToStock({
-      payload: {
-        ...stock.payload(),
-        idempotencyKey,
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-      reactivityKeys: [productionKey, stockKey],
+  const submit = async () => {
+    if (stock.problem !== null) return save.refuse(stock.problem);
+    const receipt = await save.run({
+      ...stock.payload(),
+      idempotencyKey,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+    if (!receipt) return;
     onDone();
-    booked(stock, exit.value.palletIds, {
+    booked(stock, receipt.value.palletIds, {
       title: `Booked ${formatInteger(stock.qty)} to stock`,
       description: `Job ${job.woNo} · ${palletCount(stock.split.quantities.length)}`,
     });
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
+    <form onSubmit={submits(submit)} className="grid gap-5">
       <DialogHead title="Book to stock">
-        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+        <JobLine job={job} />
       </DialogHead>
 
-      <div className="bg-muted/60 text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-xs">
-        <span>
-          <span className="text-foreground font-medium tabular">{formatInteger(job.madeQty)}</span>{" "}
-          off the last machine
-        </span>
-        <span>
-          <span className="text-foreground font-medium tabular">
-            {formatInteger(job.bookedToStockQty)}
-          </span>{" "}
-          already in stock
-        </span>
-        <span>
-          <span className="text-foreground font-medium tabular">{formatInteger(job.quantity)}</span>{" "}
-          ordered
-        </span>
-        {job.palletQty > 0 && (
-          <span>
-            <span className="text-foreground font-medium tabular">
-              {formatInteger(job.palletQty)}
-            </span>{" "}
-            a pallet
-          </span>
-        )}
-      </div>
+      <JobCounts
+        counts={[
+          [job.madeQty, "off the last machine"],
+          [job.bookedToStockQty, "already in stock"],
+          [job.quantity, "ordered"],
+          ...(job.palletQty > 0 ? [[job.palletQty, "a pallet"] as const] : []),
+        ]}
+      />
 
       <StockBookingFields stock={stock} autoFocus={!floor} />
 
@@ -489,9 +430,9 @@ function BookToStockFields({
         />
       </FieldBox>
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
 
-      <DialogButtons onCancel={onDone} save="Book to stock" disabled={busy} />
+      <DialogButtons onCancel={onDone} save="Book to stock" disabled={save.busy} />
     </form>
   );
 }

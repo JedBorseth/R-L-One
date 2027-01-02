@@ -1,18 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { itemNumber, type Machine } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { styleAtom } from "@/rpc/estimating";
 import { machinesAtom, productionKey, setJobStepsAtom } from "@/rpc/production";
@@ -53,17 +51,15 @@ export function JobStepsDialog({
   readonly onClose: () => void;
 }) {
   return (
-    <Dialog open={job !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        {job && <JobStepsForm job={job} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={job} onClose={onClose} className="sm:max-w-2xl">
+      {(ref) => <JobStepsForm job={ref} onDone={onClose} />}
+    </DialogFor>
   );
 }
 
 function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: () => void }) {
   const { canCall } = useAccess();
-  const save = useAtomSet(setJobStepsAtom, { mode: "promiseExit" });
+  const save = useSave(setJobStepsAtom, [productionKey, specsKey], describeFailure);
   const machinesResult = useAtomValue(machinesAtom);
   const { specNo, versionNo } = job;
   const itemResult = useAtomValue(
@@ -91,9 +87,6 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
   const [toItem, setToItem] = useState(true);
   // Other jobs change only when asked to.
   const [toOthers, setToOthers] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ids = useId();
 
   const add = (added: ReadonlyArray<Step>) => {
     setSteps((now) => [...now, ...added.map((step, i) => ({ ...step, key: nextKey + i }))]);
@@ -111,17 +104,15 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
       ...step,
       seq: (i + 1) * 10,
     }));
-    if (!first) return setError("Press the machines the job goes through, in order.");
-    setError(null);
-    setBusy(true);
+    if (!first) return save.refuse("Press the machines the job goes through, in order.");
     const also = toOthers ? others : [];
     const saveToItem = canSaveToItem && !itemHas && toItem;
-    const exit = await save({
-      payload: { woNos: [job.woNo, ...also], steps: [first, ...rest], saveToItem },
-      reactivityKeys: [productionKey, specsKey],
+    const saved = await save.run({
+      woNos: [job.woNo, ...also],
+      steps: [first, ...rest],
+      saveToItem,
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeFailure(exit));
+    if (!saved) return;
     toast.success(
       `Steps added to job ${[job.woNo, ...also].join(", ")}${saveToItem ? " and to the item" : ""}`,
       { description: "Planned on their suggested days, back from the due date." },
@@ -205,39 +196,41 @@ function JobStepsForm({ job, onDone }: { readonly job: JobRef; readonly onDone: 
       </div>
 
       {canSaveToItem && !itemHas && (
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id={`${ids}-item`}
-            checked={toItem}
-            onCheckedChange={(on) => setToItem(on === true)}
-          />
-          <Label htmlFor={`${ids}-item`} className="leading-snug font-normal">
-            Save these steps to item {itemNumber(item.specNo, item.versionNo)} too: it has none, so
-            its next order would come with none either
-          </Label>
-        </div>
+        <TickBox
+          className="items-start"
+          labelClassName="leading-snug"
+          checked={toItem}
+          onChange={setToItem}
+          label={
+            <>
+              Save these steps to item {itemNumber(item.specNo, item.versionNo)} too: it has none,
+              so its next order would come with none either
+            </>
+          }
+        />
       )}
       {others.length > 0 && (
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id={`${ids}-others`}
-            checked={toOthers}
-            onCheckedChange={(on) => setToOthers(on === true)}
-          />
-          <Label htmlFor={`${ids}-others`} className="leading-snug font-normal">
-            Also the item's other {others.length === 1 ? "job" : "jobs"} with no steps:{" "}
-            {others.join(", ")}
-          </Label>
-        </div>
+        <TickBox
+          className="items-start"
+          labelClassName="leading-snug"
+          checked={toOthers}
+          onChange={setToOthers}
+          label={
+            <>
+              Also the item's other {others.length === 1 ? "job" : "jobs"} with no steps:{" "}
+              {others.join(", ")}
+            </>
+          }
+        />
       )}
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         onCancel={onDone}
-        locked={busy}
+        locked={save.busy}
         save="Save steps"
-        disabled={busy || steps.length === 0}
-        onSave={() => void submit()}
+        disabled={save.busy || steps.length === 0}
+        onSave={submit}
       />
     </div>
   );

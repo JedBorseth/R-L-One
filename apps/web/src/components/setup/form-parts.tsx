@@ -49,6 +49,7 @@ export function FormFrame({
   form,
   head,
   error,
+  notice,
   plain = false,
   framed = false,
   onCancel,
@@ -64,12 +65,15 @@ export function FormFrame({
   };
   readonly head?: ReactNode;
   readonly error: string | null;
+  /** Under the refusal: a question asked before it saves (`useSure`). */
+  readonly notice?: ReactNode;
   readonly plain?: boolean;
   readonly framed?: boolean;
   readonly onCancel: () => void;
   /** More buttons, between the one that leaves and the one that saves. */
   readonly buttons?: ReactNode;
-  readonly save: ReactNode;
+  /** The button that saves; left out while there is nothing to save. */
+  readonly save?: ReactNode;
   readonly children: ReactNode;
 } & Pick<ComponentProps<"form">, "noValidate" | "className">) {
   const AppForm = form.AppForm as ComponentType<{ readonly children: ReactNode }>;
@@ -78,6 +82,7 @@ export function FormFrame({
     <>
       {children}
       <Refusal message={error} plain={plain} />
+      {notice}
     </>
   );
   return (
@@ -86,9 +91,11 @@ export function FormFrame({
       {framed ? <div className="grid gap-5 px-6 py-5">{boxes}</div> : boxes}
       <DialogButtons framed={framed} onCancel={onCancel}>
         {buttons}
-        <AppForm>
-          <SubmitButton>{save}</SubmitButton>
-        </AppForm>
+        {save !== undefined && (
+          <AppForm>
+            <SubmitButton>{save}</SubmitButton>
+          </AppForm>
+        )}
       </DialogButtons>
     </form>
   );

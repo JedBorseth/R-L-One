@@ -1,13 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BoardOnOrder, CancelLineBoardPo, IsoDate, WorksOrder } from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  BoardOnOrder,
+  type CancelLineBoardPo,
+  type IsoDate,
+  type WorksOrder,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
 import { Refusal } from "@/components/refusal";
@@ -19,6 +22,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   cancelWorksOrderAtom,
@@ -28,6 +32,7 @@ import {
 } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
+import { FormDialog, type JobDialogProps } from "./job-dialog";
 import { stepsToPlan } from "./job-rules";
 import { describeFailure } from "./status";
 
@@ -37,30 +42,37 @@ import { describeFailure } from "./status";
  * "Re-plan dates": every step still to do, in order, back from the due date or from a start day.
  * It says which steps go where before it is saved, and Undo puts them back.
  */
-export function ReplanJobDialog({
-  job,
-  open,
-  onOpenChange,
+export const ReplanJobDialog = ({ job, ...dialog }: JobDialogProps) => (
+  <FormDialog {...dialog} className="sm:max-w-[520px]">
+    {(close) => <ReplanForm job={job} onDone={close} />}
+  </FormDialog>
+);
+
+/** One of the two ways to re-plan, and what it does. */
+const Way = ({
+  id,
+  value,
+  title,
+  children,
 }: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
-        {open && <ReplanForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+  readonly id: string;
+  readonly value: "due" | "start";
+  readonly title: string;
+  readonly children: string;
+}) => (
+  <div className="flex items-start gap-2.5">
+    <RadioGroupItem value={value} id={`${id}-${value}`} className="mt-0.5" />
+    <Label htmlFor={`${id}-${value}`} className="grid gap-0.5 font-normal">
+      <span className="font-medium">{title}</span>
+      <span className="text-muted-foreground text-xs">{children}</span>
+    </Label>
+  </div>
+);
 
 function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone: () => void }) {
   const id = useId();
-  const replan = useAtomSet(replanWorksOrderAtom, { mode: "promiseExit" });
+  const replan = useSave(replanWorksOrderAtom, [productionKey], describeFailure);
   const saved = usePlanSaved();
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const today = todayIso();
   const steps = stepsToPlan(job);
   const planned = steps.map((o) => o.plannedOn).filter((d) => d !== null);
@@ -94,57 +106,32 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
     : [];
   const last = [...days].sort().at(-1) ?? null;
 
+  const canSave = valid && shifts !== undefined && shifts.length > 0 && !movedSince;
+
   const submit = async () => {
-    setServerError(null);
-    setBusy(true);
-    const exit = await replan({
-      payload: { ...payload, was: seen },
-      reactivityKeys: [productionKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setServerError(describeFailure(exit));
-      return;
-    }
-    const moved = shiftsOf(job.operations, exit.value, job.dueOn);
+    if (!canSave || replan.busy) return;
+    const planned = await replan.run({ ...payload, was: seen });
+    if (!planned) return;
+    const moved = shiftsOf(job.operations, planned.value, job.dueOn);
     saved(`Job ${job.woNo} re-planned`, { followed: moved, undo: moved });
     onDone();
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid && shifts !== undefined && shifts.length > 0 && !busy && !movedSince)
-          void submit();
-      }}
-      className="grid gap-5"
-    >
+    <form onSubmit={submits(submit)} className="grid gap-5">
       <DialogHead title="Re-plan dates">
         Job {job.woNo} · due {formatDate(job.dueOn)}
       </DialogHead>
       <div className="grid gap-3 text-sm">
         <RadioGroup value={from} onValueChange={(v) => setFrom(v as "due" | "start")}>
-          <div className="flex items-start gap-2.5">
-            <RadioGroupItem value="due" id={`${id}-due`} className="mt-0.5" />
-            <Label htmlFor={`${id}-due`} className="grid gap-0.5 font-normal">
-              <span className="font-medium">Back from the due date, {formatDate(job.dueOn)}</span>
-              <span className="text-muted-foreground text-xs">
-                As a new job is planned: the last step ends the planning buffer before it, and never
-                before today.
-              </span>
-            </Label>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <RadioGroupItem value="start" id={`${id}-start`} className="mt-0.5" />
-            <Label htmlFor={`${id}-start`} className="grid gap-0.5 font-normal">
-              <span className="font-medium">Forward from a start day</span>
-              <span className="text-muted-foreground text-xs">
-                The first step on that day, or its machine's next working day; each later one on its
-                machine's next working day after the one before.
-              </span>
-            </Label>
-          </div>
+          <Way id={id} value="due" title={`Back from the due date, ${formatDate(job.dueOn)}`}>
+            As a new job is planned: the last step ends the planning buffer before it, and never
+            before today.
+          </Way>
+          <Way id={id} value="start" title="Forward from a start day">
+            The first step on that day, or its machine's next working day; each later one on its
+            machine's next working day after the one before.
+          </Way>
         </RadioGroup>
         {from === "start" && (
           <Labelled tight id={`${id}-on`} label="Start on" className="pl-6">
@@ -215,13 +202,13 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
           )}
         </div>
       </div>
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone}>
-        <Button type="submit" disabled={!shifts || shifts.length === 0 || busy || movedSince}>
-          {busy && <Loader2Icon className="animate-spin" />}
-          Re-plan
-        </Button>
-      </DialogButtons>
+      <Refusal message={replan.error} />
+      <DialogButtons
+        onCancel={onDone}
+        save="Re-plan"
+        busy={replan.busy}
+        disabled={!shifts || shifts.length === 0 || movedSince}
+      />
     </form>
   );
 }
@@ -241,45 +228,41 @@ export function CancelJobDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const cancel = useAtomSet(cancelWorksOrderAtom, { mode: "promiseExit" });
   const mayCancelBoard = useAccess().can("purchasing.edit");
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
   const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
+  const cancel = useSave(cancelWorksOrderAtom, [productionKey, purchasingKey, stockKey], (exit) => {
+    const why = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;
+    if (!(why instanceof BoardOnOrder)) return describeFailure(exit);
+    setOnOrder(why);
+    return null;
+  });
 
   const onConfirm = async (boardPo?: CancelLineBoardPo) => {
-    setBusy(true);
-    setServerError(null);
-    const exit = await cancel({
-      payload: { woNo: job.woNo, ...(boardPo === undefined ? {} : { boardPo }) },
-      reactivityKeys: [productionKey, purchasingKey, stockKey],
+    const cancelled = await cancel.run({
+      woNo: job.woNo,
+      ...(boardPo === undefined ? {} : { boardPo }),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Job ${job.woNo} cancelled`, {
-        description:
-          boardPo === "cancel"
-            ? "Its board on order was cancelled where nothing had come in."
-            : boardPo === "keep"
-              ? "Its board on order will come in as free stock."
-              : undefined,
-      });
-      setOnOrder(null);
-      onOpenChange(false);
-      return;
-    }
-    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
-    if (error?._tag === "BoardOnOrder") setOnOrder(error);
-    else setServerError(describeFailure(exit));
+    if (!cancelled) return;
+    toast.success(`Job ${job.woNo} cancelled`, {
+      description:
+        boardPo === "cancel"
+          ? "Its board on order was cancelled where nothing had come in."
+          : boardPo === "keep"
+            ? "Its board on order will come in as free stock."
+            : undefined,
+    });
+    setOnOrder(null);
+    onOpenChange(false);
   };
 
-  const cancellable = onOrder?.lines.filter((l) => l.receivedQty === 0 && l.printedOn === null);
+  const cancellable =
+    onOrder?.lines.some((l) => l.receivedQty === 0 && l.printedOn === null) ?? false;
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setServerError(null);
+        cancel.refuse(null);
         setOnOrder(null);
         onOpenChange(next);
       }}
@@ -306,21 +289,19 @@ export function CancelJobDialog({
               {onOrder.lines.map((l) => (
                 <li key={`${l.poNo}/${l.lineNo}`}>
                   PO {l.poNo} line {l.lineNo}: {formatInteger(l.quantity)} sheets
-                  {l.receivedQty > 0 ? (
+                  {(l.receivedQty > 0 || l.printedOn !== null) && (
                     <span className="text-muted-foreground">
                       {" "}
-                      · {formatInteger(l.receivedQty)} received, so the rest comes in as free stock
+                      ·{" "}
+                      {l.receivedQty > 0
+                        ? `${formatInteger(l.receivedQty)} received, so the rest comes in as free stock`
+                        : `printed ${formatDate(l.printedOn!)} and locked, so it comes in as free stock`}
                     </span>
-                  ) : l.printedOn !== null ? (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · printed {formatDate(l.printedOn)} and locked, so it comes in as free stock
-                    </span>
-                  ) : null}
+                  )}
                 </li>
               ))}
             </ul>
-            {cancellable && cancellable.length > 0 && !mayCancelBoard && (
+            {cancellable && !mayCancelBoard && (
               <p className="text-muted-foreground text-xs">
                 Cancelling board on a PO needs purchasing permission. Keep it as free stock, or ask
                 purchasing to cancel it first.
@@ -328,24 +309,26 @@ export function CancelJobDialog({
             )}
           </div>
         )}
-        <Refusal message={serverError} />
-        <DialogButtons onCancel={() => onOpenChange(false)} cancel="Keep job">
-          {onOrder ? (
-            <>
-              <Button variant="outline" onClick={() => onConfirm("keep")} disabled={busy}>
-                Cancel job, keep board
-              </Button>
-              {mayCancelBoard && cancellable && cancellable.length > 0 && (
-                <Button variant="destructive" onClick={() => onConfirm("cancel")} disabled={busy}>
-                  {busy && <Loader2Icon className="animate-spin" />}
-                  Cancel job and board
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button variant="destructive" onClick={() => onConfirm()} disabled={busy}>
-              {busy && <Loader2Icon className="animate-spin" />}
-              Cancel job
+        <Refusal message={cancel.error} />
+        {/* Keyed: once its board is named the button is another one, never pressed by the same key. */}
+        <DialogButtons
+          key={onOrder ? "board" : "job"}
+          onCancel={() => onOpenChange(false)}
+          cancel="Keep job"
+          destructive
+          busy={cancel.busy}
+          save={
+            onOrder
+              ? mayCancelBoard && cancellable
+                ? "Cancel job and board"
+                : undefined
+              : "Cancel job"
+          }
+          onSave={() => onConfirm(onOrder ? "cancel" : undefined)}
+        >
+          {onOrder && (
+            <Button variant="outline" onClick={() => onConfirm("keep")} disabled={cancel.busy}>
+              Cancel job, keep board
             </Button>
           )}
         </DialogButtons>

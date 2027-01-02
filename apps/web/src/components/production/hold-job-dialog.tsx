@@ -7,6 +7,7 @@ import { useSharedEdit } from "@/components/shared-edit";
 import { Textarea } from "@/components/ui/textarea";
 import { useSave } from "@/lib/use-save";
 import { holdWorksOrderAtom, productionKey } from "@/rpc/production";
+import { JobLine } from "./job-dialog";
 import type { HoldableJob } from "./job-hold";
 import { describeFailure } from "./status";
 
@@ -53,7 +54,7 @@ function HoldForm({ job, onClose }: { readonly job: HoldableJob; readonly onClos
   return (
     <form onSubmit={submits(submit)} className="grid gap-4">
       <DialogHead title={job.hold ? "Change why it is on hold" : "Put job on hold"}>
-        Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
+        <JobLine job={job} />
       </DialogHead>
       <p className="text-sm">
         Nobody can start it on the tablets until it is released. It keeps its place in the plan, and

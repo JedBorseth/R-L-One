@@ -15,19 +15,19 @@ import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { isOutstanding } from "@/components/production/status";
 import { Refusal } from "@/components/refusal";
 import { formatLinFt, formatRollWidth } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, text } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   jobRollKeys,
   jobRollsAtom,
@@ -50,7 +50,7 @@ const problemText: Record<JobRollProblem, string> = {
   no_rolls: "No roll of the grade is in stock.",
 };
 
-const feet = (v: number) => formatLinFt(v);
+const feet = formatLinFt;
 const parseFeet = (v: string) => Number(v.replace(/,/g, "").trim());
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -114,25 +114,14 @@ export function JobRollPanel({
   readonly woNo: number;
   readonly status: WorksOrderStatus;
 }) {
-  if (!useAccess().canCall("jobRolls")) return null;
-  return <LoadedJobRoll woNo={woNo} status={status} />;
-}
-
-function LoadedJobRoll({
-  woNo,
-  status,
-}: {
-  readonly woNo: number;
-  readonly status: WorksOrderStatus;
-}) {
-  const result = useAtomValue(jobRollsAtom(woNo));
-  const canPlan = useAccess().canCall("planJobRoll") && isOutstanding(status);
+  const { canCall } = useAccess();
+  const result = useAtomValue(queryIf(canCall("jobRolls"), () => jobRollsAtom(woNo)));
+  const canPlan = canCall("planJobRoll") && isOutstanding(status);
   const remove = useAtomSet(removeJobRollAtom, { mode: "promiseExit" });
   /** The dialog: a plan to change, "add" for another roll, or closed. */
   const [picking, setPicking] = useState<JobRollPlan | "add" | null>(null);
-  if (!AsyncResult.isSuccess(result)) return null;
-  const job = result.value;
-  if (!job.onRoll && job.used.length === 0) return null;
+  const job = AsyncResult.isSuccess(result) ? result.value : null;
+  if (!job || (!job.onRoll && job.used.length === 0)) return null;
 
   const shortPlan = job.plans.find((p) => p.short);
   const action =
@@ -254,17 +243,15 @@ function LoadedJobRoll({
           </ul>
         )}
       </div>
-      <Dialog open={picking !== null} onOpenChange={(open) => !open && setPicking(null)}>
-        <DialogContent className="gap-0 p-0 sm:max-w-5xl">
-          {picking !== null && (
-            <PickRollForm
-              job={job}
-              plan={picking === "add" ? null : picking}
-              onDone={() => setPicking(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={picking} onClose={() => setPicking(null)} className="gap-0 p-0 sm:max-w-5xl">
+        {(pick) => (
+          <PickRollForm
+            job={job}
+            plan={pick === "add" ? null : pick}
+            onDone={() => setPicking(null)}
+          />
+        )}
+      </DialogFor>
     </Panel>
   );
 }
@@ -305,21 +292,17 @@ function PickRollForm({
   // takes the rest).
   const worked = useMemo(() => {
     if (!chosen || !job.sheetWidthIn || !job.sheetLengthIn) return null;
-    const rolls = [
-      ...job.plans.map((p) =>
-        p.id === plan?.id
-          ? { roll: chosen, linFt: null }
-          : {
-              roll: {
-                widthIn: p.widthIn,
-                freeLinFt: Math.max(0, p.rollLinFt - p.heldElsewhereLinFt),
-              },
-              linFt: p.typed ? p.linFt : null,
-            },
-      ),
-      ...(plan === null ? [{ roll: chosen, linFt: null }] : []),
-    ];
-    const at = plan === null ? rolls.length - 1 : job.plans.findIndex((p) => p.id === plan.id);
+    const mine = { widthIn: chosen.widthIn, availableLinFt: chosen.freeLinFt, linFt: null };
+    const rolls = job.plans.map((p) =>
+      p.id === plan?.id
+        ? mine
+        : {
+            widthIn: p.widthIn,
+            availableLinFt: Math.max(0, p.rollLinFt - p.heldElsewhereLinFt),
+            linFt: p.typed ? p.linFt : null,
+          },
+    );
+    const at = plan === null ? rolls.push(mine) - 1 : rolls.indexOf(mine);
     const result = planJobRolls({
       sheetWidthIn: job.sheetWidthIn,
       sheetLengthIn: job.sheetLengthIn,
@@ -327,11 +310,7 @@ function PickRollForm({
       directional: job.directional,
       wasteLinFt: Number.isFinite(wasteFt) && wasteFt >= 0 ? wasteFt : 0,
       used: job.issued,
-      rolls: rolls.map((r) => ({
-        widthIn: r.roll.widthIn,
-        availableLinFt: r.roll.freeLinFt,
-        linFt: r.linFt,
-      })),
+      rolls,
     });
     return result.rolls[at] ?? null;
   }, [chosen, job, plan, wasteFt]);
@@ -369,12 +348,9 @@ function PickRollForm({
       reactivityKeys: jobRollKeys,
     });
     setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Roll #${chosen.palletId} planned for job ${job.woNo}: ${feet(linFt)}`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    toast.success(`Roll #${chosen.palletId} planned for job ${job.woNo}: ${feet(linFt)}`);
+    onDone();
   };
 
   return (

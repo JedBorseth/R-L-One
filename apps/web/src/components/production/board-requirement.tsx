@@ -1,5 +1,6 @@
 import { boardToIssue, type WorksOrder } from "@rl-one/domain";
 import { formatInteger, formatNumber } from "@/lib/format";
+import { Count } from "./job-dialog";
 
 /**
  * The board a job needs against what is issued: sheets needed (quantity over the number up,
@@ -37,10 +38,6 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
   };
 }
 
-const Sheets = ({ count }: { readonly count: number }) => (
-  <span className="text-foreground font-medium tabular">{formatInteger(count)}</span>
-);
-
 /**
  * "500 sheets needed · 300 issued · 200 to issue"; with stock board's overage, "400 needed +
  * 5% = 420 sheets · ..."; with its own board ordered beside them, "100 from stock + 5% = 105, and 50
@@ -67,21 +64,21 @@ export function BoardRequirement({
     <Tag className={className}>
       {need.overagePct > 0 && need.rest > 0 ? (
         <>
-          <Sheets count={need.stock} /> from stock + {formatNumber(need.overagePct)}% ={" "}
+          <Count count={need.stock} /> from stock + {formatNumber(need.overagePct)}% ={" "}
           {formatInteger(need.stockRequired)}, and {formatInteger(need.rest)} of its own board ={" "}
-          <Sheets count={need.required} /> sheets ·{" "}
+          <Count count={need.required} /> sheets ·{" "}
         </>
       ) : need.overagePct > 0 ? (
         <>
-          <Sheets count={need.needed} /> needed + {formatNumber(need.overagePct)}% ={" "}
-          <Sheets count={need.required} /> sheets ·{" "}
+          <Count count={need.needed} /> needed + {formatNumber(need.overagePct)}% ={" "}
+          <Count count={need.required} /> sheets ·{" "}
         </>
       ) : (
         <>
-          <Sheets count={need.required} /> sheets needed ·{" "}
+          <Count count={need.required} /> sheets needed ·{" "}
         </>
       )}
-      <Sheets count={need.issued} /> issued ·{" "}
+      <Count count={need.issued} /> issued ·{" "}
       {need.over > 0 ? (
         <span className="text-warning-ink font-medium tabular">
           {formatInteger(need.over)} over
@@ -90,7 +87,7 @@ export function BoardRequirement({
         "issue complete"
       ) : need.toIssue > 0 ? (
         <>
-          <Sheets count={need.toIssue} /> to issue
+          <Count count={need.toIssue} /> to issue
         </>
       ) : (
         "all issued"

@@ -6,23 +6,24 @@ import { ScissorsIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps, submits } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import type { JobTrimBoard, TrimFrom } from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { describeSheets, parseBoardPartNo } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { jobTrimAtom, markRackTrimAtom, stockKey, unmarkRackTrimAtom } from "@/rpc/stock";
+import { FormDialog } from "./job-dialog";
 
 const MoveToTrimDialog = openedLater(() =>
   import("@/components/stock/move-to-trim-dialog").then((m) => m.MoveToTrimDialog),
@@ -42,10 +43,8 @@ export const jobBoardPos = (job: WorksOrder): ReadonlyArray<string | null> => {
 const jobTrimBoard = (job: WorksOrder): JobTrimBoard => {
   const issued = job.materialIssues
     .filter((i) => i.isBoard && !i.trim && i.quantity > 0)
-    .reduce<WorksOrder["materialIssues"][number] | null>(
-      (last, i) => (last === null || i.id > last.id ? i : last),
-      null,
-    );
+    .toSorted((a, b) => a.id - b.id)
+    .at(-1);
   const sheet = parseBoardPartNo(issued?.partNo);
   return {
     partId: issued?.partId ?? job.boardPartId,
@@ -96,12 +95,7 @@ export function JobTrimPanel({ job }: { readonly job: WorksOrder }) {
               variant="outline"
               size="sm"
               onClick={() =>
-                setMoving({
-                  kind: "job",
-                  woNo: job.woNo,
-                  board: jobTrimBoard(job),
-                  poRefs: pos,
-                })
+                setMoving({ kind: "job", woNo: job.woNo, board: jobTrimBoard(job), poRefs: pos })
               }
             >
               <ScissorsIcon />
@@ -172,25 +166,15 @@ export function JobTrimPanel({ job }: { readonly job: WorksOrder }) {
   );
 }
 
-function RackTrimDialog({
+const RackTrimDialog = ({
   woNo,
   pos,
-  open,
-  onOpenChange,
-}: {
-  readonly woNo: number;
-  readonly pos: ReadonlyArray<string | null>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[440px]">
-        {open && <RackTrimBody woNo={woNo} pos={pos} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+  ...dialog
+}: DialogProps & { readonly woNo: number; readonly pos: ReadonlyArray<string | null> }) => (
+  <FormDialog {...dialog} className="gap-0 p-0 sm:max-w-[440px]">
+    {(close) => <RackTrimBody woNo={woNo} pos={pos} onDone={close} />}
+  </FormDialog>
+);
 
 function RackTrimBody({
   woNo,
@@ -201,36 +185,26 @@ function RackTrimBody({
   readonly pos: ReadonlyArray<string | null>;
   readonly onDone: () => void;
 }) {
-  const mark = useAtomSet(markRackTrimAtom, { mode: "promiseExit" });
+  const mark = useSave(markRackTrimAtom, [stockKey, productionKey], (exit) =>
+    Exit.isFailure(exit) ? mutationErrorMessage(exit.cause) : null,
+  );
   const [poRef, setPoRef] = useState("");
   const [unknown, setUnknown] = useState(false);
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const save = async () => {
-    setError(null);
-    if (!unknown && poRef.trim() === "") {
-      return setError("Enter the PO from the load tag, or tick PO unknown.");
-    }
-    setSaving(true);
-    const exit = await mark({
-      payload: {
-        woNo,
-        poRef: unknown ? null : normalisePoRef(poRef),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      },
-      reactivityKeys: [stockKey, productionKey],
+    if (!unknown && poRef.trim() === "")
+      return mark.refuse("Enter the PO from the load tag, or tick PO unknown.");
+    const marked = await mark.run({
+      woNo,
+      poRef: unknown ? null : normalisePoRef(poRef),
+      ...(note.trim() ? { note: note.trim() } : {}),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Job ${woNo} marked as using rack trim`, {
-        description: "No stock count changes.",
-      });
-      onDone();
-    } else {
-      setError(mutationErrorMessage(exit.cause));
-    }
+    if (!marked) return;
+    toast.success(`Job ${woNo} marked as using rack trim`, {
+      description: "No stock count changes.",
+    });
+    onDone();
   };
 
   return (
@@ -262,9 +236,9 @@ function RackTrimBody({
           </FieldDescription>
         </FieldBox>
         <InputField id="rack-note" label="Note (optional)" value={note} onValue={setNote} />
-        <Refusal message={error} />
+        <Refusal message={mark.error} />
       </div>
-      <DialogButtons framed onCancel={onDone} save="Mark used rack trim" disabled={saving} />
+      <DialogButtons framed onCancel={onDone} save="Mark used rack trim" disabled={mark.busy} />
     </form>
   );
 }

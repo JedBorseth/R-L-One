@@ -1,78 +1,60 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type JobCheckFacts, type JobReceipt, surprising } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { useSure } from "@/components/sure";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { amendJobReceiptAtom, productionKey, reverseJobReceiptAtom } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
+interface ReceiptDialogProps {
+  readonly receipt: JobReceipt | null;
+  readonly woNo: number;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+interface FieldsProps {
+  readonly receipt: JobReceipt;
+  readonly woNo: number;
+  readonly onDone: () => void;
+}
+
+const ReceiptDialog = ({
+  receipt,
+  woNo,
+  onOpenChange,
+  form: Fields,
+}: ReceiptDialogProps & { readonly form: (props: FieldsProps) => ReactNode }) => (
+  <DialogFor on={receipt} onClose={() => onOpenChange(false)} className="sm:max-w-[460px]">
+    {(shown) => <Fields receipt={shown} woNo={woNo} onDone={() => onOpenChange(false)} />}
+  </DialogFor>
+);
+
 /**
  * Reverse a stock receipt: its stock comes back off the pallets it made. The server refuses
  * once any of them has been despatched, moved or split, and says so here.
  */
-export function ReverseReceiptDialog({
-  receipt,
-  woNo,
-  onOpenChange,
-}: {
-  readonly receipt: JobReceipt | null;
-  readonly woNo: number;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={receipt !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]">
-        {receipt !== null && (
-          <ReverseFields receipt={receipt} woNo={woNo} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const ReverseReceiptDialog = (props: ReceiptDialogProps) => (
+  <ReceiptDialog {...props} form={ReverseFields} />
+);
 
-function ReverseFields({
-  receipt,
-  woNo,
-  onDone,
-}: {
-  readonly receipt: JobReceipt;
-  readonly woNo: number;
-  readonly onDone: () => void;
-}) {
-  const reverse = useAtomSet(reverseJobReceiptAtom, { mode: "promiseExit" });
+function ReverseFields({ receipt, woNo, onDone }: FieldsProps) {
+  const reverse = useSave(reverseJobReceiptAtom, [productionKey, stockKey], describeFailure);
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const pallets = receipt.palletIds.length;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!reason.trim()) {
-      setError("Say why the receipt is reversed.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const exit = await reverse({
-      payload: { receiptId: receipt.id, reason: reason.trim() },
-      reactivityKeys: [productionKey, stockKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+  const submit = async () => {
+    if (!reason.trim()) return reverse.refuse("Say why the receipt is reversed.");
+    if (!(await reverse.run({ receiptId: receipt.id, reason: reason.trim() }))) return;
     toast.success(`Reversed ${formatInteger(receipt.quantity)} off stock`, {
       description: `Job ${woNo}`,
     });
@@ -80,7 +62,7 @@ function ReverseFields({
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
+    <form onSubmit={submits(submit)} className="grid gap-5">
       <DialogHead title="Reverse this receipt?">
         {formatInteger(receipt.quantity)} come back out of stock, off the{" "}
         {pallets === 1 ? "pallet" : `${pallets} pallets`} the receipt made. Only while nothing else
@@ -94,13 +76,13 @@ function ReverseFields({
         value={reason}
         onValue={setReason}
       />
-      <Refusal message={error} />
+      <Refusal message={reverse.error} />
       <DialogButtons
         onCancel={onDone}
         cancel="Keep it"
         save="Reverse receipt"
         destructive
-        disabled={busy}
+        disabled={reverse.busy}
       />
     </form>
   );
@@ -111,25 +93,9 @@ function ReverseFields({
  * put into stock. Less comes off its pallets from the first on; more goes on its last pallet
  * still in stock. The server refuses when its pallets no longer hold what is to come off.
  */
-export function AmendReceiptDialog({
-  receipt,
-  woNo,
-  onOpenChange,
-}: {
-  readonly receipt: JobReceipt | null;
-  readonly woNo: number;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={receipt !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]">
-        {receipt !== null && (
-          <AmendFields receipt={receipt} woNo={woNo} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const AmendReceiptDialog = (props: ReceiptDialogProps) => (
+  <ReceiptDialog {...props} form={AmendFields} />
+);
 
 /**
  * Why an amended receipt looks wrong, or null: it would put more into stock than the job has
@@ -154,16 +120,8 @@ export const amendDoubt = (
     : null;
 };
 
-function AmendFields({
-  receipt,
-  woNo,
-  onDone,
-}: {
-  readonly receipt: JobReceipt;
-  readonly woNo: number;
-  readonly onDone: () => void;
-}) {
-  const amend = useAtomSet(amendJobReceiptAtom, { mode: "promiseExit" });
+function AmendFields({ receipt, woNo, onDone }: FieldsProps) {
+  const amend = useSave(amendJobReceiptAtom, [productionKey, stockKey], describeFailure);
   const { canCall } = useAccess();
   const facts = AsyncResult.getOrElse(
     useAtomValue(queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(woNo))),
@@ -172,36 +130,19 @@ function AmendFields({
   const sure = useSure();
   const [quantity, setQuantity] = useState(String(receipt.netQuantity));
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     const value = Number(quantity);
-    if (quantity.trim() === "" || !Number.isInteger(value) || value < 0) {
-      setError("Enter the whole number the receipt should have put into stock, 0 or more.");
-      return;
-    }
-    if (value === receipt.netQuantity) {
-      setError(`The receipt already put ${formatInteger(value)} into stock.`);
-      return;
-    }
-    if (!reason.trim()) {
-      setError("Say why the receipt is amended.");
-      return;
-    }
+    if (quantity.trim() === "" || !Number.isInteger(value) || value < 0)
+      return amend.refuse(
+        "Enter the whole number the receipt should have put into stock, 0 or more.",
+      );
+    if (value === receipt.netQuantity)
+      return amend.refuse(`The receipt already put ${formatInteger(value)} into stock.`);
+    if (!reason.trim()) return amend.refuse("Say why the receipt is amended.");
     if (!sure.ask(amendDoubt(receipt, value, facts))) return;
-    setBusy(true);
-    setError(null);
-    const exit = await amend({
-      payload: { receiptId: receipt.id, quantity: value, reason: reason.trim() },
-      reactivityKeys: [productionKey, stockKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeFailure(exit));
-      return;
-    }
+    const amended = { receiptId: receipt.id, quantity: value, reason: reason.trim() };
+    if (!(await amend.run(amended))) return;
     toast.success(
       `Receipt amended from ${formatInteger(receipt.netQuantity)} to ${formatInteger(value)}`,
       { description: `Job ${woNo}` },
@@ -210,7 +151,7 @@ function AmendFields({
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
+    <form onSubmit={submits(submit)} className="grid gap-5">
       <DialogHead title="Amend this receipt">
         It put {formatInteger(receipt.netQuantity)} into stock. The stock moves with the change:
         less comes off its pallets from the first on, more goes on its last pallet still in stock.
@@ -230,9 +171,9 @@ function AmendFields({
         value={reason}
         onValue={setReason}
       />
-      <Refusal message={error} />
+      <Refusal message={amend.error} />
       {sure.notice}
-      <DialogButtons onCancel={onDone} save="Amend receipt" disabled={busy} />
+      <DialogButtons onCancel={onDone} save="Amend receipt" disabled={amend.busy} />
     </form>
   );
 }
