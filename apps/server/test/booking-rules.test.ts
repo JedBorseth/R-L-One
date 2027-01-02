@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import {

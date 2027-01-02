@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import { jobMisfits, standardCrew } from "@rl-one/domain";
 import { describe, it as vit } from "vitest";
+import { newStockJob } from "./records.ts";
 import { day, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 const inches = (n: number) => n * 16;
@@ -71,26 +72,7 @@ describe("standardCrew", () => {
 
 suite("machine limits, the calendar and job routing", (it) => {
   it("stores the machine's limits, tooling, crew and day start", function* () {
-    const code = yield* fixtures.machine();
-    const saved = yield* rpc.updateMachine({
-      code,
-      minPanel16ths: inches(3),
-      maxPanel16ths: inches(40),
-      minChop16ths: inches(20),
-      maxChop16ths: inches(100),
-      deckleTrim16ths: 8,
-      chopTrim16ths: 4,
-      extraOperators: 1,
-      extraOperatorsWidth16ths: inches(50),
-      dayStart: "06:00",
-      maxTools: 4,
-      maxKnives: 12,
-      maxReverseTools: 2,
-      minBoardFt2: 500,
-      maxOrderQty: 50000,
-      capabilities: ["slotter", "slit_scorer", "flute_feed_either"],
-    });
-    expect(saved).toMatchObject({
+    const figures = {
       minPanel16ths: 48,
       maxPanel16ths: 640,
       minChop16ths: 320,
@@ -99,14 +81,18 @@ suite("machine limits, the calendar and job routing", (it) => {
       chopTrim16ths: 4,
       extraOperators: 1,
       extraOperatorsWidth16ths: 800,
-      extraOperatorsLength16ths: null,
       dayStart: "06:00",
       maxTools: 4,
       maxKnives: 12,
       maxReverseTools: 2,
       minBoardFt2: 500,
       maxOrderQty: 50000,
-      capabilities: ["slotter", "slit_scorer", "flute_feed_either"],
+      capabilities: ["slotter", "slit_scorer", "flute_feed_either"] as const,
+    };
+    const code = yield* fixtures.machine();
+    expect(yield* rpc.updateMachine({ code, ...figures })).toMatchObject({
+      ...figures,
+      extraOperatorsLength16ths: null,
     });
   });
 
@@ -119,42 +105,34 @@ suite("machine limits, the calendar and job routing", (it) => {
       extraOperators: 2,
       extraOperatorsLength16ths: inches(40),
     });
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, big] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const job = yield* rpc.createStockWorksOrder({
-      partId,
-      quantity: 1000,
-      dueOn: day("2040-06-29"),
-    });
-    expect(job).toMatchObject({
-      panelLength16ths: 192,
-      panelWidth16ths: 160,
-      numberUp: 1,
-    });
+    const { customerCode, specVersionId, woNo, job, reload } = yield* newStockJob(
+      {},
+      { machines: [m1, big] },
+    );
+    expect(job).toMatchObject({ panelLength16ths: 192, panelWidth16ths: 160, numberUp: 1 });
     // An added step on the big machine takes its crew of 2 and 2 more for the long sheet.
-    const added = yield* rpc.addJobOperation({ woNo: job.woNo, seq: 90, machineCode: big });
+    const added = yield* rpc.addJobOperation({ woNo, seq: 90, machineCode: big });
     expect(added.operators).toBe(4);
 
     // A pending spec version that was never ordered takes new standards; the approved one
     // (fixtures.spec) keeps its route.
     const pending = yield* fixtures.spec(customerCode, { machines: [big], status: "pending" });
     yield* rpc.updateMachine({ code: big, setupMinutes: 45, runSpeed: 1500, operators: 3 });
-    const result = yield* rpc.applyMachineStandards({ code: big });
-    expect(result.specRouteOps).toBe(1);
-    // The job's two steps on the big machine: the spec route's and the one added.
-    expect(result.jobOperations).toBe(2);
-    const routes = yield* sql<{ versionId: number; setup: number; speed: number; crew: number }>`
+    expect(yield* rpc.applyMachineStandards({ code: big })).toMatchObject({
+      specRouteOps: 1,
+      // The job's two steps on the big machine: the spec route's and the one added.
+      jobOperations: 2,
+    });
+    const routes = yield* sql`
       SELECT spec_version_id AS "versionId", setup_minutes AS setup,
              run_speed::float8 AS speed, operators AS crew
       FROM spec_route_ops WHERE machine_code = ${big} ORDER BY spec_version_id
     `;
     expect(routes).toEqual([
-      { versionId: spec.specVersionId, setup: 30, speed: 1000, crew: 2 },
+      { versionId: specVersionId, setup: 30, speed: 1000, crew: 2 },
       { versionId: pending.specVersionId, setup: 45, speed: 1500, crew: 3 },
     ]);
-    const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(after.operations.filter((o) => o.machineCode === big)).toMatchObject([
+    expect((yield* reload).operations.filter((o) => o.machineCode === big)).toMatchObject([
       { setupMinutes: 45, runSpeed: 1500, operators: 5 },
       { setupMinutes: 45, runSpeed: 1500, operators: 5 },
     ]);
@@ -163,52 +141,37 @@ suite("machine limits, the calendar and job routing", (it) => {
   });
 
   it("re-snaps a step moved to another machine onto a day that machine works", function* () {
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
     const thursdays = yield* fixtures.machine();
     // The third machine does not run Wednesdays.
     yield* rpc.setWorkingWeekDay({ machineCode: thursdays, weekday: 3, hours: 0 });
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const job = yield* rpc.createStockWorksOrder({
-      partId,
-      quantity: 1000,
-      dueOn: day("2040-06-29"),
-    });
-    const [first, second] = job.operations;
+    const { m1, m2, op, reload } = yield* newStockJob({ dueOn: day("2040-06-29") });
+    const first = op(m1);
     // Wednesday 2040-03-07 and Thursday 2040-03-08.
-    yield* rpc.planOperation({ operationId: first!.id, plannedOn: day("2040-03-07") });
-    yield* rpc.planOperation({ operationId: second!.id, plannedOn: day("2040-03-08") });
-    const moved = yield* rpc.updateJobOperation({ operationId: first!.id, machineCode: thursdays });
+    yield* rpc.planOperation({ operationId: first, plannedOn: day("2040-03-07") });
+    yield* rpc.planOperation({ operationId: op(m2), plannedOn: day("2040-03-08") });
+    const moved = yield* rpc.updateJobOperation({ operationId: first, machineCode: thursdays });
     expect(moved.plannedOn).toBe("2040-03-08");
-    const after = yield* rpc.getWorksOrder({ woNo: job.woNo });
     // The next step may run the same day, so it stays.
-    expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-08", "2040-03-08"]);
+    expect((yield* reload).operations).toMatchObject([
+      { plannedOn: "2040-03-08" },
+      { plannedOn: "2040-03-08" },
+    ]);
     // A day off on the plant calendar is honoured too.
     yield* rpc.setCalendarDay({ machineCode: m1, day: day("2040-03-08"), hours: 0 });
-    const back = yield* rpc.updateJobOperation({ operationId: first!.id, machineCode: m1 });
+    const back = yield* rpc.updateJobOperation({ operationId: first, machineCode: m1 });
     expect(back.plannedOn).toBe("2040-03-09");
     // The next step is pushed past it: Friday's next working day is Tuesday.
-    const pushed = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(pushed.operations.map((o) => o.plannedOn)).toEqual(["2040-03-09", "2040-03-13"]);
+    expect((yield* reload).operations).toMatchObject([
+      { plannedOn: "2040-03-09" },
+      { plannedOn: "2040-03-13" },
+    ]);
   });
 
   it("re-plans the job's dates from a start day", function* () {
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const m3 = yield* fixtures.machine();
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2, m3] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const job = yield* rpc.createStockWorksOrder({
-      partId,
-      quantity: 1000,
-      dueOn: day("2040-06-29"),
-    });
+    const { woNo } = yield* newStockJob({ dueOn: day("2040-06-29") }, { machines: 3 });
     // Saturday 2040-03-03: the first step goes to Tuesday (Monday is a catch-up day), the
     // rest on following working days.
-    const planned = yield* rpc.replanWorksOrder({ woNo: job.woNo, startOn: day("2040-03-03") });
+    const planned = yield* rpc.replanWorksOrder({ woNo, startOn: day("2040-03-03") });
     expect(planned.map((o) => o.plannedOn)).toEqual(["2040-03-06", "2040-03-07", "2040-03-08"]);
 
     // A locked step keeps its date, and the steps after follow it.
@@ -217,82 +180,63 @@ suite("machine limits, the calendar and job routing", (it) => {
       plannedOn: day("2040-03-20"),
       lock: true,
     });
-    const again = yield* rpc.replanWorksOrder({ woNo: job.woNo, startOn: day("2040-03-13") });
-    expect(again.map((o) => o.plannedOn)).toEqual(["2040-03-13", "2040-03-20", "2040-03-21"]);
+    const replan = rpc.replanWorksOrder({ woNo, startOn: day("2040-03-13") });
+    expect((yield* replan).map((o) => o.plannedOn)).toEqual([
+      "2040-03-13",
+      "2040-03-20",
+      "2040-03-21",
+    ]);
 
-    yield* rpc.cancelWorksOrder({ woNo: job.woNo });
-    yield* rpc
-      .replanWorksOrder({ woNo: job.woNo, startOn: day("2040-03-13") })
-      .pipe(refusedAs("InvalidState"));
+    yield* rpc.cancelWorksOrder({ woNo });
+    yield* replan.pipe(refusedAs("InvalidState"));
   });
 
   it("sets and clears a range of days, with holidays and short days", function* () {
     const machineCode = yield* fixtures.machine();
+    type Day = Parameters<typeof rpc.setCalendarDay>[0];
+    const setDay = (date: string, hours: number, more: Partial<Day> = {}) =>
+      rpc.setCalendarDay({ machineCode, day: day(date), hours, ...more });
 
-    const holiday = yield* rpc.setCalendarDay({
-      machineCode,
-      day: day("2041-12-25"),
-      hours: 0,
+    const christmas = { dayClass: "holiday", note: "Christmas Day" } as const;
+    expect(yield* setDay("2041-12-25", 0, christmas)).toMatchObject({
       dayClass: "holiday",
-      note: "Christmas Day",
+      catchUp: false,
+      hours: 0,
     });
-    expect(holiday).toMatchObject({ dayClass: "holiday", catchUp: false, hours: 0 });
-    const short = yield* rpc.setCalendarDay({
-      machineCode,
-      day: day("2041-12-24"),
-      hours: 4,
-      dayClass: "short",
-    });
-    expect(short.dayClass).toBe("short");
-    const closed = yield* rpc.setCalendarDay({ machineCode, day: day("2041-12-27"), hours: 0 });
-    expect(closed.dayClass).toBe("closed");
-    yield* rpc
-      .setCalendarDay({ machineCode, day: day("2041-12-26"), hours: 5, dayClass: "holiday" })
-      .pipe(refusedAs("ValidationFailed"));
+    expect((yield* setDay("2041-12-24", 4, { dayClass: "short" })).dayClass).toBe("short");
+    expect((yield* setDay("2041-12-27", 0)).dayClass).toBe("closed");
+    yield* setDay("2041-12-26", 5, { dayClass: "holiday" }).pipe(refusedAs("ValidationFailed"));
 
     // Short Fridays for the first quarter of 2042.
+    const quarter = { machineCode, from: day("2042-01-01"), to: day("2042-03-31") };
     const set = yield* rpc.setCalendarDays({
-      machineCode,
-      from: day("2042-01-01"),
-      to: day("2042-03-31"),
+      ...quarter,
       weekdays: [5],
       hours: 6,
       dayClass: "short",
       note: "Short Friday",
     });
     expect(set.days).toBe(13);
-    const days = yield* rpc.listCalendarDays({
-      machineCode,
-      from: day("2042-01-01"),
-      to: day("2042-03-31"),
-    });
+    const days = yield* rpc.listCalendarDays(quarter);
     expect(days).toHaveLength(13);
     expect(days.every((d) => d.dayClass === "short" && d.hours === 6)).toBe(true);
     expect(days[0]!.day).toBe("2042-01-03");
 
     yield* rpc
-      .setCalendarDays({ machineCode, from: day("2042-01-01"), to: day("2043-01-02"), hours: 0 })
+      .setCalendarDays({ ...quarter, to: day("2043-01-02"), hours: 0 })
       .pipe(refusedAs("ValidationFailed"));
 
-    const cleared = yield* rpc.clearCalendarDays({
-      machineCode,
-      from: day("2042-02-01"),
-      to: day("2042-03-31"),
-    });
+    const cleared = yield* rpc.clearCalendarDays({ ...quarter, from: day("2042-02-01") });
     expect(cleared.days).toBe(8);
-    const left = yield* rpc.listCalendarDays({
-      machineCode,
-      from: day("2042-01-01"),
-      to: day("2042-03-31"),
-    });
-    expect(left).toHaveLength(5);
+    expect(yield* rpc.listCalendarDays(quarter)).toHaveLength(5);
   });
 
   it("copies one machine's calendar to every other active machine", function* () {
     const source = yield* fixtures.machine();
     const other = yield* fixtures.machine();
-    const idle = yield* fixtures.machine();
-    yield* sql`UPDATE machines SET active = false WHERE code = ${idle}`;
+    const idle = yield* fixtures.machineWith({ active: false });
+    const daysOf = (machineCode: string) =>
+      rpc.listCalendarDays({ machineCode, from: day("2044-01-01"), to: day("2044-12-31") });
     yield* rpc.setCalendarDay({
       machineCode: source,
       day: day("2044-07-04"),
@@ -306,19 +250,9 @@ suite("machine limits, the calendar and job routing", (it) => {
     const copied = yield* rpc.copyMachineCalendar({ machineCode: source, from: day("2044-01-01") });
     expect(copied.machines).toBeGreaterThanOrEqual(1);
     expect(copied).toMatchObject({ days: 1, weekdays: 1 });
-    const days = yield* rpc.listCalendarDays({
-      machineCode: other,
-      from: day("2044-01-01"),
-      to: day("2044-12-31"),
-    });
-    expect(days.map((d) => [d.day, d.dayClass])).toEqual([["2044-07-04", "holiday"]]);
+    expect(yield* daysOf(other)).toMatchObject([{ day: "2044-07-04", dayClass: "holiday" }]);
     const week = yield* rpc.workingWeek({ machineCode: other });
-    expect(week.overrides.map((d) => [d.weekday, d.hours, d.catchUp])).toEqual([[1, 10, true]]);
-    const idleDays = yield* rpc.listCalendarDays({
-      machineCode: idle,
-      from: day("2044-01-01"),
-      to: day("2044-12-31"),
-    });
-    expect(idleDays).toEqual([]);
+    expect(week.overrides).toMatchObject([{ weekday: 1, hours: 10, catchUp: true }]);
+    expect(yield* daysOf(idle)).toEqual([]);
   });
 });

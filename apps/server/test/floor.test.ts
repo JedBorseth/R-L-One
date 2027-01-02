@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { BOOKED_TIME, businessDate, plantInstant } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { countedUntil, overBookedText } from "../src/floor/TimerService.ts";
+import { addDays } from "../src/production/Calendar.ts";
 import { boardIntoStock, newOperator, newStockJob, planStep, salesOrder } from "./records.ts";
 import {
   as,
@@ -23,12 +24,6 @@ import {
  */
 
 const today = businessDate();
-const daysFrom = (iso: string, days: number) => {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return day(date.toISOString().slice(0, 10));
-};
-
 type Timer = Parameters<typeof rpc.startTimer>[0];
 
 /** A stock job for 1000 over two machines (m1, then m2), an operator, and clocks on it. */
@@ -85,13 +80,13 @@ suite("shop floor", (it) => {
     const e = yield* newJob({ machines });
     yield* planStep(a.op(a.m1), today, 2);
     yield* planStep(b.op(a.m1), today, 1);
-    yield* planStep(c.op(a.m1), daysFrom(today, -3), 5);
-    yield* planStep(d.op(a.m1), daysFrom(today, 1), 1);
+    yield* planStep(c.op(a.m1), addDays(today, -3), 5);
+    yield* planStep(d.op(a.m1), addDays(today, 1), 1);
     yield* planStep(e.op(a.m1), today, 3);
     const f = yield* newJob({ machines });
     const g = yield* newJob({ machines });
-    yield* planStep(f.op(a.m1), daysFrom(today, 14));
-    yield* planStep(g.op(a.m1), daysFrom(today, 15));
+    yield* planStep(f.op(a.m1), addDays(today, 14));
+    yield* planStep(g.op(a.m1), addDays(today, 15));
     yield* rpc.completeOperation({ operationId: e.op(a.m1) });
 
     const machine = yield* rpc.floorMachine({ machineCode: a.m1 });
@@ -1023,7 +1018,7 @@ suite("shop floor", (it) => {
 
   it("counts a correction on the day of the booking it corrects", function* () {
     const { m1, op, operatorCode } = yield* newJob();
-    const yesterday = daysFrom(today, -1);
+    const yesterday = addDays(today, -1);
     const booking = yield* rpc.bookProduction({
       operationId: op(m1),
       goodQty: 100,
