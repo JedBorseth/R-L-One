@@ -29,6 +29,10 @@ import {
   movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import {
+  printsDifferently,
+  useWarnOfOldAddress,
+} from "@/components/purchasing/sent-to-old-address";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
@@ -53,6 +57,7 @@ import {
   customerKeys,
   updateDeliveryAddressMutation,
 } from "@/rpc/customers";
+import { purchasingKey } from "@/rpc/purchasing";
 import { COUNTRY_OPTIONS, NO_CODE, useAccountCodeOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 import { restrictionLabels } from "./delivery-restrictions";
@@ -251,6 +256,7 @@ function AddressFields({
 }) {
   const create = useAtomSet(createDeliveryAddressMutation, { mode: "promiseExit" });
   const update = useAtomSet(updateDeliveryAddressMutation, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const taxCodes = useTaxCodeOptions(address?.taxCode ?? null);
   const deliveryCodes = useAccountCodeOptions(
     "delivery_code",
@@ -271,7 +277,7 @@ function AddressFields({
     validators: { onChange: Schema.toStandardSchemaV1(AddressForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
-      const reactivityKeys = [customerKeys(customerCode).addresses];
+      const reactivityKeys = [customerKeys(customerCode).addresses, purchasingKey];
       const exit: Exit.Exit<DeliveryAddress, unknown> =
         address === undefined
           ? await create({
@@ -294,6 +300,9 @@ function AddressFields({
             ? `Address ${exit.value.number} added`
             : `Address ${exit.value.number} saved`,
         );
+        if (address !== undefined && printsDifferently(address, exit.value)) {
+          await warnOfOldAddress({ deliveryAddressId: address.id });
+        }
         onSaved(exit.value);
         return;
       }

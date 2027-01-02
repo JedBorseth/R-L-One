@@ -1744,12 +1744,34 @@ the order is entered, on PCKt018's header and the bought-in Create Order, never 
 afterwards; its Create Order board section offers it for a job's board PO too, which RL One
 does not: see the PCKt005 gap in the tracker). The PO follows its order: point the order at
 another address and the PO page and the printed PO give the new one, the name and address
-without the customer's phone number or contact. A PO already sent is not flagged when that
-happens; whether it should be is with the owner.
+without the customer's phone number or contact. One already sent says so ("A sent PO says when
+its address moves").
 
 Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
+
+## A sent PO says when its address moves
+
+**The old system** locks a board order once it is printed. Nothing in our notes on it says that it
+notices an address that moves after a PO has gone out.
+
+**RL One** keeps the customer's address each PO was sent with, as the supplier had it: name and
+address, without the phone number and contact it never prints. An open PO that would now give
+another says **Changed since sent**, with both addresses, until it is sent or marked as sent again,
+or goes back to where it was. Saving the new address says which POs it concerns, whichever way it
+changes: the order's **Deliver to**, a line's **Ship to**, its customer, a BOL or draft BOL that
+moves its orders, the delivery address itself, the customer's own address, or a merge of two
+customers. The order's page says so too for as long as it is so. Nothing is sent to the supplier by
+itself, and the order can still be moved: somebody has to call them.
+
+A PO sent before this kept no address, so it says nothing of one. Call-offs have no address of
+their own, and a trip's stop has no effect on a PO. Any difference counts, a spelling put right
+included.
+
+Why: an order moved to another town after its PO was sent saved without a word and the PO still said
+**Sent**, while the supplier had the old address on paper. Migration
+`20270214094037_po_sent_address.sql`; `apps/server/src/purchasing/sendState.ts`.
 
 ## A drop-ship bills what the supplier delivered
 
@@ -3769,18 +3791,19 @@ on the PO's page.
   order and its first job share a number there) and which nothing checks on screen. RL One
   has **Sales order** on a sundry PO's header, in New PO and Edit, and checks the order
   exists. It is a reference: the PO shows on the order, fills the PO order book's Sales order
-  column and prints "Our order", but adds nothing to a job's cost and holds no stock. A
-  sundry line cannot name a job on screen, and a PO raised for a job (outwork, kit parts) has
-  no Sales order field: its lines already name the job, and so its order.
+  column and prints "Our order", but adds nothing to a job's cost and holds no stock. The job
+  goes on the line, for something not kept in stock ("A sundry bought for a job adds to its
+  cost"). A PO raised for a job (outwork, kit parts) has no Sales order field: its lines
+  already name the job, and so its order.
+- **Stocked items that aren't sold:** tape, pallets and other stock parts are bought on a PO of
+  the type Stocked products, not on a sundry one, so receiving them adds to their stock.
 
 Why: one dialog keeps the entry flow the same for every PO type. RL One has no chart of
 accounts or department table to check codes against, since the ledger lives in QuickBooks.
 A per-PO rate records what the buyer agreed without building currency tables. Asking once
 about an older version, and keeping prices the buyer typed, avoids silently changing what was
 ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`. The old system's docs show
-the Manual Order number used only as a reference, so RL One keeps it one; a job on a sundry
-line would count as the job's board on the docket and block buying its line whole until those
-rules are decided (see "Waiting on a decision").
+the Manual Order number used only as a reference, so RL One keeps it one.
 
 ## Standard PO notes are picked into the PO's notes
 

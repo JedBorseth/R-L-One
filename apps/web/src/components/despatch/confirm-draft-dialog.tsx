@@ -17,6 +17,7 @@ import { CarrierGapsWarning } from "@/components/delivery/carrier-gaps";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { ShippingWithoutPoWarning } from "@/components/orders/po-warnings";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -135,6 +136,7 @@ export function ConfirmDraftBody({
   readonly onBusyChange?: (busy: boolean) => void;
   readonly cancelLabel?: string;
 }) {
+  const warnOfOldAddress = useWarnOfOldAddress();
   const confirm = useAtomSet(confirmDraftDespatchAtom, { mode: "promiseExit" });
   const { customer } = useDespatchCustomer(draft.customerCode);
   const { canCall } = useAccess();
@@ -290,6 +292,9 @@ export function ConfirmDraftBody({
           ? invoiceRaised(exit.value.invoiceNo, canCall("issueInvoices"))
           : undefined,
       });
+      if (draft.moveOrdersToAddress) {
+        await warnOfOldAddress({ orderNos: [...new Set(draft.lines.map((l) => l.orderNo))] });
+      }
       onConfirmed(exit.value.despatchNo);
     } else {
       setError(mutationErrorMessage(exit.cause));

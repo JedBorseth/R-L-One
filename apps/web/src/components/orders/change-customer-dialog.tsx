@@ -9,6 +9,7 @@ import {
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { endOn } from "@/lib/sentence";
 import { customerAtom } from "@/rpc/customers";
 import { changeOrderCustomerAtom, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
 
 /**
  * Put an order entered for the wrong customer on the right one, while nothing has shipped or
@@ -66,6 +68,7 @@ function CustomerForm({
 }) {
   const id = useId();
   const change = useAtomSet(changeOrderCustomerAtom, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const [code, setCode] = useState<string | null>(null);
   /** Undefined until someone picks one: the customer's default address. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
@@ -81,13 +84,14 @@ function CustomerForm({
         customerCode: customerCode as CustomerCode,
         deliveryAddressId,
       },
-      reactivityKeys: [salesOrdersKey, productionKey],
+      reactivityKeys: [salesOrdersKey, productionKey, purchasingKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Order ${order.orderNo} is now for ${exit.value.customerName}`, {
         description: "Check the prices, then send them the acknowledgement.",
       });
+      await warnOfOldAddress({ orderNos: [order.orderNo] });
       onDone();
       return;
     }

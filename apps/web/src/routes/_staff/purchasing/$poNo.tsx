@@ -1,11 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  addressText,
   arrivesAfterRun,
   type GoodsReceiptSummary,
   HOME_CURRENCY,
   LB_PER_TON,
   linesNeedingItem,
   type PriceCurrency,
+  type PrintedAddress,
   type PurchaseOrder,
   type PurchaseOrderBookLine,
   type PurchaseOrderLine,
@@ -395,6 +397,9 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           <span className="min-w-0 flex-1">
             This PO was changed after it was sent on {formatDate(lastSend.sentAt)}, so{" "}
             {order.supplierName} still has the old one. Send it again and mark it as sent.
+            {order.supplierHasAddress !== null && (
+              <AddressMoved order={order} was={order.supplierHasAddress} />
+            )}
           </span>
         </div>
       )}
@@ -538,6 +543,33 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />
       </KeepOpen>
     </Page>
+  );
+}
+
+/**
+ * The address the supplier has, and the one the PO gives now: what to tell them. Staff who may not
+ * see addresses get the names, and nothing but that it moved when those are the same.
+ */
+function AddressMoved({
+  order,
+  was,
+}: {
+  readonly order: PurchaseOrder;
+  readonly was: PrintedAddress;
+}) {
+  const inFull = (a: PrintedAddress) => [a.name, addressText(a)].filter(Boolean).join(", ");
+  const old = inFull(was);
+  const now =
+    order.customerDeliveryAddress === null
+      ? deliverToLabel[order.deliverTo]
+      : inFull(order.customerDeliveryAddress);
+  if (old === now)
+    return <span className="mt-1 block">The delivery address is different now.</span>;
+  return (
+    <span className="mt-1 block">
+      The delivery address changed. {order.supplierName} has: <b className="font-medium">{old}</b>.
+      It is now: <b className="font-medium">{now}</b>.
+    </span>
   );
 }
 

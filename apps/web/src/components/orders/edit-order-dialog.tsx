@@ -7,6 +7,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { CustomerContactSelect } from "@/components/customers/contact-select";
 import { DeliveryAddressSelect } from "@/components/orders/delivery-address-select";
 import { FutureOrderDateWarning } from "@/components/orders/po-warnings";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +27,7 @@ import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateSalesOrderAtom } from "@/rpc/orders";
+import { purchasingKey } from "@/rpc/purchasing";
 
 /**
  * Change an order's date, where it goes, who ordered it and its special instructions. Prices stay
@@ -59,6 +61,7 @@ export function EditOrderDialog({
 function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onDone: () => void }) {
   const id = useId();
   const update = useAtomSet(updateSalesOrderAtom, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const [addressId, setAddressId] = useState(order.deliveryAddressId);
   const [instructions, setInstructions] = useState(order.specialInstructions);
   const [contactId, setContactId] = useState(order.contactId);
@@ -108,7 +111,7 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
         })),
         ...(dateChanged && reprice ? { repriceLines: true } : {}),
       },
-      reactivityKeys: [salesOrdersKey, despatchKey],
+      reactivityKeys: [salesOrdersKey, despatchKey, purchasingKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -121,6 +124,9 @@ function OrderForm({ order, onDone }: { readonly order: SalesOrder; readonly onD
             ? "No line's price changed."
             : `${repriced === 1 ? "1 line was" : `${repriced} lines were`} re-priced for the new date.`,
       });
+      if (exit.value.deliveryAddressId !== order.deliveryAddressId) {
+        await warnOfOldAddress({ orderNos: [order.orderNo] });
+      }
       onDone();
     } else {
       edit.refused();

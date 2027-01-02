@@ -70,7 +70,9 @@ driver's page, **Navigate** and the trip's distance and times stay with the old 
 Each address card has a **…** menu:
 
 - **Edit**: the same form; press **Save**. BOLs that haven't gone out yet follow the
-  change; one already out keeps where it was sent.
+  change; one already out keeps where it was sent. If a supplier is delivering straight here on a PO
+  already sent, a message names it: [tell them the new
+  address](change-order-details.md#when-a-supplier-delivers-it).
 - **Make default**: new orders go here.
 - **Deactivate**: it is no longer offered for new orders (and stops being the default). It stays
   on file, greyed, at the end of the list.

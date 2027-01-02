@@ -4,6 +4,7 @@ import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
+import { boughtForOrder } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -232,6 +233,69 @@ test("enters a back-to-back order the supplier delivers to the customer, and the
   expect(printed).toContain("ZZ Site");
   expect(printed).toContain("9 ZZ Yard");
   expect(printed).toContain("Othertown");
+});
+
+test("says a supplier has the old address when an order or its address moves after the PO was sent", async ({
+  page,
+  request,
+}) => {
+  const { code, supplierCode, orderNo, poNo } = await boughtForOrder(request);
+  const address = (name: string, street: string, city: string) =>
+    rpc<{ id: number }>(request, "createDeliveryAddress", {
+      customerCode: code,
+      name,
+      addressLines: [street],
+      city,
+    });
+  const depot = await address("ZZ Depot", "4 ZZ Dock", "Firsttown");
+  await address("ZZ Site", "9 ZZ Yard", "Othertown");
+  await rpc(request, "updateSalesOrder", { orderNo, deliveryAddressId: depot.id });
+  await rpc(request, "recordPurchaseOrderSent", { poNo, method: "phone" });
+
+  // The order moves: saving it names the PO, and so does its page from then on.
+  await page.goto(`/orders/${orderNo}`);
+  const edit = page.getByRole("button", { name: "Edit order date, delivery and instructions" });
+  await expect(edit).toBeVisible({ timeout: 30_000 });
+  const notice = page.getByRole("status", { name: "Supplier has the old address" });
+  await expect(notice).toHaveCount(0);
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: `Edit order ${orderNo}` });
+  await dialog.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: /ZZ Site/ }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  const message = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "A supplier has the old address" });
+  await expect(message).toContainText(`ZZ Supplier ${supplierCode} has the old delivery address`);
+  await message.getByRole("button", { name: "OK" }).click();
+  await expect(message).toHaveCount(0);
+  await expect(notice).toContainText(`PO ${poNo}`);
+  await notice.getByRole("link", { name: `PO ${poNo}` }).click();
+
+  // The PO gives the address the supplier has and the one it is now, until it is sent again.
+  const changed = page.getByRole("status", { name: "Changed since sent" });
+  await expect(changed).toContainText("has: ZZ Depot, 4 ZZ Dock, Firsttown", { timeout: 30_000 });
+  await expect(changed).toContainText("It is now: ZZ Site, 9 ZZ Yard, Othertown");
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Mark as sent/ })
+    .click();
+  await expect(changed).toHaveCount(0, { timeout: 30_000 });
+
+  // The address itself is edited, on the customer's page.
+  await page.goto(`/customers/${code}?tab=addresses`);
+  await page.getByRole("button", { name: "Actions for ZZ Site" }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("City").fill("Newtown");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
+  await message.getByRole("link", { name: `PO ${poNo}` }).click();
+  await expect(changed).toContainText("It is now: ZZ Site, 9 ZZ Yard, Newtown", {
+    timeout: 30_000,
+  });
 });
 
 test("books one delivery note over two POs from Receive by supplier", async ({ page, request }) => {

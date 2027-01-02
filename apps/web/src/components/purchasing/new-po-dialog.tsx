@@ -44,8 +44,9 @@ import { poCategoryLabels } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
- * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
- * POs from the sales order; a board PO raised here is for stock sheets.
+ * The PO types raised from this dialog. Board a job is short of comes from Board to order and
+ * back-to-back POs from the sales order; a board PO raised here is for stock sheets, or for extra
+ * sheets for a job that has its board (the line names the job).
  */
 export type EnteredPoType = "sundry" | "stocked_product" | "board" | "tooling";
 
@@ -189,9 +190,11 @@ function NewPurchaseOrderBody({
       <DialogHeader>
         <DialogTitle>New purchase order</DialogTitle>
         <DialogDescription>
-          Sundries, stocked products, stock board sheets, or steel dies and print plates. Board for
-          a job is ordered from Board to order, back-to-back orders from the sales order, and the
-          dies and plates won quotes need from Tooling to order.
+          Sundries, stocked products, stock board sheets, or steel dies and print plates. Board a
+          job is short of is ordered from Board to order, back-to-back orders from the sales order,
+          and the dies and plates won quotes need from Tooling to order. Extra sheets for a job that
+          has its board already (a remake) are ordered here: pick Board (stock sheets), then give
+          the line its Job.
         </DialogDescription>
       </DialogHeader>
 

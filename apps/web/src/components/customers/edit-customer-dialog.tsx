@@ -29,6 +29,10 @@ import {
   movedPin,
 } from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
+import {
+  printsDifferently,
+  useWarnOfOldAddress,
+} from "@/components/purchasing/sent-to-old-address";
 import { Refusal } from "@/components/refusal";
 import { RegionField, regionCheck } from "@/components/region-field";
 import { useSharedForm } from "@/components/shared-edit";
@@ -59,6 +63,7 @@ import {
   updateCustomerMutation,
 } from "@/rpc/customers";
 import { companySettingsAtom } from "@/rpc/invoices";
+import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
 import {
   COUNTRY_OPTIONS,
@@ -353,6 +358,7 @@ function EditCustomerFields({
   readonly onDone: () => void;
 }) {
   const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
   const { can, canCall } = useAccess();
   /** Which account is the house account changes how its items sell: setup only. */
@@ -516,11 +522,15 @@ function EditCustomerFields({
         reactivityKeys: [
           keys.record,
           customersListKey,
+          purchasingKey,
           ...(move ? [keys.tasks, crmTasksKey, quotesKey] : []),
         ],
       });
       if (exit._tag === "Success") {
         toast.success("Customer saved");
+        if (printsDifferently(customer, exit.value)) {
+          await warnOfOldAddress({ customerCode: customer.code });
+        }
         onDone();
         return;
       }

@@ -9,6 +9,7 @@ import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
 import { LineShipToSelect } from "@/components/orders/delivery-address-select";
 import { PriceInput } from "@/components/price-input";
+import { useWarnOfOldAddress } from "@/components/purchasing/sent-to-old-address";
 import { useSharedEdit } from "@/components/shared-edit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,6 +31,7 @@ import { cadTwin } from "@/lib/price-twin";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
 import { tripsKey } from "@/rpc/trips";
 
 /**
@@ -81,6 +83,7 @@ function DetailsForm({
 }) {
   const id = useId();
   const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
+  const warnOfOldAddress = useWarnOfOldAddress();
   const [customerPo, setCustomerPo] = useState(line.customerPo);
   const [deliveryRef, setDeliveryRef] = useState(line.deliveryRef);
   const [shipTo, setShipTo] = useState(
@@ -171,11 +174,16 @@ function DetailsForm({
           { deliveryAddressId: "shipTo" },
         ),
       },
-      reactivityKeys: [salesOrdersKey, despatchKey, productionKey, tripsKey],
+      reactivityKeys: [salesOrdersKey, despatchKey, productionKey, tripsKey, purchasingKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Line ${line.lineNo} saved`);
+      const addressOf = (l: SalesOrderLine) =>
+        l.shipTo === null ? undefined : l.shipTo.deliveryAddressId;
+      if (addressOf(exit.value) !== addressOf(line)) {
+        await warnOfOldAddress({ orderNos: [line.orderNo] });
+      }
       onDone();
     } else {
       edit.refused();

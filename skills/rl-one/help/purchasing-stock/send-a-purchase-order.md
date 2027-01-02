@@ -82,6 +82,9 @@ they show under **Sent to the supplier**. See
   ([Waiting on you](../general/waiting-on-you.md)).
 - A PO changed after it was sent says **Changed since sent**, here and on the
   [PO list](purchase-orders.md), until you send it again (**Mark as sent again**). Each send is kept.
+  That includes a PO that goes straight to the customer whose
+  [address moved](../sales/change-order-details.md#when-a-supplier-delivers-it): only POs sent since
+  this was added know which address they went with.
 - The PO prints units in words ("12 cases", "500 pcs"), a price with all its decimals ($61.255), and
   "Prices are before tax" under the total.
 - **Notes** print on it. So does the customer's PO ("Their PO"), only when the supplier delivers to

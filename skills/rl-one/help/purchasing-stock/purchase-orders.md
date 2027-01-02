@@ -61,8 +61,10 @@ New PO and New roll PO need `purchasing.edit`; Back-to-back order also needs `or
 
 ## Good to know
 
-- Board for a job is not raised here: use [Board to order](board-to-order.md) or a
-  [board decision](decide-where-board-comes-from.md).
+- Board a job is short of is not raised here: use [Board to order](board-to-order.md) or a
+  [board decision](decide-where-board-comes-from.md). Extra sheets for a job that has its board
+  already (a remake) are: see
+  [Extra sheets for a remake](raise-a-purchase-order.md#extra-sheets-for-a-remake).
 - A status of **Part received** means an open PO with some goods in.
 - The dashboard's **Sundry POs not sent** and **Tooling POs not sent** open this list filtered to
   open POs of that type that are **Not sent**. A PO drops off once it is

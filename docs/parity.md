@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 161 | 99% |
 | Has a screen | 161 | 99% |
 | Browser-tested | 160 | 99% |
-| Done | 129 | 80% |
+| Done | 131 | 81% |
 
 Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 
@@ -108,10 +108,10 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 6 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `done` | 19 |  |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `done` | 3 |  |
-| `PCKt018` | Back to Back Order | `phase-1` | `done` | 23 |  |
-| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 22 | Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.; A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 24 |  |
+| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 22 | A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 15 |  |
-| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 19 | A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.; A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner. |
+| `POPt001` | Sundry Purchase Orders | `phase-1` | `done` | 19 |  |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 13 |  |
 | `PCKt006` | Receive Orders | `phase-1` | `done` | 16 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 11 |  |
@@ -192,7 +192,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 3 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 4 |  |
 | `PCKs013` | Export Invoice Details | `phase-1` | `done` | 7 |  |
-| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).; A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no "Ship this order" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it. |
+| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 4 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15). |
 | `SOPs010` | Period End | `phase-1` | `e2e` | 3 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
 | `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |
 | `UTLm009a` | Update Accounting Calendar | `phase-1` | `done` | 2 |  |
@@ -221,7 +221,7 @@ Plans: `phase-1` 156, `later` 6, `open` 0, `wont-build` 30.
 | `PCKp058` | Board Order Receipts By Grade | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp014` | Finished Parts Stock List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp042` | Minimum Stock List | `phase-1` | `done` | 2 |  |
-| `PCKp043` | Customer Stock Retention | `phase-1` | `e2e` | 1 | Stock brought over from the old system is aged from the day it was imported, not the day it was booked, so the report cannot pick out old stock among it (with the usual 90 days it shows none of it until 90 days after the import).; Splitting a pallet, or moving part of one to another location, restarts the age of the part taken off, so old stock drops off the report. |
+| `PCKp043` | Customer Stock Retention | `phase-1` | `done` | 1 |  |
 | `PCKp047` | Customer Pick List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp052` | Customer Stock Status | `phase-1` | `done` | 1 |  |
 | `PCKp044` | Material Conversion Efficiency | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |

@@ -849,6 +849,12 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
    */
   customerDeliveryAddress: Schema.NullOr(PrintedAddress),
   /**
+   * The customer's address the supplier was last sent, while the order is open and now gives
+   * another (`sendState` is then `changed`); `null` when it gives the same, or when that send
+   * kept none. Its name only without `contacts.view`.
+   */
+  supplierHasAddress: Schema.NullOr(PrintedAddress),
+  /**
    * The customer's PO for what it buys, when the supplier delivers to the customer: their dock
    * takes goods in by it, so the supplier's copy prints it. "" for any other PO, or none given.
    */
@@ -1606,6 +1612,27 @@ const listGoodsReceiptsFilters = {
   receivedTo: Schema.optionalKey(IsoDate),
 };
 
+/** An open PO whose supplier was sent a delivery address that has changed since. */
+export class SentToOldAddress extends Schema.Class<SentToOldAddress>("SentToOldAddress")({
+  poNo: PositiveInt,
+  supplierName: Schema.String,
+  /** The last time it was marked as sent. */
+  sentAt: Schema.Date,
+}) {}
+
+/** Which POs to look at: those that meet every one given. */
+export const SentToOldAddressInput = Schema.Struct({
+  /** Bought for these sales orders. */
+  orderNos: Schema.optionalKey(
+    Schema.Array(PositiveInt).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+  ),
+  /** That now go to this delivery address. */
+  deliveryAddressId: Schema.optionalKey(RowId),
+  /** That now go to this customer, whichever of its addresses. */
+  customerCode: Schema.optionalKey(AccountCode),
+});
+export type SentToOldAddressInput = typeof SentToOldAddressInput.Type;
+
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrders", {
@@ -1622,6 +1649,14 @@ export class PurchasingRpcs extends RpcGroup.make(
       ...Paging,
     },
     success: Schema.Array(PurchaseOrderSummary),
+  }),
+  /**
+   * The open POs, delivered straight to a customer, whose supplier was sent another address than
+   * the PO gives now: what to tell a supplier after an order, an address or an account moves.
+   */
+  Rpc.make("listPurchaseOrdersSentToOldAddress", {
+    payload: SentToOldAddressInput,
+    success: Schema.Array(SentToOldAddress),
   }),
   Rpc.make("pagePurchaseOrders", {
     payload: PagePurchaseOrdersInput,

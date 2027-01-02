@@ -84,6 +84,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
+      listPurchaseOrdersSentToOldAddress: (input) => repo.sentToOldAddress(input),
       pagePurchaseOrders: (input) =>
         repo.pagePurchaseOrders(input).pipe(withCosts(eachRowOf(blankSummary))),
       listPurchaseOrderLines: (input) =>

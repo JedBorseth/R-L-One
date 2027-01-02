@@ -38,7 +38,8 @@ field: its lines stay with their job's order.
 A back-to-back PO also offers **Customer's delivery address**: the supplier delivers to where
 its sales order goes (the order's delivery address, or the customer's account address when the
 order has none). The PO follows the order: if the order is moved to another address, the PO
-shows and prints the new one. If the PO had already gone to the supplier, send it again. A
+shows and prints the new one. If the PO had already gone to the supplier, it says **Changed since
+sent** with the old address and the new: tell them, then send it again or mark it as sent again. A
 printed PO must be unlocked before **Deliver to** can be changed.
 
 ## Change a line

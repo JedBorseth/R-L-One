@@ -2032,7 +2032,8 @@
         "pageDespatchableLines",
         "createDespatch",
         "getShippingCustomer",
-        "previewDespatchInvoice"
+        "previewDespatchInvoice",
+        "listPurchaseOrdersSentToOldAddress"
       ],
       "gaps": [],
       "screens": [
@@ -2446,10 +2447,9 @@
         "apps/e2e/tests/buying-week.spec.ts"
       ],
       "gaps": [
-        "Extra board for a job that already has its sheets (a remake) cannot be ordered for the job, as the old system's Job Board lines are: a board PO line entered by hand names no job, and Board to order and board decisions refuse a job that is not short, counting issued sheets, so the extra sheets come in as free stock and are allocated to the job on receipt.",
         "A job's board PO cannot be delivered to the customer's delivery address or to an outwork supplier's address: Create Order's board section (PCKt001eb) offers both (docs/screens/PCKt001-subscreens.md). The stock board order header (PCKt005) is recorded as company or blank, with one unlabelled option in its dump (docs/screens/PCKt005.md). Whether RL has board delivered anywhere but its own works is a question for the owner."
       ],
-      "notes": "A PO can be cancelled after goods have come, keeping them or cancelling their receipts with it, and holds the supplier's own order number, which finds it (docs/departures.md, \"Cancelling a PO that goods have come on\")."
+      "notes": "A PO can be cancelled after goods have come, keeping them or cancelling their receipts with it, and holds the supplier's own order number, which finds it (docs/departures.md, \"Cancelling a PO that goods have come on\"). Board a job is short of is ordered from Board to order; extra sheets for a job that has its board already (a remake) go on a PO of the type Board (stock sheets), whose line names the job."
     },
     "PCKt016": {
       "area": "purchasing",
@@ -2513,10 +2513,7 @@
         "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx",
         "apps/web/src/routes/_staff/stock/ink-to-order.tsx"
       ],
-      "gaps": [
-        "A sundry PO line entered by hand is free text only, where the old system's order type also offers Stocked Parts: a stocked item other than ink, a kit part or a bought-in product (tape, pallets) cannot be picked, so receiving it adds no stock.",
-        "A sundry PO raised by hand names a sales order but not a job: the old Manual Order box is unchecked and is read as either, and RL One numbers jobs apart from orders; whether a sundry PO should name a job is a question for the owner."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/po-entry.spec.ts",
@@ -2527,7 +2524,7 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/document-emails.spec.ts"
       ],
-      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file (amounts changed up or down, inks added to top up, one PO per supplier; an ink with no supplier takes the one it is ordered from); a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only: no job cost, and no job on a sundry line entered on screen (docs/departures.md, \"Sundry and stocked-product purchase orders\"). The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (category Outwork, numbered from the one purchase series) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step. Ink to order (docs/ink.md) proposes inks short for open jobs and stock ink below its minimum by supplier, and raises a sundry PO at the supplier's price on file (amounts changed up or down, inks added to top up, one PO per supplier; an ink with no supplier takes the one it is ordered from); a sundry line for a stocked part now takes the price on file. A sundry PO names the sales order it is bought for on its header (the old Manual Order box), checked to exist and a reference only; a sundry line that isn't stocked names the job it is for, and what is received adds to that job's cost (docs/departures.md, \"A sundry bought for a job adds to its cost\"). Stocked items that aren't sold (tape, pallets) are bought on a PO of the type Stocked products, so receiving them adds to their stock. The order date is entered as the PO is raised (today unless changed), as on the old header; it is not changed afterwards."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -3293,11 +3290,8 @@
       "e2e": [
         "apps/e2e/tests/stock-reports.spec.ts"
       ],
-      "gaps": [
-        "Stock brought over from the old system is aged from the day it was imported, not the day it was booked, so the report cannot pick out old stock among it (with the usual 90 days it shows none of it until 90 days after the import).",
-        "Splitting a pallet, or moving part of one to another location, restarts the age of the part taken off, so old stock drops off the report."
-      ],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Customer pallets still held that were booked on or before a date (90 days ago by default), oldest first, with age and value at pallet cost."
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Customer pallets still held that were booked on or before a date (90 days ago by default), oldest first, with age and value at pallet cost. Stock brought over from the old system is listed as \"Since import\", and a split pallet keeps its age."
     },
     "PCKp048": {
       "area": "stock",
@@ -4352,10 +4346,9 @@
         "apps/e2e/tests/credit-override-customer-search.spec.ts"
       ],
       "gaps": [
-        "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15).",
-        "A shipment override cannot be used from the Shipping screen: an account on stop has its lines locked there and no \"Ship this order\" button even with an unused override, and a draft BOL is refused. Only the Ship button on trips, the delivery schedule and the delivery board, or a manual invoice that ships stock, can use it."
+        "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15)."
       ],
-      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md). The customer is found by name or code in the Add override dialog, as the old screen's customer search does."
+      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/departures.md). The customer is found by name or code in the Add override dialog, as the old screen's customer search does. Shipping takes an open override, as the trips and the delivery board do."
     },
     "SOPs010": {
       "area": "finance",

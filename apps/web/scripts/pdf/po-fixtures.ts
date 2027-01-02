@@ -159,6 +159,7 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
     followUps: [],
     sends: [],
     sendState: null,
+    supplierHasAddress: null,
     supplierOrderNo: "",
     supplierRequestNo: null,
     ...over,

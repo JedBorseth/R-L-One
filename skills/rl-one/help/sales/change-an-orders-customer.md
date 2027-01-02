@@ -33,6 +33,8 @@ Needs `orders.edit` (Sales / CSR, Order desk, Manager, Admin).
 - **Status links** the first customer has to the order stop working.
 - A price change waiting for approval is withdrawn.
 - **Ordered by** is cleared: it named one of the first customer's contacts.
+- A supplier delivering it straight to the first customer still has their address: a message and the
+  order's page name the PO ([what to do](change-order-details.md#when-a-supplier-delivers-it)).
 - The **PO** stays: [change it](change-order-details.md) if theirs is another.
 
 ## When it can't be changed

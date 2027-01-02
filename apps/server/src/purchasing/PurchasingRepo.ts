@@ -51,6 +51,8 @@ import {
   receiptPallets,
   refusesBeyondOverReceiptTolerance,
   roundPrice,
+  SentToOldAddress,
+  type SentToOldAddressInput,
   StockPartKind,
   type ToolingLineInput,
   type ToolingReceiptInput,
@@ -83,7 +85,6 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BY_CANCELLED_BOL } from "../shared/cancelledShipments.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
-import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { keysetPage, type ListPageOf, type SortKey, wordKeys } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
@@ -107,7 +108,12 @@ import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
-import { PO_SEND_STATE } from "./sendState.ts";
+import {
+  PO_CUSTOMER_ADDRESS,
+  PO_OLD_ADDRESS,
+  PO_SEND_STATE,
+  PO_SHIP_TO_FROM,
+} from "./sendState.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
 
@@ -531,6 +537,7 @@ const decodeBookLineRows = rowsOf(
 const decodeBookLines = (rows: unknown) =>
   Effect.map(decodeBookLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderBookLine(l)));
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
+const decodeSentToOldAddress = rowsOf(SentToOldAddress);
 const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
 const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);
 const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
@@ -560,6 +567,10 @@ export class PurchasingRepo extends Context.Service<
     readonly listPurchaseOrders: (
       input: ListPurchaseOrdersInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrderSummary>>;
+    /** Open POs whose supplier was sent a delivery address that has changed since. */
+    readonly sentToOldAddress: (
+      input: SentToOldAddressInput,
+    ) => Effect.Effect<ReadonlyArray<SentToOldAddress>>;
     readonly pagePurchaseOrders: (
       input: PagePurchaseOrdersInput,
     ) => Effect.Effect<ListPageOf<PurchaseOrderSummary>>;
@@ -1001,21 +1012,11 @@ export class PurchasingRepo extends Context.Service<
                    LEFT JOIN purchase_invoices bi ON bi.id = bl.invoice_id
                    WHERE oc.po_no = h."poNo"
                  ) x), '[]'::json) AS charges,
-                 (SELECT ${sql.literal(SHIP_TO_ADDRESS)}
-                  FROM (SELECT 1) one
-                  LEFT JOIN sales_orders so ON so.order_no = h."salesOrderNo"
-                  LEFT JOIN delivery_addresses da
-                    ON da.id = coalesce(h."customerDeliveryAddressId", (
-                      -- Where its order lines go, when they all go to one place.
-                      SELECT CASE WHEN count(DISTINCT coalesce(x.ship_to, 0)) = 1
-                                  THEN max(x.ship_to) ELSE so.delivery_address_id END
-                      FROM (SELECT ${sql.literal(LINE_SHIP_TO("sol", "o"))} AS ship_to
-                            FROM purchase_order_lines pol
-                            JOIN sales_order_lines sol ON sol.id = pol.sales_order_line_id
-                            JOIN sales_orders o ON o.order_no = sol.order_no
-                            WHERE pol.po_no = h."poNo" AND pol.status <> 'cancelled') x))
-                  JOIN customers c ON c.code = coalesce(da.customer_code, so.customer_code)
-                  WHERE h."deliverTo" = 'customer') AS "customerDeliveryAddress",
+                 (SELECT (SELECT ${sql.literal(SHIP_TO_ADDRESS)} ${sql.literal(PO_SHIP_TO_FROM)})
+                  FROM purchase_orders po WHERE po.po_no = h."poNo") AS "customerDeliveryAddress",
+                 CASE WHEN h."sendState" = 'changed' THEN (
+                   SELECT ${sql.literal(PO_OLD_ADDRESS)} || '{"phone": ""}'
+                   FROM purchase_orders po WHERE po.po_no = h."poNo") END AS "supplierHasAddress",
                  CASE WHEN h."deliverTo" = 'customer' THEN coalesce(
                    (SELECT string_agg(DISTINCT coalesce(nullif(sol.customer_po, ''),
                                                         o.customer_po), ', ')
@@ -1041,6 +1042,9 @@ export class PurchasingRepo extends Context.Service<
             const customerDeliveryAddress = yield* decodeJsonAddress(
               row.customerDeliveryAddress,
             ).pipe(Effect.orDie);
+            const supplierHasAddress = yield* decodeJsonAddress(row.supplierHasAddress).pipe(
+              Effect.orDie,
+            );
             const {
               lineCount: _lineCount,
               outstanding: _outstanding,
@@ -1050,6 +1054,7 @@ export class PurchasingRepo extends Context.Service<
             return new PurchaseOrder({
               ...header,
               customerDeliveryAddress,
+              supplierHasAddress,
               customerPo: String(row.customerPo ?? ""),
               charges,
               lines,
@@ -1089,6 +1094,39 @@ export class PurchasingRepo extends Context.Service<
           ${summarySelect} WHERE ${sql.and(where)}
           ORDER BY po.order_date DESC, po.po_no DESC LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+      });
+
+      const sentToOldAddress = Effect.fn("PurchasingRepo.sentToOldAddress")(function* (
+        input: SentToOldAddressInput,
+      ) {
+        const where = [
+          ...(input.orderNos === undefined
+            ? []
+            : [
+                sql`(${sql.in("po.sales_order_no", input.orderNos)} OR EXISTS (
+                  SELECT 1 FROM purchase_order_lines pl
+                  JOIN sales_order_lines sl ON sl.id = pl.sales_order_line_id
+                  WHERE pl.po_no = po.po_no AND pl.status <> 'cancelled'
+                    AND ${sql.in("sl.order_no", input.orderNos)}))`,
+              ]),
+          ...(input.deliveryAddressId === undefined
+            ? []
+            : [sql`${input.deliveryAddressId} = (SELECT da.id ${sql.literal(PO_SHIP_TO_FROM)})`]),
+          ...(input.customerCode === undefined
+            ? []
+            : [sql`${input.customerCode} = (SELECT c.code ${sql.literal(PO_SHIP_TO_FROM)})`]),
+        ];
+        // Only what is still to come can go to the wrong place. One that no longer goes to a
+        // customer at all was changed on the PO itself, which says so.
+        return yield* sql`
+          SELECT po.po_no AS "poNo", s.name AS "supplierName",
+                 (SELECT max(ps.sent_at) FROM purchase_order_sends ps WHERE ps.po_no = po.po_no)
+                   AS "sentAt"
+          FROM purchase_orders po JOIN suppliers s ON s.code = po.supplier_code
+          WHERE po.status = 'open' AND po.deliver_to = 'customer' AND ${sql.and(where)}
+            AND ${sql.literal(PO_OLD_ADDRESS)} IS NOT NULL
+          ORDER BY po.po_no
+        `.pipe(Effect.flatMap(decodeSentToOldAddress), Effect.orDie);
       });
 
       const pagePurchaseOrders = Effect.fn("PurchasingRepo.pagePurchaseOrders")(function* (
@@ -3331,10 +3369,13 @@ export class PurchasingRepo extends Context.Service<
           const named =
             input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
           yield* sql`
-            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, digest, files)
+            INSERT INTO purchase_order_sends
+              (po_no, method, sent_to, note, sent_by, digest, customer_delivery_address, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
                     ${input.note?.trim() ?? ""}, ${yield* actorId},
                     purchase_order_digest(${input.poNo}),
+                    (SELECT ${sql.literal(PO_CUSTOMER_ADDRESS)} FROM purchase_orders po
+                     WHERE po.po_no = ${input.poNo}),
                     coalesce((SELECT jsonb_agg(jsonb_build_object(
                                 'fileName', a.file_name, 'drawing', a.drawing,
                                 'revision', a.revision,
@@ -3813,6 +3854,7 @@ export class PurchasingRepo extends Context.Service<
         cancelLines,
         addCallOffLine,
         listPurchaseOrders,
+        sentToOldAddress,
         pagePurchaseOrders,
         listPurchaseOrderLines,
         getBookLine,
