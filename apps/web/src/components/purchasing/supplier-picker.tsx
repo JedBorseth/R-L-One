@@ -1,8 +1,8 @@
 import { SupplierCombobox } from "./supplier-select";
 
 /**
- * A searchable supplier chooser, by name or code, over every supplier. Inactive ones are offered
- * too, marked: their last invoices still come in. With `noneLabel` it offers no supplier first.
+ * Inactive suppliers are offered too, marked: their last invoices still come in. With `noneLabel`
+ * it offers no supplier first.
  */
 export function SupplierPicker({
   value,

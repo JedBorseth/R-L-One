@@ -14,7 +14,6 @@ export function useCopyFile(
   const [adding, setAdding] = useState<number>();
   return {
     busy: copy.busy,
-    /** The file being added is this one. */
     isAdding: (file: Attachment) => copy.busy && adding === file.id,
     add: async (file: Attachment) => {
       setAdding(file.id);

@@ -1,10 +1,5 @@
 import type { DespatchDetail } from "@rl-one/domain";
 
-/**
- * Matching scanned BOLs to the shipments they belong to by the BOL number in the file's name
- * ("BOL 41234 signed.pdf", "41234_2026-12-30.jpg").
- */
-
 /** Dates in a file name, whose digits are never a BOL number. */
 const DATES = [
   /(?<!\d)(?:19|20)\d{2}[-_. ]?(?:0[1-9]|1[0-2])[-_. ]?(?:0[1-9]|[12]\d|3[01])(?!\d)/g,
@@ -12,8 +7,8 @@ const DATES = [
 ];
 
 /**
- * The numbers in a file's name that may be its BOL, in order. One written after "BOL" is the
- * only candidate; otherwise every run of 3 to 9 digits that is not part of a date.
+ * One written after "BOL" is the only candidate; otherwise every run of 3 to 9 digits that is not
+ * part of a date.
  */
 export const bolNumbersIn = (fileName: string): ReadonlyArray<number> => {
   const name = fileName.replace(/\.[^.]+$/, "");
@@ -41,8 +36,8 @@ const refusal = (bol: DespatchDetail): string | null =>
       : null;
 
 /**
- * The BOL a file goes to: the number typed for it, else the one number in its name that is a BOL
- * with no proof yet. Two such numbers are for a person to choose between.
+ * The number typed for it, else the one number in its name that is a BOL with no proof yet. Two
+ * such numbers are for a person to choose between.
  */
 export const matchOf = (
   file: { readonly name: string; readonly typed: string | null },

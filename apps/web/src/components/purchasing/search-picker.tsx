@@ -28,7 +28,6 @@ export function SearchPicker<T>({
   readonly failed: string;
   readonly none: string;
   readonly keyOf: (found: T) => number;
-  /** The key of the one picked. */
   readonly selected: number | undefined;
   readonly onPick: (found: T) => void;
   readonly children: (found: T) => ReactNode;

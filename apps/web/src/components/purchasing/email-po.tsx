@@ -35,8 +35,8 @@ const DocumentEmailDialog = openedLater(() =>
 );
 
 /**
- * Email POs to their suppliers, from a PO's page or a print run: one email for each supplier,
- * with theirs. Once it has gone each send is recorded and the POs lock.
+ * One email for each supplier, with theirs. Once it has gone each send is recorded and the POs
+ * lock.
  */
 export function EmailPosButton({ orders }: { readonly orders: ReadonlyArray<PurchaseOrder> }) {
   const mayEmail = useMayEmail("purchase_order");
@@ -55,7 +55,7 @@ export function EmailPosButton({ orders }: { readonly orders: ReadonlyArray<Purc
   );
 }
 
-/** Each supplier's email in turn, looked over and sent or skipped. */
+/** 79 117 141 */
 function EmailPoBatch({
   orders,
   onClose,

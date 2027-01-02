@@ -6,7 +6,6 @@ import { warningBar } from "./notice";
 
 type Rules = Pick<ShippingRules, "notifyBeforeShipping" | "invoiceBeforeShipping">;
 
-/** What whoever ships has said was done. */
 export interface ShippingAnswers {
   readonly customerNotified: boolean;
   readonly invoiceSentFirst: boolean;
@@ -39,8 +38,8 @@ export function ShippingStopBadges({ rules }: { readonly rules: Rules }) {
 }
 
 /**
- * What the customer wants done before their goods leave (docs/transport.md, "Before it ships").
- * It can't ship until each is ticked; nothing shows for a customer who asks for neither.
+ * It can't ship until each is ticked; nothing shows for a customer who asks for neither
+ * (docs/transport.md, "Before it ships").
  */
 export function ShippingStops({
   rules,

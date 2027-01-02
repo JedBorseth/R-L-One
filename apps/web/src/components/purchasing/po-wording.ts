@@ -21,21 +21,10 @@ import { formatMoney, formatNumber, linePrice } from "@/lib/format";
 import { describePartNo, parseBoardPartNo, sizeInches } from "@/lib/units";
 
 /**
- * What a purchase order says to the supplier, word for word: the addresses, each line's item,
- * quantity and price, and the PO number as the supplier quotes it. React-free, so the PO's PDF
- * (components/purchasing/pdf/) and the screens share it.
- *
- * Board sheets print in inches only, width × length after the grade (Trello card 68): never
- * the part number, whose zero-padded sixteenths ("ECT 32 B-0768x1280") read as millimetres,
- * nor the square feet of a sheet. Each board line prints the MSF it orders, and the order
- * its total MSF.
- *
- * A board line for a customer's item prints the PO number with the item's disguised code after
- * it (`70158-Z1014A`, Trello card 120), for the supplier to put on the load tag; the PO number
- * at the top and in the footer carries it too when every line has the same one. Nothing on the
- * supplier's copy names the customer, the customer's PO or the item number: the job and our
- * order number are RL's own. The one exception is an order shipped straight to a customer: its
- * delivery address names them, and their PO prints under it for their dock to take it in by.
+ * What a purchase order says to the supplier, word for word, for the PDF and the screens. Board
+ * prints its grade and size in inches, never the part number, whose zero-padded sixteenths ("ECT 32
+ * B-0768x1280") read as millimetres. Nothing on it names the customer, their PO or the item number,
+ * except on an order shipped straight to them: their dock takes it in by those.
  */
 
 /** An amount in the order's currency: "$1,234.50" in Canadian dollars, "USD 1,234.50" else. */
@@ -56,9 +45,8 @@ export const formatAmount = (value: number | null, currency = "CAD") => {
 };
 
 /**
- * A unit price as it was entered, up to four decimals ("$61.255"): rounded to the cent, the
- * supplier's total would not come from the price they read. A price each has at least three
- * ("$1.050"), as on our other documents; one per MSF, 100 or 1,000 at least two.
+ * As entered, up to four decimals ("$61.255"): rounded to the cent, the supplier's total would not
+ * come from the price they read. A price each has at least three, others at least two.
  */
 export const formatUnitPrice = (value: number | null, currency = "CAD", each = false) =>
   value === null
@@ -69,7 +57,7 @@ export const formatUnitPrice = (value: number | null, currency = "CAD", each = f
 export const unitQuantity = (quantity: number, unitCode: string) =>
   `${formatNumber(quantity)} ${unitCount(unitCode, quantity)}`.trim();
 
-/** Where the order goes: the PO's order address, else the supplier's own. */
+/** 124 187 235 276 */
 export const orderAddress = (
   order: PurchaseOrder,
   supplier: Supplier | null,
@@ -109,8 +97,7 @@ export const companyAddress = (company: CompanySettings | null): AddressLike => 
 });
 
 /**
- * The customer's address a PO delivers to, as the supplier gets it: who and where, without
- * the customer's phone number or contact, which the owner has not asked to give suppliers.
+ * Without the customer's phone number or contact, which the owner has not asked to give suppliers.
  */
 export const deliveryAddress = (address: PrintedAddress): AddressLike => ({
   name: address.name,
@@ -125,7 +112,6 @@ export const deliveryAddress = (address: PrintedAddress): AddressLike => ({
 export const linesToPrint = (order: PurchaseOrder) =>
   order.lines.filter((l) => l.status !== "cancelled");
 
-/** The PO number as the supplier quotes it: with the item code when every line has the same. */
 export const orderPoRef = (order: PurchaseOrder) => {
   const codes = linesToPrint(order).map(poLineItemCode);
   const [first] = codes;
@@ -135,7 +121,7 @@ export const orderPoRef = (order: PurchaseOrder) => {
   );
 };
 
-/** A line's PO number for the load tag (`70158-Z1014A`), when it is for a customer's item. */
+/** For a customer's item, `70158-Z1014A`: the code the supplier puts on the load tag. */
 export const lineLoadTagRef = (order: PurchaseOrder, line: PurchaseOrderLine) => {
   const code = poLineItemCode(line);
   return code === null ? null : supplierPoRef(order.poNo, code);
@@ -150,16 +136,13 @@ export const priceBasisText = (line: PurchaseOrderLine) =>
         ? "/ unit"
         : unitPer(line.unitCode);
 
-/**
- * A line nobody has priced: it is kept at 0. Not one whose price is hidden (null) from staff who
- * can't see costs.
- */
+/** Kept at 0: not one whose price is hidden (null) from staff who can't see costs. */
 export const isUnpriced = (line: PurchaseOrderLine) =>
   line.status !== "cancelled" && line.price === 0;
 
 /**
- * A line's price as the supplier reads it, "$61.255 / MSF". A line with no price says so: at
- * "$0.00" the supplier may take it as the price agreed.
+ * "$61.255 / MSF". A line with no price says so: at "$0.00" the supplier may take it as the price
+ * agreed.
  */
 export const linePriceText = (line: PurchaseOrderLine, currency: string) => {
   if (isUnpriced(line)) return "Price to be confirmed";
@@ -191,9 +174,8 @@ export const lineMsf = (line: PurchaseOrderLine) =>
     : null;
 
 /**
- * What a line buys, and its part number when that says more. A board line leads with its grade
- * and size in inches; its description follows only when it says more than the size (imported
- * board descriptions are the old part number).
+ * A board line leads with its grade and size. Its part number or description follows only when it
+ * says more: imported board descriptions are the old part number.
  */
 export const itemText = (line: PurchaseOrderLine) => {
   const board = parseBoardPartNo(line.partNo);
@@ -217,9 +199,8 @@ export const itemText = (line: PurchaseOrderLine) => {
 const LINERS = { kraft: "Kraft liner", white: "White liner", coated: "Coated liner" } as const;
 
 /**
- * "Kraft liner", "White liner": the outside of the sheets a board line orders, which its grade
- * says only when it isn't kraft ("ECT 32 C"). Null for a line that is not board, and for a grade
- * that can't be read and names no liner: better left out than told wrong to the mill.
+ * "Kraft liner", "White liner": the outside of a board line's sheets. Null for a grade that can't
+ * be read or names no liner: better left out than told wrong to the mill.
  */
 export const linerText = (line: PurchaseOrderLine): string | null => {
   const board = parseBoardPartNo(line.partNo);

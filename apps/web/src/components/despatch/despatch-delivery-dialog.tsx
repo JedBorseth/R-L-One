@@ -33,8 +33,6 @@ const DeliveryForm = Schema.Struct({
   carrier: CarrierDraftSchema,
 });
 
-/** "Change delivery" on a confirmed despatch: its method, window, freight terms, carrier and
- * what the carrier's BOL asks for. */
 export function DespatchDeliveryDialog({
   despatch,
   open,

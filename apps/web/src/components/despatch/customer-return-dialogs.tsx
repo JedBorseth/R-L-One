@@ -48,8 +48,8 @@ import { locationCodesAtom, stockKey } from "@/rpc/stock";
 import { useSaveNoCredit } from "./customer-returns";
 
 /**
- * What is left of each line of a despatch to come back, after the returns already made and the
- * goods credit notes took back themselves.
+ * What is left of each line to come back, after the returns already made and the goods credit notes
+ * took back themselves.
  */
 const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) => {
   const back = new Map<number, number>();
@@ -66,7 +66,7 @@ const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) =
   }));
 };
 
-/** What raising the jobs that make scrapped goods again changes. */
+/** 71 105 653 */
 const replacementKeys = [customerReturnsKey, salesOrdersKey, productionKey, stockKey];
 /** What recording a return changes, and cancelling one. */
 const returnKeys = [customerReturnsKey, despatchKey, stockKey, salesOrdersKey, invoicesKey];
@@ -85,11 +85,8 @@ interface LineDraft {
 }
 
 /**
- * Record goods a customer sent back against a BOL: which lines and how many, why, and whether
- * each goes back into stock on a new pallet (at what it cost when despatched) or is scrapped.
- * The order lines can reopen so the quantity ships again, with a job raised to make again what
- * was scrapped. The return's page then raises or
- * links the credit note and prints the returns note with labels for the new pallets.
+ * The return's page then raises or links the credit note and prints the returns note with labels
+ * for the new pallets.
  */
 export function RecordReturnDialog({
   despatch: d,
@@ -382,10 +379,7 @@ export function RecordReturnDialog({
   );
 }
 
-/**
- * Raise the job that makes a return's scrapped goods again, for one recorded without it. Each
- * line still wanted gets a job of its own, on the order line the goods came back from.
- */
+/** For a return recorded without it. Each line still wanted gets a job of its own. */
 export function MakeAgainDialog({
   ret,
   open,
@@ -431,11 +425,7 @@ export function MakeAgainDialog({
   );
 }
 
-/**
- * Credit a return: raise a credit note from it against the BOL's invoice, for what came back at
- * the invoiced price, or link one already raised. The return took the goods back, so the
- * credit note does not.
- */
+/** The return took the goods back, so the credit note, raised here or linked, does not. */
 export function CreditReturnDialog({
   ret,
   open,
@@ -617,7 +607,6 @@ export function CreditReturnDialog({
   );
 }
 
-/** Cancel a customer return recorded by mistake. The BOL can then be returned or cancelled. */
 export function CancelCustomerReturnDialog({
   ret,
   open,

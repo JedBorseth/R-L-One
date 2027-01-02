@@ -10,7 +10,7 @@ import type {
 import type { Tone } from "@/components/app/page";
 import { daysBetween, formatDate } from "@/lib/format";
 
-/** When a ready line is due, for the faceted filter. */
+/** 31 46 82 178 196 347 362 */
 export type DueBucket = "late" | "week" | "later";
 
 export const dueBucketLabels: Record<DueBucket, string> = {
@@ -35,10 +35,7 @@ export interface ReadyRow {
   readonly customerCode: string;
   readonly customerName: string;
   readonly orderRef: string;
-  /**
-   * "Call-off 2 · REL-1" for an instalment of a call-off schedule, "Not scheduled" for the
-   * quantity no instalment calls off, else null.
-   */
+  /** "Call-off 2 · REL-1", "Not scheduled" for what no instalment calls off, else null. */
   readonly callOffLabel: string | null;
   readonly partNo: string;
   readonly description: string;
@@ -51,33 +48,21 @@ export interface ReadyRow {
   /** Stock on the line's job pallets plus free stock of the part. */
   readonly available: number;
   /**
-   * What is ready of it: its stock once the deliveries due first have theirs, or all of it when the
-   * supplier ships it direct. Rows add up: no pallet counts twice.
+   * What is ready of it, once the deliveries due first have their stock. Rows add up: no pallet
+   * counts twice.
    */
   readonly readyQty: number;
-  /**
-   * The most that could ship now if it went before the others that want the same stock: more than
-   * `readyQty` when some of it is promised to a delivery due first.
-   */
+  /** The most that could ship now if it went before the others that want the same stock. */
   readonly shipQty: number;
-  /**
-   * The supplier ships it straight to the customer on its back-to-back PO, so it takes no stock
-   * of ours, whatever we hold of the item.
-   */
+  /** The supplier ships it straight to the customer, so it takes no stock of ours. */
   readonly dropShip: boolean;
-  /**
-   * Selling price per unit, from the order line; null when the line isn't loaded or the user
-   * can't see prices.
-   */
+  /** Null when the line isn't loaded or the user can't see prices. */
   readonly unitPrice: number | null;
   /** The order's currency: `unitPrice`, `lotValue` and `valueReady` are in it. */
   readonly currencyCode: string;
   /** The order's rate; null in Canadian dollars. */
   readonly exchangeRate: number | null;
-  /**
-   * What this despatch bills when the line has a lot price: the whole sum on the line's first
-   * despatch, then nothing. Null for any other price.
-   */
+  /** The whole lot price on the line's first despatch, then nothing. Null for any other price. */
   readonly lotValue: number | null;
   /** What `readyQty` is worth. */
   readonly valueReady: number | null;
@@ -183,10 +168,7 @@ export const readyTotals = (
   valueCad: rows.reduce((sum, r) => sum + (r.valueReadyCad ?? 0), 0),
 });
 
-/**
- * What each of `rows` ships when they go on one BOL in this order: lines of one item share its
- * stock, so each gets what the lines above it leave.
- */
+/** What each ships on one BOL in this order: lines of one item share its stock. */
 export const shipTogether = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<number> =>
   balanceQuantities(
     rows.map((r) => r.line),
@@ -207,7 +189,6 @@ export const withStockLeft = (rows: ReadonlyArray<ReadyRow>): ReadonlyArray<Read
   return rows.filter((_, i) => ships[i]! > 0);
 };
 
-/** An item that lines of one BOL want more of between them than there is. */
 export interface StockShort {
   readonly partNo: string;
   readonly orderRefs: ReadonlyArray<string>;
@@ -216,8 +197,8 @@ export interface StockShort {
 }
 
 /**
- * The first item `rows`, shipping `quantities` from stock, want too much of between them; null
- * when there is enough. Each line has its own job's pallets, and they share the free ones.
+ * The first item `rows` want too much of between them; null when there is enough. Each line has its
+ * own job's pallets, and they share the free ones.
  */
 export const stockShort = (
   rows: ReadonlyArray<ReadyRow>,
@@ -245,10 +226,7 @@ export const stockShort = (
   return null;
 };
 
-/**
- * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
- * address · Testville".
- */
+/** "ZZ Yard · Othertown", "Address 2", "Account address · Testville". */
 export const deliverToLabel = (line: DespatchableLine): string => {
   if (line.deliveryAddressId === null) {
     return ["Account address", line.city.trim()].filter(Boolean).join(" · ");
@@ -290,23 +268,19 @@ export const inStock = (line: Pick<DespatchableLine, "allocatedStock" | "freeSto
   Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
 
 /**
- * Whether the supplier ships it straight to the customer. Once all it delivered has shipped and its
- * PO is closed, the rest comes from our stock.
+ * Once all the supplier delivered has shipped and its PO is closed, the rest comes from our stock.
  */
 export const shipsDirect = (line: Pick<DespatchableLine, "dropShipPoNo" | "dropShipSupply">) =>
   line.dropShipPoNo !== null && line.dropShipSupply?.delivered !== 0;
 
-/**
- * What of a line its supplier ships direct can go: all it owes, or no more than the supplier
- * delivered once its PO is closed.
- */
+/** All a direct line owes, or no more than its supplier delivered once its PO is closed. */
 export const directQuantity = (line: Pick<DespatchableLine, "outstanding" | "dropShipSupply">) =>
   Math.max(0, Math.min(line.outstanding, line.dropShipSupply?.delivered ?? line.outstanding));
 
 /**
- * What each line of a balance list starts with: what it still owes, as far as the stock goes.
- * Lines of one item share its free stock and call-offs of one line its job's pallets too, and the
- * lines `picked` have first call on both. A line the supplier ships direct takes none of it.
+ * What each line starts with: what it owes, as far as the stock goes. Lines of one item share its
+ * free stock, call-offs of one line its job's pallets too, and the lines `picked` have first call
+ * on both.
  */
 export const balanceQuantities = (
   lines: ReadonlyArray<DespatchableLine>,

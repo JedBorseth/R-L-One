@@ -74,7 +74,7 @@ import { ErrorBar } from "./warnings";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** The decider's dialog: what the job needs, and stock sheets or an order. */
+/** 121 172 */
 export function DecideDialog({
   decisionId,
   woNo,
@@ -107,9 +107,8 @@ export function DecideDialog({
 const sentenceCase = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 /**
- * The job's other components still short of board (a second component, an inner sleeve). The
- * choice above is for the first, so each is named here with what it takes, and one tick orders
- * them when the decision is processed.
+ * The job's other components still short of board. The choice above is for the first, so each is
+ * named here with what it takes, and one tick orders them when the decision is processed.
  */
 function OtherComponents({
   others,

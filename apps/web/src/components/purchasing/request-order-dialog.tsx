@@ -42,7 +42,7 @@ import { requestItemName, requestQuantity } from "./request-item";
 /** Everything that shows a supplier's price: purchasing, board prices and the quoting price lists. */
 const priceKeys = [supplierRequestsKey, purchasingKey, estimatingKey, quotingSetupKey];
 
-/** Which price of an item is used; `seq` null leaves the item out. */
+/** 109 */
 interface Pick {
   readonly seq: number | null;
   /** Another quantity than the one priced, as typed; "" for that one. */
@@ -50,8 +50,8 @@ interface Pick {
 }
 
 /**
- * Buys at a supplier's prices: one price an item, onto a new purchase order, and kept as the
- * supplier's price from now on unless that is unticked. With `mode` "keep", only the second.
+ * One price an item, onto a new purchase order, and kept as the supplier's price from now on unless
+ * that is unticked. With `mode` "keep", only the second.
  */
 export function RequestOrderDialog({
   request,

@@ -27,10 +27,7 @@ import {
 import { deliverToLabel } from "./po-meta";
 import { SupplierPicker } from "./supplier-picker";
 
-/**
- * Change a PO's supplier until it is first sent, its order address, delivery, exchange rate and notes (typed, or a standard note
- * added), and the sales order a sundry PO is bought for.
- */
+/** 53 */
 export function EditPoHeaderDialog({
   order,
   open,

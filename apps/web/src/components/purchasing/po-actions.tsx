@@ -42,16 +42,9 @@ import { filesToSend } from "./po-wording";
 import { MissingDrawings } from "./tooling-po";
 import { ErrorBar } from "./warnings";
 
-/**
- * Actions on a whole purchase order or receipt: mark it sent, cancel it, cancel a goods
- * receipt booked by mistake.
- */
+/** 57 186 258 */
 
-/**
- * What marking a PO sent needs of it: its page's order (the whole PO, so it can warn of lines with
- * no price and show a tooling PO's send check), or a row of "POs not sent", whose lines the dialog
- * reads itself.
- */
+/** A PO's whole order, or a row of "POs not sent", whose lines the dialog reads itself. */
 type SentOrder = PurchaseOrder | Pick<PurchaseOrder, "poNo" | "supplierName">;
 
 /** Records that the PO went to the supplier: how, to whom, with a note. */
@@ -193,7 +186,7 @@ function SendCheck({ order }: { readonly order: PurchaseOrder }) {
   );
 }
 
-/** The same for a row of "POs not sent", which has no lines: they are read when the dialog opens. */
+/** For a row of "POs not sent", which has no lines: they are read when the dialog opens. */
 function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
   return AsyncResult.builder(useAtomValue(purchaseOrderAtom(poNo)))
     .onInitial(() => (
@@ -211,9 +204,8 @@ function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
 }
 
 /**
- * Before a tooling PO goes to the maker (Trello card 114): a warning for each die or plate line
- * with no current, approved CAD or artwork, and the files that go with it (old revisions left
- * out), each to download and attach to the email. Sending records which went.
+ * A warning for each die or plate line with no current, approved drawing, and the files that go
+ * with it, to download and attach. Sending records which went (Trello card 114).
  */
 function ToolingSendCheck({ order }: { readonly order: PurchaseOrder }) {
   const files = filesToSend(
@@ -352,7 +344,6 @@ function CancelPoBody({
   );
 }
 
-/** One of the two things to do with what came, and what it means. */
 function Ticked({
   value,
   title,
@@ -376,10 +367,7 @@ function Ticked({
   );
 }
 
-/**
- * Unlock a printed PO so it can be changed (OrderlineBOX Unlock Printed PO, `PCKs016`). It
- * counts as not printed again until it is reprinted or sent.
- */
+/** It counts as not printed again until it is reprinted or sent. */
 export function UnlockPoDialog({
   order,
   open,
@@ -410,7 +398,6 @@ export function UnlockPoDialog({
   );
 }
 
-/** Confirm, with a reason, then cancel a goods receipt booked by mistake. */
 export function CancelReceiptDialog({
   receipt: { grnNo, poNo, directToCustomer },
   open,

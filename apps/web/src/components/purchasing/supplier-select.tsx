@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 import { suppliersAtom } from "@/rpc/suppliers";
 
 /**
- * What tells two suppliers with much the same name apart: where they are, the currency they sell
- * in when it is not ours, and that one is no longer bought from.
+ * Two suppliers can have much the same name: where they are, the currency they sell in when it is
+ * not ours, and that one is no longer bought from.
  */
 export const supplierDetail = (s: Supplier) =>
   [
@@ -29,7 +29,7 @@ export const supplierDetail = (s: Supplier) =>
     .filter((part) => part !== "")
     .join(" · ");
 
-/** What typing in a supplier list looks through. */
+/** 36 63 65 67 */
 export const supplierSearchText = (s: Supplier) =>
   [s.name, s.code, s.city, s.region].filter((part) => part.trim() !== "").join(" ");
 
@@ -122,9 +122,9 @@ export function SupplierCombobox({
 }
 
 /**
- * Picks one supplier still bought from, by typing part of the name or code. With `anyLabel`, the
- * first choice is "any supplier" and picking it gives "". `first` puts some suppliers before the rest;
- * `without` leaves some out. `adds` is for one that adds what is picked to a list and is empty again.
+ * One supplier still bought from. With `anyLabel`, the first choice is "any supplier" and picking
+ * it gives "". `first` puts some before the rest; `without` leaves some out. `adds` is for one that
+ * adds what is picked to a list and is empty again.
  */
 export function SupplierSelect({
   id,

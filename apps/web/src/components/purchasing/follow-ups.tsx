@@ -26,10 +26,7 @@ import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { useSave } from "@/lib/use-save";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
 
-/**
- * Supplier follow-ups raised at goods in (go-live questionnaire U9, U14): what to ask the
- * supplier for, why, and who cleared it once it was resolved.
- */
+/** Raised at goods in: what to ask the supplier for, why, and who cleared it. */
 
 export const followUpActionLabels: Record<PurchaseFollowUpAction, string> = {
   ask_for_credit: "Ask supplier for credit",
@@ -51,7 +48,6 @@ const quantityText = (f: PurchaseFollowUp) =>
     ? formatTons(f.quantity / LB_PER_TON)
     : `${formatNumber(f.quantity)} ${purchaseUnit(f)}`.trim();
 
-/** A flag shown on a PO, a PO line or a PO list row while follow-ups are open. */
 export function FollowUpFlag({
   count,
   className,
@@ -67,10 +63,7 @@ export function FollowUpFlag({
   );
 }
 
-/**
- * Follow-ups, one row each: open ones with a button to clear each, cleared ones with who cleared
- * them and when. `showOrder` adds the PO and supplier (lists across orders).
- */
+/** `showOrder` adds the PO and supplier, for lists across orders. */
 export function FollowUpList({
   followUps,
   showOrder = false,

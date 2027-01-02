@@ -35,7 +35,7 @@ const positive = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** An order's or a BOL's number to look for. */
+/** 65 */
 export function NumberFilter({
   value,
   onChange,

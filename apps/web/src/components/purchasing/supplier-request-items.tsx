@@ -19,16 +19,13 @@ import { parseQuantityList } from "@/lib/quantity";
 import { inchText } from "@/lib/units";
 import { LabelledInput } from "./labelled-input";
 
-/**
- * A supplier quote request's kit list (OrderlineBOX `PCKt001dk`) as typed: each item an item
- * number or a description (or both), with up to eight quantities of its own.
- */
+/** An item number or a description, or both, with up to eight quantities of its own. */
 export interface ItemDraft {
   readonly key: number;
   readonly specNo: string;
   readonly description: string;
   readonly quantities: string;
-  /** The unit its quantities are in; each (EAC) for a new item. */
+  /** 33 39 47 117 176 323 */
   readonly unitCode: string;
   /** What the supplier's price is to be per. */
   readonly priceUnitCode: string;

@@ -66,8 +66,8 @@ const blankLine = (key: number): DraftLine => ({
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
 /**
- * A line's price per ton in the supplier's currency: as typed, else the roll part's cost per lb,
- * which is in Canadian dollars. None when it has no cost or it's hidden.
+ * As typed, else the roll part's cost per lb, which is in Canadian dollars. None when it has no
+ * cost or it's hidden.
  */
 const perTonOf = (
   line: DraftLine,
@@ -80,7 +80,6 @@ const perTonOf = (
   return price === null ? undefined : roundPrice(price);
 };
 
-/** The pounds a line orders, from what was typed in its unit. */
 const poundsOf = (line: DraftLine, roll: RollSpec | undefined) => {
   const amount = line.amount ?? 0;
   if (!roll || !(amount > 0)) return 0;
@@ -95,9 +94,8 @@ const poundsOf = (line: DraftLine, roll: RollSpec | undefined) => {
 };
 
 /**
- * Raises a board PO for chipboard rolls bought for stock: a roll part per line, the quantity
- * in tons (or MSF or linear feet, converted at the roll's width and basis weight) and the
- * price per ton. Rolls a won partition needs are ordered from its quote or spec instead.
+ * A roll part per line, in tons, MSF or linear feet, and the price per ton. Rolls a won partition
+ * needs are ordered from its quote or spec instead.
  */
 export function NewRollPoDialog({
   open,

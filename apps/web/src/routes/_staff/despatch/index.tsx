@@ -103,7 +103,7 @@ export const Route = createFileRoute("/_staff/despatch/")({
     /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
     trip: number,
     customer: string,
-    /** Ship this order: only its lines are listed, those ready picked ("Ship this order"). */
+    /** 108 165 210 818 828 835 869 992 */
     order: number,
     /** Open on this tab: "drafts" for the draft notes. */
     tab: string,
@@ -432,10 +432,7 @@ const readyColumns = readyHelper.columns([
   }),
 ]);
 
-/**
- * The list's columns, without those no line has anything in (few lines are called off, on a
- * draft or shipped by the supplier), which would only take room from the names.
- */
+/** Without the columns no line has anything in, which would only take room from the names. */
 const readyColumnsFor = (rows: ReadonlyArray<ReadyRow> | undefined) => {
   const has: Record<string, (r: ReadyRow) => boolean> = {
     callOff: (r) => r.callOffLabel !== null,
@@ -445,10 +442,6 @@ const readyColumnsFor = (rows: ReadonlyArray<ReadyRow> | undefined) => {
   return readyColumns.filter(({ id = "" }) => !(id in has) || rows?.some(has[id]!));
 };
 
-/**
- * What is ready against outstanding: the figure, with a small coverage bar where rows have room,
- * and what is in stock when some of that is promised to deliveries due first.
- */
 function Availability({ row }: { readonly row: ReadyRow }) {
   const covered = row.outstanding > 0 ? Math.min(1, row.readyQty / row.outstanding) : 1;
   const full = covered >= 1;

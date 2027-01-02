@@ -20,7 +20,7 @@ import { useAccess } from "@/lib/access";
 import { daysBetween, formatDate, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Labels, tones and small pieces shared by the purchasing and supplier screens. */
+/** 155 167 183 207 247 285 */
 
 const optionsOf = (labels: Record<string, string>): ReadonlyArray<FacetOption> =>
   Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -74,10 +74,7 @@ export const displayStatus = (
   anyReceived: boolean,
 ): PurchaseOrderLineStatus => (status === "open" && anyReceived ? "part_received" : status);
 
-/**
- * Money in the PO's currency; CAD shows as "$", others carry their code. `null` (a cost
- * the user can't see) shows as a dash.
- */
+/** CAD shows as "$", others carry their code; a cost the user can't see (`null`) as a dash. */
 export { formatAmount } from "./po-wording";
 
 /** Value of what is still to arrive on an open line; `null` when the user can't see costs. */
@@ -92,10 +89,7 @@ export const outstandingValue = (line: {
       ? (line.value * line.outstandingQty) / line.quantity
       : 0;
 
-/**
- * A line's value in Canadian dollars at its PO's rate, for figures that add POs up; `null` when
- * the PO has no rate to convert at, or when the user can't see costs.
- */
+/** At the PO's rate; `null` when it has none, or when the user can't see costs. */
 export const homeValue = (line: {
   readonly value: number | null;
   readonly localValue: number | null;
@@ -113,9 +107,8 @@ export const hasNoPrice = (line: Pick<PurchaseOrderBookLine, "price">) => line.p
 export const NO_PRICE = "No price";
 
 /**
- * How much of a PO is in, 0 to 1: by what its lines are worth, each at most what was ordered. A
- * line with no price has no worth to go by, so with one on it every line counts alike, by its
- * quantity.
+ * How much is in, 0 to 1, by what the lines are worth, each at most what was ordered. With an
+ * unpriced line on it every line counts alike, by its quantity.
  */
 export const receivedShare = (
   lines: ReadonlyArray<
@@ -238,8 +231,8 @@ export function ReceiptBar({
 }
 
 /**
- * A line still to come whose day has passed: the supplier's last date, else its due date
- * (`etaOn`), as Chase suppliers and the dashboard's **PO lines overdue** count it.
+ * Its day, the supplier's last date or else its due date (`etaOn`), has passed, as Chase suppliers
+ * and the dashboard's **PO lines overdue** count it.
  */
 export const isOverdueLine = (line: Pick<PurchaseOrderBookLine, "etaOn">, today = todayIso()) =>
   line.etaOn !== null && line.etaOn < today;
@@ -252,7 +245,6 @@ export interface PoLineFacts {
   readonly anyReceived: boolean;
   /** `null` when the user can't see costs. */
   readonly outstandingValue: number | null;
-  /** Lines still open or part received. */
   readonly outstandingLines: number;
   /** Those of them with no price: `outstandingValue` is without them. */
   readonly outstandingNoPrice: number;
@@ -291,9 +283,8 @@ export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
 };
 
 /**
- * The PO types lines are added to by hand here: sundries, stocked products, board (stock
- * sheets) and tooling (dies and plates). Job board comes from Board to order and back-to-back
- * lines from the sales order, but every line, of any PO, can be edited, completed or cancelled.
+ * The PO types lines are added to by hand. Job board comes from Board to order and back-to-back
+ * lines from the sales order.
  */
 export const entersLines = (order: PurchaseOrder) =>
   order.type === "sundry" ||
@@ -301,7 +292,6 @@ export const entersLines = (order: PurchaseOrder) =>
   order.type === "board" ||
   order.type === "tooling";
 
-/** Where the supplier delivers, as the PO page and the printed PO say it. */
 export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
   company: "Our works",
   customer: "Customer's delivery address",
@@ -319,8 +309,7 @@ export const sendMethods = Object.entries(sendMethodLabels) as ReadonlyArray<
 >;
 
 /**
- * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the
- * supplier took straight to the customer.
+ * With `goods.receive` any, otherwise only one of goods the supplier took straight to the customer.
  */
 export function useCanCancelReceipt() {
   const { can, canCall } = useAccess();

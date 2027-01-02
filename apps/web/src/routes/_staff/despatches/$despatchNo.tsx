@@ -114,11 +114,7 @@ const loadTag = (palletId: number) => ({
   children: "Print its new load tag",
 });
 
-/**
- * Pallets this BOL took only part of: the rest stays in stock on the same pallet, which then
- * needs a new load tag with what is left (docs/departures.md, "Board is tracked by the sheet,
- * by PO": finished pallets keep their load tags).
- */
+/** Pallets this BOL took only part of: each then needs a new load tag with what is left. */
 function PartPallets({ lines }: { readonly lines: ReadonlyArray<DespatchLine> }) {
   const part = lines.flatMap((l) =>
     l.pallets.filter((p) => (p.leftOnPallet ?? 0) > 0).map((p) => ({ ...p, partNo: l.partNo })),
@@ -164,8 +160,8 @@ const supplierDeliveryText = (d: DespatchDetail, poNo: number) =>
   })[arrivedFrom(d, poNo)];
 
 /**
- * Goods a supplier shipped straight to the customer, on a PO still open: without a receipt it
- * stays on the buyer's late list, and the supplier's invoice has nothing to match.
+ * Without a receipt the PO stays on the buyer's late list, and the supplier's invoice has nothing
+ * to match.
  */
 function DirectFromSupplier({ despatch }: { readonly despatch: DespatchDetail }) {
   const { lines } = despatch;
@@ -192,7 +188,7 @@ function DirectFromSupplier({ despatch }: { readonly despatch: DespatchDetail })
   );
 }
 
-/** What its commercial invoice for customs will print blank, said before anyone prints it. */
+/** 210 226 */
 function CustomsGaps({ despatch }: { readonly despatch: DespatchDetail }) {
   const gaps = customsGaps(despatch);
   if (gaps === null) return null;

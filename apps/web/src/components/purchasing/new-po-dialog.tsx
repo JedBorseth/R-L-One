@@ -29,8 +29,8 @@ import { poCategoryLabels } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
- * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
- * POs from the sales order; a board PO raised here is for stock sheets.
+ * Job board comes from Board to order and back-to-back POs from the sales order; a board PO raised
+ * here is for stock sheets.
  */
 export type EnteredPoType = "sundry" | "stocked_product" | "board" | "tooling";
 
@@ -66,13 +66,10 @@ export function useBankRateFor(currencyCode: string | undefined): FxRate | null 
   return currencyCode === "USD" ? fx : null;
 }
 
-/** Where a filled-in exchange rate came from. */
+/** 83 271 295 */
 export const bankRateHint = (fx: FxRate) => `Bank of Canada, ${date(fx.rateDate)}`;
 
-/**
- * Raises a sundry, stocked-product or stock-board purchase order: the header only. Lines are
- * added on the order's page, which opens once it is raised.
- */
+/** The header only: lines are added on the order's page, which opens once it is raised. */
 export function NewPurchaseOrderDialog({
   open,
   onOpenChange,

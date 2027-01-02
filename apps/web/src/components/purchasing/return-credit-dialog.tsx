@@ -5,8 +5,8 @@ import { returnUnit } from "@/lib/units";
 import { newLine, SupplierCreditDialog } from "./supplier-credit";
 
 /**
- * The credit note a supplier owes for goods returned that it had billed: filled in with what it
- * billed them at, ready for the number and date once its credit note comes.
+ * Filled in with what the supplier billed the goods at, ready for the number and date once its
+ * credit note comes.
  */
 export function ReturnCreditDialog({
   ret,

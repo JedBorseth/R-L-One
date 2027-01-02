@@ -20,10 +20,8 @@ import { Notice } from "./notice";
 import { signedOnScreen } from "./proof-of-delivery";
 
 /**
- * A despatch can be cancelled while its invoice is still pending: the stock goes back on the
- * pallets it came from, the order lines reopen for what is left to ship, and the pending
- * invoice is voided with it. Once the invoice is issued the despatch stands, and a credit
- * note on the invoice corrects it (the server refuses the cancel).
+ * The pending invoice is voided with it. Once the invoice is issued the despatch stands, and a
+ * credit note corrects it: the server refuses the cancel.
  */
 export const canCancelDespatch = (d: DespatchDetail) =>
   d.status === "confirmed" && (d.invoiceStatus === null || d.invoiceStatus === "pending");

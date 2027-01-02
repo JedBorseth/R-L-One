@@ -27,7 +27,7 @@ import { customerReturnsKey, setCustomerReturnNoCreditAtom } from "@/rpc/custome
 import { despatchKey } from "@/rpc/despatch";
 import { invoicesKey } from "@/rpc/invoices";
 
-/** How a return left the goods, line by line: "Back to stock", "Scrapped" or both. */
+/** 97 111 */
 export const returnHandling = (r: CustomerReturn) =>
   [...new Set(r.lines.map((l) => l.disposition))]
     .map((d) => CUSTOMER_RETURN_DISPOSITION_LABELS[d])

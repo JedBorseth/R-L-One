@@ -28,12 +28,9 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Print board orders (Trello card 67; OrderlineBOX Board Orders, Batch `PCKp005` and Select
- * `PCKp045`): the board POs raised and not yet printed or sent to the supplier, on two tabs,
- * stock board (stock sheets and re-orders) and job orders (board bought for jobs). Each PO
- * prints on its own, or several in one run: the ones ticked, the ones a filter shows (one
- * supplier, or raised by me), or the whole tab; printing it ("Mark printed", or recording
- * it sent) takes it off the tab. "Recently printed" shows the ones that went.
+ * The board POs raised and not yet printed or sent (the old system's Board Orders), stock board and
+ * job orders apart. Printing one ("Mark printed", or recording it sent) takes it off its tab;
+ * "Recently printed" shows the ones that went.
  */
 const TABS = ["stock", "job"] as const satisfies ReadonlyArray<BoardOrderKind>;
 
@@ -101,7 +98,7 @@ function PrintBoardOrdersPage() {
   );
 }
 
-/** How many orders wait to be printed on a tab. */
+/** 151 */
 function WaitingCount({ kind }: { readonly kind: BoardOrderKind }) {
   const result = useAtomValue(boardOrdersToPrintAtom({ kind, printed: false }));
   if (!AsyncResult.isSuccess(result)) return null;
@@ -237,7 +234,6 @@ function BoardOrderList({
   );
 }
 
-/** Ticks the orders to print together; its heading ticks or clears the whole list. */
 const tickColumn = (
   rows: ReadonlyArray<BoardOrderToPrint>,
   chosen: ReadonlyArray<number>,

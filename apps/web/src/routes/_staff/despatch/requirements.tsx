@@ -75,12 +75,9 @@ export const Route = createFileRoute("/_staff/despatch/requirements")({
     customer: string,
     from: day,
     to: day,
-    /** Show what each row's outstanding quantity is worth. */
+    /** 178 181 496 527 606 */
     value: boolean,
-    /**
-     * OrderlineBOX's report type: rows on no draft despatch note ("Despatch Note Not Printed"),
-     * or on one not yet confirmed ("Despatch Not Confirmed"); all when absent.
-     */
+    /** The old system's report type: rows on no draft note, or on one not yet confirmed. */
     report: literal(["not_printed", "not_confirmed"]),
     ...followSearch,
   }),
@@ -99,16 +96,12 @@ const draftOf = (l: DespatchableLine) => (l.draftNo === null ? null : draftLabel
 
 const dash = <span className="text-muted-foreground/60">—</span>;
 
-/**
- * The table is laid out for paper only, so it is never measured to fit a screen: its text
- * columns wrap instead, to keep every column on the page.
- */
+/** The table is laid out for paper only: its text columns wrap to keep every column on the page. */
 const WRAPS = "whitespace-normal";
 
 /**
- * The printed list's columns: the old Delivery Requirements By Date Report's, without the
- * screen's tick boxes, stars and note buttons. Order value prints when the screen shows it,
- * with no total: each row's value is in its own order's currency.
+ * The old Delivery Requirements By Date Report's columns. Order value has no total: each row's is
+ * in its own order's currency.
  */
 const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<DespatchableLine>> => [
   { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
@@ -145,10 +138,7 @@ const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<Despatchab
   }),
 ];
 
-/**
- * The export's columns: every field of a row. Value is left out for staff without
- * `prices.view`, who are sent none.
- */
+/** Value is left out for staff without `prices.view`, who are sent none. */
 const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>> => [
   { header: "Due", value: (l) => l.dueOn },
   { header: "Order", value: (l) => l.orderNo },
@@ -347,7 +337,6 @@ function DeliveryRequirementsPage() {
       priority: 1,
       className: "w-1/4",
     },
-    // Like Call-off, there only when a line is on one: the room is the description's.
     ...columnIf<DespatchableLine>(
       listed.some((l) => l.draftNo !== null),
       {

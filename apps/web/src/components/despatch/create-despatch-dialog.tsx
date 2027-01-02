@@ -111,7 +111,7 @@ import { type Rest, restUnanswered, ShortChoice } from "./short-choice";
 import { notSentSupply, SUPPLIER_NOT_SENT, SupplierNotSent, unsentPos } from "./supplier-not-sent";
 import { useDespatchCustomer } from "./use-despatch-customer";
 
-/** Pallet types and what each weighs empty, for the gross weight hint. */
+/** 123 140 148 186 199 232 244 424 485 1449 */
 const palletTypeCodesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "pallet_type" },
@@ -152,12 +152,8 @@ interface ShipmentProps {
 }
 
 /**
- * Confirms and creates one despatch note for the selected lines of one customer going to one
- * delivery address (the server refuses a mix). The server raises the invoice in the same
- * transaction, so this asks before it submits.
- *
- * A line may ship more than is outstanding, up to the over/under % of its order quantity
- * (`maxQuantity`); the server refuses more with `OverShipment`.
+ * Ships the selected lines of one customer to one delivery address on one BOL. The server raises
+ * the invoice with it, so this asks before it submits.
  */
 export function CreateDespatchDialog({
   open,
@@ -218,8 +214,8 @@ export function CreateDespatchBody({
     onBusyChange(false);
     return saved;
   };
-  // The lines as picked on opening, with their latest figures. What is typed is kept by
-  // position, so a line that leaves the live list keeps its place here and is only marked gone.
+  // As picked on opening, with their latest figures: what is typed is kept by position, so a line
+  // that leaves the live list is only marked gone.
   const [picked] = useState(liveRows);
   const rows = picked.map((r) => liveRows.find((live) => live.id === r.id) ?? r);
   const phone = useIsMobile();
@@ -246,8 +242,8 @@ export function CreateDespatchBody({
   /** The most of a row that can go the way it ships, whatever the order still allows. */
   const mostOf = (r: ReadyRow, i: number): number =>
     dropShips[i] ? (r.line.dropShipSupply?.delivered ?? r.line.maxQuantity) : r.available;
-  // What becomes of the rest of a line that ships short (PCKt009's complete tick), once said.
-  // By row id: the rows are a live list, so a line someone else ships can leave it.
+  // What becomes of the rest of a line that ships short, once said. By row id: the rows are a live
+  // list.
   const [rests, setRests] = useState<Readonly<Record<string, Rest>>>({});
   // The customer's PO for lines that came with none (PCKt009's `custorder`).
   const [customerPos, setCustomerPos] = useState<Readonly<Record<string, string>>>({});
@@ -347,7 +343,6 @@ export function CreateDespatchBody({
   const [palletGroups, setPalletGroups] = useState<ReadonlyArray<PalletGroupDraft>>([]);
   const setGroup = (index: number, patch: Partial<PalletGroupDraft>) =>
     setPalletGroups((groups) => groups.map((g, i) => (i === index ? { ...g, ...patch } : g)));
-  /** The breakdown of one line, or with "" that of the whole shipment. */
   const groupsFor = (line: string): ReadonlyArray<PalletGroup> =>
     palletGroups.flatMap(({ line: of, pallets = 0, quantity = 0 }) =>
       of === line && pallets > 0 && quantity > 0 ? [{ pallets, quantity }] : [],
@@ -355,9 +350,9 @@ export function CreateDespatchBody({
   const palletsIn = (groups: ReadonlyArray<PalletGroup>) =>
     groups.length > 0 ? groups.reduce((n, g) => n + g.pallets, 0) : undefined;
   /**
-   * Each line's pallets: the count typed (null: cleared), else its own breakdown's, else what it
-   * comes off when its stock is one lump. Those give way to a count or breakdown of
-   * the whole shipment that they don't add up to.
+   * Each line's pallets: the count typed (null: cleared), else its own breakdown's, else what its
+   * stock in one lump comes off. Those give way to a count for the whole shipment that they don't
+   * add up to.
    */
   const palletsByLine = (value: PalletFigures): ReadonlyArray<number | undefined> => {
     const told = rows.map((r, i) => {
@@ -642,8 +637,8 @@ export function CreateDespatchBody({
   };
 
   /**
-   * Save as a draft note for the warehouse to pick (PCKt027): nothing moves and nothing is
-   * invoiced until it is confirmed. Its date is the day it is to go, so it needs no warning.
+   * Nothing moves and nothing is invoiced until it is confirmed. Its date is the day it is to go,
+   * so it needs no warning.
    */
   const saveDraft = async () => {
     const value = form.state.values;
@@ -745,9 +740,7 @@ export function CreateDespatchBody({
         <ShippingStops rules={rules} answers={answers} onChange={setAnswers} />
         <SupplierNotSent unsent={unsent} has={supplierHasOrder} onChange={setSupplierHasOrder} />
         <div className="overflow-x-auto rounded-lg border">
-          {/* One line a row. What is typed comes straight after the line, so however long the PO
-              or the description the ship quantity is never off to the side. On a phone the
-              quantities stay put and the rest goes under the line, so nothing is cut off. */}
+          {/* One line a row, with what is typed straight after the line, so a long PO or description never pushes the ship quantity off to the side. */}
           <table className={cn("w-full text-sm max-sm:table-fixed", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
               <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
@@ -1454,8 +1447,8 @@ const shortBy = (r: ReadyRow, quantity: number | undefined) =>
   Math.round((r.outstanding - (quantity ?? 0)) * 100) / 100;
 
 /**
- * Whether the line can be closed on this shipment with some of it never shipped. Not while a
- * call-off schedule has more to deliver than this row: closing the line would drop the rest.
+ * Whether closing the line here would leave some of it never shipped. Not while a call-off schedule
+ * has more to deliver than this row: closing would drop the rest.
  */
 const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
   r.outstanding >= r.line.quantity - r.line.despatchedQty &&
@@ -1464,8 +1457,7 @@ const shipsShort = (r: ReadyRow, quantity: number | undefined) =>
   shortBy(r, quantity) > 0;
 
 /**
- * The credit override that lets this shipment through, for an account on stop. The line names who
- * gave it, for a shipper who may not read the overrides themselves.
+ * The line names who gave the override, for a shipper who may not read the overrides themselves.
  */
 function useDespatchOverride(
   first: ReadyRow | undefined,
@@ -1478,9 +1470,9 @@ function useDespatchOverride(
 }
 
 /**
- * Says that shipping raises the invoice, and what it comes to: the server makes the shipment as
- * entered and undoes it, so pallets, freight, charges and what was billed ahead all count.
- * `shipment` is null while it can't ship as entered, or for someone who may not see prices.
+ * What the invoice comes to: the server makes the shipment as entered and undoes it, so pallets,
+ * freight, charges and what was billed ahead all count. `shipment` is null while it can't ship, or
+ * for someone who may not see prices.
  */
 function InvoiceNotice({
   shipment,

@@ -28,10 +28,8 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Delete Board Orders (OrderlineBOX `PCKs003`): old board orders nothing needs any more, for a
- * range of customers, ordered before a date. RL One never deletes a PO line: they are
- * cancelled together, each by the rules a single line is cancelled by, and stay on record.
- * Only lines with nothing received and no live job or sales order are listed.
+ * Old board orders nothing needs any more (the old system's `PCKs003`). RL One never deletes a PO
+ * line: they are cancelled together and stay on record.
  */
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);

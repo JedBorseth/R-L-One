@@ -5,16 +5,14 @@ type PalletTypes = ReadonlyArray<{
   readonly attributes: { readonly [k: string]: unknown };
 }>;
 
-/** What one empty pallet of a type weighs, lb; null when it is not on file. */
 const emptyPalletLb = (types: PalletTypes, code: string | null): number | null => {
   const kg = types.find((t) => t.code === code)?.attributes.weightKg;
   return typeof kg === "number" && kg > 0 ? kg * LB_PER_KG : null;
 };
 
 /**
- * How many pallets a BOL goes on, as far as the dialog knows: the count typed, else the pallet
- * breakdown's, else the lines' own counts. Undefined when none is given, or only some lines':
- * the server counts the stock pallets of a line left blank.
+ * The count typed, else the pallet breakdown's, else the lines' own. Undefined when none is given,
+ * or only some lines': the server counts the stock pallets of a line left blank.
  */
 export const despatchPalletCount = (
   palletCount: number | undefined,
@@ -31,8 +29,8 @@ export const despatchPalletCount = (
 };
 
 /**
- * What the BOL's empty pallets weigh, to show beside its gross weight: only when every line's
- * item names the same pallet type, that type has a weight, and the pallet count is known.
+ * Only when every line's item names the same pallet type, that type has a weight, and the count is
+ * known.
  */
 export const palletWeightHint = (
   pallets: number | undefined,
@@ -47,10 +45,10 @@ export const palletWeightHint = (
 };
 
 /**
- * What a BOL should weigh, lb, to start its gross weight with: each line's quantity at its item's
- * weight, and the empty pallets whose type has one. With the pallet count known they count when
- * every line is on one type; without it, each line takes its quantity over its item's pallet
- * quantity, at least one. Null when a line's weight is not known: part of a load is worse than none.
+ * Each line's quantity at its item's weight, and the empty pallets whose type has one. With the
+ * count known they count when every line is on one type; without it, each line takes its quantity
+ * over its item's pallet quantity. Null when a line's weight is not known: part of a load is worse
+ * than none.
  */
 export const grossWeightEstimate = (
   lines: ReadonlyArray<{
@@ -79,10 +77,7 @@ export const grossWeightEstimate = (
   return lines.length === 0 ? null : Math.max(Math.round(goods + empties), 1);
 };
 
-/**
- * Why a BOL's gross weight has no estimate, naming the boards and items to put right; null when
- * every line's item has a weight.
- */
+/** Names the boards and items to put right; null when every line's item has a weight. */
 export const noWeightReason = (
   lines: ReadonlyArray<Pick<DespatchableLine, "partNo" | "noWeight" | "board">>,
 ): string | null => {

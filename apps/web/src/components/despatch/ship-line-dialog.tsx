@@ -25,24 +25,14 @@ import { buildReadyRows, draftLabel, type ReadyRow, withStockLeft } from "./mode
 const DespatchSheet = openedLater(() => import("./despatch-sheet").then((m) => m.DespatchSheet));
 
 /**
- * Ship from a planning view (Trello card 83): the trips day page and the delivery schedule's
- * Table, Board and Trips tabs put a **Ship** button on each order line, in the same place on
- * each. It opens the shipping step over the view instead of going to the order or Shipping:
- *
- * - A line on an open draft note (its BOL printed before it ships) confirms that draft, with
- *   what was loaded (`ConfirmDraftBody`).
- * - Otherwise the customer's lines going to the same address that can ship now are listed with
- *   ticks: the line pressed, and those going with it (planned on the same trip, or the board's
- *   same courier trip or day) ticked to start with. Next is the Shipping screen's own Create
- *   BOL form (`CreateDespatchBody`): quantities and pallets to change for a part load, then
- *   Ship and invoice, or Save as draft. A lone line goes straight to the form.
- *
- * Once it ships, the new BOL opens in a side sheet over the view (Print BOL comes back to the
- * same view and scroll position); a draft opens its print page, which comes back the same way.
- * The view stays where it was the whole time.
+ * The Ship button of the planning views (the trips day page, and the delivery schedule's tabs): the
+ * shipping step opens over the view. A line on an open draft note confirms that draft. Otherwise
+ * the customer's lines going to the same address are listed with ticks, those going with the one
+ * pressed already ticked; a lone line goes straight to the BOL form. Printing comes back to the
+ * view as it was.
  */
 
-/** The order line (or call-off instalment) a Ship button ships. */
+/** 51 62 119 126 182 226 232 */
 export interface ShipTarget {
   readonly customerCode: string;
   readonly orderNo: number;
@@ -69,8 +59,8 @@ const orderText = (t: { orderNo: number; lineNo: number; callOffSeq: number | nu
   `${t.orderNo}/${t.lineNo}${t.callOffSeq === null ? "" : ` #${t.callOffSeq}`}`;
 
 /**
- * Holds the Ship dialog and the BOL sheet for a planning view. It sits above the view's rows,
- * so a line that ships in full can leave the view while its BOL stays open.
+ * Sits above the view's rows, so a line that ships in full can leave the view while its BOL stays
+ * open.
  */
 export function ShipProvider({ children }: { readonly children: ReactNode }) {
   const [target, setTarget] = useState<ShipTarget | null>(null);
@@ -237,7 +227,6 @@ const blocked = (row: ReadyRow): string | null =>
       ? `On BOL ${draftLabel(row.line.draftNo)}`
       : null;
 
-/** The customer's lines that can ship: pick those going on this BOL, then the BOL form. */
 function LinesStep(props: BodyProps) {
   const { target } = props;
   const result = useAtomValue(customerDespatchableLinesAtom(target.customerCode));

@@ -59,10 +59,7 @@ import { palletSizesAtom } from "@/rpc/empty-pallets";
 import { customerSeesByDefault, ProofCustomerTick } from "./proof-customer-tick";
 import { ACCEPT_ATTRIBUTE, formatSize, useProofUpload } from "./proof-upload";
 
-/**
- * The signed proof of delivery for a despatch note (go-live questionnaire D6): a scan or a
- * photo of the signed bill of lading, uploaded after delivery, viewed or downloaded later.
- */
+/** 77 377 546 585 */
 
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const upload = useProofUpload();
@@ -79,7 +76,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
   const proof = d.proofOfDelivery;
   const setOnFile = useAtomSet(setProofOnFileAtom, { mode: "promiseExit" });
   const mayMark = canCall("setProofOnFile");
-  /** Runs one of the saves here, and shows why it was refused. */
+  /** Runs one save and shows why it was refused. */
   const saving = async (save: () => Promise<string | null>) => {
     setError(null);
     setBusy(true);
@@ -248,11 +245,9 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
 }
 
 /**
- * Emailing the customer their copy of the proof of delivery (docs/transport.md, "Emailing the
- * proof of delivery"): only for a delivery our driver confirmed in driver mode, never a
- * carrier's scan. An all-good one goes by itself to a customer switched on; "Email proof of
- * delivery" sends one that was short, damaged or refused once the office has spoken to the
- * customer, or sends one again. Each email, and each attempt that did not go out, is listed.
+ * Only for a delivery our driver confirmed in driver mode, never a carrier's scan. An all-good one
+ * goes by itself to a customer switched on; this button sends one that wasn't, once the office has
+ * spoken to the customer, or sends one again (docs/transport.md, "Emailing the proof of delivery").
  */
 function ProofEmails({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const send = useSave(emailProofOfDeliveryAtom, [despatchKey], stockErrors);
@@ -338,8 +333,8 @@ function ProofEmailEntry({ email: e }: { readonly email: ProofEmail }) {
 const NO_SIZES: ReturnType<typeof palletSizesAtom> = Atom.make(AsyncResult.success([]));
 
 /**
- * What became of the goods: the delivery that stands, or that they came back and wait for
- * another trip, then the records before it (docs/transport.md, "Changing a delivery").
+ * The delivery that stands, or that the goods came back, then the records before it
+ * (docs/transport.md, "Changing a delivery").
  */
 function DeliveryRecord({
   despatch: d,
@@ -492,8 +487,8 @@ function DeliveryRecord({
 const WAITED_MS = 15 * 60_000;
 
 /**
- * When, by whom, on which trip and where a delivery was recorded. It says "signed" only when
- * somebody signed on screen: the office records a carrier's load without a signature.
+ * It says "signed" only when somebody signed on screen: the office records a carrier's load
+ * without.
  */
 function RecordedLine({
   delivery,

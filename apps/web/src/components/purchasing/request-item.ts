@@ -7,7 +7,7 @@ import {
 import { formatDate, formatNumber } from "@/lib/format";
 import { pricedPerWords, sizeInches, unitQuantity } from "@/lib/units";
 
-/** What an item is, as the supplier reads it. */
+/** 58 */
 export const requestItemName = (item: SupplierRequestItem) =>
   `${item.specNo ? `${item.specNo} ` : ""}${printedDescription(item.description)}`;
 
@@ -27,8 +27,8 @@ const boardText = (grade: string, flute: string | null) =>
     : grade;
 
 /**
- * What the supplier needs to price an item, from the item itself: "Inside size (L × W × D)
- * 14.1875″ × 10.625″ × 13.125″", its board, and its print. Empty for one described in words only.
+ * "Inside size (L × W × D) 14.1875″ × 10.625″ × 13.125″", its board, and its print. Empty for one
+ * described in words only.
  */
 export const requestItemDetails = ({
   details: d,
@@ -68,8 +68,7 @@ const pricedPerLine = (breaks: SupplierRequest["breaks"]): ReadonlyArray<string>
 };
 
 /**
- * The request as plain text, for an email: every item, each with its quantities, the files that
- * go with it, then `end`.
+ * Plain text, for an email: every item with its quantities, the files that go with it, then `end`.
  */
 export const requestText = (r: SupplierRequest, files: ReadonlyArray<string>, end: string) =>
   [

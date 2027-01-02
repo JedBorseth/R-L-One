@@ -26,16 +26,15 @@ const DocumentEmailDialog = openedLater(() =>
 );
 
 /**
- * A customer pickup packed and waiting (docs/transport.md, "Ready for pickup"). Marking it tells
- * the staff who look after the customer; the customer is told by a person, who emails the
- * message here from orders@ or copies it. RL One never emails it by itself.
+ * The customer is told by a person, who emails the message here or copies it: RL One never emails
+ * it by itself (docs/transport.md, "Ready for pickup").
  */
 export function ReadyForPickup({ despatch: d }: { readonly despatch: DespatchDetail }) {
   if (d.status !== "confirmed" || d.deliveryMethod !== "pickup") return null;
   return d.delivery === null ? <Waiting despatch={d} /> : <PastEmails despatchNo={d.despatchNo} />;
 }
 
-/** Who was told it was ready, once it has been picked up. Hidden when nobody was emailed. */
+/** 119 131 */
 function PastEmails({ despatchNo }: { readonly despatchNo: number }) {
   const emails = useDocumentEmails("pickup", despatchNo);
   return emails.length === 0 ? null : (

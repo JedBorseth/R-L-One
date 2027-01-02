@@ -34,12 +34,9 @@ const EtaDialog = openedLater(() =>
 );
 
 /**
- * The PO chase list (OrderlineBOX PO Progress Chase List, `PCKe011`): purchase order lines
- * still to come that are overdue or expected within the next few days, latest first, so the
- * buyer knows whom to call. A line goes by the date the supplier last gave (its ETA), else its
- * due date, so one with a new date leaves the overdue ones until that day passes. Built on the
- * order book's lines; OrderlineBOX's chase tasks per line (`PCKe011a`) are not kept, since PO
- * progress tracking is not in use at RL.
+ * Lines still to come, overdue or due soon, latest first, so the buyer knows whom to call. One with
+ * a new date from the supplier leaves the overdue ones until that day passes. The old system's
+ * chase tasks per line (`PCKe011a`) are not kept.
  */
 
 const chaseSearch = searchParams({
@@ -60,7 +57,6 @@ const windowLabels = [
   ["14", "Due in 14 days"],
 ] as const;
 
-/** A line as the ETA dialog names it. */
 const etaLine = (l: PurchaseOrderBookLine, jobRunOn: string | null): EtaLine => ({
   poLineId: l.id,
   poNo: l.poNo,

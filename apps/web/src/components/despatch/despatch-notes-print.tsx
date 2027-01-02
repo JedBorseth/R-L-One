@@ -15,11 +15,7 @@ import { despatchAtom } from "@/rpc/despatch";
 import { bolsFileName, printableBols } from "./bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "./pdf/bol-pdf-view";
 
-/**
- * Several BOLs in one print run, one PDF with each starting a new page
- * (`/despatches/print?nos=1001,1002`): the old system's Batch Reprint on its Despatch History
- * (`SOPe018`). Printing records nothing, and a BOL saved as blind prints blind here too.
- */
+/** 24 */
 
 /** At most this many BOLs in one print run. */
 export const MAX_BOLS = 100;
@@ -33,9 +29,9 @@ export const parseDespatchNos = (raw: unknown): ReadonlyArray<number> => {
 const bolCount = (n: number) => `${n} ${n === 1 ? "BOL" : "BOLs"}`;
 
 /**
- * Opens the print run for the BOLs a list shows, lowest number first, or as given with `asGiven`
- * (trips, stop by stop). Greyed out, with why, when the run would be refused: more than `MAX_BOLS`. A list with more to load passes
- * `fetchAll`, and a click fetches the rest first, so no BOL is missed.
+ * Opens the print run for the BOLs a list shows, lowest number first, or as given (`asGiven`:
+ * trips, stop by stop). A list with more to load passes `fetchAll`, and a click fetches the rest
+ * first.
  */
 export function PrintBolsButton({
   despatchNos,

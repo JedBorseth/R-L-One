@@ -29,8 +29,8 @@ import { purchasingKey, setPurchaseOrderChargesAtom } from "@/rpc/purchasing";
 import { landedCostsAtom, supplierChargesAtom } from "@/rpc/supplier-invoices";
 
 /**
- * What the supplier charges on the PO beside its lines (a tariff, freight, ink, a setup), and
- * what every charge on it comes to: duty and a broker's fee are billed by others.
+ * Duty and a broker's fee are billed by others, so they are listed apart from the supplier's own
+ * charges.
  */
 export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
   const { can, canCall } = useAccess();

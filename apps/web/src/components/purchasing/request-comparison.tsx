@@ -12,13 +12,10 @@ import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
 import { requestItemName, requestQuantity } from "./request-item";
 
-/** The last row: what to do with each supplier's answer. */
+/** 29 120 */
 type Row = ComparedRow | "actions";
 
-/**
- * Suppliers asked for the same things, side by side: each one's price for each quantity, the
- * cheapest marked in Canadian dollars, and a button to buy from the one picked.
- */
+/** Each supplier's price for each quantity, the cheapest marked in Canadian dollars. */
 export function RequestComparison({
   requests,
   current,

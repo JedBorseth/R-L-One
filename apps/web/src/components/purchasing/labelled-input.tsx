@@ -10,7 +10,6 @@ export function LabelledInput({
   ...input
 }: {
   readonly label: ReactNode;
-  /** For the two together. */
   readonly className?: string;
   readonly onValue: (value: string) => void;
 } & Omit<ComponentProps<typeof Input>, "id" | "onChange" | "className">) {

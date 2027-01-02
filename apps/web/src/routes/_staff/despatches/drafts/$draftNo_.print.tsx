@@ -18,11 +18,8 @@ import { despatchKey, draftDespatchAtom, markDraftDespatchPrintedAtom } from "@/
 import { tripsKey } from "@/rpc/trips";
 
 /**
- * A draft despatch note ready to print for picking: the draft BOL PDF on its one page
- * (components/despatch/pdf/draft-bol-pdf.tsx), shown in the browser's viewer. Print records
- * when it was printed and by whom (the delivery board's Print BOL / Reprint BOL). Opened from a planning view (the board,
- * or a Ship button's "Save as draft": Trello card 83), `back` is its address: Back, and
- * printing, return there.
+ * Print records when it was printed and by whom (the delivery board's Print BOL and Reprint BOL).
+ * `back` is the planning view that opened it: Back, and printing, return there.
  */
 export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo_/print")({
   validateSearch: searchParams({ back: string }),
@@ -81,10 +78,6 @@ function DraftNotePrint({ draftNo }: { readonly draftNo: number }) {
   return <DraftPrint draft={draft} title={title} back={back} />;
 }
 
-/**
- * The draft's PDF. Print records the print, then goes back to the delivery board if that
- * opened the page.
- */
 function DraftPrint({
   draft,
   title,

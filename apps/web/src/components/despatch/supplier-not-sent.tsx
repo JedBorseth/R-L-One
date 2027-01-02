@@ -18,13 +18,12 @@ export const unsentPos = (
   ...new Map(supplies.flatMap((s) => (s === null ? [] : [[s.poNo, s] as const]))).values(),
 ];
 
-/** Why it can't ship until the box is ticked. */
 export const SUPPLIER_NOT_SENT =
   "Send the supplier its PO first, or tick that it already has the order";
 
 /**
- * Warns that goods about to ship direct were never ordered from their supplier as far as RL One
- * knows (docs/transport.md, "Shipped direct"): billing them would bill goods nobody is sending.
+ * Billing goods never ordered from their supplier would bill what nobody is sending
+ * (docs/transport.md, "Shipped direct").
  */
 export function SupplierNotSent({
   unsent,

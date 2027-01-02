@@ -21,11 +21,7 @@ const MarkSentDialog = openedLater(() =>
   import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
 );
 
-/**
- * A purchase order as the supplier gets it: a PDF made in the browser
- * (components/purchasing/pdf/), shown in the browser's viewer, to print or download and send.
- * Printing records nothing; "Email supplier" sends it from orders@ and "Mark as sent" records how it went (like a quote's send).
- */
+/** Printing records nothing; "Email supplier" sends it and "Mark as sent" records how it went. */
 export const Route = createFileRoute("/_staff/purchasing/$poNo_/print")({
   component: PurchaseOrderPrintPage,
 });

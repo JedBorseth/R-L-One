@@ -46,10 +46,7 @@ const CorrectForm = Schema.Struct({
   updateInvoice: Schema.Boolean,
 });
 
-/**
- * "Correct BOL": its ship date, pallets, weights, volume and notes, put right without
- * cancelling it (docs/transport.md, "Correcting a BOL"). What shipped and to whom is not here.
- */
+/** What shipped and to whom is not here (docs/transport.md, "Correcting a BOL"). */
 export function CorrectDespatchDialog({
   despatch,
   open,

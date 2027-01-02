@@ -115,9 +115,8 @@ const UsePricesDialog = openedLater(() =>
 );
 
 /**
- * One supplier quote request (OrderlineBOX `PCKp023`): the request as the supplier gets it,
- * ready to email from orders@, print, save as PDF or copy into an email; marking it sent; and
- * the supplier's prices once they reply.
+ * A request to a supplier for prices (the old system's `PCKp023`), as the supplier gets it, then
+ * the prices once they reply.
  */
 export const Route = createFileRoute("/_staff/purchasing/supplier-requests/$requestNo")({
   component: SupplierRequestPage,
@@ -162,7 +161,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   const [dialog, setDialog] = useState<
     "sent" | "edit" | "cancel" | "use" | "keep" | "others" | null
   >(null);
-  /** The supplier's answer being bought at: this request's, or another's beside it. */
+  /** 365 385 827 */
   const [ordering, setOrdering] = useState<SupplierRequest | null>(null);
   const groupNo = AsyncResult.isSuccess(result) ? result.value.groupNo : null;
   const grouped = useAtomValue(queryIf(groupNo !== null, () => requestGroupAtom(groupNo!)));
@@ -308,10 +307,7 @@ function RequestView({ requestNo }: { readonly requestNo: number }) {
   );
 }
 
-/**
- * Email the request to the supplier: the text itself, no PDF, with the request's files. Once it
- * has gone it is sent.
- */
+/** The text itself, no PDF, with the request's files. Once it has gone the request is sent. */
 function EmailRequestButton({
   request,
   files,
@@ -592,7 +588,6 @@ function RequestDocument({
   );
 }
 
-/** Where the request stands, and the supplier's reply (screen only). */
 function RequestStatus({
   request,
   onCancel,

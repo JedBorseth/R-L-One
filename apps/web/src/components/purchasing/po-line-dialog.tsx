@@ -72,7 +72,7 @@ import { useBoardRunsOn } from "./use-board-runs-on";
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
-/** What a line is, which decides the fields its form shows. */
+/** 87 112 163 224 252 470 1016 1032 1088 */
 const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine) =>
   line?.priceBasis === "per_ton"
     ? "roll"
@@ -119,7 +119,6 @@ const toSixteenths = (value: string): number | undefined => {
   return Number.isFinite(inches) && inches >= 0 ? Math.round(inches * 16) : undefined;
 };
 
-/** What a line still being added has none of. */
 const NO_LINE: Partial<PurchaseOrderLine> = {};
 
 /** What the line form edits: strings, so every input stays controlled. */
@@ -869,10 +868,7 @@ function LineForm({
   );
 }
 
-/**
- * What a tooling line buys, the items it is for, and what the maker needs to know, printed on the
- * PO (Trello card 114). A line raised for an item starts with what the item has.
- */
+/** Printed on the PO (Trello card 114). A line raised for an item starts with what the item has. */
 function ToolingFields({
   draft,
   set,

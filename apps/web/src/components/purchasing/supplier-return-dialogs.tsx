@@ -40,10 +40,7 @@ function WhereTheGoodsAre({
   );
 }
 
-/**
- * Send goods from a receipt line back to the supplier (OrderlineBOX `PCKt001err`): how many,
- * why, and whether the goods stay in stock (a credit only) or the supplier sends them again.
- */
+/** The goods may stay in stock (a credit only), or the supplier may send them again. */
 export function ReturnToSupplierDialog({
   grnNo,
   line,
@@ -55,7 +52,7 @@ export function ReturnToSupplierDialog({
   readonly line: GoodsReceiptLine;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Once it is saved, with the return. */
+  /** 186 199 */
   readonly onReturned?: (ret: SupplierReturn) => void;
 }) {
   const id = useId();

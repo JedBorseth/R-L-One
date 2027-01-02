@@ -16,10 +16,7 @@ import {
   setPurchaseOrderLineExpectedValueAtom,
 } from "@/rpc/purchasing";
 
-/**
- * The PO order book's entries on a line (OrderlineBOX PCKt008): the supplier's
- * acknowledgement, ticked on the row, and the value the buyer expects to be invoiced.
- */
+/** 26 */
 
 const lineName = (line: PurchaseOrderBookLine) => `${line.poNo}/${line.lineNo}`;
 
@@ -54,8 +51,8 @@ export function AcknowledgedToggle({
 }
 
 /**
- * The expected value as an input that saves when it loses focus or on Enter; blank clears
- * it, and the line's own value shows as the placeholder. Read-only without `canEdit`.
+ * Saves when it loses focus or on Enter; blank clears it, and the line's own value shows as the
+ * placeholder.
  */
 export function ExpectedValueInput({
   line,

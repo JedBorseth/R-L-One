@@ -27,7 +27,7 @@ import {
   poTypeOptions,
 } from "./po-meta";
 
-/** One row of a purchase order list: the header plus facts from its open lines. */
+/** 195 */
 export interface PoRow extends Omit<PurchaseOrderSummary, "status" | "outstanding"> {
   readonly status: PurchaseOrderLineStatus;
   readonly nextDue: string | null;
@@ -77,8 +77,8 @@ export const nothingPriced = (po: Pick<PoRow, "totalValue" | "noPriceLines">) =>
   po.totalValue === 0 && (po.noPriceLines ?? 0) > 0;
 
 /**
- * A PO's value; in Canadian dollars too, at its own rate or today's. Lines with no price are said
- * to be missing from it.
+ * In Canadian dollars too, at its own rate or today's. Lines with no price are said to be missing
+ * from it.
  */
 function PoValue({ po }: { readonly po: PoRow }) {
   const { buying } = useCadRates();

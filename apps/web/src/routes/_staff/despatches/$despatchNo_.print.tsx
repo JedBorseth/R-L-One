@@ -18,15 +18,11 @@ import { useSave } from "@/lib/use-save";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 
 /**
- * A despatch note (bill of lading) ready to print, outside the despatch page's layout: the PDF
- * (components/despatch/pdf/), shown in the browser's viewer, to print or download. Printing
- * records nothing: it can be printed and reprinted as often as needed.
- *
- * "Blind (no RL Packaging)" works like the tick on the pallet label page, but is saved on the
- * despatch (`setDespatchBlind`), so every reprint of a blind shipment stays blind.
+ * Printing records nothing: it can be done as often as needed. "Blind" is saved on the despatch, so
+ * every reprint of a blind shipment stays blind.
  */
 export const Route = createFileRoute("/_staff/despatches/$despatchNo_/print")({
-  /** The planning view that opened it (a Ship button: Trello card 83), to go back to. */
+  /** The planning view that opened it, to go back to. */
   validateSearch: searchParams({ back: string }),
   component: DespatchNotePrintPage,
 });
@@ -120,7 +116,6 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   );
 }
 
-/** What to know before printing a cross-border BOL's commercial invoice; nothing when it is ready. */
 function CustomsNote({
   noPrices,
   gaps,

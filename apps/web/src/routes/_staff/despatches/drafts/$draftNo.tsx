@@ -38,9 +38,8 @@ const ConfirmDraftDialog = openedLater(() =>
 );
 
 /**
- * A draft despatch note (OrderlineBOX PCKt027): print it for the warehouse to pick and load,
- * then confirm it (PCKt028) with what was actually loaded. Confirming makes the BOL, takes the
- * stock and raises the invoice; a draft not wanted is cancelled.
+ * A draft BOL: printed for the warehouse to pick and load, then confirmed with what was loaded,
+ * which makes the BOL, takes the stock and raises the invoice.
  */
 export const Route = createFileRoute("/_staff/despatches/drafts/$draftNo")({
   component: DraftNotePage,
@@ -145,7 +144,6 @@ const lineColumns: ReadonlyArray<Column<DraftDespatchLine>> = [
   },
 ];
 
-/** The columns for `lines`: call-offs, direct lines and closed ones only when there are any. */
 const columnsFor = (lines: ReadonlyArray<DraftDespatchLine>) => {
   const has = new Map<unknown, (l: DraftDespatchLine) => boolean>([
     ["Call-off", (l) => l.callOffSeq !== null],

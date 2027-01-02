@@ -11,7 +11,7 @@ import { queryIf } from "@/rpc/allowed";
 import { orderDespatchableLinesAtom } from "@/rpc/orders";
 import { buildReadyRows, draftLabel, isStopped, readyTotals, shipTogether } from "./model";
 
-/** What an order could ship now. */
+/** 17 31 79 98 */
 export interface ReadyToShip {
   readonly orderNo: number;
   /** Order lines with something ready. */
@@ -59,8 +59,8 @@ export const readyToShip = (
 };
 
 /**
- * What order `orderNo` could ship now; null for nothing, while loading, and for staff who
- * can't see shipping. With `woNo`, only from that job's own pallets.
+ * Null for nothing, while loading, and for staff who can't see shipping. With `woNo`, only from
+ * that job's own pallets.
  */
 export const useReadyToShip = (orderNo: number | null, woNo?: number): ReadyToShip | null => {
   const allowed = useAccess().canCall("pageDespatchableLines") && orderNo !== null;

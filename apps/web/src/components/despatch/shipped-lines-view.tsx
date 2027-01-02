@@ -61,7 +61,7 @@ const timingMeta: Record<DespatchTiming, { label: string; tone: Tone }> = {
   not_delivered: { label: "Not delivered", tone: "warning" },
 };
 
-/** How far off the due date a line was delivered: "2 days", or "" on the day. */
+/** 70 211 225 235 377 */
 const daysOff = ({ daysLate }: DespatchHistoryLine) => {
   const days = Math.abs(daysLate ?? 0);
   return days === 0 ? "" : `${days} ${days === 1 ? "day" : "days"}`;
@@ -70,12 +70,7 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
 /** Why it is late or not delivered, in words; "" when it is neither. */
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
-/**
- * The list's columns. On a tight screen the customer's reference, the description, Why
- * and last the customer's PO are left out; every other one stays, and the list
- * scrolls in its box when they don't fit. One left out still prints (`ReportTable`), so the printed
- * list always carries the customer's PO and their reference.
- */
+/** On a tight screen the lower-priority columns are left out; one left out still prints. */
 const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
   (
     [
@@ -178,10 +173,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
     className: cn("print:px-1", column.className),
   }));
 
-/**
- * The export's columns: every field of a shipped line, the ones the screen leaves out when it
- * is narrow included. Value is left out for staff without `prices.view`, who are sent none.
- */
+/** Value is left out for staff without `prices.view`, who are sent none. */
 const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchHistoryLine>> => [
   { header: "Shipped", value: (l) => l.despatchDate },
   { header: "Due", value: (l) => l.dueOn },
@@ -246,10 +238,7 @@ const printedFilters = (search: BolsSearch) =>
     }),
   );
 
-/**
- * How many of the lines went early, on time and late, and the share of deliveries on time, which is
- * the dashboard's and the On-time shipping report's for the same dates.
- */
+/** The share on time is the dashboard's and the On-time shipping report's for the same dates. */
 function TimingSummary({ search }: { readonly search: BolsSearch }) {
   const { sort: _sort, ...filters } = historyPayload(search);
   const result = useAtomValue(RlOneClient.query("despatchTimingCounts", filters, shippedLineKeys));
@@ -279,9 +268,8 @@ function TimingSummary({ search }: { readonly search: BolsSearch }) {
 const lineKey = (l: DespatchHistoryLine) => String(l.despatchLineId);
 
 /**
- * The shipped lines with what can be done with them: print the BOLs they are on, export them,
- * print the list. The screen loads them as it is scrolled; each of these fetches every line
- * that matches first, so a file or a printed list is never cut short.
+ * The screen loads the lines as it is scrolled. Printing and exporting fetch every line that
+ * matches first, so a file or a printed list is never cut short.
  */
 function ShippedLines({
   loaded,
@@ -312,7 +300,6 @@ function ShippedLines({
     }
   };
 
-  // Every matching line, fetched when the PDF is made: a printed list is never cut short.
   const makeList = async () => {
     const lines = list.hasMore ? await list.fetchAll() : loaded;
     const { renderReportPdf } = await import("@/components/pdf/report/render");

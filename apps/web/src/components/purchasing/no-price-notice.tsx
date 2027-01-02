@@ -18,8 +18,8 @@ const unpricedBoard = (order: PurchaseOrder) =>
       );
 
 /**
- * Said at the top of a PO whose board has no price: which lines, and which link is missing (no
- * price book is linked to the supplier, or the one that is does not sell the grade).
+ * Which lines, and which link is missing: no price book is linked to the supplier, or the one that
+ * is does not sell the grade.
  */
 export function NoPriceNotice({ order }: { readonly order: PurchaseOrder }) {
   const canSeeBooks = useAccess().canCall("listPriceBooks");
@@ -52,9 +52,8 @@ export function NoPriceNotice({ order }: { readonly order: PurchaseOrder }) {
 }
 
 /**
- * Lines about to go to a supplier with no price: the PO prints "Price to be confirmed" for them
- * and leaves them out of its total. Nothing for staff who can't see prices. `exceptBoard`
- * leaves board to `NoPriceNotice`, which also says where its price should come from.
+ * The PO prints "Price to be confirmed" for them and leaves them out of its total. Nothing for
+ * staff who can't see prices. `exceptBoard` leaves board to `NoPriceNotice`.
  */
 export function UnpricedLines({
   orders,

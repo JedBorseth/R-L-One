@@ -49,9 +49,8 @@ import {
 import { quoteQuery } from "@/rpc/quotes";
 
 /**
- * Supplier quote requests (OrderlineBOX Supplier Requests, `PCKp023`): asking a supplier to
- * price one item, or a kit list of several (`PCKt001dk`), at some quantities. Open requests (not sent, or waiting on the reply) first;
- * each opens to its printable request, where it is marked sent and the reply entered.
+ * Asking a supplier to price one item or a kit list, at some quantities (the old system's
+ * `PCKp023`). Open requests first; each opens to its printable request.
  */
 
 /** What is typed in the Item no. box. An item number that is all digits arrives as a number. */
@@ -61,7 +60,7 @@ const requestsSearch = searchParams({
   supplier: string,
   item: typedItem,
   closed: boolean,
-  /** Only what was asked for this quote; a new request is then for it too. */
+  /** 275 */
   quote: number,
   /** Opens the new request at once: the way in from a quote. */
   ask: boolean,

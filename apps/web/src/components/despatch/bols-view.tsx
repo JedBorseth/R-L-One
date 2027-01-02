@@ -43,7 +43,7 @@ import { invoiceIn } from "./model";
 
 const ProofsDialog = openedLater(() => import("./proofs-dialog").then((m) => m.ProofsDialog));
 
-/** Where a signed proof of delivery stands, when no file says when it came. */
+/** 165 189 195 215 221 277 */
 const PROOF_TEXT: Record<ProofStatus, string> = {
   uploaded: "Uploaded",
   on_file: "On paper",

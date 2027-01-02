@@ -40,10 +40,8 @@ const PrintPdfDialog = openedLater(() =>
 );
 
 /**
- * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one
- * delivery address, with the quantity to despatch against each; the lines ticked print as a
- * PDF list of what goes and what is still owed after it. A line starts at what is in stock for it.
- * Print-only: nothing is saved.
+ * The old system's balance list (PCKt031): a customer's open lines due by a date for one address,
+ * with what goes of each and what is still owed after it. Print-only: nothing is saved.
  */
 export const Route = createFileRoute("/_staff/despatch/balance-list")({
   validateSearch: searchParams({
@@ -183,7 +181,6 @@ function BalanceLines({
   );
   const result = useAtomValue(atom);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  /** The quantities typed over; undefined for a box cleared. */
   const [typed, setTyped] = useState<ReadonlyMap<string, number | undefined>>(new Map());
   if (AsyncResult.isFailure(result)) {
     return <PrintNotice title="Couldn't load the lines" reasons={["Reload the page to retry."]} />;

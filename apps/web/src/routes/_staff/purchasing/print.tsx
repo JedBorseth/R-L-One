@@ -34,13 +34,9 @@ import {
 } from "@/rpc/purchasing";
 
 /**
- * Board orders in one print run, as one PDF, each order starting a page (OrderlineBOX Board Orders, Batch `PCKp005` and
- * Select `PCKp045`). The batch is every board order not printed yet, narrowed by supplier and
- * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too) and to one tab of
- * Print board orders (`?kind=stock|job`, its "Print all"); unticking orders prints just the
- * ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks them against
- * changes, as printing does in OrderlineBOX. "Email suppliers" emails the run, one email for
- * each supplier.
+ * Board orders in one print run: every one not printed yet, narrowed by supplier, dates and tab
+ * (`all=1` takes printed ones too), or the POs in `?nos=`, of any type. "Mark printed" locks them
+ * against changes.
  */
 const isDate = (v: unknown): v is string => day(v) !== undefined;
 
@@ -68,7 +64,7 @@ export const Route = createFileRoute("/_staff/purchasing/print")({
 
 const TITLE = "Print board orders";
 
-/** Back to the list of board orders to print, on the tab the run came from. */
+/** 140 290 */
 function BackToBoardOrders({ kind }: { readonly kind?: BoardOrderKind | undefined }) {
   return (
     <BackLink to="/purchasing/board-orders" search={kind ? { tab: kind } : {}}>
@@ -175,7 +171,6 @@ function BatchPdf({
   );
 }
 
-/** The orders in the run, each with a tick: unticking one prints only those still ticked. */
 function OrderPicker({
   orders,
   picked,

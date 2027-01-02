@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatNumber } from "@/lib/format";
 import { BilledAheadShort } from "./billed-ahead-short";
 
-/** What becomes of the rest of a line that ships short: it follows, or it never ships. */
+/** 17 19 51 73 */
 export type Rest = "follows" | "closed";
 
 /** What was said of the rest when the line was drafted; undefined when nobody was asked. */
@@ -53,9 +53,9 @@ export const restUnanswered = (lineRef: string, short: number) =>
   `Line ${lineRef} ships ${formatNumber(short)} short: say whether the rest will follow or the line closes.`;
 
 /**
- * Asks what becomes of the rest of a line that ships short. Neither answer is picked for the
- * shipper: a line left open by accident keeps its order open and its customer waiting, and one
- * closed by accident never gets its goods. `note` says where an answer already given came from.
+ * Neither answer is picked for the shipper: a line left open by accident keeps its order open and
+ * its customer waiting, and one closed by accident never gets its goods. `note` says where an
+ * answer already given came from.
  */
 export function ShortChoice({
   lineRef,

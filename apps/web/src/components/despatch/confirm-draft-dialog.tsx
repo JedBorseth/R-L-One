@@ -53,18 +53,15 @@ interface PickedLine {
   readonly pallets: number | undefined | null;
   /** The pallets it came off, as the pick list has them until somebody says otherwise. */
   readonly loaded: ReadonlyArray<PalletTake>;
-  /**
-   * What becomes of the rest when less than the line is owed was loaded (PCKt028's complete tick):
-   * as said when it was drafted, else unsaid until somebody picks.
-   */
+  /** What becomes of the rest when it ships short: as said when it was drafted, else unsaid. */
   readonly rest: Rest | undefined;
-  /** The customer's PO, for an order line that has none. */
+  /** 115 125 194 221 */
   readonly customerPo: string;
 }
 
 /**
- * What the order line is still owed after this, when the line may be closed on it: not while other
- * instalments of its call-off schedule are still to go, which closing it would drop.
+ * What is still owed after this, when the line may be closed on it: not while other instalments of
+ * its call-off schedule are still to go, which closing it would drop.
  */
 const shortBy = (line: DraftDespatch["lines"][number], entry: PickedLine): number =>
   !entry.include ||
@@ -75,9 +72,8 @@ const shortBy = (line: DraftDespatch["lines"][number], entry: PickedLine): numbe
     : Math.max(Math.round((line.outstanding - entry.quantity) * 100) / 100, 0);
 
 /**
- * Confirm the draft with what was loaded (PCKt028): quantities and pallets as picked, lines
- * left behind unticked. The server makes the despatch with every check a new despatch gets
- * (stock, over/under allowance, credit stop) and raises its invoice.
+ * The draft with what was loaded: lines left behind are unticked. The server checks it as it does a
+ * new despatch, and raises its invoice.
  */
 export function ConfirmDraftDialog({
   draft,
@@ -180,8 +176,8 @@ export function ConfirmDraftBody({
   );
 
   /**
-   * A line's pallet count: as typed, else the draft's while it goes out as drafted. Loaded
-   * differently, it is what the pallets come to (undefined: the server counts them).
+   * As typed, else the draft's while it goes out as drafted. Loaded differently, it is what the
+   * pallets come to (undefined: the server counts them).
    */
   const palletsOf = (i: number): number | undefined => {
     const [line, entry] = [draft.lines[i]!, lines[i]!];

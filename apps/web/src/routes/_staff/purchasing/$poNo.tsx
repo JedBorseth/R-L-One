@@ -219,7 +219,7 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
     .render();
 }
 
-/** What the PO's buttons open. */
+/** 260 524 590 765 812 820 848 855 1212 */
 type PoDialog = "unlock" | "sent" | "cancel" | "edit" | "add" | "receive";
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
@@ -712,8 +712,8 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
 }
 
 /**
- * The supplier's own number for the order, off their confirmation, to look the PO up by. It is on
- * nothing we print or send, so it can be typed in while the PO is locked.
+ * Off the supplier's confirmation, to look the PO up by. It is on nothing we print or send, so it
+ * can be typed in while the PO is locked.
  */
 function SupplierOrderNoRow({ order }: { readonly order: PurchaseOrder }) {
   const { canCall } = useAccess();
@@ -785,10 +785,7 @@ function Row({ label, children }: { readonly label: string; readonly children: R
   );
 }
 
-/**
- * Who each line is bought for: the sales order line and customer it goes to (its own, its
- * job's, or the PO's sales order), and the item. From the order book's view of the PO's lines.
- */
+/** The order, customer and item each line is bought for, from the order book's view of the PO. */
 function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
   const result = useAtomValue(purchaseOrderBookLinesAtom(poNo));
   return AsyncResult.isSuccess(result)
@@ -833,8 +830,8 @@ const isThere = <V,>(value: V | null | undefined | false | ""): value is V =>
   value !== null && value !== undefined && value !== false && value !== "";
 
 /**
- * The PO's lines, one to a row. What only some POs have (a job, mill scores, a die's CAD, an
- * expense code) has a column only when a line on this one does.
+ * What only some POs have (a job, mill scores, a die's CAD, an expense code) has a column only when
+ * a line on this one does.
  */
 function LinesTable({
   order,

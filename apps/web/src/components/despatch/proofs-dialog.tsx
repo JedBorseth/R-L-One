@@ -18,7 +18,7 @@ import { customerSeesByDefault } from "./proof-customer-tick";
 import { bolNumbersIn, type Match, matchOf } from "./proof-files";
 import { ACCEPT_ATTRIBUTE, useProofUpload } from "./proof-upload";
 
-/** The most files taken at once: each is a scan or a photo, sent one after the other. */
+/** 29 */
 const MAX_FILES = 100;
 
 interface ProofFile {

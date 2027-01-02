@@ -20,8 +20,8 @@ const HANDLED = {
 } as const;
 
 /**
- * On a BOL whose delivery went wrong (docs/transport.md, "Deliveries with a problem"): what is
- * left to do about it, or how it was dealt with.
+ * What is left to do about a delivery that went wrong, or how it was dealt with (docs/transport.md,
+ * "Deliveries with a problem").
  */
 export function DeliveryProblemPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const { canCall } = useAccess();

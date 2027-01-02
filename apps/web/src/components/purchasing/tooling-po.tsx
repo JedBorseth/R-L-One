@@ -24,11 +24,7 @@ import { makerFacts } from "./po-wording";
 import { useCopyFile } from "./use-copy-file";
 import { WarningList } from "./warnings";
 
-/**
- * Tooling POs (Trello card 69): steel dies and print plates bought on their own PO, tied to the
- * register, the items and the job. What each line buys, the files that go to the maker with it,
- * and what it costs next to what the customer is charged.
- */
+/** 37 41 60 75 128 */
 
 type LineTooling = NonNullable<PurchaseOrderLine["tooling"]>;
 
@@ -110,10 +106,7 @@ export function ToolCheck({ tool: t }: { readonly tool: LineTooling }) {
   );
 }
 
-/**
- * Whether a tooling line should go to the maker with an approved CAD (die) or artwork (plates):
- * a new tool, a replacement or a spare that is still to come. A repair is the tool itself.
- */
+/** A new tool, a replacement or a spare that is still to come. A repair is the tool itself. */
 export const needsDrawing = (line: PurchaseOrderLine) =>
   line.tooling !== null &&
   !line.tooling.repair &&
@@ -135,9 +128,8 @@ export const toolingLineChoices = (order: PurchaseOrder): ReadonlyArray<PoLineCh
   }));
 
 /**
- * Cost vs charge: each tooling line's cost next to what customers are charged for what it buys
- * (the die or plate charges on the quotes it fills), and the difference. For staff who see
- * costs; nothing on a PO with no tooling lines.
+ * What each tooling line costs next to what customers are charged for it, on the quotes it fills.
+ * For staff who see costs.
  */
 export function ToolingCostPanel({ order }: { readonly order: PurchaseOrder }) {
   const lines = liveToolingLines(order);
@@ -187,7 +179,6 @@ export function ToolingCostPanel({ order }: { readonly order: PurchaseOrder }) {
   );
 }
 
-/** Charge less cost: green when the charge covers the cost, red when it falls short. */
 export function Difference({
   cost,
   charge,
@@ -209,11 +200,9 @@ export function Difference({
 }
 
 /**
- * The files that go to the die maker or plate supplier with the PO: CADs, artwork, drawings,
- * each for a line or for the whole PO. Only the current, approved revision of a drawing goes;
- * older ones stay, marked old. Receiving a line puts its files on the die or plate record
- * (Trello card 114). Below, the items' own CADs and artwork, to put on the PO without
- * uploading them again.
+ * What goes to the maker with the PO, for a line or the whole PO. Only the current, approved
+ * revision of a drawing goes. Receiving a line puts its files on the die or plate record (Trello
+ * card 114).
  */
 export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
   if (order.type !== "tooling") return null;
@@ -232,9 +221,8 @@ export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
 }
 
 /**
- * The CADs and artwork on the items a tooling PO's lines are for, each with Add to PO (Trello
- * card 114): the file keeps its revision and approval. Nothing for staff who can't see items'
- * files or change the PO's.
+ * The file keeps its revision and approval. Nothing for staff who can't see items' files or change
+ * the PO's.
  */
 function ItemDrawings({ order }: { readonly order: PurchaseOrder }) {
   const { can } = useAccess();
@@ -323,7 +311,6 @@ function ItemDrawingList({
   );
 }
 
-/** A warning for each die or plate line with no current, approved CAD or artwork (Trello card 114). */
 export function MissingDrawings({ order }: { readonly order: PurchaseOrder }) {
   return (
     <WarningList>

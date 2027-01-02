@@ -11,9 +11,9 @@ import { boardDecisionKeys, processBoardDecisionAtom } from "@/rpc/board-decisio
 import { stockKey } from "@/rpc/stock";
 
 /**
- * Processes a board decision: raises its board PO, or marks its stock sheets processed (issuing
- * them too, with `issue`) and opens the job's docket to print. Answers what went wrong, with
- * nothing saved and the docket not opened, or null.
+ * Raises the job's board PO, or marks its stock sheets processed (issuing them too, with `issue`)
+ * and opens the docket to print. Answers what went wrong, with nothing saved and the docket not
+ * opened, or null.
  */
 export function useProcessDecision() {
   const { canCall } = useAccess();
@@ -62,8 +62,8 @@ export function useProcessDecision() {
 }
 
 /**
- * Whether processing `d` asks something first: stock sheets are on hand and the user may issue
- * them, or the supplier has a board PO not sent yet that the order can go on.
+ * Stock sheets are on hand and the user may issue them, or the supplier has a board PO not sent yet
+ * that the order can go on.
  */
 export const useAsksFirst = () => {
   const { canCall } = useAccess();
