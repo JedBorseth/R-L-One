@@ -5,6 +5,7 @@ import type { LabelAddress, LabelOptions } from "@/components/production/pallet-
 import { PalletLabelsPrint } from "@/components/production/pallet-labels";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
+import { useTouchScreen } from "@/lib/touch-screen";
 
 /**
  * A job's pallet labels, one to a letter page, outside the job page's layout. The options
@@ -56,6 +57,8 @@ function PalletLabelsPage() {
   const { woNo } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const floor = search.from === "floor";
+  useTouchScreen(floor);
   const no = recordNo(woNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
@@ -64,7 +67,6 @@ function PalletLabelsPage() {
       </PrintShell>
     );
   }
-  const floor = search.from === "floor";
   const options: LabelOptions = {
     blind: search.blind ?? false,
     ahead: search.ahead ?? false,

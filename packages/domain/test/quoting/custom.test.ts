@@ -3,10 +3,15 @@ import { type BoardSpec, QuotingMachine } from "../../src/Quote.ts";
 import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { runQuote } from "../../src/quoting/index.ts";
+import { isSheetTooSmall } from "../../src/quoting/over-layout.ts";
+import { stockSheetOnLine } from "../../src/quoting/stock-sheets.ts";
+import { slottedEngine } from "../../src/quoting/types/boxes.ts";
 import {
   type CustomBoardLine,
   type CustomInputs,
   type CustomOp,
+  customBlankNow,
+  customBlankTurns,
   customEngine,
   customOldBlank,
   customOutsOnSheet,
@@ -522,8 +527,63 @@ describe("custom engine: inputs, rates, describe, item", () => {
     // Tray 12 × 10 × 2, B flute (a = 1/8): l = 12 + 4 + 1/4; w = 10 + 4 + 1/4
     expect(customSuggestBlank("Tray", { L: 12, W: 10, D: 2 }, "B")).toEqual({ w: 14.25, l: 16.25 });
     expect(customSuggestBlank("Display", { L: 12, W: 10, D: 8 }, "C")).toBeNull();
-    // 18 3/8 × 45 3/4 on 48 × 96: 2 × 2 = 4 one way, 1 × 5 = 5 the other
-    expect(customOutsOnSheet({ w: 18.375, l: 45.75 }, 48, 96)).toBe(5);
+    // 18 3/8 × 45 3/4 on 48 × 96: 2 × 2 = 4. Turned it would be 5, with the flutes round the box.
+    expect(customOutsOnSheet({ w: 18.375, l: 45.75 }, 48, 96)).toBe(4);
+  });
+
+  it("counts a box's blank on a stock sheet the same way round as a slotted quote", () => {
+    const { ctx } = makeCtx();
+    const sheetOf = (
+      style: string,
+      dims: CustomInputs["dims"],
+      sheetW: number,
+      sheetL: number,
+      more = {},
+    ) => {
+      const sized = inputs(ctx, { style, dims, board: [line({ board: BOARD })], ...more });
+      const I = { ...sized, blank: sized.blank ?? customBlankNow(sized) };
+      return stockSheetOnLine(I.board[0]!, { sheetW, sheetL }, I.blank, customBlankTurns(I)).outs;
+    };
+    const box = { L: 18, W: 12, D: 10 };
+    const slotted = (dims: object, sheetW: number, sheetL: number) => {
+      const on = { auto: false, stock: true, sheetW, sheetL, up: 1 };
+      const raw = { ...slottedEngine.defaults(ctx), ...dims, board: BOARD, orderSheets: [on] };
+      return slottedEngine.normalize(raw, ctx).orderSheets[0]!.up;
+    };
+    expect(sheetOf("RSC", box, 70, 90)).toBe(3);
+    expect(slotted(box, 70, 90)).toBe(3);
+    const bigger = { L: 20, W: 15, D: 12 };
+    expect(sheetOf("RSC", bigger, 80, 120)).toBe(2);
+    expect(slotted(bigger, 80, 120)).toBe(2);
+    // The blank of these is 22.375 × 61.75 too, however it is cut; with a die it may turn.
+    const blank = { w: 22.375, l: 61.75 };
+    for (const style of ["RSC", "HSC", "FOL", "Tray"]) {
+      expect(sheetOf(style, box, 70, 90, { blank })).toBe(3);
+      expect(sheetOf(style, box, 70, 90, { blank, dieRef: "ZZ1" })).toBe(4);
+    }
+    for (const style of ["Die-cut", "Pad", "Partition", "Display", "Custom"]) {
+      expect(sheetOf(style, box, 70, 90, { blank })).toBe(4);
+    }
+  });
+
+  it("warns when its blank doesn't fit on its sheet, and says nothing of one that does", () => {
+    const { ctx } = makeCtx();
+    const said = (style: string, sheetW: number, sheetL: number, blank: CustomInputs["blank"]) =>
+      customEngine
+        .calc(inputs(ctx, { style, blank, board: [line({ sheetW, sheetL, board: BOARD })] }), ctx)
+        .warnings.filter(isSheetTooSmall);
+    const blank = { w: 20, l: 50 };
+    expect(said("RSC", 20, 50, blank)).toEqual([]);
+    // A sixteenth short is rounding.
+    expect(said("RSC", 19.9375, 50, blank)).toEqual([]);
+    expect(said("RSC", 19.75, 50, blank)).toEqual([
+      "The blank (20 × 50) doesn't fit on the 19.75 × 50 sheet: choose another sheet.",
+    ]);
+    // Typed the other way round: a box's flutes would run round it, a pad doesn't mind.
+    expect(said("RSC", 50, 20, blank)).toHaveLength(1);
+    expect(said("Pad", 50, 20, blank)).toEqual([]);
+    expect(said("RSC", 10, 10, null)).toEqual([]);
+    expect(said("RSC", 0, 0, blank)).toEqual([]);
   });
 
   it("says when the blank it holds is for an earlier size, and takes the new one", () => {

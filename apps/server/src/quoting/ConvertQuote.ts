@@ -49,6 +49,7 @@ import {
   inkName,
   intText,
   isOldBlank,
+  isSheetTooSmall,
   itemColours,
   jobPrintText,
   MAX_PRINT_COLOURS,
@@ -1396,7 +1397,7 @@ export class ConvertQuote extends Context.Service<
           if (boughtIn === undefined) {
             // The quantity being made alone: a die only a bigger run is made with cuts none of it.
             yield* askFirst([
-              ...run.result.warnings.filter(isOldBlank),
+              ...run.result.warnings.filter((w) => isOldBlank(w) || isSheetTooSmall(w)),
               ...(run.result.overLayout ?? [])
                 .filter((o) => o.quantities === undefined || o.quantities.includes(main.quantity))
                 .map(overLayoutDoubt),

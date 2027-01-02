@@ -170,7 +170,9 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   **Choose from stock…** opens the list again. The board price still comes from the price book.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
-  the first line, once the quote has a blank (**Suggest blank**).
+  the first line, once the quote has a blank (**Suggest blank**). An RSC, HSC, FOL or tray blank keeps
+  its direction, width across the sheet, so a box's flutes run up its sides. Other styles, and a die-cut
+  job, may be turned to get more out.
 - **Suggest blank** (custom quotes: RSC, HSC, FOL and tray) works out the blank from the inside size and
   the flute, and **Order sheets to this size** or **Cut from the … sheet** puts it on the quote. Change
   the size, style or flute afterwards and the quote keeps that blank and its sheet, because the price was
@@ -359,7 +361,8 @@ Order desk, Quoting, Manager, Admin).
    For any other style, or a telescopic box or tray (two pieces), pick the type.
 3. Read **What changes**. **Does not carry across** names everything the new type has no place for,
    such as a second board line or a step on a machine it does not run. **Check after** names what the
-   quote never said, such as which board or machine.
+   quote never said, such as which board or machine, and what became of the sheet: one that was only the
+   blank's size becomes the new type's own, and a bigger one stays, with fewer out if it gives fewer.
 4. Click **Change type**, then check the board, machines and sizes on the new form.
 
 The number, customer, title, notes, files, comments and History stay. **Prices somebody typed stay
@@ -551,8 +554,8 @@ kept their rates follows the quoting settings until you type one.
   says so under its box: "The layout fits 3 a sheet". Saving asks **Is that right?**, and so does
   converting, because the job would run short of sheets. Kept, the sheets to order follow your number.
   Some of the pieces may be turned to fit more. A Custom quote counts the blank its box size makes now;
-  with style Custom there is none, and nothing is asked. Its **Cut from the … sheet** button keeps every
-  blank the same way round, for the flute, so it can fill in fewer than you may type. A die that fits
+  with style Custom there is none, and nothing is asked. Its **Cut from the … sheet** and **Choose from
+  stock…** keep every box's blank the same way round, for the flute, so they can fill in fewer than you may type. A die that fits
   its sheet may hold more, because shaped pieces nest: it asks only when they come to more than twice
   the sheet.
 - Leaving with unsaved changes asks whether to save first. **New quote** asks too, once you have

@@ -273,20 +273,25 @@ export const stockSheetOnBox = (
   };
 };
 
-/** "Use" on a custom quote's board line: that sheet, at the blank's number up when it has one. */
+/**
+ * "Use" on a custom quote's board line: that sheet, at the blank's number up when it has one.
+ * `turns` when the blank may lie either way round (`customBlankTurns`).
+ */
 export const stockSheetOnLine = (
   line: CustomBoardLine,
   sheet: ChosenStockSheet,
   blank: { readonly w: number; readonly l: number } | null,
+  turns: boolean,
 ): CustomBoardLine => {
+  // A box no longer die cut may still have the layout of its die.
   const most =
-    line.dieSheet && blank
+    turns && line.dieSheet && blank
       ? mostOutOnSheet(line.dieSheet, blank, sheet.sheetW, sheet.sheetL)
       : null;
   const up = most
     ? most.across * most.along
     : blank
-      ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], true).up
+      ? stockSheetFit(sheet.sheetW, sheet.sheetL, [blank], turns).up
       : null;
   return {
     ...line,
