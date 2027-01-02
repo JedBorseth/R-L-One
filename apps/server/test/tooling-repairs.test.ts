@@ -3,6 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences } from "../src/shared/index.ts";
+import { newSpec } from "./records.ts";
 import { decodeIds, fixtures, refusedAs, rpc, suite, zz } from "./support.ts";
 
 /**
@@ -20,8 +21,7 @@ const today = new Date().toISOString().slice(0, 10) as IsoDate;
 const orderFor = (kind: "die" | "plate", number: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET ${sql.literal(kind === "die" ? "die_ref" : "print_ref")} = ${number}
       WHERE id = ${spec.specVersionId}

@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { newItem } from "./records.ts";
 import { asRoles, day, fixtures, inSnapshot, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -10,10 +11,8 @@ import { asRoles, day, fixtures, inSnapshot, refusedAs, rpc, sql, suite, zz } fr
  */
 const stockJob = (quantity = 1000, dueOn = "2034-05-01") =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { customerCode, partId } = yield* newItem({ machines: [machine] });
     const job = yield* rpc.createStockWorksOrder({ partId, quantity, dueOn: day(dueOn) });
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
     const book = (goodQty: number) =>

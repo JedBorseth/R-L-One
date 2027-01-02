@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { getSpec } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, fixtures, sql, suite } from "./support.ts";
 
 /** Today plus `offset` days, as an ISO date. */
@@ -52,8 +53,7 @@ const priced = (
 
 suite("item price history", (it) => {
   it("reads the history in date order with the increases since the latest date", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     // Inserted out of order: read back oldest date first, then by quantity.
     yield* priced(spec.specId, -100, 50, 14.689, { increasePct: 12 });
     yield* priced(spec.specId, -100, 25, 4.2, { increasePct: 12 });
@@ -104,8 +104,7 @@ suite("item price history", (it) => {
   });
 
   it("reads the quotes sent from RL One and the price letters applied, until undone", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     yield* priced(spec.specId, -200, 500, 1.5);
     yield* priced(spec.specId, -90, 500, 1.55);
     const sentQuote = (offset: number, prices: ReadonlyArray<readonly [number, number]>) =>
@@ -165,8 +164,7 @@ suite("item price history", (it) => {
   });
 
   it("has no increase since when none took effect after the latest date", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     yield* priced(spec.specId, -30, 50, 2.5);
     yield* increase(customerCode, "ZZ old", -60, 5);
 
@@ -176,8 +174,7 @@ suite("item price history", (it) => {
   });
 
   it("hides the prices and increases from staff without prices.view", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     yield* priced(spec.specId, -100, 50, 14.689, { increasePct: 12 });
     yield* increase(customerCode, "ZZ rise", -10, 5);
 
@@ -196,7 +193,7 @@ suite("item price history", (it) => {
   });
 
   it("shows nothing for an item with no price history", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer());
+    const spec = yield* newSpec();
     expect(yield* getSpec(spec)).toMatchObject({ priceHistory: [], lastPriced: null });
   });
 });

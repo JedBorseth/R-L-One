@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 suite("tooling RPCs", (it) => {
@@ -126,8 +127,7 @@ suite("tooling RPCs", (it) => {
   });
 
   it("lists the items whose current version names the die or plate", function* () {
-    const customer = yield* fixtures.customer();
-    const first = yield* fixtures.spec(customer);
+    const { customerCode: customer, ...first } = yield* newSpec();
     const second = yield* fixtures.spec(customer);
     const dieNumber = zz("D");
     const plateNumber = zz("P");
@@ -239,7 +239,7 @@ suite("tooling RPCs", (it) => {
 
     // Its item is 12 × 10 × 8 inside.
     expect(yield* finds(12, 10)).toBe(false);
-    const spec = yield* fixtures.spec(yield* fixtures.customer());
+    const spec = yield* newSpec();
     yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`;
     expect(yield* finds(10, 12)).toBe(true);
     expect(yield* finds(12, 10, 8)).toBe(true);
@@ -262,8 +262,7 @@ suite("tooling RPCs", (it) => {
   );
 
   it("lists dies nothing has run on for months, unless an open job needs them", function* () {
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
+    const { customerCode: customer, ...spec } = yield* newSpec();
     const number = zz("D");
     const die = yield* rpc.createTooling({ kind: "die", number });
     const listed = (unusedMonths: number) =>
@@ -364,7 +363,7 @@ suite("tooling RPCs", (it) => {
   });
 
   it("names a tool on an item and takes it off, and finds an item's tools", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer());
+    const spec = yield* newSpec();
     const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     const plate = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
 

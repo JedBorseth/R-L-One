@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { newSpec } from "./records.ts";
 import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -26,8 +27,7 @@ suite("board price breaks", (it) => {
   it("board for a job is ordered at the break's price, as it was proposed", function* () {
     const { materialId } = yield* fixtures.boardPart(zz("G"));
     const { supplierCode, supplierMaterialId } = yield* withBreakAt5000(materialId);
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     // Two 19 1/2" x 48" blanks from a 40" x 48" sheet.
     yield* sql`
       UPDATE spec_versions

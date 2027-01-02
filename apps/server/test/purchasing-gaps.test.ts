@@ -3,6 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { StockLedger } from "../src/shared/index.ts";
+import { newSpec } from "./records.ts";
 import { firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
@@ -40,8 +41,7 @@ const boardGrade = Effect.gen(function* () {
  */
 const openJob = (supplierMaterialId: number | null, quantity: number) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId, specNo } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions
       SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,

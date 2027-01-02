@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { type IsoDate, permissionsFor, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { newSpec } from "./records.ts";
 import { as, firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
@@ -488,7 +489,6 @@ suite("purchasing parity", (it) => {
     const supplierCode = yield* fixtures.supplier();
     const { materialId } = yield* fixtures.boardPart();
     yield* fixtures.supplies(supplierCode, materialId);
-    const customerCode = yield* fixtures.customer();
     const today = new Date().toISOString().slice(0, 10) as IsoDate;
     // Board Shortages' due range applies to the jobs proposed.
     const { supplierMaterialId } = yield* Effect.gen(function* () {
@@ -498,7 +498,7 @@ suite("purchasing parity", (it) => {
       `);
       return { supplierMaterialId: id };
     });
-    const millSpec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...millSpec } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
       WHERE id = ${millSpec.specVersionId}

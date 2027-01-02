@@ -7,6 +7,7 @@ import {
   INNER_SLEEVE_COMPONENT,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { newSpec } from "./records.ts";
 import { firstId, fixtures, freeEct, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A board grade with suppliers' area price bands; returns the grade's id. */
@@ -66,8 +67,7 @@ const job = (
   } = {},
 ) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId, specNo } = yield* newSpec();
     if (options.piecesPerBox !== undefined || options.second !== undefined) {
       yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
       // The style's name says nothing about pieces: only its component counts.

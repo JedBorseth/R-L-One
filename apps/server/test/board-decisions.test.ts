@@ -3,6 +3,7 @@ import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { addDays } from "../src/production/Calendar.ts";
+import { newSpec } from "./records.ts";
 import {
   as,
   asRoles,
@@ -42,8 +43,7 @@ const setup = Effect.gen(function* () {
       (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
     VALUES (${supplierMaterialId}, 1, 0, 99999, 100)
   `;
-  const customerCode = yield* fixtures.customer();
-  const { specVersionId } = yield* fixtures.spec(customerCode);
+  const { customerCode, specVersionId } = yield* newSpec();
   yield* sql`
     UPDATE spec_versions
     SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
@@ -556,8 +556,7 @@ suite("board sourcing decisions", (it) => {
   it("counts the stock sheets jobs on a stock sheet item need as promised", function* () {
     const s = yield* setup;
     // A job of 1,600 whose item is cut from the sheet, 4 up: 400 sheets, with no decision.
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions
       SET stock_board_part_id = ${s.stockPartId}, number_out_deckle = 2, number_out_chop = 2

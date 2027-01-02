@@ -3,6 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { newItem } from "./records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /** A stock job for a part; returns its number. */
@@ -15,9 +16,7 @@ const worksOrder = (partId: number) =>
 
 /** A customer with a finished part, a bought-in order line for it and a delivery address. */
 const boughtInOrder = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const { specVersionId } = yield* fixtures.spec(customerCode, { boughtIn: true });
-  const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+  const { customerCode, partId } = yield* newItem({ boughtIn: true });
   const orderNo = yield* firstId(sql`
     INSERT INTO sales_orders (order_no, customer_code) VALUES (next_number('sales_order'), ${customerCode})
     RETURNING order_no AS id

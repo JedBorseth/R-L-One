@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
+import { newSpec } from "./records.ts";
 import { as, asRoles, firstId, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** The planning page's "On order" view (`stockOnOrder`). */
@@ -25,10 +26,9 @@ const boardJob = (
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const customerCode = yield* fixtures.customer();
     const supplierCode = yield* fixtures.supplier();
     const machine = yield* fixtures.machine();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId } = yield* newSpec();
     const board = yield* fixtures.boardPart();
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, board.materialId);
     yield* sql`

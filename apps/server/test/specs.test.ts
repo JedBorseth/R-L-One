@@ -14,6 +14,7 @@ import {
   specEvents,
   updateSpec,
 } from "./quoting-records.ts";
+import { newItem, newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 const one = <A>(rows: ReadonlyArray<A>) => rows[0]!;
@@ -201,10 +202,9 @@ suite("item RPCs", (it) => {
   });
 
   it("refuses design fields that do not fit", function* () {
-    const customerCode = yield* fixtures.customer();
     const otherAddress = yield* deliveryAddress(yield* fixtures.customer());
     const { partId } = yield* fixtures.boardPart();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const { customerCode, ...spec } = yield* newSpec({ status: "pending" });
     const ordered = yield* fixtures.spec(customerCode);
     const finished = yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
 
@@ -297,7 +297,7 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps whether the blank, scores and sheet were typed over, into a new version", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
+    const spec = yield* newSpec({ status: "pending" });
 
     // Saved before RL One kept it: neither calculated nor manual.
     const before = yield* getSpec(spec);
@@ -405,7 +405,7 @@ suite("item RPCs", (it) => {
   });
 
   it("prices breaks from a markup or a price", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
+    const spec = yield* newSpec({ status: "pending" });
 
     const priced = yield* setBreaks(spec, [
       { quantity: 500, totalCostPer1000: 1617.04, markupPct: 55 },
@@ -429,8 +429,7 @@ suite("item RPCs", (it) => {
   });
 
   it("hides prices and costs from roles without them", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const { customerCode, ...spec } = yield* newSpec({ status: "pending" });
     yield* setCharges(spec, [{ description: "ZZ die", price: 450 }]);
     const view = (detail: SpecDetail) => ({
       breaks: detail.qtyBreaks.map((b) => [b.totalCostPer1000, b.markupPct, b.priceEach]),
@@ -513,8 +512,7 @@ suite("item RPCs", (it) => {
   });
 
   it("lists stock and the blank size, and filters to specs with stock", function* () {
-    const customerCode = yield* fixtures.customer();
-    const stocked = yield* fixtures.spec(customerCode, { status: "unapproved" });
+    const { customerCode, ...stocked } = yield* newSpec({ status: "unapproved" });
     const bare = yield* fixtures.spec(customerCode, { status: "unapproved" });
     const partId = yield* fixtures.finishedPart(stocked.specVersionId, customerCode);
     yield* stockOf(partId, 300);
@@ -531,7 +529,7 @@ suite("item RPCs", (it) => {
   });
 
   it("approves prices only for users who may approve (quotes.approve)", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "unapproved" });
+    const spec = yield* newSpec({ status: "unapproved" });
     const specNo = spec.specNo;
 
     // Sales may set a spec's status but not approve its prices.
@@ -631,8 +629,7 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps a potential value on the item, across versions", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "approved" });
+    const { customerCode, ...spec } = yield* newSpec({ status: "approved" });
     expect((yield* getSpec(spec)).potentialValue).toBeNull();
 
     const set = yield* rpc.setSpecPotentialValue({ specNo: spec.specNo, potentialValue: 48000 });
@@ -652,9 +649,8 @@ suite("item RPCs", (it) => {
   });
 
   it("raises a version with its breaks, route and charges", function* () {
-    const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [machine], status: "pending" });
+    const spec = yield* newSpec({ machines: [machine], status: "pending" });
     yield* setCharges(spec, [
       { description: "Steel die", price: 450 },
       { description: "Packing", unitCode: "EAC", price: 0.05 },
@@ -702,8 +698,7 @@ suite("item RPCs", (it) => {
   });
 
   it("freezes an approved or ordered version for staff who may not change prices", function* () {
-    const customerCode = yield* fixtures.customer();
-    const approved = yield* fixtures.spec(customerCode);
+    const { customerCode, ...approved } = yield* newSpec();
 
     // Approved but never ordered: back to unapproved, rework, approve again.
     yield* updateSpec(approved, { description: "Changed" }).pipe(
@@ -731,9 +726,7 @@ suite("item RPCs", (it) => {
   });
 
   it("changes an approved or ordered version's prices in place, with prices.edit", function* () {
-    const customerCode = yield* fixtures.customer();
-    // 500 at 2.00 and 1,000 at 1.50, approved and ordered.
-    const { specNo, specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specNo, specVersionId } = yield* newSpec();
     yield* fixtures.finishedPart(specVersionId, customerCode);
     const breaks = [
       { quantity: 500, priceEach: 2.25 },
@@ -977,9 +970,8 @@ suite("item RPCs", (it) => {
   );
 
   it("records a copy in both items' history", function* () {
-    const customerCode = yield* fixtures.customer();
     const otherCustomer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { status: "live" });
+    const { customerCode, ...spec } = yield* newSpec({ status: "live" });
     yield* stockOf(yield* fixtures.finishedPart(spec.specVersionId, customerCode), 100);
 
     const copy = yield* cloneSpec(spec, { customerCode: otherCustomer });
@@ -1042,8 +1034,7 @@ suite("item RPCs", (it) => {
   it("renumbers an item and everything that names it", function* () {
     // The customer's letters change from ZZ…A to new ones; its count is past 1001.
     const letters = zzLetters();
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ tray pad' WHERE id = ${spec.specVersionId}`;
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     yield* stockOf(partId, 250);
@@ -1138,10 +1129,8 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps an item with open orders or stock where it is", function* () {
-    const customerCode = yield* fixtures.customer();
     const otherCustomer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { customerCode, partId, ...spec } = yield* newItem();
     const orderNo = yield* orderFor(customerCode, partId, "2026-01-10", "open");
 
     yield* rpc
@@ -1160,8 +1149,7 @@ suite("item RPCs", (it) => {
   });
 
   it("archives items not ordered since a date, after a preview", function* () {
-    const customerCode = yield* fixtures.customer();
-    const neverOrdered = yield* fixtures.spec(customerCode, { status: "pending" });
+    const { customerCode, ...neverOrdered } = yield* newSpec({ status: "pending" });
     const orderedLongAgo = yield* fixtures.spec(customerCode);
     const orderedLately = yield* fixtures.spec(customerCode);
     const inStock = yield* fixtures.spec(customerCode);
@@ -1205,8 +1193,7 @@ suite("item RPCs", (it) => {
   });
 
   it("finds items by size, closest first", function* () {
-    const customerCode = yield* fixtures.customer();
-    const exact = yield* fixtures.spec(customerCode);
+    const { customerCode, ...exact } = yield* newSpec();
     const near = yield* fixtures.spec(customerCode);
     const edge = yield* fixtures.spec(customerCode);
     const beyond = yield* fixtures.spec(customerCode);
@@ -1273,18 +1260,17 @@ suite("item RPCs", (it) => {
   });
 
   it("archives and restores an item", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer());
+    const spec = yield* newSpec();
     expect(yield* archiveSpec(spec)).toMatchObject({ archived: true });
     yield* updateSpec(spec, { description: "x" }).pipe(refusedAs("InvalidState"));
     expect(yield* archiveSpec(spec, false)).toMatchObject({ archived: false });
   });
 
   it("keeps where each die and plate is, for every item using it, on any status", function* () {
-    const customerCode = yield* fixtures.customer();
     const die = zz("D");
     const plate = zz("P");
     // Two approved specs sharing one die; the first is printed.
-    const first = yield* fixtures.spec(customerCode);
+    const { customerCode, ...first } = yield* newSpec();
     const second = yield* fixtures.spec(customerCode);
     yield* sql`
       UPDATE spec_versions SET die_cut = true, die_ref = ${die}
@@ -1319,8 +1305,7 @@ suite("item RPCs", (it) => {
   });
 
   it("tracks sample requests and replies", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
+    const { customerCode, ...spec } = yield* newSpec();
     const first = yield* rpc.createSpecSample({
       specNo: spec.specNo,
       requestedBy: "Sales",
@@ -1394,9 +1379,7 @@ suite("item RPCs", (it) => {
   });
 
   it("keeps customer price bands with a history of changes", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { customerCode, partId } = yield* newItem();
 
     const created = yield* rpc.setCustomerPriceBands({
       customerCode,
@@ -1481,7 +1464,7 @@ suite("item RPCs", (it) => {
   });
 
   it("counts a partition's sheets from its piece list, not one sheet a partition", function* () {
-    const { specNo, specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
+    const { specNo, specVersionId } = yield* newSpec();
     // As the old system kept a partition: its 24 x 70 sheet as the blank, one out.
     yield* sql`
       UPDATE spec_versions SET blank_width_16ths = ${24 * 16}, blank_length_16ths = ${70 * 16}

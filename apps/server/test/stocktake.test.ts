@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { PartStocktake } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { newItem, newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A fresh stock location, so a test's stocktake never overlaps another run's. */
@@ -9,8 +10,7 @@ const location = () => fixtures.referenceCode("location", zz("L"));
 suite("stocktake RPCs", (it) => {
   it("names finished stock on the count list by the customer's reference", function* () {
     const where = yield* location();
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ-REF-9' WHERE id = ${specVersionId}`;
     const finished = yield* fixtures.finishedPart(specVersionId, customer);
     yield* rpc.adjustStock({
@@ -186,9 +186,7 @@ suite("stocktake RPCs", (it) => {
     yield* rpc
       .recordStocktakeCount({ stocktakeId: take.id, code: "ZZNOSUCHPART", quantity: 1 })
       .pipe(refusedAs("NotFound"));
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const finished = yield* fixtures.finishedPart(specVersionId, customer);
+    const { partId: finished } = yield* newItem();
     const finishedPart = yield* rpc.getPart({ id: finished });
     yield* rpc
       .recordStocktakeCount({ stocktakeId: take.id, code: finishedPart.partNo, quantity: 1 })
@@ -494,9 +492,7 @@ suite("stocktake RPCs", (it) => {
     const here = yield* location();
     const there = yield* location();
     // A customer of its own, so the stocktake covers every location and no other run's stock.
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { customerCode: customer, partId } = yield* newItem();
     const pallet = yield* rpc.adjustStock({
       partId,
       quantityDelta: 1900,

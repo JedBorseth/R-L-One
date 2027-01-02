@@ -3,6 +3,7 @@ import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
+import { newItem } from "./records.ts";
 import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 const daysAgo = (n: number) => businessDate(new Date(Date.now() - n * 86_400_000));
@@ -49,9 +50,7 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
 
   it("a BOL takes its stock off on its own date, and cancelling one gives it back", function* () {
     const ledger = yield* StockLedger;
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const { customerCode, partId } = yield* newItem();
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
       INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})
@@ -134,9 +133,7 @@ suite("stock value by the date on the paperwork (B-2)", (it) => {
 
   it("an adjustment, an issue and stock split since count on the day they happened", function* () {
     const ledger = yield* StockLedger;
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const { partId } = yield* newItem();
     const pallet = yield* rpc.adjustStock({
       partId,
       quantityDelta: 100,

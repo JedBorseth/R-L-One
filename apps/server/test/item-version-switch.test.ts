@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { newSpec } from "./records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -14,8 +15,7 @@ const rows = <A extends object>(query: Effect.Effect<ReadonlyArray<A>, unknown, 
 
 /** An approved item ordered with a job whose sheet has been printed, and a corrected v2. */
 const ordered = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
+  const spec = yield* newSpec({ machines: [yield* fixtures.machine()] });
   const { line } = yield* rpc.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 1000,

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/orderline-import/Run.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { Sequences } from "../src/shared/Sequences.ts";
+import { newItem, newSpec } from "./records.ts";
 import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** An open works order for a finished part; returns its number. */
@@ -151,8 +152,7 @@ suite("stock reports", (it) => {
     });
 
     // A job for 1000 boxes at 2 out needs 500 sheets of the board.
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET stock_board_part_id = ${boardId}, number_out_chop = 2
       WHERE id = ${specVersionId}
@@ -245,9 +245,7 @@ suite("stock reports", (it) => {
   });
 
   it("a past day's value is at the location the stock was in that day", function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const { customerCode, partId } = yield* newItem();
     const site = yield* fixtures.referenceCode("location", zz("L"), { customerCode });
     // 100 at $2.00, in the warehouse for ten days.
     const palletId = yield* (yield* StockLedger).receive({

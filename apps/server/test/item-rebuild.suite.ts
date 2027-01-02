@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
 import { convertQuote, getQuote, getSpec, raiseVersion, saveQuote } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -37,7 +38,7 @@ const oldDieCut = Effect.gen(function* () {
   const [guillotine, rotary, sheeter] = [yield* machine, yield* machine, yield* machine];
   yield* machinesAre({ guillotine, rotary, sheeter });
   yield* sql`UPDATE machines SET description = 'ZZ Guillotine' WHERE code = ${guillotine}`;
-  const item = yield* fixtures.spec(yield* fixtures.customer(), { machines: [guillotine] });
+  const item = yield* newSpec({ machines: [guillotine] });
   yield* sql`
     UPDATE spec_versions SET
       description = 'ZZ old tray', joint = 'none', die_cut = true, die_ref = 'ZZ-D7',
@@ -201,7 +202,7 @@ export const itemRebuildSuite = () =>
       const mill = yield* fixtures.supplier();
       const book = yield* priceBook(grade, mill);
       const board = yield* material(`${grade} C`, [mill]);
-      const { specNo: made, specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
+      const { specNo: made, specVersionId } = yield* newSpec();
       const specNo = made;
       // One small square, one out of a sheet: a job for 1,000 asks for 1,000 small squares.
       yield* sql`
@@ -414,8 +415,7 @@ export const itemRebuildSuite = () =>
     }, 60_000);
 
     test("an item that is archived or bought in is not rebuilt, and one is not moved to another customer", function* () {
-      const customerCode = yield* fixtures.customer();
-      const bought = yield* fixtures.spec(customerCode, { boughtIn: true });
+      const { customerCode, ...bought } = yield* newSpec({ boughtIn: true });
       const about = yield* rpc.getItemRebuild({ specNo: bought.specNo });
       expect(about.refusal).toContain("bought in");
       const refused = yield* rpc

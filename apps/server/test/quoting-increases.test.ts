@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
+import { newSpec } from "./records.ts";
 import {
   asRoles,
   day,
@@ -372,13 +373,10 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
   });
 
   it("raises customers' current item and band prices, and undoes them", function* () {
-    const a = yield* fixtures.customer();
-    const b = yield* fixtures.customer();
-    const outside = yield* fixtures.customer();
-    const approved = yield* fixtures.spec(a);
-    const live = yield* fixtures.spec(b, { status: "live" });
+    const { customerCode: a, ...approved } = yield* newSpec();
+    const { customerCode: b, ...live } = yield* newSpec({ status: "live" });
     const pending = yield* fixtures.spec(a, { status: "pending" });
-    const notCovered = yield* fixtures.spec(outside);
+    const notCovered = yield* newSpec();
     const bandA = yield* customerPrice(approved.specVersionId, a);
 
     const missingCustomers = yield* rpc.savePriceIncrease({
@@ -441,8 +439,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
   });
 
   it("raises a price per 1,000 or for a lot by the %, not in steps of a dollar", function* () {
-    const customer = yield* fixtures.customer();
-    const perThousand = yield* fixtures.spec(customer);
+    const { customerCode: customer, ...perThousand } = yield* newSpec();
     const lot = yield* fixtures.spec(customer);
     const lotUnit = yield* fixtures.referenceCode("unit", zz("L"), {
       unitType: "quantity",
@@ -524,8 +521,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
   });
 
   it("only undoes an increase whose prices have not changed since", function* () {
-    const a = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(a);
+    const { customerCode: a, ...spec } = yield* newSpec();
     const save = (name: string) =>
       rpc.savePriceIncrease({
         kind: "customer",
@@ -631,7 +627,6 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
   });
 
   test("counts only the sales of the items a limited increase raises", function* () {
-    const a = yield* fixtures.customer();
     const flute = zz().slice(0, 6);
     const styleNo = zz("S");
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
@@ -639,7 +634,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       INSERT INTO styles (style_no, flute_code, description)
       VALUES (${styleNo}, ${flute}, 'ZZ tray') RETURNING id
     `;
-    const tray = yield* fixtures.spec(a, { status: "live" });
+    const { customerCode: a, ...tray } = yield* newSpec({ status: "live" });
     const box = yield* fixtures.spec(a, { status: "live" });
     yield* sql`UPDATE spec_versions SET style_id = ${style!.id} WHERE id = ${tray.specVersionId}`;
     const trayPart = yield* fixtures.finishedPart(tray.specVersionId, a);
@@ -802,7 +797,6 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
   });
 
   it("limits a customer increase by style, product type, stock, status and date", function* () {
-    const a = yield* fixtures.customer();
     const flute = zz().slice(0, 6);
     yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
     const styleNo = zz("S");
@@ -815,7 +809,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       VALUES (${zz("N")}, ${flute}, 'ZZ chipboard', true)
       RETURNING id
     `;
-    const styled = yield* fixtures.spec(a);
+    const { customerCode: a, ...styled } = yield* newSpec();
     const chipboard = yield* fixtures.spec(a);
     const plain = yield* fixtures.spec(a, { status: "live" });
     const pending = yield* fixtures.spec(a, { status: "unapproved" });

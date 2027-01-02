@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { checkSheet } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { updateSpec } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -109,7 +110,7 @@ suite("die-cut sheet sizes", (it) => {
   });
 
   it("keeps an item's die-cut type, die size and order sheet; a die size is whole", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
+    const spec = yield* newSpec({ status: "pending" });
 
     const saved = yield* updateSpec(spec, {
       dieCut: true,
@@ -161,8 +162,7 @@ suite("die-cut sheet sizes", (it) => {
         (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
       VALUES (${supplierMaterialId}, 1, 0, 999999, 100)
     `;
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId } = yield* newSpec();
     // A nested 4-up die, 18 x 22.5: not the 8 x 10 blank times the number up.
     yield* sql`
       UPDATE spec_versions

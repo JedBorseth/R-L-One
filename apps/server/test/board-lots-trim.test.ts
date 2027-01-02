@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { newItem } from "./records.ts";
 import { decodeIds, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
 
 /**
@@ -22,10 +23,8 @@ const poRef = () => zz("P");
  */
 const setup = Effect.gen(function* () {
   const ledger = yield* StockLedger;
-  const customerCode = yield* fixtures.customer();
   const machine = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+  const { customerCode, partId, ...spec } = yield* newItem({ machines: [machine] });
   const board = yield* fixtures.boardPart();
   yield* sql`
     UPDATE spec_versions

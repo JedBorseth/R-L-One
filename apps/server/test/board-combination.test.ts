@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { cloneSpec, getSpec, raiseVersion, updateSpec } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { firstId, fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -58,8 +59,7 @@ const setup = (combination: BoardCombination | null, own?: BoardCombination) =>
         (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
       VALUES (${supplierMaterialId}, 1, 0, 99999, 100)
     `;
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId, specNo } = yield* fixtures.spec(customerCode, {
+    const { customerCode, specVersionId, specNo } = yield* newSpec({
       status: own === undefined ? "approved" : "pending",
     });
     yield* sql`

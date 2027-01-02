@@ -9,6 +9,7 @@ import {
   specEvents,
   updateSpec,
 } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -133,8 +134,7 @@ suite("items changed in place", (it) => {
   });
 
   it("gives an ordered item with no steps, and its waiting jobs, their route in one save", function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specNo } = yield* fixtures.spec(customerCode, { machines: [] });
+    const { customerCode, specNo } = yield* newSpec({ machines: [] });
     const [first, second] = [yield* fixtures.machine(), yield* fixtures.machine()];
     const order = (dueOn: IsoDate) =>
       rpc

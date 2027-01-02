@@ -8,7 +8,8 @@ import {
   setSpecStatus,
   updateSpec,
 } from "./quoting-records.ts";
-import { asRoles, fixtures, refusedAs, suite } from "./support.ts";
+import { newSpec } from "./records.ts";
+import { asRoles, refusedAs, suite } from "./support.ts";
 
 /**
  * The spec editor's OrderlineBOX fields (PCKt001): hand holes and packing on a version, and
@@ -16,7 +17,7 @@ import { asRoles, fixtures, refusedAs, suite } from "./support.ts";
  */
 suite("item packing and charges per break", (it) => {
   it("keeps hand holes and packing, and carries them to a new version", function* () {
-    const spec = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
+    const spec = yield* newSpec({ status: "pending" });
     const packing = {
       handHoles: "cut_and_creased",
       palletQty: 400,
@@ -36,9 +37,7 @@ suite("item packing and charges per break", (it) => {
   });
 
   it("keeps a charge's amount per quantity break", function* () {
-    const customerCode = yield* fixtures.customer();
-    // Breaks at 500 and 1000.
-    const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+    const spec = yield* newSpec({ status: "pending" });
     const saved = yield* setCharges(spec, [
       {
         description: "ZZ packing",

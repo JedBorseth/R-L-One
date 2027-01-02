@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { newSpec } from "./records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -14,8 +15,7 @@ const today = new Date().toISOString().slice(0, 10) as IsoDate;
 /** A customer's item and a die or plate proposal for it, as converting a quote makes one. */
 const proposal = (kind: "die" | "plate", charge: number, colours: ReadonlyArray<string> = []) =>
   Effect.gen(function* () {
-    const customer = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customer);
+    const { customerCode: customer, ...spec } = yield* newSpec();
     const needId = yield* firstId(sql`
       INSERT INTO tooling_needs (kind, spec_id, colours, charge)
       VALUES (${kind}, ${spec.specId}, ${[...colours]}, ${charge})
@@ -122,7 +122,7 @@ suite("tooling purchase orders", (it) => {
 
   it("a replacement renews the die it names; plates carry their colours", function* () {
     const supplier = yield* fixtures.supplier();
-    const spec = yield* fixtures.spec(yield* fixtures.customer());
+    const spec = yield* newSpec();
     const old = yield* rpc.createTooling({ kind: "die", number: zz("D") });
     yield* rpc.updateTooling({ id: old.id, condition: "worn", conditionNote: "Dull rule" });
 

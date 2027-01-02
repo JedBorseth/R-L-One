@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { postingTotals } from "../src/finance/postingTotals.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, day, decodeIds, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -34,8 +35,7 @@ const receive = (po: { readonly poNo: number; readonly lines: ReadonlyArray<{ id
 
 /** A job with nothing recorded on it. */
 const newJob = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const { specNo } = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
+  const { specNo } = yield* newSpec({ machines: [yield* fixtures.machine()] });
   const { line } = yield* rpc.createOrderFromSpec({
     specNo,
     quantity: 1000,

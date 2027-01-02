@@ -8,6 +8,7 @@ import {
   suggestedOrderSheets,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { newItem } from "./records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -30,9 +31,7 @@ const usedSheet = Effect.gen(function* () {
       (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
     VALUES (${smId}, 1, 0, 4999, 100), (${smId}, 2, 5000, 999999, 90)
   `;
-  const customer = yield* fixtures.customer();
-  const { specVersionId } = yield* fixtures.spec(customer);
-  const finished = yield* fixtures.finishedPart(specVersionId, customer);
+  const { partId: finished } = yield* newItem();
   const woNo = yield* firstId(sql`
     INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
     VALUES (next_number('sales_order'), ${finished}, 100, current_date + 14)

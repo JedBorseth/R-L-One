@@ -1,13 +1,12 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { getSpec, raiseVersion, setSpecStatus } from "./quoting-records.ts";
-import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { newItem } from "./records.ts";
+import { refusedAs, rpc, sql, suite } from "./support.ts";
 
 /** An item on its first version with 500 free in stock on two pallets and 100 held for a job. */
 const stockedItem = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const spec = yield* fixtures.spec(customerCode);
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+  const { partId, ...spec } = yield* newItem();
   const [job] = yield* sql<{ woNo: number }>`
     INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
     VALUES (next_number('sales_order'), ${partId}, 100, current_date + 14)

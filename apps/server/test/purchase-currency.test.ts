@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate, PurchaseOrder } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { markQuote, newQuote } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { fixtures, freeEct, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -46,8 +47,7 @@ const priceOnFile = (
 /** An open job for `boxes` boxes cut two from a 40" x 48" sheet (13 1/3 ft2) of the grade. */
 const jobOn = (supplierMaterialId: number, boxes: number) =>
   Effect.gen(function* () {
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions
       SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
@@ -227,7 +227,7 @@ suite("Canadian costs on a US supplier's PO", (it) => {
     /** A kit of one $1.38 part, 1,000 ordered: what the kits are costed at, and the PO. */
     const buy = (supplierCode: string) =>
       Effect.gen(function* () {
-        const kit = yield* fixtures.spec(yield* fixtures.customer(), { status: "pending" });
+        const kit = yield* newSpec({ status: "pending" });
         const [part] = yield* sql<{ id: number }>`
           INSERT INTO parts (part_no, kind, description)
           VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id

@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { getSpec, setSpecStatus } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A board grade (material) to price. */
@@ -230,8 +231,7 @@ suite("bulk price changes, recosts and spec deletion", (it) => {
   });
 
   it("deletes unused specs for good and refuses specs still in use", function* () {
-    const customer = yield* fixtures.customer();
-    const unused = yield* fixtures.spec(customer, { status: "pending" });
+    const { customerCode: customer, ...unused } = yield* newSpec({ status: "pending" });
     const used = yield* fixtures.spec(customer, { status: "live" });
     yield* fixtures.finishedPart(used.specVersionId, customer);
 

@@ -12,6 +12,7 @@ import * as Tracer from "effect/Tracer";
 import { RollStockRepo } from "../src/stock/RollStockRepo.ts";
 import { jobDemandOf } from "../src/stock/rollDemand.ts";
 import { RollStockLive } from "../src/stock/rollStockHandlers.ts";
+import { newSpec } from "./records.ts";
 import { firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -26,8 +27,7 @@ const rollJob = (
   quantity = 100,
 ) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId } = yield* newSpec();
     const materialId = yield* firstId(sql`
       INSERT INTO materials (grade) VALUES (${grade})
       ON CONFLICT (grade) DO UPDATE SET grade = EXCLUDED.grade

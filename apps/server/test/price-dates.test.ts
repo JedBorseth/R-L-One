@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { DuePrices } from "../src/quoting/DuePrices.ts";
 import { newQuote, saveQuote } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import {
   asRoles,
   fixtures,
@@ -341,8 +342,7 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
 
 suite("customer increases with exclusions", (it) => {
   it("leaves the items and board grades on the list at their price", function* () {
-    const customerCode = yield* fixtures.customer();
-    const raised = yield* fixtures.spec(customerCode);
+    const { customerCode, ...raised } = yield* newSpec();
     const item = yield* fixtures.spec(customerCode);
     const onGrade = yield* fixtures.spec(customerCode);
     const grade = zz("G");

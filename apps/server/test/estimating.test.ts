@@ -1,4 +1,5 @@
 import { expect } from "@effect/vitest";
+import { newSpec } from "./records.ts";
 import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A fresh 6-character code for flutes and machines. */
@@ -131,7 +132,7 @@ suite("estimating RPCs", (it) => {
       materialId: material.id,
       supplierCode: otherSupplier,
     });
-    const { specVersionId } = yield* fixtures.spec(yield* fixtures.customer());
+    const { specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
     `;

@@ -8,6 +8,7 @@ import {
 import { BOUGHT_TO_SIZE } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { setRoute, updateSpec } from "./quoting-records.ts";
+import { newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -27,8 +28,7 @@ const jobFor = (design: {
   readonly machines?: ReadonlyArray<string>;
 }) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specNo, specVersionId } = yield* fixtures.spec(customerCode, {
+    const { customerCode, specNo, specVersionId } = yield* newSpec({
       machines: design.machines ?? [],
     });
     const supplierCode = zz("S");

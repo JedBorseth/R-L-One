@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import type { SalesOrderLine } from "@rl-one/domain";
+import { newSpec } from "./records.ts";
 import { asRoles, day, fixtures, rpc, suite } from "./support.ts";
 
 /**
@@ -14,9 +15,8 @@ const DUE = ["2033-03-07", "2033-03-08", "2033-03-09", "2033-03-10", "2033-03-11
 
 suite("an item's order history", (it) => {
   it("pages every order line of the item, each with its customer, price and cost", function* () {
-    const customerCode = yield* fixtures.customer();
     const machine = yield* fixtures.machine();
-    const item = yield* fixtures.spec(customerCode, { machines: [machine] });
+    const { customerCode, ...item } = yield* newSpec({ machines: [machine] });
     const other = yield* fixtures.spec(customerCode, { machines: [machine] });
 
     // Five orders of the item, 1,000 at 1.50 and 500 at 2.00 in turn, and one of another item.

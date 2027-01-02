@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { StockLedger } from "../src/shared/index.ts";
+import { newItem, newSpec } from "./records.ts";
 import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -27,9 +28,8 @@ const sheetInStock = Effect.gen(function* () {
   /** An open job for 1,000 boxes, two up: 500 sheets of the spec's board. */
   const newJob = (board: { stockSheet: number } | { millBoard: number }) =>
     Effect.gen(function* () {
-      const customerCode = yield* fixtures.customer();
       const machine = yield* fixtures.machine();
-      const { specVersionId } = yield* fixtures.spec(customerCode, { machines: [machine] });
+      const { customerCode, specVersionId } = yield* newSpec({ machines: [machine] });
       yield* sql`
         UPDATE spec_versions SET number_out_deckle = 2,
           stock_board_part_id = ${"stockSheet" in board ? board.stockSheet : null},
@@ -140,8 +140,7 @@ suite("sheets open jobs still need", (it) => {
 /** An open job for `quantity` boxes cut one up from the stock sheet `boardPartId`. */
 const jobOnSheet = (boardPartId: number, quantity: number) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const { customerCode, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET stock_board_part_id = ${boardPartId} WHERE id = ${specVersionId}
     `;
@@ -156,8 +155,7 @@ const jobOnSheet = (boardPartId: number, quantity: number) =>
 
 suite("minimum stock list", (it) => {
   it("stock already held for an order is not taken off again as that order's need", function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
+    const { customerCode, ...spec } = yield* newSpec({ machines: [yield* fixtures.machine()] });
     const { line } = yield* rpc.createOrderFromSpec({
       specNo: spec.specNo,
       quantity: 1000,
@@ -234,9 +232,7 @@ suite("minimum stock list", (it) => {
     const ledger = yield* StockLedger;
     const partNo = zz("TAPE");
     const tape = yield* rpc.createPart({ kind: "other", partNo, minStock: 100 });
-    const customerCode = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const kitPart = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const { partId: kitPart } = yield* newItem();
     const [kit] = yield* sql<{ woNo: number }>`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
       VALUES (next_number('sales_order'), ${kitPart}, 200, current_date + 14)

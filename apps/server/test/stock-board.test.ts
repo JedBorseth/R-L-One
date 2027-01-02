@@ -7,6 +7,7 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../src/production/pieces.ts";
+import { newItem, newSpec } from "./records.ts";
 import {
   asRoles,
   firstId,
@@ -42,9 +43,7 @@ const belowMinSheet = Effect.gen(function* () {
     `;
   }
   // A job to hold 20 of the sheets.
-  const customer = yield* fixtures.customer();
-  const { specVersionId } = yield* fixtures.spec(customer);
-  const finished = yield* fixtures.finishedPart(specVersionId, customer);
+  const { partId: finished } = yield* newItem();
   const woNo = yield* firstId(sql`
     INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
     VALUES (next_number('sales_order'), ${finished}, 100, current_date + 14)
@@ -125,8 +124,7 @@ suite("board stock", (it) => {
     expect(yield* lineOf(partId)).toMatchObject({ available: 434, level: "ok", shortFor: [] });
     expect(yield* toReorder).toBe(before);
 
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET stock_board_part_id = ${partId} WHERE id = ${specVersionId}
     `;
@@ -182,8 +180,7 @@ suite("board stock", (it) => {
     yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${partId}`;
     const supplierCode = yield* fixtures.supplier();
     const supplierMaterialId = yield* fixtures.supplies(supplierCode, materialId);
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
+    const { customerCode: customer, specVersionId } = yield* newSpec();
     yield* sql`
       UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
       WHERE id = ${specVersionId}

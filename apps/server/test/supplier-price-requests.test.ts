@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { businessDate, type SupplierRequest } from "@rl-one/domain";
 import { boardSpecOf, DEFAULT_SETTINGS, makeBoardPricer } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
+import { newSpec } from "./records.ts";
 import { asRoles, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -149,8 +150,7 @@ suite("supplier price requests", (it) => {
 
   it("orders what is bought in or described in words, and says why not for our own", function* () {
     const supplierCode = yield* fixtures.supplier();
-    const customer = yield* fixtures.customer();
-    const made = yield* fixtures.spec(customer);
+    const { customerCode: customer, ...made } = yield* newSpec();
     const bought = yield* fixtures.spec(customer);
     yield* sql`
       UPDATE spec_versions SET bought_in = true, bought_in_type = 'receive_to_stock'

@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { newItem } from "./records.ts";
 import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /** A works order for a part, open or complete; returns its number. */
@@ -120,9 +121,7 @@ suite("stock categories", (it) => {
   });
 
   it("splits a finished part's overrun from the rest of its stock", function* () {
-    const customer = yield* fixtures.customer();
-    const { specVersionId } = yield* fixtures.spec(customer);
-    const partId = yield* fixtures.finishedPart(specVersionId, customer);
+    const { customerCode: customer, partId } = yield* newItem();
 
     const made = yield* rpc.adjustStock({ partId, quantityDelta: 100, reasonText: "count" });
     const over = yield* rpc.adjustStock({ partId, quantityDelta: 40, reasonText: "count" });
