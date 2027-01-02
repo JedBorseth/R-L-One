@@ -26,7 +26,8 @@ Purchasing → Board orders → **Board decisions**. Anyone with `purchasing.vie
 office's), and **All**. The page opens on the tab that is yours.
 
 Each tab is a table with a row per job: the order, customer, item, **Board needed by**,
-**Customer due**, the **Decision**, and **Notes and questions**. Click a heading to sort. The
+**Customer due**, the **Decision**, and **Notes and questions**, which is never cut short: why a
+job was sent back is there in full. Click a heading to sort. The
 button at the end of the row is the next thing to do; **⋯** has the rest (**Change decision**,
 **Send back**, **Cancel decision**). The arrow at the start of a row opens its history.
 
