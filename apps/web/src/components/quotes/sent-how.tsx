@@ -4,8 +4,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
 import { Choice } from "@/components/choice";
 import { Labelled } from "@/components/field-box";
-import { Input } from "@/components/ui/input";
+import { queryIf } from "@/rpc/allowed";
 import { contactsAtom } from "@/rpc/customers";
+import { Hint, LineField } from "./parts";
 
 /** The ways a quote reaches a customer, as the sent log names them. */
 export const SEND_METHODS: Record<QuoteSendMethod, string> = {
@@ -46,28 +47,11 @@ export function LoadQuoteContact({
   readonly onContact: (contact: QuoteContact) => void;
 }) {
   const quote = quotes.find((q) => q.customerCode !== null && q.contactId !== null);
-  if (!quote || quote.customerCode === null) return null;
-  return (
-    <LoadContact
-      customerCode={quote.customerCode as CustomerCode}
-      contactId={quote.contactId}
-      onContact={onContact}
-    />
+  const result = useAtomValue(
+    queryIf(quote !== undefined, () => contactsAtom(quote?.customerCode as CustomerCode)),
   );
-}
-
-function LoadContact({
-  customerCode,
-  contactId,
-  onContact,
-}: {
-  readonly customerCode: CustomerCode;
-  readonly contactId: number | null;
-  readonly onContact: (contact: QuoteContact) => void;
-}) {
-  const result = useAtomValue(contactsAtom(customerCode));
   const found = AsyncResult.isSuccess(result)
-    ? result.value.find((c) => c.id === contactId)
+    ? result.value?.find((c) => c.id === quote?.contactId)
     : undefined;
   const name = found ? [found.forename, found.surname].filter(Boolean).join(" ") : "";
   const email = found?.email ?? "";
@@ -120,41 +104,36 @@ export function SentHowFields({
   readonly onChange: (how: SentHow) => void;
 }) {
   const howId = useId();
-  const toId = useId();
   const email = how.method === "email";
   return (
     <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
       <Labelled id={howId} label="How" className="content-start">
         <Choice
           value={how.method}
-          onChange={(v) => onChange({ ...how, method: v as QuoteSendMethod })}
+          onChange={(method) => onChange({ ...how, method })}
           options={methods.map((m) => [m, SEND_METHODS[m]])}
           id={howId}
           className="w-full"
         />
       </Labelled>
-      <Labelled
-        id={toId}
+      <LineField
         label={
           <>
             Sent to
             {!email && <span className="text-muted-foreground font-normal">(optional)</span>}
           </>
         }
-        className="content-start"
+        fieldClass="content-start"
+        value={sentTo(how, contact)}
+        onType={(to) => onChange({ ...how, to })}
+        placeholder={email ? "buyer@example.com, another@example.com" : "Who you gave it to"}
+        autoComplete="off"
       >
-        <Input
-          id={toId}
-          value={sentTo(how, contact)}
-          onChange={(e) => onChange({ ...how, to: e.target.value })}
-          placeholder={email ? "buyer@example.com, another@example.com" : "Who you gave it to"}
-          autoComplete="off"
-        />
-        <p className="text-muted-foreground text-xs">
+        <Hint>
           {email ? "Email addresses, separated by commas." : "A name, or several with commas."}
-        </p>
+        </Hint>
         {email && sentTo(how, contact) === "" && <NoRecipient contact={contact} />}
-      </Labelled>
+      </LineField>
     </div>
   );
 }

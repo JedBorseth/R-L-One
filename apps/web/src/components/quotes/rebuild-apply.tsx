@@ -1,4 +1,4 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   type ApplyItemRebuildInput,
   type ConversionBoard,
@@ -10,27 +10,18 @@ import {
   type QuoteConversionPreview,
 } from "@rl-one/domain";
 import { storedOtherPrice } from "@rl-one/domain/quoting";
-import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -42,6 +33,7 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { stylesAtom } from "@/rpc/estimating";
 import {
@@ -59,15 +51,9 @@ import {
   pieceBoardDifference,
   pricedOnText,
 } from "./convert-board";
-import {
-  BoardDifference,
-  BoardPicker,
-  boardKey,
-  choiceOf,
-  MissingBoard,
-  StylePicker,
-} from "./convert-pickers";
+import { BoardField, boardKey, choiceOf, StylePicker } from "./convert-pickers";
 import { unfinishedSave } from "./lost-answer";
+import { Callout, Hint, Tick, ToItem } from "./parts";
 import { PricesAgainstCost } from "./prices-against-cost";
 import { StepMachines, stepsWithoutMachine } from "./step-machines";
 
@@ -102,18 +88,16 @@ export function ApplyRebuildForm({
     <div className="grid gap-5">
       {twoPrices !== null && (
         <Labelled tight id={id} label="Which way the item is made">
-          <Select
+          <Choice
             value={otherPrice ? "other" : "own"}
-            onValueChange={(v) => setOther(v === "other")}
-          >
-            <SelectTrigger id={id} className="w-full sm:w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="own">{twoPrices.ownLabel}</SelectItem>
-              <SelectItem value="other">{twoPrices.label}</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(v) => setOther(v === "other")}
+            options={[
+              ["own", twoPrices.ownLabel],
+              ["other", twoPrices.label],
+            ]}
+            id={id}
+            className="w-full sm:w-72"
+          />
         </Labelled>
       )}
       {AsyncResult.isSuccess(result) ? (
@@ -156,7 +140,6 @@ function ApplyForm({
   const access = useAccess();
   const mayApprove = access.can("quotes.approve");
   const mayMoveStock = access.can("stock.edit");
-  const apply = useAtomSet(applyItemRebuildAtom, { mode: "promiseExit" });
   const styles = AsyncResult.getOrElse(useAtomValue(stylesAtom({})), () => []);
   const [prices, setPrices] = useState<"item" | "quote">("item");
   const [approve, setApprove] = useState(mayApprove);
@@ -169,8 +152,6 @@ function ApplyForm({
   const [stylePicked, setStyle] = useState<number | null>();
   const [diePicked, setDie] = useState<string>();
   const [machines, setMachines] = useState<Readonly<Record<string, string | null>>>({});
-  const [pending, setPending] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
   // What was sent when no answer came. It may be on the item by now, and then the preview refuses
   // the quote as used, but pressing again still gets the first press's answer.
   const [unanswered, setUnanswered] = useState<string | null>(null);
@@ -209,6 +190,11 @@ function ApplyForm({
     ...(pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
     ...kept,
   };
+  const apply = useSave(applyItemRebuildAtom, applyItemRebuildKeys(quote.quoteNo), (exit) => {
+    const { lost, message } = unfinishedSave(exit);
+    setUnanswered(lost ? JSON.stringify(input) : null);
+    return message;
+  });
   const sendsAgain = unanswered === JSON.stringify(input);
   const settled = useSettled(input);
   const previewResult = useAtomValue(itemRebuildPreviewQuery(settled));
@@ -225,116 +211,99 @@ function ApplyForm({
   const from = itemNumber(rebuild.specNo, rebuild.versionNo);
   const below = breaksBelowCost(preview?.breaks ?? []);
   const agreed = below.length === 0 || acceptedBelow === belowCostText(below);
-  const problem = sendsAgain
-    ? null
-    : preview === null
-      ? AsyncResult.isFailure(previewResult)
+  const whyNot = () => {
+    if (sendsAgain) return null;
+    if (preview === null)
+      return AsyncResult.isFailure(previewResult)
         ? "Couldn't work out what it would change. Reload the page."
-        : "Working out what it would change…"
-      : (preview.refusal ??
-        (agreed
-          ? asksStock && stock === null
-            ? "Say what happens to the stock on hand."
-            : null
-          : prices === "item"
-            ? "The item's prices are below the new cost: use the quote's, or tick to apply it at them anyway."
-            : "The quote's prices are below their cost: tick to apply it at them anyway, or price the quote again."));
+        : "Working out what it would change…";
+    if (preview.refusal !== null) return preview.refusal;
+    if (!agreed)
+      return prices === "item"
+        ? "The item's prices are below the new cost: use the quote's, or tick to apply it at them anyway."
+        : "The quote's prices are below their cost: tick to apply it at them anyway, or price the quote again.";
+    return asksStock && stock === null ? "Say what happens to the stock on hand." : null;
+  };
+  const problem = whyNot();
 
   const go = async () => {
     if (problem !== null || !current) return;
-    setRefusal(null);
-    setPending(true);
-    const exit = await apply({
-      payload: input,
-      reactivityKeys: applyItemRebuildKeys(quote.quoteNo),
+    const saved = await apply.run(input);
+    if (!saved) return;
+    const { specNo, versionNo, jobsToStart } = saved.value;
+    toast.success(`Item ${itemNumber(specNo, versionNo)} is rebuilt`, {
+      description: (
+        <span className="flex flex-wrap gap-x-3">
+          <ToItem specNo={specNo} className="underline underline-offset-4">
+            Open the item
+          </ToItem>
+          {!approve && <span>waits for approval before it can be ordered</span>}
+          {jobsToStart.length > 0 && (
+            <span>
+              {jobsToStart.length === 1 ? "job" : "jobs"} {jobsToStart.join(", ")} can be switched
+              to it on the item page
+            </span>
+          )}
+        </span>
+      ),
+      duration: 10_000,
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      const { specNo, versionNo, jobsToStart } = exit.value;
-      toast.success(`Item ${itemNumber(specNo, versionNo)} is rebuilt`, {
-        description: (
-          <span className="flex flex-wrap gap-x-3">
-            <Link to="/specs/$specNo" params={{ specNo }} className="underline underline-offset-4">
-              Open the item
-            </Link>
-            {!approve && <span>waits for approval before it can be ordered</span>}
-            {jobsToStart.length > 0 && (
-              <span>
-                {jobsToStart.length === 1 ? "job" : "jobs"} {jobsToStart.join(", ")} can be switched
-                to it on the item page
-              </span>
-            )}
-          </span>
-        ),
-        duration: 10_000,
-      });
-      onApplied(exit.value);
-      onClose();
-      return;
-    }
-    const { lost, message } = unfinishedSave(exit);
-    setUnanswered(lost ? JSON.stringify(input) : null);
-    setRefusal(message);
+    onApplied(saved.value);
+    onClose();
   };
 
   return (
     <form className="grid gap-5" onSubmit={submits(go)}>
       <div className="grid gap-4 sm:grid-cols-2">
         {made && (
-          <Labelled tight id={`${id}-board`} label="Board" className="content-start">
-            <BoardPicker
-              id={`${id}-board`}
-              boards={about.boards}
-              isMatch={(b) => b.matches}
-              required={about.boardRequired}
-              value={boardChoice}
-              invalid={about.boardRequired && board === null}
-              onChange={setBoard}
-            />
+          <BoardField
+            id={`${id}-board`}
+            label="Board"
+            className="content-start"
+            boards={about.boards}
+            isMatch={(b) => b.matches}
+            required={about.boardRequired}
+            value={boardChoice}
+            invalid={about.boardRequired && board === null}
+            onChange={setBoard}
+            difference={itemBoardDifference(about, board)}
+            quoted={about}
+          >
             {about.boardLabel && (
-              <p className="text-muted-foreground text-xs">
+              <Hint>
                 Quoted on {about.boardLabel}.{pricedOnText(about.pricedBy[0])}
-              </p>
+              </Hint>
             )}
-            <BoardDifference text={itemBoardDifference(about, board)} />
-            {about.boardRequired && board === null && about.board && (
-              <MissingBoard board={about.board} named={about.boardLabel} onAdded={setBoard} />
-            )}
-          </Labelled>
+          </BoardField>
         )}
         {pieces.map(({ piece, board: picked }) => (
-          <Labelled
+          <BoardField
             key={piece.key}
-            tight
             id={`${id}-${piece.key}`}
             label={<>{piece.label} board</>}
             className="content-start"
-          >
-            <BoardPicker
-              id={`${id}-${piece.key}`}
-              boards={about.boards}
-              isMatch={matchOf(piece.matchingBoards)}
-              required={piece.boardRequired}
-              value={picked === null ? null : boardKey(picked)}
-              invalid={piece.boardRequired && picked === null}
-              onChange={(key) => setPiece({ ...piecePicked, [piece.key]: key })}
-            />
-            <BoardDifference text={pieceBoardDifference(piece, picked)} />
-          </Labelled>
+            boards={about.boards}
+            isMatch={matchOf(piece.matchingBoards)}
+            required={piece.boardRequired}
+            value={suggested(picked)}
+            invalid={piece.boardRequired && picked === null}
+            onChange={(key) => setPiece({ ...piecePicked, [piece.key]: key })}
+            difference={pieceBoardDifference(piece, picked)}
+          />
         ))}
         {about.innerBoard && (
-          <Labelled tight id={`${id}-inner`} label="Inner sleeve board" className="content-start">
-            <BoardPicker
-              id={`${id}-inner`}
-              boards={about.boards}
-              isMatch={matchOf(about.innerBoard.matchingBoards)}
-              required
-              value={inner === null ? null : boardKey(inner)}
-              invalid={inner === null}
-              onChange={setInner}
-            />
-            <BoardDifference text={innerBoardDifference(about.innerBoard, inner)} />
-          </Labelled>
+          <BoardField
+            id={`${id}-inner`}
+            label="Inner sleeve board"
+            className="content-start"
+            boards={about.boards}
+            isMatch={matchOf(about.innerBoard.matchingBoards)}
+            required
+            value={suggested(inner)}
+            invalid={inner === null}
+            onChange={setInner}
+            difference={innerBoardDifference(about.innerBoard, inner)}
+          />
         )}
         <Labelled tight id={`${id}-style`} label="Style" className="content-start">
           <StylePicker
@@ -370,12 +339,8 @@ function ApplyForm({
           value={prices}
           onValueChange={(v) => setPrices(v === "quote" ? "quote" : "item")}
         >
-          <Choice id={`${id}-own`} value="item">
-            Keep the item's prices and charges
-          </Choice>
-          <Choice id={`${id}-quoted`} value="quote">
-            Use the quote's prices
-          </Choice>
+          <Radio value="item">Keep the item's prices and charges</Radio>
+          <Radio value="quote">Use the quote's prices</Radio>
         </RadioGroup>
         {preview !== null && preview.breaks.length > 0 && (
           <PricesAgainstCost
@@ -388,16 +353,9 @@ function ApplyForm({
       </fieldset>
 
       {mayApprove && (
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id={`${id}-approve`}
-            checked={approve}
-            onCheckedChange={(v) => setApprove(v === true)}
-          />
-          <Label htmlFor={`${id}-approve`} className="cursor-pointer">
-            Approve the new version, so new orders use it
-          </Label>
-        </div>
+        <Tick checked={approve} onChange={setApprove}>
+          Approve the new version, so new orders use it
+        </Tick>
       )}
 
       {asksStock && preview !== null && (
@@ -406,21 +364,17 @@ function ApplyForm({
             {formatInteger(preview.freeStock)} in stock on {stockOn}
           </legend>
           {preview.sizeChanged && (
-            <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+            <Callout>
               The size is written differently on the new version. Move the stock only if what is on
               the shelf is the same product.
-            </p>
+            </Callout>
           )}
           <RadioGroup
             value={stock ?? ""}
             onValueChange={(v) => setStock(v === "yes" ? "yes" : "no")}
           >
-            <Choice id={`${id}-move`} value="yes">
-              Move it to the new version
-            </Choice>
-            <Choice id={`${id}-leave`} value="no">
-              Leave it on {stockOn}
-            </Choice>
+            <Radio value="yes">Move it to the new version</Radio>
+            <Radio value="no">Leave it on {stockOn}</Radio>
           </RadioGroup>
         </fieldset>
       )}
@@ -438,7 +392,7 @@ function ApplyForm({
         <OldAgainstNew preview={preview} from={from} kept={kept} onKept={setKept} />
       )}
 
-      <Refusal message={refusal} />
+      <Refusal message={apply.error} />
       {problem !== null && (
         <p
           role="alert"
@@ -454,22 +408,21 @@ function ApplyForm({
       )}
       <DialogButtons
         onCancel={onClose}
-        save={pending ? "Applying…" : `Apply to item ${rebuild.specNo}`}
-        disabled={pending || problem !== null || !current}
+        save={apply.busy ? "Applying…" : `Apply to item ${rebuild.specNo}`}
+        disabled={apply.busy || problem !== null || !current}
       />
     </form>
   );
 }
 
-function Choice({
-  id,
+function Radio({
   value,
   children,
 }: {
-  readonly id: string;
   readonly value: string;
   readonly children: React.ReactNode;
 }) {
+  const id = useId();
   return (
     <div className="flex items-center gap-3">
       <RadioGroupItem id={id} value={value} />
@@ -574,39 +527,34 @@ function OldAgainstNew({
   readonly onKept: (kept: RebuildKept) => void;
 }) {
   const [all, setAll] = useState(false);
-  const id = useId();
   const lost = preview.rows.filter((r) => r.state === "lost");
   const same = preview.rows.filter((r) => r.state === "same").length;
-  const groups = new Map<string, Array<ItemRebuildRow>>();
-  for (const row of preview.rows) {
-    if (!all && row.state === "same") continue;
-    groups.set(row.group, [...(groups.get(row.group) ?? []), row]);
-  }
+  const shown = preview.rows.filter((r) => all || r.state !== "same");
   return (
     <section aria-label="Old against new" className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-medium">Old against new</h3>
         {same > 0 && (
-          <div className="flex items-center gap-2">
-            <Checkbox id={id} checked={all} onCheckedChange={(v) => setAll(v === true)} />
-            <Label htmlFor={id} className="text-muted-foreground cursor-pointer font-normal">
-              Show the {same} that stay the same
-            </Label>
-          </div>
+          <Tick
+            checked={all}
+            onChange={setAll}
+            className="gap-2"
+            labelClass="text-muted-foreground cursor-pointer font-normal"
+          >
+            Show the {same} that stay the same
+          </Tick>
         )}
       </div>
       {lost.length > 0 && (
-        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+        <Callout>
           The new version would not have: {lost.map((r) => r.label).join(", ")}. If one is still
           needed, keep it below, close this and add it to the quote, or add it on the item
           afterwards.
-        </p>
+        </Callout>
       )}
       <KeptList from={from} kept={kept} onKept={onKept} />
       {preview.stepsOff !== "" && (
-        <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
-          Not on the route, for want of a machine: {preview.stepsOff}.
-        </p>
+        <Callout>Not on the route, for want of a machine: {preview.stepsOff}.</Callout>
       )}
       <Table className="table-fixed">
         <TableHeader>
@@ -621,42 +569,44 @@ function OldAgainstNew({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {[...groups].map(([group, rows]) => (
+          {[...new Set(shown.map((r) => r.group))].map((group) => (
             <Fragment key={group}>
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={3} className="text-muted-foreground pt-4 text-xs font-medium">
                   {group}
                 </TableCell>
               </TableRow>
-              {rows.map((row) => (
-                <TableRow key={row.label} data-state-of={row.state}>
-                  <TableHead scope="row" className="h-auto py-2 align-top whitespace-normal">
-                    {row.label}
-                  </TableHead>
-                  <TableCell className="align-top break-words whitespace-pre-line">
-                    {row.before || <span className="text-muted-foreground">None</span>}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "align-top break-words whitespace-pre-line",
-                      row.state === "lost" && "text-warning-ink",
-                      (row.state === "changed" || row.state === "added") && "font-medium",
-                    )}
-                  >
-                    <span className="flex flex-wrap items-start justify-between gap-2">
-                      {row.after || "None"}
-                      <KeepButton row={row} from={from} kept={kept} onKept={onKept} />
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {shown
+                .filter((r) => r.group === group)
+                .map((row) => (
+                  <TableRow key={row.label} data-state-of={row.state}>
+                    <TableHead scope="row" className="h-auto py-2 align-top whitespace-normal">
+                      {row.label}
+                    </TableHead>
+                    <TableCell className="align-top break-words whitespace-pre-line">
+                      {row.before || <span className="text-muted-foreground">None</span>}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "align-top break-words whitespace-pre-line",
+                        row.state === "lost" && "text-warning-ink",
+                        (row.state === "changed" || row.state === "added") && "font-medium",
+                      )}
+                    >
+                      <span className="flex flex-wrap items-start justify-between gap-2">
+                        {row.after || "None"}
+                        <KeepButton row={row} from={from} kept={kept} onKept={onKept} />
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
             </Fragment>
           ))}
         </TableBody>
       </Table>
-      <p className="text-muted-foreground text-xs">
+      <Hint>
         Files, orders and history belong to the item, so they stay. {from} is kept as it is.
-      </p>
+      </Hint>
     </section>
   );
 }
@@ -751,14 +701,9 @@ export function RebuildNotice({
     >
       <p>
         Filled in from{" "}
-        <Link
-          to="/specs/$specNo"
-          params={{ specNo: rebuild.specNo }}
-          search={{ v: rebuild.versionNo }}
-          className="font-medium underline underline-offset-4"
-        >
+        <ToItem specNo={rebuild.specNo} versionNo={rebuild.versionNo}>
           item {itemNumber(rebuild.specNo, rebuild.versionNo)}
-        </Link>
+        </ToItem>
         . Check it and correct it, then apply it: nothing on the item changes until you do.
       </p>
       {rebuild.notes.length > 0 && (

@@ -5,68 +5,58 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { lostReasonsAtom, quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
+import { Aside, FormDialog, NoteField, type QuoteDialogProps } from "./parts";
+import { noted } from "./use-quote-save";
 
 /** Mark a quote lost with a reason. OWNER: quote workflow web agent. */
-export interface LostQuoteDialogProps {
-  readonly quote: Quote;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onDone: (quote: Quote) => void;
-}
-
-export function LostQuoteDialog({ quote, open, onOpenChange, onDone }: LostQuoteDialogProps) {
+export function LostQuoteDialog({ quote, onDone, ...dialog }: QuoteDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Mark quote {quote.reference} lost</>}>
-          Say why, so the win/loss reports can tell price from lead time from no answer.
-        </DialogHead>
-        {open && (
-          <LostForm
-            quotes={[quote]}
-            before={{ reason: quote.lostReasonCode, note: quote.lostNote }}
-            onCancel={() => onOpenChange(false)}
-            onDone={(q) => q && onDone(q)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      {...dialog}
+      title={`Mark quote ${quote.reference} lost`}
+      about="Say why, so the win/loss reports can tell price from lead time from no answer."
+    >
+      {(close) => (
+        <LostForm
+          quotes={[quote]}
+          before={{ reason: quote.lostReasonCode, note: quote.lostNote }}
+          onCancel={close}
+          onDone={(q) => q && onDone(q)}
+        />
+      )}
+    </FormDialog>
   );
 }
 
 /** Mark several quotes lost, for one reason and with one note. */
 export function LostQuotesDialog({
   quotes,
-  open,
-  onOpenChange,
   onDone,
+  ...dialog
 }: {
   /** Drafts and sent quotes. */
   readonly quotes: ReadonlyArray<QuoteSummary>;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
   readonly onDone: () => void;
-}) {
+} & Pick<QuoteDialogProps, "open" | "onOpenChange">) {
   const one = quotes.length === 1;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead
-          title={<>Mark {one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`} lost</>}
-        >
+    <FormDialog
+      {...dialog}
+      title={`Mark ${one ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`} lost`}
+      about={
+        <>
           {!one && `${quotes.map((q) => q.reference).join(", ")}. `}
           {one ? "Its" : "Their"} open follow-ups close with {one ? "it" : "them"}.
-        </DialogHead>
-        {open && <LostForm quotes={quotes} onCancel={() => onOpenChange(false)} onDone={onDone} />}
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {(close) => <LostForm quotes={quotes} onCancel={close} onDone={onDone} />}
+    </FormDialog>
   );
 }
 
@@ -92,7 +82,6 @@ function LostForm({
   const [note, setNote] = useState(before.note);
   const [pending, setPending] = useState(false);
   const reasonId = useId();
-  const noteId = useId();
 
   const codes = AsyncResult.isSuccess(reasons) ? reasons.value : [];
   const needReason = codes.length > 0;
@@ -116,7 +105,7 @@ function LostForm({
           quoteNo: quote.quoteNo,
           status: "lost",
           ...(reason === "" ? {} : { lostReasonCode: reason }),
-          ...(note.trim() === "" ? {} : { note: note.trim() }),
+          ...noted(note),
         },
         reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
       });
@@ -167,23 +156,13 @@ function LostForm({
           )
           .render()}
       </Labelled>
-      <Labelled
-        id={noteId}
-        label={
-          <>
-            Note{" "}
-            {needReason && <span className="text-muted-foreground font-normal">(optional)</span>}
-          </>
-        }
-      >
-        <Textarea
-          id={noteId}
-          rows={3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Who they went with, their price, what would have won it…"
-        />
-      </Labelled>
+      <NoteField
+        label={needReason ? <Aside label="Note" /> : "Note "}
+        rows={3}
+        value={note}
+        onType={setNote}
+        placeholder="Who they went with, their price, what would have won it…"
+      />
       {problems.length > 0 && (
         <div role="alert" className="text-critical-ink text-sm">
           <p>Couldn't mark {problems.length === 1 ? "this quote" : "these quotes"} lost:</p>

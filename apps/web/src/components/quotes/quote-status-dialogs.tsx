@@ -71,8 +71,8 @@ export function QuoteStatusHost({
             onChanged={setQuote}
             onRequoted={onRequoted}
           />
-          <SubmitDialog quote={quote} {...dialog("submit")} onChanged={close} />
-          <TakeBackDialog quote={quote} {...dialog("takeBack")} onChanged={close} />
+          <SubmitDialog quote={quote} {...dialog("submit")} onDone={close} />
+          <TakeBackDialog quote={quote} {...dialog("takeBack")} onDone={close} />
           <ConvertQuoteDialog
             quote={quote}
             {...dialog("convert")}

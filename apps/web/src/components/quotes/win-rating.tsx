@@ -1,10 +1,6 @@
-import { useAtomSet } from "@effect/atom-react";
 import { type Quote, WIN_RATINGS, type WinRatingPct } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { BellRingIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -12,9 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { quoteKeys, rateQuoteMutation } from "@/rpc/quotes";
+import { rateQuoteMutation } from "@/rpc/quotes";
+import { useQuoteSave } from "./use-quote-save";
 
 const NOT_RATED = "none";
 
@@ -32,29 +28,18 @@ export function WinRatingSelect({
   readonly quote: Quote;
   readonly onRated: (quote: Quote) => void;
 }) {
-  const rate = useAtomSet(rateQuoteMutation, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-
+  const rate = useQuoteSave(rateQuoteMutation, quote.quoteNo, "Couldn't save the win chance");
   const change = async (value: string) => {
     const winRatingPct = value === NOT_RATED ? null : (Number(value) as WinRatingPct);
-    setPending(true);
-    const exit = await rate({
-      payload: { quoteNo: quote.quoteNo, winRatingPct },
-      reactivityKeys: quoteKeys(quote.quoteNo),
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      onRated(exit.value);
-      return;
-    }
-    toast.error("Couldn't save the win chance", { description: describeExit(exit) ?? undefined });
+    const saved = await rate.run({ quoteNo: quote.quoteNo, winRatingPct });
+    if (saved) onRated(saved.value);
   };
 
   return (
     <Select
       value={quote.winRatingPct === null ? NOT_RATED : String(quote.winRatingPct)}
       onValueChange={(v) => void change(v)}
-      disabled={pending}
+      disabled={rate.busy}
     >
       <SelectTrigger size="sm" className="h-7 gap-1 text-xs" aria-label="Win chance">
         <span className="text-muted-foreground">Win chance</span>

@@ -5,13 +5,13 @@ import {
   sameQuantity,
 } from "@rl-one/domain";
 import { unitPriceText } from "@rl-one/domain/quoting";
-import { condensedTable } from "@/components/data-table/condensed";
 import { PriceInput } from "@/components/price-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { dateTime, formatCadIn, formatInteger } from "@/lib/format";
 import { foreignTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import { BreakTable, Num } from "./parts";
 
 /** An approver's answer to one price as they type it. */
 export interface PriceAnswer {
@@ -60,55 +60,45 @@ export function PriceAnswersTable({
 }) {
   const currency = useQuoteCurrency(quote);
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
-        <thead className="text-muted-foreground bg-muted/50 text-xs">
-          <tr>
-            <th className="px-3 py-2 text-left font-medium">Approve</th>
-            <th className="px-3 py-2 text-right font-medium">Quantity</th>
-            <th className="px-3 py-2 text-right font-medium">Price / pc</th>
-            <th className="px-3 py-2 text-right font-medium">Minimum / pc</th>
+    <BreakTable
+      data-many-lines=""
+      left="Approve"
+      heads={["Approve", "Quantity", "Price / pc", "Minimum / pc"]}
+    >
+      {quote.breaks.map((b) => {
+        const key = String(b.quantity);
+        const answer = answers[key] ?? APPROVED;
+        const at = formatInteger(b.quantity);
+        const set = (patch: Partial<PriceAnswer>) =>
+          onChange({ ...answers, [key]: { ...answer, ...patch } });
+        return (
+          <tr key={b.seq} className="border-t">
+            <td className="px-3 py-1.5">
+              <Checkbox
+                checked={answer.approved}
+                onCheckedChange={(on) => set({ approved: on === true })}
+                aria-label={`Approve the price at ${at}`}
+              />
+            </td>
+            <Num>{at}</Num>
+            <Num>{formatCadIn(b.unitPrice, currency, unitPriceText)}</Num>
+            <td className="px-3 py-1.5 [&>*]:ml-auto">
+              <PriceInput
+                twin={foreignTwin(currency)}
+                decimals={3}
+                value={answer.minimum}
+                onChange={(e) => set({ minimum: e.target.value })}
+                disabled={!answer.approved}
+                inputMode="decimal"
+                placeholder="none"
+                aria-label={`Minimum price at ${at}`}
+                className="h-7 w-24 text-right"
+              />
+            </td>
           </tr>
-        </thead>
-        <tbody className="tabular-nums">
-          {quote.breaks.map((b) => {
-            const key = String(b.quantity);
-            const answer = answers[key] ?? APPROVED;
-            const at = formatInteger(b.quantity);
-            const set = (patch: Partial<PriceAnswer>) =>
-              onChange({ ...answers, [key]: { ...answer, ...patch } });
-            return (
-              <tr key={b.seq} className="border-t">
-                <td className="px-3 py-1.5">
-                  <Checkbox
-                    checked={answer.approved}
-                    onCheckedChange={(on) => set({ approved: on === true })}
-                    aria-label={`Approve the price at ${at}`}
-                  />
-                </td>
-                <td className="px-3 py-1.5 text-right">{at}</td>
-                <td className="px-3 py-1.5 text-right">
-                  {formatCadIn(b.unitPrice, currency, unitPriceText)}
-                </td>
-                <td className="px-3 py-1.5 [&>*]:ml-auto">
-                  <PriceInput
-                    twin={foreignTwin(currency)}
-                    decimals={3}
-                    value={answer.minimum}
-                    onChange={(e) => set({ minimum: e.target.value })}
-                    disabled={!answer.approved}
-                    inputMode="decimal"
-                    placeholder="none"
-                    aria-label={`Minimum price at ${at}`}
-                    className="h-7 w-24 text-right"
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+        );
+      })}
+    </BreakTable>
   );
 }
 
@@ -129,9 +119,10 @@ export function PriceApprovals({ quote }: { readonly quote: Quote }) {
       {answers.map((a) => {
         const now = quote.breaks.find((b) => sameQuantity(b.quantity, a.quantity));
         const moved =
-          a.approved && a.unitPrice !== null && now?.unitPrice != null
-            ? now.unitPrice !== a.unitPrice
-            : false;
+          a.approved &&
+          a.unitPrice !== null &&
+          now?.unitPrice != null &&
+          now.unitPrice !== a.unitPrice;
         return (
           <li
             key={a.quantity}

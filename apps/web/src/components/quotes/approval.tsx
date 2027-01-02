@@ -64,6 +64,9 @@ export function Note({
   );
 }
 
+export const NO_APPROVER =
+  "Nobody in RL One can approve quotes at the moment. Ask an admin to give someone the Quoting or Manager role.";
+
 /** Who can answer a quote now; undefined until known, or when no approver is named. */
 export function useWhoApproves() {
   const setup = useAtomValue(quotingSetupAtom);

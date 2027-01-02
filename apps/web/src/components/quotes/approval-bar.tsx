@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { ApprovalStatus, Quote, QuoteBreak, QuoteEvent } from "@rl-one/domain";
 import {
   changeFrom,
@@ -9,38 +9,37 @@ import {
   quoteEngine,
   unitPriceText,
 } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
-import { cellWithNote, condensedTable } from "@/components/data-table/condensed";
-import { Labelled } from "@/components/field-box";
+import { cellWithNote } from "@/components/data-table/condensed";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
-import { describeExit } from "@/lib/errors";
 import { dateTime, formatCadIn, formatInteger, formatMoney } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
-import {
-  decideQuoteAtom,
-  quoteWorkflowKeys,
-  quotingSetupAtom,
-  withdrawQuoteAtom,
-} from "@/rpc/quote-workflow";
+import { decideQuoteAtom, quotingSetupAtom, withdrawQuoteAtom } from "@/rpc/quote-workflow";
 import { AlsoBilled } from "./also-billed";
-import { eitherOf, lastApprovalEvent, lastSubmission, Note, useWhoApproves, who } from "./approval";
+import {
+  eitherOf,
+  lastApprovalEvent,
+  lastSubmission,
+  NO_APPROVER,
+  Note,
+  useWhoApproves,
+  who,
+} from "./approval";
 import { AskedFor } from "./asked-for";
 import { earlierPricesOf } from "./earlier-prices";
 import { approvalKey } from "./editor/badges";
 import { Warnings } from "./editor/result-panels";
+import { useMinMarginPct } from "./list-prices";
 import { NotesEditor, notesFilled } from "./notes-editor";
+import { BreakTable, Callout, Hint, NoteField, Num, Tick } from "./parts";
 import {
   type PriceAnswers,
   PriceAnswersTable,
@@ -50,6 +49,7 @@ import {
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { savedWarnings } from "./quote-copy";
 import { TakeBackDialog } from "./take-back-dialog";
+import { noted, useQuoteSave } from "./use-quote-save";
 import { useQuotingContext } from "./use-quoting";
 
 const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
@@ -118,8 +118,12 @@ export function ApprovalBar({
       title = `Approved by ${who(last?.action === "approved" ? last : undefined)}`;
       body = (
         <>
-          {last?.action === "approved" && <When event={last} />}
-          {last?.action === "approved" && <Note text={last.note} />}
+          {last?.action === "approved" && (
+            <>
+              <When event={last} />
+              <Note text={last.note} />
+            </>
+          )}
           {quote.approvedWithoutCost && quote.costMissingWhy !== null && (
             <p className="text-warning-ink text-sm">
               Approved without knowing the margin: {quote.costMissingWhy}.
@@ -127,13 +131,13 @@ export function ApprovalBar({
           )}
           <PriceApprovals quote={quote} />
           {isOpen && !quote.canApprove && !viewerIsApprover && (
-            <p className="text-muted-foreground text-xs">
+            <Hint>
               Ready for the customer. Changing its prices, pallet price or inputs sends it back for
               approval
               {quote.priceApprovals.some((a) => a.minUnitPrice !== null)
                 ? ", unless a typed price stays at or above its minimum."
                 : "."}
-            </p>
+            </Hint>
           )}
         </>
       );
@@ -151,14 +155,18 @@ export function ApprovalBar({
               <Note text={last.note} strong tone="warning" />
             </>
           )}
-          {lastSubmit && <When event={lastSubmit} />}
-          {lastSubmit && <Note text={lastSubmit.note} strong />}
+          {lastSubmit && (
+            <>
+              <When event={lastSubmit} />
+              <Note text={lastSubmit.note} strong />
+            </>
+          )}
           {!quote.canApprove && <WaitsWith />}
           {!quote.canApprove && (
-            <p className="text-muted-foreground text-xs">
+            <Hint>
               Only an approver can change the quote until it is decided
               {viewerMayWithdraw ? ". Withdraw it to change it." : "."}
-            </p>
+            </Hint>
           )}
         </>
       );
@@ -168,9 +176,7 @@ export function ApprovalBar({
       body = (
         <>
           {last?.action === "changes" && <Note text={last.note} strong tone="warning" />}
-          <p className="text-muted-foreground text-xs">
-            Update the quote, save it, then submit it again.
-          </p>
+          <Hint>Update the quote, save it, then submit it again.</Hint>
         </>
       );
       break;
@@ -186,12 +192,12 @@ export function ApprovalBar({
             ? `Withdrawn from approval by ${who(last)}`
             : "Needs approval before it goes to the customer";
       body = (
-        <p className="text-muted-foreground text-xs">
+        <Hint>
           {held
             ? "AI converted this quote: check it and mark it checked, then submit it for approval."
             : "Printing for the customer, marking it sent and converting it open up once it is approved."}
           {seeMargins && <LowMargins quote={quote} />}
-        </p>
+        </Hint>
       );
   }
 
@@ -261,8 +267,7 @@ export function ApprovalBar({
 
 /** That a margin under the minimum is why even a small quote needs approval. */
 function LowMargins({ quote }: { readonly quote: Quote }) {
-  const setup = useAtomValue(quotingSetupAtom);
-  const min = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const min = useMinMarginPct();
   const low = quote.breaks.filter(
     (b) => (b.total ?? 0) > 0 && b.marginPct !== null && b.marginPct < min,
   );
@@ -273,7 +278,7 @@ function LowMargins({ quote }: { readonly quote: Quote }) {
 }
 
 function When({ event }: { readonly event: QuoteEvent }) {
-  return <p className="text-muted-foreground text-xs">{dateTime(event.createdAt)}</p>;
+  return <Hint>{dateTime(event.createdAt)}</Hint>;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -312,7 +317,7 @@ function SubmitButton({
         quote={quote}
         open={open}
         onOpenChange={setOpen}
-        onChanged={onChanged}
+        onDone={onChanged}
         beforeSubmit={beforeSubmit}
       />
     </>
@@ -326,7 +331,7 @@ function WaitsWith() {
   return (
     <p className="text-sm">
       {approvers.able.length === 0 ? (
-        "Nobody in RL One can approve quotes at the moment. Ask an admin to give someone the Quoting or Manager role."
+        NO_APPROVER
       ) : (
         <>
           Waiting for <span className="font-medium">{eitherOf(approvers.able)}</span> to approve it.
@@ -374,32 +379,23 @@ function WithdrawButton({
   readonly quote: Quote;
   readonly onChanged: (quote: Quote) => void;
 }) {
-  const withdraw = useAtomSet(withdrawQuoteAtom, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
+  const withdraw = useQuoteSave(withdrawQuoteAtom, quote.quoteNo, "Couldn't withdraw the quote");
   const go = async () => {
-    setPending(true);
-    const exit = await withdraw({
-      payload: { quoteNo: quote.quoteNo },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.reference} withdrawn from approval`);
-      onChanged(exit.value);
-      return;
-    }
-    toast.error("Couldn't withdraw the quote", { description: describeExit(exit) ?? undefined });
+    const saved = await withdraw.run({ quoteNo: quote.quoteNo });
+    if (!saved) return;
+    toast.success(`Quote ${quote.reference} withdrawn from approval`);
+    onChanged(saved.value);
   };
   return (
     <Button
       variant="outline"
       className="shrink-0"
-      disabled={pending}
+      disabled={withdraw.busy}
       onClick={() => void go()}
       title="Take it back out of approval to change it"
     >
       <Undo2Icon />
-      {pending ? "Withdrawing…" : "Withdraw"}
+      {withdraw.busy ? "Withdrawing…" : "Withdraw"}
     </Button>
   );
 }
@@ -421,7 +417,7 @@ function TakeBackButton({
         <Undo2Icon />
         Take back approval
       </Button>
-      <TakeBackDialog quote={quote} open={open} onOpenChange={setOpen} onChanged={onChanged} />
+      <TakeBackDialog quote={quote} open={open} onOpenChange={setOpen} onDone={onChanged} />
     </>
   );
 }
@@ -441,6 +437,8 @@ const boardOf = (quote: Quote, ctx: QuotingContext): string | null => {
   }
 };
 
+type Decision = "approved" | "changes" | "rejected";
+
 function ApproverPanel({
   quote,
   onChanged,
@@ -453,30 +451,30 @@ function ApproverPanel({
   /** Whether the approver may see costs and margins (the margin table). */
   readonly seeMargins: boolean;
 }) {
-  const decide = useAtomSet(decideQuoteAtom, { mode: "promiseExit" });
+  const decide = useQuoteSave(decideQuoteAtom, quote.quoteNo, "Couldn't record the decision");
   const [comment, setComment] = useState("");
   const [answers, setAnswers] = useState<PriceAnswers>({});
-  const [pending, setPending] = useState<null | "approved" | "changes" | "rejected">(null);
+  const [pending, setPending] = useState<Decision | null>(null);
   const [missing, setMissing] = useState(false);
   const [acceptNoCost, setAcceptNoCost] = useState(false);
   const [unticked, setUnticked] = useState(false);
-  const commentId = useId();
-  const acceptId = useId();
+  const commentBox = useRef<HTMLTextAreaElement>(null);
+  const acceptBox = useRef<HTMLButtonElement>(null);
   const ctx = useQuotingContext();
   const submitted = quote.approvalStatus === "submitted";
   const warnings = savedWarnings(quote.results);
 
-  const act = async (decision: "approved" | "changes" | "rejected") => {
+  const act = async (decision: Decision) => {
     const note = comment.trim();
     if (decision !== "approved" && note === "") {
       setMissing(true);
-      document.getElementById(commentId)?.focus();
+      commentBox.current?.focus();
       return;
     }
     setMissing(false);
     if (decision === "approved" && quote.costMissingWhy !== null && !acceptNoCost) {
       setUnticked(true);
-      document.getElementById(acceptId)?.focus();
+      acceptBox.current?.focus();
       return;
     }
     const each = decision === "approved" ? priceDecisions(quote, answers) : { prices: [] };
@@ -489,41 +487,37 @@ function ApproverPanel({
       setPending(null);
       return;
     }
-    const exit = await decide({
-      payload: {
-        quoteNo: quote.quoteNo,
-        decision,
-        ...(note === "" ? {} : { note }),
-        ...(each.prices.length === 0 ? {} : { prices: each.prices }),
-        ...(decision === "approved" && acceptNoCost ? { acceptNoCost: true } : {}),
-      },
-      reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
+    const saved = await decide.run({
+      quoteNo: quote.quoteNo,
+      decision,
+      ...noted(note),
+      ...(each.prices.length === 0 ? {} : { prices: each.prices }),
+      ...(decision === "approved" && acceptNoCost ? { acceptNoCost: true } : {}),
     });
     setPending(null);
-    if (Exit.isSuccess(exit)) {
-      setComment("");
-      setAnswers({});
-      toast.success(
-        decision === "approved"
-          ? "Approved: it can go to the customer now"
-          : decision === "changes"
-            ? "Sent back with your comments"
-            : "Quote rejected",
-      );
-      onChanged(exit.value);
-      return;
-    }
-    toast.error("Couldn't record the decision", { description: describeExit(exit) ?? undefined });
+    if (!saved) return;
+    setComment("");
+    setAnswers({});
+    toast.success(
+      decision === "approved"
+        ? "Approved: it can go to the customer now"
+        : decision === "changes"
+          ? "Sent back with your comments"
+          : "Quote rejected",
+    );
+    onChanged(saved.value);
   };
 
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
       {seeMargins && <WhyApproval quote={quote} />}
       {quote.costMissingWhy !== null && (
-        <div
+        <Callout
+          as="div"
+          tone="critical"
           role="alert"
           aria-label="Cost missing"
-          className="bg-critical-soft text-critical-ink grid gap-2 rounded-md px-3 py-2 text-sm"
+          className="grid gap-2"
         >
           <p className="flex items-start gap-2">
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -532,23 +526,22 @@ function ApproverPanel({
               below are short of it. Price the board and save, or send it back.
             </span>
           </p>
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id={acceptId}
-              className="bg-background mt-0.5"
-              checked={acceptNoCost}
-              aria-invalid={unticked || undefined}
-              onCheckedChange={(v) => {
-                setAcceptNoCost(v === true);
-                setUnticked(false);
-              }}
-            />
-            <Label htmlFor={acceptId} className="font-medium">
-              Approve it anyway: I know its margin isn't known
-            </Label>
-          </div>
+          <Tick
+            ref={acceptBox}
+            className="items-start gap-2"
+            boxClass="bg-background mt-0.5"
+            labelClass="font-medium"
+            checked={acceptNoCost}
+            aria-invalid={unticked || undefined}
+            onChange={(on) => {
+              setAcceptNoCost(on);
+              setUnticked(false);
+            }}
+          >
+            Approve it anyway: I know its margin isn't known
+          </Tick>
           {unticked && <p className="text-xs">Tick this to approve the quote without that cost.</p>}
-        </div>
+        </Callout>
       )}
       {seeMargins && <MarginTable quote={quote} />}
       <AlsoBilled quote={quote} />
@@ -571,10 +564,10 @@ function ApproverPanel({
           </summary>
           <div className="space-y-2 pt-2">
             <PriceAnswersTable quote={quote} answers={answers} onChange={setAnswers} />
-            <p className="text-muted-foreground text-xs">
+            <Hint>
               A price not approved comes off the customer's quote. With a minimum, the price can be
               typed down to it without asking again.
-            </p>
+            </Hint>
           </div>
         </details>
       )}
@@ -589,27 +582,24 @@ function ApproverPanel({
           <NotesEditor value={quote.notesDoc} onChange={() => {}} readOnly />
         </div>
       </details>
-      <Labelled
-        id={commentId}
+      <NoteField
+        ref={commentBox}
         label={<>Comment {submitted ? "(needed to send back or reject)" : "(optional)"}</>}
+        rows={2}
+        value={comment}
+        aria-invalid={missing || undefined}
+        onType={(text) => {
+          setComment(text);
+          setMissing(false);
+        }}
+        placeholder="e.g. Bring the 1,000 break up to the minimum margin and confirm the board grade"
       >
-        <Textarea
-          id={commentId}
-          rows={2}
-          value={comment}
-          aria-invalid={missing || undefined}
-          onChange={(e) => {
-            setComment(e.target.value);
-            if (missing) setMissing(false);
-          }}
-          placeholder="e.g. Bring the 1,000 break up to the minimum margin and confirm the board grade"
-        />
         {missing && (
           <p className="text-critical-ink text-xs">
             Write what needs to change, or why it's rejected.
           </p>
         )}
-      </Labelled>
+      </NoteField>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void act("approved")} disabled={pending !== null}>
           <CheckIcon />
@@ -665,8 +655,7 @@ function PriceChange({
 
 /** Each break's cost, price and margin, against the minimum margin in the settings. */
 function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compact?: boolean }) {
-  const setup = useAtomValue(quotingSetupAtom);
-  const minMargin = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const minMargin = useMinMarginPct();
   const currency = useQuoteCurrency(quote);
   const breaks = quote.breaks;
   if (breaks.length === 0) {
@@ -679,62 +668,52 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
   const earlier = earlierPricesOf(quote);
   const belowCost = breaks.filter(below);
   const lowMargin = breaks.filter(low);
-  const bad = (b: QuoteBreak) => below(b) || low(b);
 
   return (
     <div className={cn("space-y-2", compact && "mt-3")}>
-      <div className="overflow-x-auto rounded-md border">
-        <table className={cn("w-full min-w-[480px] text-sm", condensedTable)}>
-          <thead className="text-muted-foreground bg-muted/50 text-xs">
-            <tr>
-              <th className="px-3 py-2 text-right font-medium">Quantity</th>
-              <th className="px-3 py-2 text-right font-medium">Cost / pc</th>
-              {earlier && <th className="px-3 py-2 text-right font-medium">{earlier.reference}</th>}
-              <th className="px-3 py-2 text-right font-medium">Price / pc</th>
-              <th className="px-3 py-2 text-right font-medium">Total cost</th>
-              <th className="px-3 py-2 text-right font-medium">Total price</th>
-              <th className="px-3 py-2 text-right font-medium">Margin</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {breaks.map((b) => (
-              <tr
-                key={b.seq}
-                className={cn("border-t", bad(b) && "bg-critical-soft text-critical-ink")}
-              >
-                <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                <td className="px-3 py-1.5 text-right">{unitPrice(b.unitCost)}</td>
-                {earlier && (
-                  <td className="text-muted-foreground px-3 py-1.5 text-right">
-                    {formatCadIn(earlierPriceAt(earlier, b.quantity), currency, unitPriceText)}
-                  </td>
+      <BreakTable
+        className="min-w-[480px]"
+        heads={[
+          "Quantity",
+          "Cost / pc",
+          earlier?.reference,
+          "Price / pc",
+          "Total cost",
+          "Total price",
+          "Margin",
+        ]}
+      >
+        {breaks.map((b) => (
+          <tr
+            key={b.seq}
+            className={cn("border-t", (below(b) || low(b)) && "bg-critical-soft text-critical-ink")}
+          >
+            <Num>{formatInteger(b.quantity)}</Num>
+            <Num>{unitPrice(b.unitCost)}</Num>
+            {earlier && (
+              <Num className="text-muted-foreground">
+                {formatCadIn(earlierPriceAt(earlier, b.quantity), currency, unitPriceText)}
+              </Num>
+            )}
+            <Num>
+              <span className={cn(cellWithNote, "justify-end")}>
+                {formatCadIn(b.unitPrice, currency, unitPriceText)}
+                {b.priceOverride && (
+                  <span className="text-muted-foreground text-xs">typed price</span>
                 )}
-                <td className="px-3 py-1.5 text-right">
-                  <span className={cn(cellWithNote, "justify-end")}>
-                    {formatCadIn(b.unitPrice, currency, unitPriceText)}
-                    {b.priceOverride && (
-                      <span className="text-muted-foreground text-xs">typed price</span>
-                    )}
-                    <PriceChange earlier={earlier} of={b} />
-                  </span>
-                </td>
-                <td className="px-3 py-1.5 text-right">
-                  {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
-                </td>
-                <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
-                <td className="px-3 py-1.5 text-right font-semibold">
-                  {unknown && b.marginPct === null ? "not known" : marginText(b)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                <PriceChange earlier={earlier} of={b} />
+              </span>
+            </Num>
+            <Num>{formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}</Num>
+            <Num>{formatBreakTotalIn(b, currency)}</Num>
+            <Num className="font-semibold">
+              {unknown && b.marginPct === null ? "not known" : marginText(b)}
+            </Num>
+          </tr>
+        ))}
+      </BreakTable>
       {belowCost.length > 0 || lowMargin.length > 0 ? (
-        <div
-          role="alert"
-          className="bg-critical-soft text-critical-ink flex gap-2 rounded-md px-3 py-2 text-sm"
-        >
+        <Callout as="div" tone="critical" role="alert" className="flex gap-2">
           <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
           <div>
             {belowCost.length > 0 && (
@@ -752,7 +731,7 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
               </p>
             )}
           </div>
-        </div>
+        </Callout>
       ) : (
         minMargin > 0 &&
         !unknown &&

@@ -1,14 +1,13 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { Quote } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { Labelled } from "@/components/field-box";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
+import { Aside, NoteField } from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
 import {
   LoadQuoteContact,
@@ -19,6 +18,7 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
+import { noted } from "./use-quote-save";
 
 const named = (quotes: ReadonlyArray<Quote>) =>
   quotes.length === 1 ? `quote ${quotes[0]?.reference}` : `${quotes.length} quotes`;
@@ -66,7 +66,6 @@ function MarkSentForm({
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [problems, setProblems] = useState<ReadonlyArray<string>>([]);
-  const noteId = useId();
 
   const submit = async () => {
     const problem = sentHowProblem(how, contact);
@@ -86,7 +85,7 @@ function MarkSentForm({
           quoteNo: q.quoteNo,
           method: how.method,
           recipients: recipientsOf(sentTo(how, contact)),
-          ...(note.trim() === "" ? {} : { note: note.trim() }),
+          ...noted(note),
         },
         reactivityKeys: [q, ...(q.set?.parts ?? [])].flatMap((p) => quoteKeys(p.quoteNo)),
       });
@@ -122,22 +121,13 @@ function MarkSentForm({
         <QuotePriceCautions key={q.quoteNo} quote={q} sent named={drafts.length > 1} />
       ))}
       <SentHowFields how={how} contact={contact} onChange={setHow} />
-      <Labelled
-        id={noteId}
-        label={
-          <>
-            Note <span className="text-muted-foreground font-normal">(optional)</span>
-          </>
-        }
-      >
-        <Textarea
-          id={noteId}
-          rows={2}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="What you told them"
-        />
-      </Labelled>
+      <NoteField
+        label={<Aside label="Note" />}
+        rows={2}
+        value={note}
+        onType={setNote}
+        placeholder="What you told them"
+      />
       {problems.length > 0 && (
         <ul role="alert" className="text-critical-ink text-sm">
           {problems.map((p) => (

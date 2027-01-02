@@ -1,18 +1,17 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, Quote, RequotePrices } from "@rl-one/domain";
 import { carriedPrices, roundUnitPrice } from "@rl-one/domain/quoting";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { CalendarClockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { quoteKeys, requoteQuoteMutation, saveQuoteMutation } from "@/rpc/quotes";
+import { requoteQuoteMutation, saveQuoteMutation } from "@/rpc/quotes";
 import { isExpired } from "./editor/badges";
+import { Callout } from "./parts";
 import { increasePctText } from "./requote-reason";
+import { useQuoteSave } from "./use-quote-save";
 
 /** Each break's price raised by the customer's increases, as typed prices (as a requote does). */
 const raisedPrices = (quote: Quote, factor: number) =>
@@ -43,10 +42,12 @@ export function ExpiredNotice({
   /** Opens the new version; left out, it opens in the editor. */
   readonly onRequoted?: (quote: Quote) => void;
 }) {
-  const save = useAtomSet(saveQuoteMutation, { mode: "promiseExit" });
-  const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
+  const couldNot = "Couldn't date the quote today";
+  const save = useQuoteSave(saveQuoteMutation, quote.quoteNo, couldNot);
+  const requote = useQuoteSave(requoteQuoteMutation, quote.quoteNo, couldNot);
   const navigate = useNavigate();
   const access = useAccess();
+  // Until the new version is open too, so it isn't made twice.
   const [pending, setPending] = useState(false);
   if (!isExpired(quote)) return null;
   const draft = quote.status === "draft";
@@ -55,65 +56,54 @@ export function ExpiredNotice({
   const today = todayIso();
 
   const redate = async (factor: number) => {
-    const exit = await save({
-      payload: {
-        quoteNo: quote.quoteNo,
-        seenUpdatedAt: quote.updatedAt,
-        quoteDate: today as IsoDate,
-        ...(factor === 1 ? {} : { priceOverrides: raisedPrices(quote, factor) }),
-      },
-      reactivityKeys: quoteKeys(quote.quoteNo),
+    const saved = await save.run({
+      quoteNo: quote.quoteNo,
+      seenUpdatedAt: quote.updatedAt,
+      quoteDate: today as IsoDate,
+      ...(factor === 1 ? {} : { priceOverrides: raisedPrices(quote, factor) }),
     });
-    if (Exit.isFailure(exit)) return describeExit(exit) ?? "";
+    if (!saved) return;
     const before = new Map(quote.breaks.map((b) => [b.quantity, b.unitPrice]));
-    const moved = exit.value.breaks.some((b) => before.get(b.quantity) !== b.unitPrice);
+    const moved = saved.value.breaks.some((b) => before.get(b.quantity) !== b.unitPrice);
     toast.success(
-      `Quote ${quote.reference} dated today, valid until ${formatDate(exit.value.validUntil)}`,
+      `Quote ${quote.reference} dated today, valid until ${formatDate(saved.value.validUntil)}`,
       moved && factor === 1
         ? { description: "Its prices changed with today's costs: check them." }
         : undefined,
     );
-    onRedated?.(exit.value);
-    return null;
+    onRedated?.(saved.value);
   };
 
   const newVersion = async (prices: RequotePrices) => {
-    const exit = await requote({
-      payload: {
-        quoteNo: quote.quoteNo,
-        reason: prices === "with_increase" ? "price_increase" : "expired",
-        prices,
-      },
-      reactivityKeys: quoteKeys(quote.quoteNo),
+    const saved = await requote.run({
+      quoteNo: quote.quoteNo,
+      reason: prices === "with_increase" ? "price_increase" : "expired",
+      prices,
     });
-    if (Exit.isFailure(exit)) return describeExit(exit) ?? "";
-    toast.success(`Requoted as ${exit.value.reference}, dated today`);
-    if (onRequoted) onRequoted(exit.value);
+    if (!saved) return;
+    toast.success(`Requoted as ${saved.value.reference}, dated today`);
+    if (onRequoted) onRequoted(saved.value);
     else {
       await navigate({
         to: "/quotes/$quoteNo",
-        params: { quoteNo: String(exit.value.quoteNo) },
+        params: { quoteNo: String(saved.value.quoteNo) },
       });
     }
-    return null;
   };
 
   const run = async (withIncrease: boolean) => {
     setPending(true);
-    const failed = await (draft
+    await (draft
       ? redate(withIncrease && increase !== null ? increase.factor : 1)
       : newVersion(withIncrease ? "with_increase" : "as_sent"));
     setPending(false);
-    if (failed !== null) {
-      toast.error("Couldn't date the quote today", { description: failed || undefined });
-    }
   };
 
   return (
-    <div
-      role="note"
-      aria-label={`Quote ${quote.reference} has expired`}
-      className="bg-warning-soft text-warning-ink grid gap-2 rounded-md px-3 py-2 text-sm print:hidden"
+    <Callout
+      as="div"
+      note={`Quote ${quote.reference} has expired`}
+      className="grid gap-2 print:hidden"
     >
       <p className="flex items-start gap-2">
         <CalendarClockIcon className="mt-0.5 size-4 shrink-0" />
@@ -138,6 +128,6 @@ export function ExpiredNotice({
           )}
         </div>
       )}
-    </div>
+    </Callout>
   );
 }

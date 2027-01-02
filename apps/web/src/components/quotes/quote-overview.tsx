@@ -6,7 +6,6 @@ import { Code, PageHeader, Panel } from "@/components/app/page";
 import { PriceHistoryPanel } from "@/components/app/price-history";
 import { RecordNav } from "@/components/app/record-nav";
 import { CommentThread } from "@/components/comments/comment-thread";
-import { condensedTable } from "@/components/data-table/condensed";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { formatBreakTotalIn } from "@/components/quotes/break-total";
@@ -15,7 +14,6 @@ import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { formatCadIn, formatDate, formatInteger } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { AlsoBilled } from "./also-billed";
 import { ApprovalBar } from "./approval-bar";
 import {
@@ -26,6 +24,7 @@ import {
   quoteTypeTitle,
 } from "./editor/badges";
 import { NotesEditor } from "./notes-editor";
+import { BreakTable, Callout, Num } from "./parts";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteTimeline } from "./quote-timeline";
 import { RecentQuotes } from "./recent-quotes";
@@ -98,7 +97,7 @@ export function QuoteOverview({
       <ApprovalBar quote={quote} onChanged={() => {}} />
 
       {(quote.specNo !== null || quote.salesOrderNo !== null) && (
-        <p className="bg-success-soft text-success-ink rounded-xl px-4 py-3 text-sm">
+        <Callout tone="success" className="rounded-xl px-4 py-3">
           Converted
           {quote.specNo !== null && (
             <>
@@ -117,7 +116,7 @@ export function QuoteOverview({
           {quote.specNo !== null && quote.salesOrderNo === null && (
             <ConvertedSpecWaiting specNo={quote.specNo} />
           )}
-        </p>
+        </Callout>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
@@ -191,36 +190,22 @@ export function QuotePrices({ quote }: { readonly quote: Quote }) {
   }
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-md border">
-        <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
-          <thead className="text-muted-foreground bg-muted/50 text-xs">
-            <tr>
-              <th className="px-3 py-2 text-right font-medium">Quantity</th>
-              {seePrices && (
-                <>
-                  <th className="px-3 py-2 text-right font-medium">Unit price</th>
-                  <th className="px-3 py-2 text-right font-medium">Total</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {breaks.map((b) => (
-              <tr key={b.seq} className="border-t">
-                <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
-                {seePrices && (
-                  <>
-                    <td className="px-3 py-1.5 text-right">
-                      {formatCadIn(b.unitPrice, currency, unitPriceText)}
-                    </td>
-                    <td className="px-3 py-1.5 text-right">{formatBreakTotalIn(b, currency)}</td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <BreakTable
+        data-many-lines=""
+        heads={["Quantity", ...(seePrices ? ["Unit price", "Total"] : [])]}
+      >
+        {breaks.map((b) => (
+          <tr key={b.seq} className="border-t">
+            <Num>{formatInteger(b.quantity)}</Num>
+            {seePrices && (
+              <>
+                <Num>{formatCadIn(b.unitPrice, currency, unitPriceText)}</Num>
+                <Num>{formatBreakTotalIn(b, currency)}</Num>
+              </>
+            )}
+          </tr>
+        ))}
+      </BreakTable>
       <AlsoBilled quote={quote} />
     </div>
   );

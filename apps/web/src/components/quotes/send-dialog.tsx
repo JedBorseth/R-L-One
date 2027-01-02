@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   openParts,
   partLetter,
@@ -8,27 +8,23 @@ import {
   setPriceProblem,
 } from "@rl-one/domain";
 import type { QuotingContext } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ClipboardCopyIcon, MailWarningIcon, SendIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { submits } from "@/components/dialog-parts";
 import { ORDERS_MAILBOX } from "@/components/email/document-email-dialog";
-import { Labelled } from "@/components/field-box";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
-import { describeExit } from "@/lib/errors";
 import { formatCadIn, formatInteger } from "@/lib/format";
 import { quotingSetupAtom } from "@/rpc/quote-workflow";
 import { emailQuoteMutation, quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { ExpiredNotice } from "./expired-notice";
+import { Aside, FormDialog, Hint, LineField, NoteField, type QuoteDialogProps } from "./parts";
 import type { QuotePdfInput } from "./pdf/quote-pdf-data";
 import { blobBytes, makeQuotePdf, useQuotePdfInput } from "./pdf/use-quote-pdf";
 import { QuotePriceCautions } from "./price-cautions";
@@ -44,6 +40,7 @@ import {
   sentTo,
   useSentHow,
 } from "./sent-how";
+import { noted, useQuoteSave } from "./use-quote-save";
 import { LoadQuotes, useQuotingContext } from "./workflow/print-page";
 import { quoteFileName, useCanPrintQuotes } from "./workflow/print-rules";
 
@@ -56,50 +53,38 @@ import { quoteFileName, useCanPrintQuotes } from "./workflow/print-rules";
  */
 export function SendQuoteDialog({
   quote,
-  open,
-  onOpenChange,
   onDone,
   onChanged,
   onRequoted,
-}: {
-  readonly quote: Quote;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onDone: (quote: Quote) => void;
+  ...dialog
+}: QuoteDialogProps & {
   /** An expired draft was dated today; the dialog stays open. */
   readonly onChanged: (quote: Quote) => void;
   /** An expired sent quote was requoted instead. */
   readonly onRequoted: (quote: Quote) => void;
 }) {
-  const first = quote.status === "draft";
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead
-          title={
-            <>
-              {first ? "Send" : "Log another send of"} quote {quote.reference}
-            </>
-          }
-        >
-          Email it from {ORDERS_MAILBOX} here, or give it to the customer yourself (from your own
-          mailbox, in person or by phone) and record how it went. The prices as sent are kept with
-          the record.
-        </DialogHead>
-        {open && <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />}
-        {open && (
-          // Dated today, the quote text to send is written again.
-          <SendForm
-            key={quote.quoteDate}
-            quote={quote}
-            onCancel={() => onOpenChange(false)}
-            onDone={onDone}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      {...dialog}
+      className="sm:max-w-lg"
+      title={`${quote.status === "draft" ? "Send" : "Log another send of"} quote ${quote.reference}`}
+      about={`Email it from ${ORDERS_MAILBOX} here, or give it to the customer yourself (from your own mailbox, in person or by phone) and record how it went. The prices as sent are kept with the record.`}
+    >
+      {(close) => (
+        <>
+          <ExpiredNotice quote={quote} onRedated={onChanged} onRequoted={onRequoted} />
+          {/* Dated today, the quote text to send is written again. */}
+          <SendForm key={quote.quoteDate} quote={quote} onCancel={close} onDone={onDone} />
+        </>
+      )}
+    </FormDialog>
   );
 }
+
+/** Says why nothing was sent or recorded. */
+const refuse = (why: string, description?: string) => {
+  toast.error(why, { description });
+};
 
 function SendForm({
   quote,
@@ -110,8 +95,6 @@ function SendForm({
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
-  const send = useAtomSet(sendQuoteMutation, { mode: "promiseExit" });
-  const emailQuote = useAtomSet(emailQuoteMutation, { mode: "promiseExit" });
   const [mode, setMode] = useState<"record" | "email">("record");
   const [how, setHow] = useSentHow();
   const [contact, setContact] = useState(NO_CONTACT);
@@ -125,17 +108,16 @@ function SendForm({
   const setProblem =
     quote.set === null ? null : setPriceProblem({ priceBy: quote.set.priceBy, parts });
   const keys = [quote, ...parts].flatMap((q) => quoteKeys(q.quoteNo));
+  const send = useQuoteSave(sendQuoteMutation, quote.quoteNo, "Couldn't record the send", keys);
+  const mail = useQuoteSave(emailQuoteMutation, quote.quoteNo, "Couldn't send the quote", keys);
   /** The message as staff changed it; null while it is still the quote text. */
   const [typed, setTyped] = useState<string | null>(null);
   const [notSent, setNotSent] = useState<QuoteEmail | null>(null);
-  const [pending, setPending] = useState(false);
+  const [making, setMaking] = useState(false);
+  const pending = making || send.busy || mail.busy;
   const canPrint = useCanPrintQuotes();
   const { user } = useAccess();
   const [pdfInput, setPdfInput] = useState<PdfInputState>("loading");
-  const toId = useId();
-  const noteId = useId();
-  const subjectId = useId();
-  const bodyId = useId();
   const first = quote.status === "draft";
   const emailing = mode === "email";
   /** Who the email from orders@ goes to: always addresses, whatever I sent it myself says. */
@@ -164,98 +146,72 @@ function SendForm({
   };
 
   const record = async (list: ReadonlyArray<string>) => {
-    setPending(true);
-    const exit = await send({
-      payload: {
-        quoteNo: quote.quoteNo,
-        method: how.method,
-        recipients: list,
-        ...(note.trim() === "" ? {} : { note: note.trim() }),
-      },
-      reactivityKeys: keys,
+    const saved = await send.run({
+      quoteNo: quote.quoteNo,
+      method: how.method,
+      recipients: list,
+      ...noted(note),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(first ? `Quote ${quote.reference} sent` : "Send recorded");
-      onDone(exit.value);
-      onCancel();
-      return;
+    if (!saved) return;
+    toast.success(first ? `Quote ${quote.reference} sent` : "Send recorded");
+    onDone(saved.value);
+    onCancel();
+  };
+
+  /** The customer's copy as a PDF: nothing for a role that can't see it, undefined when it can't be made. */
+  const attachment = async () => {
+    if (!canPrint) return {};
+    if (pdfInput === "loading") {
+      return refuse("The PDF is still loading. Try again in a moment.");
     }
-    toast.error("Couldn't record the send", { description: describeExit(exit) ?? undefined });
+    if (pdfInput === "failed") {
+      return refuse("Couldn't load what the PDF prints. Reload to try again.");
+    }
+    setMaking(true);
+    try {
+      const made = await makeQuotePdf(pdfInput, quoteFileName(parts.length > 1 ? parts : [quote]));
+      const pdf = await blobBytes(made.blob);
+      if (pdf.byteLength <= QUOTE_PDF_MAX_BYTES) return { pdf };
+      refuse(
+        "The PDF is too big to email",
+        "Download it from the customer's copy and send it from your own mailbox.",
+      );
+    } catch (error) {
+      refuse("Couldn't make the PDF", error instanceof Error ? error.message : undefined);
+    } finally {
+      setMaking(false);
+    }
   };
 
   const email = async (list: ReadonlyArray<string>) => {
     if (typed === null && text === null) {
-      toast.error(
+      return refuse(
         pdfInput === "failed"
           ? "Couldn't load the quote text. Reload to try again."
           : "The quote text is still loading. Try again in a moment.",
       );
-      return;
     }
-    if (subject.trim() === "" || body.trim() === "") {
-      toast.error(subject.trim() === "" ? "Give the email a subject" : "The email has no text");
-      return;
-    }
-    let pdf: Uint8Array | null = null;
-    if (canPrint) {
-      if (pdfInput === "loading") {
-        toast.error("The PDF is still loading. Try again in a moment.");
-        return;
-      }
-      if (pdfInput === "failed") {
-        toast.error("Couldn't load what the PDF prints. Reload to try again.");
-        return;
-      }
-      setPending(true);
-      try {
-        const made = await makeQuotePdf(
-          pdfInput,
-          quoteFileName(parts.length > 1 ? parts : [quote]),
-        );
-        pdf = await blobBytes(made.blob);
-      } catch (error) {
-        setPending(false);
-        toast.error("Couldn't make the PDF", {
-          description: error instanceof Error ? error.message : undefined,
-        });
-        return;
-      }
-      if (pdf.byteLength > QUOTE_PDF_MAX_BYTES) {
-        setPending(false);
-        toast.error("The PDF is too big to email", {
-          description: "Download it from the customer's copy and send it from your own mailbox.",
-        });
-        return;
-      }
-    }
-    setPending(true);
+    if (subject.trim() === "") return refuse("Give the email a subject");
+    if (body.trim() === "") return refuse("The email has no text");
+    const attached = await attachment();
+    if (!attached) return;
     setNotSent(null);
-    const exit = await emailQuote({
-      payload: {
-        quoteNo: quote.quoteNo,
-        recipients: list,
-        subject: subject.trim(),
-        body,
-        ...(note.trim() === "" ? {} : { note: note.trim() }),
-        ...(pdf === null ? {} : { pdf }),
-      },
-      reactivityKeys: keys,
+    const saved = await mail.run({
+      quoteNo: quote.quoteNo,
+      recipients: list,
+      subject: subject.trim(),
+      body,
+      ...noted(note),
+      ...attached,
     });
-    setPending(false);
-    if (Exit.isFailure(exit)) {
-      toast.error("Couldn't send the quote", { description: describeExit(exit) ?? undefined });
-      return;
-    }
-    const { quote: updated, email: sent } = exit.value;
+    if (!saved) return;
+    const { quote: updated, email: sent } = saved.value;
     if (sent.outcome !== "sent") {
       // Nothing went out, so nothing was recorded on the quote: say why and stay open.
       setNotSent(sent);
       return;
     }
-    toast.success(`Quote ${quote.reference} emailed`, {
-      description: sent.detail || undefined,
-    });
+    toast.success(`Quote ${quote.reference} emailed`, { description: sent.detail || undefined });
     onDone(updated);
     onCancel();
   };
@@ -263,18 +219,14 @@ function SendForm({
   const submit = () => {
     const list = recipientsOf(emailing ? emailTo : sentTo(how, contact));
     if (setProblem !== null) {
-      toast.error("The parts can't go to the customer yet", { description: setProblem });
-      return;
+      return refuse("The parts can't go to the customer yet", setProblem);
     }
     const problem = emailing
       ? list.length === 0
         ? "Add who to email the quote to"
         : null
       : sentHowProblem(how, contact);
-    if (problem) {
-      toast.error(problem);
-      return;
-    }
+    if (problem) return refuse(problem);
     void (emailing ? email(list) : record(list));
   };
 
@@ -308,69 +260,51 @@ function SendForm({
         </p>
       )}
       {emailing ? (
-        <Labelled id={toId} label="To">
-          <Input
-            id={toId}
-            value={emailTo}
-            onChange={(e) => setHow({ ...how, to: e.target.value })}
-            placeholder="buyer@example.com, another@example.com"
-            autoComplete="off"
-          />
-          <p className="text-muted-foreground text-xs">
+        <LineField
+          label="To"
+          value={emailTo}
+          onType={(to) => setHow({ ...how, to })}
+          placeholder="buyer@example.com, another@example.com"
+          autoComplete="off"
+        >
+          <Hint>
             Email addresses, separated by commas. It goes from {ORDERS_MAILBOX}. You get a copy at{" "}
             {user.email}, and replies come to you.
-          </p>
+          </Hint>
           {emailTo === "" && <NoRecipient contact={contact} />}
-        </Labelled>
+        </LineField>
       ) : (
         <SentHowFields how={how} contact={contact} onChange={setHow} />
       )}
       {emailing && (
         <>
-          <Labelled id={subjectId} label="Subject">
-            <Input
-              id={subjectId}
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              autoComplete="off"
-            />
-          </Labelled>
-          <Labelled id={bodyId} label="Message">
-            <Textarea
-              id={bodyId}
-              rows={10}
-              value={body}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={pdfInput === "failed" ? "Couldn't load the quote text" : "Loading…"}
-              className="font-mono text-xs"
-            />
-            <p className="text-muted-foreground text-xs">
+          <LineField label="Subject" value={subject} onType={setSubject} autoComplete="off" />
+          <NoteField
+            label="Message"
+            rows={10}
+            value={body}
+            onType={setTyped}
+            placeholder={pdfInput === "failed" ? "Couldn't load the quote text" : "Loading…"}
+            className="font-mono text-xs"
+          >
+            <Hint>
               The quote text, as Copy quote text gives it. Change anything before you send.{" "}
               {canPrint
                 ? "The customer's copy goes with it as a PDF."
                 : "Your role can't see the customer's copy, so no PDF goes with it."}
-            </p>
-          </Labelled>
+            </Hint>
+          </NoteField>
         </>
       )}
-      <Labelled
-        id={noteId}
-        label={
-          <>
-            Note <span className="text-muted-foreground font-normal">(optional)</span>
-          </>
+      <NoteField
+        label={<Aside label="Note" />}
+        rows={emailing ? 2 : 3}
+        value={note}
+        onType={setNote}
+        placeholder={
+          emailing ? "For the sent log, not the email" : "What you told them, follow-up date…"
         }
-      >
-        <Textarea
-          id={noteId}
-          rows={emailing ? 2 : 3}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={
-            emailing ? "For the sent log, not the email" : "What you told them, follow-up date…"
-          }
-        />
-      </Labelled>
+      />
       {notSent !== null && (
         <Alert variant={notSent.outcome === "failed" ? "destructive" : "default"}>
           <MailWarningIcon />
@@ -393,16 +327,18 @@ function SendForm({
           <Button variant="outline" onClick={onCancel} disabled={pending}>
             Cancel
           </Button>
-          {emailing ? (
-            <Button type="submit" disabled={pending}>
-              <SendIcon />
-              {pending ? "Sending…" : "Send email"}
-            </Button>
-          ) : (
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : first ? "Mark sent" : "Record send"}
-            </Button>
-          )}
+          <Button type="submit" disabled={pending}>
+            {emailing && <SendIcon />}
+            {emailing
+              ? pending
+                ? "Sending…"
+                : "Send email"
+              : pending
+                ? "Saving…"
+                : first
+                  ? "Mark sent"
+                  : "Record send"}
+          </Button>
         </div>
       </DialogFooter>
     </form>
@@ -482,10 +418,10 @@ function SentPrices({ quote }: { readonly quote: Quote }) {
         ))}
       </ul>
       {kept.length > 0 && (
-        <p className="text-muted-foreground text-xs">
+        <Hint>
           Not sent: {kept.map((b) => formatInteger(b.quantity)).join(", ")}. Change the Send ticks
           beside the prices to send {kept.length === 1 ? "it" : "them"} too.
-        </p>
+        </Hint>
       )}
     </div>
   );

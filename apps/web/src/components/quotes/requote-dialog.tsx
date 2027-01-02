@@ -1,21 +1,16 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { Quote, RequotePrices, RequoteReason } from "@rl-one/domain";
 import type { QuoteRates } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
+import { requoteQuoteMutation } from "@/rpc/quotes";
+import { Aside, FormDialog, NoteField, type QuoteDialogProps, Tick } from "./parts";
 import { defaultRequoteReason, increasePctText } from "./requote-reason";
+import { useQuoteSave } from "./use-quote-save";
 
 export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
   { value: "pricing", label: "Pricing missed the mark" },
@@ -33,41 +28,34 @@ export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: strin
  */
 export function RequoteDialog({
   quote,
-  open,
   withIncrease = false,
   rates = null,
-  onOpenChange,
   onDone,
-}: {
-  readonly quote: Quote;
-  readonly open: boolean;
+  ...dialog
+}: QuoteDialogProps & {
   readonly withIncrease?: boolean;
   /**
    * The quote's exchange rates when they are not Setup's: the new version may keep them
    * rather than take Setup's (the default).
    */
   readonly rates?: QuoteRates | null;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly onDone: (quote: Quote) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Requote {quote.reference}</>}>
-          Makes a new draft version to change and send. Quote {quote.reference} stays as the
-          customer got it, and can still be won or converted until the new version is sent.
-        </DialogHead>
-        {open && (
-          <RequoteForm
-            quote={quote}
-            withIncrease={withIncrease && quote.priceIncreaseSince !== null}
-            rates={rates}
-            onCancel={() => onOpenChange(false)}
-            onDone={onDone}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      {...dialog}
+      title={`Requote ${quote.reference}`}
+      about={`Makes a new draft version to change and send. Quote ${quote.reference} stays as the customer got it, and can still be won or converted until the new version is sent.`}
+    >
+      {(close) => (
+        <RequoteForm
+          quote={quote}
+          withIncrease={withIncrease && quote.priceIncreaseSince !== null}
+          rates={rates}
+          onCancel={close}
+          onDone={onDone}
+        />
+      )}
+    </FormDialog>
   );
 }
 
@@ -84,7 +72,7 @@ function RequoteForm({
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
-  const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
+  const requote = useQuoteSave(requoteQuoteMutation, quote.quoteNo, "Couldn't requote");
   const increase = quote.priceIncreaseSince;
   const typed = quote.breaks.filter((b) => b.priceOverride);
   const [reason, setReason] = useState<RequoteReason>(() =>
@@ -96,31 +84,20 @@ function RequoteForm({
     picked ?? (withIncrease ? "with_increase" : reason === "spec_changed" ? "today" : "as_sent");
   const [detail, setDetail] = useState("");
   const [keepRates, setKeepRates] = useState(false);
-  const [pending, setPending] = useState(false);
   const reasonId = useId();
-  const detailId = useId();
-  const keepRatesId = useId();
 
   const submit = async () => {
-    setPending(true);
-    const exit = await requote({
-      payload: {
-        quoteNo: quote.quoteNo,
-        reason,
-        prices,
-        ...(detail.trim() === "" ? {} : { detail: detail.trim() }),
-        ...(rates !== null && keepRates ? { keepRates: true } : {}),
-      },
-      reactivityKeys: quoteKeys(quote.quoteNo),
+    const saved = await requote.run({
+      quoteNo: quote.quoteNo,
+      reason,
+      prices,
+      ...(detail.trim() === "" ? {} : { detail: detail.trim() }),
+      ...(rates !== null && keepRates ? { keepRates: true } : {}),
     });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Requoted as ${exit.value.reference}`);
-      onCancel();
-      onDone(exit.value);
-      return;
-    }
-    toast.error("Couldn't requote", { description: describeExit(exit) ?? undefined });
+    if (!saved) return;
+    toast.success(`Requoted as ${saved.value.reference}`);
+    onCancel();
+    onDone(saved.value);
   };
 
   return (
@@ -172,43 +149,32 @@ function RequoteForm({
         />
       </fieldset>
       {rates !== null && (
-        <div className="flex items-start gap-2">
-          <Checkbox
-            id={keepRatesId}
-            checked={keepRates}
-            onCheckedChange={(v) => setKeepRates(v === true)}
-            className="mt-0.5"
-          />
-          <Label htmlFor={keepRatesId} className="grid gap-0.5 font-normal">
-            <span className="font-medium">Keep this quote's exchange rates</span>
-            <span className="text-muted-foreground text-xs">
-              US$ buying rate {rates.fxUSDCAD}, selling divisor {rates.usdSell}. Unticked, the new
-              version takes Setup's current rates.
-            </span>
-          </Label>
-        </div>
+        <Tick
+          checked={keepRates}
+          onChange={setKeepRates}
+          className="items-start gap-2"
+          boxClass="mt-0.5"
+          labelClass="grid gap-0.5 font-normal"
+        >
+          <span className="font-medium">Keep this quote's exchange rates</span>
+          <span className="text-muted-foreground text-xs">
+            US$ buying rate {rates.fxUSDCAD}, selling divisor {rates.usdSell}. Unticked, the new
+            version takes Setup's current rates.
+          </span>
+        </Tick>
       )}
-      <Labelled
-        id={detailId}
-        label={
-          <>
-            Detail <span className="text-muted-foreground font-normal">(optional)</span>
-          </>
-        }
-      >
-        <Textarea
-          id={detailId}
-          rows={2}
-          value={detail}
-          onChange={(e) => setDetail(e.target.value)}
-          placeholder="What they asked for, the competitor's price…"
-        />
-      </Labelled>
+      <NoteField
+        label={<Aside label="Detail" />}
+        rows={2}
+        value={detail}
+        onType={setDetail}
+        placeholder="What they asked for, the competitor's price…"
+      />
       <DialogButtons
         onCancel={onCancel}
-        locked={pending}
-        save={pending ? "Requoting…" : "Make new version"}
-        disabled={pending}
+        locked={requote.busy}
+        save={requote.busy ? "Requoting…" : "Make new version"}
+        disabled={requote.busy}
       />
     </form>
   );

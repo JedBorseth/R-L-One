@@ -153,23 +153,23 @@ export const quoteStatusChoices = (
 
 /** Puts a quote marked won or lost back to where it was. */
 export function useUndoDecision(onChanged: (quote: Quote) => void) {
-  const setStatus = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
+  const set = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
   const undo = async (quote: Quote) => {
     setPending(true);
-    const exit = await setStatus({
+    const exit = await set({
       payload: { quoteNo: quote.quoteNo, status: undoneStatus(quote) },
       reactivityKeys: quoteWorkflowKeys(quote.quoteNo),
     });
     setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `Quote ${quote.reference} is ${quote.status === "lost" ? "open again" : "not won yet"}`,
-      );
-      onChanged(exit.value);
+    if (Exit.isFailure(exit)) {
+      toast.error("Couldn't change the quote", { description: describeExit(exit) });
       return;
     }
-    toast.error("Couldn't change the quote", { description: describeExit(exit) });
+    toast.success(
+      `Quote ${quote.reference} is ${quote.status === "lost" ? "open again" : "not won yet"}`,
+    );
+    onChanged(exit.value);
   };
   return { undo, pending };
 }

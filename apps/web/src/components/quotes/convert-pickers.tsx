@@ -8,7 +8,8 @@ import type {
 import { boardMoneyIn, ectOfGradeKey, inchesText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -23,6 +24,7 @@ import { useAccess } from "@/lib/access";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
+import { Callout, Hint, inkLink } from "./parts";
 import { useQuotingContext } from "./use-quoting";
 
 const AddBoardDialog = openedLater(() =>
@@ -66,33 +68,24 @@ export function RollGradeNote({
 }) {
   if (roll.adds) {
     return (
-      <p className="text-muted-foreground text-xs">
+      <Hint>
         Roll grade {roll.code} is not on the board list yet: converting adds it there, bought from{" "}
         {roll.supplierCode}, so the job counts in roll demand.
-      </p>
+      </Hint>
     );
   }
   return (
-    <p role="alert" className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+    <Callout role="alert">
       {roll.code === null
         ? `No roll grade matches ${roll.quoted}`
         : `Roll grade ${roll.code} has no active supplier`}
       , and the board list has no board of that name, so nobody is asked to buy it: the job sheet
       only names it. Set it up on{" "}
-      <Link to="/setup/roll-grades" className="font-medium underline underline-offset-4">
+      <Link to="/setup/roll-grades" className={inkLink}>
         Setup › Roll grades
       </Link>{" "}
       and convert again, or pick a board.
-    </p>
-  );
-}
-
-/** What is different about the board picked from the one the quote priced; nothing when null. */
-export function BoardDifference({ text }: { readonly text: string | null }) {
-  return text === null ? null : (
-    <p role="note" aria-label="Not the board priced" className="text-warning-ink text-sm">
-      {text}
-    </p>
+    </Callout>
   );
 }
 
@@ -101,7 +94,7 @@ export function BoardDifference({ text }: { readonly text: string | null }) {
  * typed on the quote, or a price-book board nobody has entered. Staff who may change the list
  * add it from here, filled in from the quote; anyone can pick a board that is on it.
  */
-export function MissingBoard({
+function MissingBoard({
   board,
   named,
   onAdded,
@@ -163,48 +156,40 @@ export function MissingBoard({
   );
 }
 
-/** What typing in the list of boards looks through. */
-const searchText = (b: ConversionBoard) => `${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`;
+/** A row of a list to search: what it says, and what typing looks through (its value, and keywords). */
+interface Row<K> {
+  /** What picking it gives; null for the one that picks nothing. */
+  readonly key: K | null;
+  readonly text: string;
+  readonly value: string;
+  readonly keywords?: Array<string>;
+}
 
-/** Every active board, those matching the quoted board first, searchable. */
-export function BoardPicker({
+/** A button that opens a list to search, in groups, some with a heading. */
+function PickFrom<K>({
   id,
-  boards,
-  isMatch,
-  required,
-  value,
-  invalid,
+  invalid = false,
+  picked,
+  selected,
   empty,
-  onChange,
+  placeholder,
+  none,
+  groups,
+  onPick,
 }: {
   readonly id: string;
-  readonly boards: ReadonlyArray<ConversionBoard>;
-  readonly isMatch: (b: ConversionBoard) => boolean;
-  readonly required: boolean;
-  readonly value: string | null;
-  readonly invalid: boolean;
-  /** What to show when nothing is picked; "No board" (or "Pick the board") otherwise. */
-  readonly empty?: string;
-  readonly onChange: (value: string | null) => void;
+  readonly invalid?: boolean;
+  readonly picked: K | null;
+  /** The row the button shows, which can be one nobody has picked yet; else `empty`. */
+  readonly selected: Row<K> | undefined;
+  readonly empty: ReactNode;
+  readonly placeholder: string;
+  /** What is said when nothing matches what is typed. */
+  readonly none: string;
+  readonly groups: ReadonlyArray<readonly [heading: string, rows: ReadonlyArray<Row<K>>]>;
+  readonly onPick: (key: K | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = boards.find((b) => boardKey(b) === value) ?? null;
-  const matching = boards.filter(isMatch);
-  const others = boards.filter((b) => !isMatch(b));
-  const item = (b: ConversionBoard) => (
-    <CommandItem
-      key={boardKey(b)}
-      value={searchText(b)}
-      keywords={sizeKeywords(b)}
-      onSelect={() => {
-        if (boardKey(b) !== value) onChange(boardKey(b));
-        setOpen(false);
-      }}
-    >
-      <CheckIcon className={cn("size-4", boardKey(b) === value ? "opacity-100" : "opacity-0")} />
-      <span className="truncate">{boardText(b)}</span>
-    </CommandItem>
-  );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -216,47 +201,118 @@ export function BoardPicker({
           aria-invalid={invalid || undefined}
           className="h-9 w-full min-w-0 justify-between px-3 font-normal"
         >
-          {selected ? (
-            <span className="truncate">{boardText(selected)}</span>
-          ) : (
-            <span className="text-muted-foreground">
-              {empty ?? (required ? "Pick the board" : "No board")}
-            </span>
-          )}
+          {selected ? <span className="truncate">{selected.text}</span> : empty}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command picked={selected ? searchText(selected) : undefined}>
-          <CommandInput placeholder="Search grade, supplier or part…" />
+        <Command picked={picked === null ? undefined : selected?.value}>
+          <CommandInput placeholder={placeholder} />
           <CommandList>
-            <CommandEmpty>No boards match.</CommandEmpty>
-            {!required && (
-              <CommandGroup>
-                <CommandItem
-                  value="__none no board"
-                  onSelect={() => {
-                    onChange(null);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="text-muted-foreground">No board</span>
-                </CommandItem>
-              </CommandGroup>
-            )}
-            {matching.length > 0 && (
-              <CommandGroup heading="Matches the quote">{matching.map(item)}</CommandGroup>
-            )}
-            {others.length > 0 && (
-              <CommandGroup heading="Other boards">{others.map(item)}</CommandGroup>
+            <CommandEmpty>{none}</CommandEmpty>
+            {groups.map(([heading, rows]) =>
+              rows.length === 0 ? null : (
+                <CommandGroup key={heading} heading={heading || undefined}>
+                  {rows.map(({ key, text, ...row }) => (
+                    <CommandItem
+                      key={row.value}
+                      {...row}
+                      onSelect={() => {
+                        if (key === null || key !== picked) onPick(key);
+                        setOpen(false);
+                      }}
+                    >
+                      <CheckIcon
+                        className={cn("size-4", key === picked ? "opacity-100" : "opacity-0")}
+                      />
+                      <span className={key === null ? "text-muted-foreground" : "truncate"}>
+                        {text}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ),
             )}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+const boardRow = (b: ConversionBoard): Row<string> => ({
+  key: boardKey(b),
+  text: boardText(b),
+  value: `${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`,
+  keywords: sizeKeywords(b),
+});
+
+/** A board to pick, and what is different about it from the one quoted. */
+export function BoardField({
+  label,
+  className,
+  difference,
+  quoted,
+  note,
+  children,
+  id,
+  boards,
+  isMatch,
+  required,
+  value,
+  invalid,
+  empty = required ? "Pick the board" : "No board",
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: ReactNode;
+  readonly className?: string;
+  readonly difference: string | null;
+  /** The board quoted, to add to the board list while none is picked. */
+  readonly quoted?: { readonly board: BoardSpec | null; readonly boardLabel: string | null };
+  /** What else there is to say of the one picked. */
+  readonly note?: ReactNode;
+  /** The line under the box. */
+  readonly children?: ReactNode;
+  readonly boards: ReadonlyArray<ConversionBoard>;
+  /** Those of the quoted board: listed first. */
+  readonly isMatch: (b: ConversionBoard) => boolean;
+  readonly required: boolean;
+  readonly value: string | null;
+  readonly invalid: boolean;
+  /** What to show when nothing is picked; "No board" (or "Pick the board") otherwise. */
+  readonly empty?: string | undefined;
+  readonly onChange: (value: string | null) => void;
+}) {
+  const selected = boards.find((b) => boardKey(b) === value);
+  return (
+    <Labelled tight id={id} label={label} className={className}>
+      <PickFrom
+        id={id}
+        invalid={invalid}
+        picked={value}
+        selected={selected && boardRow(selected)}
+        empty={<span className="text-muted-foreground">{empty}</span>}
+        placeholder="Search grade, supplier or part…"
+        none="No boards match."
+        groups={[
+          ["", required ? [] : [{ key: null, text: "No board", value: "__none no board" }]],
+          ["Matches the quote", boards.filter(isMatch).map(boardRow)],
+          ["Other boards", boards.filter((b) => !isMatch(b)).map(boardRow)],
+        ]}
+        onPick={onChange}
+      />
+      {children}
+      {difference !== null && (
+        <p role="note" aria-label="Not the board priced" className="text-warning-ink text-sm">
+          {difference}
+        </p>
+      )}
+      {note}
+      {invalid && quoted?.board && (
+        <MissingBoard board={quoted.board} named={quoted.boardLabel} onAdded={onChange} />
+      )}
+    </Labelled>
   );
 }
 
@@ -277,65 +333,25 @@ export function StylePicker({
   readonly quoteStyle: string;
   readonly onChange: (value: number | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const row = (st: NonNullable<typeof quoted>): Row<number> => {
+    const text = `${st.styleNo} · ${st.fluteCode} · ${st.description}`;
+    return { key: st.id, text, value: `${st.id} ${text}` };
+  };
   const selected = styles.find((st) => st.id === value) ?? quoted;
-  const text = (st: Pick<Style, "styleNo" | "fluteCode" | "description">) =>
-    `${st.styleNo} · ${st.fluteCode} · ${st.description}`;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-9 w-full min-w-0 justify-between px-3 font-normal"
-        >
-          {selected ? (
-            <span className="truncate">{text(selected)}</span>
-          ) : (
-            <span className="text-muted-foreground truncate">
-              {quoteStyle ? `None (quoted as ${quoteStyle})` : "None"}
-            </span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command picked={selected && value !== null ? `${value} ${text(selected)}` : undefined}>
-          <CommandInput placeholder="Search style number or name…" />
-          <CommandList>
-            <CommandEmpty>No styles match.</CommandEmpty>
-            <CommandGroup>
-              <CommandItem
-                value="__none no style"
-                onSelect={() => {
-                  onChange(null);
-                  setOpen(false);
-                }}
-              >
-                <CheckIcon className={cn("size-4", value === null ? "opacity-100" : "opacity-0")} />
-                <span className="text-muted-foreground">None</span>
-              </CommandItem>
-              {styles.map((st) => (
-                <CommandItem
-                  key={st.id}
-                  value={`${st.id} ${text(st)}`}
-                  onSelect={() => {
-                    if (st.id !== value) onChange(st.id);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", st.id === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="truncate">{text(st)}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <PickFrom
+      id={id}
+      picked={value}
+      selected={selected ? row(selected) : undefined}
+      empty={
+        <span className="text-muted-foreground truncate">
+          {quoteStyle ? `None (quoted as ${quoteStyle})` : "None"}
+        </span>
+      }
+      placeholder="Search style number or name…"
+      none="No styles match."
+      groups={[["", [{ key: null, text: "None", value: "__none no style" }, ...styles.map(row)]]]}
+      onPick={onChange}
+    />
   );
 }
