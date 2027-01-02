@@ -2,7 +2,6 @@ import {
   AlreadyExists,
   convertPrice,
   DEFAULT_TRUCK_ROLLS,
-  IsoDate,
   type PriceCurrency,
   proposeTruck,
   type RaiseRollStockOrderInput,
@@ -15,18 +14,20 @@ import {
   rollFigures,
   roundPrice,
   type SetRollSupplierRuleInput,
-  UnknownReference,
   type UpsertRollGradeInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
+import { columnsOf } from "../customers/sqlHelpers.ts";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { requireAccount } from "../purchasing/sqlParts.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { atomic, rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import {
   GRADES_SQL,
@@ -36,7 +37,6 @@ import {
   rollDemandJobs,
   rollGrades,
   rollHoldsByJob,
-  toGrade,
   widthText,
 } from "./rollDemand.ts";
 import { StockRepo } from "./StockRepo.ts";
@@ -46,29 +46,11 @@ import { StockRepo } from "./StockRepo.ts";
  * each roll supplier's truck, the rolls in stock, the job demand on them and the truck to order.
  */
 
-const RuleRow = Schema.Struct({
-  supplierCode: Schema.String,
-  supplierName: Schema.String,
-  currencyCode: Schema.String,
-  minRolls: Schema.NullOr(Schema.Int),
-  maxRolls: Schema.NullOr(Schema.Int),
-  maxLbs: Schema.NullOr(Schema.Number),
-  widths: Schema.Array(Schema.String),
-});
-const RollRow = Schema.Struct({
-  palletId: Schema.Int,
-  partId: Schema.Int,
-  partNo: Schema.String,
-  grade: Schema.String,
-  widthIn: Schema.Number,
-  lbPerMsf: Schema.Number,
-  lbs: Schema.Number,
-  locationCode: Schema.NullOr(Schema.String),
-  receivedOn: IsoDate,
-  poRef: Schema.NullOr(Schema.String),
-  worksOrderNo: Schema.NullOr(Schema.Int),
-});
-const PartRow = Schema.Struct({
+const readRules = rowsOf({ ...RollSupplierRule.fields, currencyCode: Schema.String });
+const readRolls = rowsOf(
+  Struct.omit(RollOnHand.fields, ["tons", "linFt", "sqFt", "heldLinFt", "heldFor"]),
+);
+const RollPart = Schema.Struct({
   id: Schema.Int,
   partNo: Schema.String,
   grade: Schema.String,
@@ -82,14 +64,9 @@ const PartRow = Schema.Struct({
   lastPriceCurrency: Schema.NullOr(Schema.String),
   lastPriceRate: Schema.NullOr(Schema.Number),
 });
-const IdRow = Schema.Struct({ id: Schema.Int });
-const readRules = rowsAs(RuleRow);
-const readRolls = rowsAs(RollRow);
-const readParts = rowsAs(PartRow);
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(IdRow));
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, code: Schema.String })),
-);
+type RollPart = typeof RollPart.Type;
+const readParts = rowsAs(RollPart);
+const readIds = rowsOf({ id: Schema.Int });
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -97,6 +74,26 @@ const intText = (v: number) => Math.round(v).toLocaleString("en-CA");
 
 /** How long back the top-up looks at what each width was used for. */
 const USAGE_DAYS = 90;
+
+/** A grade and width with nothing of it counted yet. */
+const noRolls = (grade: string, widthIn: number, lbPerMsf: number) => ({
+  grade,
+  widthIn,
+  lbPerMsf,
+  rolls: 0,
+  lbs: 0,
+  onOrderLbs: 0,
+  usedLbs: 0,
+  demandLbs: 0,
+  heldLbs: 0,
+  minRolls: 0,
+  rollLbs: null as number | null,
+  parts: [] as Array<RollPart>,
+});
+
+/** Short now: below its minimum, or demand over stock. */
+const isShort = (a: { readonly belowMin: boolean; readonly demandOverStock: boolean }) =>
+  a.belowMin || a.demandOverStock;
 
 export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stock/RollStockRepo", {
   make: Effect.gen(function* () {
@@ -106,109 +103,65 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
 
     const grades = () => rollGrades(sql);
 
-    const gradeById = (id: number) =>
-      sql`${sql.literal(GRADES_SQL)} WHERE g.id = ${id}`.pipe(
-        readGrades,
-        Effect.orDie,
-        Effect.flatMap(([row]) =>
-          row ? Effect.succeed(toGrade(row)) : Effect.fail(notFound("RollGrade", id)),
-        ),
-      );
-
-    const upsertGrade = Effect.fn("RollStockRepo.upsertGrade")(
-      function* (input: UpsertRollGradeInput) {
-        const old =
-          input.id === undefined
-            ? undefined
-            : (yield* sql`
-                  SELECT id, code FROM roll_grades WHERE id = ${input.id} FOR UPDATE
-                `.pipe(Effect.flatMap(decodeCodes)))[0];
-        if (input.id !== undefined && !old) {
-          return yield* notFound("RollGrade", input.id);
-        }
-        const code = (input.code ?? old?.code ?? "").trim();
-        if (code === "" || (!old && input.lbPerMsf === undefined)) {
-          return yield* invalid("A roll grade needs its code and basis weight");
-        }
-        const widths = input.widths;
-        if (widths) {
-          const seen = new Set<number>();
-          for (const w of widths) {
-            const k = r3(w.widthIn);
-            if (seen.has(k)) {
-              return yield* invalid(`Width ${widthText(k)} is listed twice`);
-            }
-            seen.add(k);
-          }
-        }
-        if (input.supplierCode != null) {
-          const found =
-            yield* sql`SELECT 1 AS id FROM suppliers WHERE code = ${input.supplierCode}`.pipe(
-              Effect.flatMap(decodeIds),
-            );
-          if (found.length === 0) {
-            return yield* new UnknownReference({
-              field: "supplierCode",
-              value: input.supplierCode,
-            });
-          }
-        }
-        const clash = yield* sql`
+    const upsertGrade = Effect.fn("RollStockRepo.upsertGrade")(function* (
+      input: UpsertRollGradeInput,
+    ) {
+      const [old] =
+        input.id === undefined
+          ? []
+          : yield* sql<{ id: number; code: string }>`
+              SELECT id, code FROM roll_grades WHERE id = ${input.id} FOR UPDATE
+            `;
+      if (input.id !== undefined && !old) return yield* notFound("RollGrade", input.id);
+      const code = (input.code ?? old?.code ?? "").trim();
+      if (code === "" || (!old && input.lbPerMsf === undefined)) {
+        return yield* invalid("A roll grade needs its code and basis weight");
+      }
+      const seen = new Set<number>();
+      for (const w of input.widths ?? []) {
+        const k = r3(w.widthIn);
+        if (seen.has(k)) return yield* invalid(`Width ${widthText(k)} is listed twice`);
+        seen.add(k);
+      }
+      yield* requireAccount(sql, "supplierCode", input.supplierCode);
+      const clash = yield* sql`
             SELECT id FROM roll_grades
             WHERE lower(code) = lower(${code}) AND id IS DISTINCT FROM ${input.id ?? null}
-          `.pipe(Effect.flatMap(decodeIds));
-        if (clash.length > 0) return yield* new AlreadyExists({ entity: "RollGrade", key: code });
+          `;
+      if (clash.length > 0) return yield* new AlreadyExists({ entity: "RollGrade", key: code });
 
-        let id: number;
-        if (!old) {
-          const [row] = yield* sql`
-              INSERT INTO roll_grades ${sql.insert({
-                code,
-                description: input.description?.trim() ?? "",
-                lb_per_msf: input.lbPerMsf!,
-                caliper_pt: input.caliperPt ?? null,
-                directional: input.directional ?? false,
-                supplier_code: input.supplierCode ?? null,
-                active: input.active ?? true,
-              })}
-              RETURNING id
-            `.pipe(Effect.flatMap(decodeIds));
-          id = row!.id;
-        } else {
-          id = old.id;
-          yield* sql`
-              UPDATE roll_grades SET ${sql.update({
-                code,
-                ...(input.lbPerMsf === undefined ? {} : { lb_per_msf: input.lbPerMsf }),
-                ...(input.description === undefined
-                  ? {}
-                  : { description: input.description.trim() }),
-                ...(input.caliperPt === undefined ? {} : { caliper_pt: input.caliperPt }),
-                ...(input.directional === undefined ? {} : { directional: input.directional }),
-                ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
-                ...(input.active === undefined ? {} : { active: input.active }),
-              })}, updated_at = now()
-              WHERE id = ${id}
-            `;
-          if (old.code !== code) {
-            // A renamed grade keeps its roll parts.
-            yield* sql`
-                UPDATE parts SET roll_grade = ${code}
-                WHERE kind = 'roll' AND lower(roll_grade) = lower(${old.code})
-              `;
-          }
-        }
-        // The grade's basis weight is what every roll of it converts at.
+      const columns = columnsOf({
+        ...Struct.omit(input, ["id", "widths"]),
+        code,
+        description: input.description?.trim(),
+      });
+      const [saved] = yield* (
+        old
+          ? sql`
+              UPDATE roll_grades SET ${sql.update(columns)}, updated_at = now()
+              WHERE id = ${old.id} RETURNING id
+            `
+          : sql`INSERT INTO roll_grades ${sql.insert(columns)} RETURNING id`
+      ).pipe(readIds);
+      const { id } = saved!;
+      if (old && old.code !== code) {
+        // A renamed grade keeps its roll parts.
         yield* sql`
+              UPDATE parts SET roll_grade = ${code}
+              WHERE kind = 'roll' AND lower(roll_grade) = lower(${old.code})
+            `;
+      }
+      // The grade's basis weight is what every roll of it converts at.
+      yield* sql`
             UPDATE parts SET lb_per_msf = g.lb_per_msf
             FROM roll_grades g
             WHERE g.id = ${id} AND parts.kind = 'roll' AND lower(parts.roll_grade) = lower(g.code)
               AND parts.lb_per_msf IS DISTINCT FROM g.lb_per_msf
           `;
-        if (widths) {
-          yield* sql`DELETE FROM roll_grade_widths WHERE grade_id = ${id}`;
-          for (const w of widths) {
-            yield* sql`
+      if (input.widths) {
+        yield* sql`DELETE FROM roll_grade_widths WHERE grade_id = ${id}`;
+        for (const w of input.widths) {
+          yield* sql`
                 INSERT INTO roll_grade_widths ${sql.insert({
                   grade_id: id,
                   width_in: r3(w.widthIn),
@@ -216,19 +169,14 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
                   roll_lbs: r1(w.rollLbs),
                 })}
               `;
-          }
         }
-        return yield* gradeById(id);
-      },
-      atomic(sql),
-      Effect.catchTag("SchemaError", Effect.die),
-    );
+      }
+      const [grade] = yield* sql`${sql.literal(GRADES_SQL)} WHERE g.id = ${id}`.pipe(readGrades);
+      return grade!;
+    }, atomic(sql));
 
     const deleteGrade = Effect.fn("RollStockRepo.deleteGrade")(function* (id: number) {
-      const rows = yield* sql`DELETE FROM roll_grades WHERE id = ${id} RETURNING id`.pipe(
-        Effect.flatMap(decodeIds),
-        Effect.orDie,
-      );
+      const rows = yield* sql`DELETE FROM roll_grades WHERE id = ${id} RETURNING id`.pipe(readIds);
       if (rows.length === 0) return yield* notFound("RollGrade", id);
     });
 
@@ -237,7 +185,8 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       sql`
           SELECT su.code AS "supplierCode", su.name AS "supplierName",
                  su.currency_code AS "currencyCode",
-                 r.min_rolls AS "minRolls", r.max_rolls AS "maxRolls", r.max_lbs::float8 AS "maxLbs",
+                 coalesce(r.min_rolls, ${DEFAULT_TRUCK_ROLLS})::int AS "minRolls",
+                 r.min_rolls IS NOT NULL AS saved, r.max_rolls AS "maxRolls", r.max_lbs::float8 AS "maxLbs",
                  coalesce((SELECT array_agg(g.code || ' ' || trim_scale(gw.width_in)::text || '"'
                                             ORDER BY lower(g.code), gw.width_in)
                            FROM roll_grades g JOIN roll_grade_widths gw ON gw.grade_id = g.id
@@ -250,35 +199,15 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
           ORDER BY su.name, su.code
         `.pipe(readRules);
 
-    const toRule = (row: typeof RuleRow.Type) =>
-      new RollSupplierRule({
-        supplierCode: row.supplierCode,
-        supplierName: row.supplierName,
-        minRolls: row.minRolls ?? DEFAULT_TRUCK_ROLLS,
-        maxRolls: row.maxRolls,
-        maxLbs: row.maxLbs,
-        saved: row.minRolls !== null,
-        widths: row.widths,
-      });
+    const rules = () =>
+      ruleRows().pipe(Effect.map((rows) => rows.map((row) => new RollSupplierRule(row))));
 
-    const rules = () => ruleRows().pipe(Effect.map((rows) => rows.map(toRule)));
-
-    const setRule = Effect.fn("RollStockRepo.setRule")(
-      function* (input: SetRollSupplierRuleInput) {
-        if (input.maxRolls != null && input.maxRolls < input.minRolls) {
-          return yield* invalid("The most rolls a truck takes cannot be less than a full truck");
-        }
-        const found =
-          yield* sql`SELECT 1 AS id FROM suppliers WHERE code = ${input.supplierCode}`.pipe(
-            Effect.flatMap(decodeIds),
-          );
-        if (found.length === 0) {
-          return yield* new UnknownReference({
-            field: "supplierCode",
-            value: input.supplierCode,
-          });
-        }
-        yield* sql`
+    const setRule = Effect.fn("RollStockRepo.setRule")(function* (input: SetRollSupplierRuleInput) {
+      if (input.maxRolls != null && input.maxRolls < input.minRolls) {
+        return yield* invalid("The most rolls a truck takes cannot be less than a full truck");
+      }
+      yield* requireAccount(sql, "supplierCode", input.supplierCode);
+      yield* sql`
             INSERT INTO roll_supplier_rules ${sql.insert({
               supplier_code: input.supplierCode,
               min_rolls: input.minRolls,
@@ -289,12 +218,9 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
               min_rolls = EXCLUDED.min_rolls, max_rolls = EXCLUDED.max_rolls,
               max_lbs = EXCLUDED.max_lbs, updated_at = now()
           `;
-        const [row] = yield* ruleRows(input.supplierCode);
-        return toRule(row!);
-      },
-      atomic(sql),
-      Effect.catchTag("SchemaError", Effect.die),
-    );
+      const [row] = yield* ruleRows(input.supplierCode);
+      return new RollSupplierRule(row!);
+    }, atomic(sql));
 
     const rollParts = () =>
       sql`
@@ -333,7 +259,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
      * rate.
      */
     const lastPriceIn = (
-      part: typeof PartRow.Type | null | undefined,
+      part: RollPart | undefined,
       currencyCode: string,
       rates: (currencyCode: string) => PriceCurrency,
     ) => {
@@ -374,42 +300,12 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       ]);
       const demand = jobDemandOf(jobs, all, held.byJob);
       const gradeOf = new Map(all.map((g) => [g.code.trim().toLowerCase(), g]));
-      interface Acc {
-        grade: string;
-        widthIn: number;
-        lbPerMsf: number;
-        rolls: number;
-        lbs: number;
-        onOrderLbs: number;
-        usedLbs: number;
-        demandLbs: number;
-        heldLbs: number;
-        minRolls: number;
-        rollLbs: number | null;
-        parts: Array<typeof PartRow.Type>;
-      }
-      const acc = new Map<string, Acc>();
+      const acc = new Map<string, ReturnType<typeof noRolls>>();
       const entry = (grade: string, widthIn: number, lbPerMsf: number) => {
         const k = keyOf(grade, widthIn);
-        let a = acc.get(k);
-        if (!a) {
-          const g = gradeOf.get(grade.trim().toLowerCase());
-          a = {
-            grade: g?.code ?? grade,
-            widthIn: r3(widthIn),
-            lbPerMsf: g?.lbPerMsf ?? lbPerMsf,
-            rolls: 0,
-            lbs: 0,
-            onOrderLbs: 0,
-            usedLbs: 0,
-            demandLbs: 0,
-            heldLbs: 0,
-            minRolls: 0,
-            rollLbs: null,
-            parts: [],
-          };
-          acc.set(k, a);
-        }
+        const g = gradeOf.get(grade.trim().toLowerCase());
+        const a = acc.get(k) ?? noRolls(g?.code ?? grade, r3(widthIn), g?.lbPerMsf ?? lbPerMsf);
+        acc.set(k, a);
         return a;
       };
       for (const g of all) {
@@ -440,23 +336,17 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         const g = gradeOf.get(d.grade.trim().toLowerCase())!;
         entry(g.code, d.widthIn, g.lbPerMsf).demandLbs += d.remainingLbs;
       }
-      return { all, gradeOf, rolls, held: held.byPallet, entries: [...acc.values()] };
+      const entries = [...acc.values()].map((a) => {
+        // Held feet are stock spoken for: they count once, against what is on hand.
+        const cover = a.lbs + a.onOrderLbs;
+        return {
+          ...a,
+          belowMin: a.rollLbs !== null && cover + 1e-6 < a.minRolls * a.rollLbs,
+          demandOverStock: a.demandLbs + a.heldLbs > cover + 1e-6,
+        };
+      });
+      return { all, gradeOf, rolls, held: held.byPallet, entries };
     });
-
-    /** Held feet are stock spoken for: they count once, against what is on hand. */
-    const isShort = (a: {
-      lbs: number;
-      onOrderLbs: number;
-      demandLbs: number;
-      heldLbs: number;
-      minRolls: number;
-      rollLbs: number | null;
-    }) => {
-      const cover = a.lbs + a.onOrderLbs;
-      const belowMin = a.rollLbs !== null && cover + 1e-6 < a.minRolls * a.rollLbs;
-      const demandOverStock = a.demandLbs + a.heldLbs > cover + 1e-6;
-      return { belowMin, demandOverStock };
-    };
 
     const stock = Effect.fn("RollStockRepo.stock")(function* () {
       const { gradeOf, rolls, held, entries } = yield* widthFigures();
@@ -472,12 +362,9 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
           const d = rollFigures(a.demandLbs, a.widthIn, a.lbPerMsf);
           const h = rollFigures(a.heldLbs, a.widthIn, a.lbPerMsf);
           return new RollWidthStock({
-            grade: a.grade,
+            ...a,
             gradeId: g?.id ?? null,
             supplierCode: g?.supplierCode ?? null,
-            widthIn: a.widthIn,
-            lbPerMsf: a.lbPerMsf,
-            rolls: a.rolls,
             lbs: r1(a.lbs),
             tons: r3(f.tons),
             linFt: r1(f.linFt),
@@ -487,9 +374,6 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
             demandLinFt: r1(d.linFt),
             heldLbs: r1(a.heldLbs),
             heldLinFt: r1(h.linFt),
-            minRolls: a.minRolls,
-            rollLbs: a.rollLbs,
-            ...isShort(a),
           });
         });
       return new RollStock({
@@ -525,7 +409,6 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       const byKey = new Map(entries.map((a) => [keyOf(a.grade, a.widthIn), a]));
       const rates = yield* buyingRates(sql);
       return suppliers.map((s) => {
-        const rule = toRule(s);
         // The supplier's stocked widths: those set up on its active grades.
         const widths = all
           .filter((g) => g.active && g.supplierCode === s.supplierCode)
@@ -542,25 +425,20 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
             minRolls: a.minRolls,
             usageLbs: Math.max(0, a.usedLbs) + a.demandLbs + a.heldLbs,
           })),
-          { minRolls: rule.minRolls, maxRolls: rule.maxRolls, maxLbs: rule.maxLbs },
+          s,
         );
         const lines = widths.map((a, i) => {
           const t = truck.lines[i]!;
-          const part = a.parts.find((p) => p.active) ?? a.parts[0] ?? null;
+          const part = a.parts.find((p) => p.active) ?? a.parts[0];
           return new RollOrderLine({
-            grade: a.grade,
-            widthIn: a.widthIn,
-            lbPerMsf: a.lbPerMsf,
+            ...a,
+            ...t,
             rollLbs: a.rollLbs ?? 0,
             onHandLbs: r1(a.lbs),
             onOrderLbs: r1(a.onOrderLbs),
             demandLbs: r1(a.demandLbs + a.heldLbs),
-            minRolls: a.minRolls,
             usageLbs: r1(Math.max(0, a.usedLbs) + a.demandLbs + a.heldLbs),
             shortLbs: r1(t.shortLbs),
-            shortRolls: t.shortRolls,
-            topUpRolls: t.topUpRolls,
-            rolls: t.rolls,
             lbs: r1(t.lbs),
             partId: part?.id ?? null,
             partNo: part?.partNo ?? null,
@@ -568,19 +446,11 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
           });
         });
         return new RollOrderProposal({
-          supplierCode: s.supplierCode,
-          supplierName: s.supplierName,
-          currencyCode: s.currencyCode,
-          minRolls: rule.minRolls,
-          maxRolls: rule.maxRolls,
-          maxLbs: rule.maxLbs,
+          ...s,
           lines,
           rolls: truck.rolls,
           lbs: r1(truck.lbs),
-          shortWidths: widths.filter((a) => {
-            const s2 = isShort(a);
-            return s2.belowMin || s2.demandOverStock;
-          }).length,
+          shortWidths: widths.filter(isShort).length,
           warnings: truck.warnings,
         });
       });
@@ -588,11 +458,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
 
     /** Grade widths short now: below their minimum, or demand over stock (the dashboard). */
     const countToOrder = Effect.fn("RollStockRepo.countToOrder")(function* () {
-      const { entries } = yield* widthFigures();
-      return entries.filter((a) => {
-        const s = isShort(a);
-        return s.belowMin || s.demandOverStock;
-      }).length;
+      return (yield* widthFigures()).entries.filter(isShort).length;
     });
 
     const raise = Effect.fn("RollStockRepo.raise")(function* (input: RaiseRollStockOrderInput) {
@@ -622,10 +488,10 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         }
         const k = keyOf(grade.code, line.widthIn);
         const matching = parts.filter((p) => keyOf(p.grade, p.widthIn) === k);
-        let part = matching.find((p) => p.active) ?? matching[0];
-        let partId = part?.id;
-        if (partId === undefined) {
-          const made = yield* stockRepo
+        const part = matching.find((p) => p.active) ?? matching[0];
+        const { id: partId } =
+          part ??
+          (yield* stockRepo
             .createPart({
               kind: "roll",
               grade: grade.code,
@@ -633,19 +499,14 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
               lbPerMsf: grade.lbPerMsf,
             })
             .pipe(
-              Effect.catchIf(
-                (e): e is AlreadyExists => e instanceof AlreadyExists,
-                (e) =>
-                  Effect.fail(
-                    invalid(
-                      `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                    ),
+              Effect.catchTag("AlreadyExists", (e) =>
+                Effect.fail(
+                  invalid(
+                    `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
                   ),
+                ),
               ),
-            );
-          partId = made.id;
-          part = undefined;
-        }
+            ));
         totalRolls += line.rolls;
         const f = rollFigures(lbs, line.widthIn, grade.lbPerMsf);
         lines.push({
@@ -657,15 +518,16 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
           ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
         });
       }
-      const notes = [
-        `Roll stock truck: ${totalRolls} ${totalRolls === 1 ? "roll" : "rolls"}, for general stock.`,
-        ...(input.notes?.trim() ? [input.notes.trim()] : []),
-      ].join("\n");
       return yield* purchasing
         .createPurchaseOrder({
           type: "board",
           supplierCode: input.supplierCode,
-          notes,
+          notes: [
+            `Roll stock truck: ${totalRolls} ${totalRolls === 1 ? "roll" : "rolls"}, for general stock.`,
+            input.notes?.trim(),
+          ]
+            .filter(Boolean)
+            .join("\n"),
           lines,
         })
         .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
