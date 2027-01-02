@@ -14,14 +14,11 @@ suite("customer RPCs", (it) => {
     const created = yield* rpc.createCustomer({ code, name: "Test Co" });
     expect(created.name).toBe("Test Co");
     expect(created.accountType).toBe("customer");
-    expect(created.currencyCode).toBe("CAD");
-    expect(created.creditStatus).toBe("clear");
+    expect(created).toMatchObject({ currencyCode: "CAD", creditStatus: "clear" });
 
     const fetched = yield* rpc.getCustomer({ code });
-    expect(fetched.code).toBe(code);
-    expect(fetched.sales.lastContactOn).toBeNull();
-    expect(fetched.sales.lastOrderOn).toBeNull();
-    expect(fetched.country).toBe("CA");
+    expect(fetched).toMatchObject({ code, country: "CA" });
+    expect(fetched.sales).toMatchObject({ lastContactOn: null, lastOrderOn: null });
 
     const newest = yield* rpc.listCustomers({});
     expect(newest.map((c) => c.code)).toContain(code);
@@ -140,9 +137,7 @@ suite("customer RPCs", (it) => {
       noFurtherContact: true,
     });
     expect(updated.name).toBe("After");
-    expect(updated.repCode).toBeNull();
-    expect(updated.phone).toBe("555-0100");
-    expect(updated.inactive).toBe(true);
+    expect(updated).toMatchObject({ repCode: null, phone: "555-0100", inactive: true });
     expect(updated.sales.noFurtherContact).toBe(true);
 
     const inactive = yield* rpc.listCustomers({ search: code, inactive: true });
@@ -368,8 +363,7 @@ suite("customer RPCs", (it) => {
       newCode: target,
       overrideMissingChecks: true,
     });
-    expect(converted.code).toBe(target);
-    expect(converted.accountType).toBe("customer");
+    expect(converted).toMatchObject({ code: target, accountType: "customer" });
     expect([converted.homeOrExport, converted.cashAccount, converted.applyDeliveryCharge]).toEqual([
       "export",
       true,
@@ -420,8 +414,7 @@ suite("customer RPCs", (it) => {
     ]);
 
     const renamed = yield* rpc.updateContact({ id: smith.id, surname: "Smyth" });
-    expect(renamed.surname).toBe("Smyth");
-    expect(renamed.email).toBe("pat@example.test");
+    expect(renamed).toMatchObject({ surname: "Smyth", email: "pat@example.test" });
 
     const contacts = yield* rpc.listContacts({ customerCode: code });
     expect(contacts.map((c) => c.surname)).toEqual(["Jones", "Smyth"]);
@@ -673,8 +666,7 @@ suite("customer RPCs", (it) => {
       dueOn: day("2027-02-01"),
       notes: "Call about the spring range",
     });
-    expect(accountTask.specNo).toBeNull();
-    expect(accountTask.customerName).toBe("Test Customer");
+    expect(accountTask).toMatchObject({ specNo: null, customerName: "Test Customer" });
 
     const specTask = yield* rpc.createCrmTask({
       customerCode: code,
@@ -703,8 +695,7 @@ suite("customer RPCs", (it) => {
     expect(mine.map((t) => t.id)).toEqual([specTask.id, accountTask.id]);
 
     const moved = yield* rpc.updateCrmTask({ id: accountTask.id, dueOn: day("2027-01-05") });
-    expect(moved.dueOn).toBe("2027-01-05");
-    expect(moved.notes).toBe("Call about the spring range");
+    expect(moved).toMatchObject({ dueOn: "2027-01-05", notes: "Call about the spring range" });
 
     const done = yield* rpc.completeCrmTask({
       id: specTask.id,
@@ -903,8 +894,7 @@ suite("customer RPCs", (it) => {
     const log = yield* rpc.listCustomerActivities({ customerCode: code });
     expect(log.map((a) => a.id)).toEqual([second.activity.id, first.activity.id]);
     const account = yield* rpc.getCustomer({ code });
-    expect(account.sales.lastContactOn).toBe("2026-12-01");
-    expect(account.sales.potentialValue).toBe(0);
+    expect(account.sales).toMatchObject({ lastContactOn: "2026-12-01", potentialValue: 0 });
 
     // The account's potential value adds up its current specs'.
     const db = yield* SqlClient.SqlClient;

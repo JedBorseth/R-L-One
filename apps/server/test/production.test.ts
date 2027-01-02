@@ -40,9 +40,7 @@ suite("production RPCs", (it) => {
     const { customerCode, m1, m2, job } = yield* stockJob;
     expect(job.salesOrderLineId).toBeNull();
     expect(job.customerCode).toBe(customerCode);
-    expect(job.status).toBe("open");
-    expect(job.jobNotes).toBe("Test job");
-    expect(job.nextMachineCode).toBe(m1);
+    expect(job).toMatchObject({ status: "open", jobNotes: "Test job", nextMachineCode: m1 });
     // Stock jobs have their own 7-digit series.
     expect(job.woNo).toBeGreaterThanOrEqual(10_001);
     expect(job.woNo).toBeLessThan(300_000);
@@ -67,8 +65,7 @@ suite("production RPCs", (it) => {
       quantity: 1100,
       specialRequirements: "Band in 25s",
     });
-    expect(updated.quantity).toBe(1100);
-    expect(updated.specialRequirements).toBe("Band in 25s");
+    expect(updated).toMatchObject({ quantity: 1100, specialRequirements: "Band in 25s" });
     expect(updated.operations.every((o) => o.plannedQty === 1100)).toBe(true);
 
     yield* rpc.getWorksOrder({ woNo: 1 }).pipe(refusedAs("NotFound"));
@@ -143,8 +140,7 @@ suite("production RPCs", (it) => {
       operatorCode,
       idempotencyKey: key,
     });
-    expect(booking.goodQty).toBe(600);
-    expect(booking.operatorCode).toBe(operatorCode);
+    expect(booking).toMatchObject({ goodQty: 600, operatorCode });
     let current = yield* rpc.getWorksOrder({ woNo: job.woNo });
     expect(current.status).toBe("in_progress");
     const m1Op = current.operations.find((o) => o.machineCode === m1)!;
@@ -191,8 +187,7 @@ suite("production RPCs", (it) => {
       goodQty: -100,
       notes: "Miscounted",
     });
-    expect(correction.correctsId).toBe(booking.id);
-    expect(correction.goodQty).toBe(-100);
+    expect(correction).toMatchObject({ correctsId: booking.id, goodQty: -100 });
     // It names no operator: it says who made it.
     expect(correction).toMatchObject({ operatorCode: null, correctedBy: testUser.name });
     expect(booking.correctedBy).toBeNull();
@@ -216,8 +211,7 @@ suite("production RPCs", (it) => {
     // Finished stock still comes off a complete job; a stock job keeps it on completion.
     yield* rpc.bookToStock({ woNo: job.woNo, quantity: 1 });
     const again2 = yield* rpc.completeWorksOrder({ woNo: job.woNo });
-    expect(again2.onHandQty).toBe(501);
-    expect(again2.leftovers).toEqual([]);
+    expect(again2).toMatchObject({ onHandQty: 501, leftovers: [] });
   });
 
   it("issues board to a job and takes returns", function* () {
@@ -244,8 +238,7 @@ suite("production RPCs", (it) => {
       .pipe(refusedAs("InsufficientStock"));
 
     let current = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(current.issuedQty).toBe(150);
-    expect(current.status).toBe("in_progress");
+    expect(current).toMatchObject({ issuedQty: 150, status: "in_progress" });
 
     const returned = yield* rpc.reverseMaterialIssue({ issueId: issued!.id, quantity: 50 });
     expect(returned).toMatchObject({ quantity: -50, reversalOf: issued!.id });
@@ -577,7 +570,7 @@ suite("production RPCs", (it) => {
       tools!.printRef,
       null,
     ]);
-    expect(sheet.jobNotes).toBe("Test job");
+    expect(sheet).toMatchObject({ jobNotes: "Test job", jobSheetPrintedAt: null });
     expect(sheet.board).toMatchObject({
       source: "stock",
       partNo: `${grade}-0244x1004`,
@@ -590,7 +583,6 @@ suite("production RPCs", (it) => {
       [20, m1, "2033-03-03"],
       [30, m2, "2033-03-04"],
     ]);
-    expect(sheet.jobSheetPrintedAt).toBeNull();
 
     yield* rpc.getJobSheet({ woNo: 999_999_998 }).pipe(refusedAs("NotFound"));
 

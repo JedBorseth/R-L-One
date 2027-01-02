@@ -83,8 +83,7 @@ suite("jobs seen from a sales order", (it) => {
       .pipe(ordersOnly);
     expect(jobs.map((j) => j.woNo)).toEqual([woNo]);
     const sheet = yield* rpc.getOrderJobSheet({ orderNo: order.orderNo, woNo }).pipe(ordersOnly);
-    expect(sheet.woNo).toBe(woNo);
-    expect(sheet.orderNo).toBe(order.orderNo);
+    expect(sheet).toMatchObject({ woNo, orderNo: order.orderNo });
     const [row] = yield* sql<{ printed: Date | null }>`
           SELECT job_sheet_printed_at AS printed FROM works_orders WHERE wo_no = ${woNo}`;
     expect(row!.printed).toBeNull();

@@ -224,8 +224,7 @@ suite("an order's date and acknowledgement", (it) => {
     yield* rpc.markOrderAcknowledgementSent({ orderNo });
 
     const later = yield* rpc.updateSalesOrder({ orderNo, orderDate: day("2033-01-10") });
-    expect(later.orderDate).toBe("2033-01-10");
-    expect(later.ackChangedSinceSent).toBe(true);
+    expect(later).toMatchObject({ orderDate: "2033-01-10", ackChangedSinceSent: true });
     expect(later.lines[0]!.price).toBe(1.5);
 
     const repriced = yield* rpc.updateSalesOrder({

@@ -160,8 +160,7 @@ layer(testLayer(handlers))("order line amendments and multi-line orders", (it) =
       lineId: line.id,
       quantity: 1500,
     });
-    expect(preview.jobQuantityCanFollow).toBe(false);
-    expect(preview.jobDueCanFollow).toBe(true);
+    expect(preview).toMatchObject({ jobQuantityCanFollow: false, jobDueCanFollow: true });
     expect(preview.jobNotes[0]).toContain(`Job ${woNo} has started (1 booking)`);
 
     yield* rpc.amendOrderLine({ lineId: line.id, quantity: 1500 }).pipe(refusedAs("InvalidState"));

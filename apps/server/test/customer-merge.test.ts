@@ -92,9 +92,7 @@ suite("merging customers", (it) => {
     `;
 
     const preview = yield* rpc.previewCustomerMerge({ code: from, intoCode: into });
-    expect(preview.refusals).toEqual([]);
-    expect(preview.intoName).toBe("ZZ Twice Limited");
-    expect(preview.pricesKept).toBe(1);
+    expect(preview).toMatchObject({ refusals: [], intoName: "ZZ Twice Limited", pricesKept: 1 });
     expect(Object.fromEntries(preview.moves.map((m) => [m.what, m.count]))).toEqual({
       orders: 1,
       quotes: 1,
@@ -105,9 +103,7 @@ suite("merging customers", (it) => {
     });
 
     const merged = yield* rpc.mergeCustomers({ code: from, intoCode: into });
-    expect(merged.code).toBe(into);
-    expect(merged.name).toBe("ZZ Twice Limited");
-    expect(merged.mergedFrom).toEqual([from]);
+    expect(merged).toMatchObject({ code: into, name: "ZZ Twice Limited", mergedFrom: [from] });
 
     const orders = yield* rpc.listSalesOrders({ customerCode: into });
     expect(orders.map((o) => o.orderNo).sort()).toEqual([old.orderNo, kept.orderNo].sort());
@@ -172,8 +168,7 @@ suite("merging customers", (it) => {
 
     // The duplicate is kept, closed, and off every list it could be picked from.
     const closed = yield* rpc.getCustomer({ code: from });
-    expect(closed.mergedInto).toBe(into);
-    expect(closed.inactive).toBe(true);
+    expect(closed).toMatchObject({ mergedInto: into, inactive: true });
     const listed = yield* rpc.pageCustomers({ search: "ZZ Twice", limit: 50 });
     expect(listed.rows.map((c) => c.code)).toContain(into);
     expect(listed.rows.map((c) => c.code)).not.toContain(from);

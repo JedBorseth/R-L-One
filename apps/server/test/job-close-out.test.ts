@@ -246,8 +246,7 @@ suite("close-out checks", (it) => {
     expect(yield* stock(board.partId)).toBe(1500);
     expect(yield* stock(partId)).toBe(990);
     const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.boardIssuedQty).toBe(500);
-    expect(job.bookedToStockQty).toBe(990);
+    expect(job).toMatchObject({ boardIssuedQty: 500, bookedToStockQty: 990 });
     // The machine is booked with what was made and scrapped.
     expect(job.madeQty).toBe(990);
     expect(job.operations.find((o) => o.seq === 30)!.scrappedQty).toBe(10);

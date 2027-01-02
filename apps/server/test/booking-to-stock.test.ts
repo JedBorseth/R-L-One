@@ -70,8 +70,7 @@ suite("booking a last step into stock", (it) => {
     expect(done.receipt.palletIds).toHaveLength(4);
 
     const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.status).toBe("complete");
-    expect(job.bookedToStockQty).toBe(1000);
+    expect(job).toMatchObject({ status: "complete", bookedToStockQty: 1000 });
     const pallets = yield* sql`
       SELECT quantity::float8 AS quantity, warehouse_code AS "warehouseCode",
              location_code AS "locationCode"
@@ -96,8 +95,7 @@ suite("booking a last step into stock", (it) => {
       .pipe(refusedAs("ValidationFailed"));
     const job = yield* rpc.getWorksOrder({ woNo });
     expect(job.status).not.toBe("complete");
-    expect(job.bookings).toEqual([]);
-    expect(job.receipts).toEqual([]);
+    expect(job).toMatchObject({ bookings: [], receipts: [] });
 
     const elsewhere = yield* newJob;
     yield* rpc

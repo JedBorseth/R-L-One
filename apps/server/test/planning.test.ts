@@ -88,8 +88,7 @@ suite("planning board RPCs", (it) => {
     const m2 = yield* fixtures.machine();
     const { job, ops } = yield* stockJob([m1, m2]);
     expect(ops.map((o) => o.plannedOn)).toEqual([null, null]);
-    expect(job.plannedOn).toBeNull();
-    expect(job.nextMachineCode).toBe(m1);
+    expect(job).toMatchObject({ plannedOn: null, nextMachineCode: m1 });
 
     const mine = <A extends { woNo: number }>(rows: ReadonlyArray<A>) =>
       rows.filter((r) => r.woNo === job.woNo);

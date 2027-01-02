@@ -275,8 +275,7 @@ suite("kit RPCs", (it) => {
     const some = yield* rpc
       .assembleKits({ woNo: kitWoNo, quantity: 200, crewLeadCode: crewLead, crewSize: 4 })
       .pipe(asRoles(["shopfloor"]));
-    expect(some.labourEach).toBeNull();
-    expect(some.status).toBe("in_progress");
+    expect(some).toMatchObject({ labourEach: null, status: "in_progress" });
     const assembled = yield* rpc.assembleKits({
       woNo: kitWoNo,
       quantity: 300,
@@ -284,9 +283,7 @@ suite("kit RPCs", (it) => {
       crewSize: 3,
       idempotencyKey: `kit-${kitWoNo}`,
     });
-    expect(assembled.assembledQty).toBe(500);
-    expect(assembled.labourEach).toBe(1.6);
-    expect(assembled.status).toBe("complete");
+    expect(assembled).toMatchObject({ assembledQty: 500, labourEach: 1.6, status: "complete" });
     expect(assembled.components.map((c) => [c.usedQty, c.onHandQty])).toEqual([
       [500, 0],
       [1000, 0],
@@ -310,9 +307,8 @@ suite("kit RPCs", (it) => {
     // 1.30 ones; two partitions at 1.00) + 1.60 labour.
     expect(kitJob.receipts.map((r) => r.unitCost)).toEqual([4.8, 4.8667]);
     // The last kits complete the steps and the job; its order line waits for despatch.
-    expect(kitJob.status).toBe("complete");
+    expect(kitJob).toMatchObject({ status: "complete", orderLineStatus: "open" });
     expect(kitJob.operations.every((o) => o.completedAt !== null)).toBe(true);
-    expect(kitJob.orderLineStatus).toBe("open");
 
     // The kit line ships and invoices as one item.
     const despatch = yield* rpc.createDespatch({
@@ -428,8 +424,7 @@ suite("kit RPCs", (it) => {
       dueOn: day("2033-04-02"),
     });
     const heldKit = (yield* rpc.getKitProgress({ woNo: held.line.worksOrderNo! }))!;
-    expect(heldKit.components[0]).toMatchObject({ onHandQty: 100, toMakeQty: 0 });
-    expect(heldKit.components[0]!.jobs).toEqual([]);
+    expect(heldKit.components[0]).toMatchObject({ onHandQty: 100, toMakeQty: 0, jobs: [] });
 
     // Cancelling the line frees the stock and cancels the unstarted component jobs.
     yield* rpc.cancelOrderLine({ lineId: held.line.id });
@@ -544,9 +539,8 @@ suite("kit RPCs", (it) => {
 
     // 400 boxes are still to come off a started job: 300 kits would leave 200 too many.
     const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
-    expect(preview.jobQuantityCanFollow).toBe(false);
+    expect(preview).toMatchObject({ jobQuantityCanFollow: false, kitChanges: [] });
     expect(preview.jobNotes.join(" ")).toContain(`job ${boxJob}, which has started`);
-    expect(preview.kitChanges).toEqual([]);
     yield* rpc.amendOrderLine({ lineId: line.id, quantity: 300 }).pipe(refusedAs("InvalidState"));
 
     // The line alone can still change, and so can the plain edit, which leaves the jobs.

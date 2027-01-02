@@ -128,24 +128,19 @@ suite("changing an order line's item", (it) => {
     const changed = yield* rpc.changeOrderLineItem({ lineId: line.id, specNo: spec.specNo });
     const to = itemNumber(spec.specNo, 2);
     expect(changed.line.partNo).toBe(to);
-    expect(changed.line.versionNo).toBe(2);
-    expect(changed.line.description).toBe("Test RSC corrected");
+    expect(changed.line).toMatchObject({ versionNo: 2, description: "Test RSC corrected" });
     // The price is what the customer agreed; the cost follows the item.
-    expect(changed.line.price).toBe(line.price);
-    expect(changed.line.costPrice).toBe(1.1);
-    expect(changed.jobFollowed).toBe(true);
-    expect(changed.price).toBe("kept");
+    expect(changed.line).toMatchObject({ price: line.price, costPrice: 1.1 });
+    expect(changed).toMatchObject({ jobFollowed: true, price: "kept" });
     expect(changed.notes).toHaveLength(1);
     expect(changed.notes[0]).toContain(`Job ${woNo} is now for ${to}: reprint its job sheet.`);
     expect(changed.notes[0]).toContain(`shows ${spec.specNo} and is void`);
 
     // The job sheet prints the new design and is waiting to be printed again.
     const job = yield* jobRow(woNo);
-    expect(job.partId).toBe(changed.line.partId);
-    expect(job.printed).toBe(false);
+    expect(job).toMatchObject({ partId: changed.line.partId, printed: false });
     const sheet = yield* rpc.getJobSheet({ woNo });
-    expect(sheet.length16ths).toBe(200);
-    expect(sheet.versionNo).toBe(2);
+    expect(sheet).toMatchObject({ length16ths: 200, versionNo: 2 });
     // The CAD marked ready was the old design's.
     expect((yield* rpc.getWorksOrder({ woNo })).cadReady).toBeNull();
     // The same route: the steps stay as planned.
@@ -209,8 +204,7 @@ suite("cancelling a line whose job has started", (it) => {
     const pallet = yield* madeToStock(woNo, line.partId, 300);
 
     const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
-    expect(preview.jobStarted).toBe(true);
-    expect(preview.jobMadeQty).toBe(300);
+    expect(preview).toMatchObject({ jobStarted: true, jobMadeQty: 300 });
 
     yield* rpc
       .cancelOrderLine({ lineId: line.id })
@@ -219,8 +213,7 @@ suite("cancelling a line whose job has started", (it) => {
     const cancelled = yield* rpc.cancelOrderLine({ lineId: line.id, madeStock: "waste" });
     expect(cancelled.status).toBe("cancelled");
     const job = yield* jobRow(woNo);
-    expect(job.status).toBe("complete");
-    expect(job.reason).toBe("Order line cancelled");
+    expect(job).toMatchObject({ status: "complete", reason: "Order line cancelled" });
     const [left] = yield* rows(sql<{ quantity: number; leftover: string }>`
       SELECT pl.quantity::float8 AS quantity,
              (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
@@ -244,8 +237,7 @@ suite("cancelling a line whose job has started", (it) => {
   it("still cancels an unstarted job outright", function* () {
     const { line, woNo } = yield* ordered;
     const preview = yield* rpc.previewOrderLineAmendment({ lineId: line.id });
-    expect(preview.jobStarted).toBe(false);
-    expect(preview.jobMadeQty).toBe(0);
+    expect(preview).toMatchObject({ jobStarted: false, jobMadeQty: 0 });
     yield* rpc.cancelOrderLine({ lineId: line.id });
     expect((yield* jobRow(woNo)).status).toBe("cancelled");
   });

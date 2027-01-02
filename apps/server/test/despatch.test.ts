@@ -260,9 +260,7 @@ suite("despatch RPCs", (it) => {
     // The charges print apart from the goods: a gap above the first one only.
     expect(invoice.lines.map((l) => l.spaceBefore)).toEqual([false, false, true, false]);
     expect(invoice.lines[0]!.taxCode).toBe(taxCode);
-    expect(invoice.goodsTotal).toBe(2290);
-    expect(invoice.taxTotal).toBe(297.7);
-    expect(invoice.total).toBe(2587.7);
+    expect(invoice).toMatchObject({ goodsTotal: 2290, taxTotal: 297.7, total: 2587.7 });
 
     // The rest of line 2: the order completes; only the recurring charge comes again.
     const second = yield* rpc.createDespatch({
@@ -1194,8 +1192,7 @@ suite("despatch RPCs", (it) => {
       rpc.createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity: 100 }] });
     const first = yield* ship(order.lines[0]!.lineId);
     const second = yield* ship(order.lines[1]!.lineId);
-    expect(first.proofOfDelivery).toBeNull();
-    expect(first.proofUploadedAt).toBeNull();
+    expect(first).toMatchObject({ proofOfDelivery: null, proofUploadedAt: null });
     const missingBefore = yield* rpc.listDespatches({ customerCode, missingProof: true });
     expect(missingBefore.map((d) => d.despatchNo)).toEqual([second.despatchNo, first.despatchNo]);
     const pagedBefore = yield* rpc.pageDespatches({ customerCode, missingProof: true });

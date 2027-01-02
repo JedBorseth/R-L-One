@@ -124,8 +124,7 @@ suite("customer portal requests", (it) => {
     expect(waiting.customerRequests).toBeGreaterThan(0);
 
     const [listed] = yield* rpc.listCustomerRequests({ customerCode, status: "new" });
-    expect(listed!.id).toBe(sent.id);
-    expect(listed!.contactEmail).toBe("buyer@example.com");
+    expect(listed).toMatchObject({ id: sent.id, contactEmail: "buyer@example.com" });
     // The shop floor can't read requests at all.
     yield* rpc
       .getCustomerRequest({ id: sent.id })
@@ -245,10 +244,8 @@ suite("customer portal requests", (it) => {
     const accepted = yield* rpc.acceptOrderRequest({ id: sent.id, quantity: 1200 });
     expect(accepted.orderNo).not.toBeNull();
     const order = yield* rpc.getSalesOrder({ orderNo: accepted.orderNo! });
-    expect(order.customerCode).toBe(customerCode);
-    expect(order.customerPo).toBe("ZZ-PO-REQ");
-    expect(order.lines[0]!.quantity).toBe(1200);
-    expect(order.lines[0]!.dueOn).toBe(WANTED);
+    expect(order).toMatchObject({ customerCode, customerPo: "ZZ-PO-REQ" });
+    expect(order.lines[0]).toMatchObject({ quantity: 1200, dueOn: WANTED });
 
     const page = yield* rpc.getPortalRequests({ token });
     expect(page.requests[0]).toMatchObject({ status: "accepted", orderNo: accepted.orderNo });

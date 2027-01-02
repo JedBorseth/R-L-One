@@ -125,8 +125,7 @@ suite("what is on order when a job or order line changes", (it) => {
     // Cancelled: the open board line goes; the locked PO is left as printed, its board
     // coming in as free stock; the board held for the job is free again, on the record.
     const cancelled = yield* rpc.cancelWorksOrder({ woNo, boardPo: "cancel" });
-    expect(cancelled.status).toBe("cancelled");
-    expect(cancelled.heldBoardQty).toBe(0);
+    expect(cancelled).toMatchObject({ status: "cancelled", heldBoardQty: 0 });
     expect(yield* poLine(open.poLineId)).toMatchObject({ status: "cancelled" });
     expect(yield* poLine(locked.poLineId)).toEqual({ status: "open", woNo: null, quantity: 200 });
     const [freed] = yield* rows(sql<{ woNo: number | null; moves: number }>`

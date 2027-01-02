@@ -26,15 +26,13 @@ suite("sales order RPCs", (it) => {
       customerPo: "PO-ZZ1",
       orderDate: day("2033-02-01"),
     });
-    expect(order.customerCode).toBe(customerCode);
-    expect(order.customerPo).toBe("PO-ZZ1");
+    expect(order).toMatchObject({ customerCode, customerPo: "PO-ZZ1" });
     expect(line.lineNo).toBe(1);
     expect(line.price).toBe(1.5);
     expect(line.costPrice).toBe(1);
     expect(line.lineValue).toBe(1500);
     expect(line.partNo).toBe(specNo);
-    expect(line.orderType).toBe("sales_and_works");
-    expect(line.planOn).toBe("2033-03-04");
+    expect(line).toMatchObject({ orderType: "sales_and_works", planOn: "2033-03-04" });
     // Every job is order x 100 + line, line 1 included.
     expect(line.worksOrderNo).toBeGreaterThanOrEqual(10_001);
 
@@ -134,9 +132,7 @@ suite("sales order RPCs", (it) => {
       quantity: 500,
       dueOn: day("2033-03-04"),
     });
-    expect(line.orderType).toBe("bought_in");
-    expect(line.worksOrderNo).toBeNull();
-    expect(line.price).toBe(2);
+    expect(line).toMatchObject({ orderType: "bought_in", worksOrderNo: null, price: 2 });
   });
 
   it("adds a repeat line priced from the customer's price bands", function* () {
@@ -161,9 +157,7 @@ suite("sales order RPCs", (it) => {
       dueOn: day("2033-03-08"),
       createWorksOrder: true,
     });
-    expect(repeat.line.price).toBe(1.5);
-    expect(repeat.line.lineNo).toBe(2);
-    expect(repeat.line.orderType).toBe("sales_and_works");
+    expect(repeat.line).toMatchObject({ price: 1.5, lineNo: 2, orderType: "sales_and_works" });
     expect(repeat.line.worksOrderNo).toBeGreaterThan(second.line.worksOrderNo!);
 
     // The same item again on another date is another line with a job of its own.
@@ -202,8 +196,7 @@ suite("sales order RPCs", (it) => {
       dueOn: day("2033-03-08"),
     });
     expect(stockLine.line.orderType).toBe("sales_only");
-    expect(stockLine.line.worksOrderNo).toBeNull();
-    expect(stockLine.line.planOn).toBeNull();
+    expect(stockLine.line).toMatchObject({ worksOrderNo: null, planOn: null });
 
     const stranger = yield* setup();
     const strangerPart = yield* fixtures.finishedPart(
@@ -270,9 +263,7 @@ suite("sales order RPCs", (it) => {
       price: 1.45,
       priceReason: "ZZ agreed",
     });
-    expect(updated.quantity).toBe(1200);
-    expect(updated.price).toBe(1.45);
-    expect(updated.costPrice).toBe(1);
+    expect(updated).toMatchObject({ quantity: 1200, price: 1.45, costPrice: 1 });
     const job = yield* rows(sql<{ quantity: number; dueOn: string; planned: number }>`
       SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
              (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned

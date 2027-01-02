@@ -57,11 +57,8 @@ describe("machineOee", () => {
       [line({ day: day("2300-03-11"), runHours: 3, downHours: 1, goodQty: 4000 })],
       [{ day: "2300-03-11", hours: 0, catchUp: false }],
     );
-    expect(oee.plannedHours).toBe(4);
-    expect(oee.availability).toBe(0.75);
+    expect(oee).toMatchObject({ plannedHours: 4, availability: 0.75, quality: 1, oee: 0.75 });
     expect(oee.performance).toBe(r4(4 / 3));
-    expect(oee.quality).toBe(1);
-    expect(oee.oee).toBe(0.75);
   });
 
   plain("has no figures without hours, counts or a run speed", () => {

@@ -212,8 +212,7 @@ suite("manual invoices billing an order ahead of despatch", (it) => {
       lines: [{ salesOrderLineId: o.lineId, quantity: 700 }],
     });
     const bill = yield* rpc.getInvoice({ invoiceNo: second.invoiceNo! });
-    expect(bill.lines).toHaveLength(1);
-    expect(bill.lines[0]).toMatchObject({ quantity: 500, goodsValue: 1000 });
+    expect(bill.lines).toMatchObject([{ quantity: 500, goodsValue: 1000 }]);
     expect(bill.lines[0]!.description).toContain("200 invoiced ahead");
 
     // Cancelling the first despatch gives its 400 back to the billed-ahead balance: shipped

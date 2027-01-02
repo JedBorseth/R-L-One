@@ -554,8 +554,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
     expect(customer.name).toBe("ZZ Test Box Co");
     expect(customer.repCode).toBe(ids.rep);
     expect(customer.taxCode).toBe(ids.tax);
-    expect(customer.creditLimit).toBe(5000);
-    expect(customer.addressLines).toEqual(["1 Test Road"]);
+    expect(customer).toMatchObject({ creditLimit: 5000, addressLines: ["1 Test Road"] });
     const [contact] = yield* rpc.listContacts({ customerCode: ids.customer as never });
     expect([contact?.jobTitle, contact?.position, contact?.fax]).toEqual([
       "Buyer",
@@ -606,8 +605,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
 
     // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
     const order = yield* rpc.getSalesOrder({ orderNo: ids.orderNo as never });
-    expect(order.customerPo).toBe("ZZPO-1");
-    expect(order.orderDate).toBe("2033-01-02");
+    expect(order).toMatchObject({ customerPo: "ZZPO-1", orderDate: "2033-01-02" });
     expect(order.deliveryAddressId).not.toBeNull();
     expect(
       order.lines.map((l) => [

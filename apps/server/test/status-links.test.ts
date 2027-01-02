@@ -33,10 +33,8 @@ suite("order-status links", (it) => {
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(link.orderNo).toBe(orderNo);
     expect(link.customerCode).toBe(customerCode);
-    expect(link.state).toBe("active");
-    expect(link.createdBy).toBe(testUser.name);
+    expect(link).toMatchObject({ state: "active", createdBy: testUser.name, expiresOn: null });
     expect(link.tokenHint).toBe(token.slice(0, 6));
-    expect(link.expiresOn).toBeNull();
 
     const stored = yield* rows(sql<{ tokenHash: string }>`
       SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
@@ -63,14 +61,11 @@ suite("order-status links", (it) => {
     expect(order!.customerPo).toBe("PO-ZZ-STATUS");
     expect(order!.lines).toHaveLength(1);
     const [line] = order!.lines;
-    expect(line!.description).toBe("Test RSC");
-    expect(line!.quantity).toBe(1000);
-    expect(line!.despatchedQty).toBe(0);
+    expect(line).toMatchObject({ description: "Test RSC", quantity: 1000, despatchedQty: 0 });
     // Its job is planned as it is made, and nobody has started it.
     expect(line!.progress).toBe("scheduled");
     // Planned in good time: the line's due date.
-    expect(line!.eta).toBe("2033-03-04");
-    expect(line!.shipments).toEqual([]);
+    expect(line).toMatchObject({ eta: "2033-03-04", shipments: [] });
 
     const keys = JSON.stringify(view);
     for (const word of ["price", "cost", "value", "note", "instruction", "createdBy", "name"]) {
@@ -123,18 +118,15 @@ suite("order-status links", (it) => {
     yield* rpc.countOrderStatusView({ token });
 
     const revoked = yield* rpc.revokeStatusLink({ id: link.id });
-    expect(revoked.state).toBe("revoked");
-    expect(revoked.revokedBy).toBe(testUser.name);
+    expect(revoked).toMatchObject({ state: "revoked", revokedBy: testUser.name, viewCount: 1 });
     expect(revoked.revokedAt).not.toBeNull();
-    expect(revoked.viewCount).toBe(1);
     expect(revoked.lastViewedAt).not.toBeNull();
 
     yield* rpc.getOrderStatus({ token }).pipe(refusedAs("StatusLinkInvalid"));
     yield* rpc.countOrderStatusView({ token });
     // Revoking again changes nothing; the refused view is not counted.
     const again = yield* rpc.revokeStatusLink({ id: link.id });
-    expect(again.revokedAt).toEqual(revoked.revokedAt);
-    expect(again.viewCount).toBe(1);
+    expect(again).toMatchObject({ revokedAt: revoked.revokedAt, viewCount: 1 });
 
     yield* rpc.revokeStatusLink({ id: 2_000_000_000 }).pipe(refusedAs("NotFound"));
   });
@@ -185,8 +177,7 @@ suite("order-status links", (it) => {
     expect(replaced.link.customerCode).toBe(customerCode);
     expect(replaced.link.orderNo).toBeNull();
     expect(replaced.link.expiresOn).toBe(lastDay);
-    expect(replaced.link.allowRequests).toBe(true);
-    expect(replaced.link.createdBy).toBe(testUser.name);
+    expect(replaced.link).toMatchObject({ allowRequests: true, createdBy: testUser.name });
 
     // The old link no longer opens the page; the new one does.
     yield* rpc.getOrderStatus({ token }).pipe(refusedAs("StatusLinkInvalid"));
@@ -271,8 +262,7 @@ suite("order-status links", (it) => {
     `;
     yield* sql`UPDATE sales_order_lines SET despatched_qty = 400 WHERE id = ${line.id}`;
     const part = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
-    expect(part.progress).toBe("part_shipped");
-    expect(part.despatchedQty).toBe(400);
+    expect(part).toMatchObject({ progress: "part_shipped", despatchedQty: 400, eta: "2033-03-08" });
     expect(part.shipments.map((s) => ({ ...s }))).toEqual([
       {
         despatchNo: note!.despatchNo,
@@ -285,7 +275,6 @@ suite("order-status links", (it) => {
         proNumber: "",
       },
     ]);
-    expect(part.eta).toBe("2033-03-08");
 
     // The rest ships: no ETA any more.
     yield* sql`
@@ -293,8 +282,7 @@ suite("order-status links", (it) => {
       WHERE id = ${line.id}
     `;
     const done = (yield* rpc.getOrderStatus({ token })).orders[0]!.lines[0]!;
-    expect(done.progress).toBe("shipped");
-    expect(done.eta).toBeNull();
+    expect(done).toMatchObject({ progress: "shipped", eta: null });
   });
 
   it("shows who signed for a BOL and opens the proof, on that order's link only", function* () {

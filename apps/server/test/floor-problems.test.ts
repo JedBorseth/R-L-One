@@ -146,9 +146,7 @@ suite("problems from the shop floor", (it) => {
     expect(board.status).toBe("sent");
     expect(board.woNo).toBe(job.woNo);
     expect(board.machineCode).toBe(job.machine);
-    expect(board.stopped).toBe(true);
-    expect(board.note).toBe("Sheets are warped");
-    expect(board.attachmentId).toBe(photo);
+    expect(board).toMatchObject({ stopped: true, note: "Sheets are warped", attachmentId: photo });
     // The driver can't open jobs, so isn't alerted.
     expect(board.alerted).toEqual(["ZZ Buyer"]);
 
@@ -198,16 +196,13 @@ suite("problems from the shop floor", (it) => {
     const seen = yield* rpc
       .answerFloorProblem({ problemId: sent.id, status: "seen", reply: "OK to run" })
       .pipe(as(supervisor));
-    expect(seen.status).toBe("seen");
-    expect(seen.seenByName).toBe("ZZ Supervisor");
-    expect(seen.reply).toBe("OK to run");
+    expect(seen).toMatchObject({ status: "seen", seenByName: "ZZ Supervisor", reply: "OK to run" });
 
     const fixed = yield* rpc.answerFloorProblem({ problemId: sent.id, status: "fixed" });
     expect(fixed.status).toBe("fixed");
     expect(fixed.fixedAt).not.toBeNull();
     // Fixing without a reply keeps the one given, and who saw it first.
-    expect(fixed.reply).toBe("OK to run");
-    expect(fixed.seenByName).toBe("ZZ Supervisor");
+    expect(fixed).toMatchObject({ reply: "OK to run", seenByName: "ZZ Supervisor" });
 
     const tablet = yield* rpc.machineFloorProblems({ machineCode: job.machine });
     expect(tablet.problems.find((p) => p.id === sent.id)?.status).toBe("fixed");

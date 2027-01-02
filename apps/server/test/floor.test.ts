@@ -134,8 +134,7 @@ suite("shop floor", (it) => {
     yield* rpc.completeOperation({ operationId: e.op(a.m1) });
 
     const machine = yield* rpc.floorMachine({ machineCode: a.m1 });
-    expect(machine.today).toBe(today);
-    expect(machine.timer).toBeNull();
+    expect(machine).toMatchObject({ today, timer: null });
     expect(machine.jobs.map((j) => j.woNo)).toEqual([c.woNo, b.woNo, a.woNo]);
     // Two weeks ahead, so the operator can get ready for what is next.
     expect(machine.upcoming.map((j) => j.woNo)).toEqual([d.woNo, f.woNo]);
@@ -992,8 +991,7 @@ suite("shop floor", (it) => {
     const machine = yield* rpc.floorMachine({ machineCode: m1 });
     expect(machine.timer).toBeNull();
     const job = yield* rpc.floorJob({ machineCode: m1, woNo });
-    expect(job.heldRunSeconds).toBeCloseTo(25 * 60, -1);
-    expect(job.heldSetupSeconds).toBe(0);
+    expect(job).toMatchObject({ heldRunSeconds: expect.closeTo(25 * 60, -1), heldSetupSeconds: 0 });
 
     // Setup held too, then the run again: stopping it books all of it, once.
     const setup = yield* start("setup");

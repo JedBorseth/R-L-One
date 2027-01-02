@@ -156,8 +156,7 @@ suite("despatch parity", (it) => {
       customerCode,
       lines: [{ salesOrderLineId: order.lineIds[1]!, quantity: 100 }],
     });
-    expect(none.palletCount).toBeNull();
-    expect(none.palletGroups).toEqual([]);
+    expect(none).toMatchObject({ palletCount: null, palletGroups: [] });
     expect(none.lines[0]!.palletCount).toBeNull();
   });
 
