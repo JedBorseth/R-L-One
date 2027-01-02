@@ -41,12 +41,11 @@ import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
-import { onlyGiven } from "../shared/given.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
-import { oneOr } from "../shared/sqlParts.ts";
+import { oneOr, onlyGiven } from "../shared/sqlParts.ts";
 import {
   type BoardPlace,
   CollectionTripService,

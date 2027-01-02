@@ -28,13 +28,12 @@ import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { boardNameSql } from "../shared/boardName.ts";
-import { ifGiven } from "../shared/given.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
-import { oneOr } from "../shared/sqlParts.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 
 const readSends = rowsAs(OutworkSend);
 const SendRow = Schema.Struct({
@@ -171,10 +170,10 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
     const purchasing = yield* PurchasingRepo;
 
     const list = Effect.fn("OutworkRepo.list")(function* (input: ListOutworkInput) {
-      const jobFilters = [
-        ...ifGiven(input.woNo, (woNo) => sql`w.wo_no = ${woNo}`),
-        ...ifGiven(input.orderNo, (orderNo) => sql`l.order_no = ${orderNo}`),
-      ];
+      const jobFilters = given(
+        input.woNo && sql`w.wo_no = ${input.woNo}`,
+        input.orderNo && sql`l.order_no = ${input.orderNo}`,
+      );
       const openLine = input.openOnly ? [sql`pol.status IN ('open', 'part_received')`] : [];
       const rows = yield* sql`
           SELECT * FROM (

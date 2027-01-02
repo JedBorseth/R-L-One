@@ -11,9 +11,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import { onlyGiven } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
+import { onlyGiven } from "../shared/sqlParts.ts";
 
 const readDrivers = rowsAs(Driver);
 const readTrucks = rowsAs(Truck);

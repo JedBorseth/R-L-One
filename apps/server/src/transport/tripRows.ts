@@ -12,11 +12,11 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
-import { ifGiven, onlyGiven } from "../shared/given.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 import type { Sequences } from "../shared/Sequences.ts";
+import { given, onlyGiven } from "../shared/sqlParts.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
 
 export const TripRow = Schema.Struct({
@@ -104,18 +104,19 @@ export const listedTripNos = (
 ) =>
   sql`
     SELECT r.trip_no AS "tripNo" FROM trips r
-    WHERE ${sql.and([
-      sql`r.kind = ${sql.literal(`'${kind}'`)}`,
-      ...ifGiven(input.from, (from) => sql`r.trip_date >= ${from}::date`),
-      ...ifGiven(input.to, (to) => sql`r.trip_date <= ${to}::date`),
-      ...ifGiven(input.status, (status) =>
-        status === "outstanding"
-          ? sql`r.status IN ('planned', 'dispatched')`
-          : sql`r.status = ${status}`,
+    WHERE ${sql.and(
+      given(
+        sql`r.kind = ${sql.literal(`'${kind}'`)}`,
+        input.from && sql`r.trip_date >= ${input.from}::date`,
+        input.to && sql`r.trip_date <= ${input.to}::date`,
+        input.status &&
+          (input.status === "outstanding"
+            ? sql`r.status IN ('planned', 'dispatched')`
+            : sql`r.status = ${input.status}`),
+        input.truckCode && sql`r.truck_code = ${input.truckCode}`,
+        input.driverCode && sql`r.driver_code = ${input.driverCode}`,
       ),
-      ...ifGiven(input.truckCode, (code) => sql`r.truck_code = ${code}`),
-      ...ifGiven(input.driverCode, (code) => sql`r.driver_code = ${code}`),
-    ])}
+    )}
     ORDER BY r.trip_date DESC, r.trip_no DESC
     LIMIT ${input.limit ?? limit} OFFSET ${input.offset ?? 0}
   `.pipe(

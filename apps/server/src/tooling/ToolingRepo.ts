@@ -20,10 +20,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { toColumns } from "../estimating/sqlSupport.ts";
-import { ifGiven } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
-import { oneOr } from "../shared/sqlParts.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { lockToolingNumber } from "./toolingLines.ts";
 import {
@@ -175,15 +174,15 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
       const search = query.search?.trim();
       const like = containsPattern(search ?? "");
-      const where = sql.and([
-        ...ifGiven(query.kind, (kind) => sql`t.kind = ${kind}`),
-        ...ifGiven(query.condition, (condition) => sql`t.condition = ${condition}`),
-        query.includeRetired || query.condition === "retired"
-          ? sql`true`
-          : sql`t.condition <> 'retired'`,
-        ...ifGiven(
-          search || undefined,
-          () => sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
+      const where = sql.and(
+        given(
+          query.kind && sql`t.kind = ${query.kind}`,
+          query.condition && sql`t.condition = ${query.condition}`,
+          query.includeRetired || query.condition === "retired"
+            ? sql`true`
+            : sql`t.condition <> 'retired'`,
+          search &&
+            sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
                    OR t.location ILIKE ${like} OR t.maker ILIKE ${like}
                    OR t.condition_note ILIKE ${like}
                    -- Or the items made with it: by item number, or whose they are.
@@ -193,26 +192,20 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
                      WHERE NOT s.archived AND ${names}
                        AND (s.item_no ILIKE ${like} OR c.code ILIKE ${like} OR c.name ILIKE ${like})
                    ))`,
-        ),
-        ...ifGiven(
-          query.specNo,
-          (specNo) => sql`EXISTS (
-                SELECT 1 FROM ${items} WHERE s.item_no = upper(${specNo}) AND ${names})`,
-        ),
-        ...ifGiven(
-          query.needsRepair,
-          (needed) => sql`${needed ? sql`` : sql`NOT`} EXISTS (
+          query.specNo &&
+            sql`EXISTS (
+                SELECT 1 FROM ${items} WHERE s.item_no = upper(${query.specNo}) AND ${names})`,
+          query.needsRepair !== undefined &&
+            sql`${query.needsRepair ? sql`` : sql`NOT`} EXISTS (
                 SELECT 1 FROM tooling_repairs r
                 WHERE r.tooling_id = t.id AND r.repaired_at IS NULL)`,
-        ),
-        ...ifGiven(query.size16ths, ofSize),
-        ...ifGiven(
-          query.unusedMonths,
-          (months) => sql`(coalesce(j.last_used, t.created_at::date)
-                     < (now() - make_interval(months => ${months}::int))::date
+          query.size16ths && ofSize(query.size16ths),
+          query.unusedMonths &&
+            sql`(coalesce(j.last_used, t.created_at::date)
+                     < (now() - make_interval(months => ${query.unusedMonths}::int))::date
                    AND NOT EXISTS (SELECT 1 FROM ${sql.literal(TOOL_USES)} needed))`,
         ),
-      ]);
+      );
       return yield* sql`
           ${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC
         `.pipe(readTooling);
@@ -424,12 +417,14 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     });
 
     const listNeeds = Effect.fn("ToolingRepo.listNeeds")(function* (query: ListToolingNeedsQuery) {
-      const where = sql.and([
-        sql`${sql.literal(NEED_STATE)} = ${query.state ?? "to_order"}`,
-        sql.literal(NEED_LIVE),
-        ...ifGiven(query.specNo, (specNo) => sql`s.item_no = ${specNo}`),
-        ...ifGiven(query.salesOrderNo, (orderNo) => sql`n.sales_order_no = ${orderNo}`),
-      ]);
+      const where = sql.and(
+        given(
+          sql`${sql.literal(NEED_STATE)} = ${query.state ?? "to_order"}`,
+          sql.literal(NEED_LIVE),
+          query.specNo && sql`s.item_no = ${query.specNo}`,
+          query.salesOrderNo !== undefined && sql`n.sales_order_no = ${query.salesOrderNo}`,
+        ),
+      );
       return yield* sql`
           ${needSelect} WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT 500
         `.pipe(readNeeds);
@@ -532,10 +527,12 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const listRepairs = Effect.fn("ToolingRepo.listRepairs")(function* (
       query: ListToolingRepairsQuery,
     ) {
-      const useWhere = sql.and([
-        ...ifGiven(query.salesOrderNo, (orderNo) => sql`u.sales_order_no = ${orderNo}`),
-        ...ifGiven(query.woNo, (woNo) => sql`u.wo_no = ${woNo}`),
-      ]);
+      const useWhere = sql.and(
+        given(
+          query.salesOrderNo !== undefined && sql`u.sales_order_no = ${query.salesOrderNo}`,
+          query.woNo !== undefined && sql`u.wo_no = ${query.woNo}`,
+        ),
+      );
       return yield* sql`
           SELECT t.id AS "toolingId", t.kind, t.number, t.description,
                  ${sql.literal(REPAIR_JSON)} AS repair,

@@ -4,10 +4,9 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
 import { boardNameSql } from "../shared/boardName.ts";
-import { onlyGiven } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
-import { oneOr } from "../shared/sqlParts.ts";
+import { oneOr, onlyGiven } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { CURRENT_ITEMS, NEED_STATE } from "./toolingSql.ts";
 
