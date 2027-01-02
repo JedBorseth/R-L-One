@@ -9,24 +9,20 @@ import type { PrintInk } from "./types/boxes/print.ts";
 import type { QuoteZoneFreight } from "./zone-freight.ts";
 
 /**
- * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure `QuoteEngine`:
- * the web app runs it on every keystroke, and the server again on save, so the stored results
- * are always the engine's, against the price books and rates in the database.
- *
- * Units: inches for sizes, sq ft and MSF (1000 sq ft) for board, CAD for money unless a field
- * says otherwise, percentages as numbers (32.5 = 32.5%).
+ * Every quote type is a pure `QuoteEngine` (docs/quoting.md): the web app runs it on every
+ * keystroke, and the server again on save. Units: inches for sizes, sq ft and MSF (1000 sq ft) for
+ * board, CAD for money unless a field says otherwise, percentages as numbers (32.5 = 32.5%).
  */
 
 /** How a bottom-table cell is shown. 'money4' is a price or cost each, 3 dp. */
 export type CellFormat = "money" | "money4" | "int" | "pct" | "num" | "text";
 
-/** A row of the price-by-volume table, in the order the estimator reads it. */
+/** In the order the estimator reads the table. */
 export interface CalcRow {
   /** Looked up in each column's `values`. */
   readonly key: string;
   readonly label: string;
   readonly fmt: CellFormat;
-  /** Bold (subtotals, the selling price). */
   readonly strong?: boolean;
   /** Section heading this row starts, e.g. "Material", "Labour", "Price". */
   readonly section?: string;
@@ -37,10 +33,8 @@ export interface CalcRow {
 export interface OrderSheet {
   readonly key: string;
   readonly label: string;
-  /** The size ordered. */
   readonly sheetW: number;
   readonly sheetL: number;
-  /** Pieces per sheet. */
   readonly up: number;
   /** Pieces of this sheet in one finished unit. */
   readonly piecesPerUnit: number;
@@ -77,15 +71,12 @@ export interface RollOrder {
 /** One price column (a quantity break, or a total-sq-ft bracket). */
 export interface CalcColumn {
   readonly key: string;
-  /** e.g. "1,000" or "20,000 sq ft". */
   readonly label: string;
-  /** Finished units this column prices. */
   readonly qty: number;
   readonly sqft: number | null;
   readonly msf: number | null;
-  /** Full cost per unit. */
   readonly costPerPc: number;
-  /** Selling price per unit, from the engine's margin. */
+  /** From the engine's margin. */
   readonly pricePerPc: number;
   /** pricePerPc × qty (plus any per-order charges the engine adds). */
   readonly total: number;
@@ -98,7 +89,6 @@ export interface CalcColumn {
    */
   readonly gpPct: number;
   readonly labourHrs: number;
-  /** Row key → value for the bottom table. */
   readonly values: Readonly<Record<string, number | string | null>>;
   readonly orderSheets: ReadonlyArray<OrderSheet>;
   /**
@@ -111,9 +101,7 @@ export interface CalcColumn {
 
 /** "Add 1,150: the board drops to the next tier and the price to $0.912". */
 export interface NearBreak {
-  /** Column this suggestion is for. */
   readonly columnKey: string;
-  /** The quantity to offer. */
   readonly qty: number;
   readonly pricePerPc: number;
   readonly note: string;
@@ -148,16 +136,15 @@ export type ToolingStatus = "estimated" | "on_file" | "paid" | "customer" | "sha
 export interface Alternative {
   readonly key: string;
   readonly label: string;
-  /** Column key → price per unit with the alternative. */
+  /** By column key. */
   readonly pricePerPc: Readonly<Record<string, number>>;
-  /** Patch to apply to the inputs to switch to it. */
+  /** To the inputs, to switch to it. */
   readonly patch: Readonly<Record<string, unknown>>;
 }
 
 export interface CalcResult {
   readonly columns: ReadonlyArray<CalcColumn>;
   readonly rows: ReadonlyArray<CalcRow>;
-  /** Facts beside the table: blank size, sq ft per box, board picked. */
   readonly summary: ReadonlyArray<{ readonly label: string; readonly value: string }>;
   readonly warnings: ReadonlyArray<string>;
   readonly nearBreaks: ReadonlyArray<NearBreak>;
@@ -173,7 +160,6 @@ export interface CalcResult {
   readonly overLayout?: ReadonlyArray<OverLayout>;
 }
 
-/** A number a sheet typed above what the layout can hold. */
 export interface OverLayout {
   /** The box it was typed in: a sheet line's key, or "die", "small". */
   readonly key: string;
@@ -188,7 +174,7 @@ export interface OverLayout {
   readonly quantities?: ReadonlyArray<number>;
 }
 
-/** A second price for each break, printed beside its own. */
+/** Printed beside each break's own price. */
 export interface OtherPrice {
   /** What it is for: "Shipped unassembled". */
   readonly label: string;
@@ -200,12 +186,12 @@ export interface OtherPrice {
 
 /** What the quote is, in words: the list, the customer's copy and the spec use it. */
 export interface QuoteDescription {
-  /** e.g. "RSC 12 × 10 × 8 ID". */
+  /** "RSC 12 × 10 × 8 ID". */
   readonly title: string;
   /** null when the type has no box size. */
   readonly dims: { readonly length: number; readonly width: number; readonly depth: number } | null;
   readonly dimsAre: "ID" | "OD" | null;
-  /** Customer-facing spec lines: board, print, style details. */
+  /** Customer-facing. */
   readonly lines: ReadonlyArray<string>;
   readonly boardLabel: string | null;
   /**
@@ -213,7 +199,6 @@ export interface QuoteDescription {
    * prints it in its Printed column when the quote's copy leaves that blank.
    */
   readonly colours?: number;
-  /** Which colours, when the quote says. */
   readonly inks?: ReadonlyArray<PrintInk>;
   /** How it is joined ("Glued", "Stitched", "Taped"), for the copy's Join column, likewise. */
   readonly join?: string;
@@ -285,11 +270,10 @@ interface ItemDraft extends BlankOnSheet {
   readonly floorNotes?: ReadonlyArray<string>;
 }
 
-/** What converting a quote writes to the spec and the job. */
 export interface SpecDraft extends ItemDraft {
-  /** Free-text style for the spec description, e.g. "RSC", "Pad", "Partition 4 × 6". */
+  /** "RSC", "Pad", "Partition 4 × 6". */
   readonly style: string;
-  /** Box size (0 when not a box). */
+  /** 0 when not a box. */
   readonly lengthIn: number;
   readonly widthIn: number;
   readonly depthIn: number;
@@ -402,7 +386,6 @@ export interface SpecPieceDraft extends ItemDraft {
   readonly key: string;
   /** "Long pieces", "Insert". */
   readonly label: string;
-  /** Pieces in one finished unit. */
   readonly perUnit: number;
   /** What is printed on the piece; left out for a plain one. */
   readonly print?: { readonly colours: number; readonly inks?: ReadonlyArray<PrintInk> };
@@ -444,7 +427,7 @@ export interface BaseInputs {
   readonly columns: ColumnsInput;
   /** Gross profit % chosen for single breaks, by column key; the others take the quote's own. */
   readonly gpByCol?: Readonly<Record<string, number>>;
-  /** Plates, dies and tooling the type has no field of its own for (`one-time.ts`), billed once. */
+  /** For those the type has no field of its own for (`one-time.ts`); billed once. */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
   /**
    * The item's first order, which paid for the tooling whose status is "paid"
@@ -486,7 +469,6 @@ export interface BaseInputs {
 /** A cost from outside in a quote's unit price: work a supplier does, or a part bought in. */
 export interface PriceExtra {
   readonly kind: "outside" | "bought_in";
-  /** What it is: "Coating at the supplier's", "Plastic handle". */
   readonly label: string;
   /** In `currency`, per piece or per order. */
   readonly cost: number;
@@ -498,7 +480,6 @@ export interface PriceExtra {
   readonly per: "piece" | "order";
   /** True: priced at a gross profit, `gpPct` or the break's; false: passed on at cost. */
   readonly markup: boolean;
-  /** Who it comes from, when the quote says. */
   readonly supplier?: string;
   /** US$ costs are converted at the quote's buying rate; left out for CAD. */
   readonly currency?: "USD";
@@ -521,7 +502,6 @@ export interface PriceExtra {
  */
 export interface QuotedOutsideWork {
   readonly process: string;
-  /** What it is, as the quote named it. */
   readonly label: string;
   readonly supplier: string;
   readonly currency: "CAD" | "USD";
@@ -538,9 +518,7 @@ export interface JobPrint {
   readonly inks: ReadonlyArray<PrintInk>;
 }
 
-/** A plate, die or tooling charge typed on a quote. */
 export interface OneTimeInput {
-  /** What it is: "Cutting die", "Printing plates". */
   readonly label: string;
   readonly amount: number;
   readonly toConfirm?: true;
@@ -550,7 +528,7 @@ export interface OneTimeInput {
 export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
   readonly id: QuoteTypeId;
   readonly title: string;
-  /** One line under the title in the new-quote picker. */
+  /** In the new-quote picker. */
   readonly sub: string;
   /** Picker heading: "Boxes", "Die cut", "Partitions & sheets", "Laminated & kitted", "Other". */
   readonly group: string;
