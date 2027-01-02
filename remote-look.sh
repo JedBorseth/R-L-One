@@ -11,6 +11,9 @@ export MIN_MB=500 WORKERS="${WORKERS:-5}"
 build() { (cd "$1/apps/web" && NODE_OPTIONS=--max-old-space-size=5000 pnpm exec vite build -c ../../tools/vite.e2e.config.ts --logLevel warn) >"$here/$2.log" 2>&1 || { echo "the build failed:"; tail -60 "$here/$2.log"; exit 1; }; }
 say() { echo "$(date +%T) $*"; }; say building
 build "$here/was" build-was & a=$!; build "$here/yours" build-yours & b=$!; wait $a || exit 1; wait $b || exit 1
+if [[ -n "${SIZE:-}" ]]; then
+  echo "=====LOOK====="; node "$harness/sizes.mjs" "$here/was/apps/web/dist/client/assets" "$here/yours/apps/web/dist/client/assets"; echo "=====END====="; exit 0
+fi
 say booting
 up() { SKIP_BUILD=1 bash "$harness/stack.sh" "$1" "$DATABASE_URL" "$2" >"$2.log" 2>&1 || { echo "the app did not start:"; tail -60 "$2.log"; return 1; }; }
 mkdir -p "$here/s-was" "$here/s-yours"; up "$here/was" "$here/s-was" || exit 1; up "$here/yours" "$here/s-yours" || exit 1

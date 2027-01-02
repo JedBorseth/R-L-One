@@ -112,6 +112,26 @@ jobs:
       - name: Look
         env: { WAVES: "1" }
         run: bash yours/.trim/harness/remote-look.sh
+  size:
+    name: look size
+    if: ${{ contains(github.event.head_commit.message, '[size]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: yours, fetch-depth: 1 }
+      - id: was
+        run: echo "ref=$(cat yours/.trim/base)" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: { path: was, ref: "${{ steps.was.outputs.ref }}", fetch-depth: 1 }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: yours/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: yours/.node-version, cache: pnpm, cache-dependency-path: yours/pnpm-lock.yaml }
+      - run: (cd was && pnpm install --frozen-lockfile) && (cd yours && pnpm install --frozen-lockfile)
+      - name: Look
+        env: { SIZE: "1" }
+        run: bash yours/.trim/harness/remote-look.sh
   e2e:
     name: e2e ${{ matrix.shard }}
     if: ${{ contains(github.event.head_commit.message, '[e2e]') }}
@@ -120,7 +140,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # Two parts for a few files (FILES="a.spec.ts b.spec.ts" remote.sh e2e), eight for them all.
+        shard: ${{ fromJSON(contains(github.event.head_commit.message, '[few]') && '[1,2]' || '[1,2,3,4,5,6,7,8]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/postgres
@@ -132,4 +153,4 @@ jobs:
       - run: pnpm db:migrate
       - name: Browser tests
         env: { E2E_GLOBAL_TIMEOUT_MINUTES: 24 }
-        run: pnpm e2e --shard=${{ matrix.shard }}/4
+        run: pnpm e2e $(cat .trim/files 2>/dev/null) --shard=${{ matrix.shard }}/${{ strategy.job-total }}
