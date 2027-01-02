@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAccess } from "@/lib/access";
 import { specSourceQuoteQuery } from "@/rpc/quote-workflow";
 import { specQuery } from "@/rpc/specs";
+import { ToItem, ToQuote } from "./parts";
 
 /**
  * The item a quote became, with the version it made: the quote's own number. A quote from
@@ -24,14 +24,7 @@ export function ConvertedSpecWaiting({ specNo }: { readonly specNo: string }) {
   return (
     <>
       {" "}
-      The item is waiting for approval: approve it on the{" "}
-      <Link
-        to="/specs/$specNo"
-        params={{ specNo: String(specNo) }}
-        className="font-medium underline underline-offset-4"
-      >
-        item page
-      </Link>
+      The item is waiting for approval: approve it on the <ToItem specNo={specNo}>item page</ToItem>
       , then enter the order from it.
     </>
   );
@@ -51,13 +44,12 @@ function SourceQuoteLink({ specNo }: { readonly specNo: string }) {
   return (
     <>
       <span aria-hidden>·</span>
-      <Link
-        to="/quotes/$quoteNo"
-        params={{ quoteNo: String(quote.quoteNo) }}
+      <ToQuote
+        quoteNo={quote.quoteNo}
         className="hover:text-foreground underline-offset-4 hover:underline"
       >
         From quote {quote.reference}
-      </Link>
+      </ToQuote>
     </>
   );
 }

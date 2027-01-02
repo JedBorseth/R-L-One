@@ -13,19 +13,23 @@ export interface StepToPick {
 export const stepsWithoutMachine = (
   steps: ReadonlyArray<ConversionStep>,
 ): ReadonlyArray<StepToPick> => {
-  const byStep = new Map<string, StepToPick>();
-  for (const st of steps) {
-    if (st.problem === null) continue;
-    const labels = [...(byStep.get(st.step)?.labels ?? []), st.label];
-    byStep.set(st.step, {
-      step: st.step,
-      labels: [...new Set(labels)],
-      remembered: st.remembered,
-      unknown: st.machineCode,
-    });
-  }
-  return [...byStep.values()];
+  const unnamed = steps.filter((st) => st.problem !== null);
+  return [...new Map(unnamed.map((st) => [st.step, st])).values()].map((last) => ({
+    step: last.step,
+    labels: [...new Set(unnamed.filter((st) => st.step === last.step).map((st) => st.label))],
+    remembered: last.remembered,
+    unknown: last.machineCode,
+  }));
 };
+
+type Picked = Readonly<Record<string, string | null>>;
+
+/** The machines picked for `steps`, as the server takes them. */
+export const machinesPicked = (steps: ReadonlyArray<StepToPick>, picked: Picked) =>
+  steps.flatMap(({ step }) => {
+    const machineCode = picked[step];
+    return machineCode ? [{ step, machineCode }] : [];
+  });
 
 /** Quoted steps whose rate names no machine: pick one for each, and it goes on the route. */
 export function StepMachines({
@@ -34,7 +38,7 @@ export function StepMachines({
   onPick,
 }: {
   readonly steps: ReadonlyArray<StepToPick>;
-  readonly picked: Readonly<Record<string, string | null>>;
+  readonly picked: Picked;
   readonly onPick: (step: string, machineCode: string | null) => void;
 }) {
   const left = steps.filter((st) => !picked[st.step]).length;
@@ -79,7 +83,7 @@ export function RateMachines({
   onPick,
 }: {
   readonly steps: ReadonlyArray<ConversionStep>;
-  readonly picked: Readonly<Record<string, string | null>>;
+  readonly picked: Picked;
   readonly onPick: (step: string, machineCode: string | null) => void;
 }) {
   return (

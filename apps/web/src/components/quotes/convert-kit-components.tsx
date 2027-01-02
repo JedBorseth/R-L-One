@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { queryIf } from "@/rpc/allowed";
 import { kitPartCostsQuery } from "@/rpc/quote-workflow";
 import { partsOfKindAtom } from "@/rpc/stock";
+import { Hint, inkLink, ToQuote } from "./parts";
 
 /** One component row in the convert dialog: an item, or a bought-in part. */
 export interface ComponentRow {
@@ -167,7 +168,6 @@ export function PiecesNotMade({
     ...(quote.set?.parts ?? []).filter((p) => p.quoteNo !== quote.quoteNo && p.specNo === null),
     ...quoted.map((q) => ({ quoteNo: q.quoteNo, reference: `for ${q.name}` })),
   ];
-  const link = "font-medium underline underline-offset-4";
   if (waiting.length > 0) {
     return (
       <p className="text-warning-ink text-xs">
@@ -175,14 +175,9 @@ export function PiecesNotMade({
         {waiting.map((p, i) => (
           <span key={p.quoteNo}>
             {i > 0 && ", "}
-            <Link
-              to="/quotes/$quoteNo"
-              params={{ quoteNo: String(p.quoteNo) }}
-              onClick={onLeave}
-              className={link}
-            >
+            <ToQuote quoteNo={p.quoteNo} onClick={onLeave}>
               quote {p.reference}
-            </Link>
+            </ToQuote>
           </span>
         ))}
         . Convert each one first, without its order, then come back: they will be listed here.
@@ -190,19 +185,19 @@ export function PiecesNotMade({
     );
   }
   return (
-    <p className="text-muted-foreground text-xs">
+    <Hint>
       A piece that isn't an item yet has to be one first.{" "}
       <Link
         to="/quotes/new"
         search={quote.customerCode === null ? {} : { customer: quote.customerCode }}
         onClick={onLeave}
-        className={link}
+        className={inkLink}
       >
         Quote it on its own
       </Link>
       , convert that quote with the order unticked and approve the item, then come back and search
       for it here. Or untick this order, and list the components on the kit's item later.
-    </p>
+    </Hint>
   );
 }
 

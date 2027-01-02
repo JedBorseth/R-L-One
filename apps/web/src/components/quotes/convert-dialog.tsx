@@ -2,9 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type ConversionBoard,
   type ConversionPiece,
+  type ConversionPricedBy,
   type ConvertQuoteInput,
   type ConvertQuoteResult,
   type CustomerCode,
+  type DeliveryAddress,
   type IsoDate,
   type Quote,
   type SalesOrderSummary,
@@ -23,7 +25,6 @@ import {
   readWonNote,
   roundUnitPrice,
   saysChipboardButCorrugated,
-  storedOtherPrice,
   unitPriceText,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
@@ -31,7 +32,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
 import { CreditStatusBadge, creditStatusHint } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { DialogButtons, submits } from "@/components/dialog-parts";
@@ -62,7 +62,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
@@ -107,18 +106,18 @@ import {
   choiceOf,
   RollGradeNote,
   StylePicker,
+  usePriceTaken,
 } from "./convert-pickers";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
 import { unfinishedSave } from "./lost-answer";
-import { Callout, Hint, ToItem, ToQuote } from "./parts";
+import { Callout, Hint, LineField, PickField, ToItem, ToQuote } from "./parts";
 import { QuotePriceCautions } from "./price-cautions";
 import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
 import { increasePctText } from "./requote-reason";
-import { StepMachines, stepsWithoutMachine } from "./step-machines";
+import { machinesPicked, StepMachines, stepsWithoutMachine } from "./step-machines";
 
-/** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
 export interface ConvertQuoteDialogProps {
   readonly quote: Quote;
   readonly open: boolean;
@@ -152,9 +151,9 @@ const printNote = (colours: number, names: ReadonlyArray<string>) => {
 const addressText = (a: DeliveryAddress) =>
   [a.name, a.addressLines.find((l) => l.trim() !== "")].filter(Boolean).join(", ");
 
-/** The line under a board, red while one is still to be picked. */
-const underBoard = (missing: boolean) =>
-  cn("text-xs", missing ? "text-destructive" : "text-muted-foreground");
+/** The board quoted and who it was priced on, before what is said of the one picked. */
+const quotedOn = (label: string | null, priced: ConversionPricedBy | undefined) =>
+  label ? `Quoted on ${label}.${pricedOnText(priced)} ` : "";
 
 /** With no delivery address the delivery note names the customer's own. */
 const OWN_ADDRESS = "Ships to the customer's own address";
@@ -239,11 +238,8 @@ function ConvertForm({
   // The lead time the quote gave the customer, else the sales lead time in Setup.
   const leadDays = quote.ordering.leadTimeDays;
   const proposedDue = useProposedDueDate(todayIso(), undefined, leadDays ?? undefined);
+  const { twoPrices, otherPrice, field: priceTakenField } = usePriceTaken(quote);
   // A price the approver refused can't go on the item.
-  const twoPrices = storedOtherPrice(quote.results);
-  // Which of its two prices the customer took: the one their copy gave, until another is picked.
-  const [otherPicked, setOther] = useState<boolean | undefined>(undefined);
-  const otherPrice = twoPrices !== null && (otherPicked ?? quote.copy.prices === "other");
   const breaks = (
     twoPrices !== null && otherPrice
       ? quote.breaks.flatMap((b) => otherWayBreak(twoPrices, b) ?? [])
@@ -274,7 +270,7 @@ function ConvertForm({
   // The quantity between two breaks that takes the price of the break below it, when chosen.
   const [belowFor, setBelowFor] = useState<number | null>(null);
   // The date they asked for while it can still be met, else the lead time, until one is typed.
-  const [datePicked, setDate] = useState<string | undefined>(undefined);
+  const [datePicked, setDate] = useState<string>();
   const requiredDate =
     datePicked ??
     (said.wantedBy !== null && said.wantedBy >= todayIso() ? said.wantedBy : proposedDue) ??
@@ -286,24 +282,24 @@ function ConvertForm({
   const priced = (price: number | null) =>
     price === null || !withIncrease ? price : roundUnitPrice(price * increase.factor);
   // Follows the picked order's PO until one is typed.
-  const [poPicked, setPoRef] = useState<string | undefined>(undefined);
+  const [poPicked, setPoRef] = useState<string>();
   // An open order of the customer's the item goes on; null raises a new one.
   const [addToPicked, setAddTo] = useState<SalesOrderSummary | null>(null);
-  const [supplyPicked, setSupply] = useState<Supply | undefined>(undefined);
+  const [supplyPicked, setSupply] = useState<Supply>();
   // Each of these follows the preview's suggestion until the user changes it.
-  const [boardPicked, setBoard] = useState<string | null | undefined>(undefined);
-  const [stylePicked, setStyle] = useState<number | null | undefined>(undefined);
-  const [palletPicked, setPallet] = useState<string | undefined>(undefined);
+  const [boardPicked, setBoard] = useState<string | null>();
+  const [stylePicked, setStyle] = useState<number | null>();
+  const [palletPicked, setPallet] = useState<string>();
   // Amounts for charges quoted "to be confirmed", by key; blank leaves one uncharged.
   const [confirmed, setConfirmed] = useState<Readonly<Record<string, string>>>({});
-  const [diePicked, setDie] = useState<string | undefined>(undefined);
-  const [palletTypePicked, setPalletType] = useState<string | null | undefined>(undefined);
-  const [newDiePicked, setNewDie] = useState<boolean | undefined>(undefined);
-  const [newPlatesPicked, setNewPlates] = useState<boolean | undefined>(undefined);
-  const [boardDecisionPicked, setBoardDecision] = useState<boolean | undefined>(undefined);
+  const [diePicked, setDie] = useState<string>();
+  const [palletTypePicked, setPalletType] = useState<string | null>();
+  const [newDiePicked, setNewDie] = useState<boolean>();
+  const [newPlatesPicked, setNewPlates] = useState<boolean>();
+  const [boardDecisionPicked, setBoardDecision] = useState<boolean>();
   const boardDecisionDefault = useSendForBoardDecision();
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
-  const [addressPicked, setAddress] = useState<number | null | undefined>(undefined);
+  const [addressPicked, setAddress] = useState<number | null>();
   // A kitted quote's components (1.4); a piece's or the inner sleeve's board (1.5).
   const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() =>
     kitRowsOf(quote),
@@ -312,8 +308,8 @@ function ConvertForm({
   const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
   // Converts at typed prices with no cost behind them; charges the freight beside the price.
   const [acceptNoCost, setAcceptNoCost] = useState(false);
-  const [freightPicked, setFreight] = useState<boolean | undefined>(undefined);
-  const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
+  const [freightPicked, setFreight] = useState<boolean>();
+  const [innerPicked, setInner] = useState<string | null>();
   const [machinePicked, setMachine] = useState<Readonly<Record<string, string | null>>>({});
 
   const code = quote.customerCode as CustomerCode;
@@ -322,9 +318,10 @@ function ConvertForm({
   const addressesResult = useAtomValue(
     queryIf(quote.customerCode !== null, () => deliveryAddressesAtom(code)),
   );
-  const addresses = (AsyncResult.getOrElse(addressesResult, () => null) ?? []).filter(
-    (a) => a.active,
-  );
+  const addresses = (
+    (AsyncResult.isSuccess(addressesResult) && addressesResult.value) ||
+    []
+  ).filter((a) => a.active);
   // The quote's Ship to, else the customer's default, else their only one, as the server picks
   // when none is chosen.
   const shipTo = shipToAddress(addresses, quote.copy.shipToAddressId);
@@ -493,10 +490,7 @@ function ConvertForm({
             : `${nameless} steps on the quote have no name, so nobody can tell which machines they are for. Name them on the quote first, or the job sheet says only "Step 1".`,
         ]),
   ];
-  const pickedMachines = unrouted.flatMap(({ step }) => {
-    const machineCode = machinePicked[step];
-    return machineCode ? [{ step, machineCode }] : [];
-  });
+  const machines = machinesPicked(unrouted, machinePicked);
 
   const blocked = quote.needsApproval
     ? "This quote needs approval before it can be converted. Submit it for approval first."
@@ -623,7 +617,7 @@ function ConvertForm({
             ...(making && inner?.board ? { innerBoard: choiceOf(inner.board)! } : {}),
             ...(kitted && components.length > 0 ? { components } : {}),
             ...(stylePicked === undefined ? {} : { styleId: stylePicked }),
-            ...(making && pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
+            ...(machines.length > 0 ? { machines } : {}),
             ...(palletQty === null ? {} : { palletQty }),
             dieRef: dieRef.trim(),
             ...(making ? { palletTypeCode: palletType, newTooling: { newDie, newPlates } } : {}),
@@ -726,6 +720,18 @@ function ConvertForm({
     .join(" · ");
   const atMax = chosen.size >= MAX_SPEC_BREAKS;
 
+  const aboutBoard = () => {
+    if (boardMissing)
+      return roll
+        ? "Pick the roll grade the job is sheeted from."
+        : "No RL One board matches it: pick the board to buy, so the job reaches Board to order.";
+    if (board === null) return "";
+    if (board.kind === "stock") return "Cut from stock sheets.";
+    return board.matches && roll && roll.code !== null
+      ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
+      : "Bought for the job on Board to order.";
+  };
+
   // Each of these is asked for when the quote leaves it open, and is under Change otherwise.
   const boardField = making && preview !== null && main && pieces.length === 0 && (
     <BoardField
@@ -748,20 +754,10 @@ function ConvertForm({
       quoted={preview}
       note={roll && board === null && <RollGradeNote roll={roll} />}
     >
-      <p className={underBoard(boardMissing)}>
-        {preview.boardLabel ? `Quoted on ${preview.boardLabel}.${pricedOnText(main.priced)} ` : ""}
-        {boardMissing
-          ? roll
-            ? "Pick the roll grade the job is sheeted from."
-            : "No RL One board matches it: pick the board to buy, so the job reaches Board to order."
-          : board?.kind === "stock"
-            ? "Cut from stock sheets."
-            : board !== null
-              ? board.matches && roll && roll.code !== null
-                ? "Cut from a roll: the job counts in roll demand, and takes a roll on its Roll panel."
-                : "Bought for the job on Board to order."
-              : ""}
-      </p>
+      <Hint wrong={boardMissing}>
+        {quotedOn(preview.boardLabel, main.priced)}
+        {aboutBoard()}
+      </Hint>
     </BoardField>
   );
   const innerField = making && preview !== null && innerQuoted !== null && inner && (
@@ -778,28 +774,28 @@ function ConvertForm({
       difference={inner.difference}
       quoted={innerQuoted}
     >
-      <p className={underBoard(innerMissing)}>
+      <Hint wrong={innerMissing}>
         Quoted on {innerQuoted.boardLabel}.
         {innerMissing
           ? " No RL One board matches it: pick the board the sleeve is cut from."
           : `${pricedOnText(inner.priced)} The job sheet prints it with the sleeve.`}
-      </p>
+      </Hint>
     </BoardField>
   );
   const palletTypeField = making && preview !== null && (
-    <Labelled tight id={`${id}-pallet-type`} label="Pallet type" className="content-start">
-      <Choice
-        value={palletType ?? "none"}
-        onChange={(v) => setPalletType(v === "none" ? null : v)}
-        options={[
-          ["none", "Not set"],
-          ...palletTypes
-            .filter((t) => t.active || t.code === palletType)
-            .map((t) => [t.code, t.description || t.code] as const),
-        ]}
-        id={`${id}-pallet-type`}
-        className="w-full"
-      />
+    <PickField
+      tight
+      label="Pallet type"
+      fieldClass="content-start"
+      value={palletType ?? "none"}
+      onChange={(v) => setPalletType(v === "none" ? null : v)}
+      options={[
+        ["none", "Not set"],
+        ...palletTypes
+          .filter((t) => t.active || t.code === palletType)
+          .map((t) => [t.code, t.description || t.code] as const),
+      ]}
+    >
       {palletType === null && (
         <Hint>
           {preview.palletSize !== "" && preview.suggestedPalletType === null
@@ -808,20 +804,20 @@ function ConvertForm({
           Without a type its jobs are left out of Pallets to order.
         </Hint>
       )}
-    </Labelled>
+    </PickField>
   );
   const supplyField = (
-    <Labelled tight id={`${id}-supply`} label="Supply" className="sm:col-span-2">
-      <Choice
-        value={askSupply ? (supplyPicked ?? "") : supply}
-        onChange={(v) => {
-          if (v !== "") setSupply(v);
-        }}
-        options={Object.entries(supplyLabels) as Array<[Supply, string]>}
-        placeholder="Made here, or bought in?"
-        id={`${id}-supply`}
-        className="w-full"
-      />
+    <PickField
+      tight
+      label="Supply"
+      fieldClass="sm:col-span-2"
+      value={askSupply ? (supplyPicked ?? "") : supply}
+      onChange={(v) => {
+        if (v !== "") setSupply(v);
+      }}
+      options={Object.entries(supplyLabels) as Array<[Supply, string]>}
+      placeholder="Made here, or bought in?"
+    >
       {making ? (
         askSupply && (
           <Hint>
@@ -834,36 +830,35 @@ function ConvertForm({
           quoted on. It gets no board or route.
         </Hint>
       )}
-    </Labelled>
+    </PickField>
   );
   const addressField = AsyncResult.isSuccess(addressesResult) && (
-    <Labelled tight id={`${id}-address`} label="Delivery address">
-      <Choice
-        value={askAddress && addressPicked === undefined ? "" : String(addressId ?? "none")}
-        onChange={(v) => {
-          // Radix clears a value that leaves the list; that is nobody's choice.
-          if (v !== "") setAddress(v === "none" ? null : Number(v));
-        }}
-        options={[
-          ["none", "The customer's own address"],
-          ...addresses.map(
-            (a) =>
-              [
-                String(a.id),
-                `${a.number} · ${addressText(a)}${a.isDefault ? " (default)" : ""}`,
-              ] as const,
-          ),
-        ]}
-        placeholder="Pick where it ships"
-        id={`${id}-address`}
-        className="w-full"
-      />
+    <PickField
+      tight
+      label="Delivery address"
+      value={askAddress && addressPicked === undefined ? "" : String(addressId ?? "none")}
+      onChange={(v) => {
+        // Radix clears a value that leaves the list; that is nobody's choice.
+        if (v !== "") setAddress(v === "none" ? null : Number(v));
+      }}
+      options={[
+        ["none", "The customer's own address"],
+        ...addresses.map(
+          (a) =>
+            [
+              String(a.id),
+              `${a.number} · ${addressText(a)}${a.isDefault ? " (default)" : ""}`,
+            ] as const,
+        ),
+      ]}
+      placeholder="Pick where it ships"
+    >
       {askAddress && (
         <Hint>
           The customer has {addresses.length} delivery addresses and none is marked as the default.
         </Hint>
       )}
-    </Labelled>
+    </PickField>
   );
   const piecesField = pieces.length > 0 && preview !== null && (
     <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
@@ -898,10 +893,10 @@ function ConvertForm({
             quoted={piece}
           >
             {(piece.boardLabel || missing) && (
-              <p className={underBoard(missing)}>
-                {piece.boardLabel ? `Quoted on ${piece.boardLabel}.${pricedOnText(by)} ` : ""}
+              <Hint wrong={missing}>
+                {quotedOn(piece.boardLabel, by)}
                 {missing ? "No RL One board matches it: pick the board to buy." : ""}
-              </p>
+              </Hint>
             )}
           </BoardField>
         );
@@ -1002,20 +997,9 @@ function ConvertForm({
         </Callout>
       )}
 
-      {twoPrices !== null && (
-        <Labelled tight id={`${id}-way`} label="Which price the customer took">
-          <Choice
-            value={otherPrice ? "other" : "own"}
-            onChange={(v) => setOther(v === "other")}
-            options={[
-              ["own", twoPrices.ownLabel],
-              ["other", twoPrices.label],
-            ]}
-            id={`${id}-way`}
-            className="w-full sm:w-72"
-          />
-          <Hint>The item, its route and the order are made at this price.</Hint>
-        </Labelled>
+      {priceTakenField(
+        "Which price the customer took",
+        "The item, its route and the order are made at this price.",
       )}
 
       {customer && (
@@ -1046,18 +1030,17 @@ function ConvertForm({
 
       {withOrder ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Labelled tight id={`${id}-qty`} label="Quantity" className="content-start">
-            <Input
-              id={`${id}-qty`}
-              reads="quantity"
-              inputMode="numeric"
-              value={orderQty}
-              aria-invalid={!qtyOk || !priceBreak || undefined}
-              onChange={(e) => setOrderQty(e.target.value)}
-            />
-            {!qtyOk && orderQty.trim() !== "" && (
-              <p className="text-destructive text-xs">{quantityProblem(orderQty)}.</p>
-            )}
+          <LineField
+            tight
+            label="Quantity"
+            fieldClass="content-start"
+            reads="quantity"
+            inputMode="numeric"
+            value={orderQty}
+            aria-invalid={!qtyOk || !priceBreak || undefined}
+            onType={setOrderQty}
+          >
+            {!qtyOk && orderQty.trim() !== "" && <Hint wrong>{quantityProblem(orderQty)}.</Hint>}
             <div className="flex flex-wrap gap-1.5">
               {breaks.map((b) => (
                 <Button
@@ -1076,29 +1059,32 @@ function ConvertForm({
               ))}
             </div>
             {qtyOk && !priceBreak && (
-              <p className="text-destructive text-xs">
-                The quote has no price for {formatInteger(qty)}.
-              </p>
+              <Hint wrong>The quote has no price for {formatInteger(qty)}.</Hint>
             )}
             {offerBelow}
-          </Labelled>
-          <Labelled tight id={`${id}-po`} label="Customer PO / reference" className="content-start">
-            <Input id={`${id}-po`} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
-          </Labelled>
-          <Labelled tight id={`${id}-date`} label="Required by" className="content-start">
-            <Input
-              id={`${id}-date`}
-              type="date"
-              value={requiredDate}
-              onChange={(e) => setDate(e.target.value)}
-            />
+          </LineField>
+          <LineField
+            tight
+            label="Customer PO / reference"
+            fieldClass="content-start"
+            value={poRef}
+            onType={setPoRef}
+          />
+          <LineField
+            tight
+            label="Required by"
+            fieldClass="content-start"
+            type="date"
+            value={requiredDate}
+            onType={setDate}
+          >
             {datePicked === undefined && leadDays === null && requiredDate === todayIso() && (
               <p className="text-warning-ink text-xs">
                 Neither the quote nor Setup has a lead time, so this is today: type the date.
               </p>
             )}
             <ClosedDayHint dueOn={requiredDate} />
-          </Labelled>
+          </LineField>
           {quote.customerCode !== null && (
             <OrderPicker
               id={`${id}-add-to`}
@@ -1200,14 +1186,14 @@ function ConvertForm({
             seesCosts={seesCosts}
           />
           {componentError ? (
-            <p className="text-destructive text-xs">{componentError}</p>
+            <Hint wrong>{componentError}</Hint>
           ) : (
             withOrder &&
             componentsMissing && (
-              <p className="text-destructive text-xs">
+              <Hint wrong>
                 List the kit's components to raise its order, or untick the order under Change and
                 add them on the item.
-              </p>
+              </Hint>
             )
           )}
         </fieldset>
@@ -1260,7 +1246,7 @@ function ConvertForm({
                 {board.kind === "stock"
                   ? "cut from sheets in stock"
                   : `bought from ${board.supplierName ?? board.supplierCode ?? "its supplier"}`}
-                {boardPriced ? `; the quote was priced on ${boardPriced.supplier}` : ""}.
+                {main?.priced ? `; the quote was priced on ${main.priced.supplier}` : ""}.
               </p>
             )}
             {making &&
@@ -1351,37 +1337,34 @@ function ConvertForm({
                 </Labelled>
               )}
               {making && preview !== null && (
-                <Labelled tight id={`${id}-pallet`} label="Pallet quantity">
-                  <Input
-                    id={`${id}-pallet`}
-                    reads="quantity"
-                    inputMode="numeric"
-                    placeholder="Per pallet"
-                    value={pallet}
-                    aria-invalid={!palletOk || undefined}
-                    onChange={(e) => setPallet(e.target.value)}
-                  />
-                  {!palletOk && (
-                    <p className="text-destructive text-xs">{quantityProblem(pallet)}.</p>
-                  )}
+                <LineField
+                  tight
+                  label="Pallet quantity"
+                  reads="quantity"
+                  inputMode="numeric"
+                  placeholder="Per pallet"
+                  value={pallet}
+                  aria-invalid={!palletOk || undefined}
+                  onType={setPallet}
+                >
+                  {!palletOk && <Hint wrong>{quantityProblem(pallet)}.</Hint>}
                   {quote.copy.palletPrice !== null && (
                     <Hint>
                       The item takes the quote's price per pallet:{" "}
                       {itemPalletPriceText(quote.copy.palletPrice, currency)}.
                     </Hint>
                   )}
-                </Labelled>
+                </LineField>
               )}
               {!asked.palletType && palletTypeField}
               {making && preview?.dieCut && (
-                <Labelled tight id={`${id}-die`} label="Die number">
-                  <Input
-                    id={`${id}-die`}
-                    placeholder="New die"
-                    value={dieRef}
-                    onChange={(e) => setDie(e.target.value)}
-                  />
-                </Labelled>
+                <LineField
+                  tight
+                  label="Die number"
+                  placeholder="New die"
+                  value={dieRef}
+                  onType={setDie}
+                />
               )}
               {preview !== null && preview.colours > 0 && making && (
                 <Hint className="sm:col-span-2">

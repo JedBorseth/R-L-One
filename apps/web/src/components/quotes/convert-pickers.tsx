@@ -2,10 +2,11 @@ import type {
   BoardSpec,
   ConversionBoard,
   ConversionBoardChoice,
+  Quote,
   QuoteConversionPreview,
   Style,
 } from "@rl-one/domain";
-import { boardMoneyIn, ectOfGradeKey, inchesText } from "@rl-one/domain/quoting";
+import { boardMoneyIn, ectOfGradeKey, inchesText, storedOtherPrice } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -25,7 +26,7 @@ import { bestFirst } from "@/lib/best-match";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
-import { Callout, Hint, inkLink } from "./parts";
+import { Callout, Hint, inkLink, PickField } from "./parts";
 import { useQuotingContext } from "./use-quoting";
 
 const AddBoardDialog = openedLater(() =>
@@ -33,6 +34,33 @@ const AddBoardDialog = openedLater(() =>
 );
 
 /** Picking an item's board and style from its quote: converting it, and rebuilding an item. */
+
+/**
+ * Which of a quote's two prices the customer took, when it has two: the one their copy gave, until
+ * another is picked. `field` asks.
+ */
+export function usePriceTaken(quote: Quote) {
+  const twoPrices = storedOtherPrice(quote.results);
+  const [picked, pick] = useState<boolean>();
+  const otherPrice = twoPrices !== null && (picked ?? quote.copy.prices === "other");
+  const field = (label: string, hint?: string) =>
+    twoPrices !== null && (
+      <PickField
+        tight
+        label={label}
+        value={otherPrice ? "other" : "own"}
+        onChange={(v) => pick(v === "other")}
+        options={[
+          ["own", twoPrices.ownLabel],
+          ["other", twoPrices.label],
+        ]}
+        className="w-full sm:w-72"
+      >
+        {hint && <Hint>{hint}</Hint>}
+      </PickField>
+    );
+  return { twoPrices, otherPrice, field };
+}
 
 /** A board choice as one string, for the picker: "supplier:12" or "stock:7". */
 export const boardKey = (b: { readonly kind: string; readonly id: number }) => `${b.kind}:${b.id}`;
@@ -155,7 +183,7 @@ interface Row<K> {
   /** What picking it gives; null for the one that picks nothing. */
   readonly key: K | null;
   readonly text: string;
-  /** Its own in the list, and what typing looks through unless the list has its own search. */
+  /** Its own in the list, and what typing looks through unless the list `searches`. */
   readonly value: string;
 }
 
@@ -166,13 +194,14 @@ interface Searched<K> {
   readonly placeholder: string;
   /** What is said when nothing matches what is typed. */
   readonly none: string;
-  readonly groups: ReadonlyArray<readonly [heading: string, rows: ReadonlyArray<Row<K>>]>;
-  /** The list's own search: the rows for what is typed, best first. */
-  readonly find?: (typed: string) => ReadonlyArray<Row<K>>;
+  /** The open list for what is typed, in groups, some with a heading. */
+  readonly groups: (typed: string) => ReadonlyArray<readonly [string, ReadonlyArray<Row<K>>]>;
+  /** `groups` picks the rows for what is typed itself. */
+  readonly searches?: boolean;
   readonly onPick: (key: K | null) => void;
 }
 
-/** A button that opens a list to search, in groups, some with a heading. */
+/** A button that opens a list to search. */
 function PickFrom<K>({
   id,
   invalid = false,
@@ -214,15 +243,22 @@ function PickFrom<K>({
 }
 
 /** The open list. What is typed in it goes when it closes. */
-function PickList<K>({ picked, selected, placeholder, none, groups, find, onPick }: Searched<K>) {
+function PickList<K>({
+  picked,
+  selected,
+  placeholder,
+  none,
+  groups,
+  searches = false,
+  onPick,
+}: Searched<K>) {
   const [search, setSearch] = useState("");
-  const shown = find && search.trim() !== "" ? [["", find(search)] as const] : groups;
   return (
-    <Command shouldFilter={!find} picked={picked === null ? undefined : selected?.value}>
+    <Command shouldFilter={!searches} picked={picked === null ? undefined : selected?.value}>
       <CommandInput placeholder={placeholder} value={search} onValueChange={setSearch} />
       <CommandList>
         <CommandEmpty>{none}</CommandEmpty>
-        {shown.map(([heading, rows]) =>
+        {groups(search.trim()).map(([heading, rows]) =>
           rows.length === 0 ? null : (
             <CommandGroup key={heading} heading={heading || undefined}>
               {rows.map(({ key, text, value }) => (
@@ -297,8 +333,18 @@ export function BoardField({
   readonly onChange: (value: string | null) => void;
 }) {
   const selected = boards.find((b) => boardKey(b) === value);
-  const matching = boards.filter(isMatch);
-  const others = boards.filter((b) => !isMatch(b));
+  /** Every active board: those matching the quoted one first, until something is typed. */
+  const groups = (typed: string) => {
+    const matching = boards.filter(isMatch);
+    const others = boards.filter((b) => !isMatch(b));
+    if (typed !== "")
+      return [["", bestFirst([...matching, ...others], typed, searchTexts).map(boardRow)]] as const;
+    return [
+      ["", required ? [] : [{ key: null, text: "No board", value: "none" }]],
+      ["Matches the quote", matching.map(boardRow)],
+      ["Other boards", others.map(boardRow)],
+    ] as const;
+  };
   return (
     <Labelled tight id={id} label={label} className={className}>
       <PickFrom
@@ -309,12 +355,8 @@ export function BoardField({
         empty={<span className="text-muted-foreground">{empty}</span>}
         placeholder="Search grade, supplier or part…"
         none="No boards match."
-        groups={[
-          ["", required ? [] : [{ key: null, text: "No board", value: "none" }]],
-          ["Matches the quote", matching.map(boardRow)],
-          ["Other boards", others.map(boardRow)],
-        ]}
-        find={(typed) => bestFirst([...matching, ...others], typed, searchTexts).map(boardRow)}
+        groups={groups}
+        searches
         onPick={onChange}
       />
       {children}
@@ -365,7 +407,9 @@ export function StylePicker({
       }
       placeholder="Search style number or name…"
       none="No styles match."
-      groups={[["", [{ key: null, text: "None", value: "__none no style" }, ...styles.map(row)]]]}
+      groups={() => [
+        ["", [{ key: null, text: "None", value: "__none no style" }, ...styles.map(row)]],
+      ]}
       onPick={onChange}
     />
   );

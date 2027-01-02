@@ -1,6 +1,7 @@
 import type { Quote } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useId } from "react";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
@@ -16,6 +17,7 @@ const tones = {
   warning: "bg-warning-soft text-warning-ink",
   critical: "bg-critical-soft text-critical-ink",
   success: "bg-success-soft text-success-ink",
+  quiet: "bg-muted text-muted-foreground",
 };
 
 /** Something to know before going on, in a coloured box; `note` names it for a screen reader. */
@@ -39,9 +41,16 @@ export function Callout({
   );
 }
 
-/** The small grey line under a box. */
-export const Hint = ({ className, ...line }: ComponentProps<"p">) => (
-  <p className={cn("text-muted-foreground text-xs", className)} {...line} />
+/** The small line under a box: grey, or red when it says what is `wrong`. */
+export const Hint = ({
+  wrong = false,
+  className,
+  ...line
+}: { readonly wrong?: boolean } & ComponentProps<"p">) => (
+  <p
+    className={cn(wrong ? "text-destructive" : "text-muted-foreground", "text-xs", className)}
+    {...line}
+  />
 );
 
 /** A field's name with what is worth saying beside it, in grey: "Note (optional)". */
@@ -119,13 +128,16 @@ export function FormDialog({
   );
 }
 
-interface Typed {
+interface Box {
   readonly label: ReactNode;
   readonly tight?: boolean;
   readonly fieldClass?: string;
-  readonly onType: (text: string) => void;
   /** What is said under the box. */
   readonly children?: ReactNode;
+}
+
+interface Typed extends Box {
+  readonly onType: (text: string) => void;
 }
 
 /** A box to type a line in, with its name above. */
@@ -159,6 +171,23 @@ export function NoteField({
   return (
     <Labelled tight={tight} id={id} label={label} className={fieldClass}>
       <Textarea id={id} onChange={(e) => onType(e.target.value)} {...box} />
+      {children}
+    </Labelled>
+  );
+}
+
+/** A choice, with its name above. */
+export function PickField<T extends string>({
+  label,
+  tight = false,
+  fieldClass,
+  children,
+  ...choice
+}: Box & Omit<ComponentProps<typeof Choice<T>>, "id">) {
+  const id = useId();
+  return (
+    <Labelled tight={tight} id={id} label={label} className={fieldClass}>
+      <Choice id={id} className="w-full" {...choice} />
       {children}
     </Labelled>
   );

@@ -9,18 +9,15 @@ import {
   type Quote,
   type QuoteConversionPreview,
 } from "@rl-one/domain";
-import { storedOtherPrice } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Fragment, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
 import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { belowCostText, breaksBelowCost } from "@/components/specs/spec-readiness";
 import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -52,16 +49,13 @@ import {
   pieceBoardDifference,
   pricedOnText,
 } from "./convert-board";
-import { BoardField, boardKey, choiceOf, StylePicker } from "./convert-pickers";
+import { BoardField, boardKey, choiceOf, StylePicker, usePriceTaken } from "./convert-pickers";
 import { unfinishedSave } from "./lost-answer";
-import { Callout, Hint, ToItem } from "./parts";
+import { Callout, Hint, LineField, ToItem } from "./parts";
 import { PricesAgainstCost } from "./prices-against-cost";
-import { StepMachines, stepsWithoutMachine } from "./step-machines";
+import { machinesPicked, StepMachines, stepsWithoutMachine } from "./step-machines";
 
 type Rebuild = NonNullable<Quote["rebuild"]>;
-
-/** Yes or no, or not answered yet. */
-type Answer = "yes" | "no" | null;
 
 /**
  * Puts a rebuild quote on its item (docs/quoting.md, "Rebuild an item from a quote"): what the
@@ -80,27 +74,11 @@ export function ApplyRebuildForm({
   readonly onApplied: (result: Pick<ConvertQuoteResult, "quote">) => void;
 }) {
   // A partition priced assembled and not: how the item is made follows the one picked.
-  const twoPrices = storedOtherPrice(quote.results);
-  const [otherPicked, setOther] = useState<boolean>();
-  const otherPrice = twoPrices !== null && (otherPicked ?? quote.copy.prices === "other");
+  const { twoPrices, otherPrice, field } = usePriceTaken(quote);
   const result = useAtomValue(conversionPreviewQuery(quote.quoteNo, otherPrice));
-  const id = useId();
   return (
     <div className="grid gap-5">
-      {twoPrices !== null && (
-        <Labelled tight id={id} label="Which way the item is made">
-          <Choice
-            value={otherPrice ? "other" : "own"}
-            onChange={(v) => setOther(v === "other")}
-            options={[
-              ["own", twoPrices.ownLabel],
-              ["other", twoPrices.label],
-            ]}
-            id={id}
-            className="w-full sm:w-72"
-          />
-        </Labelled>
-      )}
+      {field("Which way the item is made")}
       {AsyncResult.isSuccess(result) ? (
         <ApplyForm
           quote={quote}
@@ -144,7 +122,7 @@ function ApplyForm({
   const styles = AsyncResult.getOrElse(useAtomValue(stylesAtom({})), () => []);
   const [prices, setPrices] = useState<"item" | "quote">("item");
   const [approve, setApprove] = useState(mayApprove);
-  const [stock, setStock] = useState<Answer>(null);
+  const [stock, setStock] = useState<"yes" | "no" | null>(null);
   // The prices below cost that were agreed to: others have to be agreed to again.
   const [acceptedBelow, setAcceptedBelow] = useState<string | null>(null);
   const [boardPicked, setBoard] = useState<string | null>();
@@ -172,10 +150,7 @@ function ApplyForm({
   });
   const made = pieces.length === 0;
   const toPick = stepsWithoutMachine(about.steps);
-  const pickedMachines = toPick.flatMap(({ step }) => {
-    const machineCode = machines[step];
-    return machineCode ? [{ step, machineCode }] : [];
-  });
+  const picked = machinesPicked(toPick, machines);
 
   const input: ApplyItemRebuildInput = {
     quoteNo: quote.quoteNo,
@@ -188,7 +163,7 @@ function ApplyForm({
     ...(inner === null ? {} : { innerBoard: choiceOf(inner)! }),
     ...(stylePicked === undefined ? {} : { styleId: stylePicked }),
     ...(diePicked === undefined ? {} : { dieRef: diePicked.trim() }),
-    ...(pickedMachines.length > 0 ? { machines: pickedMachines } : {}),
+    ...(picked.length > 0 ? { machines: picked } : {}),
     ...kept,
   };
   const apply = useSave(applyItemRebuildAtom, applyItemRebuildKeys(quote.quoteNo), (exit) => {
@@ -317,13 +292,13 @@ function ApplyForm({
           />
         </Labelled>
         {about.dieCut && (
-          <Labelled tight id={`${id}-die`} label="Die number" className="content-start">
-            <Input
-              id={`${id}-die`}
-              value={diePicked ?? about.dieRef}
-              onChange={(e) => setDie(e.target.value)}
-            />
-          </Labelled>
+          <LineField
+            tight
+            label="Die number"
+            fieldClass="content-start"
+            value={diePicked ?? about.dieRef}
+            onType={setDie}
+          />
         )}
       </div>
       {toPick.length > 0 && (
@@ -399,17 +374,9 @@ function ApplyForm({
 
       <Refusal message={apply.error} />
       {problem !== null && (
-        <p
-          role="alert"
-          className={cn(
-            "rounded-md px-3 py-2 text-sm",
-            preview?.refusal
-              ? "bg-critical-soft text-critical-ink"
-              : "bg-muted text-muted-foreground",
-          )}
-        >
+        <Callout role="alert" tone={preview?.refusal ? "critical" : "quiet"}>
           {problem}
-        </p>
+        </Callout>
       )}
       <DialogButtons
         onCancel={onClose}
@@ -420,13 +387,7 @@ function ApplyForm({
   );
 }
 
-function Radio({
-  value,
-  children,
-}: {
-  readonly value: string;
-  readonly children: React.ReactNode;
-}) {
+function Radio({ value, children }: { readonly value: string; readonly children: ReactNode }) {
   const id = useId();
   return (
     <div className="flex items-center gap-3">
@@ -444,6 +405,13 @@ const KEEP_WORDS = {
   sheet: "sheet, trim, die size and number out",
 } as const;
 
+/** What stays as the item, `from`, has it. */
+interface Keeping {
+  readonly from: string;
+  readonly kept: RebuildKept;
+  readonly onKept: (kept: RebuildKept) => void;
+}
+
 const alsoKept = (kept: RebuildKept, row: ItemRebuildRow): RebuildKept =>
   row.keepStep !== null
     ? { ...kept, keepSteps: [...kept.keepSteps, row.keepStep] }
@@ -452,17 +420,7 @@ const alsoKept = (kept: RebuildKept, row: ItemRebuildRow): RebuildKept =>
       : kept;
 
 /** Leaves a row's figure as the item has it. */
-function KeepButton({
-  row,
-  from,
-  kept,
-  onKept,
-}: {
-  readonly row: ItemRebuildRow;
-  readonly from: string;
-  readonly kept: RebuildKept;
-  readonly onKept: (kept: RebuildKept) => void;
-}) {
+function KeepButton({ row, from, kept, onKept }: Keeping & { readonly row: ItemRebuildRow }) {
   if (row.keep === null && row.keepStep === null) return null;
   return (
     <Button
@@ -482,15 +440,7 @@ function KeepButton({
 }
 
 /** What was asked to stay as it is, each with a way back to the quote's. */
-function KeptList({
-  from,
-  kept,
-  onKept,
-}: {
-  readonly from: string;
-  readonly kept: RebuildKept;
-  readonly onKept: (kept: RebuildKept) => void;
-}) {
+function KeptList({ from, kept, onKept }: Keeping) {
   if (kept.keep.length === 0 && kept.keepSteps.length === 0) return null;
   const undo = (what: string, next: RebuildKept) => (
     <li key={what} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -525,12 +475,7 @@ function OldAgainstNew({
   from,
   kept,
   onKept,
-}: {
-  readonly preview: ItemRebuildPreview;
-  readonly from: string;
-  readonly kept: RebuildKept;
-  readonly onKept: (kept: RebuildKept) => void;
-}) {
+}: Keeping & { readonly preview: ItemRebuildPreview }) {
   const [all, setAll] = useState(false);
   const lost = preview.rows.filter((r) => r.state === "lost");
   const same = preview.rows.filter((r) => r.state === "same").length;
