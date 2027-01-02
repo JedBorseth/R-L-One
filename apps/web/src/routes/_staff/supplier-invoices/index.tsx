@@ -60,7 +60,6 @@ export const Route = createFileRoute("/_staff/supplier-invoices/")({
   component: SupplierInvoicesPage,
 });
 
-/** An invoice's money is in its own currency. */
 const own = (i: PurchaseInvoiceSummary) => i;
 
 const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
@@ -307,7 +306,6 @@ function SupplierInvoicesPage() {
   );
 }
 
-/** Counts and totals of the filtered invoices to check against QuickBooks once keyed. */
 function ControlTotalsButton({ filter }: { readonly filter: PurchaseInvoicesFilter }) {
   const [open, setOpen] = useState(false);
   return (

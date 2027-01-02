@@ -18,8 +18,6 @@ import { Input } from "@/components/ui/input";
 import { cadTwin } from "@/lib/price-twin";
 import { taxCodesAtom } from "@/rpc/suppliers";
 
-/** What keying a supplier's invoice, correcting one and recording its credit note share. */
-
 export const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** A typed number, thousands commas allowed ("1,250.50"): null when blank, NaN when unreadable. */
@@ -30,10 +28,8 @@ export const typedNumber = (text: string) => {
 };
 
 let nextKey = 1;
-/** A key for a row as it is added. */
 export const rowKey = () => nextKey++;
 
-/** What is wrong with an invoice's number and dates, or null. */
 export const headProblem = (invoiceNo: string, invoiceDate: string, dueDate: string) => {
   if (!invoiceNo.trim()) return "Enter the supplier's invoice number.";
   if (!invoiceDate) return "Enter the invoice date.";
@@ -155,7 +151,6 @@ export function SupplierTaxFields({
   );
 }
 
-/** Why the tax isn't filled in, and where to put it right for next time. */
 function OldTaxCodeNote({
   supplierCode,
   code,
@@ -195,7 +190,6 @@ const taxOf = (row: TaxRow, base: number, codes: ReadonlyArray<ReferenceCode>) =
   return rate === null ? null : round2((Math.max(base, 0) * rate) / 100);
 };
 
-/** The rows as the server takes them, or what is wrong with one. */
 export const taxesToSave = (
   rows: ReadonlyArray<TaxRow>,
   base: number,
@@ -217,7 +211,6 @@ export const taxesToSave = (
   return taxes;
 };
 
-/** The tax on a supplier's document, a row for each code. */
 export function TaxFields({
   rows,
   onChange,
@@ -228,7 +221,6 @@ export function TaxFields({
   readonly onChange: (rows: ReadonlyArray<TaxRow>) => void;
   /** Goods and charges before tax: what a rate is worked out on. */
   readonly base: number;
-  /** What the document is in. */
   readonly currency: PriceCurrency;
 }) {
   const codes = useTaxCodes();
@@ -313,7 +305,6 @@ export const forPo = (poNo: number) => ({ for: "po", forNo: String(poNo) }) as c
 export const isFilledIn = (line: CostLine) =>
   line.description.trim() !== "" || line.value.trim() !== "";
 
-/** What it is for as the server takes it, or what is wrong with it. */
 export const costForToSave = (
   line: CostLine,
 ): { readonly poNo?: number; readonly worksOrderNo?: number } | string => {
@@ -325,7 +316,6 @@ export const costForToSave = (
   return line.for === "po" ? { poNo: number } : { worksOrderNo: number };
 };
 
-/** A charge's or credit's boxes, on one row. */
 export function CostFields({
   kind,
   no,
@@ -337,7 +327,6 @@ export function CostFields({
   onRemove,
 }: {
   readonly kind: "charge" | "credit";
-  /** Which of them it is, from 1. */
   readonly no: number;
   readonly line: CostLine;
   readonly currency: PriceCurrency;

@@ -68,7 +68,6 @@ const scheduleSearch = searchParams({
   to: day,
   supplier: string,
   type: literal(purchaseOrderTypes),
-  /** Due date is the default order. */
   sort: literal(["customer", "zone", "trip"] as const),
   /** Collection statuses to show, comma separated; every status when unset. */
   show: string,
@@ -83,7 +82,6 @@ export const Route = createFileRoute("/_staff/collection-schedule")({
 
 const area = (ft2: number) => `${formatNumber(Math.round(ft2))} ft²`;
 
-/** Why a line's pallets are a dash: the figures they are worked out from are not on file. */
 const NO_PALLETS =
   "No pallet quantity on the item, and no sheets per stack on the board's flute, to work it out from";
 
@@ -101,7 +99,6 @@ const baseColumns: ReadonlyArray<Column<Line>> = [
     (zone) => zone ?? "—",
     { priority: 3 },
   ),
-  // The sales order the line is bought for: its customer, number, due date and PO.
   { ...customerColumn, priority: 0 },
   { ...salesOrderColumn, priority: 1 },
   column("Order due", (l) => l.linkedDueOn, date, { priority: 3 }),
@@ -220,7 +217,6 @@ const NO_NAME = "\uffff";
 const byDue: Order = (a, b) =>
   (a.dueOn ?? NO_DAY).localeCompare(b.dueOn ?? NO_DAY) || a.poNo - b.poNo || a.lineNo - b.lineNo;
 
-/** What each choice of order goes by before the due date, lines without one last. */
 const orders: Readonly<Record<"customer" | "zone" | "trip", Order>> = {
   customer: (a, b) => (a.customerName ?? NO_NAME).localeCompare(b.customerName ?? NO_NAME),
   zone: (a, b) => (a.zoneCode ?? NO_NAME).localeCompare(b.zoneCode ?? NO_NAME),
@@ -247,7 +243,6 @@ const byZoneGroup = {
   ),
 };
 
-/** Planned trips to choose from, under what kind they are. */
 function TripGroup<T extends { readonly tripNo: number; readonly tripDate: string }>({
   label,
   trips,

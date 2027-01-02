@@ -22,7 +22,6 @@ import {
 
 const count = (n: number) => `${formatInteger(n)} supplier ${n === 1 ? "invoice" : "invoices"}`;
 
-/** What invoices come to, one figure for each currency. */
 const batchValue = (rows: ReadonlyArray<PurchaseInvoiceSummary>) =>
   formatTotals(rows.map((r) => ({ ...r, value: r.total })));
 

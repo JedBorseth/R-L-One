@@ -40,10 +40,8 @@ interface CreditLine extends CostLine {
   readonly followUpId?: number;
 }
 
-/** The invoice a credit note corrects. */
 type CreditedInvoice = Pick<PurchaseInvoice, "id" | "invoiceNo" | "supplierCode" | "currencyCode">;
 
-/** Records the credit note a supplier sent: on its own, or against `invoice`. */
 export function RecordSupplierCreditAction({
   supplierCode,
   invoice,
@@ -68,7 +66,6 @@ export function RecordSupplierCreditAction({
   );
 }
 
-/** A return's credit note, while the supplier still owes one for goods it had billed. */
 export function ReturnCreditAction({ ret }: { readonly ret: SupplierReturn }) {
   const [open, setOpen] = useState(false);
   const canCredit = useAccess().canCall("recordSupplierCredit");
@@ -171,7 +168,6 @@ function CreditForm({
   const currency = useCadRates().buying(invoice ?? supplier);
   const setLine = (key: number, patch: Partial<CreditLine>) =>
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  /** The follow-up's line, in place of the empty one the form starts with. */
   const addFollowUp = (f: PurchaseFollowUp) =>
     setLines((prev) => [
       ...prev.filter(isFilledIn),

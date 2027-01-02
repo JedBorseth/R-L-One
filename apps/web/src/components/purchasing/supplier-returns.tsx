@@ -7,9 +7,12 @@ import { type ReactNode, useState } from "react";
 import { RowRecordButtons } from "@/components/app/record-sheet";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
-import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { columnIf } from "@/components/data-table/column-if";
+import { GoodsReceiptLink, PartLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
+import { poLineColumn } from "@/components/purchasing/po-line-columns";
+import { column, figures } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -71,7 +74,6 @@ function CancelSupplierReturnAction({ ret }: { readonly ret: SupplierReturn }) {
   );
 }
 
-/** Opens the return's returns note, to print and send back with the goods. */
 export function ReturnsNoteLink({ returnId }: { readonly returnId: number }) {
   return (
     <Button asChild variant="ghost" size="sm">
@@ -121,7 +123,6 @@ function BilledOn({ ret }: { readonly ret: SupplierReturn }) {
   );
 }
 
-/** Returns as a table: on a receipt, or across receipts with their supplier and PO. */
 export function SupplierReturnList({
   returns,
   showReceipt = false,
@@ -133,7 +134,6 @@ export function SupplierReturnList({
   readonly showReceipt?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
-  /** Records the credit note a return is owed. */
   readonly creditAction?: (ret: SupplierReturn) => ReactNode;
 }) {
   const canCancel = useAccess().canCall("cancelSupplierReturn");
@@ -143,38 +143,26 @@ export function SupplierReturnList({
     returns.map((r) => String(r.id)),
   );
   const columns: ReadonlyArray<Column<SupplierReturn>> = [
-    { header: "Return", cell: (r) => r.id, numeric: true, sort: (r) => r.id },
-    { header: "Returned on", cell: (r) => date(r.returnedOn), sort: (r) => r.returnedOn },
-    ...(showReceipt
-      ? [
-          {
-            header: "Supplier",
-            cell: (r: SupplierReturn) => <SupplierLink code={r.supplierCode} />,
-            sort: (r: SupplierReturn) => r.supplierCode,
-          },
-          {
-            header: "GRN",
-            cell: (r: SupplierReturn) => <GoodsReceiptLink grnNo={r.grnNo} />,
-            sort: (r: SupplierReturn) => r.grnNo,
-          },
-          {
-            header: "PO / line",
-            cell: (r: SupplierReturn) => (
-              <PurchaseOrderLink poNo={r.poNo}>
-                {r.poNo}/{r.lineNo}
-              </PurchaseOrderLink>
-            ),
-            sort: (r: SupplierReturn) => `${r.poNo}/${r.lineNo}`,
-          },
-        ]
-      : [
-          {
-            header: "PO line",
-            cell: (r: SupplierReturn) => r.lineNo,
-            numeric: true,
-            sort: (r: SupplierReturn) => r.lineNo,
-          },
-        ]),
+    figures("Return", (r) => r.id, String),
+    column("Returned on", (r) => r.returnedOn, date),
+    ...columnIf<SupplierReturn>(
+      showReceipt,
+      column(
+        "Supplier",
+        (r) => r.supplierCode,
+        (code) => <SupplierLink code={code} />,
+      ),
+      column(
+        "GRN",
+        (r) => r.grnNo,
+        (grnNo) => <GoodsReceiptLink grnNo={grnNo} />,
+      ),
+      poLineColumn,
+    ),
+    ...columnIf<SupplierReturn>(
+      !showReceipt,
+      figures("PO line", (r) => r.lineNo, String),
+    ),
     {
       header: "Part",
       cell: (r) => (
@@ -190,25 +178,17 @@ export function SupplierReturnList({
       numeric: true,
       sort: (r) => r.quantity,
     },
-    ...(showCosts
-      ? [
-          {
-            header: "Value",
-            cell: (r: SupplierReturn) => moneyIn(r.value, buying(r), money),
-            numeric: true,
-            sort: (r: SupplierReturn) => r.value,
-          },
-        ]
-      : []),
+    ...columnIf<SupplierReturn>(showCosts, {
+      header: "Value",
+      cell: (r) => moneyIn(r.value, buying(r), money),
+      numeric: true,
+      sort: (r) => r.value,
+    }),
     { header: "How", cell: (r) => <span data-whole="">{returnKind(r)}</span>, sort: returnKind },
-    ...(returns.some((r) => r.billedOn.length > 0)
-      ? [
-          {
-            header: "Billed on",
-            cell: (r: SupplierReturn) => <BilledOn ret={r} />,
-          },
-        ]
-      : []),
+    ...columnIf<SupplierReturn>(
+      returns.some((r) => r.billedOn.length > 0),
+      { header: "Billed on", cell: (r) => <BilledOn ret={r} /> },
+    ),
     {
       header: "Reason",
       className: fillColumn,

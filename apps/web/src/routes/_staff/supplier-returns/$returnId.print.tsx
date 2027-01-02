@@ -109,7 +109,6 @@ function ReturnsNoteFor({ ret, title }: { readonly ret: SupplierReturn; readonly
   );
 }
 
-/** What the supplier is asked to do about the goods. */
 const request = (ret: SupplierReturn) =>
   ret.expectReplacement
     ? "Please send a replacement for these goods against the same purchase order."

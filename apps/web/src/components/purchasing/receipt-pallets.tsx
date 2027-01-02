@@ -19,14 +19,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { formatNumber } from "@/lib/format";
 
-/**
- * Whether a line's receipt can be split over pallets: stocked lines only, and never board,
- * which is kept by the sheet, or rolls, which go in one pallet a roll by weight.
- */
+/** Whether a line's receipt can be split over pallets: not board, kept by the sheet, or rolls. */
 export const takesPallets = (
   poType: PurchaseOrderType,
   line: Pick<PurchaseOrderLine, "partId" | "priceBasis">,
 ) => line.partId !== null && poType !== "board" && line.priceBasis !== "per_ton";
+
+type Rows = ReadonlyArray<PalletRow> | null;
 
 /** The pallets a typed breakdown makes of a receipt of `quantity`, or what is wrong with it. */
 export const typedPallets = (
@@ -41,7 +40,6 @@ export const typedPallets = (
   if (split.quantities.some((q) => Math.abs(q - Math.round(q * 100) / 100) > 1e-9)) {
     return { problem: "pallet quantities take at most 2 decimals." };
   }
-  // Exactly, where the table allows half a hundredth.
   if (Math.abs(split.total - quantity) > 1e-6) {
     return {
       problem: `the pallets add up to ${formatNumber(split.total)}, not ${formatNumber(quantity)}.`,
@@ -51,8 +49,8 @@ export const typedPallets = (
 };
 
 /**
- * The pallets a line on Receive by supplier goes into stock on, in words, and the way to change
- * them. `rows` is the breakdown typed for it, null while it follows the item's pallet quantity.
+ * The pallets a line on Receive by supplier goes into stock on, and the way to change them: `rows`
+ * as typed, null while it follows the item's pallet quantity.
  */
 export function LinePallets({
   row,
@@ -62,8 +60,8 @@ export function LinePallets({
 }: {
   readonly row: PurchaseOrderBookLine;
   readonly quantity: number;
-  readonly rows: ReadonlyArray<PalletRow> | null;
-  readonly onChange: (rows: ReadonlyArray<PalletRow> | null) => void;
+  readonly rows: Rows;
+  readonly onChange: (rows: Rows) => void;
 }) {
   const [open, setOpen] = useState(false);
   if (!takesPallets(row.poType, row) || !(quantity > 0)) return "—";
@@ -122,14 +120,13 @@ function PalletsForm({
 }: {
   readonly quantity: number;
   readonly perPallet: number;
-  readonly rows: ReadonlyArray<PalletRow> | null;
+  readonly rows: Rows;
   readonly onCancel: () => void;
-  readonly onSave: (rows: ReadonlyArray<PalletRow> | null) => void;
+  readonly onSave: (rows: Rows) => void;
 }) {
-  const filled = palletRows(receiptPallets(quantity, perPallet));
   const [draft, setDraft] = useState(rows);
   useDirtyDialog(JSON.stringify(draft) !== JSON.stringify(rows));
-  const shown = draft ?? filled;
+  const shown = draft ?? palletRows(receiptPallets(quantity, perPallet));
   const result = typedPallets(quantity, shown);
   const split = { ...palletSplitOf(quantity, perPallet, shown, setDraft), own: draft !== null };
   return (

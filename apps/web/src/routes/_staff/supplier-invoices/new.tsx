@@ -101,7 +101,6 @@ type Ahead = Typed & { readonly line: PurchaseOrderBookLine };
 interface Charge extends CostLine {
   /** The `supplier_charge` code it was picked as; "" when typed. */
   readonly type: string;
-  /** The purchase order's own charge it bills. */
   readonly poCharge?: UnbilledPurchaseCharge;
 }
 
@@ -134,7 +133,6 @@ const receiptBilling = (r: UnallocatedReceipt, typed: Typed = NOTHING_TYPED) => 
   return { ...billed, excess };
 };
 
-/** On order, less what an earlier invoice billed ahead. */
 const stillToBill = (l: PurchaseOrderBookLine) =>
   Math.max(0, round2(l.outstandingQty - l.billedNotReceivedQty));
 
@@ -143,7 +141,6 @@ const aheadBilling = (l: PurchaseOrderBookLine, typed: Typed = NOTHING_TYPED) =>
     l.value !== null && l.quantity > 0 ? round2((l.value * quantity) / l.quantity) : 0,
   );
 
-/** Why a receipt cannot be allocated as typed, or null. */
 const receiptProblem = (r: UnallocatedReceipt, typed: Typed) => {
   const quantity = typedNumber(typed.quantity);
   if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) {
@@ -164,13 +161,11 @@ const aheadProblem = (ahead: Ahead) => {
     : `Type the invoiced value for PO ${poNo} line ${lineNo} as a number, or leave it blank.`;
 };
 
-/** "5 sheets", "95 pcs": a quantity as the goods are counted. */
 const countText = (
   line: { readonly unitCode: string; readonly priceBasis: string },
   quantity: number,
 ) => `${qty(quantity)} ${purchaseUnit(line)}`;
 
-/** Whether a receipt has what was typed in its PO, GRN, advice note, part, size or description. */
 const receiptMatches = (r: UnallocatedReceipt, find: string) => {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const text = [
@@ -186,11 +181,9 @@ const receiptMatches = (r: UnallocatedReceipt, find: string) => {
   return words.every((word) => text.includes(word));
 };
 
-/** What a PO's charge is billed at beside what the PO says; 0 for any other charge. */
 const chargeVariance = (c: Charge) =>
   c.poCharge ? round2((typedNumber(c.value) || 0) - c.poCharge.value) : 0;
 
-/** The lines ticked, by id, with what was typed for each. */
 function useTicked<T extends Typed>() {
   const [ticked, setTicked] = useState<ReadonlyMap<number, T>>(new Map());
   const set = (id: number, typed: T | null) =>
@@ -219,7 +212,6 @@ const tickColumn = <T,>(
   ),
 });
 
-/** What a ticked line's quantity and value are typed in. */
 const QuantityInput = (props: ComponentProps<typeof Input>) => (
   <Input className="h-8 w-24 text-right" inputMode="decimal" {...props} />
 );
@@ -272,7 +264,6 @@ function AllocateInvoicePage() {
   const [find, setFind] = useState(search.find ?? "");
   const longForm = useLongForm<HTMLDivElement>(save.busy, { starts: true });
 
-  /** Set once it is saved, so opening the invoice doesn't ask. */
   const leaving = useRef(false);
   const typed =
     invoiceNo.trim() !== "" ||
@@ -574,7 +565,6 @@ function AllocateInvoicePage() {
           <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
             {(rows) => {
               const picked = pickedOf(rows);
-              // What the supplier billed and did not send, as it will be kept.
               const notReceived = [
                 ...picked
                   .filter((p) => p.excess > 0)
@@ -602,7 +592,6 @@ function AllocateInvoicePage() {
               ];
               const words = find.trim();
               const listed = rows.filter((r) => picks.has(r.grnLineId) || receiptMatches(r, find));
-              // One PO's goods are ticked: a charge added is most likely on that PO.
               const pickedPos = new Set(picked.map((p) => p.r.poNo));
               const usualFor = pickedPos.size === 1 ? forPo([...pickedPos][0]!) : {};
               const waiting = onPos.filter((c) => !charges.some((o) => o.poCharge?.id === c.id));
@@ -939,7 +928,6 @@ function BilledAhead({
   );
 }
 
-/** The invoice that already has this number from this supplier (case and spaces ignored). */
 function useExistingInvoice(supplierCode: string | undefined, invoiceNo: string) {
   const asked = supplierCode !== undefined && invoiceNo !== "";
   const result = useAtomValue(

@@ -60,7 +60,6 @@ const byWhom = (at: Date | null, name: string | null) =>
 const quantityText = (l: PurchaseInvoiceLine) =>
   `${qty(l.quantity)} ${boardSize(l.partNo) === null ? countWord(l.unitCode ?? "") : "sheets"}`.trim();
 
-/** The lines, their money in the invoice's currency. */
 const lineColumns = (invoice: PurchaseInvoice): ReadonlyArray<Column<PurchaseInvoiceLine>> => [
   {
     header: "GRN",
@@ -206,7 +205,6 @@ function ClearLineAction({
   );
 }
 
-/** Records that accounting has keyed the invoice, with its reference. */
 function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
   const save = useSave(markPurchaseInvoicesPostedAtom, [purchasingKey]);
   const [open, setOpen] = useState(false);
@@ -249,7 +247,6 @@ function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
   );
 }
 
-/** Takes a posting back, so the invoice waits for posting and can change again. */
 function UndoPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
   const undo = useAtomSet(undoPurchaseInvoicesPostedAtom, { mode: "promiseExit" });
   return (
@@ -266,7 +263,6 @@ function UndoPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
   );
 }
 
-/** Lines accounting can't key: no expense account. */
 function NoAccountNote({ invoice }: { readonly invoice: PurchaseInvoice }) {
   const canEdit = useAccess().canCall("updatePurchaseInvoice");
   const without = invoice.lines.filter((l) => l.nominal.trim() === "").length;

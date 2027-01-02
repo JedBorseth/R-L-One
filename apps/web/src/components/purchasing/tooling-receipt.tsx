@@ -1,16 +1,15 @@
 import type { InUseCondition, PurchaseOrderLine, ToolingReceiptInput } from "@rl-one/domain";
 import { CameraIcon, Loader2Icon } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { Choice } from "@/components/choice";
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
+import { Choice, type Option } from "@/components/choice";
 import { Input } from "@/components/ui/input";
+import { given } from "@/lib/given";
 import { cn } from "@/lib/utils";
 import { uploadAttachmentFile } from "@/rpc/attachments";
 
 /**
- * What the receiver checks when a die or plate set arrives on a tooling PO (Trello card 114):
- * the number marked on it, the shelf it goes on, whether it matches the CAD or artwork (with a
- * note or photo when it doesn't) and its condition. A repair asks only for the check and the
- * condition: its shelf is known. All of it goes on the die or plate record.
+ * What the receiver checks when a die or plate set arrives on a tooling PO (Trello card 114), kept
+ * on its record. A repair asks only for the match and the condition: its shelf is known.
  */
 
 export interface ToolCheck {
@@ -22,7 +21,6 @@ export interface ToolCheck {
   readonly condition: InUseCondition;
 }
 
-/** A tooling line's check as the dialog opens: its number and the tool's shelf, if known. */
 export const toolCheckOf = (line: PurchaseOrderLine): ToolCheck => ({
   number: line.tooling?.toolingId === null ? (line.tooling?.number ?? "") : "",
   location: line.tooling?.toolLocation ?? "",
@@ -33,40 +31,61 @@ export const toolCheckOf = (line: PurchaseOrderLine): ToolCheck => ({
 
 const drawingOf = (line: PurchaseOrderLine) => (line.tooling?.kind === "die" ? "CAD" : "artwork");
 
-/** All that is missing from a line's check before it can be received; null when nothing. */
 export const toolCheckProblem = (line: PurchaseOrderLine, check: ToolCheck): string | null => {
   const t = line.tooling;
   if (!t) return null;
   const missing = [
-    ...(t.toolingId === null && check.number.trim() === ""
-      ? [`enter the ${t.kind === "die" ? "die" : "plate"} number marked on it`]
-      : []),
-    ...(!t.repair && check.location.trim() === "" ? ["enter the shelf it goes on"] : []),
-    ...(check.matches === "" ? [`say whether it matches the ${drawingOf(line)}`] : []),
-  ];
+    t.toolingId === null &&
+      check.number.trim() === "" &&
+      `enter the ${t.kind === "die" ? "die" : "plate"} number marked on it`,
+    !t.repair && check.location.trim() === "" && "enter the shelf it goes on",
+    check.matches === "" && `say whether it matches the ${drawingOf(line)}`,
+  ].filter((one) => one !== false);
   if (missing.length === 0) return null;
   return `Line ${line.lineNo}: ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`}.`;
 };
 
-/** The check as the receipt sends it. */
 export const toolCheckInput = (line: PurchaseOrderLine, check: ToolCheck): ToolingReceiptInput => ({
-  ...(line.tooling?.toolingId === null && check.number.trim() !== ""
-    ? { number: check.number.trim() }
-    : {}),
-  ...(check.location.trim() !== "" ? { location: check.location.trim() } : {}),
+  ...given({
+    number: (line.tooling?.toolingId === null && check.number.trim()) || undefined,
+    location: check.location.trim() || undefined,
+    note: check.note.trim() || undefined,
+  }),
   matches: check.matches === "yes",
-  ...(check.note.trim() !== "" ? { note: check.note.trim() } : {}),
   condition: check.condition,
 });
 
-const conditionLabels: Record<InUseCondition, string> = {
-  good: "Good",
-  worn: "Worn",
-  damaged: "Damaged",
-};
+const conditions: ReadonlyArray<Option<InUseCondition>> = [
+  ["good", "Good"],
+  ["worn", "Worn"],
+  ["damaged", "Damaged"],
+];
 
-/** Said beside a field the receipt can't be saved without. */
-const Needed = () => <span className="text-muted-foreground font-normal">(needed)</span>;
+const needed = <span className="text-muted-foreground font-normal">(needed)</span>;
+
+function NamedBox({
+  name,
+  className,
+  onValue,
+  ...box
+}: {
+  readonly name: ReactNode;
+  readonly onValue: (value: string) => void;
+} & Omit<ComponentProps<typeof Input>, "id" | "onChange">) {
+  const id = useId();
+  return (
+    <label className={cn("grid gap-1 text-xs font-medium", className)} htmlFor={id}>
+      {name}
+      <Input
+        id={id}
+        autoComplete="off"
+        onChange={(e) => onValue(e.target.value)}
+        className="h-8"
+        {...box}
+      />
+    </label>
+  );
+}
 
 export function ToolingReceiptFields({
   poNo,
@@ -80,7 +99,7 @@ export function ToolingReceiptFields({
   readonly onChange: (check: ToolCheck) => void;
 }) {
   const t = line.tooling;
-  const ids = { number: useId(), location: useId(), condition: useId(), note: useId() };
+  const conditionId = useId();
   const photo = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
@@ -113,20 +132,17 @@ export function ToolingReceiptFields({
       className="bg-muted/40 col-span-full ml-[3rem] grid gap-3 rounded-lg p-3 sm:grid-cols-4"
     >
       {t.toolingId === null ? (
-        <label className="grid gap-1 text-xs font-medium" htmlFor={ids.number}>
-          <span>
-            {what} number <Needed />
-          </span>
-          <Input
-            id={ids.number}
-            required
-            autoComplete="off"
-            maxLength={30}
-            value={check.number}
-            onChange={(e) => set({ number: e.target.value })}
-            className="h-8"
-          />
-        </label>
+        <NamedBox
+          name={
+            <span>
+              {what} number {needed}
+            </span>
+          }
+          required
+          maxLength={30}
+          value={check.number}
+          onValue={(number) => set({ number })}
+        />
       ) : (
         <div className="grid gap-1 text-xs font-medium">
           {what} number
@@ -139,25 +155,18 @@ export function ToolingReceiptFields({
           <span className="text-sm font-normal">{t.toolLocation || "—"}</span>
         </div>
       ) : (
-        <label className="grid gap-1 text-xs font-medium" htmlFor={ids.location}>
-          <span>
-            Shelf location <Needed />
-          </span>
-          <Input
-            id={ids.location}
-            required
-            autoComplete="off"
-            maxLength={60}
-            placeholder="e.g. Shelf 12 B"
-            value={check.location}
-            onChange={(e) => set({ location: e.target.value })}
-            className="h-8"
-          />
-        </label>
+        <NamedBox
+          name={<span>Shelf location {needed}</span>}
+          required
+          maxLength={60}
+          placeholder="e.g. Shelf 12 B"
+          value={check.location}
+          onValue={(location) => set({ location })}
+        />
       )}
       <fieldset className="grid gap-1 text-xs font-medium">
         <legend className="mb-1">
-          Matches the {drawing}? <Needed />
+          Matches the {drawing}? {needed}
         </legend>
         <div className="flex gap-1">
           {(["yes", "no"] as const).map((answer) => (
@@ -180,31 +189,24 @@ export function ToolingReceiptFields({
           ))}
         </div>
       </fieldset>
-      <label className="grid gap-1 text-xs font-medium" htmlFor={ids.condition}>
+      <label className="grid gap-1 text-xs font-medium" htmlFor={conditionId}>
         Condition
         <Choice
           value={check.condition}
-          onChange={(v) => set({ condition: v as InUseCondition })}
-          options={(Object.keys(conditionLabels) as Array<InUseCondition>).map((c) => [
-            c,
-            conditionLabels[c],
-          ])}
-          id={ids.condition}
+          onChange={(condition) => set({ condition })}
+          options={conditions}
+          id={conditionId}
           className="h-8 w-full"
         />
       </label>
-      <label className="grid gap-1 text-xs font-medium sm:col-span-3" htmlFor={ids.note}>
-        {check.matches === "no" ? "What doesn't match" : "Note"}
-        <Input
-          id={ids.note}
-          autoComplete="off"
-          maxLength={500}
-          placeholder={check.matches === "no" ? "e.g. Hand hole missing" : "Optional"}
-          value={check.note}
-          onChange={(e) => set({ note: e.target.value })}
-          className="h-8"
-        />
-      </label>
+      <NamedBox
+        name={check.matches === "no" ? "What doesn't match" : "Note"}
+        className="sm:col-span-3"
+        maxLength={500}
+        placeholder={check.matches === "no" ? "e.g. Hand hole missing" : "Optional"}
+        value={check.note}
+        onValue={(note) => set({ note })}
+      />
       <div className="grid content-end gap-1 text-xs">
         <input
           ref={photo}

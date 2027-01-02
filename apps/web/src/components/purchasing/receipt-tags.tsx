@@ -15,7 +15,6 @@ import { formatNumber } from "@/lib/format";
 import { describePartNo } from "@/lib/units";
 import { goodsReceiptTagsAtom } from "@/rpc/purchasing";
 
-/** Load tags are for a goods received note; back to it, or to the list. */
 export function BackToReceipt({ grnNo }: { readonly grnNo: number | null }) {
   return grnNo === null ? (
     <BackLink to="/goods-in">Goods in</BackLink>
@@ -32,7 +31,6 @@ const goodsOf = (line: GoodsReceiptTag) =>
     ? [line.partNo, line.description].filter(Boolean).join(" · ")
     : describePartNo(line.partNo);
 
-/** What a line's tags say, as a finished pallet's label takes it from its job sheet. */
 const sheetOf = (line: GoodsReceiptTag): LabelSheet => ({
   partNo: line.partNo,
   description: line.sheets == null ? line.description : describePartNo(line.partNo),
@@ -54,7 +52,6 @@ const sheetOf = (line: GoodsReceiptTag): LabelSheet => ({
   sheets: line.sheets != null,
 });
 
-/** The most tags one line of board prints. */
 const MAX_STACKS = 99;
 
 /** The stacks `sheets` came in at `each` a stack, the last with the rest; one stack when unsaid. */
@@ -83,7 +80,6 @@ export function ReceiptTagsPrint({ grnNo }: { readonly grnNo: number }) {
   return <NoDocument title={title} back={back} why={why} />;
 }
 
-/** The ids left out, and how to leave one out or put it back. */
 function useLeftOut() {
   const [ids, setIds] = useState<ReadonlySet<number>>(new Set());
   const include = (id: number, on: boolean) =>

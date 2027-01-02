@@ -8,10 +8,7 @@ import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { unallocatedReceiptsAtom } from "@/rpc/supplier-invoices";
 
-/**
- * On a purchase order or a goods receipt: what it received isn't on a supplier invoice yet.
- * Only for staff who match invoices; nothing once it is all matched.
- */
+/** What a purchase order or receipt took in isn't on a supplier invoice yet, for who matches them. */
 export function MatchInvoiceStep({
   supplierCode,
   poNo,

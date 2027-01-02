@@ -2,10 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAccess } from "@/lib/access";
 
-/**
- * After goods are received: says so, and offers to match the supplier's invoice to them, or
- * for staff who don't do that, to open the receipt.
- */
+/** Says goods were received, and offers to match their invoice, or else to open the receipt. */
 export function useGoodsReceived() {
   const navigate = useNavigate();
   const { canCall } = useAccess();

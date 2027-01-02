@@ -1,13 +1,14 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { PurchaseOrderLine, PurchaseOrderType } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { isRoll } from "@/components/stock/roll-figures";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { issueMaterialAtom, productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 
@@ -17,7 +18,6 @@ export const isBoardLine = (
   line: Pick<PurchaseOrderLine, "partId" | "rollWidthIn" | "lbPerMsf">,
 ) => poType === "board" && line.partId !== null && !isRoll(line);
 
-/** A received line's board, to go to the job it was bought for. */
 export interface BoardToIssue {
   readonly poLineId: number;
   readonly woNo: number;
@@ -25,7 +25,7 @@ export interface BoardToIssue {
   readonly quantity: number;
 }
 
-/** Whether whoever receives here issues a job's board as it comes in, as they last chose. */
+/** Whether whoever receives here issues a job's board at once, as they last chose. */
 const ISSUE_ON_RECEIPT = "rl-one:issue-on-receipt";
 const issuesOnReceipt = () => {
   try {
@@ -37,15 +37,10 @@ const issuesOnReceipt = () => {
 const keepIssuesOnReceipt = (on: boolean) => {
   try {
     localStorage.setItem(ISSUE_ON_RECEIPT, on ? "yes" : "no");
-  } catch {
-    // Storage is off: it is asked again next time.
-  }
+  } catch {}
 };
 
-/**
- * Board bought for a job going to it in the same press it is received in, on Receive goods and
- * on Receive by supplier. The choice is kept for the next delivery.
- */
+/** Board bought for a job going to it in the press that receives it, and the choice whether to. */
 export const useIssueOnReceipt = () => {
   const issueMaterial = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
   const allowed = useAccess().canCall("issueMaterial");
@@ -88,6 +83,40 @@ export const useIssueOnReceipt = () => {
   };
 };
 
+export function ReceiptTick({
+  id,
+  label,
+  note,
+  checked,
+  disabled,
+  className,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly note: ReactNode;
+  readonly checked: boolean;
+  readonly disabled?: boolean;
+  readonly className?: string;
+  readonly onChange: (ticked: boolean) => void;
+}) {
+  return (
+    <div className={cn("flex items-start gap-2 text-sm", className)}>
+      <Checkbox
+        id={id}
+        className="mt-0.5"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(v) => onChange(v === true)}
+      />
+      <label htmlFor={id} className="grid gap-0.5">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground text-xs">{note}</span>
+      </label>
+    </div>
+  );
+}
+
 export function IssueOnReceiptField({
   id,
   issuing,
@@ -96,20 +125,12 @@ export function IssueOnReceiptField({
   readonly issuing: ReturnType<typeof useIssueOnReceipt>;
 }) {
   return (
-    <div className="flex items-start gap-2 text-sm">
-      <Checkbox
-        id={id}
-        className="mt-0.5"
-        checked={issuing.on}
-        onCheckedChange={(v) => issuing.setOn(v === true)}
-      />
-      <label htmlFor={id} className="grid gap-0.5">
-        <span className="font-medium">Issue the board to its job now</span>
-        <span className="text-muted-foreground text-xs">
-          It counts as used by the job, not as stock. Damaged board, and board that isn't what was
-          ordered, stays to issue.
-        </span>
-      </label>
-    </div>
+    <ReceiptTick
+      id={id}
+      label="Issue the board to its job now"
+      note="It counts as used by the job, not as stock. Damaged board, and board that isn't what was ordered, stays to issue."
+      checked={issuing.on}
+      onChange={issuing.setOn}
+    />
   );
 }
