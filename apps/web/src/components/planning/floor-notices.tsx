@@ -1,20 +1,20 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { FLOOR_NOTICE_DAYS, type FloorNoticeStatus, type Machine } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MegaphoneIcon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogHead } from "@/components/dialog-parts";
+import { DialogHead, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import {
   floorKey,
   floorNoticesAtom,
@@ -24,8 +24,8 @@ import {
 import { machinesAtom } from "@/rpc/production";
 
 /** The machines with a tablet: one per planning line, hand work aside, as the floor picks them. */
-const floorLines = (machines: ReadonlyArray<Machine>) =>
-  machines.filter(
+const useFloorLines = () =>
+  AsyncResult.getOrElse(useAtomValue(machinesAtom), () => []).filter(
     (m) => m.active && m.planningResourceCode === null && !isHandWork(m.capabilities),
   );
 
@@ -64,13 +64,21 @@ export function FloorNoticesButton() {
   );
 }
 
+/** One of the machines to send to, in when `on`. */
+const Target = ({
+  on,
+  ...button
+}: { readonly on: boolean } & Pick<
+  ComponentProps<typeof Button>,
+  "title" | "className" | "onClick" | "children"
+>) => <Button size="sm" variant={on ? "default" : "outline"} aria-pressed={on} {...button} />;
+
 function SendForm() {
-  const send = useAtomSet(sendFloorNoticeAtom, { mode: "promiseExit" });
-  const lines = floorLines(AsyncResult.getOrElse(useAtomValue(machinesAtom), () => []));
+  const { run, busy } = useSave(sendFloorNoticeAtom, [floorKey], toastRefusal);
+  const lines = useFloorLines();
   const [message, setMessage] = useState("");
   // Empty: every machine.
   const [chosen, setChosen] = useState<ReadonlyArray<string>>([]);
-  const [busy, setBusy] = useState(false);
   const text = message.trim();
   useDirtyDialog(text !== "");
   const toWhom =
@@ -82,21 +90,17 @@ function SendForm() {
   return (
     <form
       className="space-y-3"
-      onSubmit={async (event) => {
-        event.preventDefault();
+      onSubmit={submits(async () => {
         if (text === "" || busy) return;
-        setBusy(true);
-        const exit = await send({
-          payload: { message: text, ...(chosen.length > 0 ? { machineCodes: chosen } : {}) },
-          reactivityKeys: [floorKey],
+        const sent = await run({
+          message: text,
+          ...(chosen.length > 0 ? { machineCodes: chosen } : {}),
         });
-        setBusy(false);
-        if (Exit.isSuccess(exit)) {
-          setMessage("");
-          setChosen([]);
-          toast.success(`Sent to ${toWhom}`);
-        } else toast.error(describeExit(exit));
-      }}
+        if (!sent) return;
+        setMessage("");
+        setChosen([]);
+        toast.success(`Sent to ${toWhom}`);
+      })}
     >
       <div className="space-y-1.5">
         <label htmlFor="floor-notice-message" className="text-sm font-medium">
@@ -114,30 +118,21 @@ function SendForm() {
       <fieldset className="space-y-1.5">
         <legend className="text-sm font-medium">Send to</legend>
         <div className="flex flex-wrap gap-1.5">
-          <Button
-            size="sm"
-            variant={chosen.length === 0 ? "default" : "outline"}
-            aria-pressed={chosen.length === 0}
-            onClick={() => setChosen([])}
-          >
+          <Target on={chosen.length === 0} onClick={() => setChosen([])}>
             Every machine
-          </Button>
-          {lines.map((m) => {
-            const on = chosen.includes(m.code);
+          </Target>
+          {lines.map(({ code, description }) => {
+            const on = chosen.includes(code);
             return (
-              <Button
-                key={m.code}
-                size="sm"
-                variant={on ? "default" : "outline"}
-                aria-pressed={on}
-                title={m.description}
+              <Target
+                key={code}
+                on={on}
+                title={description}
                 className="font-mono"
-                onClick={() =>
-                  setChosen(on ? chosen.filter((c) => c !== m.code) : [...chosen, m.code])
-                }
+                onClick={() => setChosen(on ? chosen.filter((c) => c !== code) : [...chosen, code])}
               >
-                {m.code}
-              </Button>
+                {code}
+              </Target>
             );
           })}
         </div>
@@ -153,8 +148,7 @@ function SendForm() {
 }
 
 function NoticeList({ notices }: { readonly notices: ReadonlyArray<FloorNoticeStatus> }) {
-  const machines = AsyncResult.getOrElse(useAtomValue(machinesAtom), () => []);
-  const lines = floorLines(machines);
+  const lines = useFloorLines();
   if (notices.length === 0) {
     return <p className="text-muted-foreground text-sm">No notice is showing on the floor.</p>;
   }
@@ -178,8 +172,7 @@ function NoticeRow({
   readonly lines: ReadonlyArray<Machine>;
 }) {
   const { canCall } = useAccess();
-  const withdraw = useAtomSet(withdrawFloorNoticeAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
+  const withdraw = useSave(withdrawFloorNoticeAtom, [floorKey], toastRefusal);
   const closed = new Set(notice.reads.map((r) => r.machineCode));
   const waiting = lines.filter(
     (m) => !closed.has(m.code) && (notice.machineCodes?.includes(m.code) ?? true),
@@ -198,16 +191,8 @@ function NoticeRow({
           <Button
             variant="outline"
             size="sm"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              const exit = await withdraw({
-                payload: { noticeId: notice.id },
-                reactivityKeys: [floorKey],
-              });
-              setBusy(false);
-              if (Exit.isFailure(exit)) toast.error(describeExit(exit));
-            }}
+            disabled={withdraw.busy}
+            onClick={() => withdraw.run({ noticeId: notice.id })}
           >
             Withdraw
           </Button>

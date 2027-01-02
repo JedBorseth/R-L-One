@@ -1,19 +1,21 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { BookProductionInput, IsoDate, ReferenceCode } from "@rl-one/domain";
+import type { BookProductionInput, IsoDate, MachineJob, ReferenceCode } from "@rl-one/domain";
 import { MAX_BATCH_BOOKINGS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, ListPlusIcon, PlusIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { countDoubt } from "@/components/floor/count-check";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
+import { refusedToast } from "@/components/planning/plan-shifts";
 import {
   type BookingWarning,
   bookingWarning,
@@ -36,21 +38,15 @@ import { useSure } from "@/components/sure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { qty, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
 import { useLongForm } from "@/lib/long-form";
 import { parseJobNumber } from "@/lib/scan";
 import { useScanQueue, useTakesScans } from "@/lib/scans";
 import { scanTarget } from "@/lib/touch-screen";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   bookProductionBatchAtom,
@@ -60,8 +56,20 @@ import {
   productionKey,
 } from "@/rpc/production";
 
-/** How many columns the batch's table has, for a row that spans them. */
-const BATCH_COLUMNS = 13;
+const HEADINGS = [
+  "Job",
+  "Step",
+  "Machine",
+  "Item",
+  "Left",
+  "Good",
+  "Complete",
+  "Scrap",
+  "Operator",
+  "Setup h",
+  "Run h",
+  "Down h",
+];
 
 /**
  * Batch production bookings (OrderlineBOX PCKt033): many bookings on one screen, any job and
@@ -73,24 +81,30 @@ export const Route = createFileRoute("/_staff/bookings_/batch")({
   component: BatchBookingsPage,
 });
 
-/** One line of the batch: an operation and what to book on it. Numbers are as typed. */
-interface Line {
-  /** One per line: booking it again after a dropped connection returns the first booking. */
-  readonly idempotencyKey: string;
-  readonly operationId: number;
-  readonly woNo: number;
-  readonly seq: number;
-  readonly machineCode: string;
+/** What a line says of its operation, by a machine's list or the job's own page. */
+interface Step
+  extends Pick<
+    MachineJob,
+    | "operationId"
+    | "woNo"
+    | "seq"
+    | "machineCode"
+    | "remainingQty"
+    | "plannedQty"
+    | "bookedQty"
+    | "raisedOn"
+  > {
   readonly item: string;
-  readonly remainingQty: number;
-  readonly plannedQty: number;
-  readonly bookedQty: number;
-  /** The day its job was raised: work made before it is asked about. */
-  readonly raisedOn: string | undefined;
   /** The job's last step: completing it completes the job. */
   readonly last: boolean;
   /** Why the old system would refuse it (PCKt003): warned on the line, booked anyway. */
   readonly warning: BookingWarning | null;
+}
+
+/** One line of the batch: an operation and what to book on it. Numbers are as typed. */
+interface Line extends Step {
+  /** One per line: booking it again after a dropped connection returns the first booking. */
+  readonly idempotencyKey: string;
   readonly good: string;
   readonly scrap: string;
   readonly setup: string;
@@ -113,7 +127,10 @@ const blankLine = {
   operatorCode: "",
   complete: null,
   error: null,
-} as const;
+};
+
+const itemOf = (job: { readonly partNo: string; readonly customerName: string | null }) =>
+  [job.partNo, job.customerName].filter(Boolean).join(" · ");
 
 /** A typed number ("1,000" too), or undefined when blank; NaN when it is not a number. */
 const numberOf = (text: string) => {
@@ -132,6 +149,32 @@ const badNumber = (l: Line) =>
 
 const DEFAULT = "__batch";
 
+/** Enter on its own, pressed once, runs `run`; with Ctrl or Cmd it saves the page. */
+const onEnter = (run: () => unknown) => (e: KeyboardEvent) => {
+  if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  if (!e.repeat) run();
+};
+
+/** A box of the first panel, with its name above. */
+function Box({
+  label,
+  boxClass,
+  onValue,
+  ...input
+}: {
+  readonly label: string;
+  readonly id: string;
+  readonly boxClass?: string;
+  readonly onValue: (value: string) => void;
+} & Omit<ComponentProps<typeof Input>, "id" | "onChange">) {
+  return (
+    <Labelled tight id={input.id} label={label} className={boxClass}>
+      <Input onChange={(e) => onValue(e.target.value)} {...input} />
+    </Labelled>
+  );
+}
+
 function BatchBookingsPage() {
   const { canCall } = useAccess();
   const operators = AsyncResult.getOrElse(
@@ -140,7 +183,10 @@ function BatchBookingsPage() {
   );
   const fetchMachine = useAtomSet(fetchMachineJobsAtom, { mode: "promiseExit" });
   const fetchJob = useAtomSet(fetchWorksOrderAtom, { mode: "promiseExit" });
-  const book = useAtomSet(bookProductionBatchAtom, { mode: "promiseExit" });
+  const save = useSave(bookProductionBatchAtom, [productionKey], (exit) => {
+    refusedToast("Couldn't book the batch", exit);
+    return null;
+  });
   const [lines, setShown] = useState<ReadonlyArray<Line>>([]);
   // Jobs are added after a fetch: from the lines as they are then, not as they were at the press.
   const latest = useRef(lines);
@@ -152,12 +198,12 @@ function BatchBookingsPage() {
   const [through, setThrough] = useState(todayIso());
   const [operator, setOperator] = useState("");
   const [madeOn, setMadeOn] = useState(todayIso());
-  const [busy, setBusy] = useState(false);
+  const { busy } = save;
   const longForm = useLongForm<HTMLDivElement>(busy);
   const canBook = canCall("bookProductionBatch");
 
   /** Adds lines for operations not already in the batch. */
-  const addLines = (next: ReadonlyArray<Omit<Line, keyof typeof blankLine | "idempotencyKey">>) => {
+  const addLines = (next: ReadonlyArray<Step>) => {
     const have = new Set(latest.current.map((l) => l.operationId));
     const fresh = next.filter((l) => !have.has(l.operationId));
     setLines((rows) => [
@@ -169,17 +215,11 @@ function BatchBookingsPage() {
 
   const addMachine = async () => {
     const code = machine.trim().toUpperCase();
-    if (!/^[A-Z0-9]{1,6}$/.test(code)) {
-      toast.error("Enter a machine code");
-      return;
-    }
+    if (!/^[A-Z0-9]{1,6}$/.test(code)) return void toast.error("Enter a machine code");
     const exit = await fetchMachine({
       payload: { machineCode: code, through: through as IsoDate },
     });
-    if (Exit.isFailure(exit)) {
-      toast.error(`Couldn't read ${code}'s jobs`, { description: describeExit(exit) ?? undefined });
-      return;
-    }
+    if (Exit.isFailure(exit)) return void refusedToast(`Couldn't read ${code}'s jobs`, exit);
     // Every outstanding job, those the old system would refuse too: they are warned on the line.
     const added = addLines(
       exit.value.map((j) => ({
@@ -187,7 +227,7 @@ function BatchBookingsPage() {
         woNo: j.woNo,
         seq: j.seq,
         machineCode: j.machineCode,
-        item: [j.partNo, j.customerName].filter(Boolean).join(" · "),
+        item: itemOf(j),
         remainingQty: j.remainingQty,
         plannedQty: j.plannedQty,
         bookedQty: j.bookedQty,
@@ -210,10 +250,7 @@ function BatchBookingsPage() {
       return;
     }
     const exit = await fetchJob({ payload: { woNo } });
-    if (Exit.isFailure(exit)) {
-      toast.error(`Couldn't open job ${woNo}`, { description: describeExit(exit) ?? undefined });
-      return;
-    }
+    if (Exit.isFailure(exit)) return void refusedToast(`Couldn't open job ${woNo}`, exit);
     const job = exit.value;
     const lastSeq = Math.max(...job.operations.map((o) => o.seq));
     const open = job.operations.filter(
@@ -225,7 +262,7 @@ function BatchBookingsPage() {
         woNo: job.woNo,
         seq: o.seq,
         machineCode: o.machineCode,
-        item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
+        item: itemOf(job),
         remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
         plannedQty: o.plannedQty,
         bookedQty: o.bookedQty,
@@ -275,10 +312,12 @@ function BatchBookingsPage() {
       goodQty: numberOf(l.good) ?? 0,
       operatorCode: l.operatorCode || operator,
       ...madeOnPayload(madeOn),
-      ...(numberOf(l.scrap) !== undefined ? { scrapQty: numberOf(l.scrap)! } : {}),
-      ...(numberOf(l.setup) !== undefined ? { setupHours: numberOf(l.setup)! } : {}),
-      ...(numberOf(l.run) !== undefined ? { runHours: numberOf(l.run)! } : {}),
-      ...(numberOf(l.down) !== undefined ? { downHours: numberOf(l.down)! } : {}),
+      ...given({
+        scrapQty: numberOf(l.scrap),
+        setupHours: numberOf(l.setup),
+        runHours: numberOf(l.run),
+        downHours: numberOf(l.down),
+      }),
       ...completePayload(l.complete, numberOf(l.good) ?? 0, l),
     }));
     const [first, ...rest] = bookings;
@@ -288,17 +327,10 @@ function BatchBookingsPage() {
       hours: [l.setup, l.run, l.down].map(numberOf),
     }));
     if (!sure.ask(bookingDoubt(madeOn, typed))) return;
-    setBusy(true);
-    const exit = await book({
-      payload: { bookings: [first, ...rest] },
-      reactivityKeys: [productionKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      toast.error("Couldn't book the batch", { description: describeExit(exit) ?? undefined });
-      return;
-    }
-    const byOperation = new Map(exit.value.map((r) => [filled[r.index]!.operationId, r] as const));
+    const done = await save.run({ bookings: [first, ...rest] });
+    if (!done) return;
+    const results = done.value;
+    const byOperation = new Map(results.map((r) => [filled[r.index]!.operationId, r] as const));
     // Booked lines leave the batch; refused ones stay with the reason.
     setLines((rows) =>
       rows.flatMap((l) => {
@@ -308,16 +340,16 @@ function BatchBookingsPage() {
       }),
     );
     // Booked by an earlier press whose answer was lost, then changed on the screen.
-    const earlier = exit.value.filter((r) => {
-      const sent = bookings[r.index]!;
-      return (
-        r.booking !== null &&
-        (r.booking.goodQty !== sent.goodQty || r.booking.scrapQty !== (sent.scrapQty ?? 0))
-      );
-    });
-    for (const r of earlier) {
+    for (const { index, booking } of results) {
+      const sent = bookings[index]!;
+      if (
+        booking === null ||
+        (booking.goodQty === sent.goodQty && booking.scrapQty === (sent.scrapQty ?? 0))
+      ) {
+        continue;
+      }
       toast.warning(
-        `Job ${filled[r.index]!.woNo} was already booked, as ${qty(r.booking!.goodQty)} good`,
+        `Job ${filled[index]!.woNo} was already booked, as ${qty(booking.goodQty)} good`,
         {
           description:
             "Its first press went through. Correct it on the job if the count has changed.",
@@ -325,8 +357,8 @@ function BatchBookingsPage() {
         },
       );
     }
-    const booked = exit.value.filter((r) => r.booking).length;
-    const refused = exit.value.length - booked;
+    const booked = results.filter((r) => r.booking).length;
+    const refused = results.length - booked;
     if (refused === 0) {
       toast.success(`Booked ${booked} line${booked === 1 ? "" : "s"}${madeOnText(madeOn)}`);
     } else
@@ -335,11 +367,7 @@ function BatchBookingsPage() {
       });
   };
 
-  const operatorItems = operators.map((o) => (
-    <SelectItem key={o.code} value={o.code}>
-      {o.description || o.code}
-    </SelectItem>
-  ));
+  const operatorOptions = operators.map((o) => [o.code, o.description || o.code] as const);
 
   return (
     <Page width="full" {...longForm}>
@@ -361,50 +389,39 @@ function BatchBookingsPage() {
       />
       <Panel title="Add lines">
         <div className="flex flex-wrap items-end gap-4">
-          <Labelled tight id="batch-machine" label="Machine">
-            <Input
-              id="batch-machine"
-              className="w-28"
-              autoComplete="off"
-              value={machine}
-              onChange={(e) => setMachine(e.target.value.toUpperCase())}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
-                e.preventDefault();
-                if (!e.repeat) void addMachine();
-              }}
-            />
-          </Labelled>
-          <Labelled tight id="batch-through" label="Planned through">
-            <Input
-              id="batch-through"
-              type="date"
-              className="w-40"
-              value={through}
-              onChange={(e) => setThrough(e.target.value || todayIso())}
-            />
-          </Labelled>
+          <Box
+            id="batch-machine"
+            label="Machine"
+            className="w-28"
+            autoComplete="off"
+            value={machine}
+            onValue={(value) => setMachine(value.toUpperCase())}
+            onKeyDown={onEnter(addMachine)}
+          />
+          <Box
+            id="batch-through"
+            label="Planned through"
+            type="date"
+            className="w-40"
+            value={through}
+            onValue={(value) => setThrough(value || todayIso())}
+          />
           <Button variant="outline" onClick={() => void addMachine()}>
             <ListPlusIcon />
             Add its jobs
           </Button>
-          <Labelled tight id="batch-job" label="Job no.">
-            <Input
-              id="batch-job"
-              {...scanTarget}
-              reads="text"
-              className="w-32"
-              inputMode="numeric"
-              autoComplete="off"
-              value={jobNo}
-              onChange={(e) => setJobNo(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
-                e.preventDefault();
-                if (!e.repeat) addTyped();
-              }}
-            />
-          </Labelled>
+          <Box
+            id="batch-job"
+            label="Job no."
+            {...scanTarget}
+            reads="text"
+            className="w-32"
+            inputMode="numeric"
+            autoComplete="off"
+            value={jobNo}
+            onValue={setJobNo}
+            onKeyDown={onEnter(addTyped)}
+          />
           <Button variant="outline" onClick={addTyped}>
             <PlusIcon />
             Add job
@@ -414,29 +431,28 @@ function BatchBookingsPage() {
               Next: {jobs.waiting.join(", ")}
             </span>
           )}
-          <Labelled tight id="batch-made-on" label="Made on" className="ml-auto">
-            <Input
-              id="batch-made-on"
-              type="date"
-              className="w-40"
-              max={todayIso()}
-              value={madeOn}
-              // Each key, as `onChange` tells only of a date that can be read.
-              onInput={sure.drop}
-              onChange={(e) => setMadeOn(e.target.value)}
-            />
-          </Labelled>
+          <Box
+            id="batch-made-on"
+            label="Made on"
+            boxClass="ml-auto"
+            type="date"
+            className="w-40"
+            max={todayIso()}
+            value={madeOn}
+            // Each key, as `onValue` tells only of a date that can be read.
+            onInput={sure.drop}
+            onValue={setMadeOn}
+          />
           <Labelled tight id="batch-operator" label="Operator">
-            <Select value={operator} onValueChange={setOperator}>
-              <SelectTrigger
-                id="batch-operator"
-                className="w-48"
-                {...(missingOperator && { "data-why-not": "Pick who ran it" })}
-              >
-                <SelectValue placeholder="Who ran it" />
-              </SelectTrigger>
-              <SelectContent>{operatorItems}</SelectContent>
-            </Select>
+            <Choice
+              id="batch-operator"
+              className="w-48"
+              value={operator}
+              onChange={setOperator}
+              options={operatorOptions}
+              placeholder="Who ran it"
+              {...(missingOperator && { "data-why-not": "Pick who ran it" })}
+            />
           </Labelled>
         </div>
       </Panel>
@@ -493,18 +509,11 @@ function BatchBookingsPage() {
           <Table aria-label="Batch lines" className={condensedTable}>
             <TableHeader>
               <TableRow>
-                <TableHead>Job</TableHead>
-                <TableHead className="text-right">Step</TableHead>
-                <TableHead>Machine</TableHead>
-                <TableHead>Item</TableHead>
-                <TableHead className="text-right">Left</TableHead>
-                <TableHead>Good</TableHead>
-                <TableHead>Complete</TableHead>
-                <TableHead>Scrap</TableHead>
-                <TableHead>Operator</TableHead>
-                <TableHead>Setup h</TableHead>
-                <TableHead>Run h</TableHead>
-                <TableHead>Down h</TableHead>
+                {HEADINGS.map((h) => (
+                  <TableHead key={h} className={cn((h === "Step" || h === "Left") && "text-right")}>
+                    {h}
+                  </TableHead>
+                ))}
                 <TableHead>
                   <span className="sr-only">Remove</span>
                 </TableHead>
@@ -533,33 +542,28 @@ function BatchBookingsPage() {
                   />
                 </TableCell>
               );
+              const warning = { role: "status", className: "text-warning-ink" } as const;
               const messages = [
-                l.error && (
-                  <span key="error" role="alert" className="text-critical-ink">
-                    {l.error}
-                  </span>
-                ),
-                l.warning && (
-                  <span
-                    key="warning"
-                    role="status"
-                    data-testid="booking-warning"
-                    className="text-warning-ink font-medium"
-                  >
-                    {bookingWarningText(l.warning)}
-                  </span>
-                ),
-                short && (
-                  <span key="short" role="status" className="text-warning-ink">
-                    {short}
-                  </span>
-                ),
-                doubt && (
-                  <span key="doubt" role="status" className="text-warning-ink">
-                    {doubt} Check it before you book.
-                  </span>
-                ),
-              ].filter(Boolean);
+                l.error && {
+                  kind: "error",
+                  role: "alert",
+                  className: "text-critical-ink",
+                  children: l.error,
+                },
+                l.warning && {
+                  ...warning,
+                  kind: "warning",
+                  "data-testid": "booking-warning",
+                  className: "text-warning-ink font-medium",
+                  children: bookingWarningText(l.warning),
+                },
+                short && { ...warning, kind: "short", children: short },
+                doubt && {
+                  ...warning,
+                  kind: "doubt",
+                  children: `${doubt} Check it before you book.`,
+                },
+              ].filter((message) => !!message);
               return (
                 // A body a line: what there is to say about it goes on a row of its own under it.
                 <tbody key={l.operationId} data-slot="table-body" data-line={l.operationId}>
@@ -583,23 +587,15 @@ function BatchBookingsPage() {
                     </TableCell>
                     {cell("scrap", "Scrap")}
                     <TableCell>
-                      <Select
+                      <Choice
+                        aria-label={`Operator, ${name}`}
+                        className="h-8 w-32 compact:h-6 compact:w-28"
                         value={l.operatorCode || DEFAULT}
-                        onValueChange={(v) =>
+                        onChange={(v) =>
                           change(l.operationId, { operatorCode: v === DEFAULT ? "" : v })
                         }
-                      >
-                        <SelectTrigger
-                          aria-label={`Operator, ${name}`}
-                          className="h-8 w-32 compact:h-6 compact:w-28"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={DEFAULT}>Batch's operator</SelectItem>
-                          {operatorItems}
-                        </SelectContent>
-                      </Select>
+                        options={[[DEFAULT, "Batch's operator"], ...operatorOptions]}
+                      />
                     </TableCell>
                     {cell("setup", "Setup hours")}
                     {cell("run", "Run hours")}
@@ -620,8 +616,12 @@ function BatchBookingsPage() {
                   </TableRow>
                   {messages.length > 0 && (
                     <TableRow>
-                      <TableCell colSpan={BATCH_COLUMNS} className="whitespace-normal">
-                        <span className="flex flex-wrap gap-x-4 text-xs">{messages}</span>
+                      <TableCell colSpan={HEADINGS.length + 1} className="whitespace-normal">
+                        <span className="flex flex-wrap gap-x-4 text-xs">
+                          {messages.map(({ kind, ...message }) => (
+                            <span key={kind} {...message} />
+                          ))}
+                        </span>
                       </TableCell>
                     </TableRow>
                   )}

@@ -11,13 +11,13 @@ import { PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { DueDate } from "@/components/purchasing/po-meta";
@@ -78,9 +78,8 @@ const helper = createDataTableColumns<StockOnOrderLine>();
 const columns = helper.columns([
   helper.accessor((l) => `${l.poNo}/${l.lineNo}`, {
     id: "po",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    ...titled("PO"),
     cell: ({ row }) => <PoCell line={row.original} />,
-    meta: { label: "PO" },
   }),
   helper.accessor("lineNo", {
     header: "Line",
@@ -89,13 +88,12 @@ const columns = helper.columns([
     meta: { label: "Line", align: "right", priority: 3 },
   }),
   helper.accessor("supplierName", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
+    ...titled("Supplier", { facet: {} }),
     cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
-    meta: { label: "Supplier", facet: {} },
   }),
   helper.accessor((l) => `${l.partNo} ${l.description}`, {
     id: "item",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Board or item" />,
+    ...titled("Board or item"),
     cell: ({ row: { original: l } }) => {
       const size = boardSize(l.partNo, l.deckle16ths, l.chop16ths);
       return size === null ? (
@@ -106,13 +104,11 @@ const columns = helper.columns([
         </span>
       );
     },
-    meta: { label: "Board or item" },
   }),
   helper.accessor((l) => describe(l), {
     id: "grade",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
+    ...titled("Grade", { label: "Grade or description", priority: 2 }),
     cell: (info) => <OneLine className="max-w-40">{info.getValue()}</OneLine>,
-    meta: { label: "Grade or description", priority: 2 },
   }),
   helper.accessor("partNo", {
     header: "Part no.",
@@ -121,28 +117,25 @@ const columns = helper.columns([
     meta: { label: "Part no.", priority: 3 },
   }),
   helper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    ...titled("Ordered", { priority: 3, align: "right" }),
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 3, label: "Ordered", align: "right" },
   }),
   helper.accessor("receivedQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
+    ...titled("Received", { priority: 3, align: "right" }),
     cell: (info) => formatNumber(info.getValue()),
-    meta: { priority: 3, label: "Received", align: "right" },
   }),
   helper.accessor("outstandingQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="To come" />,
+    ...titled("To come", { align: "right" }),
     cell: ({ row: { original: l } }) => (
       <span>
         <span className="font-semibold">{formatNumber(l.outstandingQty)}</span>{" "}
         <span className="text-muted-foreground text-xs">{unitOf(l)}</span>
       </span>
     ),
-    meta: { label: "To come", align: "right" },
   }),
   helper.accessor((l) => l.dueOn ?? "9999", {
     id: "due",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Stock due" />,
+    ...titled("Stock due"),
     cell: ({ row: { original: l } }) =>
       l.dueOn === null ? (
         <span className="text-muted-foreground">No date</span>
@@ -151,39 +144,34 @@ const columns = helper.columns([
           <DueDate dueOn={l.dueOn} />
         </span>
       ),
-    meta: { label: "Stock due" },
   }),
   helper.accessor((l) => `${l.job?.woNo ?? ""} ${l.orderNo ?? ""} ${l.customerPo}`.trim(), {
     id: "job",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="For" />,
+    ...titled("For"),
     cell: ({ row }) => <ForCell line={row.original} />,
-    meta: { label: "For" },
   }),
   helper.accessor(
     (l) => (l.job !== null || l.orderNo !== null ? (l.customerName ?? "Stock job") : ""),
     {
       id: "customer",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+      ...titled("Customer", { priority: 2 }),
       cell: (info) => <OneLine className="max-w-36 2xl:max-w-56">{info.getValue()}</OneLine>,
-      meta: { label: "Customer", priority: 2 },
     },
   ),
   helper.accessor((l) => l.job?.dueOn ?? "9999", {
     id: "jobDue",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Job due" />,
+    ...titled("Job due", { priority: 2 }),
     cell: ({ row: { original: l } }) => (
       <span data-whole="">
         <DueDate dueOn={l.job?.dueOn ?? null} />
       </span>
     ),
-    meta: { priority: 2, label: "Job due" },
   }),
   helper.accessor((l) => l.job?.nextPlannedOn ?? "9999", {
     id: "next",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
+    ...titled("Next step", { priority: 1 }),
     enableGlobalFilter: false,
     cell: ({ row: { original: l } }) => <NextStep line={l} />,
-    meta: { label: "Next step", priority: 1 },
   }),
   helper.accessor((l) => effectOf(l), {
     id: "plan",
