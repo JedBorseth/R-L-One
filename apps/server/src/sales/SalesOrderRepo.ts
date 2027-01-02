@@ -2257,7 +2257,9 @@ export class SalesOrderRepo extends Context.Service<
           if (current.status !== "open") {
             return yield* lineState(
               current.id,
-              `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so ${current.status === "cancelled" ? "there is nothing to cancel" : "it can't be cancelled"}`,
+              current.status === "cancelled"
+                ? `Line ${current.lineNo} of order ${current.orderNo} is already cancelled`
+                : `Line ${current.lineNo} of order ${current.orderNo} is ${current.status}, so it can't be cancelled`,
             );
           }
           if (current.despatchedQty > 0) {
@@ -2329,10 +2331,15 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         yield* Effect.gen(function* () {
           const order = yield* lockWithLines(input.orderNo);
-          yield* requireOpenOrder(
-            order,
-            order.status === "cancelled" ? "there is nothing to cancel" : "it can't be cancelled",
-          );
+          // Said as it is, so a screen can tell that nothing needed doing.
+          if (order.status === "cancelled") {
+            return yield* new InvalidState({
+              entity: "SalesOrder",
+              key: String(order.orderNo),
+              message: `Order ${order.orderNo} is already cancelled`,
+            });
+          }
+          yield* requireOpenOrder(order, "it can't be cancelled");
           const open = yield* sql<{ id: number; lineNo: number }>`
             SELECT id, line_no AS "lineNo" FROM sales_order_lines
             WHERE order_no = ${order.orderNo} AND status = 'open' ORDER BY line_no

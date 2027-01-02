@@ -345,12 +345,12 @@ layer(
       const whole = yield* order(customer);
       const gone = yield* orders.cancelSalesOrder({ orderNo: whole.order.orderNo });
       expect(gone.status).toBe("cancelled");
-      // What a cancelled order refuses names it and says why.
+      // Cancelled again, it says that it is.
       const again = yield* orders
         .cancelSalesOrder({ orderNo: whole.order.orderNo })
         .pipe(Effect.flip);
       expect(again).toMatchObject({
-        message: `Order ${whole.order.orderNo} is cancelled, so there is nothing to cancel`,
+        message: `Order ${whole.order.orderNo} is already cancelled`,
       });
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* sql<{ status: string }>`
@@ -437,7 +437,9 @@ layer(
         VALUES (${customer}, ${made.orderNo}, 'LATE', ${DUE})
       `.pipe(Effect.orDie);
       const complained = yield* orders.changeOrderCustomer(change).pipe(Effect.flip);
-      expect((complained as { message: string }).message).toMatch(/^complaint \d+ names it/);
+      expect((complained as { message: string }).message).toMatch(
+        new RegExp(`^Complaint \\d+ names order ${made.orderNo}, `),
+      );
 
       yield* ship(customer, [line], 400);
       const shipped = yield* orders.changeOrderCustomer(change).pipe(Effect.flip);
