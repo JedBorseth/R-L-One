@@ -3,9 +3,8 @@ import { signOff } from "@/components/email/sign-off";
 import { linePrice, qty, todayIso } from "@/lib/format";
 
 /**
- * What the letter that tells a customer about a price increase says (go-live questionnaire Q7):
- * the % and the date it starts, and each of their prices before and after. Never costs or
- * margins. React-free, so the letter's PDF (./pdf/) and the plain text for an email share it.
+ * The letter that tells a customer about a price increase. Never costs or margins. React-free: the
+ * PDF and the email's text share it.
  */
 
 export const COMPANY = "RL Packaging";
@@ -14,7 +13,6 @@ export const COMPANY = "RL Packaging";
 export const pctText = (pct: number) =>
   `${Number(pct.toFixed(3)).toLocaleString("en-CA", { maximumFractionDigits: 3 })}%`;
 
-/** "January 1, 2027" for letters. */
 export const longDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).toLocaleDateString("en-CA", {
@@ -61,11 +59,9 @@ export const shown = (item: PriceIncreaseLetterItem, value: number) => `$${amoun
 export const priceText = (item: PriceIncreaseLetterItem, value: number) =>
   `${shown(item, value)} ${unitText(item)}`;
 
-/** The letter's heading line. */
 export const letterHeading = (letter: PriceIncreaseLetter) =>
   `Price adjustment effective ${longDate(letter.effectiveDate)}`;
 
-/** The body of the letter, after "Hello,". */
 export const paragraphs = (letter: PriceIncreaseLetter) => {
   const starts = longDate(letter.effectiveDate);
   const change =
@@ -84,7 +80,6 @@ export const paragraphs = (letter: PriceIncreaseLetter) => {
   ];
 };
 
-/** The letter as plain text, for an email. */
 export const letterText = (letter: PriceIncreaseLetter, signedBy: string): string =>
   [
     longDate(todayIso()),
@@ -109,7 +104,6 @@ export const letterText = (letter: PriceIncreaseLetter, signedBy: string): strin
     COMPANY,
   ].join("\n");
 
-/** What the email says; the letter itself is the PDF. */
 export const letterEmailText = (
   letter: PriceIncreaseLetter,
   senderName: string,

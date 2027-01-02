@@ -9,11 +9,9 @@ import type {
 } from "@rl-one/domain";
 import { boardAgeDays, gradeLabel } from "@rl-one/domain/quoting";
 import { readNumber } from "@/lib/format";
+import type { PriceTwin } from "@/lib/price-twin";
 
-/**
- * The Board prices screen's editing model (a port of rl-erp's legacy/js/modules/pricebook.js):
- * a book is edited as a mutable draft and saved whole with a reason.
- */
+/** A book is edited as a mutable draft and saved whole. */
 
 type DeepMutable<T> = T extends string
   ? T
@@ -37,6 +35,33 @@ export interface DraftBook {
   body: DraftBody;
 }
 
+export const copyBody = (body: PriceBookBody | DraftBody): DraftBody =>
+  JSON.parse(JSON.stringify(body));
+
+export type EditBody = (fn: (body: DraftBody) => void) => void;
+
+export interface TableProps {
+  readonly body: DraftBody;
+  readonly currency: string;
+  /** The Canadian box beside each US$ price; null in a Canadian book. */
+  readonly twin: PriceTwin | null;
+  readonly edit: EditBody;
+}
+
+type RowList = "tiers" | "surcharges" | "setup" | "sizeAdders" | "adders";
+type Unsettable<T> = { readonly [K in keyof T]?: T[K] | undefined };
+
+export const rowsIn = <L extends RowList>(edit: EditBody, list: L) => ({
+  add: (row: DraftBody[L][number]) => edit((b) => void (b[list] as Array<typeof row>).push(row)),
+  /** Changes a row's fields; one given as undefined is taken off it. */
+  set: (i: number, patch: Unsettable<DraftBody[L][number]>) =>
+    edit((b) => {
+      const row: Record<string, unknown> = Object.assign(b[list][i]!, patch);
+      for (const key of Object.keys(patch)) if (row[key] === undefined) delete row[key];
+    }),
+  drop: (i: number) => edit((b) => void b[list].splice(i, 1)),
+});
+
 export const toDraft = (b: PriceBook): DraftBook => ({
   code: b.code,
   name: b.name,
@@ -44,15 +69,14 @@ export const toDraft = (b: PriceBook): DraftBook => ({
   currency: b.currency,
   effectiveDate: b.effectiveDate,
   active: b.active,
-  body: JSON.parse(JSON.stringify(b.body)) as DraftBody,
+  body: copyBody(b.body),
 });
 
-/** Waiting prices as the editor edits them: the book with its next list and that list's date. */
 export const waitingDraft = (b: PriceBook, waiting: ScheduledPriceBook): DraftBook => ({
   ...toDraft(b),
   currency: waiting.currency,
   effectiveDate: waiting.effectiveDate,
-  body: JSON.parse(JSON.stringify(waiting.body)) as DraftBody,
+  body: copyBody(waiting.body),
 });
 
 export const toUpsert = (
@@ -84,8 +108,11 @@ export const emptyBody = (): DraftBody => ({
   setup: [],
 });
 
-/** A unique id with a prefix, e.g. "g_lx2k9a". */
-export const newId = (prefix: string, taken: ReadonlyArray<string>) => {
+export const newId = (
+  prefix: string,
+  rows: ReadonlyArray<{ readonly id: string } | DraftBody["tiers"][number]>,
+) => {
+  const taken = rows.map((r) => ("id" in r ? r.id : r.key));
   let i = 0;
   let id = `${prefix}_${Date.now().toString(36)}`;
   while (taken.includes(id)) id = `${prefix}_${Date.now().toString(36)}${++i}`;
@@ -95,7 +122,7 @@ export const newId = (prefix: string, taken: ReadonlyArray<string>) => {
 /** "$1,234.50", "US 12", "—" → number, null (blank = price on request) or NaN. */
 export const parsePrice = (v: string | null | undefined): number | null => {
   if (v == null) return null;
-  const s = String(v).trim().replace(/^US/i, "").trim();
+  const s = v.trim().replace(/^US/i, "").trim();
   if (s === "" || s === "-" || s === "$" || s === "—") return null;
   return readNumber(s) ?? Number.NaN;
 };
@@ -105,7 +132,7 @@ export const fmt4 = (v: number | null | undefined) =>
   v == null ? "" : String(Math.round(v * 1e4) / 1e4);
 
 /** An adder's outside-liner rule as typed: "26K", "26K (any liner)", "36-42", "<=35", "43+". */
-export const ruleText = (a: PriceAdder | DraftAdder) => {
+export const ruleText = (a: DraftAdder) => {
   if (a.from) return a.from + (a.pos === "any" ? " (any liner)" : "");
   const lo = a.topMin;
   const hi = a.topMax;
@@ -123,34 +150,24 @@ export const applyRule = (a: DraftAdder, txt: string) => {
   delete a.topMax;
   const t = txt.trim();
   if (!t) return;
-  if (/^any listed$/i.test(t)) {
-    a.topMin = 0;
-    return;
+  const between = t.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/);
+  const atMost = t.match(/^(?:<=|≤|up to)\s*(\d+(?:\.\d+)?)$/i);
+  const atLeast = /^any listed$/i.test(t) ? [t, 0] : t.match(/^(\d+(?:\.\d+)?)\s*\+$/);
+  if (between) {
+    a.topMin = Number(between[1]);
+    a.topMax = Number(between[2]);
+  } else if (atMost) a.topMax = Number(atMost[1]);
+  else if (atLeast) a.topMin = Number(atLeast[1]);
+  else {
+    const liner = t.match(/^(\S+)(\s*\(any liner\))?$/i);
+    a.from = liner?.[1] ?? t;
+    a.pos = liner?.[2] ? "any" : "first";
   }
-  let m = t.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/);
-  if (m) {
-    a.topMin = Number(m[1]);
-    a.topMax = Number(m[2]);
-    return;
-  }
-  m = t.match(/^(?:<=|≤|up to)\s*(\d+(?:\.\d+)?)$/i);
-  if (m) {
-    a.topMax = Number(m[1]);
-    return;
-  }
-  m = t.match(/^(\d+(?:\.\d+)?)\s*\+$/);
-  if (m) {
-    a.topMin = Number(m[1]);
-    return;
-  }
-  m = t.match(/^(\S+)(\s*\(any liner\))?$/i);
-  a.from = m ? m[1]! : t;
-  a.pos = m?.[2] ? "any" : "first";
 };
 
 /** "ECT 32", "32ECT", "ECT32 *" → "32ect": a label as the paste matches it. */
-const normLabel = (s: unknown) =>
-  String(s ?? "")
+const normLabel = (s: string | undefined) =>
+  (s ?? "")
     .toLowerCase()
     .replace(/\*+/g, "")
     .replace(/\(.*?\)/g, "")
@@ -158,26 +175,24 @@ const normLabel = (s: unknown) =>
     .replace(/^ect(\d)/, "$1ect");
 
 /** A grade key from a pasted label: "ECT 32" → "ECT32", "200 #" → "200#". */
-export const guessKey = (label: string) => {
+const guessKey = (label: string) => {
   const s = label.toUpperCase();
-  let m = s.match(/ECT\s*(\d+)|(\d+)\s*ECT/);
-  if (m) return `ECT${m[1] ?? m[2]}`;
-  m = s.match(/(\d+)\s*#/);
-  if (m) return `${m[1]}#`;
-  return s.replace(/\s+/g, "") || "CUSTOM";
+  const ect = s.match(/ECT\s*(\d+)|(\d+)\s*ECT/);
+  if (ect) return `ECT${ect[1] ?? ect[2]}`;
+  const test = s.match(/(\d+)\s*#/);
+  return test ? `${test[1]}#` : s.replace(/\s+/g, "");
 };
 
-export interface PastedRow {
+interface PastedRow {
   readonly label: string;
   readonly extra: string;
   readonly prices: ReadonlyArray<number | null>;
   /** Index of the matched grade, or -1. */
   readonly gi: number;
-  /** Looks like a grade, so it can be added as a new one. */
   readonly gradeLike: boolean;
 }
 
-export interface PastedGrid {
+interface PastedGrid {
   readonly rows: ReadonlyArray<PastedRow>;
   readonly problems: ReadonlyArray<string>;
   /** Prices that can't be right: nothing is applied until they are fixed. */
@@ -187,95 +202,75 @@ export interface PastedGrid {
 }
 
 /**
- * Reads a block copied from Excel (tab-separated): leading text cells are the grade's name
- * (and combo), then one price per tier; text among the prices = price on request; anything
- * after the last number (codes) is ignored. Rows match grades by name, code or grade key,
- * the first unused one winning (a list can name a grade twice, SW and DW).
+ * A block copied from Excel: text cells name the grade, then one price per tier (text there is
+ * price on request), and what follows is ignored. Rows match by name, code or grade key, the first
+ * unused one winning: a list can name a grade twice (SW and DW).
  */
 export const parseGrid = (
   text: string,
   name: string,
   body: DraftBody | PriceBookBody,
 ): PastedGrid => {
+  const { tiers, grades } = body;
   const lines = text
     .replace(/\r/g, "")
     .split("\n")
-    .map((l) => l.split("\t"))
-    .filter((r) => r.some((c) => c.trim() !== ""));
-  const nT = body.tiers.length;
+    .map((l) => l.split("\t").map((c) => c.trim()))
+    .filter((cells) => cells.some((c) => c !== ""));
   const rows: Array<PastedRow> = [];
   const problems: Array<string> = [];
   const refused: Array<string> = [];
   const used = new Set<number>();
-  const isText = (c: string) => Number.isNaN(parsePrice(c));
+  const isText = (c: string | undefined) => Number.isNaN(parsePrice(c));
   lines.forEach((cells, ri) => {
-    const vals = cells.map((c) => c.trim());
     let k = 0;
-    while (
-      k < vals.length &&
-      (vals[k] === "" ? k === 0 && vals.length > 1 && isText(vals[1]!) : isText(vals[k]!))
-    )
-      k++;
-    const lead = vals.slice(0, k).filter(Boolean);
-    const rest = vals.slice(k);
-    let last = -1;
-    rest.forEach((c, i) => {
-      const n = parsePrice(c);
-      if (n != null && !Number.isNaN(n)) last = i;
-    });
+    while (cells[k] === "" ? k === 0 && isText(cells[1]) : isText(cells[k])) k++;
+    const [label = "", ...more] = cells.slice(0, k).filter(Boolean);
+    const extra = more.join(" ");
+    const rest = cells.slice(k);
+    const read = rest.map((c) => parsePrice(c));
+    const last = read.findLastIndex((n) => n !== null && !Number.isNaN(n));
     if (last < 0) return; // header or section row
-    let nums = rest.slice(0, last + 1).map((c) => {
-      const n = parsePrice(c);
-      return n == null || Number.isNaN(n) ? null : n;
-    });
-    const label = lead[0] ?? "";
-    const extra = lead.slice(1).join(" ");
-    rest.slice(0, nT).forEach((c, i) => {
-      const n = parsePrice(c);
-      const tier = body.tiers[i]?.label ?? `price ${i + 1}`;
-      if (n !== null && n < 0) {
-        refused.push(`${label || `Row ${ri + 1}`}, ${tier}: ${c} is below zero.`);
-      } else if (Number.isNaN(n) && /^[$\d.,\s-]*\d[$\d.,\s-]*$/.test(c)) {
-        refused.push(`${label || `Row ${ri + 1}`}, ${tier}: “${c}” can't be read as a price.`);
+    tiers.forEach((tier, i) => {
+      const n = read[i] ?? null;
+      const where = `${label || `Row ${ri + 1}`}, ${tier.label}`;
+      if (n !== null && n < 0) refused.push(`${where}: ${rest[i]} is below zero.`);
+      else if (Number.isNaN(n) && /^[$\d.,\s-]*\d[$\d.,\s-]*$/.test(rest[i]!)) {
+        refused.push(`${where}: “${rest[i]}” can't be read as a price.`);
       }
     });
-    if (nums.length > nT) {
+    if (last >= tiers.length) {
       problems.push(
-        `Row ${ri + 1} (“${label}”) has ${nums.length} prices but ${name} has ${nT} tiers — extra columns ignored.`,
+        `Row ${ri + 1} (“${label}”) has ${last + 1} prices but ${name} has ${tiers.length} tiers — extra columns ignored.`,
       );
-      nums = nums.slice(0, nT);
     }
-    const nl = normLabel(label);
-    const cand = body.grades
+    const wanted = normLabel(label);
+    const named = grades
       .map((g, i) => ({ g, i }))
       .filter(
         ({ g }) =>
-          nl &&
-          (normLabel(g.label) === nl ||
-            normLabel(g.code) === nl ||
-            normLabel(gradeLabel(g.key)) === nl),
+          wanted !== "" &&
+          [g.label, g.code, gradeLabel(g.key)].some((name) => normLabel(name) === wanted),
       );
-    let pick: { i: number } | null = null;
-    if (cand.length > 1 && extra)
-      pick =
-        cand.find(
-          ({ g, i }) =>
-            !used.has(i) &&
-            normLabel(String(g.combo ?? "").replace(/^\*/, "")) ===
-              normLabel(extra.replace(/^\*/, "")),
-        ) ?? null;
-    if (!pick) pick = cand.find(({ i }) => !used.has(i)) ?? null;
-    if (pick) used.add(pick.i);
+    const free = named.filter(({ i }) => !used.has(i));
+    const combo =
+      named.length > 1 && extra
+        ? free.find(({ g }) => normLabel(g.combo) === normLabel(extra))
+        : undefined;
+    const gi = (combo ?? free[0])?.i ?? -1;
+    used.add(gi);
     rows.push({
       label,
       extra,
-      prices: nums,
-      gi: pick ? pick.i : -1,
+      prices: read
+        .slice(0, Math.min(last + 1, tiers.length))
+        .map((n) => (Number.isNaN(n) ? null : n)),
+      gi,
       gradeLike: /ECT|\d+\s*#|^\d+\s*(B|C|D)/i.test(label),
     });
   });
   const byPosition =
-    rows.length > 0 && rows.every((r) => !r.label) && rows.length === body.grades.length;
+    rows.length > 0 && rows.every((r) => !r.label) && rows.length === grades.length;
   return {
     rows: byPosition ? rows.map((r, i) => ({ ...r, gi: i })) : rows,
     problems,
@@ -284,44 +279,35 @@ export const parseGrid = (
   };
 };
 
-/** One price change the paste would make. */
-export interface PriceChange {
-  readonly grade: string;
-  readonly wall: string;
-  readonly tier: string;
-  readonly from: number | null;
-  readonly to: number | null;
-  /** % change, when both are prices. */
-  readonly pct: number | null;
-}
-
+/** The price changes the paste would make (`pct` when both are prices), and how many stay. */
 export const pasteChanges = (grid: PastedGrid, body: DraftBody) => {
-  const changes: Array<PriceChange> = [];
-  let same = 0;
-  for (const r of grid.rows) {
-    if (r.gi < 0) continue;
-    const g = body.grades[r.gi]!;
-    body.tiers.forEach((t, j) => {
-      const ov = g.prices[j] ?? null;
-      const nv = j < r.prices.length ? (r.prices[j] ?? null) : null;
-      if (ov === nv || (ov != null && nv != null && Math.abs(ov - nv) < 1e-9)) {
-        same++;
-        return;
-      }
-      changes.push({
-        grade: g.label,
-        wall: g.wall,
-        tier: t.label,
-        from: ov,
-        to: nv,
-        pct: ov != null && nv != null && ov ? ((nv - ov) / ov) * 100 : null,
-      });
-    });
-  }
-  return { changes, same, unmatched: grid.rows.filter((r) => r.gi < 0).length };
+  const all = grid.rows.flatMap((r) => {
+    const g = body.grades[r.gi];
+    if (!g) return [];
+    return body.tiers.map((t, j) => ({
+      grade: g.label,
+      wall: g.wall,
+      tier: t.label,
+      from: g.prices[j] ?? null,
+      to: r.prices[j] ?? null,
+    }));
+  });
+  const changes = all
+    .filter(({ from, to }) =>
+      from === null || to === null ? from !== to : Math.abs(from - to) >= 1e-9,
+    )
+    .map((c) => ({
+      ...c,
+      pct: c.from && c.to !== null ? ((c.to - c.from) / c.from) * 100 : null,
+    }));
+  return {
+    changes,
+    same: all.length - changes.length,
+    unmatched: grid.rows.filter((r) => r.gi < 0).length,
+  };
 };
 
-/** Applies a paste to the draft; returns how many prices changed and grades were added. */
+/** Returns how many prices changed and grades were added. */
 export const applyPaste = (grid: PastedGrid, body: DraftBody, addNew: boolean) => {
   let changed = 0;
   let added = 0;
@@ -329,7 +315,7 @@ export const applyPaste = (grid: PastedGrid, body: DraftBody, addNew: boolean) =
     if (r.gi >= 0) {
       const g = body.grades[r.gi]!;
       body.tiers.forEach((_t, j) => {
-        const nv = j < r.prices.length ? (r.prices[j] ?? null) : null;
+        const nv = r.prices[j] ?? null;
         if ((g.prices[j] ?? null) !== nv) {
           g.prices[j] = nv;
           changed++;
@@ -338,10 +324,7 @@ export const applyPaste = (grid: PastedGrid, body: DraftBody, addNew: boolean) =
     } else if (addNew && r.label && r.gradeLike) {
       const dw = /dw|double/i.test(`${r.label} ${r.extra}`);
       body.grades.push({
-        id: newId(
-          `g${added}`,
-          body.grades.map((g) => g.id),
-        ),
+        id: newId(`g${added}`, body.grades),
         key: guessKey(r.label),
         label: r.label,
         wall: dw ? "DW" : "SW",
@@ -349,7 +332,7 @@ export const applyPaste = (grid: PastedGrid, body: DraftBody, addNew: boolean) =
         flutes: null,
         ...(r.extra ? { combo: r.extra, top: r.extra.split("-")[0]! } : {}),
         mediums: dw ? 2 : 1,
-        prices: body.tiers.map((_t, j) => (j < r.prices.length ? (r.prices[j] ?? null) : null)),
+        prices: body.tiers.map((_t, j) => r.prices[j] ?? null),
       });
       added++;
     }
@@ -357,8 +340,7 @@ export const applyPaste = (grid: PastedGrid, body: DraftBody, addNew: boolean) =
   return { changed, added };
 };
 
-/** The grid as tab-separated text, for Excel. */
-export const gridText = (body: DraftBody | PriceBookBody) =>
+export const gridText = (body: DraftBody) =>
   [
     ["Grade", ...body.tiers.map((t) => t.label)].join("\t"),
     ...body.grades.map((g) => [g.label, ...g.prices.map((v) => (v == null ? "" : v))].join("\t")),
@@ -366,11 +348,8 @@ export const gridText = (body: DraftBody | PriceBookBody) =>
 
 /** A comma/space/slash list: "b, c" → ["B", "C"]; empty → null. */
 export const parseList = (v: string, upper = false): Array<string> | null => {
-  const arr = v
-    .split(/[,\s/]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-  return arr.length ? (upper ? arr.map((x) => x.toUpperCase()) : arr) : null;
+  const list = (upper ? v.toUpperCase() : v).split(/[,\s/]+/).filter(Boolean);
+  return list.length ? list : null;
 };
 
 /** "12 days ago", "today", "starts in 3 days", "no date". */

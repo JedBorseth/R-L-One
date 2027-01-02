@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { type ComponentProps, useId, useMemo, useState } from "react";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -6,15 +6,36 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { applyPaste, type DraftBody, type DraftBook, parseGrid, pasteChanges } from "./draft";
+import { useFreshOnOpen } from "./dialogs";
+import { applyPaste, copyBody, type DraftBook, parseGrid, pasteChanges } from "./draft";
 
-const n2 = (n: number) =>
-  n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/**
- * "Paste from Excel": a supplier's new grid, tab-separated, previewed as old → new per grade
- * and tier, then applied to the book and saved.
- */
+function PriceCell({ price }: { readonly price: number | null }) {
+  return (
+    <td className="text-right">
+      {price === null ? (
+        <span className="text-muted-foreground">on request</span>
+      ) : (
+        price.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      )}
+    </td>
+  );
+}
+
+function Problems({
+  list,
+  ...ul
+}: { readonly list: ReadonlyArray<string> } & ComponentProps<"ul">) {
+  return list.length === 0 ? null : (
+    <ul {...ul}>
+      {list.map((p) => (
+        <li key={p}>{p}</li>
+      ))}
+    </ul>
+  );
+}
+
 export function PasteDialog({
   open,
   onOpenChange,
@@ -27,7 +48,6 @@ export function PasteDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly book: DraftBook;
   readonly today: string;
-  /** Saves the book with the new prices. */
   readonly onApply: (next: DraftBook, summary: string) => void;
   readonly saving: boolean;
 }) {
@@ -35,21 +55,16 @@ export function PasteDialog({
   const [text, setText] = useState("");
   const [effective, setEffective] = useState(today);
   const [addNew, setAddNew] = useState(true);
-  // Start fresh on every opening (closing via Apply & save bypasses onOpenChange).
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setText("");
-      setEffective(today);
-      setAddNew(true);
-    }
-  }
+  useFreshOnOpen(open, () => {
+    setText("");
+    setEffective(today);
+    setAddNew(true);
+  });
   const grid = useMemo(() => parseGrid(text, book.name, book.body), [text, book]);
-  const preview = useMemo(() => pasteChanges(grid, book.body), [grid, book]);
+  const { changes, same, unmatched } = useMemo(() => pasteChanges(grid, book.body), [grid, book]);
 
   const apply = () => {
-    const next: DraftBook = { ...book, body: JSON.parse(JSON.stringify(book.body)) as DraftBody };
+    const next: DraftBook = { ...book, body: copyBody(book.body) };
     const { changed, added } = applyPaste(grid, next.body, addNew);
     if (effective) {
       next.effectiveDate = effective;
@@ -57,7 +72,7 @@ export function PasteDialog({
     }
     onApply(
       next,
-      `Pasted new prices: ${changed} price${changed === 1 ? "" : "s"} changed${added ? `, ${added} grade${added === 1 ? "" : "s"} added` : ""}`,
+      `Pasted new prices: ${count(changed, "price")} changed${added ? `, ${count(added, "grade")} added` : ""}`,
     );
   };
 
@@ -122,30 +137,21 @@ export function PasteDialog({
               </p>
             )}
             <p>
-              <b>{preview.changes.length}</b> price{preview.changes.length === 1 ? "" : "s"} change
-              · {preview.same} unchanged · {grid.rows.length} row{grid.rows.length === 1 ? "" : "s"}{" "}
-              read
-              {preview.unmatched ? (
+              <b>{changes.length}</b> price{changes.length === 1 ? "" : "s"} change · {same}{" "}
+              unchanged · {count(grid.rows.length, "row")} read
+              {unmatched > 0 && (
                 <>
                   {" "}
-                  · <b>{preview.unmatched}</b> not matched
+                  · <b>{unmatched}</b> not matched
                 </>
-              ) : null}
+              )}
             </p>
-            {grid.refused.length > 0 && (
-              <ul role="alert" className="text-critical-ink list-disc pl-5 text-xs">
-                {grid.refused.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            )}
-            {grid.problems.length > 0 && (
-              <ul className="text-warning-ink list-disc pl-5 text-xs">
-                {grid.problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            )}
+            <Problems
+              role="alert"
+              list={grid.refused}
+              className="text-critical-ink list-disc pl-5 text-xs"
+            />
+            <Problems list={grid.problems} className="text-warning-ink list-disc pl-5 text-xs" />
             <div className="max-h-[40vh] overflow-auto rounded-md border">
               <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
                 <thead className="bg-muted/60 text-muted-foreground sticky top-0 text-xs">
@@ -175,7 +181,7 @@ export function PasteDialog({
                         </td>
                       </tr>
                     ))}
-                  {preview.changes.map((c, i) => (
+                  {changes.map((c, i) => (
                     <tr
                       key={i}
                       className={cn(
@@ -190,20 +196,8 @@ export function PasteDialog({
                         )}
                       </td>
                       <td>{c.tier}</td>
-                      <td className="text-right">
-                        {c.from == null ? (
-                          <span className="text-muted-foreground">on request</span>
-                        ) : (
-                          n2(c.from)
-                        )}
-                      </td>
-                      <td className="text-right">
-                        {c.to == null ? (
-                          <span className="text-muted-foreground">on request</span>
-                        ) : (
-                          n2(c.to)
-                        )}
-                      </td>
+                      <PriceCell price={c.from} />
+                      <PriceCell price={c.to} />
                       <td
                         className={cn(
                           "text-right",
@@ -216,7 +210,7 @@ export function PasteDialog({
                       </td>
                     </tr>
                   ))}
-                  {preview.changes.length === 0 && grid.rows.every((r) => r.gi >= 0) && (
+                  {changes.length === 0 && unmatched === 0 && (
                     <tr>
                       <td colSpan={5} className="text-muted-foreground py-3 text-center">
                         No price changes.

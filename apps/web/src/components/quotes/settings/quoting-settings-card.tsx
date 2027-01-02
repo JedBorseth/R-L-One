@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type Benefits,
   type FxRate,
@@ -16,7 +16,6 @@ import {
   quoteEngine,
   round,
 } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
@@ -27,7 +26,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
@@ -52,11 +51,13 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { changedFields } from "@/lib/changed-fields";
 import { useReportEditing } from "@/lib/editing";
-import { describeExit } from "@/lib/errors";
 import { addDays, date, dateTime, formatDate, formatMoney, todayIso } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { cadTwin } from "@/lib/price-twin";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { accountCodesAtom, crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
 import {
@@ -67,19 +68,23 @@ import {
 
 const isStaffEmail = Schema.is(StaffEmail);
 
-/** A bank rate as the bank publishes it, to four decimals. */
+type SetSetting = <K extends keyof QuotingSettingsValue>(
+  key: K,
+  value: QuotingSettingsValue[K],
+) => void;
+
+type NumberKey = {
+  [K in keyof QuotingSettingsValue]: QuotingSettingsValue[K] extends number ? K : never;
+}[keyof QuotingSettingsValue];
+
 const showRate = (rate: number) => rate.toFixed(4);
 
-/** Fractions (0.0336) shown and typed as percents (3.36). */
+/** Kept as fractions (0.0336), shown and typed as percents (3.36). */
 const toPct = (fraction: number) => round(fraction * 100, 4);
 
 /**
- * What every quote type shares (docs/quoting.md, "Rates and settings"): benefits on wages,
- * exchange rate, margins and allowances, validity, the closing and terms on the customer's
- * copy, and who approves quotes.
- * `value` is the saved settings merged over the defaults; the card keeps its own draft.
- * `readOnly` shows them without the save buttons, every field disabled. `fx` is the latest
- * Bank of Canada rate saved, which the buying FX follows while `fxAuto` is on.
+ * What every quote type shares. `value` is the saved settings over the defaults, `fx` the latest
+ * Bank of Canada rate.
  */
 export function QuotingSettingsCard({
   value,
@@ -92,42 +97,55 @@ export function QuotingSettingsCard({
 }) {
   const [draft, setDraft] = useState(value);
   const seesPrices = useAccess().can("prices.view");
-  const [saving, setSaving] = useState(false);
-  const [checking, setChecking] = useState(false);
   const fxAutoId = useId();
-  const save = useAtomSet(updateQuotingSettingsMutation, { mode: "promiseExit" });
-  const refreshFx = useAtomSet(refreshFxRateMutation, { mode: "promiseExit" });
+  const { run: save, busy: saving } = useSave(
+    updateQuotingSettingsMutation,
+    [quotingSetupKey, quotesKey],
+    toastRefusal("Couldn't save the settings"),
+  );
+  const { run: refreshFx, busy: checking } = useSave(
+    refreshFxRateMutation,
+    [quotingSetupKey, quotesKey],
+    toastRefusal("Couldn't reach the Bank of Canada"),
+  );
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   useHoldLiveUpdates(dirty);
   useReportEditing(dirty);
 
-  const set = <K extends keyof QuotingSettingsValue>(key: K, v: QuotingSettingsValue[K]) =>
-    setDraft((d) => ({ ...d, [key]: v }));
-  const setBenefit = (key: keyof Benefits, pct: number | null) =>
-    setDraft((d) => ({ ...d, benefits: { ...d.benefits, [key]: (pct ?? 0) / 100 } }));
+  const set: SetSetting = (key, v) => setDraft((d) => ({ ...d, [key]: v }));
   const setApproval = <K extends keyof QuotingSettingsValue["approval"]>(
     key: K,
     v: QuotingSettingsValue["approval"][K],
   ) => setDraft((d) => ({ ...d, approval: { ...d.approval, [key]: v } }));
+  /** `take` makes the setting of what was typed, or refuses it (null). */
+  const numberInput = (
+    key: NumberKey,
+    label: string,
+    {
+      take = (v) => v,
+      ...input
+    }: Partial<ComponentProps<typeof NumberInput>> & {
+      readonly take?: (typed: number) => number | null;
+    },
+  ) => (
+    <NumberInput
+      label={label}
+      value={draft[key]}
+      onChange={(typed) => {
+        const next = typed === null ? null : take(typed);
+        if (next !== null) set(key, next);
+      }}
+      {...input}
+    />
+  );
+  const overZero = (v: number) => (v > 0 ? v : null);
 
   const card = useRef<HTMLFieldSetElement>(null);
   const onSave = async () => {
     if (refusedBox(card.current)) return;
-    setSaving(true);
-    const cleaned = withCleanNames(draft);
     // Only the settings changed here: the rest keep following the defaults until set.
-    const changed = Object.fromEntries(
-      Object.entries(cleaned).filter(
-        ([k, v]) => JSON.stringify(v) !== JSON.stringify(value[k as keyof QuotingSettingsValue]),
-      ),
-    );
-    const exit = await save({
-      payload: { settings: changed },
-      reactivityKeys: [quotingSetupKey, quotesKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) toast.success("Quoting settings saved");
-    else toast.error(describeExit(exit) ?? "Couldn't save the settings");
+    const settings = changedFields(withCleanNames(draft), value);
+    if (await save({ settings })) toast.success("Quoting settings saved");
   };
 
   // Turning it back on drops a rate typed meanwhile: the server sets the bank's on save.
@@ -135,27 +153,20 @@ export function QuotingSettingsCard({
     setDraft((d) => ({ ...d, fxAuto: on, ...(on ? { fxUSDCAD: value.fxUSDCAD } : {}) }));
 
   const onCheckFx = async () => {
-    setChecking(true);
-    const exit = await refreshFx({
-      payload: undefined,
-      reactivityKeys: [quotingSetupKey, quotesKey],
-    });
-    setChecking(false);
-    if (Exit.isSuccess(exit)) {
-      const latest = exit.value.fx;
-      toast.success(
-        latest
-          ? `Bank of Canada rate ${showRate(latest.rate)} for ${date(latest.rateDate)}`
-          : "Bank of Canada rate checked",
-      );
-    } else toast.error(describeExit(exit) ?? "Couldn't reach the Bank of Canada");
+    const checked = await refreshFx(undefined);
+    if (!checked) return;
+    const latest = checked.value.fx;
+    toast.success(
+      latest
+        ? `Bank of Canada rate ${showRate(latest.rate)} for ${date(latest.rateDate)}`
+        : "Bank of Canada rate checked",
+    );
   };
 
   const bankLine = fx
     ? `Bank of Canada rate for ${date(fx.rateDate)} · updated ${dateTime(fx.fetchedAt)}`
     : "No Bank of Canada rate fetched yet.";
-  // While following the bank, the buying rate is its latest rate plus the buffer: worked out
-  // here as the server will on save.
+  // Worked out as the server will on save.
   const buying = draft.fxAuto && fx ? bufferedFxRate(fx.rate, draft.fxBufferPct) : draft.fxUSDCAD;
 
   return (
@@ -199,7 +210,9 @@ export function QuotingSettingsCard({
                 key={key}
                 label={BENEFIT_LABELS[key]}
                 value={toPct(draft.benefits[key])}
-                onChange={(v) => setBenefit(key, v)}
+                onChange={(pct) =>
+                  pct !== null && set("benefits", { ...draft.benefits, [key]: pct / 100 })
+                }
                 suffix="%"
                 min={0}
               />
@@ -229,8 +242,6 @@ export function QuotingSettingsCard({
               </Button>
             )}
           </div>
-          {/* The bank's rate, the buffer and the buying rate they make (before the first
-              fetch the rate's hint says there is none). */}
           {draft.fxAuto && fx && (
             <p className="text-sm tabular-nums">
               Bank of Canada {showRate(fx.rate)} ({formatDate(fx.rateDate)})
@@ -239,62 +250,40 @@ export function QuotingSettingsCard({
             </p>
           )}
           <FieldGrid cols={2}>
-            <NumberInput
-              label="FX US$ → CA$"
-              hint={draft.fxAuto ? bankLine : "CA$ per US$ when buying from a US$ price book"}
-              value={buying}
-              onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
-              disabled={draft.fxAuto}
-            />
-            <NumberInput
-              label="Buffer on the bank's rate"
-              hint={
-                draft.fxAuto
-                  ? "Added to the bank's rate: RL never buys US$ at the bank's own rate"
-                  : "Applies while following the Bank of Canada"
-              }
-              value={draft.fxBufferPct}
-              onChange={(v) =>
-                v !== null && v >= 0 && v <= MAX_FX_BUFFER_PCT && set("fxBufferPct", v)
-              }
-              suffix="%"
-              min={0}
-              disabled={!draft.fxAuto}
-            />
-            <NumberInput
-              label="US$ selling divisor"
-              hint={
-                fx
-                  ? `CA$ price ÷ this = the US$ price on a quote. Bank of Canada, ${formatDate(fx.rateDate)}: ${showRate(fx.rate)}`
-                  : "CA$ price ÷ this = the US$ price on a quote"
-              }
-              value={draft.usdSell}
-              onChange={(v) => v !== null && v > 0 && set("usdSell", v)}
-            />
-            <NumberInput
-              label="Overhead"
-              hint="On labour, custom quotes"
-              value={draft.overheadPct}
-              onChange={(v) => set("overheadPct", v ?? 0)}
-              suffix="%"
-            />
-            <NumberInput
-              label="Overs"
-              hint="Extra sheets for set-up and spoilage"
-              value={draft.oversPct}
-              onChange={(v) => set("oversPct", v ?? 0)}
-              suffix="%"
-              min={0}
-              max={LIMITS.overs}
-            />
-            <NumberInput
-              label="Near break"
-              hint="Offer a quantity within this % of a cheaper board tier"
-              value={draft.nearBreakPct}
-              onChange={(v) => set("nearBreakPct", v ?? 0)}
-              suffix="%"
-              min={0}
-            />
+            {numberInput("fxUSDCAD", "FX US$ → CA$", {
+              hint: draft.fxAuto ? bankLine : "CA$ per US$ when buying from a US$ price book",
+              value: buying,
+              take: overZero,
+              disabled: draft.fxAuto,
+            })}
+            {numberInput("fxBufferPct", "Buffer on the bank's rate", {
+              hint: draft.fxAuto
+                ? "Added to the bank's rate: RL never buys US$ at the bank's own rate"
+                : "Applies while following the Bank of Canada",
+              take: (v) => (v <= MAX_FX_BUFFER_PCT ? v : null),
+              suffix: "%",
+              min: 0,
+              disabled: !draft.fxAuto,
+            })}
+            {numberInput("usdSell", "US$ selling divisor", {
+              hint: `CA$ price ÷ this = the US$ price on a quote${fx ? `. Bank of Canada, ${formatDate(fx.rateDate)}: ${showRate(fx.rate)}` : ""}`,
+              take: overZero,
+            })}
+            {numberInput("overheadPct", "Overhead", {
+              hint: "On labour, custom quotes",
+              suffix: "%",
+            })}
+            {numberInput("oversPct", "Overs", {
+              hint: "Extra sheets for set-up and spoilage",
+              suffix: "%",
+              min: 0,
+              max: LIMITS.overs,
+            })}
+            {numberInput("nearBreakPct", "Near break", {
+              hint: "Offer a quantity within this % of a cheaper board tier",
+              suffix: "%",
+              min: 0,
+            })}
           </FieldGrid>
           <QuoteHint>
             {draft.fxAuto
@@ -307,29 +296,21 @@ export function QuotingSettingsCard({
 
         <QuoteSection title="Customer's quote">
           <FieldGrid cols={2}>
-            <NumberInput
-              label="Valid for"
-              value={draft.defaultValidDays}
-              onChange={(v) => v !== null && v >= 1 && set("defaultValidDays", Math.round(v))}
-              suffix="days"
-              min={1}
-            />
-            <NumberInput
-              label="Over or under"
-              hint="Quantities may run this much over or under an order (on acknowledgements)"
-              value={draft.overUnderPct}
-              onChange={(v) => set("overUnderPct", v ?? 0)}
-              suffix="%"
-              min={0}
-            />
-            <NumberInput
-              label="Minimum order value"
-              hint="Each quantity break is billed at least this (0 = no minimum)"
-              value={draft.minBreakValue}
-              onChange={(v) => set("minBreakValue", v ?? 0)}
-              prefix="$"
-              min={0}
-            />
+            {numberInput("defaultValidDays", "Valid for", {
+              take: Math.round,
+              suffix: "days",
+              min: 1,
+            })}
+            {numberInput("overUnderPct", "Over or under", {
+              hint: "Quantities may run this much over or under an order (on acknowledgements)",
+              suffix: "%",
+              min: 0,
+            })}
+            {numberInput("minBreakValue", "Minimum order value", {
+              hint: "Each quantity break is billed at least this (0 = no minimum)",
+              prefix: "$",
+              min: 0,
+            })}
             <QField
               label="Price breaks by MSF"
               hint="The bands a quote priced by sq ft starts with. Its quantities round up to reach each one."
@@ -364,58 +345,41 @@ export function QuotingSettingsCard({
         </QuoteSection>
 
         {seesPrices && (
-          <PalletPricesSection
-            value={draft.palletPrices}
-            unsaved={JSON.stringify(draft.palletPrices) !== JSON.stringify(value.palletPrices)}
-            onChange={(v) => set("palletPrices", v)}
-            usdPrice={draft.usdPalletPrice}
-            usdSell={draft.usdSell}
-            onUsdPrice={(v) => set("usdPalletPrice", v)}
-          />
+          <>
+            <PalletPricesSection
+              draft={draft}
+              set={set}
+              unsaved={JSON.stringify(draft.palletPrices) !== JSON.stringify(value.palletPrices)}
+            />
+            <StartingMarginsSection
+              value={draft.startingMargins}
+              onChange={(v) => set("startingMargins", v)}
+            />
+          </>
         )}
 
-        {seesPrices && (
-          <StartingMarginsSection
-            value={draft.startingMargins}
-            onChange={(v) => set("startingMargins", v)}
-          />
-        )}
-
-        <QuoteTermsSection
-          printValidUntil={draft.printValidUntil}
-          closing={draft.closing}
-          terms={draft.terms}
-          validDays={draft.defaultValidDays}
-          onClosing={(v) => set("closing", v)}
-          onTerms={(v) => set("terms", v)}
-        />
+        <QuoteTermsSection draft={draft} set={set} />
 
         <QuoteSection title="Follow-up">
           <FieldGrid cols={2}>
-            <NumberInput
-              label="Follow up after"
-              hint={
+            {numberInput("followUpDays", "Follow up after", {
+              hint:
                 draft.followUpDays > 0
                   ? "Working days (Mon-Fri) after a quote is sent"
-                  : "0 = no follow-up task"
-              }
-              value={draft.followUpDays}
-              onChange={(v) => set("followUpDays", Math.max(0, Math.round(v ?? 0)))}
-              suffix="days"
-              min={0}
-            />
-            <NumberInput
-              label="Second follow-up after"
-              hint={
+                  : "0 = no follow-up task",
+              take: Math.round,
+              suffix: "days",
+              min: 0,
+            })}
+            {numberInput("secondFollowUpDays", "Second follow-up after", {
+              hint:
                 draft.secondFollowUpDays > 0
                   ? "Working days after sending, if the quote is still out"
-                  : "0 = no second follow-up"
-              }
-              value={draft.secondFollowUpDays}
-              onChange={(v) => set("secondFollowUpDays", Math.max(0, Math.round(v ?? 0)))}
-              suffix="days"
-              min={0}
-            />
+                  : "0 = no second follow-up",
+              take: Math.round,
+              suffix: "days",
+              min: 0,
+            })}
             <FollowUpTaskType
               value={draft.followUpTaskType}
               onChange={(v) => set("followUpTaskType", v)}
@@ -452,7 +416,7 @@ export function QuotingSettingsCard({
                   : "0 = never"
               }
               value={draft.approval.autoApproveUnder}
-              onChange={(v) => setApproval("autoApproveUnder", Math.max(0, v ?? 0))}
+              onChange={(v) => v !== null && setApproval("autoApproveUnder", v)}
               prefix="$"
               min={0}
             />
@@ -464,7 +428,7 @@ export function QuotingSettingsCard({
                   : "0 = no minimum"
               }
               value={draft.approval.minMarginPct}
-              onChange={(v) => setApproval("minMarginPct", v ?? 0)}
+              onChange={(v) => v !== null && setApproval("minMarginPct", v)}
               suffix="%"
             />
           </FieldGrid>
@@ -480,25 +444,13 @@ export function QuotingSettingsCard({
   );
 }
 
-/**
- * The closing and terms on the customer's copy, edited as plain text and shown as they print.
- * Opened at `#quote-terms` (the customer's copy links here), it scrolls into view and puts
- * the cursor in the terms.
- */
+/** Opened at `#quote-terms` (the customer's copy links here), it puts the cursor in the terms. */
 function QuoteTermsSection({
-  printValidUntil,
-  closing,
-  terms,
-  validDays,
-  onClosing,
-  onTerms,
+  draft: { printValidUntil, closing, terms, defaultValidDays },
+  set,
 }: {
-  readonly printValidUntil: boolean;
-  readonly closing: string;
-  readonly terms: string;
-  readonly validDays: number;
-  readonly onClosing: (v: string) => void;
-  readonly onTerms: (v: string) => void;
+  readonly draft: QuotingSettingsValue;
+  readonly set: SetSetting;
 }) {
   const termsRef = useRef<HTMLTextAreaElement>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -520,7 +472,7 @@ function QuoteTermsSection({
                 <Textarea
                   id={id}
                   value={closing}
-                  onChange={(e) => onClosing(e.target.value)}
+                  onChange={(e) => set("closing", e.target.value)}
                   rows={5}
                   placeholder={
                     "A line inviting questions, then the sign-off:\nSincerely,\nName\nTitle"
@@ -535,7 +487,7 @@ function QuoteTermsSection({
                   ref={termsRef}
                   id={id}
                   value={terms}
-                  onChange={(e) => onTerms(e.target.value)}
+                  onChange={(e) => set("terms", e.target.value)}
                   rows={14}
                   className="min-h-64 text-sm"
                 />
@@ -558,7 +510,9 @@ function QuoteTermsSection({
               <PrintedTerms
                 text={terms}
                 extra={
-                  printValidUntil ? [`Prices are valid until ${validUntilExample(validDays)}.`] : []
+                  printValidUntil
+                    ? [`Prices are valid until ${date(addDays(todayIso(), defaultValidDays))}.`]
+                    : []
                 }
                 className="text-muted-foreground text-xs"
               />
@@ -570,13 +524,6 @@ function QuoteTermsSection({
   );
 }
 
-/** Today plus the default validity, as the copy prints it. */
-const validUntilExample = (days: number) => date(addDays(todayIso(), days));
-
-/**
- * Pallet prices with their names and sizes trimmed, and rows with neither a name nor a price
- * dropped.
- */
 const withCleanNames = (settings: QuotingSettingsValue): QuotingSettingsValue => ({
   ...settings,
   palletPrices: settings.palletPrices
@@ -584,7 +531,6 @@ const withCleanNames = (settings: QuotingSettingsValue): QuotingSettingsValue =>
     .filter((o) => o.name !== "" || o.price !== null),
 });
 
-/** A switch with what it does under it. */
 function SettingSwitch({
   label,
   hint,
@@ -610,35 +556,39 @@ function SettingSwitch({
   );
 }
 
-/** The most pallet prices the settings hold. */
+const rowEdits = <T extends object>(
+  rows: ReadonlyArray<T>,
+  save: (next: ReadonlyArray<T>) => void,
+) => ({
+  change: (i: number, patch: Partial<T>) =>
+    save(rows.map((row, j) => (j === i ? { ...row, ...patch } : row))),
+  remove: (i: number) => save(rows.filter((_, j) => j !== i)),
+});
+
+function RemoveButton({ what, onClick }: { readonly what: string; readonly onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-xs" aria-label={`Remove ${what}`} onClick={onClick}>
+      <XIcon />
+    </Button>
+  );
+}
+
 const MAX_PALLET_PRICES = 12;
 
-/**
- * What RL charges for a pallet: a short list of names and prices, one of them where a new quote
- * starts. A quote can also give pallets free or take another price.
- */
 function PalletPricesSection({
-  value,
+  draft: { palletPrices: value, usdPalletPrice, usdSell },
+  set,
   unsaved,
-  onChange,
-  usdPrice,
-  usdSell,
-  onUsdPrice,
 }: {
-  readonly value: QuotingSettingsValue["palletPrices"];
-  /** The list differs from the one saved. */
+  readonly draft: QuotingSettingsValue;
+  readonly set: SetSetting;
   readonly unsaved: boolean;
-  readonly onChange: (next: QuotingSettingsValue["palletPrices"]) => void;
-  readonly usdPrice: QuotingSettingsValue["usdPalletPrice"];
-  /** The US$ selling divisor, for what that is in Canadian dollars. */
-  readonly usdSell: number;
-  readonly onUsdPrice: (next: QuotingSettingsValue["usdPalletPrice"]) => void;
 }) {
   const group = useId();
   const access = useAccess();
   const canApply = access.canCall("applyItemPalletCharge") && access.can("prices.edit");
-  const change = (i: number, patch: Partial<(typeof value)[number]>) =>
-    onChange(value.map((o, j) => (j === i ? { ...o, ...patch } : o)));
+  const onChange = (next: typeof value) => set("palletPrices", next);
+  const { change, remove } = rowEdits(value, onChange);
   return (
     <QuoteSection title="Pallet prices">
       <ul aria-label="Pallet prices" className="space-y-2">
@@ -686,14 +636,7 @@ function PalletPricesSection({
                 />
                 Default
               </label>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${what}`}
-                onClick={() => onChange(value.filter((_, j) => j !== i))}
-              >
-                <XIcon />
-              </Button>
+              <RemoveButton what={what} onClick={() => remove(i)} />
             </li>
           );
         })}
@@ -728,7 +671,7 @@ function PalletPricesSection({
         <NumberInput
           label="US$ price per pallet"
           hint={
-            usdPrice === null
+            usdPalletPrice === null
               ? "Blank: a US$ order converts the item's price at its exchange rate"
               : "On US$ orders from now on. An item with no pallet charge still has none"
           }
@@ -738,8 +681,8 @@ function PalletPricesSection({
           min={0}
           allowBlank
           placeholder="not set"
-          value={usdPrice}
-          onChange={onUsdPrice}
+          value={usdPalletPrice}
+          onChange={(v) => set("usdPalletPrice", v)}
         />
       </FieldGrid>
     </QuoteSection>
@@ -758,8 +701,7 @@ function StartingMarginsSection({
 }) {
   const codes = AsyncResult.getOrElse(useAtomValue(accountCodesAtom("classification")), () => []);
   const active = codes.filter((c) => c.active);
-  const change = (i: number, patch: Partial<(typeof value)[number]>) =>
-    onChange(value.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const { change, remove } = rowEdits(value, onChange);
   // The first type and quote type not set yet: two rows for the same quotes are refused.
   const taken = new Set(value.map((m) => `${m.classificationCode}|${m.quoteType ?? ""}`));
   const next = active.find((c) => !taken.has(`${c.code}|`));
@@ -767,7 +709,6 @@ function StartingMarginsSection({
     <QuoteSection title="Starting margins by customer type">
       <ul aria-label="Starting margins" className="space-y-2">
         {value.map((m, i) => (
-          // A row is its place in the list.
           <li key={i} className="flex flex-wrap items-center gap-2">
             <Choice
               value={m.classificationCode}
@@ -799,14 +740,7 @@ function StartingMarginsSection({
               value={m.marginPct}
               onChange={(v) => v !== null && change(i, { marginPct: v })}
             />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove starting margin ${i + 1}`}
-              onClick={() => onChange(value.filter((_, j) => j !== i))}
-            >
-              <XIcon />
-            </Button>
+            <RemoveButton what={`starting margin ${i + 1}`} onClick={() => remove(i)} />
           </li>
         ))}
       </ul>
@@ -832,7 +766,6 @@ function StartingMarginsSection({
   );
 }
 
-/** The CRM task type of the follow-up raised when a quote is sent. */
 function FollowUpTaskType({
   value,
   onChange,
@@ -849,16 +782,9 @@ function FollowUpTaskType({
         value={value}
         onChange={onChange}
         options={[
-          !known && [value, <>{value} (not set up)</>],
+          !known && [value, `${value} (not set up)`],
           ...codes.map(
-            (c) =>
-              [
-                c.code,
-                <>
-                  {c.code}
-                  {c.description ? ` · ${c.description}` : ""}
-                </>,
-              ] as const,
+            (c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const,
           ),
         ]}
         className="h-9 w-full"
@@ -868,7 +794,6 @@ function FollowUpTaskType({
   );
 }
 
-/** Approvers by work email, added one at a time. */
 function ApproversEditor({
   value,
   onChange,
@@ -899,14 +824,7 @@ function ApproversEditor({
             className="bg-muted inline-flex h-7 items-center gap-1 rounded-full pr-1 pl-3 text-sm"
           >
             {a}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove ${a}`}
-              onClick={() => onChange(value.filter((x) => x !== a))}
-            >
-              <XIcon />
-            </Button>
+            <RemoveButton what={a} onClick={() => onChange(value.filter((x) => x !== a))} />
           </span>
         ))}
       </div>

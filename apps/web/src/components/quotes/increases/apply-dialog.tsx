@@ -1,13 +1,11 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { PriceIncrease } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
 import { toast } from "sonner";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { describeExit } from "@/lib/errors";
 import { formatInteger, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   applyPriceIncreaseMutation,
   deletePriceIncreaseMutation,
@@ -17,23 +15,23 @@ import {
   priceIncreasesKey,
   undoPriceIncreaseMutation,
 } from "@/rpc/price-increases";
-import {
-  applyLabel,
-  differs,
-  limitsText,
-  longDate,
-  pctText,
-  roundingOptions,
-} from "./increase-meta";
+import { applyVerb, differs, labelIn, limitsText, roundingOptions } from "./increase-meta";
+import { longDate, pctText } from "./letter-wording";
 
 /** Dated after today: the book keeps its prices until then. */
 const ahead = (increase: PriceIncrease) => increase.effectiveDate > todayIso();
 
 export type IncreaseAction = "apply" | "undo" | "delete";
 
-/**
- * Confirms applying, undoing or deleting an increase, stating exactly what changes.
- */
+const doneText = (increase: PriceIncrease, action: IncreaseAction) => {
+  if (action === "undo") return "Price increase undone; it is a draft again";
+  if (action === "delete") return "Draft deleted";
+  if (increase.recordOnly) return "Increase recorded";
+  const day = longDate(increase.effectiveDate);
+  if (increase.kind === "customer") return `Price increase approved; it takes effect ${day}`;
+  return ahead(increase) ? `Price increase set; the book changes ${day}` : "Price increase applied";
+};
+
 export function IncreaseActionDialog({
   increase,
   action,
@@ -43,99 +41,51 @@ export function IncreaseActionDialog({
   readonly increase: PriceIncrease;
   readonly action: IncreaseAction | null;
   readonly onClose: () => void;
-  readonly onDone?: ((action: IncreaseAction) => void) | undefined;
+  readonly onDone: (action: IncreaseAction) => void;
 }) {
-  const apply = useAtomSet(applyPriceIncreaseMutation, { mode: "promiseExit" });
-  const undo = useAtomSet(undoPriceIncreaseMutation, { mode: "promiseExit" });
-  const remove = useAtomSet(deletePriceIncreaseMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const saves = {
+    apply: useSave(applyPriceIncreaseMutation, priceChangeKeys(increase)),
+    undo: useSave(undoPriceIncreaseMutation, priceChangeKeys(increase)),
+    delete: useSave(deletePriceIncreaseMutation, [priceIncreasesKey]),
+  };
+  const { busy, error, refuse, run } = saves[action ?? "delete"];
 
   const close = () => {
     if (busy) return;
-    setError(null);
+    refuse(null);
     onClose();
   };
 
   const confirm = async () => {
-    if (action === null) return;
-    setBusy(true);
-    setError(null);
-    const payload = { id: increase.id };
-    const exit: Exit.Exit<unknown, unknown> =
-      action === "apply"
-        ? await apply({
-            payload,
-            reactivityKeys: priceChangeKeys(increase),
-          })
-        : action === "undo"
-          ? await undo({
-              payload,
-              reactivityKeys: priceChangeKeys(increase),
-            })
-          : await remove({ payload, reactivityKeys: [priceIncreasesKey] });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        action === "apply"
-          ? increase.recordOnly
-            ? "Increase recorded"
-            : increase.kind === "customer"
-              ? `Price increase approved; it takes effect ${longDate(increase.effectiveDate)}`
-              : ahead(increase)
-                ? `Price increase set; the book changes ${longDate(increase.effectiveDate)}`
-                : "Price increase applied"
-          : action === "undo"
-            ? "Price increase undone; it is a draft again"
-            : "Draft deleted",
-      );
-      onClose();
-      onDone?.(action);
-    } else {
-      setError(describeExit(exit));
-    }
+    if (action === null || !(await run({ id: increase.id }))) return;
+    toast.success(doneText(increase, action));
+    onClose();
+    onDone(action);
   };
 
-  const title =
-    action === "apply"
-      ? increase.recordOnly
-        ? `Record "${increase.name}"?`
-        : increase.kind === "customer"
-          ? `Approve "${increase.name}"?`
-          : `Apply "${increase.name}"?`
-      : action === "undo"
-        ? `Undo "${increase.name}"?`
-        : `Delete "${increase.name}"?`;
+  const verb = action === "apply" ? applyVerb(increase) : action === "undo" ? "Undo" : "Delete";
 
   return (
     <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHead title={title}>
+        <DialogHead title={`${verb} "${increase.name}"?`}>
           {action === "delete"
             ? "The draft is removed. No prices change."
             : "Read what this changes before you confirm."}
         </DialogHead>
-        {action === "apply" && increase.kind === "supplier" && (
-          <SupplierApplyText increase={increase} />
-        )}
-        {action === "apply" && increase.kind === "customer" && (
-          <CustomerApplyText increase={increase} />
-        )}
+        {action === "apply" &&
+          (increase.kind === "supplier" ? (
+            <SupplierApplyText increase={increase} />
+          ) : (
+            <CustomerApplyText increase={increase} />
+          ))}
         {action === "undo" && <UndoText increase={increase} />}
         {error && <p className="text-critical-ink text-sm">{error}</p>}
         <DialogButtons
           quiet
           onCancel={close}
           locked={busy}
-          save={
-            busy
-              ? "Working…"
-              : action === "apply"
-                ? applyLabel(increase)
-                : action === "undo"
-                  ? "Undo increase"
-                  : "Delete draft"
-          }
+          save={busy ? "Working…" : `${verb} ${verb === "Delete" ? "draft" : "increase"}`}
           destructive={action === "delete"}
           disabled={busy}
           onSave={confirm}
@@ -162,17 +112,17 @@ function SupplierApplyText({ increase }: { readonly increase: PriceIncrease }) {
     : undefined;
   const name = book?.name ?? increase.bookCode ?? "the book";
   const pct = pctText(increase.defaultPct);
+  const day = longDate(increase.effectiveDate);
   if (increase.recordOnly) {
     return (
       <List
         items={[
-          `Records a ${pct} increase from ${name}, effective ${longDate(increase.effectiveDate)}, that the price list already includes.`,
+          `Records a ${pct} increase from ${name}, effective ${day}, that the price list already includes.`,
           "No price changes. The increase counts in the board cost of customer increases' impact check.",
         ]}
       />
     );
   }
-  const rounding = roundingOptions.find((o) => o.value === increase.rounding);
   const graded = increase.gradeIds.length;
   return (
     <List
@@ -182,14 +132,16 @@ function SupplierApplyText({ increase }: { readonly increase: PriceIncrease }) {
           : `Every grade price, $/MSF adder and small-sheet adder in ${name} goes up ${pct}.`,
         ...(increase.rounding === "none"
           ? []
-          : [`The new grade prices are rounded ${rounding?.label.toLowerCase() ?? ""}.`]),
+          : [
+              `The new grade prices are rounded ${labelIn(roundingOptions, increase.rounding).toLowerCase()}.`,
+            ]),
         increase.includeSetup
           ? `Set-up charges go up ${pct} too.`
           : "Set-up charges stay as they are.",
         "Percentage surcharges stay as they are.",
         ahead(increase)
-          ? `The book keeps its prices until ${longDate(increase.effectiveDate)}. Quotes price from the new list from that day; saved quotes keep their prices.`
-          : `The book's effective date becomes ${longDate(increase.effectiveDate)}. New quotes and recalculations price from the new list right away; saved quotes keep their prices.`,
+          ? `The book keeps its prices until ${day}. Quotes price from the new list from that day; saved quotes keep their prices.`
+          : `The book's effective date becomes ${day}. New quotes and recalculations price from the new list right away; saved quotes keep their prices.`,
         "The previous prices are kept in the book's history, so you can undo it until the book is changed again.",
       ]}
     />
@@ -201,13 +153,19 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
   const specs = AsyncResult.isSuccess(impact)
     ? impact.value.rows.reduce((t, r) => t + (r.pct !== 0 ? r.specCount : 0), 0)
     : null;
-  const covered = increase.customers.filter((c) => c.pct !== 0);
-  const exceptions = increase.customers.filter((c) => differs(c.pct, increase.defaultPct));
+  const covered = increase.customers.filter((c) => c.pct !== 0).length;
+  const customers = `${formatInteger(covered)} ${covered === 1 ? "customer" : "customers"}`;
+  const exceptions = formatInteger(
+    increase.customers.filter((c) => differs(c.pct, increase.defaultPct)).length,
+  );
+  const pct = pctText(increase.defaultPct);
+  const day = longDate(increase.effectiveDate);
+  const limits = limitsText(increase);
   if (increase.recordOnly) {
     return (
       <List
         items={[
-          `Records a ${pctText(increase.defaultPct)} increase for ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"} (${formatInteger(exceptions.length)} at a different %), effective ${longDate(increase.effectiveDate)}, that their prices already include.`,
+          `Records a ${pct} increase for ${customers} (${exceptions} at a different %), effective ${day}, that their prices already include.`,
           "No price changes and no letters.",
           "It counts in the increases since a quote and since an item's last order, so a reorder shows the last price raised by it.",
         ]}
@@ -217,14 +175,14 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
   return (
     <List
       items={[
-        `Raises the selling prices of ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"}: ${pctText(increase.defaultPct)} by default, ${formatInteger(exceptions.length)} at a different %.`,
-        `Sets the new quantity-break prices of each of their ${limitsText(increase) ? `items that are ${limitsText(increase)}${increase.specStatus === "current" ? " (live or approved)" : ""}` : "live or approved items"}${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and ${limitsText(increase) ? "the price bands of those items" : "their customer price bands"}. Prices are rounded per the unit each item is priced in (each, per 1,000), to 3 decimals under $10, else to the cent, and lots to the cent; markups follow the cost on file.`,
+        `Raises the selling prices of ${customers}: ${pct} by default, ${exceptions} at a different %.`,
+        `Sets the new quantity-break prices of each of their ${limits ? `items that are ${limits}${increase.specStatus === "current" ? " (live or approved)" : ""}` : "live or approved items"}${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and ${limits ? "the price bands of those items" : "their customer price bands"}. Prices are rounded per the unit each item is priced in (each, per 1,000), to 3 decimals under $10, else to the cent, and lots to the cent; markups follow the cost on file.`,
         ...(increase.specStatus === "pending"
           ? []
           : [
               "A newer version of an item that is still being worked on goes up too, where its price is still the one on sale. A price already changed on it stays.",
             ]),
-        `Takes effect ${longDate(increase.effectiveDate)}, by the day goods ship: what ships before then bills the old prices, what ships on or after it the new ones, whenever the order was entered.`,
+        `Takes effect ${day}, by the day goods ship: what ships before then bills the old prices, what ships on or after it the new ones, whenever the order was entered.`,
         "Open orders entered before then are listed on this increase, to raise or to keep at the old price as an exception. A price typed on an order only goes up if you raise it there.",
         "Quotes and invoices are not changed.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",

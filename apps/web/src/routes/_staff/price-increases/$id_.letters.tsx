@@ -12,30 +12,28 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
-import { useLetterhead } from "@/components/pdf/use-letterhead";
+import { usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import { EmailLettersButton, LetterEmails } from "@/components/quotes/increases/email-letters";
+import {
+  EmailLettersButton,
+  LetterEmails,
+  useLettersPdf,
+} from "@/components/quotes/increases/email-letters";
 import { letterText } from "@/components/quotes/increases/letter-wording";
-import { makeLettersPdf } from "@/components/quotes/increases/pdf/use-letter-pdf";
 import { Button } from "@/components/ui/button";
-import { todayIso } from "@/lib/format";
 import { recordNo } from "@/lib/record-no";
 import { onlyParams } from "@/lib/search-params";
 import { priceIncreaseLettersQuery } from "@/rpc/price-increases";
 
 interface LettersSearch {
-  /** One customer's letter; all of them when absent. */
   readonly customer?: string;
 }
 
 const ALL = "__all__";
 
 /**
- * The letters for a customer price increase, one per customer whose prices change, each
- * starting a page with their prices before and after (go-live questionnaire Q7), as one PDF
- * made in the browser (components/quotes/increases/pdf/). Print, download or email them all, or
- * pick one customer to print, download, email or copy the text of.
+ * One letter per customer whose prices change (go-live questionnaire Q7), as one PDF made in the
+ * browser.
  */
 export const Route = createFileRoute("/_staff/price-increases/$id_/letters")({
   validateSearch: onlyParams(
@@ -47,8 +45,12 @@ export const Route = createFileRoute("/_staff/price-increases/$id_/letters")({
   component: LettersPage,
 });
 
-function BackToIncrease({ id }: { readonly id: string }) {
-  return (
+const TITLE = "Price increase letters";
+
+function LettersPage() {
+  const { id } = Route.useParams();
+  const no = recordNo(id);
+  const back = (
     <Link
       to="/price-increases/$id"
       params={{ id }}
@@ -58,50 +60,45 @@ function BackToIncrease({ id }: { readonly id: string }) {
       Price increase
     </Link>
   );
-}
-
-function LettersPage() {
-  const { id } = Route.useParams();
-  const no = recordNo(id);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Price increase letters" back={<BackToIncrease id={id} />}>
+      <PrintShell title={TITLE} back={back}>
         <PrintNotice title="Can't print" reasons={[`"${id}" is not a price increase.`]} />
       </PrintShell>
     );
   }
+  const loading = (
+    <PrintShell title={TITLE} back={back}>
+      <DocumentSkeleton />
+    </PrintShell>
+  );
   return (
-    <ClientOnly
-      fallback={
-        <PrintShell title="Price increase letters" back={<BackToIncrease id={id} />}>
-          <DocumentSkeleton />
-        </PrintShell>
-      }
-    >
-      <Letters id={no} />
+    <ClientOnly fallback={loading}>
+      <Letters id={no} back={back} loading={loading} />
     </ClientOnly>
   );
 }
 
-function Letters({ id }: { readonly id: number }) {
+function Letters({
+  id,
+  back,
+  loading,
+}: {
+  readonly id: number;
+  readonly back: ReactNode;
+  readonly loading: ReactNode;
+}) {
   const { customer } = Route.useSearch();
   const { user } = useRouteContext({ from: "/_staff" });
   const result = useAtomValue(priceIncreaseLettersQuery(id));
-  const back = <BackToIncrease id={String(id)} />;
+  if (AsyncResult.isInitial(result)) return loading;
   if (AsyncResult.isFailure(result)) {
     return (
-      <PrintShell title="Price increase letters" back={back}>
+      <PrintShell title={TITLE} back={back}>
         <PrintNotice
           title="Can't print"
           reasons={["The price increase was not found, or couldn't be loaded."]}
         />
-      </PrintShell>
-    );
-  }
-  if (!AsyncResult.isSuccess(result)) {
-    return (
-      <PrintShell title="Price increase letters" back={back}>
-        <DocumentSkeleton />
       </PrintShell>
     );
   }
@@ -124,17 +121,9 @@ function LettersPdf({
     () => (customer === undefined ? all : all.filter((l) => l.customerCode === customer)),
     [all, customer],
   );
-  const company = useLetterhead();
-  const input = useMemo(
-    () =>
-      shown.length === 0 || company === undefined
-        ? null
-        : { letters: shown, signedBy, printedOn: todayIso(), company },
-    [shown, signedBy, company],
-  );
-  const pdf = useMadePdf(input, makeLettersPdf);
+  const { pdf } = useLettersPdf(shown, signedBy);
   const first = all[0];
-  const title = first ? `${first.increaseName}: letters` : "Price increase letters";
+  const title = first ? `${first.increaseName}: letters` : TITLE;
   const one = shown.length === 1 ? shown[0] : undefined;
   const fileName = one ? `${one.increaseName}: ${one.customerName}` : title;
   const view = usePdfViewer(pdf, {
