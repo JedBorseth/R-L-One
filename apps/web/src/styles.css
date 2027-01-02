@@ -660,6 +660,10 @@
   margin-left: 0.125rem;
   vertical-align: -0.1em;
 }
+/* While a table is tried on the few rows that decide its widths (`few`, fit.ts): never drawn so. */
+[data-fit][data-try] > table > tbody > tr:not([data-try]) {
+  display: none;
+}
 /* Then the arrows go, but on the heading the rows are sorted by: every one of them sorts. */
 @media screen {
   [data-fit-plain] th[aria-sort="none"] > button > svg {

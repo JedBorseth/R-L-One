@@ -8,6 +8,7 @@ import {
   isWorded,
   markRows,
 } from "@/components/data-table/facts";
+import { fewRows } from "@/components/data-table/few-rows";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 /**
@@ -241,18 +242,24 @@ const PHONE_WHOLE = "button,button *,[data-slot=badge],[data-whole]:not(.truncat
  * least width), so a long one makes its column wider. An amount (`numeric`) stays whole, and what
  * follows it goes under it.
  */
-export const phoneRule = (cell: string, numeric = false) =>
-  `${cell}{white-space:normal;overflow-wrap:break-word;min-width:${PHONE_COLUMN}px}${cell} :is(.flex,.inline-flex):not(:has(${CONTROL})){flex-wrap:wrap}${
+const phoneRule = (cell: string, numeric = false) =>
+  `@media all{${cell}{white-space:normal;overflow-wrap:break-word;min-width:${PHONE_COLUMN}px}${cell} :is(.flex,.inline-flex):not(:has(${CONTROL})){flex-wrap:wrap}${
     numeric
       ? ""
       : `${cell} :is(.truncate,.whitespace-nowrap):not(${PHONE_WHOLE}){white-space:normal;overflow-wrap:normal}${cell} ${NAME}{max-width:${PHONE_NAME}px}`
-  }`;
+  }}`;
 
-/** CSS that cuts short, on one line on screen, what the cells `cell` selects have no room for. */
-const cutRule = (cell: string) => {
+/**
+ * CSS that keeps the cells `cell` selects to `width` and one line on screen, cut short. `least` is
+ * what the column must have even where its text asks for no room of its own (`OneLine fill`).
+ */
+const cutRule = (cell: string, width: number, least: number): Rule => {
   // What a box to type in is in keeps its width, too: squeezed, it would cut the date in it.
   const inside = `:not(:is(${WHOLE},svg),:is(${WHOLE},svg) *,:has(>input))`;
-  return `@media screen{${cell}{overflow:hidden;text-overflow:ellipsis}${cell} *${inside}{min-width:0}${cell} :is(div,.block,.flex,.inline-flex,.inline-block,.grid,.inline-grid)${inside}{max-width:100%}${cell} :is(.flex,.inline-flex,.grid,.inline-grid)>*${inside}{overflow:hidden;text-overflow:ellipsis}}@media print{${paperRule(cell)}}`;
+  return {
+    css: `@media screen{${cell}{overflow:hidden;text-overflow:ellipsis}${cell} *${inside}{min-width:0}${cell} :is(div,.block,.flex,.inline-flex,.inline-block,.grid,.inline-grid)${inside}{max-width:100%}${cell} :is(.flex,.inline-flex,.grid,.inline-grid)>*${inside}{overflow:hidden;text-overflow:ellipsis}}`,
+    widths: { "max-width": width, "min-width": least },
+  };
 };
 
 /** How wide a cell of long text stays at first. */
@@ -279,15 +286,42 @@ const SQUEEZED = { name: 92, sized: 76 };
 /** No text needs more than this before the table is known to fit. */
 const MOST = 900;
 
-/** A style sheet of a table's own, removed with it. */
+/** A rule of a table's own sheet, and the widths (in pixels) of the cells its first part selects. */
+interface Rule {
+  readonly css: string;
+  readonly widths?: { readonly "min-width"?: number; readonly "max-width"?: number };
+}
+
+/**
+ * A style sheet of a table's own, removed with it. Only what differs from the rules in it is
+ * written, and a width is changed in its rule: a table is tried at a dozen widths, and for a new
+ * text, or a rule taken out, the browser works out the style of the whole page again.
+ */
 const ownSheet = () => {
-  const sheet = document.createElement("style");
-  document.head.appendChild(sheet);
-  return sheet;
-};
-/** Writes `css` to `sheet`, unless it says so already. */
-const draft = (sheet: HTMLStyleElement, css: string) => {
-  if (sheet.textContent !== css) sheet.textContent = css;
+  const style = document.createElement("style");
+  document.head.appendChild(style);
+  let written: ReadonlyArray<Rule> = [];
+  return {
+    write: (rules: ReadonlyArray<Rule>) => {
+      const { sheet } = style;
+      if (!sheet) return;
+      for (let at = written.length - 1; at >= rules.length; at--) sheet.deleteRule(at);
+      for (const [at, { css, widths }] of rules.entries()) {
+        const same = written[at]?.css === css;
+        if (!same) {
+          if (at < written.length) sheet.deleteRule(at);
+          sheet.insertRule(css, at);
+        }
+        const first = (sheet.cssRules[at] as CSSMediaRule).cssRules[0] as CSSStyleRule;
+        for (const [what, width] of Object.entries(widths ?? {})) {
+          const was = same ? written[at]?.widths?.[what as keyof typeof widths] : undefined;
+          if (width !== was) first.style.setProperty(what, `${width}px`);
+        }
+      }
+      written = rules;
+    },
+    remove: () => style.remove(),
+  };
 };
 
 /** A column that gives up room: the CSS that selects its cells, and what is in them. */
@@ -351,15 +385,19 @@ const codeRule = (name: string, lines: number) => {
   return `${name}:has(>[data-code]){display:flex;align-items:stretch;position:relative;overflow:visible}${words}{flex:1;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:${lines}}${words}::before{content:attr(data-code);float:right;height:100%;margin-left:.375rem;font-family:var(--font-mono);font-size:11.5px;font-weight:400;white-space:nowrap;visibility:hidden;shape-outside:inset(calc(100% - 1lh) 0 0)}${words}+*{position:absolute;right:0;bottom:0}`;
 };
 
-/** CSS that puts the names in `cells` on `lines`, a code never cut. */
-const nameRule = (cells: string, lines: number) =>
+/** CSS that keeps the names in `cells` to `width`: on one line, or on `lines`, a code never cut. */
+const nameRule = (cells: string, width: number, lines: number): Rule =>
   lines === 1
-    ? ""
-    : `@media screen{${cells} ${NAME}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};overflow:hidden}${cells} ${NAME},${cells} ${NAME} *{white-space:normal!important;overflow-wrap:anywhere}${cells} ${NAME} .truncate{display:inline}${cells} ${NAME} [data-fact]{white-space:nowrap!important}${codeRule(`${cells} ${NAME}`, lines)}}`;
+    ? { css: `@media screen{${cells} ${NAME}{}}`, widths: { "max-width": width } }
+    : {
+        css: `@media screen{${cells} ${NAME}{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};overflow:hidden}${cells} ${NAME},${cells} ${NAME} *{white-space:normal!important;overflow-wrap:anywhere}${cells} ${NAME} .truncate{display:inline}${cells} ${NAME} [data-fact]{white-space:nowrap!important}${codeRule(`${cells} ${NAME}`, lines)}}`,
+        widths: { "min-width": width },
+      };
 
 /** CSS that puts the text in `cells`, cut to a width (`cutRule`), on `lines`. */
-const linesRule = (cells: string, lines: number) =>
-  `@media screen{${cells} .truncate{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};white-space:normal!important}${cells} .truncate *{white-space:normal!important}}`;
+const linesRule = (cells: string, lines: number): Rule => ({
+  css: `@media screen{${cells} .truncate{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines};white-space:normal!important}${cells} .truncate *{white-space:normal!important}}`,
+});
 
 /**
  * Keeps `box` as wide as it is until the function it gives back is called. A step that leaves the
@@ -376,12 +414,107 @@ const holdWidth = (box: HTMLElement) => {
 /** Whether the table in `box` fits it. */
 const fitsIn = (box: HTMLElement) => box.scrollWidth <= box.clientWidth + 1;
 
+/** On the rows a table is tried on, and on its box, while it is tried on a few (`few`). */
+const TRY = "data-try";
+
+/** The table's own rows, not those of a table inside one. */
+const rowsOf = (box: HTMLElement) =>
+  [...(box.querySelector("table")?.tBodies ?? [])].flatMap((body) => [...body.rows]);
+
+/** Whether a date, a number, a code or a control is cut short. */
+const cutsOne = (facts: ReadonlyArray<Fact>) => facts.some((fact) => hiddenOf(fact) > 0);
+
+/** What takes room in a cell besides its text. */
+const DRAWN = "svg, img, [role=img], input, select, textarea";
+
+/** How much room what is in `cell` asks for: all of it, without its notes, and its bare value. */
+const roomOf = (cell: Element) => {
+  const room = { all: 0, unnoted: 0, bare: 0 };
+  const add = (width: number, parent: Element) => {
+    const aside = parent.closest("[data-aside]")?.getAttribute("data-aside");
+    room.all += width;
+    if (aside !== "note") room.unnoted += width;
+    if (!aside) room.bare += width;
+  };
+  const range = document.createRange();
+  const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent) continue;
+    range.selectNodeContents(node);
+    // Text cut short by a width of its own takes no more than that.
+    const { width } = range.getBoundingClientRect();
+    add(Math.min(width, parent.getBoundingClientRect().width), parent);
+  }
+  for (const el of cell.querySelectorAll(DRAWN)) add(el.getBoundingClientRect().width, el);
+  return room;
+};
+
+/** The rows that decide how wide the columns are (`fewRows`), as the table is drawn now. */
+const widestRows = (rows: ReadonlyArray<HTMLTableRowElement>, facts: ReadonlyArray<Fact>) => {
+  const sizes = rows.map((row) => {
+    const own = new Map<string, number>();
+    for (const cell of row.cells) {
+      const column = `${cell.cellIndex}/${cell.colSpan}`;
+      for (const [what, width] of Object.entries(roomOf(cell))) own.set(`${column} ${what}`, width);
+      own.set(`${column} beside`, besideText(cell));
+      // Words that wrap take the room of the longest.
+      if (cell.hasAttribute("data-many-lines")) {
+        const words = (cell.textContent ?? "").split(/\s+/);
+        own.set(`${column} word`, Math.max(...words.map((word) => word.length)));
+      }
+    }
+    return own;
+  });
+  // Where text is cut, a column is as wide as the figures in it.
+  const rowAt = new Map(rows.map((row, at) => [row, at]));
+  for (const { what, cell } of facts) {
+    const own = sizes[rowAt.get(cell.parentElement as HTMLTableRowElement) ?? -1];
+    const column = `${(cell as HTMLTableCellElement).cellIndex} facts`;
+    own?.set(column, (own.get(column) ?? 0) + what.getBoundingClientRect().width);
+  }
+  return fewRows(sizes);
+};
+
+/** A table with fewer rows than this is tried on all of them. */
+const MANY = 16;
+
+/**
+ * Takes `steps` with only the rows that decide how wide the table's columns are. Each step lays
+ * the table out again, and a row costs as much as another: with every row of a list, opening it
+ * took up to a second. Every row is then looked at once, and where the table doesn't fit with
+ * them, or cuts a fact in one, the steps are taken again with them all.
+ */
+const few = (box: HTMLElement, text: ReturnType<typeof cutter>, steps: () => void) => {
+  const rows = rowsOf(box);
+  // One scrolled down in its box would be back at its first row.
+  if (rows.length < MANY || box.scrollTop > 0) return steps();
+  // And the last: where something in it reaches past the box, that has a bar down its side, which
+  // takes room too.
+  const last = rows.length - 1;
+  const chosen = [...new Set([...widestRows(rows, text.facts()), last])].flatMap(
+    (at) => rows[at] ?? [],
+  );
+  if (chosen.length > rows.length * 0.7) return steps();
+  // The page gets no shorter, so it stays where it is scrolled to.
+  box.style.marginBottom = `${box.offsetHeight}px`;
+  for (const row of chosen) row.setAttribute(TRY, "");
+  box.setAttribute(TRY, "");
+  try {
+    steps();
+  } finally {
+    // Whatever happens, or the other rows would stay hidden.
+    for (const row of chosen) row.removeAttribute(TRY);
+    box.removeAttribute(TRY);
+    box.style.marginBottom = "";
+  }
+  const fits = fitsIn(box) || box.hasAttribute("data-fit-scrolls");
+  if (!fits || cutsOne(text.facts())) steps();
+};
+
 /** Cuts the long text of a table short, or on a phone wraps it. */
 const cutter = (box: HTMLElement, wraps: () => boolean) => {
-  // At each change to a sheet the browser tries every rule in it on every element of the page: the
-  // widths, which change many times before the table fits, are in a small one of their own.
-  const how = ownSheet();
-  const widths = ownSheet();
+  const sheet = ownSheet();
   let columns: ReadonlyArray<TextColumn> = [];
   /** How wide the text is kept now; null while it has all the room it needs. */
   let width: number | null = null;
@@ -391,6 +524,8 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
   let squeezed = false;
   /** What each column's dates, numbers and codes take: it is never narrower (`facts.ts`). */
   let facts: ReadonlyArray<ReadonlyArray<Fact>> | null = null;
+  /** Whether `known` is worked out for these columns. */
+  let learnt = false;
   let known: Array<number> = [];
   /** The notes left out (`data-fit-asides`) when that was worked out. */
   let without = "";
@@ -399,66 +534,65 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
     width = to;
     write();
   };
-  /** The most each column has, or the name in it, with its text cut to `to`, and the least. */
-  const roomsAt = (to: number) =>
-    columns.map(({ holds, whole }, i): readonly [most: number, least: number] => {
-      if (holds === "names") {
-        const half = squeezed
-          ? SQUEEZED.name
-          : to === LEAST
-            ? NAME_TWO
-            : Math.max(whole / 2 + NAME_SLACK, NAME_LEAST);
-        return [Math.ceil(two ? Math.min(Math.max(half, to * NAME_SHARE), whole) : whole), 0];
-      }
-      const beside = known[i] ?? 0;
-      const least =
-        holds === "mixed"
-          ? NAME_LEAST
-          : holds === "sized"
-            ? Math.min(squeezed ? SQUEEZED.sized : two ? SIZED_TWO : SIZED_ONE, whole + 16)
-            : 0;
-      const room = Math.ceil(
-        Math.max(
-          holds === "mixed" || (holds === "sized" && !squeezed) ? to * NAME_SHARE : to,
-          least,
-        ),
-      );
-      // What it must have even where its text asks for no room of its own (`OneLine fill`).
-      const keeps = Math.ceil(holds === "sized" ? least + beside : beside);
-      return [Math.max(room, keeps), keeps];
-    });
   const write = () => {
-    const shown = width === null ? [] : columns;
-    const phone = wraps();
-    const lines = squeezed ? 3 : two ? 2 : 1;
-    const rules = shown.map(({ cells, numeric, holds }) => {
-      if (phone) return phoneRule(cells, numeric);
-      if (holds === "names") return nameRule(cells, lines);
-      if (!two || holds === "text") return cutRule(cells);
-      return cutRule(cells) + (holds === "mixed" ? nameRule : linesRule)(cells, lines);
-    });
-    const rooms = (width === null || phone ? [] : roomsAt(width)).map(([most, least], i) => {
-      const { cells = "", holds } = columns[i] ?? {};
-      if (holds === "names") return `${cells} ${NAME}{${two ? "min" : "max"}-width:${most}px}`;
-      const name = two && holds === "mixed" ? `${cells} ${NAME}{min-width:0px}` : "";
-      return `${cells}{max-width:${most}px;min-width:${least}px}${name}`;
-    });
-    draft(how, rules.join("\n"));
-    draft(widths, rooms.length === 0 ? "" : `@media screen{${rooms.join("")}}`);
+    const to = width;
+    if (to === null) return sheet.write([]);
+    sheet.write(
+      columns.flatMap(({ cells, numeric, holds, whole }, i): ReadonlyArray<Rule> => {
+        if (wraps()) return [{ css: phoneRule(cells, numeric) }];
+        if (holds === "names") {
+          const half = squeezed
+            ? SQUEEZED.name
+            : to === LEAST
+              ? NAME_TWO
+              : Math.max(whole / 2 + NAME_SLACK, NAME_LEAST);
+          const room = two ? Math.min(Math.max(half, to * NAME_SHARE), whole) : whole;
+          return [nameRule(cells, Math.ceil(room), squeezed ? 3 : two ? 2 : 1)];
+        }
+        const beside = known[i] ?? 0;
+        const least =
+          holds === "mixed"
+            ? NAME_LEAST
+            : holds === "sized"
+              ? Math.min(squeezed ? SQUEEZED.sized : two ? SIZED_TWO : SIZED_ONE, whole + 16)
+              : 0;
+        const room = Math.ceil(
+          Math.max(
+            holds === "mixed" || (holds === "sized" && !squeezed) ? to * NAME_SHARE : to,
+            least,
+          ),
+        );
+        const keeps = Math.ceil(holds === "sized" ? least + beside : beside);
+        const rules = [
+          cutRule(cells, Math.max(room, keeps), keeps),
+          { css: `@media print{${paperRule(cells)}}` },
+        ];
+        if (two && holds === "mixed") return [...rules, nameRule(cells, 0, squeezed ? 3 : 2)];
+        return two && holds === "sized" ? [...rules, linesRule(cells, squeezed ? 3 : 2)] : rules;
+      }),
+    );
   };
-  /** Cuts every text as far as it goes, and gives back each column what hid part of a fact. */
-  const learn = () => {
+  const read = () => {
     facts ??= columns.map(({ cells, holds }) =>
       // A name or a description is cut by itself, never what is beside it.
       holds === "names" || holds === "sized"
         ? []
         : factsIn([...box.querySelectorAll(cells)].slice(0, 1000)),
     );
+    return facts;
+  };
+  /** Cuts every text as far as it goes, and gives back each column what hid part of a fact. */
+  const learn = () => {
+    const few = box.hasAttribute(TRY);
+    const drawn = (cell: Element) => !few || cell.parentElement?.hasAttribute(TRY) === true;
+    const tried = read().map((all) => all.filter(({ cell }) => drawn(cell)));
     known = columns.map(() => 0);
     width = LEAST;
     write();
     known = columns.map(({ cells, holds }) =>
-      holds === "sized" ? nearlyAll([...box.querySelectorAll(cells)].map(besideText)) : 0,
+      holds === "sized"
+        ? Math.max(0, ...[...box.querySelectorAll(cells)].filter(drawn).map(besideText))
+        : 0,
     );
     // Measured with the table as narrow as it goes: filling the page, a column may show a value
     // whole in room that the others take back once their text is given more.
@@ -467,7 +601,7 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
     table?.style.setProperty("width", "0", "important");
     for (let pass = 0; pass < 4; pass++) {
       write();
-      const more = facts.map((all) =>
+      const more = tried.map((all) =>
         all.reduce((most, fact) => {
           const hidden = hiddenOf(fact);
           return hidden === 0
@@ -482,18 +616,18 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
     write();
   };
   return {
-    remove: () => {
-      how.remove();
-      widths.remove();
-    },
+    sheet,
     /** Gives every text its room, and takes `next` as the columns that may be cut. */
     start: (next: typeof columns) => {
+      if (next !== columns) facts = null;
       columns = next;
-      facts = null;
+      learnt = false;
       two = false;
       squeezed = false;
       draw(null);
     },
+    /** Every fact in the columns that may be cut. */
+    facts: () => read().flat(),
     /** Puts the names and descriptions on two lines, as wide as what nearly all of them take. */
     onTwo: () => {
       two = columns.some(({ holds }) => holds !== "text") && !wraps();
@@ -505,7 +639,8 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
       if (columns.length > 0 && !wraps()) {
         // What a cell says while another column is left out counts, too.
         const now = `${box.dataset.fitAsides} ${box.dataset.leftOut} ${two}`;
-        if (facts === null || now !== without) learn();
+        if (!learnt || now !== without) learn();
+        learnt = true;
         without = now;
       }
       draw(columns.length === 0 ? null : floor);
@@ -520,46 +655,15 @@ const cutter = (box: HTMLElement, wraps: () => boolean) => {
     /** Gives the text, cut to `floor` and fitting, back what room the table still has. */
     widen: (floor: number) => {
       if (width === null || wraps()) return;
-      let fitting = floor;
-      let tooWide = MOST;
-      /** Whether the table fits with its text cut to `to`: known, past a width tried before. */
-      const fitsAt = (to: number) => {
-        if (to > fitting && to < tooWide) {
-          draw(to);
-          if (fitsIn(box)) fitting = to;
-          else tooWide = to;
-        }
-        return to <= fitting;
-      };
-      const search = (fits: (to: number) => boolean) => {
-        let low = floor;
-        let high = MOST;
-        while (high - low > 12) {
-          const middle = Math.round((low + high) / 2);
-          if (fits(middle)) low = middle;
-          else high = middle;
-        }
-        return [low, high] as const;
-      };
-      // Most often there is room for all of it. If not, its columns say about how much there is:
-      // that is tried, and a little more, so that few widths between are left to try.
-      if (!fitsAt(search(() => true)[0])) {
-        const over = box.scrollWidth - box.clientWidth - 1;
-        const now = roomsAt(width).map(([most], i) => {
-          const { cells = "", holds } = columns[i] ?? {};
-          return holds === "names"
-            ? most
-            : (box.querySelector(cells)?.getBoundingClientRect().width ?? 0);
-        });
-        const [low, high] = search(
-          (to) =>
-            roomsAt(to).reduce((less, [most], i) => less + Math.max((now[i] ?? 0) - most, 0), 0) >=
-            over,
-        );
-        fitsAt(high);
-        fitsAt(low);
+      let low = floor;
+      let high = MOST;
+      while (high - low > 12) {
+        const middle = Math.round((low + high) / 2);
+        draw(middle);
+        if (fitsIn(box)) low = middle;
+        else high = middle;
       }
-      draw(search(fitsAt)[0]);
+      draw(low);
     },
   };
 };
@@ -658,7 +762,12 @@ const linesOf = (box: HTMLElement) => {
   for (const body of box.querySelectorAll("tbody")) {
     for (const row of [...body.rows].slice(0, 300)) {
       // What a row opened to (`DataTable`'s `expand`) takes no width of its own.
-      if (!row.hasAttribute("data-detail")) lines.push(row.textContent ?? "");
+      if (row.hasAttribute("data-detail")) continue;
+      // Nor does what is still loading say anything yet: it keeps the room it will need.
+      const loading = [...row.querySelectorAll("[data-loading]")];
+      lines.push(
+        loading.reduce((line, el) => line.replace(el.textContent ?? "", ""), row.textContent ?? ""),
+      );
     }
   }
   return lines;
@@ -727,17 +836,12 @@ export function useFitToWidth(
       const cells = (id: string, of = "") =>
         `[data-fit="${name}"]>table>*>tr>${of}[data-col="${CSS.escape(id)}"]`;
       const last = columns.findLast((c) => !ids.includes(c.id))?.id;
-      draft(
-        left,
-        ids.length === 0
-          ? ""
-          : `@media screen{${ids.map((id) => cells(id)).join()}{display:none}${
-              // The heading row's edge, where the column at the end is left out.
-              last === undefined || last === columns.at(-1)?.id
-                ? ""
-                : `${cells(last, "th")}{border-right-width:1px}`
-            }}`,
-      );
+      const edge = last !== undefined && last !== columns.at(-1)?.id;
+      left.write([
+        ...ids.map((id) => ({ css: `@media screen{${cells(id)}{display:none}}` })),
+        // The heading row's edge, where the column at the end is left out.
+        ...(edge ? [{ css: `@media screen{${cells(last, "th")}{border-right-width:1px}}` }] : []),
+      ]);
       // For what a row says elsewhere while a column is out: `in-[[data-left-out~=id]]:…`.
       if (ids.length === 0) box.removeAttribute("data-left-out");
       else box.setAttribute("data-left-out", ids.join(" "));
@@ -789,10 +893,30 @@ export function useFitToWidth(
         box.removeAttribute(mark);
       }
       if (fits()) return [];
+      // A phone's text columns are the wide ones, measured with the table drawn tight.
+      if (phone) box.setAttribute("data-fit-tight", "");
+      const spare = order();
+      const cut = texts();
+      text.start(cut);
+      let out: ReadonlyArray<string> = [];
+      const steps = () => {
+        out = give(spare, cut);
+      };
+      if (phone) steps();
+      else few(box, text, steps);
+      return out;
+    };
+    /** The steps after that: leaves out of `spare`, cuts `cut`, and returns the columns left out. */
+    const give = (
+      spare: ReturnType<typeof order>,
+      cut: ReadonlyArray<TextColumn>,
+    ): ReadonlyArray<string> => {
+      hide([]);
+      text.start(cut);
+      for (const mark of MARKS) box.removeAttribute(mark);
       // `styles.css`, "Tables that fit".
       box.setAttribute("data-fit-tight", "");
       if (fits()) return [];
-      const spare = order();
       const ids = spare.map((c) => c.id);
       let out = 0;
       /** Leaves out as many of the first `most` as it takes. */
@@ -807,7 +931,6 @@ export function useFitToWidth(
         }
       };
       const reference = spare.filter((c) => c.priority === 3).length;
-      text.start(texts());
       const notes = () => {
         // On a phone they are under the value, as there is no tooltip to read them in.
         if (!phone) box.setAttribute("data-fit-asides", "notes");
@@ -850,7 +973,7 @@ export function useFitToWidth(
           box.removeAttribute("data-fit-asides");
           box.removeAttribute("data-fit-two");
           text.start([]);
-          text.start(texts());
+          text.start(cut);
           text.cutTo(COMFORT);
         }
       }
@@ -859,15 +982,18 @@ export function useFitToWidth(
 
     /** The room the table was last fitted to and how wide it was then, until its rows change. */
     let settled: { readonly room: number; readonly wide: number } | null = null;
+    /**
+     * A column coming back can make the page tall enough to need a scroll bar, which takes the
+     * room away again: the table is fitted anew only for more room than that.
+     */
+    const aboutThe = (room: number, was: number) => room >= was && room < was + SPARE;
     const measure = () => {
       const room = box.clientWidth;
       if (room === 0) return;
       if (settled !== null) {
         const wide = box.scrollWidth;
         if (settled.room === room && settled.wide === wide) return;
-        // A column coming back can make the page tall enough to need a scroll bar, which takes the
-        // room away again: only for more room than that.
-        if (room >= settled.room && room < settled.room + SPARE && wide <= room + 1) return;
+        if (aboutThe(room, settled.room) && wide <= room + 1) return;
       }
       const release = holdWidth(box);
       const out = fit();
@@ -875,6 +1001,16 @@ export function useFitToWidth(
       release();
       publish(out);
     };
+    /** Whether the table can stay as it is with `changed` rows: it fits, and cuts none of their facts. */
+    const holds = (changed: ReadonlyArray<HTMLTableRowElement>) =>
+      fits() &&
+      !changed.some((row) =>
+        [...row.cells].some(
+          (cell) =>
+            state.hidden.has(cell.dataset.col ?? "") && cell.querySelector(CONTROL) !== null,
+        ),
+      ) &&
+      !cutsOne(factsIn(changed.flatMap((row) => [...row.cells])));
     let rowsWere = linesOf(box);
     // Other rows (a search, a filter) need other widths: start again from every column, or the
     // widths the first rows needed would keep out columns that now fit. The same rows in another
@@ -885,9 +1021,23 @@ export function useFitToWidth(
       const now = linesOf(box);
       const more = rowsWere.length > 0 && rowsWere.every((line, i) => line === now[i]);
       const same = more || sameRows(now, rowsWere);
+      const were = rowsWere;
       rowsWere = now;
-      if (!same) settled = null;
       span();
+      if (!same) {
+        // A live update, or a row edited: a few rows say something else. Or what the rows were
+        // still waiting for came, and all say more: no column fits that didn't.
+        const drawn = rowsOf(box).filter((row) => !row.hasAttribute("data-detail"));
+        const changed = drawn.filter((_, i) => now[i] !== were[i]);
+        const like =
+          now.length === were.length &&
+          drawn.length === now.length &&
+          (changed.length * 4 <= now.length ||
+            now.every((line, i) => line.length >= (were[i]?.length ?? 0)));
+        if (like && settled !== null && aboutThe(box.clientWidth, settled.room) && holds(changed))
+          return;
+        settled = null;
+      }
       measure();
     });
     for (const body of box.querySelectorAll("tbody")) {
@@ -907,7 +1057,7 @@ export function useFitToWidth(
       rows.disconnect();
       sizes.disconnect();
       unpoint();
-      text.remove();
+      text.sheet.remove();
       left.remove();
       box.removeAttribute("data-fit");
       box.removeAttribute("data-left-out");
@@ -1005,7 +1155,7 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
       sizes.disconnect();
       unpoint();
       unscale();
-      text.remove();
+      text.sheet.remove();
       box.removeAttribute("data-fit");
     };
   }, [scroller, enabled, phone]);

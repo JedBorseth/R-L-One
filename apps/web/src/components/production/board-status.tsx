@@ -250,6 +250,16 @@ export function BoardStatusLine({
 /** The board, dies, plates and inks a job waits for, on one line (the jobs list); a dash when none. */
 export function JobWaitsFor({ woNo }: { readonly woNo: number }) {
   const status = useBoardStatus(woNo);
+  if (useBoardStatuses().state === "loading") {
+    // As wide as the answer, or the table would be fitted to the screen again when it comes.
+    return (
+      <OneLine fill className="line-clamp-2 min-w-20 text-xs whitespace-normal">
+        <span data-loading="" className="invisible">
+          Waiting
+        </span>
+      </OneLine>
+    );
+  }
   const waits = status ? [...boardWait(status), ...waitsFor(status)] : [];
   if (waits.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
@@ -383,10 +393,15 @@ export const useBoardStatus = (woNo: number): JobBoardStatus | undefined => {
     : status;
 };
 
-/** Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider. */
+/**
+ * Whether any of these jobs waits for board, a die, plates or an ink, from the nearest provider.
+ * Yes while that loads, as one nearly always does: the jobs list has its column from the start,
+ * and isn't fitted to the screen a second time when the answer comes.
+ */
 export const useAnyWaits = (jobs: ReadonlyArray<{ readonly woNo: number }>): boolean => {
   const waits = useWaitsText();
-  return jobs.some((job) => waits(job) !== "");
+  const loading = useContext(BoardStatusContext).state === "loading";
+  return loading || jobs.some((job) => waits(job) !== "");
 };
 
 /** What each job waits for, in the words of its cell (`JobWaitsFor`); "" for nothing. */
