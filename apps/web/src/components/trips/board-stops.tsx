@@ -1,4 +1,4 @@
-import { type BoardStop, TRIP_PICKUP_KIND_LABELS, tripLabel } from "@rl-one/domain";
+import { type BoardStop, TRIP_PICKUP_KIND_LABELS } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowDownToLineIcon,
@@ -7,6 +7,7 @@ import {
   CircleIcon,
   ExternalLinkIcon,
   LockIcon,
+  type LucideIcon,
   MapPinIcon,
   PackageOpenIcon,
   PencilIcon,
@@ -28,7 +29,15 @@ import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import { deleteBoardStopMutation, setBoardStopDoneMutation, tripsKey } from "@/rpc/trips";
 import { useBoard } from "./board-context";
-import { DeleteItem, LaneAction, MenuButton, MenuItem, MoveItem, SmallLine } from "./board-parts";
+import {
+  DeleteItem,
+  LaneAction,
+  MenuButton,
+  MenuItem,
+  MoveItem,
+  OpenTripItem,
+  SmallLine,
+} from "./board-parts";
 import type { Place } from "./delivery-board-order";
 
 /**
@@ -47,26 +56,17 @@ const stopDone = (s: BoardStop) =>
 
 const poNosOf = (s: BoardStop) => [...new Set(s.lines.map((l) => l.poNo))];
 
-/** What the stop is, in a few words: its description, or its supplier and PO numbers. */
 export const stopTitle = (s: BoardStop) =>
   s.kind === "collect"
     ? `${s.supplierName ?? s.supplierCode ?? "Supplier"}: PO ${poNosOf(s).join(", ")}`
     : s.description;
 
-function KindIcon({ stop, className }: { readonly stop: BoardStop; readonly className?: string }) {
-  const Icon =
-    stop.kind === "collect"
-      ? PackageOpenIcon
-      : stop.kind === "pickup"
-        ? ArrowUpFromLineIcon
-        : ArrowDownToLineIcon;
-  return <Icon className={className} aria-hidden />;
-}
+const KIND_ICONS: Record<BoardStop["kind"], LucideIcon> = {
+  collect: PackageOpenIcon,
+  pickup: ArrowUpFromLineIcon,
+  dropoff: ArrowDownToLineIcon,
+};
 
-/**
- * What a stop card shows: what it is (a chip in its own colour), where, who to ask for, and
- * for a PO pickup its lines. Done stops are struck through.
- */
 export function StopBody({
   stop,
   className,
@@ -75,6 +75,7 @@ export function StopBody({
   readonly className?: string;
 }) {
   const done = stopDone(stop);
+  const KindIcon = KIND_ICONS[stop.kind];
   return (
     <span
       className={cn(
@@ -85,7 +86,7 @@ export function StopBody({
     >
       <span className="mb-1 flex flex-wrap items-center gap-1">
         <span className="bg-info text-white inline-flex items-center gap-1 rounded px-1.5 text-[10px] font-semibold tracking-wide uppercase">
-          <KindIcon stop={stop} className="size-3" />
+          <KindIcon className="size-3" aria-hidden />
           {TRIP_PICKUP_KIND_LABELS[stop.kind]}
         </span>
         {done && (
@@ -143,7 +144,6 @@ export function StopBody({
   );
 }
 
-/** A stop's ⋯ menu. */
 export function StopMenu({ stop }: { readonly stop: BoardStop }) {
   const { canEdit, onEditStop, onMove } = useBoard();
   const remove = useToldSave(deleteBoardStopMutation, [tripsKey, purchasingKey]);
@@ -166,12 +166,7 @@ export function StopMenu({ stop }: { readonly stop: BoardStop }) {
             </DropdownMenuItem>
           ))}
         {stop.tripNo !== null && stop.plannedOn && (
-          <DropdownMenuItem asChild>
-            <Link to="/trips" search={{ date: stop.plannedOn, trip: stop.tripNo }}>
-              <ExternalLinkIcon />
-              Open {tripLabel(stop.tripNo)}
-            </Link>
-          </DropdownMenuItem>
+          <OpenTripItem date={stop.plannedOn} tripNo={stop.tripNo} />
         )}
         {canEdit && (
           <>
@@ -205,19 +200,13 @@ export function StopMenu({ stop }: { readonly stop: BoardStop }) {
   );
 }
 
-/**
- * "Add stop" beside "Add a note": a quick pick-up or drop-off, or PO lines to pick up (for
- * staff who can see purchase orders).
- */
+/** A quick pick-up or drop-off, or for staff who can see purchase orders, PO lines to pick up. */
 export function AddStopButton({
   where,
-  onQuick,
-  onPo,
+  onAdd,
 }: {
-  /** For the accessible name: "Hold", "Mon 12/21/26", "RT-104". */
   readonly where: string;
-  readonly onQuick: () => void;
-  readonly onPo: () => void;
+  readonly onAdd: (po: boolean) => void;
 }) {
   const seesPos = useAccess().canCall("listPurchaseOrderLines");
   return (
@@ -229,11 +218,11 @@ export function AddStopButton({
         </LaneAction>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <MenuItem icon={ArrowUpFromLineIcon} onSelect={onQuick}>
+        <MenuItem icon={ArrowUpFromLineIcon} onSelect={() => onAdd(false)}>
           Pick up or drop off…
         </MenuItem>
         {seesPos && (
-          <MenuItem icon={PackageOpenIcon} onSelect={onPo}>
+          <MenuItem icon={PackageOpenIcon} onSelect={() => onAdd(true)}>
             Pick up a PO…
           </MenuItem>
         )}

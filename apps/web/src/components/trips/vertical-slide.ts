@@ -22,9 +22,9 @@ interface Scroller {
 const speedAt = (past: number) => Math.ceil(Math.min(Math.max(past / EDGE, 0), 1) * FASTEST);
 
 /**
- * How far to slide the lane's list and the page for a card held at `y`. The edges that count are
- * the ones on screen: a list that runs on below the screen slides at the bottom of the screen, and
- * goes on while the card is held under it. The list goes first; at its end, the page.
+ * How far to slide the lane's list, then at its end the page, for a card held at `y`. The edges
+ * that count are the ones on screen: a list that runs on below it slides at the bottom of the
+ * screen.
  */
 export const slideFor = (
   y: number,

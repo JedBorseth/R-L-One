@@ -9,18 +9,19 @@ import type {
 } from "@rl-one/domain";
 import { FREIGHT_TERMS_LABELS, HOME_CURRENCY, othersPayFreight } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { NeedsRole } from "@/components/app/needs-role";
 import { invoiceIn } from "@/components/despatch/model";
-import { DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
+import { FormDialog } from "@/components/trips/form-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useSettled } from "@/hooks/use-settled";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { useSave } from "@/lib/use-save";
@@ -29,10 +30,7 @@ import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
 import { RlOneClient } from "@/rpc-client";
 import { FreightReason, needsFreightReason } from "./freight-reason";
 
-/**
- * What staff chose for a new despatch's freight: what the settings give (`proposed`, sent as
- * nothing so the server adds it), none, or a line they typed.
- */
+/** `proposed` is sent as nothing, so the server adds what the settings give. */
 export type FreightChoice =
   | { readonly kind: "proposed" }
   | { readonly kind: "none" }
@@ -44,7 +42,6 @@ export type FreightChoice =
       readonly reason: string;
     };
 
-/** The freight of `createDespatch` for a choice: omitted, null or the typed line, and its reason. */
 export const freightPayload = (
   choice: FreightChoice,
 ): { readonly freight?: FreightLineInput | null; readonly freightReason?: string } =>
@@ -73,17 +70,6 @@ export const freightProblem = (choice: FreightChoice, terms: FreightTerms | null
 const noAmount = (amount: number | undefined) =>
   amount === undefined || Number.isNaN(amount) || amount < 0;
 
-/** Waits `ms` after the last change before passing a value on, so typing doesn't refetch. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
-
-/** The freight line of a despatch about to be made: what the settings propose, to change or remove. */
 export function DespatchFreightField({
   request,
   value,
@@ -101,11 +87,7 @@ export function DespatchFreightField({
   /** Who pays the carrier; null until the customer's usual terms are known. */
   readonly terms: FreightTerms | null;
 }) {
-  const settledKey = useDebounced(JSON.stringify(request), 300);
-  const payload = useMemo(
-    () => JSON.parse(settledKey) as ProposeDespatchFreightPayload,
-    [settledKey],
-  );
+  const payload = useSettled(request);
   const result = useAtomValue(
     RlOneClient.query("proposeDespatchFreight", payload, { timeToLive: "1 minute" }),
   );
@@ -113,7 +95,6 @@ export function DespatchFreightField({
   const othersPay = terms !== null && othersPayFreight(terms);
   // The server adds none to a load whose carrier somebody else pays.
   const proposal = othersPay ? null : (proposed?.proposal ?? null);
-  // Before the owner picks a method and with nothing typed, say so quietly.
   const quiet = (othersPay || proposed?.method === "none") && value.kind !== "custom";
 
   return (
@@ -259,7 +240,6 @@ function FreightInputs({
   );
 }
 
-/** Changes the freight line of a despatch whose invoice is still pending. */
 export function DespatchFreightDialog({
   despatch,
   open,
@@ -270,14 +250,14 @@ export function DespatchFreightDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead title={<>Freight on BOL {despatch.despatchNo}</>}>
-          The freight line on invoice {despatch.invoiceNo}, while it is still pending.
-        </DialogHead>
-        {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={<>Freight on BOL {despatch.despatchNo}</>}
+      about={<>The freight line on invoice {despatch.invoiceNo}, while it is still pending.</>}
+    >
+      {open && <FreightForm despatch={despatch} onDone={() => onOpenChange(false)} />}
+    </FormDialog>
   );
 }
 

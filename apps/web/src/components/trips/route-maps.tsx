@@ -13,10 +13,8 @@ import { transportSettingsAtom } from "@/rpc/transport";
 import { MenuHeading } from "./board-parts";
 
 /**
- * Send a trip on the delivery board to Google Maps (Trello card 82; docs/transport.md, "Google
- * Maps"): directions from the plant through every stop in the board's order and back, leg by leg
- * when there are more stops than one link takes. A stop with no address is listed as skipped.
- * `back`: a courier trip ends at its last drop.
+ * A trip's directions in Google Maps (docs/transport.md, "Google Maps"). `back`: a courier trip
+ * ends at its last drop.
  */
 export function RouteMapsMenu({
   stops,
@@ -24,7 +22,6 @@ export function RouteMapsMenu({
   back,
 }: {
   readonly stops: ReadonlyArray<RouteStop>;
-  /** How staff say the trip: "Trip 1". */
   readonly name: string;
   readonly back: boolean;
 }) {

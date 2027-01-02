@@ -12,7 +12,6 @@ import { boardSizeOf, countWord } from "@/lib/units";
 
 // React-free: the trip PDFs (components/trips/pdf/) take it too.
 
-/** A delivery stop or a collection stop, in the trip's order. */
 export type TripRow =
   | { readonly kind: "stop"; readonly stop: Trip["stops"][number] }
   | { readonly kind: "pickup"; readonly pickup: TripPickup };
@@ -24,7 +23,6 @@ export const stopBols = (stops: Trip["stops"]): ReadonlyArray<number> =>
     .sort((a, b) => a.seq - b.seq)
     .map((s) => s.despatchNo);
 
-/** "3 pallets", "1 pallet". */
 export const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** "1,840 lb", or "1,840 lb (estimated)" when no scale or shipper gave it. */

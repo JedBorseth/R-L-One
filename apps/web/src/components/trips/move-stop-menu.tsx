@@ -38,7 +38,6 @@ export function MoveStopMenu({
   readonly label?: string;
   /** The day on screen: its trips are offered too, past or further ahead. */
   readonly from?: string;
-  /** More choices, such as a new trip. */
   readonly children?: ReactNode;
 }) {
   const access = useAccess();

@@ -77,7 +77,6 @@ const settingsFields = (value: SettingsValues, prices: boolean) => ({
   fuelPct: Math.min(100, Math.max(0, value.fuelPct ?? 0)),
 });
 
-/** How freight is worked out ("No automatic freight" until the owner picks), and the default costs. */
 export function FreightSettingsForm({
   settings,
   canEdit,

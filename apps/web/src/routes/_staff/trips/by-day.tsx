@@ -40,9 +40,8 @@ const weekday = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
 
 /**
- * OrderlineBOX's Delivery Schedule By Day (PCKe016): ten of the plant's working days, one after
- * another in one table, with late and material flags; a line its stock covers is shaded. Lines
- * still owed from before come first until another From is picked.
+ * Ten working days in one table (OrderlineBOX's PCKe016), what is overdue first until another From
+ * is picked.
  */
 function ByDayPage() {
   const search = Route.useSearch();
@@ -81,13 +80,11 @@ function ByDayPage() {
 
 const TITLE = "Delivery schedule by day";
 
-/** A group's heading: its day, or that its lines are overdue. */
 const dayTitle = (day: ScheduleDay) =>
   day.overdue
     ? `Overdue: due before ${formatDate(day.date)}`
     : `${weekday(day.date)} ${formatDate(day.date)}`;
 
-/** A day's lines as the PDF prints them: the screen's columns, flags as words. */
 const printColumns: ReadonlyArray<ReportColumn<ScheduleRow>> = [
   { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
   { header: "Order", value: orderText, className: "font-mono" },
@@ -128,7 +125,6 @@ const byDayPrint = (
   ),
 });
 
-/** Print, once the days have loaded. */
 function ByDayPrint({
   atom,
   from,
@@ -163,7 +159,6 @@ function ByDayPrint({
   );
 }
 
-/** The schedule's columns By day keeps: whose, what, how much and where it is. */
 const SHOWN = new Set([
   "Due",
   "Order",
@@ -176,17 +171,6 @@ const SHOWN = new Set([
   "Pallets",
   "Where",
 ]);
-
-function FlagsCell({ row }: { readonly row: ScheduleRow }) {
-  const material = materialFlag(row);
-  return (
-    <div className="flex flex-wrap gap-1 compact:flex-nowrap">
-      {row.late && <Badge variant="destructive">Late</Badge>}
-      {material && <Badge variant="outline">{material}</Badge>}
-      {row.covered && <span className="sr-only">Covered by stock</span>}
-    </div>
-  );
-}
 
 function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
   const comments = useCommentCounts(
@@ -219,7 +203,16 @@ function Days({ days }: { readonly days: ReadonlyArray<ScheduleDay> }) {
     {
       header: "Flags",
       value: (l) => (l.row.late ? "Late" : ""),
-      cell: (l) => <FlagsCell row={l.row} />,
+      cell: ({ row }) => {
+        const material = materialFlag(row);
+        return (
+          <div className="flex flex-wrap gap-1 compact:flex-nowrap">
+            {row.late && <Badge variant="destructive">Late</Badge>}
+            {material && <Badge variant="outline">{material}</Badge>}
+            {row.covered && <span className="sr-only">Covered by stock</span>}
+          </div>
+        );
+      },
     },
   ];
   const clear = days.filter((d) => d.rows.length === 0);

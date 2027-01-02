@@ -4,11 +4,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { useSave } from "@/lib/use-save";
@@ -16,6 +15,7 @@ import { collectionKeys } from "@/rpc/collection-trips";
 import { supplierAddressesAtom } from "@/rpc/suppliers";
 import { saveTripPickupMutation, tripsKey } from "@/rpc/trips";
 import type { PickupTarget } from "./collection-stop";
+import { FormDialog } from "./form-dialog";
 import { PoLinePicker } from "./po-line-picker";
 
 const OWN = "__own";
@@ -29,22 +29,20 @@ export function PickupDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-        <DialogHead
-          title={
-            <>
-              {target?.pickup ? "Edit collection stop" : "Add a collection stop"}
-              {target && ` · ${tripLabel(target.trip.tripNo)}`}
-            </>
-          }
-        >
-          Pick up purchase order lines from a supplier on the way. The driver taps Collected there,
-          and the goods are booked in when the truck is back, as on a collection trip.
-        </DialogHead>
-        {target && <PickupFields target={target} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={target !== null}
+      onOpenChange={onOpenChange}
+      className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+      title={
+        <>
+          {target?.pickup ? "Edit collection stop" : "Add a collection stop"}
+          {target && ` · ${tripLabel(target.trip.tripNo)}`}
+        </>
+      }
+      about="Pick up purchase order lines from a supplier on the way. The driver taps Collected there, and the goods are booked in when the truck is back, as on a collection trip."
+    >
+      {target && <PickupFields target={target} onDone={() => onOpenChange(false)} />}
+    </FormDialog>
   );
 }
 

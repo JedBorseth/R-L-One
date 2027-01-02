@@ -3,10 +3,9 @@ import { type CollectionTrip, type TripCollection, tripLabel } from "@rl-one/dom
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayersIcon, XIcon } from "lucide-react";
 import { useState } from "react";
-import { DialogHead } from "@/components/dialog-parts";
 import { CustomerLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { date, formatNumber, formatPlace, qty } from "@/lib/format";
 import { useToldSave } from "@/lib/toast-refusal";
@@ -14,6 +13,7 @@ import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { collectionKeys, setTripCollectionsMutation } from "@/rpc/collection-trips";
 import { palletTypesAtom } from "@/rpc/specs";
+import { FormDialog } from "./form-dialog";
 import { MoveButtons, moved, RowButton } from "./trip-parts";
 import { counted } from "./trip-rows";
 
@@ -22,7 +22,6 @@ import { counted } from "./trip-rows";
 export const areaText = (ft2: number | null) =>
   ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`;
 
-/** A new collection trip, or one to change. */
 export type CollectionTripTarget =
   | { readonly kind: "new"; readonly date: string }
   | { readonly kind: "edit"; readonly trip: CollectionTrip };
@@ -68,69 +67,64 @@ function PalletTypesDialog({
     if (await onSave(palletTypes)) onOpenChange(false);
   };
   return (
-    <Dialog
+    <FormDialog
       open={collection !== null}
       onOpenChange={(open) => {
         if (!open) setLineId(null);
         onOpenChange(open);
       }}
+      className="sm:max-w-sm"
+      title={<>Pallets for {collection ? lineName(collection) : ""}</>}
+      about="How many of each pallet type the line goes on. The line's pallets are their total."
     >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHead title={<>Pallets for {collection ? lineName(collection) : ""}</>}>
-          How many of each pallet type the line goes on. The line's pallets are their total.
-        </DialogHead>
-        {types.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            There are no pallet types yet. Add them on Setup &gt; Codes.
+      {types.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          There are no pallet types yet. Add them on Setup &gt; Codes.
+        </p>
+      ) : (
+        <div className="grid gap-2">
+          {types.map((t) => (
+            <div key={t.code} className="flex items-center justify-between gap-3 text-sm">
+              <span>
+                <span className="font-mono">{t.code}</span>
+                {t.description && <span className="text-muted-foreground"> · {t.description}</span>}
+              </span>
+              <Input
+                type="number"
+                min={0}
+                max={60}
+                className="h-8 w-20"
+                aria-label={`${t.code} pallets`}
+                value={counts[t.code] ?? ""}
+                onChange={(e) => setCounts({ ...counts, [t.code]: e.target.value })}
+              />
+            </div>
+          ))}
+          <p className="text-muted-foreground text-sm" data-testid="pallet-types-total">
+            {counted(total, "pallet")} in all
           </p>
-        ) : (
-          <div className="grid gap-2">
-            {types.map((t) => (
-              <div key={t.code} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  <span className="font-mono">{t.code}</span>
-                  {t.description && (
-                    <span className="text-muted-foreground"> · {t.description}</span>
-                  )}
-                </span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={60}
-                  className="h-8 w-20"
-                  aria-label={`${t.code} pallets`}
-                  value={counts[t.code] ?? ""}
-                  onChange={(e) => setCounts({ ...counts, [t.code]: e.target.value })}
-                />
-              </div>
-            ))}
-            <p className="text-muted-foreground text-sm" data-testid="pallet-types-total">
-              {counted(total, "pallet")} in all
-            </p>
-          </div>
+        </div>
+      )}
+      <DialogFooter>
+        {collection && collection.palletTypes.length > 0 && (
+          <Button variant="ghost" onClick={() => void save(null)}>
+            Clear types
+          </Button>
         )}
-        <DialogFooter>
-          {collection && collection.palletTypes.length > 0 && (
-            <Button variant="ghost" onClick={() => void save(null)}>
-              Clear types
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!valid || entries.length === 0 || total > 60}
-            onClick={() => void save(entries)}
-          >
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          Cancel
+        </Button>
+        <Button
+          disabled={!valid || entries.length === 0 || total > 60}
+          onClick={() => void save(entries)}
+        >
+          Save
+        </Button>
+      </DialogFooter>
+    </FormDialog>
   );
 }
 
-/** What the trip collects of a line, and what it did collect once it has. */
 function tripQtyText(c: TripCollection) {
   const of = c.tripQty < c.quantity ? ` of ${qty(c.quantity)}` : "";
   return c.collectedQty === null
@@ -141,7 +135,6 @@ function tripQtyText(c: TripCollection) {
 const palletTypesText = (c: TripCollection) =>
   c.palletTypes.map((t) => `${t.pallets} × ${t.palletTypeCode}`).join(", ");
 
-/** The trip's collections in the order the truck calls. */
 export function CollectionList({
   trip,
   editable,

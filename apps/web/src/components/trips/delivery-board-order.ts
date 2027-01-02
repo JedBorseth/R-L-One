@@ -6,8 +6,6 @@ import type {
   IsoDate,
 } from "@rl-one/domain";
 
-/** The pure half of the delivery board: what a card is called, where it goes, and lanes' order. */
-
 /** On a day: on our trip `tripNo`, on courier trip `courierTripId`, or on the day alone (neither). */
 interface DayPlace {
   readonly lane: "day";
@@ -19,7 +17,6 @@ interface DayPlace {
 export type NotePlace = { readonly lane: "hold" | "pickup" } | DayPlace;
 export type Place = { readonly lane: "unscheduled" } | NotePlace;
 
-/** A delivery, a stop that is not one (docs/transport.md, "Board stops"), or a note. */
 export type Entry = DeliveryCard | BoardStop | DeliveryNote;
 export const isStop = (e: Entry): e is BoardStop => "stopId" in e;
 export const isNote = (e: Entry): e is DeliveryNote => "noteId" in e;
@@ -82,7 +79,6 @@ export const putBefore = <T>(
 export const sameKeys = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>, keyOf: (card: T) => string) =>
   a.length === b.length && a.every((c, i) => keyOf(c) === keyOf(b[i]!));
 
-/** A lane's cards, stops and notes as the server takes an order. */
 export const entryItems = (entries: ReadonlyArray<Entry>): Array<DeliveryBoardItem> =>
   entries.map((e) =>
     isStop(e)

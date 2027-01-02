@@ -32,7 +32,6 @@ export const appointmentText = (a: DeliveryAppointment) =>
       ? `Appt ${short(a.from)}`
       : `Appt ${short(a.from)}–${short(a.to)}`;
 
-/** On the card: the appointment, its note on hover. */
 export function AppointmentChip({ appointment }: { readonly appointment: DeliveryAppointment }) {
   return (
     <span
@@ -46,7 +45,6 @@ export function AppointmentChip({ appointment }: { readonly appointment: Deliver
   );
 }
 
-/** The card's appointment button and the dialog it opens. */
 export function AppointmentButton({ card }: { readonly card: DeliveryCard }) {
   const [open, setOpen] = useState(false);
   return (

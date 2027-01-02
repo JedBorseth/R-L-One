@@ -1,20 +1,15 @@
-import {
-  type DeliveryBoardTrip,
-  type DeliveryCard,
-  dayTripName,
-  TRIP_STATUS_LABELS,
-  tripLabel,
-} from "@rl-one/domain";
+import { type DeliveryCard, dayTripName, TRIP_STATUS_LABELS, tripLabel } from "@rl-one/domain";
 import { LockIcon, PackageIcon, TruckIcon } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type DayTrip, useBoard } from "./board-context";
 import {
+  AddHere,
   AddNoteButton,
-  AddStopAt,
   AddTripButton,
   bolCount,
   dayText,
+  dayTitle,
   Empty,
   EntryCard,
   entryCards,
@@ -37,10 +32,6 @@ import {
 import { entryKey, isNote, isStop } from "./delivery-board-order";
 import { BesideStrip } from "./pinned-scroll-strip";
 
-/**
- * The delivery schedule's Trips tab: the week's trips as columns, day by day, after the week's
- * deliveries on none. Everything moves between them through the board's own calls.
- */
 export function DeliveryTripsTab() {
   const board = useBoard();
   // The week shown: the board's first five days.
@@ -114,11 +105,9 @@ function NotOnTripColumn({ week }: { readonly week: ReadonlyArray<string> }) {
   );
 }
 
-/** A day's trips side by side under its date, with Add trip. */
 function DayGroup({ date }: { readonly date: string }) {
   const board = useBoard();
   const trips = tripsOn(board, date);
-  const isToday = date === board.today;
   return (
     <section
       aria-label={`Trips on ${dayText(date)}`}
@@ -126,9 +115,8 @@ function DayGroup({ date }: { readonly date: string }) {
       className={cn("flex flex-col gap-2", date < board.today && "opacity-75")}
     >
       <div className="flex items-center gap-2 px-1">
-        <h3 className={cn("text-[13px] font-semibold", isToday && "text-brand-ink")}>
-          {dayText(date)}
-          {isToday ? " · Today" : ""}
+        <h3 className={cn("text-[13px] font-semibold", date === board.today && "text-brand-ink")}>
+          {dayTitle(date, board.today)}
         </h3>
         {board.canEdit && <AddTripButton date={date} />}
       </div>
@@ -152,7 +140,6 @@ function TripColumn({ trip }: { readonly trip: DayTrip }) {
   const ours = isOurs(trip) ? trip : undefined;
   const left = ours !== undefined && ours.status !== "planned";
   const Icon = ours ? TruckIcon : PackageIcon;
-  const addNote = <AddNoteButton place={tripPlace(trip)} />;
   return (
     <Lane
       onTrips
@@ -190,7 +177,23 @@ function TripColumn({ trip }: { readonly trip: DayTrip }) {
             {isOurs(trip) ? trip.truckName : trip.carrier || "No carrier yet"}
           </span>
           {ours ? (
-            <OurFacts trip={ours} />
+            <>
+              <span>
+                {ours.driverName ?? "No driver yet"}
+                {ours.departAt ? ` · leaves ${ours.departAt}` : ""}
+              </span>
+              <span
+                className={cn(
+                  "tabular",
+                  ours.spotsUsed > ours.spots && "text-critical-ink font-semibold",
+                )}
+                title={SPACES}
+              >
+                {ours.spotsUsed}/{ours.spots} pallet spaces
+                {ours.stops > 0 && ` · ${bolCount(ours)}`}
+              </span>
+              <TripWarnings trip={ours} />
+            </>
           ) : (
             <span className="tabular">{palletsOf(board.cardsAt(tripLane(trip)))} plt</span>
           )}
@@ -203,35 +206,11 @@ function TripColumn({ trip }: { readonly trip: DayTrip }) {
       )}
       {entryCards(entries)}
       {ours && <ShippedOnTrip trip={ours} />}
-      {board.canEdit &&
-        (ours ? (
-          <span className="flex flex-wrap">
-            {addNote}
-            {!left && <AddStopAt place={tripPlace(ours)} />}
-          </span>
-        ) : (
-          addNote
-        ))}
+      {ours ? (
+        <AddHere place={tripPlace(ours)} stop={!left} />
+      ) : (
+        board.canEdit && <AddNoteButton place={tripPlace(trip)} />
+      )}
     </Lane>
-  );
-}
-
-function OurFacts({ trip }: { readonly trip: DeliveryBoardTrip }) {
-  const bols = bolCount(trip);
-  return (
-    <>
-      <span>
-        {trip.driverName ?? "No driver yet"}
-        {trip.departAt ? ` · leaves ${trip.departAt}` : ""}
-      </span>
-      <span
-        className={cn("tabular", trip.spotsUsed > trip.spots && "text-critical-ink font-semibold")}
-        title={SPACES}
-      >
-        {trip.spotsUsed}/{trip.spots} pallet spaces
-        {bols && ` · ${bols}`}
-      </span>
-      <TripWarnings trip={trip} />
-    </>
   );
 }

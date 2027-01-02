@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type TripSheet, tripLabel } from "@rl-one/domain";
+import { tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
@@ -19,10 +19,7 @@ import { tripSheetAtom } from "@/rpc/trips";
 
 const printSearch = searchParams({ doc: literal(["pick", "drop"] as const) });
 
-/**
- * A trip's pick list or drop list as a one-page PDF, made in the browser, to print or download
- * (docs/transport.md, "Trip documents").
- */
+/** A trip's pick list or drop list (docs/transport.md, "Trip documents"). */
 export const Route = createFileRoute("/_staff/trips/$tripNo/print")({
   validateSearch: printSearch,
   component: TripPrintPage,
@@ -52,40 +49,26 @@ function TripPrint({
   readonly title: string;
 }) {
   const result = useAtomValue(tripSheetAtom(tripNo));
+  const sheet = AsyncResult.isSuccess(result) ? result.value : null;
+  const input = useMemo(
+    () => (sheet === null || isBare(sheet.trip) ? null : { kind: doc, sheet }),
+    [doc, sheet],
+  );
+  const pdf = useTripPdf(input);
   if (AsyncResult.isFailure(result))
     return (
       <NoPdf title={title} back={<BackToTrips />} cant={`${tripLabel(tripNo)} was not found.`} />
     );
-  if (!AsyncResult.isSuccess(result)) return <NoPdf title={title} back={<BackToTrips />} />;
-  const sheet = result.value;
-  if (isBare(sheet.trip))
-    return (
-      <NoPdf
-        title={title}
-        back={<BackToTrips date={sheet.trip.tripDate} />}
-        nothing={`${tripLabel(tripNo)} has no stops yet.`}
-      />
-    );
-  return <TripPdfPage sheet={sheet} doc={doc} title={title} />;
-}
-
-function TripPdfPage({
-  sheet,
-  doc,
-  title,
-}: {
-  readonly sheet: TripSheet;
-  readonly doc: TripDocumentKind;
-  readonly title: string;
-}) {
-  const input = useMemo(() => ({ kind: doc, sheet }), [doc, sheet]);
-  const pdf = useTripPdf(input);
+  if (sheet === null) return <NoPdf title={title} back={<BackToTrips />} />;
+  const back = <BackToTrips date={sheet.trip.tripDate} />;
+  if (input === null)
+    return <NoPdf title={title} back={back} nothing={`${tripLabel(tripNo)} has no stops yet.`} />;
   const other: TripDocumentKind = doc === "pick" ? "drop" : "pick";
   return (
     <PdfPrintPage
       pdf={pdf}
       title={title}
-      back={<BackToTrips date={sheet.trip.tripDate} />}
+      back={back}
       fileName={tripPdfTitle(input)}
       frameTitle={`${TRIP_DOCUMENT_TITLES[doc]} PDF`}
       actions={

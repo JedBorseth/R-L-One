@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type CollectionTrip, tripLabel } from "@rl-one/domain";
+import { tripLabel } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ComponentProps, useMemo } from "react";
+import { useMemo } from "react";
 import { Choice } from "@/components/choice";
 import { PdfPrintPage } from "@/components/pdf/pdf-view";
 import { PrintButton, PrintNotice, PrintShell } from "@/components/print/print-page";
@@ -14,16 +14,14 @@ import { recordNo } from "@/lib/record-no";
 import { code, searchParams } from "@/lib/search-params";
 import { collectionTripAtom } from "@/rpc/collection-trips";
 
-/** The select's value for the whole trip's sheet. */
 const WHOLE_TRIP = "__whole";
 
 /** `supplier`: one supplier's own sheet; the whole trip's without it. */
 const printSearch = searchParams({ supplier: code });
 
 /**
- * A collection trip's collection sheet as a one-page PDF, made in the browser, to print or
- * download: the whole trip's for the driver, or one supplier's (OrderlineBOX's SupplierSheet),
- * picked on the page.
+ * The whole trip's collection sheet for the driver, or one supplier's (OrderlineBOX's
+ * SupplierSheet).
  */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo_/print")({
   validateSearch: printSearch,
@@ -59,11 +57,19 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
   const { supplier } = Route.useSearch();
   const navigate = Route.useNavigate();
   const result = useAtomValue(collectionTripAtom(tripNo));
+  const trip = AsyncResult.isSuccess(result) ? result.value : null;
+  const input = useMemo(
+    () =>
+      trip?.collections.some((c) => supplier === undefined || c.supplierCode === supplier)
+        ? { kind: "collection" as const, trip, supplierCode: supplier }
+        : null,
+    [trip, supplier],
+  );
+  const pdf = useTripPdf(input);
   const back = <Back tripNo={String(tripNo)} />;
   if (AsyncResult.isFailure(result))
     return <NoPdf title={title} back={back} cant={`${tripLabel(tripNo)} was not found.`} />;
-  if (!AsyncResult.isSuccess(result)) return <NoPdf title={title} back={back} />;
-  const trip = result.value;
+  if (trip === null) return <NoPdf title={title} back={back} />;
   // The suppliers the truck calls at, in calling order, each once.
   const suppliers = [
     ...new Map(trip.collections.map((c) => [c.supplierCode, c.supplierName] as const)),
@@ -82,8 +88,8 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
       aria-label="Sheet for"
     />
   );
-  const bare = trip.collections.length === 0;
-  if (bare || !known) {
+  if (input === null) {
+    const bare = trip.collections.length === 0;
     return (
       <PrintShell
         title={title}
@@ -109,33 +115,13 @@ function SheetPrint({ tripNo, title }: { readonly tripNo: number; readonly title
     );
   }
   return (
-    <SheetPdf trip={trip} supplierCode={supplier} title={title} back={back} actions={sheetFor} />
-  );
-}
-
-function SheetPdf({
-  trip,
-  supplierCode,
-  title,
-  back,
-  actions,
-}: {
-  readonly trip: CollectionTrip;
-  readonly supplierCode: string | undefined;
-} & Pick<ComponentProps<typeof PdfPrintPage>, "title" | "back" | "actions">) {
-  const input = useMemo(
-    () => ({ kind: "collection" as const, trip, supplierCode }),
-    [trip, supplierCode],
-  );
-  const pdf = useTripPdf(input);
-  return (
     <PdfPrintPage
       pdf={pdf}
       title={title}
       back={back}
       fileName={tripPdfTitle(input)}
       frameTitle="Collection sheet PDF"
-      actions={actions}
+      actions={sheetFor}
     />
   );
 }

@@ -57,7 +57,6 @@ function CollectionTripPage() {
   );
 }
 
-/** The status moves a trip offers, as the delivery trips do. */
 const MOVES: Record<TripStatus, ReadonlyArray<{ to: TripStatus; label: string }>> = {
   planned: [{ to: "dispatched", label: "Truck has left" }],
   dispatched: [

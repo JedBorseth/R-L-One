@@ -2,7 +2,6 @@ import { type Trip, tripClashText, truckPallets } from "@rl-one/domain";
 import { tripRows } from "@/components/trips/trip-rows";
 import { qty } from "@/lib/format";
 
-/** More on the truck than it takes, or its driver or itself still out on another trip. */
 const loadProblems = (trip: Trip): ReadonlyArray<string> => [
   ...(trip.spotsUsed > truckPallets(trip)
     ? [`${trip.spotsUsed} pallet spaces of goods on a truck with ${truckPallets(trip)}.`]

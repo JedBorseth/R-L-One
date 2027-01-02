@@ -1,4 +1,4 @@
-import { type CollectionTrip, truckPallets } from "@rl-one/domain";
+import { type CollectionTrip, tripLabel, truckPallets } from "@rl-one/domain";
 import { useSave } from "@/lib/use-save";
 import {
   collectionKeys,
@@ -6,7 +6,8 @@ import {
   updateCollectionTripMutation,
 } from "@/rpc/collection-trips";
 import type { CollectionTripTarget } from "./collection-trip";
-import { TripForm, TripFormDialog } from "./trip-form";
+import { FormDialog } from "./form-dialog";
+import { TripForm } from "./trip-form";
 
 interface Props {
   readonly onOpenChange: (open: boolean) => void;
@@ -18,14 +19,16 @@ export function CollectionTripDialog({
   ...rest
 }: Props & { readonly target: CollectionTripTarget | null }) {
   return (
-    <TripFormDialog
-      target={target}
+    <FormDialog
+      open={target !== null}
       onOpenChange={rest.onOpenChange}
-      title="New collection trip"
+      title={
+        target?.kind === "edit" ? `Edit ${tripLabel(target.trip.tripNo)}` : "New collection trip"
+      }
       about="A run to fetch goods from suppliers. A new trip starts with the truck's usual driver."
     >
       {target && <Fields target={target} {...rest} />}
-    </TripFormDialog>
+    </FormDialog>
   );
 }
 

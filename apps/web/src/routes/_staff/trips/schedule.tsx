@@ -51,7 +51,6 @@ const scheduleSearch = searchParams({
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
-  /** The board or the trips instead of the table. */
   view: literal(["board", "trips"] as const),
   /** A day in the board's (or the trips') first week. */
   week: day,
@@ -86,7 +85,6 @@ const SORT: Options<Exclude<ScheduleSort, "due">> = [
 const named = <T extends string>(options: Options<T>, value: T | undefined, none: string) =>
   options.find(([key]) => key === value)?.[1] ?? none;
 
-/** The search, and what changes some of it. */
 function useScheduleSearch() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -107,7 +105,6 @@ const VIEWS = [
   ["trips", "Trips", TruckIcon],
 ] as const;
 
-/** Table, board or trips: the same deliveries, as rows, as lanes, or by trip. */
 function ViewToggle({ view }: { readonly view: (typeof VIEWS)[number][0] }) {
   const [, setSearch] = useScheduleSearch();
   return (
@@ -136,7 +133,6 @@ const WeekButton = (props: ComponentProps<typeof Button>) => (
   <Button variant="outline" size="sm" {...props} />
 );
 
-/** The delivery board: lanes of cards to drag, or the same week's trips as columns. */
 function BoardPage({ view }: { readonly view: "board" | "trips" }) {
   const [search, setSearch] = useScheduleSearch();
   const today = todayIso();

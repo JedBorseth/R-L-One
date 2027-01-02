@@ -34,15 +34,13 @@ import { useBoard } from "./board-context";
 import { cardKey, orderText } from "./delivery-board-order";
 
 /**
- * Before goods ship, a delivery's BOL is its draft note (docs/despatch-drafts.md), printed for
- * the warehouse to pick and load: a card on none makes one first. The print page comes back to
- * the board, at the same week and scroll position.
+ * Before goods ship, a delivery's BOL is its draft note (docs/despatch-drafts.md), to pick and load
+ * from.
  */
 
 /** Back on the board from printing a BOL: scroll where it was. */
 export const useRestoreBoardScroll = useRestorePlanningScroll;
 
-/** Opens a draft note's print page, which comes back to this board. */
 function usePrintDraft() {
   const navigate = useNavigate();
   return (draftNo: number) => {
@@ -55,7 +53,6 @@ function usePrintDraft() {
   };
 }
 
-/** The card's Print BOL / Reprint BOL button, and when its BOL was printed. */
 export function CardBolButton({ card }: { readonly card: DeliveryCard }) {
   const access = useAccess();
   const print = usePrintDraft();
@@ -102,12 +99,7 @@ export function CardShipButton({ card }: { readonly card: DeliveryCard }) {
       compact
       className="min-w-0 flex-1"
       target={{
-        customerCode: card.customerCode,
-        orderNo: card.orderNo,
-        lineNo: card.lineNo,
-        salesOrderLineId: card.salesOrderLineId,
-        callOffSeq: card.callOffSeq,
-        tripNo: card.tripNo,
+        ...card,
         onTrip: card.tripNo !== null && card.tripStatus === "planned" ? card.tripNo : null,
         withLines: cards
           .filter((c) => goesWith(card, c))
@@ -118,7 +110,6 @@ export function CardShipButton({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
-/** Which BOL it is on, and when printed. */
 export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
   if (card.bolDraftNo === null) return null;
   const label = `BOL ${draftLabel(card.bolDraftNo)}`;
@@ -139,10 +130,7 @@ export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
-/**
- * Whether `other` goes with `card`: same customer and address, on no BOL yet, and on the same
- * trip (ours or a courier's), or on the same day on no trip.
- */
+/** Same customer and address, on no BOL yet, and on the same trip, or the same day on none. */
 const goesWith = (card: DeliveryCard, other: DeliveryCard) =>
   other.customerCode === card.customerCode &&
   other.deliveryAddressId === card.deliveryAddressId &&
@@ -158,7 +146,6 @@ const goesWith = (card: DeliveryCard, other: DeliveryCard) =>
         other.courierTripId === null &&
         other.plannedOn === card.plannedOn);
 
-/** The draft line for a card: its own call-off instalment, or the quantity none calls off. */
 const lineFor = (c: DeliveryCard): DraftDespatchLineInput => ({
   salesOrderLineId: c.salesOrderLineId,
   quantity: c.quantity,
@@ -231,23 +218,29 @@ function MakeBolForm({
       </DialogHead>
       <fieldset className="grid gap-2">
         <legend className="mb-1.5 text-sm font-medium">On this BOL</legend>
-        <BolLine card={card} checked disabled onChange={() => {}} />
-        {others.map((c) => {
+        {[card, ...others].map((c) => {
           const key = cardKey(c);
+          const id = `bol-line-${key}`;
           return (
-            <BolLine
-              key={key}
-              card={c}
-              checked={ticked.has(key)}
-              onChange={(on) =>
-                setTicked((prev) => {
-                  const next = new Set(prev);
-                  if (on) next.add(key);
-                  else next.delete(key);
-                  return next;
-                })
-              }
-            />
+            <div key={key} className="flex items-center gap-2 text-sm">
+              <Checkbox
+                id={id}
+                checked={c === card || ticked.has(key)}
+                disabled={c === card}
+                onCheckedChange={(on) =>
+                  setTicked(
+                    new Set(on === true ? [...ticked, key] : [...ticked].filter((k) => k !== key)),
+                  )
+                }
+              />
+              <Label htmlFor={id} className="font-normal">
+                <span className="font-mono font-semibold">{orderText(c)}</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {c.partNo} · {formatInteger(c.quantity)} · {c.pallets} plt
+                </span>
+              </Label>
+            </div>
           );
         })}
       </fieldset>
@@ -300,36 +293,5 @@ function MakeBolForm({
         disabled={create.busy || blindStop}
       />
     </form>
-  );
-}
-
-function BolLine({
-  card,
-  checked,
-  disabled,
-  onChange,
-}: {
-  readonly card: DeliveryCard;
-  readonly checked: boolean;
-  readonly disabled?: boolean;
-  readonly onChange: (on: boolean) => void;
-}) {
-  const id = `bol-line-${cardKey(card)}`;
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <Checkbox
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={(v) => onChange(v === true)}
-      />
-      <Label htmlFor={id} className="font-normal">
-        <span className="font-mono font-semibold">{orderText(card)}</span>
-        <span className="text-muted-foreground">
-          {" "}
-          · {card.partNo} · {formatInteger(card.quantity)} · {card.pallets} plt
-        </span>
-      </Label>
-    </div>
   );
 }

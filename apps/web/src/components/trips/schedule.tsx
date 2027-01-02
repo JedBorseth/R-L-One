@@ -37,6 +37,7 @@ function TripPicker({
   /** Planned trips it can go on. */
   readonly trips: ReadonlyArray<Trip>;
 }) {
+  const plan = useToldSave(planOrderLinesMutation, [tripsKey]);
   if (row.tripNo !== null && row.tripStatus !== "planned")
     return (
       <span>
@@ -45,7 +46,33 @@ function TripPicker({
     );
   return (
     <span className="inline-flex items-center gap-1">
-      <TripSelect row={row} trips={trips} />
+      <Choice
+        value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
+        onChange={async (value) => {
+          const tripNo = value === NOT_PLANNED ? null : Number(value);
+          if (await plan({ tripNo, salesOrderLineIds: [row.salesOrderLineId] }))
+            toast.success(
+              `Order ${orderText(row)} ${tripNo === null ? "taken off its trip" : `on ${tripLabel(tripNo)}`}`,
+            );
+        }}
+        options={[
+          [NOT_PLANNED, "Not planned"],
+          row.tripNo !== null &&
+            !trips.some((t) => t.tripNo === row.tripNo) && [String(row.tripNo), tripText(row)],
+          ...trips.map(
+            (t) =>
+              [
+                String(t.tripNo),
+                <>
+                  {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
+                </>,
+              ] as const,
+          ),
+        ]}
+        size="sm"
+        className="h-8 w-32 in-data-fit-tight:w-30"
+        aria-label={`Trip for order ${orderText(row)}`}
+      />
       {row.tripNo !== null && (
         // The picker already says which trip: an icon leaves the table room at 1280 px.
         <TripLink tripNo={row.tripNo} tripDate={row.tripDate}>
@@ -77,45 +104,6 @@ function WhereCell({ row }: { readonly row: ScheduleRow }) {
     <span className="whitespace-nowrap">
       <JobLink woNo={row.worksOrderNo} /> · {whereText(row)}
     </span>
-  );
-}
-
-function TripSelect({
-  row,
-  trips,
-}: {
-  readonly row: ScheduleRow;
-  readonly trips: ReadonlyArray<Trip>;
-}) {
-  const plan = useToldSave(planOrderLinesMutation, [tripsKey]);
-  return (
-    <Choice
-      value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
-      onChange={async (value) => {
-        const tripNo = value === NOT_PLANNED ? null : Number(value);
-        if (await plan({ tripNo, salesOrderLineIds: [row.salesOrderLineId] }))
-          toast.success(
-            `Order ${orderText(row)} ${tripNo === null ? "taken off its trip" : `on ${tripLabel(tripNo)}`}`,
-          );
-      }}
-      options={[
-        [NOT_PLANNED, "Not planned"],
-        row.tripNo !== null &&
-          !trips.some((t) => t.tripNo === row.tripNo) && [String(row.tripNo), tripText(row)],
-        ...trips.map(
-          (t) =>
-            [
-              String(t.tripNo),
-              <>
-                {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
-              </>,
-            ] as const,
-        ),
-      ]}
-      size="sm"
-      className="h-8 w-32 in-data-fit-tight:w-30"
-      aria-label={`Trip for order ${orderText(row)}`}
-    />
   );
 }
 

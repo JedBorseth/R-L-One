@@ -46,7 +46,6 @@ function DayPrint({
   readonly doc: TripDocumentKind;
   readonly title: string;
 }) {
-  // The day's trips, then each one's sheet.
   const atom = useMemo(
     () =>
       Atom.readable((get) =>

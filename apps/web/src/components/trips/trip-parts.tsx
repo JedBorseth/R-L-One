@@ -8,7 +8,6 @@ import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 
-/** A square button at the end of a stop's row. */
 export function RowButton(props: ComponentProps<typeof Button>) {
   return <Button variant="ghost" size="icon" className="size-8" {...props} />;
 }
@@ -32,7 +31,6 @@ export function NotOnMap({
   );
 }
 
-/** The buttons that move a stop earlier or later on its trip. */
 export function MoveButtons({
   name,
   first,
@@ -68,10 +66,7 @@ export function ShipLineButton({ trip, line }: { readonly trip: Trip; readonly l
   return (
     <ShipButton
       target={{
-        customerCode: line.customerCode,
-        orderNo: line.orderNo,
-        lineNo: line.lineNo,
-        salesOrderLineId: line.salesOrderLineId,
+        ...line,
         callOffSeq: null,
         tripNo: trip.tripNo,
         onTrip: trip.status === "planned" ? trip.tripNo : null,

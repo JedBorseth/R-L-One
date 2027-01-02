@@ -36,10 +36,7 @@ const keyOf = (place: Unplaced) => `${place.customerCode}|${place.deliveryAddres
 const HOW =
   "Look each up on Google Maps, copy the link from the address bar once the place is open, and paste it here. It is kept on the address for next time.";
 
-/**
- * The addresses a plan leaves out because RL One doesn't know where they are, each once. RL One
- * calls no map service itself (docs/transport.md).
- */
+/** RL One calls no map service itself (docs/transport.md): staff paste each place in. */
 export function UnmappedStops({
   stops,
   all,
@@ -76,7 +73,6 @@ export function UnmappedStops({
   );
 }
 
-/** How many of the list show before "Show all". */
 const FIRST = 5;
 
 /** What is to go there: "2 BOLs and 1 order line, next 12/11/26". */
@@ -88,7 +84,6 @@ const waitingText = (place: UnmappedPlace) =>
     .filter(Boolean)
     .join(" and ")}, next ${formatDate(place.nextOn)}`;
 
-/** Every address with something to deliver on our trucks and no place on the map, whatever its day. */
 export function UnmappedPlaces() {
   const places = AsyncResult.getOrElse(useAtomValue(unmappedPlacesAtom), () => []);
   const [all, setAll] = useState(false);
@@ -132,7 +127,6 @@ function UnmappedAddress({
   onSaved,
 }: {
   readonly place: Unplaced;
-  /** What is to go there. */
   readonly waiting?: string;
   readonly onSaved: () => void;
 }) {

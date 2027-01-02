@@ -14,7 +14,6 @@ import { counted, pickupItemText, pickupQtyText, type TripRow, weightText } from
 
 // Collection stops on a delivery trip: docs/transport.md, "Collection stops".
 
-/** What a collection stop is: the supplier, where, what to pick up, when. */
 function PickupSummary({ pickup }: { readonly pickup: TripPickup }) {
   const quick = pickup.kind !== "collect";
   const place = quick
@@ -79,7 +78,6 @@ export const pickupPlaces = (rows: ReadonlyArray<TripRow>) => {
   return places;
 };
 
-/** A collection stop on the trip card, with its own move, edit and remove buttons. */
 export function PickupRow({
   trip,
   pickup,

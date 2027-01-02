@@ -83,10 +83,8 @@ const TripLeaveCheck = openedLater(() =>
   import("@/components/trips/trip-leave-check").then((m) => m.TripLeaveCheck),
 );
 
-/** The town a stop is in. */
 const placeOf = (stop: Pick<TripStop, "deliverTo">) => formatPlace(stop.deliverTo)[0] ?? "";
 
-/** A stop, or a line planned on a trip: whose it is and where it goes, then `facts` about it. */
 function Summary({
   of,
   name = of.customerName,
@@ -162,7 +160,6 @@ const deliveredText = (
     .filter(Boolean)
     .join(" · ");
 
-/** What a stop is: who, where, when, how big. */
 export function StopSummary({
   stop,
   tripDate = stop.despatchDate,
@@ -283,7 +280,6 @@ const NEXT: Record<TripStatus, ReadonlyArray<Move>> = {
   done: [{ status: "dispatched", label: "Not back yet", hint: "The trip goes back to Out" }],
 };
 
-/** A warning about the load, in a box of its own. */
 function Warning({ children }: { readonly children: ReactNode }) {
   return (
     <p className="bg-warning-soft text-warning-ink flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
@@ -293,7 +289,6 @@ function Warning({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** What the trip prints to, and where its links go, at its foot. */
 function FootLink({ children }: { readonly children: ReactNode }) {
   return (
     <Button variant="outline" size="sm" asChild>
@@ -317,12 +312,10 @@ export function TripCard({
   comments,
 }: {
   readonly trip: Trip;
-  /** A link opened the day for this trip: it is picked out and scrolled to. */
   readonly picked?: boolean;
   readonly plant: GeoPoint | null;
   readonly canEdit: boolean;
   readonly onEdit: () => void;
-  /** How many comments the trip has, for its comment button. */
   readonly comments: number;
 }) {
   const setStops = useToldSave(setTripStopsMutation, [tripsKey]);
@@ -354,6 +347,11 @@ export function TripCard({
   const saving = useRef(false);
   // The stops as last saved here, until the saved trip has loaded.
   const known = useRef<ReadonlyArray<number> | null>(null);
+  const settle = () => {
+    latest.current = null;
+    known.current = null;
+    setChanged(null);
+  };
   const rows = changed?.rows ?? tripRows(trip);
   const saveRows = async (
     next: ReadonlyArray<TripRow>,
@@ -381,9 +379,7 @@ export function TripCard({
         seen,
       });
       if (!saved) {
-        latest.current = null;
-        known.current = null;
-        setChanged(null);
+        settle();
         break;
       }
       seen = stops;
@@ -391,12 +387,8 @@ export function TripCard({
     }
     saving.current = false;
   };
-  // The saved trip has loaded: show it.
   useEffect(() => {
-    if (saving.current) return;
-    latest.current = null;
-    known.current = null;
-    setChanged(null);
+    if (!saving.current) settle();
   }, [trip]);
   const [pickupTarget, setPickupTarget] = useState<PickupTarget | null>(null);
   const bolNos = stopBols(trip.stops);
@@ -664,7 +656,27 @@ export function TripCard({
           <ul className="divide-y">
             {trip.lines.map((line) => (
               <li key={line.salesOrderLineId} className="flex flex-wrap items-center gap-3 py-2">
-                <PlannedLineSummary line={line} />
+                <Summary
+                  of={line}
+                  className="flex-1"
+                  instructions={instructionsOf([line])}
+                  facts={
+                    <>
+                      {line.customerPo && <span>PO {line.customerPo}</span>}
+                      <OrderLink orderNo={line.orderNo}>
+                        Order {line.orderNo}/{line.lineNo}
+                      </OrderLink>
+                      <span>{line.partNo}</span>
+                      {placeOf(line) && <span>{placeOf(line)}</span>}
+                      <span>Due {formatDate(line.dueOn)}</span>
+                      <DeliveryTime of={line} />
+                      <span className="tabular">{qty(line.quantity)}</span>
+                      <span className="tabular">{counted(line.pallets, "pallet")}</span>
+                      <span className="tabular">{weightText(line.weightLb, true)}</span>
+                      {restrictionsOf(line)}
+                    </>
+                  }
+                />
                 <ShipLineButton trip={trip} line={line} />
                 {editable && (
                   <RowButton
@@ -763,33 +775,5 @@ export function TripCard({
         </p>
       )}
     </article>
-  );
-}
-
-/** An order line planned onto a trip: who, what, how much, due when. */
-function PlannedLineSummary({ line }: { readonly line: TripLine }) {
-  const place = placeOf(line);
-  return (
-    <Summary
-      of={line}
-      className="flex-1"
-      instructions={instructionsOf([line])}
-      facts={
-        <>
-          {line.customerPo && <span>PO {line.customerPo}</span>}
-          <OrderLink orderNo={line.orderNo}>
-            Order {line.orderNo}/{line.lineNo}
-          </OrderLink>
-          <span>{line.partNo}</span>
-          {place && <span>{place}</span>}
-          <span>Due {formatDate(line.dueOn)}</span>
-          <DeliveryTime of={line} />
-          <span className="tabular">{qty(line.quantity)}</span>
-          <span className="tabular">{counted(line.pallets, "pallet")}</span>
-          <span className="tabular">{weightText(line.weightLb, true)}</span>
-          {restrictionsOf(line)}
-        </>
-      }
-    />
   );
 }

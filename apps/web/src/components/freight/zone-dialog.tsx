@@ -5,11 +5,12 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogHead, submits } from "@/components/dialog-parts";
+import { submits } from "@/components/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
+import { FormDialog } from "@/components/trips/form-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useSave } from "@/lib/use-save";
 import { freightKey, saveFreightZoneMutation, zoneCodesAtom } from "@/rpc/freight";
@@ -20,37 +21,31 @@ export type ZoneTarget =
   | { readonly kind: "edit"; readonly row: FreightZone }
   | null;
 
-/** Put a zone on the freight rate card, or change its rates and cities. */
 export function FreightZoneDialog({
   target,
   taken,
   onOpenChange,
 }: {
   readonly target: ZoneTarget;
-  /** Zones already on the card. */
   readonly taken: ReadonlyArray<string>;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHead
-          title={
-            target?.kind === "edit" ? `Freight zone ${target.row.zoneCode}` : "New freight zone"
-          }
-        >
-          What a delivery to the zone costs, in Canadian dollars. A service left blank is not
-          offered.
-        </DialogHead>
-        {target && (
-          <ZoneForm
-            row={target.kind === "edit" ? target.row : null}
-            taken={taken}
-            onDone={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={target !== null}
+      onOpenChange={onOpenChange}
+      className="sm:max-w-xl"
+      title={target?.kind === "edit" ? `Freight zone ${target.row.zoneCode}` : "New freight zone"}
+      about="What a delivery to the zone costs, in Canadian dollars. A service left blank is not offered."
+    >
+      {target && (
+        <ZoneForm
+          row={target.kind === "edit" ? target.row : null}
+          taken={taken}
+          onDone={() => onOpenChange(false)}
+        />
+      )}
+    </FormDialog>
   );
 }
 

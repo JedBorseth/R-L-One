@@ -181,7 +181,6 @@ function DayButton({
   return <Button variant="outline" size="icon" className="size-9" aria-label={label} {...button} />;
 }
 
-/** The day's paperwork, every trip in one print: pick lists, drop lists, and the BOLs on them. */
 function PrintDay({ date, trips }: { readonly date: string; readonly trips: ReadonlyArray<Trip> }) {
   const bols = trips.flatMap((t) => stopBols(t.stops));
   return (
@@ -225,7 +224,6 @@ function BoardView({
     board.trips.map((t) => String(t.tripNo)),
   );
 
-  // The BOLs ticked to go on together, and those being saved to a trip now.
   const [ticked, setTicked] = useState<ReadonlyArray<number>>([]);
   const [adding, setAdding] = useState<ReadonlyArray<number>>([]);
   const free = board.waiting.map((s) => s.despatchNo).filter((no) => !adding.includes(no));

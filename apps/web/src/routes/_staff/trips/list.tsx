@@ -69,7 +69,6 @@ const columns: ReadonlyArray<Column<Trip>> = [
   },
 ];
 
-/** Trips across days (OrderlineBOX's Delivery Trips summary, PCKm028). */
 function TripListPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();

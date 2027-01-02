@@ -52,7 +52,6 @@ export function StopDialog({
   );
 }
 
-/** A picked address, to fill the form with. */
 interface Filled {
   readonly name: string;
   readonly address: string;
@@ -182,7 +181,6 @@ function QuickStopForm({ request, onClose }: FormProps) {
   );
 }
 
-/** A customer, then its account address or one of its delivery addresses. */
 function CustomerAddressPicker({ onPick }: { readonly onPick: (filled: Filled) => void }) {
   const [code, setCode] = useState<string | null>(null);
   return (
@@ -193,20 +191,23 @@ function CustomerAddressPicker({ onPick }: { readonly onPick: (filled: Filled) =
         allowNone={false}
         placeholder="Pick a customer"
       />
-      {code && <CustomerAddresses key={code} code={code as CustomerCode} onPick={onPick} />}
+      {code && <CustomerAddresses key={code} code={code} onPick={onPick} />}
     </div>
   );
 }
 
-function CustomerAddresses({
-  code,
-  onPick,
-}: {
-  readonly code: CustomerCode;
+interface AddressesProps {
+  readonly code: string;
   readonly onPick: (filled: Filled) => void;
-}) {
-  const customer = AsyncResult.getOrElse(useAtomValue(customerAtom(code)), () => null);
-  const addresses = AsyncResult.getOrElse(useAtomValue(deliveryAddressesAtom(code)), () => []);
+}
+
+function CustomerAddresses({ code, onPick }: AddressesProps) {
+  const customerCode = code as CustomerCode;
+  const customer = AsyncResult.getOrElse(useAtomValue(customerAtom(customerCode)), () => null);
+  const addresses = AsyncResult.getOrElse(
+    useAtomValue(deliveryAddressesAtom(customerCode)),
+    () => [],
+  );
   if (!customer) return null;
   return (
     <AddressChoice
@@ -218,7 +219,6 @@ function CustomerAddresses({
   );
 }
 
-/** A supplier, then its own address or one of its order / collection addresses. */
 function SupplierAddressPicker({ onPick }: { readonly onPick: (filled: Filled) => void }) {
   const [code, setCode] = useState("");
   return (
@@ -229,13 +229,7 @@ function SupplierAddressPicker({ onPick }: { readonly onPick: (filled: Filled) =
   );
 }
 
-function SupplierAddresses({
-  code,
-  onPick,
-}: {
-  readonly code: string;
-  readonly onPick: (filled: Filled) => void;
-}) {
+function SupplierAddresses({ code, onPick }: AddressesProps) {
   const supplier = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).find(
     (s) => s.code === code,
   );

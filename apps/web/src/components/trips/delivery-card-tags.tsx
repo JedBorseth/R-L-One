@@ -13,10 +13,9 @@ import { SettingsIcon, TagIcon, TagsIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -42,6 +41,7 @@ import {
 import { useBoard } from "./board-context";
 import { CardAction, MenuHeading, MenuItem } from "./board-parts";
 import { orderText } from "./delivery-board-order";
+import { FormDialog } from "./form-dialog";
 
 const TAG_CLASSES: Record<DeliveryTagColour, string> = {
   red: "bg-critical text-white",
@@ -68,11 +68,9 @@ export function TagChip({ tag }: { readonly tag: Pick<DeliveryTag, "name" | "col
   );
 }
 
-/** A card's tags, in the list's order. */
 export const tagsOf = (card: DeliveryCard, tags: ReadonlyArray<DeliveryTag>) =>
   tags.filter((t) => card.tagIds.includes(t.tagId));
 
-/** The card's tag button: tick or untick tags, or open the list to change it. */
 export function CardTagsMenu({ card }: { readonly card: DeliveryCard }) {
   const { tags, onManageTags } = useBoard();
   // Ticked one right after another, on this card or the next: each is saved, in turn.
@@ -150,7 +148,6 @@ export function CardTagsMenu({ card }: { readonly card: DeliveryCard }) {
   );
 }
 
-/** "Tags" above the board: opens the list of tags. */
 export function DeliveryTagsButton() {
   const [open, setOpen] = useState(false);
   if (!useAccess().canCall("saveDeliveryTag")) return null;
@@ -165,7 +162,6 @@ export function DeliveryTagsButton() {
   );
 }
 
-/** The board's tags: add one, rename or recolour one, or remove one from every card. */
 export function DeliveryTagsDialog({
   open,
   onOpenChange,
@@ -174,18 +170,23 @@ export function DeliveryTagsDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHead title="Delivery board tags">
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      className="sm:max-w-2xl"
+      title="Delivery board tags"
+      about={
+        <>
           Tags go on delivery cards, such as Rush or Morning. Removing a tag takes it off every
           card. A <strong>blind ship</strong> tag makes the delivery's BOL start blind (no RL
           Packaging name, logo or address), wherever it is made. A <strong>morning</strong> or{" "}
           <strong>afternoon</strong> tag is its delivery window on the BOL and for the driver.
-        </DialogHead>
-        {open && <TagList />}
-        <DialogButtons onCancel={() => onOpenChange(false)} cancel="Done" />
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {open && <TagList />}
+      <DialogButtons onCancel={() => onOpenChange(false)} cancel="Done" />
+    </FormDialog>
   );
 }
 

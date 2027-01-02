@@ -1,4 +1,12 @@
-import { type LucideIcon, MoreHorizontalIcon, MoveIcon, Trash2Icon } from "lucide-react";
+import { tripLabel } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
+import {
+  ExternalLinkIcon,
+  type LucideIcon,
+  MoreHorizontalIcon,
+  MoveIcon,
+  Trash2Icon,
+} from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 
-/** A small button under a delivery's card. */
 export function CardAction(props: ComponentProps<typeof Button>) {
   return (
     <Button
@@ -22,7 +29,6 @@ export function CardAction(props: ComponentProps<typeof Button>) {
   );
 }
 
-/** A small button at the foot of a lane. */
 export function LaneAction(props: ComponentProps<typeof Button>) {
   return (
     <Button
@@ -80,6 +86,21 @@ export function MenuItem({
 
 export const DeleteItem = (props: ItemProps) => (
   <MenuItem icon={Trash2Icon} variant="destructive" {...props} />
+);
+
+export const OpenTripItem = ({
+  date,
+  tripNo,
+}: {
+  readonly date: string;
+  readonly tripNo: number;
+}) => (
+  <DropdownMenuItem asChild>
+    <Link to="/trips" search={{ date, trip: tripNo }}>
+      <ExternalLinkIcon />
+      Open {tripLabel(tripNo)}
+    </Link>
+  </DropdownMenuItem>
 );
 
 export const MoveItem = (props: ItemProps) => (

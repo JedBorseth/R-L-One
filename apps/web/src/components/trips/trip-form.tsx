@@ -8,12 +8,10 @@ import {
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
 
 const USUAL = "__usual";
@@ -40,38 +38,6 @@ interface TripValues {
   readonly driverCode?: string | null;
   readonly departAt: string | null;
   readonly notes: string;
-}
-
-/** The dialog of a new trip or of one to change. */
-export function TripFormDialog({
-  target,
-  onOpenChange,
-  title,
-  about,
-  children,
-}: {
-  readonly target:
-    | { readonly kind: "new" }
-    | { readonly kind: "edit"; readonly trip: { readonly tripNo: number } }
-    | null;
-  readonly onOpenChange: (open: boolean) => void;
-  /** What a new one is called. */
-  readonly title: string;
-  readonly about: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHead
-          title={target?.kind === "edit" ? `Edit ${tripLabel(target.trip.tripNo)}` : title}
-        >
-          {about}
-        </DialogHead>
-        {children}
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 /** A trip's truck, driver, leaving time and notes, and with `asksDay` its day. */

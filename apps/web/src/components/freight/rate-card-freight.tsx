@@ -16,7 +16,6 @@ import { formatMoneyIn } from "@/lib/format";
 import { freightRateCardAtom, proposeFreightAtom } from "@/rpc/freight";
 import { chargeItemsAtom } from "@/rpc/invoices";
 
-/** A delivery to price, and what to do with the charge it gives. */
 interface Delivery {
   readonly customerCode: string;
   /** Where the order goes; null for the account's own address. */
@@ -35,9 +34,8 @@ interface Delivery {
 }
 
 /**
- * "Work out freight" on an order's charges (docs/transport.md, "The zone rate card"): what the
- * rate card gives for the ship-to's zone, which staff add as a charge and can then change.
- * Nothing is added by itself. Shown once the rate card has a zone.
+ * "Work out freight" on an order's charges (docs/transport.md, "The zone rate card"): staff add it,
+ * or don't.
  */
 export function RateCardFreight(delivery: Delivery) {
   const { can, canCall } = useAccess();
