@@ -9,16 +9,15 @@ import type { PrintInk } from "./types/boxes/print.ts";
 import type { QuoteZoneFreight } from "./zone-freight.ts";
 
 /**
- * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
- * `QuoteEngine`: no I/O, no Effect, no DOM. The web app runs it on every keystroke for the
- * live price table; the server runs it again on save, so the stored results are always the
- * engine's, against the price books and rates in the database.
+ * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure `QuoteEngine`:
+ * the web app runs it on every keystroke, and the server again on save, so the stored results
+ * are always the engine's, against the price books and rates in the database.
  *
- * Units: inches for sizes (shown in decimals, to the sixteenth), sq ft and MSF (1000 sq ft) for
- * board, CAD for money unless a field says otherwise, percentages as numbers (32.5 = 32.5%).
+ * Units: inches for sizes, sq ft and MSF (1000 sq ft) for board, CAD for money unless a field
+ * says otherwise, percentages as numbers (32.5 = 32.5%).
  */
 
-/** How a bottom-table cell is shown. 'pct' values are percents (32.5), 'money4' is a price or cost each, 3 dp. */
+/** How a bottom-table cell is shown. 'money4' is a price or cost each, 3 dp. */
 export type CellFormat = "money" | "money4" | "int" | "pct" | "num" | "text";
 
 /** A row of the price-by-volume table, in the order the estimator reads it. */
@@ -38,12 +37,12 @@ export interface CalcRow {
 export interface OrderSheet {
   readonly key: string;
   readonly label: string;
-  /** Inches, the size ordered. */
+  /** The size ordered. */
   readonly sheetW: number;
   readonly sheetL: number;
   /** Pieces per sheet. */
   readonly up: number;
-  /** Pieces of this sheet in one finished unit (partition: long/short pieces; kit: per kit). */
+  /** Pieces of this sheet in one finished unit. */
   readonly piecesPerUnit: number;
   readonly oversPct: number;
   readonly sheetsNet: number;
@@ -53,7 +52,7 @@ export interface OrderSheet {
   readonly boardLabel: string;
   /** Used area ÷ ordered area, when known. */
   readonly yieldPct: number | null;
-  /** Corrugator scores across the sheet, e.g. "3.9375 – 8 – 3.9375" (order only, never on the quote). */
+  /** Corrugator scores across the sheet, "3.9375 – 8 – 3.9375" (never on the quote). */
   readonly scores?: string;
 }
 
@@ -62,7 +61,6 @@ export interface RollOrder {
   readonly key: string;
   readonly label: string;
   readonly grade: string;
-  /** Inches. */
   readonly rollW: number;
   readonly sheetL: number;
   /** Sheets cut off the roll, with overs. */
@@ -73,7 +71,6 @@ export interface RollOrder {
   readonly lbPerMsf: number;
   readonly lbs: number;
   readonly tons: number;
-  /** $ per ton, CAD. */
   readonly perTon: number;
 }
 
@@ -86,18 +83,18 @@ export interface CalcColumn {
   readonly qty: number;
   readonly sqft: number | null;
   readonly msf: number | null;
-  /** Full cost per unit, CAD. */
+  /** Full cost per unit. */
   readonly costPerPc: number;
-  /** Selling price per unit, CAD, from the engine's margin. */
+  /** Selling price per unit, from the engine's margin. */
   readonly pricePerPc: number;
   /** pricePerPc × qty (plus any per-order charges the engine adds). */
   readonly total: number;
   /** Real margin: (price − cost) ÷ price × 100. */
   readonly marginPct: number;
   /**
-   * The gross profit % `pricePerPc` was worked out at: the break's own (`BaseInputs.gpByCol`)
-   * or the quote's. The real margin differs from it by whatever the engine adds to the price
-   * afterwards (a printing add-on, banding, a discount, a minimum) and by rounding.
+   * The gross profit % `pricePerPc` was worked out at. The real margin differs from it by
+   * whatever the engine adds to the price afterwards (a printing add-on, banding, a discount, a
+   * minimum) and by rounding.
    */
   readonly gpPct: number;
   readonly labourHrs: number;
@@ -105,10 +102,9 @@ export interface CalcColumn {
   readonly values: Readonly<Record<string, number | string | null>>;
   readonly orderSheets: ReadonlyArray<OrderSheet>;
   /**
-   * Why the column's board has no price: no price book prices it and no $/MSF (or $/sheet)
-   * is typed. Its cost then leaves the board out, so its price must not go to a customer:
-   * the server refuses to send, win or convert a quote, or cost an item, at an unpriced
-   * break. Absent when the board is priced.
+   * Why the column's board has no price. Its cost then leaves the board out, so its price must
+   * not go to a customer: the server refuses to send, win or convert a quote, or cost an item,
+   * at an unpriced break. Absent when the board is priced.
    */
   readonly unpriced?: string;
 }
@@ -127,7 +123,6 @@ export interface NearBreak {
 export interface OneTimeCharge {
   readonly key: string;
   readonly label: string;
-  /** CAD. */
   readonly amount: number;
   readonly kind: (typeof quoteChargeKinds)[number];
   /**
@@ -135,12 +130,8 @@ export interface OneTimeCharge {
    * 0, and converting makes no charge of it unless someone enters the amount.
    */
   readonly toConfirm?: true;
-  /** Whose the tooling is, or how sure the amount is, when the quote says (`one-time.ts`). */
   readonly status?: ToolingStatus;
-  /**
-   * Only an order at one of these quantities needs it (a die used at some breaks only); left out
-   * when every break does.
-   */
+  /** Only an order at one of these needs it (a die used at some breaks only); none = every one. */
   readonly quantities?: ReadonlyArray<number>;
   /** The order that paid for it, on one already paid. */
   readonly paidOnOrder?: number;
@@ -148,9 +139,8 @@ export interface OneTimeCharge {
 
 /**
  * What the quote says about a plate, die or tooling beside its amount. "Pending" is `toConfirm`.
- * `on_file`, `paid` (with an earlier order of the item, `paid-tooling.ts`) and `customer` are never
- * charged; `shared` charges the amount typed, the customer's
- * share of it.
+ * `on_file`, `paid` (with an earlier order of the item, `paid-tooling.ts`) and `customer` are
+ * never charged; `shared` charges the amount typed, the customer's share of it.
  */
 export type ToolingStatus = "estimated" | "on_file" | "paid" | "customer" | "shared" | "one_time";
 
@@ -167,7 +157,7 @@ export interface Alternative {
 export interface CalcResult {
   readonly columns: ReadonlyArray<CalcColumn>;
   readonly rows: ReadonlyArray<CalcRow>;
-  /** Facts beside the table: blank size, sq ft per box, board picked, $/MSF, ... */
+  /** Facts beside the table: blank size, sq ft per box, board picked. */
   readonly summary: ReadonlyArray<{ readonly label: string; readonly value: string }>;
   readonly warnings: ReadonlyArray<string>;
   readonly nearBreaks: ReadonlyArray<NearBreak>;
@@ -212,24 +202,20 @@ export interface OtherPrice {
 export interface QuoteDescription {
   /** e.g. "RSC 12 × 10 × 8 ID". */
   readonly title: string;
-  /** Inches; null when the type has no box size. */
+  /** null when the type has no box size. */
   readonly dims: { readonly length: number; readonly width: number; readonly depth: number } | null;
   readonly dimsAre: "ID" | "OD" | null;
   /** Customer-facing spec lines: board, print, style details. */
   readonly lines: ReadonlyArray<string>;
   readonly boardLabel: string | null;
   /**
-   * Colours it prints, 0 when plain; left out when the type has no print. What the customer's
-   * copy prints in its Printed column when the quote's copy leaves it blank, so the column and
-   * the lines above always agree.
+   * Colours it prints, 0 when plain; left out when the type has no print. The customer's copy
+   * prints it in its Printed column when the quote's copy leaves that blank.
    */
   readonly colours?: number;
-  /** Which colours, when the quote says; printed by name beside the count. */
+  /** Which colours, when the quote says. */
   readonly inks?: ReadonlyArray<PrintInk>;
-  /**
-   * How it is joined ("Glued", "Stitched", "Taped"), when the quote's machines or steps say. What
-   * the customer's copy prints in its Join column when the quote's copy leaves it blank.
-   */
+  /** How it is joined ("Glued", "Stitched", "Taped"), for the copy's Join column, likewise. */
   readonly join?: string;
 }
 
@@ -252,95 +238,94 @@ export interface SpecRouteDraft {
   readonly words?: string;
 }
 
-/** What converting a quote writes to the spec and the job. */
-export interface SpecDraft {
-  /** Free-text style for the spec description, e.g. "RSC", "Pad", "Partition 4 × 6". */
-  readonly style: string;
-  readonly description: string;
-  /** Box size, inches (0 when not a box). */
-  readonly lengthIn: number;
-  readonly widthIn: number;
-  readonly depthIn: number;
-  /** Blank, inches. */
+interface StockSheetSize {
+  readonly w: number;
+  readonly l: number;
+}
+
+/** A flat blank, how it lies on its sheet, and the sheet bought for it. */
+interface BlankOnSheet {
   readonly blankWidthIn: number;
   readonly blankLengthIn: number;
-  /**
-   * The blank's size was set by hand on the quote (a box quote's Change sheet size), so the
-   * item keeps it as typed (its blank Manual) and its scores are not made to add up to it.
-   */
-  readonly blankManual?: boolean;
   readonly numberUp: number;
   /**
    * How the `numberUp` blanks sit on the ordered sheet: `across` its width (the deckle) by
-   * `along` its length (the chop). `turned` when the blank's length runs across the sheet
-   * (pads and die cut may turn; a slotted blank keeps its width across). Left out when the
-   * engine does not lay the sheet out; the convert then works it out from the sizes.
+   * `along` its length (the chop). `turned` when the blank's length runs across the sheet.
+   * Left out when the engine does not lay the sheet out; the convert then works it out.
    */
   readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
   /**
-   * The sheet ordered for the job, inches (rl-erp `toJob` materials): a stock size cut with
-   * trim, or a custom size ordered to fit (no trim, or a sheet set by hand). Left out when
-   * the engine orders no sheet for the spec's blank.
+   * The sheet ordered for the job: a stock size cut with trim, or a custom size ordered to fit
+   * (no trim, or a sheet set by hand). Left out when the engine orders none for the blank.
    */
   readonly orderedSheet?: {
     readonly widthIn: number;
     readonly lengthIn: number;
     readonly custom: boolean;
   };
-  /**
-   * The die: its finished size (every piece it cuts, edge to edge) and the trim round it on the
-   * ordered sheet. Left out when the quote does not say.
-   */
+}
+
+/** What converting writes to an item, whether the quote's own or one of its pieces. */
+interface ItemDraft extends BlankOnSheet {
+  readonly description: string;
   readonly dieSize?: SpecDieSize;
-  /** The glue tab the joint is made on, inches (slotted boxes and sleeves). */
-  readonly glueFlapIn?: number;
+  /** The stock sheet it is cut from: conversion prefers a stock board part of this size. */
+  readonly stockSheet?: StockSheetSize;
   readonly dieCut: boolean;
-  readonly printed: boolean;
-  readonly colours: number;
-  /** Which colours, when the quote says: the item's print colours. */
-  readonly inks?: ReadonlyArray<PrintInk>;
+  readonly handHoles?: SpecHandHoles;
   readonly board: BoardSpec | null;
-  /**
-   * The board the customer sends in (`board` is then null: there is none to buy). The job still
-   * runs in its flute.
-   */
-  readonly suppliedBoard?: BoardSpec;
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
-  readonly sheets: ReadonlyArray<OrderSheet>;
-  /**
-   * Chipboard partitions: the rolls the sheets come off, bought by weight (rl-erp round 22).
-   * Purchasing's `rollNeeds` and `raiseRollPurchaseOrder` turn them into a roll PO.
-   */
-  readonly rolls?: ReadonlyArray<RollOrder>;
-  /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
+  /** Job ticket lines for the office: blank to order and scores, layout, assembly notes. */
   readonly jobNotes: ReadonlyArray<string>;
   /**
-   * What the floor does that neither the route nor the packing shows ("Count and band"): printed
-   * on the job sheet, where `jobNotes` are for the office.
+   * What the floor does that neither the route nor the packing shows ("Count and band"), printed
+   * on the job sheet.
    */
   readonly floorNotes?: ReadonlyArray<string>;
+}
+
+/** What converting a quote writes to the spec and the job. */
+export interface SpecDraft extends ItemDraft {
+  /** Free-text style for the spec description, e.g. "RSC", "Pad", "Partition 4 × 6". */
+  readonly style: string;
+  /** Box size (0 when not a box). */
+  readonly lengthIn: number;
+  readonly widthIn: number;
+  readonly depthIn: number;
   /**
-   * Scores for the spec, inches, each part in order: corrugator scores across the blank
-   * width and slotter panels along its length. Only for blanks laid out from allowances.
+   * The blank's size was set by hand on the quote, so the item keeps it as typed (its blank
+   * Manual) and its scores are not made to add up to it.
+   */
+  readonly blankManual?: boolean;
+  /** The glue tab the joint is made on (slotted boxes and sleeves). */
+  readonly glueFlapIn?: number;
+  readonly printed: boolean;
+  readonly colours: number;
+  readonly inks?: ReadonlyArray<PrintInk>;
+  /** The board the customer sends in (`board` is then null). The job still runs in its flute. */
+  readonly suppliedBoard?: BoardSpec;
+  readonly sheets: ReadonlyArray<OrderSheet>;
+  /** Chipboard partitions: the rolls the sheets come off, bought by weight on a roll PO. */
+  readonly rolls?: ReadonlyArray<RollOrder>;
+  /**
+   * Each part in order: corrugator scores across the blank width and slotter panels along its
+   * length. Only for blanks laid out from allowances.
    */
   readonly scores?: {
     readonly mill: ReadonlyArray<number>;
     readonly cross: ReadonlyArray<number>;
-    /** Set by hand on the quote (a box quote's score editor), so the item keeps them as typed. */
+    /** Set by hand on the quote, so the item keeps them as typed. */
     readonly manual?: boolean;
     /** Cross score lines scored from the other side, each counted from 1 (set by hand only). */
     readonly reverse?: ReadonlyArray<number>;
   };
-  /**
-   * A laminated box: an inner sleeve glued to the outer, cut to the outer's blank and cross
-   * scores unless it has a size of its own (`innerSize`).
-   */
+  /** A laminated box: an inner sleeve glued to the outer. */
   readonly innerSleeve?: boolean;
   /**
-   * The inner sleeve's own size, inches: its blank (height across the flutes × length) and the
-   * panels along it, glue tab first (none for a sleeve cut to a typed blank). Omitted when the
-   * sleeve is the outer's size, so it is cut to the outer's blank and scores.
+   * The inner sleeve's own size: its blank (height across the flutes × length) and the panels
+   * along it, glue tab first (none for a sleeve cut to a typed blank). Left out when it is cut
+   * to the outer's blank and scores.
    */
   readonly innerSize?: {
     readonly blankWidthIn: number;
@@ -349,49 +334,31 @@ export interface SpecDraft {
   };
   /** Inner sleeves glued in one box, when more than one (a box joined from two sheets). */
   readonly innerPieces?: number;
-  /**
-   * What the quote says about the joint and how the box is closed, where it says anything:
-   * flat work (pads, sheets, partitions, die-cut blanks) has no joint; a glued or stitched box
-   * is closed that way. Omitted when the quote does not say.
-   */
+  /** Flat work has no joint ("none"); left out when the quote does not say. */
   readonly joint?: "internal" | "external" | "both" | "none";
   readonly closure?: "none" | "stitch" | "glue";
-  /** Pieces per pallet, when the quote holds it (box freight). */
   readonly palletQty?: number;
-  /** Pieces in a bundle, when the quote bundles them (box freight): the spec is bundled. */
+  /** Pieces in a bundle: the spec is then bundled. */
   readonly bundleQty?: number;
   /**
-   * The roll stock the job is sheeted from, as the quote names it ("40pt chipboard"), when it
-   * is cut from rolls rather than bought as board (`board` is then null): conversion matches
-   * it to a roll grade (Setup > Roll grades) and puts that grade on the item, so its jobs count
-   * in roll demand.
+   * The roll stock the job is sheeted from, as the quote names it ("40pt chipboard"; `board` is
+   * then null). Conversion matches it to a roll grade (Setup > Roll grades) and puts that on the
+   * item, so its jobs count in roll demand.
    */
   readonly rollGrade?: string;
   /** The number of the cutting die the quote names, existing or new. */
   readonly dieRef?: string;
-  /** Hand holes, when the quote prices them (a box quote's hand holes extra). */
-  readonly handHoles?: SpecHandHoles;
   readonly printMethod?: "flexo";
-  /**
-   * A stock sheet the quote cuts the job from (any box quote, a laminated box's outer, a
-   * custom quote's board line, partitions laid out on one), inches: conversion prefers a stock board part of this size.
-   */
-  readonly stockSheet?: { readonly w: number; readonly l: number };
-  /**
-   * A laminated box's inner sleeve: the board the quote priced it on. Conversion sets it as
-   * the spec's inner board, so the job sheet prints it.
-   */
+  /** The board a laminated box's inner sleeve was priced on: the spec's inner board. */
   readonly innerBoard?: {
     readonly board: BoardSpec;
     readonly boardLabel: string;
-    /** The stock sheet the sleeve is cut from, when the quote chose one. */
-    readonly stockSheet?: { readonly w: number; readonly l: number };
+    readonly stockSheet?: StockSheetSize;
   };
   /**
-   * A product made of pieces that each need their own blank (a partition's long and short
-   * pieces, a custom quote's board lines), or of several of one piece: conversion makes one item
-   * per piece and the product a kit of them (docs/quoting.md, "Pieces"). `route` is the finished
-   * unit's own steps (assembly); each piece carries the steps that cut it.
+   * A product made of pieces that each need their own blank, or of several of one piece:
+   * conversion makes one item per piece and the product a kit of them (docs/quoting.md,
+   * "Pieces"). `route` is the finished unit's own steps; each piece carries those that cut it.
    */
   readonly kit?: {
     readonly pieces: ReadonlyArray<SpecPieceDraft>;
@@ -400,8 +367,8 @@ export interface SpecDraft {
     readonly dieCut?: true;
   };
   /**
-   * Work a supplier does and parts bought in that the price includes (`price-extras.ts`): the
-   * floor has to see to them, so they go in the job notes. Outside work is a step as well.
+   * Work a supplier does and parts bought in that the price includes (`price-extras.ts`): they
+   * go in the job notes, for the floor to see to. Outside work is a step as well.
    */
   readonly outsideWork?: ReadonlyArray<{
     /** "extra": a Custom or Kitted quote's, which do not say whether it is work or a part. */
@@ -410,32 +377,18 @@ export interface SpecDraft {
     /** Outside work that is a step of the route: conversion adds the step. */
     readonly step?: QuotedOutsideWork;
   }>;
-  /**
-   * Pieces of the blank one unit takes, when the quote says (a partition's long pieces);
-   * left out for one. The item's own count, not its style's.
-   */
+  /** Pieces of the blank one unit takes; left out for one. The item's count, not its style's. */
   readonly piecesPerUnit?: number;
   /**
    * A second blank cut from sheets of its own, on the same board (a partition's short pieces
-   * when its pieces are cut separately, Trello card 121): the item's component 2.
+   * when its pieces are cut separately): the item's component 2.
    */
-  readonly second?: {
-    readonly blankWidthIn: number;
-    readonly blankLengthIn: number;
-    readonly numberUp: number;
-    readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
-    readonly orderedSheet?: {
-      readonly widthIn: number;
-      readonly lengthIn: number;
-      readonly custom: boolean;
-    };
-    readonly piecesPerUnit: number;
-  };
-  /** A partition's pieces and how they are cut, for the item page and job sheet (card 121). */
+  readonly second?: BlankOnSheet & { readonly piecesPerUnit: number };
+  /** A partition's pieces and how they are cut, for the item page and job sheet. */
   readonly partition?: SpecPartition;
 }
 
-/** A die's finished size and the trim round it (`dieWidth16ths`, `trimDeckle16ths` on the item). */
+/** A die's finished size (every piece it cuts, edge to edge) and the trim round it, both sides. */
 export interface SpecDieSize {
   readonly widthIn: number;
   readonly lengthIn: number;
@@ -444,41 +397,15 @@ export interface SpecDieSize {
 }
 
 /** One piece of a product made of several, as its own item (`SpecDraft.kit`). */
-export interface SpecPieceDraft {
+export interface SpecPieceDraft extends ItemDraft {
   /** Stable within the quote: "long", "short", "line0". */
   readonly key: string;
   /** "Long pieces", "Insert". */
   readonly label: string;
-  readonly description: string;
   /** Pieces in one finished unit. */
   readonly perUnit: number;
-  /** The piece, inches. */
-  readonly blankWidthIn: number;
-  readonly blankLengthIn: number;
-  readonly numberUp: number;
-  readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
-  readonly orderedSheet?: {
-    readonly widthIn: number;
-    readonly lengthIn: number;
-    readonly custom: boolean;
-  };
-  /**
-   * The die: its finished size (every piece it cuts, edge to edge) and the trim round it on the
-   * ordered sheet, inches, both sides together. Left out when the quote does not say.
-   */
-  readonly dieSize?: SpecDieSize;
-  readonly stockSheet?: { readonly w: number; readonly l: number };
-  readonly dieCut: boolean;
-  /** Hand holes cut in the piece itself. */
-  readonly handHoles?: SpecHandHoles;
-  /** What is printed on the piece: how many colours and which. Left out for a plain piece. */
+  /** What is printed on the piece; left out for a plain one. */
   readonly print?: { readonly colours: number; readonly inks?: ReadonlyArray<PrintInk> };
-  readonly board: BoardSpec | null;
-  readonly boardLabel: string | null;
-  readonly route: ReadonlyArray<SpecRouteDraft>;
-  readonly jobNotes: ReadonlyArray<string>;
-  /** Notes for its job sheet, as `SpecDraft.floorNotes`. */
-  readonly floorNotes?: ReadonlyArray<string>;
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */
@@ -489,10 +416,7 @@ export interface QuotingContext {
   readonly board: BoardPricer;
   /** "YYYY-MM-DD". */
   readonly today: string;
-  /**
-   * The same context at other exchange rates (a quote's own, `withQuoteRates`), its board
-   * priced again at the buying rate. Contexts built by hand may leave it out.
-   */
+  /** The same context at a quote's own exchange rates; contexts built by hand may leave it out. */
   readonly withRates?: (rates: {
     readonly fxUSDCAD: number;
     readonly usdSell: number;
@@ -512,22 +436,19 @@ export interface ColumnsInput {
   readonly small?: { readonly show: boolean; readonly qty: number };
 }
 
-/** The fields every quote type's inputs have. */
+/**
+ * The fields every quote type's inputs have. Each is left out when there is nothing in it, so an
+ * older quote reads back as it was saved.
+ */
 export interface BaseInputs {
   readonly columns: ColumnsInput;
-  /**
-   * Gross profit % chosen for single price breaks, by column key (`CalcColumn.key`). A break
-   * not listed takes the quote's own gross profit (`CalcColumn.gpPct` is the one used).
-   */
+  /** Gross profit % chosen for single breaks, by column key; the others take the quote's own. */
   readonly gpByCol?: Readonly<Record<string, number>>;
-  /**
-   * Plates, dies and tooling the type has no field of its own for (`one-time.ts`), billed
-   * once. Left out when there are none, so an older quote reads back as it was saved.
-   */
+  /** Plates, dies and tooling the type has no field of its own for (`one-time.ts`), billed once. */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
   /**
    * The item's first order, which paid for the tooling whose status is "paid"
-   * (`paid-tooling.ts`). Set when an ordered item is requoted or copied; left out on any other.
+   * (`paid-tooling.ts`). Set when an ordered item is requoted or copied.
    */
   readonly toolingPaidOn?: number;
   /**
@@ -540,35 +461,25 @@ export interface BaseInputs {
    * no longer carries the charge), so it is billed here again.
    */
   readonly toolingBilledAgain?: { readonly orderNo: number; readonly cancelled: boolean };
-  /**
-   * Pieces per pallet typed on a quote type that works out no pallet of its own
-   * (`pallet-quantity.ts`). Left out when none is typed.
-   */
+  /** Typed on a quote type that works out no pallet of its own (`pallet-quantity.ts`). */
   readonly piecesPerPallet?: number;
-  /** The colours a partition or sheet is printed in (`job-print.ts`); left out when plain. */
+  /** The colours a partition or sheet is printed in (`job-print.ts`). */
   readonly jobPrint?: JobPrint;
   /**
    * The Boxes rates' extras ticked on a type whose own calculation has no field for them, by key
-   * ("handholes", "band"; `rate-extras.ts`). Left out when none is ticked.
+   * ("handholes", "band"; `rate-extras.ts`).
    */
   readonly rateExtras?: ReadonlyArray<string>;
-  /** Outside work and bought-in parts in the unit price (`price-extras.ts`); left out when none. */
+  /** Outside work and bought-in parts in the unit price (`price-extras.ts`). */
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
   /**
    * What Setup said when these inputs copied their rates from it (`copied-rates.ts`), so a
-   * figure somebody typed can be told from one that was copied. Left out on types that copy none
-   * and on quotes saved before it was kept.
+   * figure somebody typed can be told from one that was copied.
    */
   readonly setupFigures?: SetupFigures;
-  /**
-   * $ an hour the price is to earn, in place of a margin (`hourly.ts`). Left out when the price
-   * is worked out from the gross profit.
-   */
+  /** $ an hour the price is to earn, in place of a margin (`hourly.ts`). */
   readonly targetHourly?: number;
-  /**
-   * The freight zone picked from the rate card, with its rates (`zone-freight.ts`): what the
-   * delivered price is worked out from. Left out when none is picked.
-   */
+  /** The freight zone picked from the rate card, with its rates (`zone-freight.ts`). */
   readonly zoneFreight?: QuoteZoneFreight;
 }
 
@@ -581,7 +492,7 @@ export interface PriceExtra {
   readonly cost: number;
   /**
    * A supplier's price at each quantity, smallest first, in place of `cost` (the first of them): a
-   * break takes the price of the largest quantity it reaches. Left out for one cost at every break.
+   * break takes the price of the largest quantity it reaches.
    */
   readonly costs?: ReadonlyArray<{ readonly quantity: number; readonly cost: number }>;
   readonly per: "piece" | "order";
@@ -598,8 +509,8 @@ export interface PriceExtra {
   /** The customer's copy names it; left out, only staff see it. */
   readonly printed?: true;
   /**
-   * Outside work's process (Setup > Codes, Outside processes), "" for no step of its own; left
-   * out, it is read from the label (`outsideProcessOf`).
+   * Outside work's process (Setup > Codes), "" for no step of its own; left out, it is read from
+   * the label (`outsideProcessOf`).
    */
   readonly process?: string;
 }
@@ -631,7 +542,6 @@ export interface JobPrint {
 export interface OneTimeInput {
   /** What it is: "Cutting die", "Printing plates". */
   readonly label: string;
-  /** CAD. */
   readonly amount: number;
   readonly toConfirm?: true;
   readonly status?: ToolingStatus;
@@ -649,9 +559,8 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
   readonly ratesKey: string;
   /** Column modes offered; the first is the default. */
   readonly columnModes: ReadonlyArray<"qty" | "sqft">;
-  /** What a unit is called: "boxes", "pads", "partitions", "kits". */
+  /** What a unit is called: "boxes", "pads". */
   readonly unit: string;
-  /** A believable starting quote. */
   defaults(ctx: QuotingContext): I;
   /** Tolerant read of stored or typed inputs: anything missing or invalid takes its default. */
   normalize(raw: unknown, ctx: QuotingContext): I;
@@ -660,10 +569,7 @@ export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
    * somebody typed (`copied-rates.ts`). Only on types that copy any.
    */
   atTodaysRates?(inputs: I, ctx: QuotingContext): I;
-  /**
-   * The same job at the quote's second price (`CalcResult.otherPrice`): a partition shipped the
-   * other way. Only on types that give one.
-   */
+  /** The same job at the quote's second price (`CalcResult.otherPrice`), on types that give one. */
   otherWay?(inputs: I): I;
   calc(inputs: I, ctx: QuotingContext): CalcResult;
   describe(inputs: I, ctx: QuotingContext): QuoteDescription;
