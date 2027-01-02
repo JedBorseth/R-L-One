@@ -22,6 +22,7 @@ import { staffWhere } from "./recipients.ts";
 
 const readAlerts = rowsAs(StaffAlert);
 const readImages = rowsOf({
+  fileName: Schema.String,
   contentType: Schema.String,
   storageKey: Schema.NullOr(Schema.String),
   content: Schema.NullOr(Schema.Uint8Array),
@@ -152,13 +153,14 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
       });
 
       /**
-       * Picture `id` of an alert, read whole (they are small), for someone the alert was sent to or an admin
-       * (`users.manage`); for anyone else it isn't there.
+       * Picture `id` of an alert, read whole (they are small), for someone the alert was sent to or
+       * an admin (`users.manage`); for anyone else it isn't there.
        */
       const openImage = Effect.fn("StaffAlerts.openImage")(function* (id: number) {
         const user = yield* CurrentUser;
         const [image] = yield* sql`
-          SELECT i.content_type AS "contentType", i.storage_key AS "storageKey", i.content
+          SELECT i.file_name AS "fileName", i.content_type AS "contentType",
+                 i.storage_key AS "storageKey", i.content
           FROM staff_alert_images i
           WHERE i.id = ${id}
             AND (${user.can("users.manage")}::boolean
@@ -169,7 +171,7 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
         if (!image || !data) {
           return yield* notFound("AlertPicture", id);
         }
-        return { contentType: image.contentType, data };
+        return { fileName: image.fileName, contentType: image.contentType, data };
       });
 
       return {
