@@ -1,8 +1,6 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { StockLedger } from "../src/shared/index.ts";
+import { boardPallet, newStockJob } from "./records.ts";
 import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
@@ -11,49 +9,20 @@ import { fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
  * "Material issue complete".
  */
 
-const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
-const decodePallets = Rows(
-  Schema.Struct({
-    quantity: Schema.Number,
-    warehouseCode: Schema.NullOr(Schema.String),
-    locationCode: Schema.String,
-  }),
-);
-
 /** A stock job for 1000 on one machine, its spec on a stock sheet with 600 sheets issued. */
 const newJob = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const machine = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-  const board = yield* fixtures.boardPart();
-  yield* sql`
-    UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-    WHERE id = ${spec.specVersionId}
-  `;
-  const { woNo } = yield* rpc.createStockWorksOrder({
-    partId,
-    quantity: 1000,
-    dueOn: "2033-03-03" as IsoDate,
-  });
-  const palletId = yield* (yield* StockLedger).receive({
-    type: "adjustment",
-    partId: board.partId,
-    quantity: 600,
-    unitCost: 3.22,
-    reference: "test board",
-  });
-  yield* rpc.issueMaterial({ woNo, palletId, quantity: 600 });
-  const job = yield* rpc.getWorksOrder({ woNo });
-  const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-  return { woNo, operationId: job.operations[0]!.id, operatorCode };
-}).pipe(Effect.orDie);
+  const board = yield* boardPallet(600);
+  const version = { stockBoardPartId: board.partId };
+  const { woNo, op, m1, operatorCode } = yield* newStockJob({}, { machines: 1, version });
+  yield* rpc.issueMaterial({ woNo, palletId: board.palletId, quantity: 600 });
+  return { woNo, operationId: op(m1), operatorCode };
+});
 
 suite("booking a last step into stock", (it) => {
   it("books the step and its goods to stock in one go, on the pallet breakdown", function* () {
     const { woNo, operationId, operatorCode } = yield* newJob;
-    const warehouse = yield* fixtures.referenceCode("warehouse", "ZZWH2");
-    const location = yield* fixtures.referenceCode("location", "ZZBAY1");
+    const warehouseCode = yield* fixtures.referenceCode("warehouse", "ZZWH2");
+    const locationCode = yield* fixtures.referenceCode("location", "ZZBAY1");
     const done = yield* rpc.bookProductionToStock({
       booking: { operationId, goodQty: 1000, operatorCode, completeOperation: true },
       stock: {
@@ -61,8 +30,8 @@ suite("booking a last step into stock", (it) => {
         quantity: 1000,
         // 3 × 300 and 1 × 100, as the breakdown's lines expand.
         pallets: [{ quantity: 300 }, { quantity: 300 }, { quantity: 300 }, { quantity: 100 }],
-        warehouseCode: warehouse,
-        locationCode: location,
+        warehouseCode,
+        locationCode,
       },
     });
     expect(done.booking.goodQty).toBe(1000);
@@ -73,14 +42,14 @@ suite("booking a last step into stock", (it) => {
     expect(job).toMatchObject({ status: "complete", bookedToStockQty: 1000 });
     const pallets = yield* sql`
       SELECT quantity::float8 AS quantity, warehouse_code AS "warehouseCode",
-             location_code AS "locationCode"
+      location_code AS "locationCode"
       FROM pallets WHERE source_job_receipt_id = ${done.receipt.id} ORDER BY id
-    `.pipe(Effect.flatMap(decodePallets));
+    `;
     expect(pallets).toEqual([
-      { quantity: 300, warehouseCode: warehouse, locationCode: location },
-      { quantity: 300, warehouseCode: warehouse, locationCode: location },
-      { quantity: 300, warehouseCode: warehouse, locationCode: location },
-      { quantity: 100, warehouseCode: warehouse, locationCode: location },
+      { quantity: 300, warehouseCode, locationCode },
+      { quantity: 300, warehouseCode, locationCode },
+      { quantity: 300, warehouseCode, locationCode },
+      { quantity: 100, warehouseCode, locationCode },
     ]);
   });
 

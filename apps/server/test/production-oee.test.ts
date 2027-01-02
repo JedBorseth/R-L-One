@@ -2,7 +2,8 @@ import { describe, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { it as plain } from "vitest";
 import { machineOee, type OeeLine, plantOee } from "../src/production/ProductionReportRepo.ts";
-import { asRoles, day, fixtures, rpc, suite, zz } from "./support.ts";
+import { marchOf, newStockJob } from "./records.ts";
+import { asRoles, day, rpc, suite } from "./support.ts";
 
 const r4 = (v: number) => Math.round(v * 10_000) / 10_000;
 
@@ -108,16 +109,11 @@ describe("machineOee", () => {
   });
 });
 
-let year = 1960;
 /**
  * The reports cover every booking, so each test books in a year no other test does; a past one,
  * as a booking can't be dated in the future.
  */
-const freshYear = () => String(year++);
-
-/** 10:00 on a business day (Vancouver, PST in March). */
-const at = (date: string, hour = 10) =>
-  new Date(`${date}T${String(hour).padStart(2, "0")}:00:00-08:00`);
+let year = 1960;
 
 /**
  * A stock job routed over two fresh machines (crew 2, 1000 an hour, labour 80 an hour, no
@@ -125,35 +121,23 @@ const at = (date: string, hour = 10) =>
  * March, with downtime and waste reasons; one booking is corrected later.
  */
 const bookedWeek = Effect.gen(function* () {
-  const y = freshYear();
-  const customerCode = yield* fixtures.customer();
-  const m1 = yield* fixtures.machine();
-  const m2 = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-  const job = yield* rpc.createStockWorksOrder({
-    partId,
+  const { range, mon, tue, workingDays, at } = marchOf(year++);
+  const { woNo, m1, m2, op, operatorCode } = yield* newStockJob({
     quantity: 10_000,
-    dueOn: day(`${y}-03-31`),
+    dueOn: range.to,
   });
-  const opId = job.operations.find((o) => o.machineCode === m1)!.id;
-  const alice = yield* fixtures.referenceCode("operator", zz("OA"));
-  let monday = 8;
-  while (new Date(Date.UTC(Number(y), 2, monday)).getUTCDay() !== 1) monday++;
-  const mon = `${y}-03-${String(monday).padStart(2, "0")}`;
-  const tue = `${y}-03-${String(monday + 1).padStart(2, "0")}`;
+  const booking = { operationId: op(m1), operatorCode };
 
   yield* rpc.bookProduction({
-    operationId: opId,
+    ...booking,
     goodQty: 900,
     scrapQty: 100,
     wasteReasonCode: "SETUP",
     runHours: 1,
-    operatorCode: alice,
     bookedAt: at(mon, 9),
   });
   const broke = yield* rpc.bookProduction({
-    operationId: opId,
+    ...booking,
     goodQty: 1800,
     scrapQty: 200,
     wasteReasonCode: "RL",
@@ -161,27 +145,33 @@ const bookedWeek = Effect.gen(function* () {
     runHours: 2,
     downHours: 1,
     downtimeReasonCode: "MACHINE",
-    operatorCode: alice,
     bookedAt: at(tue, 9),
   });
   yield* rpc.bookProduction({
-    operationId: opId,
+    ...booking,
     goodQty: 400,
     runHours: 0.5,
     downHours: 0.5,
     downtimeReasonCode: "FORKLIFT",
-    operatorCode: alice,
     bookedAt: at(tue, 14),
   });
   // Corrected today: still Tuesday's, still for the machine-issues reason.
   yield* rpc.correctBooking({ bookingId: broke.id, downHours: 0.5 });
-  return { y, m1, m2, job, alice, mon, tue };
+  return {
+    range: { ...range, machineCode: m1 },
+    mon,
+    tue,
+    workingDays,
+    m1,
+    m2,
+    woNo,
+    operatorCode,
+  };
 });
 
 suite("downtime, waste and OEE reports", (it) => {
   it("lists down hours by reason with their cost, hidden without costs.view", function* () {
-    const { y, m1, m2, job, alice, tue } = yield* bookedWeek;
-    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const { range, m1, m2, woNo, operatorCode, tue } = yield* bookedWeek;
     const lines = yield* rpc.productionDowntime(range);
     // Down hours x (crew 2 x 80 + no fixed rate).
     expect(
@@ -197,7 +187,7 @@ suite("downtime, waste and OEE reports", (it) => {
       [tue, "FORKLIFT", "Waiting for forklift", 0.5, 1, 80],
       [tue, "MACHINE", "Machine issues", 1.5, 1, 240],
     ]);
-    expect(lines[0]).toMatchObject({ machineCode: m1, woNo: job.woNo, operatorCode: alice });
+    expect(lines[0]).toMatchObject({ machineCode: m1, woNo, operatorCode });
 
     const hidden = yield* rpc.productionDowntime(range).pipe(asRoles(["production"]));
     expect(hidden.map((l) => l.downCost)).toEqual([null, null]);
@@ -207,8 +197,7 @@ suite("downtime, waste and OEE reports", (it) => {
   });
 
   it("lists scrap by waste reason, with each machine's good and scrap", function* () {
-    const { y, m1, m2, mon, tue } = yield* bookedWeek;
-    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`), machineCode: m1 };
+    const { range, m1, m2, mon, tue } = yield* bookedWeek;
     const report = yield* rpc.productionWaste(range);
     expect(report.lines.map((l) => [l.day, l.reasonCode, l.scrapQty])).toEqual([
       [mon, "SETUP", 100],
@@ -225,14 +214,8 @@ suite("downtime, waste and OEE reports", (it) => {
   });
 
   it("works out each machine's OEE over the working calendar", function* () {
-    const { y, m1, m2 } = yield* bookedWeek;
-    const range = { from: day(`${y}-03-01`), to: day(`${y}-03-31`) };
-    const report = yield* rpc.productionOee({ ...range, machineCode: m1 });
-    let normalDays = 0;
-    for (let d = 1; d <= 31; d++) {
-      const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
-      if (dow >= 2 && dow <= 5) normalDays++;
-    }
+    const { range, m1, m2, workingDays } = yield* bookedWeek;
+    const report = yield* rpc.productionOee(range);
     // The catch-up Monday (8 h) and Tuesday (9.5 h) were worked; 2 h down.
     const availability = 15.5 / 17.5;
     const performance = 3.4 / 3.5;
@@ -241,7 +224,7 @@ suite("downtime, waste and OEE reports", (it) => {
       {
         machineCode: m1,
         machineDescription: "Test machine",
-        availableHours: normalDays * 9.5 + 8,
+        availableHours: workingDays * 9.5 + 8,
         daysWorked: 2,
         plannedHours: 17.5,
         setupHours: 0.5,

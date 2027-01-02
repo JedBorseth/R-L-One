@@ -51,7 +51,7 @@ const boardJob = (options: {
     };
   });
 
-type Plan = Parameters<typeof rpc.productionPlan>[0];
+type Plan = Partial<Parameters<typeof rpc.productionPlan>[0]>;
 
 /** The one job of this customer on the plan for the next 30 days. */
 const planOf = (job: { readonly customerCode: string }, more: Plan = {}) =>

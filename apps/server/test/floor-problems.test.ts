@@ -1,8 +1,8 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type IsoDate, type StaffUser } from "@rl-one/domain";
+import { businessDate, type ReportFloorProblemInput, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
+import { newStockJob, planStep } from "./records.ts";
+import { as, insert, refusedAs, rpc, staffNamed, suite, zz } from "./support.ts";
 
 /**
  * Problems reported from the shop floor tablets (Trello card 118): off until a line is turned
@@ -14,38 +14,38 @@ const today = businessDate();
 
 /** A stock job for 1000 over a new machine, planned for today, with a die on its item. */
 const newJob = Effect.gen(function* () {
-  const customerCode = yield* fixtures.customer();
-  const machine = yield* fixtures.machine();
-  const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
-  const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
   const dieRef = zz("D").slice(0, 12);
-  yield* sql`
-    UPDATE spec_versions SET die_cut = true, die_ref = ${dieRef} WHERE id = ${spec.specVersionId}
-  `;
-  const job = yield* rpc.createStockWorksOrder({
-    partId,
-    quantity: 1000,
-    dueOn: "2033-03-03" as IsoDate,
-  });
-  yield* sql`
-    UPDATE job_operations SET planned_on = ${today}::date, sequence_on_day = 1
-    WHERE wo_no = ${job.woNo}
-  `;
-  const operationId = job.operations.find((o) => o.machineCode === machine)!.id;
-  return { woNo: job.woNo, machine, dieRef, operationId };
-}).pipe(Effect.orDie);
+  const { woNo, m1, op } = yield* newStockJob(
+    {},
+    { machines: 1, version: { dieCut: true, dieRef } },
+  );
+  yield* planStep(op(m1), today, 1);
+  /** Reports a problem on its step: one the machine still runs with, unless `more` says otherwise. */
+  const report = (
+    type: ReportFloorProblemInput["type"],
+    more: Partial<ReportFloorProblemInput> = {},
+  ) =>
+    rpc.reportFloorProblem({
+      machineCode: m1,
+      operationId: op(m1),
+      type,
+      stopped: false,
+      ...more,
+    });
+  const onTablet = rpc.machineFloorProblems({ machineCode: m1 });
+  const turn = (on: boolean) => rpc.setFloorProblemsOn({ machineCode: m1, on });
+  return { woNo, machine: m1, dieRef, report, onTablet, turn };
+});
 
 /** A photo kept in a job's Documents. */
 const photoOn = (woNo: number) =>
-  Effect.gen(function* () {
-    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-    const [row] = yield* sql<{ id: number }>`
-      INSERT INTO attachments (wo_no, file_name, content_type, size_bytes, content)
-      VALUES (${woNo}, 'Problem.jpg', 'image/jpeg', ${bytes.byteLength}, ${bytes})
-      RETURNING id
-    `;
-    return row!.id;
-  }).pipe(Effect.orDie);
+  insert("attachments", {
+    woNo,
+    fileName: "Problem.jpg",
+    contentType: "image/jpeg",
+    sizeBytes: 7,
+    content: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]),
+  });
 
 /** What someone's bell shows about problems: "label: excerpt". */
 const problemAlerts = (user: StaffUser) =>
@@ -62,24 +62,17 @@ suite("problems from the shop floor", (it) => {
   it("is off until a line is turned on", function* () {
     const job = yield* newJob;
 
-    expect((yield* rpc.machineFloorProblems({ machineCode: job.machine })).on).toBe(false);
-    const refused = yield* rpc
-      .reportFloorProblem({
-        machineCode: job.machine,
-        operationId: job.operationId,
-        type: "machine",
-        stopped: true,
-      })
-      .pipe(Effect.exit);
-    expect(Exit.isFailure(refused)).toBe(true);
-    expect(JSON.stringify(refused)).toContain("does not take problem reports");
+    expect((yield* job.onTablet).on).toBe(false);
+    yield* job
+      .report("machine", { stopped: true })
+      .pipe(refusedAs("InvalidState", "does not take problem reports"));
 
-    const on = yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
+    const on = yield* job.turn(true);
     expect(on.machines.find((m) => m.machineCode === job.machine)?.on).toBe(true);
-    expect((yield* rpc.machineFloorProblems({ machineCode: job.machine })).on).toBe(true);
+    expect((yield* job.onTablet).on).toBe(true);
 
-    yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: false });
-    expect((yield* rpc.machineFloorProblems({ machineCode: job.machine })).on).toBe(false);
+    yield* job.turn(false);
+    expect((yield* job.onTablet).on).toBe(false);
   });
 
   it("alerts Admin, Manager and Production when nobody is set for the kind", function* () {
@@ -88,15 +81,10 @@ suite("problems from the shop floor", (it) => {
     yield* staffNamed("ZZ Fallback manager", ["manager"]);
     yield* staffNamed("ZZ Fallback planner", ["production"]);
     yield* staffNamed("ZZ Fallback buyer", ["purchasing"]);
-    yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
+    yield* job.turn(true);
     yield* rpc.setFloorProblemRecipients({ type: "quality", emails: [], roles: [] });
 
-    const { alerted } = yield* rpc.reportFloorProblem({
-      machineCode: job.machine,
-      operationId: job.operationId,
-      type: "quality",
-      stopped: false,
-    });
+    const { alerted } = yield* job.report("quality");
     expect(new Set(alerted.filter((name) => name.startsWith("ZZ Fallback")))).toEqual(
       new Set(["ZZ Fallback admin", "ZZ Fallback manager", "ZZ Fallback planner"]),
     );
@@ -107,7 +95,7 @@ suite("problems from the shop floor", (it) => {
     const buyer = yield* staffNamed("ZZ Buyer", ["purchasing"]);
     const planner = yield* staffNamed("ZZ Planner", ["production"]);
     const driver = yield* staffNamed("ZZ Driver", ["driver"]);
-    yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
+    yield* job.turn(true);
 
     // Board problems go to the buyer by name; die problems to everyone in Production.
     const settings = yield* rpc.setFloorProblemRecipients({
@@ -123,50 +111,42 @@ suite("problems from the shop floor", (it) => {
 
     // A photo from another job is refused.
     const other = yield* newJob;
-    const stray = yield* rpc
-      .reportFloorProblem({
-        machineCode: job.machine,
-        operationId: job.operationId,
-        type: "board",
-        stopped: false,
-        attachmentId: yield* photoOn(other.woNo),
-      })
-      .pipe(Effect.exit);
-    expect(Exit.isFailure(stray)).toBe(true);
+    yield* job
+      .report("board", { attachmentId: yield* photoOn(other.woNo) })
+      .pipe(refusedAs("NotFound"));
 
     const photo = yield* photoOn(job.woNo);
-    const board = yield* rpc.reportFloorProblem({
-      machineCode: job.machine,
-      operationId: job.operationId,
-      type: "board",
+    const board = yield* job.report("board", {
       stopped: true,
       note: "  Sheets are warped  ",
       attachmentId: photo,
     });
-    expect(board.status).toBe("sent");
-    expect(board.woNo).toBe(job.woNo);
-    expect(board.machineCode).toBe(job.machine);
-    expect(board).toMatchObject({ stopped: true, note: "Sheets are warped", attachmentId: photo });
-    // The driver can't open jobs, so isn't alerted.
-    expect(board.alerted).toEqual(["ZZ Buyer"]);
+    expect(board).toMatchObject({
+      status: "sent",
+      woNo: job.woNo,
+      machineCode: job.machine,
+      stopped: true,
+      note: "Sheets are warped",
+      attachmentId: photo,
+      // The driver can't open jobs, so isn't alerted.
+      alerted: ["ZZ Buyer"],
+    });
 
     const alerts = yield* problemAlerts(buyer);
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0]?.label).toBe(`Job ${job.woNo} · ${job.machine}`);
-    expect(alerts[0]?.excerpt).toContain("Board · machine stopped");
-    expect(alerts[0]?.excerpt).toContain("photo");
-    expect(alerts[0]?.excerpt).toContain("Sheets are warped");
-    expect(alerts[0]?.path).toBe(`/floor-problems?problem=${board.id}`);
+    expect(alerts).toMatchObject([
+      {
+        label: `Job ${job.woNo} · ${job.machine}`,
+        path: `/floor-problems?problem=${board.id}`,
+      },
+    ]);
+    expect(alerts[0]!.excerpt).toContain("Board · machine stopped");
+    expect(alerts[0]!.excerpt).toContain("photo");
+    expect(alerts[0]!.excerpt).toContain("Sheets are warped");
     expect(yield* problemAlerts(planner)).toEqual([]);
     expect(yield* problemAlerts(driver)).toEqual([]);
 
     // A die problem fills in the die's number and goes to Production.
-    const die = yield* rpc.reportFloorProblem({
-      machineCode: job.machine,
-      operationId: job.operationId,
-      type: "die",
-      stopped: false,
-    });
+    const die = yield* job.report("die");
     expect(die.toolingNumber).toBe(job.dieRef);
     expect((yield* problemAlerts(planner)).map((a) => a.excerpt)[0]).toContain(`die ${job.dieRef}`);
 
@@ -178,42 +158,33 @@ suite("problems from the shop floor", (it) => {
       die.id,
       board.id,
     ]);
-    const queues = yield* rpc.workQueues({ asOf: today as IsoDate });
+    const queues = yield* rpc.workQueues({ asOf: today });
     expect(queues.floorProblemsOpen).toBeGreaterThanOrEqual(2);
   });
 
   it("goes from Sent to Seen to Fixed, with the reply shown on the tablet", function* () {
     const job = yield* newJob;
     const supervisor = yield* staffNamed("ZZ Supervisor", ["shopfloor"]);
-    yield* rpc.setFloorProblemsOn({ machineCode: job.machine, on: true });
+    yield* job.turn(true);
 
-    const sent = yield* rpc.reportFloorProblem({
-      machineCode: job.machine,
-      operationId: job.operationId,
-      type: "quality",
-      stopped: false,
-    });
+    const { id: problemId } = yield* job.report("quality");
     const seen = yield* rpc
-      .answerFloorProblem({ problemId: sent.id, status: "seen", reply: "OK to run" })
+      .answerFloorProblem({ problemId, status: "seen", reply: "OK to run" })
       .pipe(as(supervisor));
     expect(seen).toMatchObject({ status: "seen", seenByName: "ZZ Supervisor", reply: "OK to run" });
 
-    const fixed = yield* rpc.answerFloorProblem({ problemId: sent.id, status: "fixed" });
+    const fixed = yield* rpc.answerFloorProblem({ problemId, status: "fixed" });
     expect(fixed.status).toBe("fixed");
     expect(fixed.fixedAt).not.toBeNull();
     // Fixing without a reply keeps the one given, and who saw it first.
     expect(fixed).toMatchObject({ reply: "OK to run", seenByName: "ZZ Supervisor" });
 
-    const tablet = yield* rpc.machineFloorProblems({ machineCode: job.machine });
-    expect(tablet.problems.find((p) => p.id === sent.id)?.status).toBe("fixed");
-    expect((yield* rpc.listFloorProblems({})).some((p) => p.id === sent.id)).toBe(false);
-    expect((yield* rpc.listFloorProblems({ show: "fixed" })).some((p) => p.id === sent.id)).toBe(
-      true,
-    );
+    const ids = (problems: ReadonlyArray<{ readonly id: number }>) => problems.map((p) => p.id);
+    const { problems } = yield* job.onTablet;
+    expect(problems.find((p) => p.id === problemId)?.status).toBe("fixed");
+    expect(ids(yield* rpc.listFloorProblems({}))).not.toContain(problemId);
+    expect(ids(yield* rpc.listFloorProblems({ show: "fixed" }))).toContain(problemId);
 
-    const again = yield* rpc
-      .answerFloorProblem({ problemId: sent.id, status: "seen" })
-      .pipe(Effect.exit);
-    expect(Exit.isFailure(again)).toBe(true);
+    yield* rpc.answerFloorProblem({ problemId, status: "seen" }).pipe(refusedAs("InvalidState"));
   });
 });

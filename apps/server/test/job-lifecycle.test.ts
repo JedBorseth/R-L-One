@@ -1,8 +1,8 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
+import { StockLedger } from "../src/shared/index.ts";
+import { boardIntoStock, newOrderJob, newStockJob } from "./records.ts";
+import { day, fixtures, refusedAs, rpc, suite, update } from "./support.ts";
 
 /**
  * Putting production mistakes right (docs/quote-to-invoice-gaps.md 4.2, 4.4, 4.7, 3.9):
@@ -11,91 +11,29 @@ import { decodeIds, fixtures, refusedAs, rpc, sql, suite } from "./support.ts";
  * completing frees the board still held for the job.
  */
 
-/** A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. */
-const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
-  Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const board = yield* fixtures.boardPart();
-    if (options.board) {
-      yield* sql`
-        UPDATE spec_versions SET stock_board_part_id = ${board.partId}
-        WHERE id = ${spec.specVersionId}
-      `;
-    }
-    let woNo: number;
-    let lineId: number | null = null;
-    if (options.order) {
-      const orderNo = yield* (yield* Sequences).next("sales_order");
-      yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po)
-        VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1')
-      `;
-      const [line] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 1.5, 'EAC', 0.5,
-                '2033-03-03'::date)
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
-      lineId = line!.id;
-      woNo = orderNo * 100 + 1;
-      yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${woNo}, ${lineId}, ${partId}, 1000, '2033-03-03')
-      `;
-      yield* sql`
-        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-        VALUES (${woNo}, 20, ${m1}, 1000), (${woNo}, 30, ${m2}, 1000)
-      `;
-    } else {
-      const created = yield* rpc.createStockWorksOrder({
-        partId,
-        quantity: 1000,
-        dueOn: "2033-03-03" as IsoDate,
-      });
-      woNo = created.woNo;
-    }
-    const job = yield* rpc.getWorksOrder({ woNo });
-    const op = (code: string) => job.operations.find((o) => o.machineCode === code)!;
-    const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-    return { job, woNo, op, m1, m2, partId, board, operatorCode, lineId };
-  }).pipe(Effect.orDie);
-
-/** A pallet of board; `woNo` holds it for that job, as goods in does for board bought for it. */
-const boardPallet = (partId: number, quantity = 600, woNo: number | null = null) =>
-  Effect.gen(function* () {
-    return yield* (yield* StockLedger).receive({
-      type: "adjustment",
-      partId,
-      quantity,
-      unitCost: 3.22,
-      reference: "test board",
-      worksOrderNo: woNo,
-    });
-  });
+/** A stock job whose spec names a stock sheet as its board. */
+const jobOnBoard = Effect.gen(function* () {
+  const { partId: boardPartId } = yield* fixtures.boardPart();
+  const job = yield* newStockJob({}, { version: { stockBoardPartId: boardPartId } });
+  return { ...job, boardPartId };
+});
 
 const ticks = (job: { operations: ReadonlyArray<{ completedAt: Date | null }> }) =>
   job.operations.map((o) => o.completedAt !== null);
 
 suite("job lifecycle", (it) => {
   it("asks why before completing a job whose board was never issued", function* () {
-    const { woNo, board } = yield* newJob({ board: true });
-    const refused = yield* rpc.completeWorksOrder({ woNo }).pipe(refusedAs("ValidationFailed"));
-    expect(refused).toHaveProperty(
-      "message",
-      expect.stringContaining("its board has not been issued and nothing has been booked"),
-    );
+    const { woNo, boardPartId, job } = yield* jobOnBoard;
+    yield* rpc
+      .completeWorksOrder({ woNo })
+      .pipe(
+        refusedAs("ValidationFailed", "its board has not been issued and nothing has been booked"),
+      );
     yield* rpc.completeWorksOrder({ woNo, reason: "  " }).pipe(refusedAs("ValidationFailed"));
     // Nor does ticking the last step complete it.
-    const job = yield* rpc.getWorksOrder({ woNo });
-    const ticked = yield* rpc
+    yield* rpc
       .completeOperation({ operationId: job.operations.at(-1)!.id })
-      .pipe(Effect.flip);
-    expect(ticked).toHaveProperty("message", expect.stringContaining("board has not been issued"));
+      .pipe(refusedAs("InvalidState", "board has not been issued"));
 
     const forced = yield* rpc.completeWorksOrder({ woNo, reason: "Customer cancelled" });
     expect([forced.status, forced.completionReason]).toEqual(["complete", "Customer cancelled"]);
@@ -104,7 +42,8 @@ suite("job lifecycle", (it) => {
     const reopened = yield* rpc.reopenWorksOrder({ woNo });
     expect(reopened).toMatchObject({ status: "open", completionReason: "", completedAt: null });
     expect(ticks(reopened)).toEqual([false, false]);
-    yield* rpc.issueMaterial({ woNo, palletId: yield* boardPallet(board.partId), quantity: 100 });
+    const palletId = yield* boardIntoStock(boardPartId, 600);
+    yield* rpc.issueMaterial({ woNo, palletId, quantity: 100 });
     yield* rpc.bookToStock({ woNo, quantity: 100 });
     // With board issued and stock booked no reason is asked for.
     const done = yield* rpc.completeWorksOrder({ woNo });
@@ -112,14 +51,14 @@ suite("job lifecycle", (it) => {
   });
 
   it("says on the list that an open job's order has shipped in full", function* () {
-    const { woNo, lineId, partId } = yield* newJob({ order: true });
+    const { woNo, lineId, partId } = yield* newOrderJob();
     const listed = () =>
       rpc
         .listWorksOrders({ search: String(woNo) })
         .pipe(Effect.map((rows) => rows.find((w) => w.woNo === woNo)));
     expect(yield* listed()).toMatchObject({ status: "open", shippedInFull: false });
     // Shipped from boxes already in stock: the job was never touched.
-    yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
+    yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 1000 });
     expect(yield* listed()).toMatchObject({ status: "open", shippedInFull: true });
     // Nothing was made, and no reason is asked for: that its order has shipped is the reason.
     const done = yield* rpc.completeWorksOrder({ woNo });
@@ -129,33 +68,36 @@ suite("job lifecycle", (it) => {
     const stockJob = yield* rpc.createStockWorksOrder({
       partId,
       quantity: 10,
-      dueOn: "2033-03-03" as IsoDate,
+      dueOn: day("2033-03-03"),
     });
     expect(stockJob.shippedInFull).toBe(false);
   });
 
   it("asks why before completing a job with nothing booked", function* () {
-    const { woNo, op, m1, operatorCode } = yield* newJob();
-    const refused = yield* rpc.completeWorksOrder({ woNo }).pipe(Effect.flip);
-    expect(refused).toHaveProperty(
-      "message",
-      expect.stringContaining(`job ${woNo} cannot be completed yet: nothing has been booked`),
-    );
+    const { woNo, op, m1, operatorCode } = yield* newStockJob();
+    yield* rpc
+      .completeWorksOrder({ woNo })
+      .pipe(
+        refusedAs(
+          "ValidationFailed",
+          `job ${woNo} cannot be completed yet: nothing has been booked`,
+        ),
+      );
     // Time booked counts.
-    yield* rpc.bookProduction({ operationId: op(m1).id, goodQty: 0, setupHours: 1, operatorCode });
+    yield* rpc.bookProduction({ operationId: op(m1), goodQty: 0, setupHours: 1, operatorCode });
     const done = yield* rpc.completeWorksOrder({ woNo, reason: "ignored" });
     expect([done.status, done.completionReason]).toEqual(["complete", ""]);
   });
 
   it("reopens a complete job, unticking what its completion ticked", function* () {
-    const { woNo, op, m1, m2, operatorCode } = yield* newJob();
+    const { woNo, op, m1, m2, operatorCode, reload } = yield* newStockJob();
     yield* rpc
       .reopenWorksOrder({ woNo })
       .pipe(refusedAs("InvalidState", { message: "job is not complete" }));
 
     // The first step finished on its own; completing the job ticked the second.
     yield* rpc.bookProduction({
-      operationId: op(m1).id,
+      operationId: op(m1),
       goodQty: 1000,
       operatorCode,
       completeOperation: true,
@@ -164,46 +106,40 @@ suite("job lifecycle", (it) => {
     const reopened = yield* rpc.reopenWorksOrder({ woNo });
     expect(reopened.status).toBe("in_progress");
     expect(ticks(reopened)).toEqual([true, false]);
-    yield* rpc.bookProduction({ operationId: op(m2).id, goodQty: 10, operatorCode });
+    yield* rpc.bookProduction({ operationId: op(m2), goodQty: 10, operatorCode });
 
     // Ticking the last step completes it again; reopening unticks that step.
-    yield* rpc.completeOperation({ operationId: op(m2).id });
-    expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("complete");
+    yield* rpc.completeOperation({ operationId: op(m2) });
+    expect((yield* reload).status).toBe("complete");
     const again = yield* rpc.reopenWorksOrder({ woNo });
     expect(ticks(again)).toEqual([true, false]);
 
     // A cancelled job stays cancelled.
-    const other = yield* newJob();
-    yield* rpc.cancelWorksOrder({ woNo: other.woNo });
+    const { woNo: cancelled } = yield* newStockJob();
+    yield* rpc.cancelWorksOrder({ woNo: cancelled });
     yield* rpc
-      .reopenWorksOrder({ woNo: other.woNo })
+      .reopenWorksOrder({ woNo: cancelled })
       .pipe(refusedAs("InvalidState", { message: "job is cancelled" }));
   });
 
   it("takes overs on a job its last booking completed once it is reopened", function* () {
-    const { woNo, op, m2, operatorCode } = yield* newJob();
-    yield* rpc.bookProduction({ operationId: op(m2).id, goodQty: 1000, operatorCode });
-    expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("complete");
-    yield* rpc
-      .bookProduction({ operationId: op(m2).id, goodQty: 30, operatorCode })
-      .pipe(refusedAs("InvalidState"));
+    const { woNo, op, m2, operatorCode, reload } = yield* newStockJob();
+    const overs = { operationId: op(m2), goodQty: 30, operatorCode };
+    yield* rpc.bookProduction({ ...overs, goodQty: 1000 });
+    expect((yield* reload).status).toBe("complete");
+    yield* rpc.bookProduction(overs).pipe(refusedAs("InvalidState"));
 
     yield* rpc.reopenWorksOrder({ woNo });
-    yield* rpc.bookProduction({
-      operationId: op(m2).id,
-      goodQty: 30,
-      operatorCode,
-      completeOperation: true,
-    });
-    const job = yield* rpc.getWorksOrder({ woNo });
+    yield* rpc.bookProduction({ ...overs, completeOperation: true });
+    const job = yield* reload;
     expect(job.status).toBe("complete");
     expect(job.operations.at(-1)!.bookedQty).toBe(1030);
   });
 
   it("a correction or a return sent twice with one key counts once", function* () {
-    const { woNo, op, m1, operatorCode } = yield* newJob();
+    const { woNo, op, m1, operatorCode, reload } = yield* newStockJob();
     const booking = yield* rpc.bookProduction({
-      operationId: op(m1).id,
+      operationId: op(m1),
       goodQty: 500,
       operatorCode,
     });
@@ -216,78 +152,70 @@ suite("job lifecycle", (it) => {
     };
     const first = yield* rpc.correctBooking(input);
     expect((yield* rpc.correctBooking(input)).id).toBe(first.id);
-    const made = () =>
-      rpc
-        .getWorksOrder({ woNo })
-        .pipe(Effect.map((job) => job.operations.find((o) => o.machineCode === m1)!.bookedQty));
-    expect(yield* made()).toBe(400);
+    const made = Effect.map(reload, (job) => job.operations[0]!.bookedQty);
+    expect(yield* made).toBe(400);
     // Opened before that correction: refused, with where the booking stands now.
     yield* rpc
       .correctBooking({ ...input, idempotencyKey: `zz-correct-other-${woNo}` })
       .pipe(refusedAs("InvalidState", "400 good"));
-    expect(yield* made()).toBe(400);
+    expect(yield* made).toBe(400);
   });
 
   it("reopens a job its last booking completed when a correction takes it short", function* () {
-    const { woNo, op, m2, operatorCode } = yield* newJob();
-    const booking = yield* rpc.bookProduction({
-      operationId: op(m2).id,
-      goodQty: 1000,
-      operatorCode,
-    });
+    const { op, m2, operatorCode, reload } = yield* newStockJob();
+    const book = (goodQty: number) =>
+      rpc.bookProduction({ operationId: op(m2), goodQty, operatorCode });
+    const booking = yield* book(1000);
     // Still at the planned quantity: still complete.
     yield* rpc.correctBooking({ bookingId: booking.id, scrapQty: 5 });
-    expect((yield* rpc.getWorksOrder({ woNo })).status).toBe("complete");
+    expect((yield* reload).status).toBe("complete");
 
     yield* rpc.correctBooking({ bookingId: booking.id, goodQty: -100, notes: "Miscounted" });
-    let job = yield* rpc.getWorksOrder({ woNo });
+    const job = yield* reload;
     expect(job.status).toBe("in_progress");
     expect(ticks(job)).toEqual([false, false]);
     // The rest gets booked, and the job completes itself again.
-    yield* rpc.bookProduction({ operationId: op(m2).id, goodQty: 100, operatorCode });
-    job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.status).toBe("complete");
+    yield* book(100);
+    expect((yield* reload).status).toBe("complete");
 
     // A job completed by hand stays complete.
-    const byHand = yield* newJob();
+    const byHand = yield* newStockJob();
     const short = yield* rpc.bookProduction({
-      operationId: byHand.op(byHand.m2).id,
+      operationId: byHand.op(byHand.m2),
       goodQty: 900,
       operatorCode: byHand.operatorCode,
       completeOperation: true,
     });
     yield* rpc.correctBooking({ bookingId: short.id, goodQty: -100 });
-    expect((yield* rpc.getWorksOrder({ woNo: byHand.woNo })).status).toBe("complete");
+    expect((yield* byHand.reload).status).toBe("complete");
 
     // So does one closed out by hand after its booking completed it.
-    const closed = yield* newJob();
+    const closed = yield* newStockJob();
     const full = yield* rpc.bookProduction({
-      operationId: closed.op(closed.m2).id,
+      operationId: closed.op(closed.m2),
       goodQty: 1000,
       operatorCode: closed.operatorCode,
     });
     yield* rpc.completeWorksOrder({ woNo: closed.woNo });
     yield* rpc.correctBooking({ bookingId: full.id, goodQty: -100 });
-    expect((yield* rpc.getWorksOrder({ woNo: closed.woNo })).status).toBe("complete");
+    expect((yield* closed.reload).status).toBe("complete");
   });
 
   it("frees board still held for the job when it is completed", function* () {
     const ledger = yield* StockLedger;
-    const { woNo, board, op, m1, operatorCode } = yield* newJob({ board: true });
-    const held = yield* boardPallet(board.partId, 600, woNo);
-    const spare = yield* boardPallet(board.partId, 200, woNo);
-    let job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.heldBoardQty).toBe(800);
+    const { woNo, boardPartId, op, m1, operatorCode, reload } = yield* jobOnBoard;
+    // Held for the job, as goods in does for board bought for it.
+    const held = yield* boardIntoStock(boardPartId, 600, { worksOrderNo: woNo });
+    const spare = yield* boardIntoStock(boardPartId, 200, { worksOrderNo: woNo });
+    expect((yield* reload).heldBoardQty).toBe(800);
 
     const [issue] = yield* rpc.issueMaterial({ woNo, palletId: held, quantity: 500 });
-    yield* rpc.bookProduction({ operationId: op(m1).id, goodQty: 450, operatorCode });
+    yield* rpc.bookProduction({ operationId: op(m1), goodQty: 450, operatorCode });
     // 50 sheets go back to their pallet.
     yield* rpc.reverseMaterialIssue({ issueId: issue!.id, quantity: 50 });
-    job = yield* rpc.getWorksOrder({ woNo });
-    expect([job.heldBoardQty, job.boardIssuedQty]).toEqual([350, 450]);
+    expect(yield* reload).toMatchObject({ heldBoardQty: 350, boardIssuedQty: 450 });
 
-    job = yield* rpc.completeWorksOrder({ woNo });
-    expect(job.heldBoardQty).toBe(0);
+    expect((yield* rpc.completeWorksOrder({ woNo })).heldBoardQty).toBe(0);
     for (const palletId of [held, spare]) {
       expect(yield* ledger.lockPallet(palletId)).toMatchObject({ worksOrderNo: null });
     }
