@@ -15,7 +15,7 @@ import {
 } from "./board";
 import { hours, useBoard, useRefused } from "./board-context";
 import type { DropData } from "./dnd";
-import type { Lane, LaneDay, Lanes } from "./model";
+import type { Lane, Lanes } from "./model";
 import { DoneCard } from "./op-card";
 
 /**
@@ -105,7 +105,7 @@ function LaneView({ lane }: { readonly lane: Lane }) {
           const newDay = i === 0 || shown[i - 1]?.plannedOn !== item.plannedOn;
           return (
             <Fragment key={item.operationId}>
-              {newDay && <DayDivider line={lane.code} day={day} load={lane.days.get(day)} />}
+              {newDay && <DayDivider lane={lane} day={day} />}
               <DraggableCard item={item} line={lane} />
             </Fragment>
           );
@@ -125,15 +125,8 @@ function LaneView({ lane }: { readonly lane: Lane }) {
 }
 
 /** Where a new day starts in a lane: the day and its load on the line. */
-function DayDivider({
-  line,
-  day,
-  load,
-}: {
-  readonly line: string;
-  readonly day: string;
-  readonly load: LaneDay | undefined;
-}) {
+function DayDivider({ lane, day }: { readonly lane: Lane; readonly day: string }) {
+  const load = lane.days.get(day);
   const { today, onMoveDay } = useBoard();
   const past = day < today;
   const capacity = load?.capacityHours;
@@ -152,7 +145,7 @@ function DayDivider({
         </span>
         {onMoveDay && (
           <span className="ml-auto self-center">
-            <MoveDayButton line={line} day={day} />
+            <MoveDayButton line={lane.code} day={day} />
           </span>
         )}
         {capacity !== undefined && (

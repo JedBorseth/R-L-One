@@ -8,14 +8,12 @@ import {
 } from "@dnd-kit/core";
 import { useAtomSet } from "@effect/atom-react";
 import {
-  type CrewAssignment,
   type IsoDate,
   JobStep,
   type Machine,
   type MachineSchedule,
   type PlanMove,
   type PlanSuggestion,
-  type ReferenceCode,
   type UnplannedOperation,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
@@ -52,7 +50,7 @@ import {
   unplanOperationAtom,
 } from "@/rpc/production";
 import { PlanningBoard } from "./board";
-import { BoardContext, type BoardContextValue, type IsHidden } from "./board-context";
+import { BoardContext, type BoardContextValue, type IsHidden, useBoard } from "./board-context";
 import type { DayChoice, DayRequest } from "./day-dialog";
 import { type DragData, type DropData, planningCollisions } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
@@ -151,34 +149,25 @@ const hiddenWork = (board: Board, isHidden: IsHidden): HiddenWork => {
 
 export function PlanningWorkspace({
   weekOf,
-  today,
   machines,
   schedule,
   unplanned,
   suggestions,
-  crew,
-  operators,
   showAllMachines,
   weeks,
   layout,
   refreshing,
   toolbar,
   whatIf,
-  isHidden,
-  hiddenWhy,
   notice,
-  focus,
-  onMoveDay,
+  ...shared
 }: {
   readonly weekOf: string;
-  readonly today: string;
   readonly machines: ReadonlyArray<Machine>;
   readonly schedule: MachineSchedule;
   readonly unplanned: ReadonlyArray<UnplannedOperation>;
   /** Suggested days for unplanned operations, offered in the drawer. */
   readonly suggestions: ReadonlyArray<PlanSuggestion>;
-  readonly crew: ReadonlyArray<CrewAssignment>;
-  readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
   /** Weeks on the board: 1, or 2 for ten working days. */
   readonly weeks: number;
@@ -195,7 +184,11 @@ export function PlanningWorkspace({
   readonly whatIf: { readonly onMove: (move: PlanMove) => void } | null;
   /** Says above the board what is left out, given how much that is. */
   readonly notice: ((hidden: HiddenWork) => ReactNode) | undefined;
-} & Pick<BoardContextValue, "isHidden" | "hiddenWhy" | "focus" | "onMoveDay">) {
+} & Pick<
+  BoardContextValue,
+  "today" | "crew" | "operators" | "isHidden" | "hiddenWhy" | "focus" | "onMoveDay"
+>) {
+  const { today, crew, isHidden, focus } = shared;
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
   const planStep = useAtomSet(planOperationAtom, { mode: "promiseExit" });
@@ -444,9 +437,10 @@ export function PlanningWorkspace({
       return;
     }
     const others = cell.items.filter((i) => i.operationId !== item.operationId);
-    const before =
-      drop.kind === "before" ? others.findIndex((i) => i.operationId === drop.operationId) : null;
-    planAt(item, row, cell.day, before === null ? undefined : Math.max(0, before));
+    const before = others.findIndex(
+      (i) => drop.kind === "before" && i.operationId === drop.operationId,
+    );
+    planAt(item, row, cell.day, drop.kind === "before" ? Math.max(0, before) : undefined);
   };
 
   /**
@@ -574,6 +568,11 @@ export function PlanningWorkspace({
     planAt(asked.item, lane, day, position, choice);
   };
 
+  const answerFollowers = (yes: boolean) => {
+    askedFollowers?.answer(yes);
+    setAskedFollowers(null);
+  };
+
   const laneOf = (item: PlanItem) =>
     lanes.lanes.find((l) => l.machines.some((m) => m.code === item.machineCode));
 
@@ -581,7 +580,8 @@ export function PlanningWorkspace({
   const runFirst = (item: PlanItem) => {
     const lane = laneOf(item);
     if (!lane || item.plannedOn === null) return;
-    const day = item.plannedOn < today ? today : item.plannedOn;
+    const late = item.plannedOn < today;
+    const day = late ? today : item.plannedOn;
     if (lane.items.find((i) => i.plannedOn === day)?.operationId === item.operationId) {
       toast.info(`Job ${item.woNo} already runs first on ${lane.code}, ${formatDate(day)}`);
       return;
@@ -597,20 +597,14 @@ export function PlanningWorkspace({
   const hold = (item: PlanItem) => (item.hold ? void releaseJob(item.woNo) : setHolding(item));
 
   const context: BoardContextValue = {
-    focus,
-    today,
+    ...shared,
     byCode,
     onUnplan: canCall("unplanOperation") ? unplanItem : null,
     onToggleLock: canCall("planOperation") ? (item) => void toggleLock(item) : null,
     onPickDate: canMove ? pickDate : null,
     onRunFirst: canMove ? runFirst : null,
-    onMoveDay,
     canMove,
-    crew,
-    operators,
     crewBusy,
-    isHidden,
-    hiddenWhy,
     onHold: canCall("holdWorksOrder") && canCall("releaseWorksOrder") ? hold : null,
     onCadReady: canCall("setJobCadReady")
       ? (item) => void setCadReady(item.woNo, !item.cadReady)
@@ -640,7 +634,7 @@ export function PlanningWorkspace({
         }}
       >
         <div className="flex flex-col gap-4">
-          <PlanningStats board={board} crew={crew} today={today} weeks={weeks} />
+          <PlanningStats board={board} weeks={weeks} />
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
               aria-label="Planning board"
@@ -737,50 +731,32 @@ export function PlanningWorkspace({
         onCancel={() => setAskedDay(null)}
         onConfirm={confirmDay}
       />
-      <FollowersDialog
-        asked={askedFollowers}
-        onAnswer={(yes) => {
-          askedFollowers?.answer(yes);
-          setAskedFollowers(null);
-        }}
-      />
+      {/* A card dropped later than its job's later steps: which move too, before it is saved. */}
+      <DialogFor on={askedFollowers} onClose={() => answerFollowers(false)} className="sm:max-w-md">
+        {({ item, machineCode, day, followed }) => (
+          <>
+            <DialogHead
+              title={
+                <>
+                  Move job {item.woNo} to {machineCode}, {formatDate(day)}?
+                </>
+              }
+            >
+              Its later step{followed.length === 1 ? " moves" : "s move"} too, to run after it
+              {followed.some(afterDue) ? ", and the job would finish after it is due" : ""}.
+            </DialogHead>
+            <ShiftList shifts={followed} className="text-sm" />
+            <DialogButtons
+              onCancel={() => answerFollowers(false)}
+              cancel="Leave it where it was"
+              save={<>Move {followed.length === 1 ? "both" : "them all"}</>}
+              onSave={() => answerFollowers(true)}
+            />
+          </>
+        )}
+      </DialogFor>
       <HoldJobDialog job={holding} onClose={() => setHolding(null)} />
     </BoardContext.Provider>
-  );
-}
-
-/** A card dropped later than its job's later steps: which of them move too, before it is saved. */
-function FollowersDialog({
-  asked,
-  onAnswer,
-}: {
-  readonly asked: AskedFollowers | null;
-  readonly onAnswer: (yes: boolean) => void;
-}) {
-  return (
-    <DialogFor on={asked} onClose={() => onAnswer(false)} className="sm:max-w-md">
-      {({ item, machineCode, day, followed }) => (
-        <>
-          <DialogHead
-            title={
-              <>
-                Move job {item.woNo} to {machineCode}, {formatDate(day)}?
-              </>
-            }
-          >
-            Its later step{followed.length === 1 ? " moves" : "s move"} too, to run after it
-            {followed.some(afterDue) ? ", and the job would finish after it is due" : ""}.
-          </DialogHead>
-          <ShiftList shifts={followed} className="text-sm" />
-          <DialogButtons
-            onCancel={() => onAnswer(false)}
-            cancel="Leave it where it was"
-            save={<>Move {followed.length === 1 ? "both" : "them all"}</>}
-            onSave={() => onAnswer(true)}
-          />
-        </>
-      )}
-    </DialogFor>
   );
 }
 
@@ -823,17 +799,8 @@ const announcements: Announcements = {
   onDragCancel: ({ active }) => `Cancelled moving ${describeDrag(active)}.`,
 };
 
-function PlanningStats({
-  board,
-  crew,
-  today,
-  weeks,
-}: {
-  readonly board: Board;
-  readonly crew: ReadonlyArray<CrewAssignment>;
-  readonly today: string;
-  readonly weeks: number;
-}) {
+function PlanningStats({ board, weeks }: { readonly board: Board; readonly weeks: number }) {
+  const { crew, today } = useBoard();
   const cells = board.rows.flatMap((row) => row.cells);
   const done = sumOf(cells, (c) => c.done.length);
   const ops = sumOf(cells, (c) => c.items.length) + done;

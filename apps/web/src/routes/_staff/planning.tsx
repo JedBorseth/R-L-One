@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PlanMove, PlanWhatIf } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -64,6 +64,7 @@ import { addDays, formatDate } from "@/lib/format";
 import { given } from "@/lib/given";
 import { boolean, code, day, literal, number, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -255,16 +256,20 @@ function PlanningView() {
       (byReadiness && !readyToRun(item, boardStatuses.byJob.get(item.woNo)));
   }, [waitingJobs, readyOnly, boardStatuses]);
   const noSpeed = useMemo(() => noSpeedWork(items), [items]);
-  const applyMoves = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
   // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
   // would make, worked out by the server without saving, until they are saved or thrown away.
   const [whatIf, setWhatIf] = useState<ReadonlyArray<PlanMove> | null>(null);
-  const [saving, setSaving] = useState(false);
   const bulkSaved = useBulkPlanSaved();
   /** Move steps, open on a machine and day. */
   const [moveStart, setMoveStart] = useState<MoveStart | null>(null);
   /** Refused because somebody else moved a job meanwhile: the reason, and the next Save insists. */
   const [movedMeanwhile, setMovedMeanwhile] = useState<string | null>(null);
+  const save = useSave(applyPlanMovesAtom, [productionKey], (exit) => {
+    if (movedMeanwhile === null && isTagged(Cause.squash(exit.cause), "InvalidState")) {
+      setMovedMeanwhile(describeExit(exit));
+    } else refusedToast("Couldn't save the what-if", exit);
+    return null;
+  });
   const [askDiscard, setAskDiscard] = useState(false);
   const whatIfResult = useAtomValue(
     whatIf === null ? noWhatIf : planWhatIfQuery({ from, to, doneFrom, moves: whatIf }),
@@ -288,28 +293,15 @@ function PlanningView() {
 
   const saveWhatIf = async () => {
     const [first, ...rest] = whatIf ?? [];
-    if (first === undefined) {
-      setWhatIf(null);
-      return;
-    }
+    if (first === undefined) return setWhatIf(null);
     // Saved over whatever the plan has now, once the planner has seen that it changed.
     const sent = ({ was, ...move }: PlanMove): PlanMove =>
       movedMeanwhile === null ? { ...move, ...given({ was }) } : move;
-    setSaving(true);
-    const exit = await applyMoves({
-      payload: { moves: [sent(first), ...rest.map(sent)] },
-      reactivityKeys: [productionKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      const { moved, undo } = exit.value;
-      bulkSaved(`Saved ${moved} move${moved === 1 ? "" : "s"} to the plan`, undo);
-      discardWhatIf();
-    } else if (movedMeanwhile === null && isTagged(Cause.squash(exit.cause), "InvalidState")) {
-      setMovedMeanwhile(describeExit(exit));
-    } else {
-      refusedToast("Couldn't save the what-if", exit);
-    }
+    const done = await save.run({ moves: [sent(first), ...rest.map(sent)] });
+    if (!done) return;
+    const { moved, undo } = done.value;
+    bulkSaved(`Saved ${moved} move${moved === 1 ? "" : "s"} to the plan`, undo);
+    discardWhatIf();
   };
 
   const discardWhatIf = () => {
@@ -543,7 +535,7 @@ function PlanningView() {
             </Button>
             <Button
               size="sm"
-              disabled={saving || whatIf.length === 0 || !canCall("applyPlanMoves")}
+              disabled={save.busy || whatIf.length === 0 || !canCall("applyPlanMoves")}
               onClick={() => void saveWhatIf()}
             >
               {movedMeanwhile === null ? "Save moves" : "Save anyway"}
@@ -580,31 +572,30 @@ function PlanningView() {
             : null
         }
         notice={
-          readyOnly
+          readyOnly || hideWaiting
             ? (hidden) => (
-                <HiddenNotice hidden={hidden} state={boardStatuses.state} says={READY_ONLY}>
-                  <button
-                    type="button"
-                    onClick={() => setSearch({ ready: undefined, hideWaiting: undefined })}
-                    className="font-medium underline-offset-4 hover:underline"
-                  >
-                    Show every job
-                  </button>
-                </HiddenNotice>
-              )
-            : hideWaiting
-              ? (hidden) => (
-                  <HiddenNotice
-                    hidden={hidden}
-                    state={
-                      waitingJobs
+                <HiddenNotice
+                  hidden={hidden}
+                  state={
+                    readyOnly
+                      ? boardStatuses.state
+                      : waitingJobs
                         ? "ready"
                         : AsyncResult.isFailure(onOrderResult)
                           ? "failed"
                           : "loading"
-                    }
-                    says={WAITING_HIDDEN}
-                  >
+                  }
+                  says={readyOnly ? READY_ONLY : WAITING_HIDDEN}
+                >
+                  {readyOnly ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearch({ ready: undefined, hideWaiting: undefined })}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      Show every job
+                    </button>
+                  ) : (
                     <span className="flex items-center gap-3 font-medium">
                       <Link
                         from="/planning"
@@ -622,9 +613,10 @@ function PlanningView() {
                         Show them
                       </button>
                     </span>
-                  </HiddenNotice>
-                )
-              : undefined
+                  )}
+                </HiddenNotice>
+              )
+            : undefined
         }
         refreshing={
           planLoaded.waiting ||

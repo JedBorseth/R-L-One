@@ -110,7 +110,6 @@ const MACHINE_REM = 10.5;
 const DAY_REM = 6.25;
 
 export function PlanningBoard({ board }: { readonly board: Board }) {
-  const { today } = useBoard();
   if (board.rows.length === 0) return <NoMachines />;
   const behindCount = sumOf(board.rows, (r) => r.behind.length);
   const showBehind = board.showBehind && behindCount > 0;
@@ -153,7 +152,7 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
               </th>
             )}
             {board.days.map((day) => (
-              <DayHeader key={day} board={board} day={day} isToday={day === today} />
+              <DayHeader key={day} board={board} day={day} />
             ))}
           </tr>
         </thead>
@@ -167,15 +166,8 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
   );
 }
 
-function DayHeader({
-  board,
-  day,
-  isToday,
-}: {
-  readonly board: Board;
-  readonly day: string;
-  readonly isToday: boolean;
-}) {
+function DayHeader({ board, day }: { readonly board: Board; readonly day: string }) {
+  const isToday = day === useBoard().today;
   const cells = board.rows.flatMap((row) => row.cells.filter((c) => c.day === day));
   const planned = sumOf(cells, (c) => c.plannedHours);
   const capacity = sumOf(cells, (c) => c.capacityHours);

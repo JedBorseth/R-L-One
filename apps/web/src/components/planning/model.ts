@@ -685,19 +685,10 @@ export const stepsOnLine = (
   from: string,
   to: string,
   machines: ReadonlyArray<Machine>,
-): ReadonlyArray<PlanItem> => {
-  const byCode = new Map(machines.map((m) => [m.code, m]));
-  return schedule.operations
-    .filter(
-      (op) =>
-        op.completedAt === null &&
-        op.plannedOn >= from &&
-        op.plannedOn <= to &&
-        resourceOf(op.machineCode, byCode) === line,
-    )
-    .map(fromScheduled)
-    .sort(dayOrder);
-};
+): ReadonlyArray<PlanItem> =>
+  (stepsToDo(schedule.operations, machines).get(line) ?? [])
+    .filter((op) => op.plannedOn >= from && op.plannedOn <= to)
+    .map(fromScheduled);
 
 /** Which day each step goes to: as it is, all on one, or each so many working days later. */
 export type BulkDay =

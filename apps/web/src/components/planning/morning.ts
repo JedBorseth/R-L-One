@@ -27,17 +27,12 @@ export type { DailySheet };
 
 export type SheetLine = DailySheetLine;
 export type SheetPerson = DailySheetPerson;
+export type People = ReadonlyArray<SheetPerson>;
 export type ListItem = DailyListItem;
 export type SheetJob = DailySheetJob;
 
 /** A job as the sheet shows it: job number, item, due date, route and quantity. */
-export interface JobInfo {
-  readonly woNo: number;
-  readonly partNo: string;
-  readonly dueOn: string;
-  readonly route: string;
-  readonly quantity: number;
-}
+export type JobInfo = Omit<DailySheetJob, "id">;
 
 /** A machine's run order on the day, one line per job not yet done. */
 export type RunOrders = ReadonlyMap<string, ReadonlyArray<ScheduledOperation>>;
@@ -144,11 +139,11 @@ export const trackFromPlan = (
 const tempNumber = (name: string) => Number(/^temp\s*(\d+)$/i.exec(name.trim())?.[1] ?? 0);
 
 /** The name for the next temp: one past the highest "Temp N" on the sheet. */
-export const nextTempName = (people: ReadonlyArray<SheetPerson>) =>
+export const nextTempName = (people: People) =>
   `Temp ${Math.max(0, ...people.map((p) => tempNumber(p.operator))) + 1}`;
 
 /** A new temp row, with one line and no machine yet. */
-export const newTemp = (people: ReadonlyArray<SheetPerson>): SheetPerson => ({
+export const newTemp = (people: People): SheetPerson => ({
   id: rowId(),
   operator: nextTempName(people),
   temp: true,
@@ -156,8 +151,7 @@ export const newTemp = (people: ReadonlyArray<SheetPerson>): SheetPerson => ({
 });
 
 /** How many temps the sheet has on it. */
-export const tempCount = (people: ReadonlyArray<SheetPerson>) =>
-  people.filter((p) => p.temp === true).length;
+export const tempCount = (people: People) => people.filter((p) => p.temp === true).length;
 
 /**
  * A sheet kept when temp labour was counted by machine ("Gluing: 2") with each temp as a row
@@ -186,28 +180,20 @@ export const withTempRows = (sheet: DailySheet): DailySheet => {
 
 /** The people with one of their lines changed. */
 export const changeLine = (
-  people: ReadonlyArray<SheetPerson>,
+  people: People,
   lineId: string,
   change: (line: SheetLine) => SheetLine,
-): ReadonlyArray<SheetPerson> =>
+): People =>
   people.map((p) => ({ ...p, lines: p.lines.map((l) => (l.id === lineId ? change(l) : l)) }));
 
 /** Puts a job on a line, after its jobs; a job already on the line stays once. */
-export const addJob = (
-  people: ReadonlyArray<SheetPerson>,
-  lineId: string,
-  job: SheetJob,
-): ReadonlyArray<SheetPerson> =>
+export const addJob = (people: People, lineId: string, job: SheetJob): People =>
   changeLine(people, lineId, (l) =>
     l.jobs?.some((j) => j.woNo === job.woNo) ? l : { ...l, jobs: [...(l.jobs ?? []), job] },
   );
 
 /** Takes a job put on a line by hand off it. */
-export const removeJob = (
-  people: ReadonlyArray<SheetPerson>,
-  lineId: string,
-  jobId: string,
-): ReadonlyArray<SheetPerson> =>
+export const removeJob = (people: People, lineId: string, jobId: string): People =>
   changeLine(people, lineId, (l) => ({
     ...l,
     jobs: (l.jobs ?? []).filter((j) => j.id !== jobId),
@@ -220,7 +206,7 @@ export const removeJob = (
 export const jobsNotOnSheet = (
   upcoming: ReadonlyArray<UpcomingJob>,
   orders: RunOrders,
-  people: ReadonlyArray<SheetPerson>,
+  people: People,
 ): ReadonlyArray<UpcomingJob> => {
   const taken = new Set(
     [
@@ -339,11 +325,7 @@ export const sheetFromPlan = ({
 };
 
 /** Swaps two lines' machines, and the order and jobs put there that go with each. */
-export const swapMachines = (
-  people: ReadonlyArray<SheetPerson>,
-  fromId: string,
-  toId: string,
-): ReadonlyArray<SheetPerson> => {
+export const swapMachines = (people: People, fromId: string, toId: string): People => {
   const lines = people.flatMap((p) => p.lines);
   const from = lines.find((l) => l.id === fromId);
   const to = lines.find((l) => l.id === toId);

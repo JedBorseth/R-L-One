@@ -59,6 +59,7 @@ import {
   machineOf,
   machineTone,
   newTemp,
+  type People,
   type RunOrders,
   removeJob,
   rowId,
@@ -278,8 +279,6 @@ const sheetCollisions: CollisionDetection = (args) => {
 /** A line's jobs cell drops as `jobs:<line id>`; its machine cell as the line id. */
 const lineOfDrop = (id: string) => id.replace(/^jobs:/, "");
 
-type People = ReadonlyArray<SheetPerson>;
-
 /** What the sheet's rows and the jobs beside it need of the sheet. */
 interface Sheet {
   readonly day: string;
@@ -477,6 +476,17 @@ function DailyTasksEditor({
     else setPeople((people) => swapMachines(people, String(active.id), lineId));
   };
 
+  const addRow = (name: string, icon: ReactNode, made: (people: People) => SheetPerson) => (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => setPeople((people) => [...people, made(people)])}
+    >
+      {icon}
+      {name}
+    </Button>
+  );
+
   const staffed = sheet.people.filter((p) => p.temp !== true && p.operator.trim() !== "").length;
   const machineCount = new Set(
     sheet.people
@@ -645,27 +655,12 @@ function DailyTasksEditor({
                   ))}
                 </table>
                 <div className="mt-2 flex flex-wrap gap-2 print:hidden">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setPeople((people) => [
-                        ...people,
-                        { id: rowId(), operator: "", lines: [emptyLine()] },
-                      ])
-                    }
-                  >
-                    <PlusIcon />
-                    Add someone
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPeople((people) => [...people, newTemp(people)])}
-                  >
-                    <UserPlusIcon />
-                    Add temp
-                  </Button>
+                  {addRow("Add someone", <PlusIcon />, () => ({
+                    id: rowId(),
+                    operator: "",
+                    lines: [emptyLine()],
+                  }))}
+                  {addRow("Add temp", <UserPlusIcon />, newTemp)}
                 </div>
               </section>
 
@@ -721,19 +716,15 @@ function DailyTasksEditor({
 }
 
 function SaveStatus({ state, kept }: { readonly state: SaveState; readonly kept: DailyTasks }) {
-  if (state === "saving") return <span>Saving…</span>;
-  if (state === "saved") return <span className="text-success-ink">Saved</span>;
-  if (kept.updatedAt !== null) {
-    return (
-      <span>
-        Last changed {dateTime(kept.updatedAt)}
-        {kept.updatedBy ? ` by ${kept.updatedBy}` : ""}
-      </span>
-    );
-  }
-  if (kept.previous !== null)
-    return <span>Started from the sheet for {formatDate(kept.previous.day)}</span>;
-  return null;
+  const said =
+    state === "saving"
+      ? "Saving…"
+      : state === "saved"
+        ? "Saved"
+        : kept.updatedAt !== null
+          ? `Last changed ${dateTime(kept.updatedAt)}${kept.updatedBy ? ` by ${kept.updatedBy}` : ""}`
+          : kept.previous !== null && `Started from the sheet for ${formatDate(kept.previous.day)}`;
+  return said && <span className={state === "saved" ? "text-success-ink" : undefined}>{said}</span>;
 }
 
 function Stat({ label, value }: { readonly label: string; readonly value: number }) {
@@ -792,12 +783,15 @@ function SheetField({
   value,
   onChange,
   className,
+  printed = value,
   printClassName,
   ...input
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
+  /** What is on paper, when it is not what is typed. */
+  readonly printed?: string;
   readonly printClassName?: string;
 } & Pick<ComponentProps<typeof Input>, "placeholder" | "className" | "list">) {
   return (
@@ -809,7 +803,7 @@ function SheetField({
         {...input}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className={cn("hidden print:block", printClassName)}>{value}</span>
+      <span className={cn("hidden print:block", printClassName)}>{printed}</span>
     </>
   );
 }
@@ -966,18 +960,17 @@ function MachineCell({ line, who, setLine }: LineCell) {
           <GripVerticalIcon className="size-4" />
         </button>
         <div className="min-w-0 flex-1" title={description || undefined}>
-          <Input
-            aria-label="Machine"
+          {/* Printed by name, as the floor says it; the code when it has none. */}
+          <SheetField
+            label="Machine"
             list="daily-machines"
-            className={cn(cellInput, "font-mono text-[13px] md:text-[13px]")}
             value={line.machine}
             placeholder="Machine"
-            onChange={(e) => setLine({ machine: e.target.value, order: null })}
+            className="font-mono text-[13px] md:text-[13px]"
+            printed={description || line.machine}
+            printClassName="px-1 pt-0.5 font-medium"
+            onChange={(machine) => setLine({ machine, order: null })}
           />
-          {/* Printed by name, as the floor says it; the code when it has none. */}
-          <span className="hidden px-1 pt-0.5 font-medium print:block">
-            {description || line.machine}
-          </span>
         </div>
       </div>
     </td>

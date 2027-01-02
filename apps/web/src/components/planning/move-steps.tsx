@@ -48,20 +48,22 @@ export interface MoveStart {
   readonly day: string;
 }
 
+interface Plan {
+  readonly today: string;
+  readonly machines: ReadonlyArray<Machine>;
+}
+
 /**
  * Move many steps at once, as when a machine is down for a day: the steps on a planning line on
  * the days picked, less the ones unticked, to another line, another day, or both. Saved in one
  * go (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
  */
 export function MoveStepsButton({
-  today,
-  machines,
   disabled,
   start,
   onStart,
-}: {
-  readonly today: string;
-  readonly machines: ReadonlyArray<Machine>;
+  ...plan
+}: Plan & {
   /** While a what-if is open: its moves come first. */
   readonly disabled: boolean;
   /** Open, on this machine and day; null when shut. */
@@ -77,20 +79,13 @@ export function MoveStepsButton({
         className="h-8"
         disabled={disabled}
         title={disabled ? "Save or discard the what-if first" : undefined}
-        onClick={() => onStart({ line: "", day: today })}
+        onClick={() => onStart({ line: "", day: plan.today })}
       >
         <ListChecksIcon />
         Move steps
       </Button>
       <DialogFor on={start} onClose={() => onStart(null)} className="sm:max-w-4xl">
-        {(start) => (
-          <MoveStepsForm
-            start={start}
-            today={today}
-            machines={machines}
-            onDone={() => onStart(null)}
-          />
-        )}
+        {(start) => <MoveStepsForm {...plan} start={start} onDone={() => onStart(null)} />}
       </DialogFor>
     </>
   );
@@ -118,10 +113,8 @@ function MoveStepsForm({
   today,
   machines,
   onDone,
-}: {
+}: Plan & {
   readonly start: MoveStart;
-  readonly today: string;
-  readonly machines: ReadonlyArray<Machine>;
   readonly onDone: () => void;
 }) {
   const save = useSave(applyPlanMovesAtom, [productionKey]);

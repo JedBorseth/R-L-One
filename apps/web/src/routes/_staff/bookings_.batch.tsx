@@ -81,15 +81,24 @@ export const Route = createFileRoute("/_staff/bookings_/batch")({
   component: BatchBookingsPage,
 });
 
-/** What a line says of its operation, by a machine's list or the job's own page. */
-interface Step
-  extends Pick<
-    MachineJob,
-    "operationId" | "woNo" | "seq" | "machineCode" | "remainingQty" | "plannedQty" | "bookedQty"
-  > {
+/** What a line says of its operation, from a machine's list or the job's own page. */
+const stepOf = (
+  job: Pick<MachineJob, "woNo" | "partNo" | "customerName" | "raisedOn">,
+  op: Pick<MachineJob, "seq" | "machineCode" | "plannedQty" | "bookedQty">,
+) => ({
+  woNo: job.woNo,
+  item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
   /** The day its job was raised: work made before it is asked about. */
-  readonly raisedOn: string | undefined;
-  readonly item: string;
+  raisedOn: job.raisedOn,
+  seq: op.seq,
+  machineCode: op.machineCode,
+  plannedQty: op.plannedQty,
+  bookedQty: op.bookedQty,
+});
+
+interface Step extends ReturnType<typeof stepOf> {
+  readonly operationId: number;
+  readonly remainingQty: number;
   /** The job's last step: completing it completes the job. */
   readonly last: boolean;
   /** Why the old system would refuse it (PCKt003): warned on the line, booked anyway. */
@@ -123,9 +132,6 @@ const blankLine = {
   complete: null,
   error: null,
 };
-
-const itemOf = (job: { readonly partNo: string; readonly customerName: string | null }) =>
-  [job.partNo, job.customerName].filter(Boolean).join(" · ");
 
 /** A typed number ("1,000" too), or undefined when blank; NaN when it is not a number. */
 const numberOf = (text: string) => {
@@ -218,15 +224,9 @@ function BatchBookingsPage() {
     // Every outstanding job, those the old system would refuse too: they are warned on the line.
     const added = addLines(
       exit.value.map((j) => ({
+        ...stepOf(j, j),
         operationId: j.operationId,
-        woNo: j.woNo,
-        seq: j.seq,
-        machineCode: j.machineCode,
-        item: itemOf(j),
         remainingQty: j.remainingQty,
-        plannedQty: j.plannedQty,
-        bookedQty: j.bookedQty,
-        raisedOn: j.raisedOn,
         last: j.step !== undefined && j.step.no === j.step.of,
         warning: bookingWarning(j.jobSheetPrinted, j.loadedQty),
       })),
@@ -253,15 +253,9 @@ function BatchBookingsPage() {
     );
     addLines(
       open.map((o) => ({
+        ...stepOf(job, o),
         operationId: o.id,
-        woNo: job.woNo,
-        seq: o.seq,
-        machineCode: o.machineCode,
-        item: itemOf(job),
         remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
-        plannedQty: o.plannedQty,
-        bookedQty: o.bookedQty,
-        raisedOn: job.raisedOn,
         last: o.seq === lastSeq,
         warning: bookingWarning(job.jobSheetPrintedAt !== null, o.loadedQty),
       })),
