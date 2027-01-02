@@ -33,13 +33,15 @@ export interface PartitionMachine {
   readonly machineCode: string | null;
 }
 
-export type PartitionMachineKey =
-  | "sheeter"
-  | "guillotine"
-  | "slotter"
-  | "rotary"
-  | "flatbed"
-  | "handfed";
+export const PARTITION_MACHINE_ORDER = [
+  "sheeter",
+  "guillotine",
+  "slotter",
+  "rotary",
+  "flatbed",
+  "handfed",
+] as const;
+export type PartitionMachineKey = (typeof PARTITION_MACHINE_ORDER)[number];
 
 /** A cell count (rl-erp PART TABLES A73:G88): pieces each way and manual assembly $. */
 export interface PartitionCell {
@@ -122,13 +124,21 @@ export interface PartitionRates {
   readonly collapsedBoardsPerPiece: number;
 }
 
+/** What a quote starts on, and a cell count nobody knows is read as. */
+export const PARTITION_DEFAULT_CELL: PartitionCell = {
+  name: "12 cell - 3 x 4",
+  long: 2,
+  short: 3,
+  manual: 0.1,
+};
+
 /** rl-erp CELLS: names and piece counts are the table's; the assembly $ are placeholders. */
 const CELLS: ReadonlyArray<PartitionCell> = [
   { name: "4 cell", long: 1, short: 1, manual: 0.05 },
   { name: "6 cell", long: 1, short: 2, manual: 0.05 },
   { name: "8 cell", long: 1, short: 3, manual: 0.05 },
   { name: "9 cell", long: 2, short: 2, manual: 0.1 },
-  { name: "12 cell - 3 x 4", long: 2, short: 3, manual: 0.1 },
+  PARTITION_DEFAULT_CELL,
   { name: "15 cell - 3 x 5", long: 2, short: 4, manual: 0.1 },
   { name: "16 cell", long: 3, short: 3, manual: 0.15 },
   { name: "20 cell", long: 3, short: 4, manual: 0.15 },
@@ -140,18 +150,6 @@ const CELLS: ReadonlyArray<PartitionCell> = [
   { name: "12 cell reverse", long: 6, short: 3, manual: 0.5 },
   { name: "40 cell 4x10", long: 3, short: 9, manual: 1 },
   { name: "PAD", long: 0.5, short: 0.5, manual: 0, pad: true },
-];
-
-/** Index of rl-erp's default cell type fallback (cells[4], "12 cell - 3 x 4"). */
-export const PARTITION_DEFAULT_CELL_INDEX = 4;
-
-export const PARTITION_MACHINE_ORDER: ReadonlyArray<PartitionMachineKey> = [
-  "sheeter",
-  "guillotine",
-  "slotter",
-  "rotary",
-  "flatbed",
-  "handfed",
 ];
 
 /** Sq ft brackets of the chipboard row. */
@@ -166,80 +164,48 @@ export const PARTITION_CHIP_BREAKS: ReadonlyArray<number> = [5000, 10000, 25000,
 export const partitionChipBracketIdx = (sqft: number) =>
   sqft < 5000 ? 0 : sqft < 10000 ? 1 : sqft < 25000 ? 2 : sqft < 50000 ? 3 : 4;
 
+const machine = (
+  basis: PartitionMachine["basis"],
+  row: Pick<PartitionMachine, "label" | "wages" | "machine" | "setupHrs" | "pcsHr"> &
+    Partial<PartitionMachine>,
+): PartitionMachine => ({ setupRate: null, perPc: null, machineCode: null, basis, ...row });
+
+const dieCutter = (
+  label: string,
+  wages: number,
+  setupHrs: number,
+  pcsHr: number,
+  doubleWall: Pick<PartitionMachine, "pcsHrDW"> = {},
+) => machine("sheet", { label, wages, machine: 0, noBen: true, setupHrs, pcsHr, ...doubleWall });
+
 export const defaultPartitionRates = (): PartitionRates => ({
   machines: {
-    slotter: {
+    slotter: machine("piece", {
       label: "Slotter",
       wages: 50,
       machine: 2,
       setupHrs: 0.5,
-      setupRate: null,
       pcsHr: 4000,
-      perPc: null,
-      basis: "piece",
-      machineCode: null,
-    },
-    guillotine: {
+    }),
+    guillotine: machine("piece", {
       label: "Guillotine",
       wages: 50,
       machine: 2,
       setupHrs: 0.25,
       setupRate: 60,
       pcsHr: 4000,
-      perPc: null,
-      basis: "piece",
-      machineCode: null,
-    },
-    sheeter: {
+    }),
+    sheeter: machine("sheet", {
       label: "Sheeter",
       wages: 60,
       machine: 2,
       setupHrs: 0.25,
-      setupRate: null,
       pcsHr: 800,
-      perPc: null,
-      basis: "sheet",
-      machineCode: null,
-    },
-    rotary: {
-      label: "Rotary die cutter",
-      wages: 120,
-      machine: 0,
-      noBen: true,
-      setupHrs: 0.5,
-      setupRate: null,
-      pcsHr: 1500,
-      pcsHrDW: 1500,
-      perPc: null,
-      basis: "sheet",
-      machineCode: null,
-    },
-    flatbed: {
-      label: "Flatbed die cutter",
-      wages: 60,
-      machine: 0,
-      noBen: true,
-      setupHrs: 0.5,
-      setupRate: null,
-      pcsHr: 500,
-      pcsHrDW: 400,
-      perPc: null,
-      basis: "sheet",
-      machineCode: null,
-    },
+    }),
+    rotary: dieCutter("Rotary die cutter", 120, 0.5, 1500, { pcsHrDW: 1500 }),
+    flatbed: dieCutter("Flatbed die cutter", 60, 0.5, 500, { pcsHrDW: 400 }),
     // No rate until staff enter one: a quote on it is warned, not priced on a made-up figure.
-    handfed: {
-      label: "Handfed die cutter",
-      wages: 0,
-      machine: 0,
-      noBen: true,
-      setupHrs: 0,
-      setupRate: null,
-      pcsHr: 0,
-      perPc: null,
-      basis: "sheet",
-      machineCode: null,
-    },
+    handfed: dieCutter("Handfed die cutter", 0, 0, 0),
   },
   wastePct: 10,
   stockSpoilagePct: 5,
@@ -272,9 +238,9 @@ export const defaultPartitionRates = (): PartitionRates => ({
 export const partitionRates = (ctx: QuotingContext): PartitionRates => {
   const d = defaultPartitionRates();
   const R = mergeRates(d, ctx.savedRates("partition"));
-  const cells = Array.isArray(R.cells) && R.cells.length > 0 ? R.cells : d.cells;
-  const rollWidths = (Array.isArray(R.rollWidths) ? R.rollWidths : d.rollWidths)
-    .map(num)
-    .filter((x) => x > 0);
-  return { ...R, cells, rollWidths };
+  return {
+    ...R,
+    cells: R.cells.length > 0 ? R.cells : d.cells,
+    rollWidths: R.rollWidths.map(num).filter((x) => x > 0),
+  };
 };
