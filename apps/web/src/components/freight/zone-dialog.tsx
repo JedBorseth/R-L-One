@@ -1,6 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { FreightZone, FreightZoneBand } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -12,7 +11,7 @@ import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { freightKey, saveFreightZoneMutation, zoneCodesAtom } from "@/rpc/freight";
 
 /** `new`, or the zone to change; null when closed. */
@@ -55,30 +54,21 @@ export function FreightZoneDialog({
   );
 }
 
-const RATES = ["fromPallets", "standard", "heavy", "rush"] as const;
-type BandText = { readonly key: number } & Readonly<Record<(typeof RATES)[number], string>>;
-const RATE_LABELS: Record<(typeof RATES)[number], string> = {
-  fromPallets: "From pallets",
-  standard: "Standard",
-  heavy: "Heavy",
-  rush: "Rush",
-};
+const RATES = [
+  ["fromPallets", "From pallets"],
+  ["standard", "Standard"],
+  ["heavy", "Heavy"],
+  ["rush", "Rush"],
+] as const;
+type BandText = { readonly key: number } & Readonly<Record<(typeof RATES)[number][0], string>>;
 
 let nextKey = 0;
-const shown = (v: number | null) => (v === null ? "" : String(v));
-const bandText = (b: FreightZoneBand): BandText => ({
+const bandText = (b?: Partial<FreightZoneBand>): BandText => ({
   key: nextKey++,
-  fromPallets: String(b.fromPallets),
-  standard: shown(b.standard),
-  heavy: shown(b.heavy),
-  rush: shown(b.rush),
-});
-const newBand = (): BandText => ({
-  key: nextKey++,
-  fromPallets: "",
-  standard: "",
-  heavy: "",
-  rush: "",
+  fromPallets: String(b?.fromPallets ?? ""),
+  standard: String(b?.standard ?? ""),
+  heavy: String(b?.heavy ?? ""),
+  rush: String(b?.rush ?? ""),
 });
 
 /** The rows as they are saved, or what is wrong with them. */
@@ -111,12 +101,9 @@ function ZoneForm({
   readonly taken: ReadonlyArray<string>;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(saveFreightZoneMutation, { mode: "promiseExit" });
+  const { run, error, refuse } = useSave(saveFreightZoneMutation, [freightKey]);
   const zones = AsyncResult.getOrElse(useAtomValue(zoneCodesAtom), () => []);
-  const [error, setError] = useState<string | null>(null);
-  const [opened] = useState(() =>
-    row === null ? [{ ...newBand(), fromPallets: "1" }] : row.rates.map(bandText),
-  );
+  const [opened] = useState(() => (row?.rates ?? [{ fromPallets: 1 }]).map((b) => bandText(b)));
   const [bands, setBands] = useState<ReadonlyArray<BandText>>(opened);
   const form = useAppForm({
     defaultValues: {
@@ -126,32 +113,27 @@ function ZoneForm({
       cities: row?.cities.join(", ") ?? "",
     },
     onSubmit: async ({ value }) => {
-      setError(null);
-      if (value.zoneCode === "") return setError("Pick the zone");
+      if (value.zoneCode === "") return refuse("Pick the zone");
       const rates = readBands(bands);
-      if (typeof rates === "string") return setError(rates);
-      if (rates.length === 0) return setError("Add a row of rates");
-      const exit = await save({
-        payload: {
-          zoneCode: value.zoneCode,
-          ratePer: value.ratePer === "trip" ? "trip" : "pallet",
-          minimum: Math.max(0, value.minimum ?? 0),
-          cities: value.cities
-            .split(/[,\n]/)
-            .map((c) => c.trim())
-            .filter(Boolean),
-          rates,
-        },
-        reactivityKeys: [freightKey],
+      if (typeof rates === "string") return refuse(rates);
+      if (rates.length === 0) return refuse("Add a row of rates");
+      const saved = await run({
+        zoneCode: value.zoneCode,
+        ratePer: value.ratePer === "trip" ? "trip" : "pallet",
+        minimum: Math.max(0, value.minimum ?? 0),
+        cities: value.cities
+          .split(/[,\n]/)
+          .map((c) => c.trim())
+          .filter(Boolean),
+        rates,
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Freight zone ${exit.value.zoneCode} saved`);
-        onDone();
-      } else setError(describeExit(exit));
+      if (!saved) return;
+      toast.success(`Freight zone ${saved.value.zoneCode} saved`);
+      onDone();
     },
   });
-  const formDirty = useFormDirty(form);
-  useDirtyDialog(formDirty || bands !== opened);
+  const dirty = useFormDirty(form);
+  useDirtyDialog(dirty || bands !== opened);
   const setBand = (key: number, patch: Partial<BandText>) =>
     setBands((now) => now.map((b) => (b.key === key ? { ...b, ...patch } : b)));
   return (
@@ -189,21 +171,21 @@ function ZoneForm({
       </div>
       <div className="grid gap-2">
         <div className="text-muted-foreground grid grid-cols-[repeat(4,minmax(0,1fr))_2rem] gap-2 text-xs font-medium">
-          {RATES.map((r) => (
-            <span key={r}>{RATE_LABELS[r]}</span>
+          {RATES.map(([key, name]) => (
+            <span key={key}>{name}</span>
           ))}
         </div>
         {bands.map((band, i) => (
           <div key={band.key} className="grid grid-cols-[repeat(4,minmax(0,1fr))_2rem] gap-2">
-            {RATES.map((r) => (
+            {RATES.map(([key, name]) => (
               <Input
-                key={r}
-                aria-label={`${RATE_LABELS[r]}, row ${i + 1}`}
+                key={key}
+                aria-label={`${name}, row ${i + 1}`}
                 inputMode="decimal"
                 autoComplete="off"
                 className="text-right tabular"
-                value={band[r]}
-                onChange={(e) => setBand(band.key, { [r]: e.target.value })}
+                value={band[key]}
+                onChange={(e) => setBand(band.key, { [key]: e.target.value })}
               />
             ))}
             <Button
@@ -218,7 +200,7 @@ function ZoneForm({
           </div>
         ))}
         <div>
-          <Button size="sm" variant="ghost" onClick={() => setBands((now) => [...now, newBand()])}>
+          <Button size="sm" variant="ghost" onClick={() => setBands((now) => [...now, bandText()])}>
             <PlusIcon />
             Add row
           </Button>

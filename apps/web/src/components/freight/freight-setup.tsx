@@ -1,19 +1,16 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   FREIGHT_METHOD_LABELS,
   type FreightMethod,
   type FreightSettings,
   type PostCodeColour,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
-import { useState } from "react";
 import { toast } from "sonner";
 import { submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { SavedFormGuard, useSavedValues } from "@/components/saved-form";
 import { changedFields } from "@/lib/changed-fields";
-import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import { freightKey, updateFreightSettingsMutation } from "@/rpc/freight";
 
 export const POST_CODE_COLOURS: Record<PostCodeColour, string> = {
@@ -75,10 +72,7 @@ const settingsFields = (value: SettingsValues, prices: boolean) => ({
   fuelPct: Math.min(100, Math.max(0, value.fuelPct ?? 0)),
 });
 
-/**
- * The freight method (one setting, "No automatic freight" until the owner picks) and the
- * default delivery costs (PCKm019).
- */
+/** How freight is worked out ("No automatic freight" until the owner picks), and the default costs. */
 export function FreightSettingsForm({
   settings,
   canEdit,
@@ -88,24 +82,17 @@ export function FreightSettingsForm({
   readonly canEdit: boolean;
   readonly prices: boolean;
 }) {
-  const update = useAtomSet(updateFreightSettingsMutation, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const { run, error } = useSave(updateFreightSettingsMutation, [freightKey]);
   const values = useSavedValues(settingsValues(settings));
   const form = useAppForm({
     defaultValues: values.opened,
     onSubmit: async ({ value }) => {
-      setError(null);
-      const exit = await update({
-        payload: changedFields(
-          settingsFields(value, prices),
-          settingsFields(values.opened, prices),
-        ),
-        reactivityKeys: [freightKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        values.accept(form, settingsValues(exit.value));
-        toast.success("Freight settings saved");
-      } else setError(describeExit(exit));
+      const saved = await run(
+        changedFields(settingsFields(value, prices), settingsFields(values.opened, prices)),
+      );
+      if (!saved) return;
+      values.accept(form, settingsValues(saved.value));
+      toast.success("Freight settings saved");
     },
   });
   return (
@@ -116,9 +103,9 @@ export function FreightSettingsForm({
           {(f) => (
             <f.SelectField
               label="How freight is worked out"
-              options={(Object.keys(FREIGHT_METHOD_LABELS) as Array<FreightMethod>).map((m) => ({
-                value: m,
-                label: FREIGHT_METHOD_LABELS[m],
+              options={Object.entries(FREIGHT_METHOD_LABELS).map(([value, label]) => ({
+                value,
+                label,
               }))}
               description={METHOD_HINTS[f.state.value as FreightMethod]}
             />
