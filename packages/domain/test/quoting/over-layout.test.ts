@@ -4,6 +4,7 @@ import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
   customOutsOnSheet,
   customSuggestBlank,
+  isSheetTooSmall,
   layoutFitsText,
   makeQuotingContext,
   mostInRows,
@@ -185,6 +186,70 @@ describe("a number a sheet above what the layout holds", () => {
       `${most + 1} out don't fit the roll: lower the number out to ${most} or less`,
     );
     expect(result.warnings.join(" ")).toContain(`Lower the number out to ${most} or less`);
+  });
+
+  it("knows a blank that doesn't fit on its sheet, whatever the quote type calls it", () => {
+    const said = (type: QuoteTypeId, rest: Parameters<typeof over>[1]) =>
+      over(type, rest).result.warnings.filter(isSheetTooSmall);
+    const sheet = (sheetW: number, sheetL: number, more = {}) => ({
+      orderSheets: [{ auto: false, sheetW, sheetL, up: 1, oversPct: null, ...more }],
+    });
+    const box = { L: 20, W: 15, D: 12 };
+    expect(said("slotted", () => ({ ...box }))).toEqual([]);
+    expect(said("slotted", () => ({ ...box, ...sheet(28, 73) }))).toEqual([]);
+    expect(said("slotted", () => ({ ...box, ...sheet(27.375, 71.75) }))).toHaveLength(1);
+    expect(said("slotted", () => ({ ...box, ...sheet(73, 28) }))).toHaveLength(1);
+    expect(said("slotted", () => ({ ...box, ...sheet(20, 20, { stock: true }) }))).toHaveLength(1);
+    const pad = (w: number, l: number) =>
+      said("pad", (d) => ({
+        L: 30,
+        W: 20,
+        padSheet: { ...d.padSheet, mode: "manual" },
+        ...sheet(w, l),
+      }));
+    expect([pad(30, 20), pad(20, 30)]).toEqual([[], []]);
+    expect(pad(19, 30)).toHaveLength(1);
+    const stock = { mode: "stock", stockW: 20, stockL: 20 };
+    // Its sheet to order stays as it was, so nothing else would say so.
+    expect(said("pad", () => ({ L: 30, W: 30, padSheet: stock }))).toEqual([
+      "The blank (30 × 30) doesn't fit on the 20 × 20 stock sheet: choose another sheet.",
+    ]);
+    // On a custom sheet it is cut to the pad, whatever stock size was left behind.
+    expect(said("pad", () => ({ L: 30, W: 30, padSheet: { ...stock, mode: "custom" } }))).toEqual(
+      [],
+    );
+    expect(said("diecut", () => ({ dcShape: "flat", L: 30, W: 30, padSheet: stock }))).toHaveLength(
+      1,
+    );
+    expect(
+      said("partition", (d) => ({
+        material: "board",
+        L: 40,
+        W: 40,
+        H: 10,
+        sheet: { ...d.sheet, ...stock },
+      })),
+    ).toHaveLength(1);
+  });
+
+  it("knows a partition that doesn't fit, its pieces apart or its sheet typed by hand", () => {
+    const said = (r: ReturnType<typeof over>) => r.result.warnings.filter(isSheetTooSmall).length;
+    const small = { stockW: 8, stockL: 8 };
+    const apart = { cutting: { method: "slotted", together: false, dieTrim: 0.5, dies: {} } };
+    expect(said(partition({ layout: "pieces" }, apart))).toBe(0);
+    expect(said(partition({ layout: "pieces", ...small }, apart))).toBe(2);
+    expect(said(partition({ ...small, sets: 1 }))).toBe(1);
+    const typed = (up: number, sheetW: number, sheetL: number) =>
+      partition(
+        { mode: "manual" },
+        { costFromSheets: true, orderSheets: [{ key: "set", auto: false, sheetW, sheetL, up }] },
+      );
+    expect(said(typed(1, 48, 80))).toBe(0);
+    expect(said(typed(1, 20, 20))).toBe(1);
+    // More than one is asked about as a number over the layout, and only as that.
+    for (const several of [typed(3, 20, 20), partition({ ...small, sets: 5 })]) {
+      expect([said(several), several.over.length]).toEqual([0, 1]);
+    }
   });
 
   it("says so in words, and only once it is new", () => {

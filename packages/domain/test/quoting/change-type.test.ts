@@ -4,6 +4,7 @@ import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { customStylesOf, moveCustomQuote, suggestedMove } from "../../src/quoting/change-type.ts";
 import { DEFAULT_SETTINGS, priceBreaks } from "../../src/quoting/common.ts";
 import { runQuote } from "../../src/quoting/index.ts";
+import { isSheetTooSmall } from "../../src/quoting/over-layout.ts";
 import type { BoxesInputs } from "../../src/quoting/types/boxes.ts";
 import {
   type CustomInputs,
@@ -214,6 +215,34 @@ describe("moving a Custom quote", () => {
     });
     expect(lost).toEqual(["Board line: ZZ liner, 20 × 30 sheet"]);
     expect(moved(I, "tray").inputs.orderSheets[0]).toMatchObject({ sheetW: 48, sheetL: 96, up: 4 });
+  });
+
+  it("gives a box its own sheet when the Custom one was only the blank's size", () => {
+    const box = { style: "RSC", dims: { L: 20, W: 15, D: 12 }, blank: { w: 27.375, l: 71.75 } };
+    const on = (sheetW: number, sheetL: number, outs: number, more = {}) =>
+      custom({ ...box, board: [{ desc: "Box", sheetW, sheetL, outs, board: C_SW, ...more }] });
+    const was = on(27.375, 71.75, 1);
+    expect(move(was, "slotted").check).toContain(
+      "The sheet was only the blank's size, 27.375 × 71.75: it is now the size the new type works out.",
+    );
+    const own = moved(was, "slotted");
+    expect(own.inputs.orderSheets[0]).toMatchObject({ auto: true, up: 1 });
+    expect(own.result.columns[0]!.orderSheets[0]).toMatchObject({ sheetW: 27.5625, up: 1 });
+    expect(own.result.warnings.filter(isSheetTooSmall)).toEqual([]);
+
+    // A sheet of its own stays, with no more out than the box's blank gives one way round.
+    const sheetOf = (I: CustomInputs) => moved(I, "slotted").inputs.orderSheets[0];
+    const typed = on(80, 120, 4);
+    expect(sheetOf(typed)).toMatchObject({ auto: false, sheetW: 80, sheetL: 120, up: 2 });
+    expect(move(typed, "slotted").check).toContain("The 80 × 120 sheet is now 2 out, not 4.");
+    expect(sheetOf(on(80, 120, 1))).toMatchObject({ up: 1 });
+    expect(sheetOf(on(80, 120, 4, { stock: true }))).toMatchObject({ stock: true, up: 2 });
+    // One the blank doesn't fit on is kept and said, not swapped for another.
+    const small = on(27.5, 80, 1);
+    expect(sheetOf(small)).toMatchObject({ auto: false, sheetW: 27.5, sheetL: 80 });
+    expect(move(small, "slotted").check).toContain(
+      "The new type's blank doesn't fit on the 27.5 × 80 sheet: choose another sheet.",
+    );
   });
 
   it("makes a die-cut tray a roll-over tray on its own die cutter, with its die", () => {

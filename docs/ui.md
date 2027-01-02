@@ -525,8 +525,11 @@ the box it was in (`AlertDialogContent`). A page that is a form starts in its fi
 `useLongForm(saving, { starts: true })`, or `ref={startHere}` on a panel that opens to be edited. Not
 on a touch screen: see below.
 
-**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's, the driver's phone and
-the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two rules above differ there:
+**Screens for a finger or a scanner.** The shop floor's tablet, the forklift's two screens (Forklift and
+Deliveries coming in), the driver's phone and the stocktake count call `useTouchScreen`
+(`lib/touch-screen.ts`), and the two rules above differ there. A page the office opens too calls it
+with whether it came from such a screen (the labels and production tags printed from the tablet), and
+a window they share needs nothing: it goes by the page it is opened on.
 
 - A dialog opens with the focus on the window itself, in no box and on no button: no keyboard covers
   what there is to press, and a scanner's Enter presses nothing. The one box that gets the cursor is
@@ -536,7 +539,7 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   box before it), never one that was tapped or that the screen put the focus on. Letters and digits
   do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
-  and a save under way doesn't hold that box.
+  and a save under way doesn't hold that box. What is in one is no work to lose: closing asks nothing.
 - The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
   it: 12 tapped and typed over 9 is 12, not 912. Tapped again, it gets the cursor (below). The
   shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop

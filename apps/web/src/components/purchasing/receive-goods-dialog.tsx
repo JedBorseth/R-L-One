@@ -68,6 +68,7 @@ import { afterPress } from "@/lib/after-press";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
+import { isTouchScreen } from "@/lib/touch-screen";
 import { readTyped } from "@/lib/typed-number";
 import { describePartNo, purchaseLineText, purchaseUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -566,6 +567,9 @@ function ReceiveGoodsBody({
   return (
     <form
       noValidate
+      // A delivery note's number scanned ends with Enter: on the forklift's screen that books nothing,
+      // however few lines there are.
+      data-long={isTouchScreen() ? "" : undefined}
       onSubmit={submits(() => form.handleSubmit())}
       onChange={clearMessages}
       className="grid min-w-0 gap-6"

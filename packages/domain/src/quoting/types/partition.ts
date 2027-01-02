@@ -612,6 +612,11 @@ const mostOnSheet = (
   );
 };
 
+const partOf = (g: PartitionGeometry, line: SheetLine) =>
+  g.parts.find((p) => p.key === line.key) ?? null;
+const sizedByHand = (I: PartitionInputs, line: SheetLine) =>
+  I.orderSheets.some((o) => o.key === line.key && !o.auto);
+
 export const partitionOverLayout = (
   I: PartitionInputs,
   ctx: QuotingContext,
@@ -620,14 +625,18 @@ export const partitionOverLayout = (
   const g = partitionGeometry(I, R);
   return orderLinesOf(I, g, ctx).flatMap((line) => {
     if (!(line.piecesPerUnit > 0)) return [];
-    const part = g.parts.find((p) => p.key === line.key) ?? null;
-    const byHand = I.orderSheets.some((o) => o.key === line.key && !o.auto);
+    const part = partOf(g, line);
+    const byHand = sizedByHand(I, line);
     const typed = byHand ? line.up : typedOnLayout(I, g, part);
     if (!(typed > 1)) return [];
     const what = part === null ? "whole partitions" : part.label.toLowerCase();
     return overLayout(line.key, what, typed, mostOnSheet(I, R, g, line, part, !byHand));
   });
 };
+
+/** Whether not one comes off a line's sheet, its size typed by hand. */
+const noneOnTyped = ({ I, R, g }: Prepared, line: SheetLine): boolean =>
+  sizedByHand(I, line) && mostOnSheet(I, R, g, line, partOf(g, line), false) === 0;
 
 const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? byText(w, l) : "—");
 const upText = (u: number) => `${u} up`;
@@ -1079,7 +1088,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Cal
         ? "off the roll — check the roll width and longest sheet"
         : `on the ${stockSheet} sheet — enter a larger stock sheet`;
     warnings.push(
-      typedSets > 0
+      typedSets > 1
         ? `${intText(typedSets)} whole partitions don’t fit ${where}, or type fewer a sheet.`
         : `A whole partition (${g.long} long and ${g.short} short pieces ${inText(g.H)} high) doesn’t fit ${where}.`,
     );
@@ -1099,6 +1108,10 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Cal
   if (C.fromSheets || (C.sheetsUsed && g.mode === "manual")) {
     for (const l of lines) {
       if (!(l.sheetW * l.sheetL > 0)) warnings.push(`${l.label}: enter the sheet size to order.`);
+      else if (l.up <= 1 && noneOnTyped(C, l))
+        warnings.push(
+          `${l.label}: ${l.key === PARTITION_SET_KEY ? "a whole partition" : "the piece"} doesn’t fit on the ${sizeText(l.sheetW, l.sheetL)} sheet: choose another sheet.`,
+        );
       else if (num(l.pieceSqft) * l.up > (l.sheetW * l.sheetL) / 144 + 1e-9) {
         warnings.push(
           `${l.label}: ${l.up} up of a ${(num(l.pieceSqft) * 144).toFixed(1)} sq in piece does not fit on a ${sizeText(l.sheetW, l.sheetL)} sheet — check the number up.`,
