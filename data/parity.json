@@ -3894,7 +3894,8 @@
       "e2e": [
         "apps/e2e/tests/purchasing-parity.spec.ts",
         "apps/e2e/tests/collection-trips.spec.ts",
-        "apps/e2e/tests/expected-deliveries.spec.ts"
+        "apps/e2e/tests/expected-deliveries.spec.ts",
+        "apps/e2e/tests/receiving-scans.spec.ts"
       ]
     },
     "PCKm031": {
