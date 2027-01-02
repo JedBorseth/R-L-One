@@ -16,16 +16,30 @@ import { cn } from "@/lib/utils";
  * `picked` is the value of the row picked now: the list opens on it, so pressing Enter through the
  * form keeps the pick. With nothing picked it opens on the first row, which in a list that can stay
  * empty is the one that says so.
+ *
+ * `loading` says rows are still coming: until they have, Enter picks nothing for what is typed, as the
+ * row it was typed for may not be there yet and another one highlighted.
  */
 function Command({
   className,
   picked,
+  loading = false,
+  onKeyDown,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive> & { picked?: string | undefined }) {
+}: React.ComponentProps<typeof CommandPrimitive> & {
+  picked?: string | undefined;
+  loading?: boolean | undefined;
+}) {
   return (
     <CommandPrimitive
       data-slot="command"
       {...(picked === undefined ? {} : { defaultValue: picked.trim() })}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        const { target } = event;
+        const typed = target instanceof HTMLInputElement && target.value.trim() !== "";
+        if (loading && typed && event.key === "Enter") event.preventDefault();
+      }}
       className={cn(
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
         className,
