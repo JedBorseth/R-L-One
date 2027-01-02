@@ -1,3 +1,4 @@
+import { QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import {
   breakGp,
   clone,
@@ -526,7 +527,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
 
 export const kittingEngine: QuoteEngine<KittingInputs> = {
   id: "kitting",
-  title: "Kitted",
+  title: QUOTE_TYPE_TITLES.kitting,
   sub: "Items and bought-in parts packed together: what goes in one, and the labour",
   group: "Laminated & kitted",
   order: 100,

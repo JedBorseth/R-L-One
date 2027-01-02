@@ -90,6 +90,7 @@ export const TrimSource = Schema.Literals(["job", "stock"]);
 
 /** `added`: put in by hand (`addTrimLot`), from no job or stock board. */
 export const TrimMoveSource = Schema.Literals(["job", "stock", "added"]);
+export type TrimMoveSource = typeof TrimMoveSource.Type;
 
 /** One Move to trim, or a lot added by hand. */
 export class TrimMove extends Schema.Class<TrimMove>("TrimMove")({

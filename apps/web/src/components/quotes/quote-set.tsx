@@ -467,6 +467,7 @@ function AddPart({
               {q.reference} · {q.title || q.description || "Untitled"}
             </>,
           ])}
+          data-adds=""
           placeholder="Add one of their drafts as a part…"
           className="w-full sm:w-80"
           aria-label="Add a part"

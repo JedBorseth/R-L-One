@@ -97,7 +97,7 @@ const columns = (today: string): ReadonlyArray<Column<QuoteRequest>> => [
       </OneLine>
     ),
     csv: (r) => r.quotes.map((q) => q.reference).join(", "),
-    priority: 1,
+    priority: "phone",
   },
   { header: "Files", cell: (r) => r.files, sort: (r) => r.files, numeric: true, priority: 3 },
 ];

@@ -18,12 +18,23 @@ interface Size {
   readonly l: number;
 }
 
-/** The most pieces in rows on a sheet, whichever way round gives more, side by side with no trim. */
+/** The most in columns across a sheet: some one way round, the rest of the width the other way. */
+const mostInColumns = (piece: Size, sheet: Size): number => {
+  const inColumn = along(sheet.l, piece.l);
+  const inTurned = along(sheet.l, piece.w);
+  let most = 0;
+  for (let n = 0; n <= along(sheet.w, piece.w); n++) {
+    most = Math.max(most, n * inColumn + along(sheet.w - n * piece.w, piece.l) * inTurned);
+  }
+  return most;
+};
+
+/**
+ * The most pieces in rows on a sheet, side by side with no trim: all one way round, or with one
+ * block of them turned, across the sheet or along it.
+ */
 export const mostInRows = (piece: Size, sheet: Size): number =>
-  Math.max(
-    along(sheet.w, piece.w) * along(sheet.l, piece.l),
-    along(sheet.w, piece.l) * along(sheet.l, piece.w),
-  );
+  Math.max(mostInColumns(piece, sheet), mostInColumns(piece, { w: sheet.l, l: sheet.w }));
 
 /**
  * `typed` as over what the layout `fits`; none when it fits, or nobody can say. One a sheet is no
@@ -40,6 +51,25 @@ export const overLayout = (
 /** `mostInRows`, or null when a size is missing. */
 export const fitsInRows = (piece: Size, sheet: Size): number | null =>
   piece.w > 0 && piece.l > 0 && sheet.w > 0 && sheet.l > 0 ? mostInRows(piece, sheet) : null;
+
+/** The most of its sheet's area the flat sizes of a die's pieces can come to. */
+const NESTED_AREAS = 2;
+
+/**
+ * `overLayout` for a die that goes on its sheet. Shaped pieces nest inside each other's outline, so
+ * it may cut more than rows hold: it is over only when their flat sizes come to more than twice the
+ * sheet, which no nesting does.
+ */
+export const overDie = (
+  key: string,
+  what: string,
+  typed: number,
+  piece: Size,
+  sheet: Size,
+): ReadonlyArray<OverLayout> =>
+  typed * piece.w * piece.l > NESTED_AREAS * sheet.w * sheet.l
+    ? overLayout(key, what, typed, fitsInRows(piece, sheet))
+    : [];
 
 /** An engine whose result says which numbers a sheet were typed above their layout. */
 export const withOverLayout = <I extends Parameters<QuoteEngine["calc"]>[0]>(

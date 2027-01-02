@@ -36,6 +36,7 @@ import { FieldDescription } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
+import { describeExit } from "@/lib/errors";
 import { formatInteger, moneyUnit, todayIso } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
@@ -252,7 +253,7 @@ function RaiseRollPo({
       });
       void navigate({ to: "/purchasing/$poNo", params: { poNo: String(exit.value.poNo) } });
     } else {
-      setError(errorOf(exit.cause)?.message ?? "Couldn't raise the roll PO. Try again.");
+      setError(describeExit(exit, { unknown: () => "Couldn't raise the roll PO. Try again." }));
     }
   };
 

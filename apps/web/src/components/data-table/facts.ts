@@ -129,8 +129,8 @@ export type Fact = {
   readonly last: boolean;
 };
 
-/** A box to type in, a menu or a button: whole, as what it says is. */
-const CONTROL = "input, select, textarea, button, [role=combobox]";
+/** A box to type in, a menu, a button or a badge: whole, as what it says is. */
+const CONTROL = "input, select, textarea, button, [role=combobox], [data-slot=badge]";
 
 /** Every fact in `cells`, and every control. */
 export const factsIn = (cells: Iterable<Element>): ReadonlyArray<Fact> => {

@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readReceipts = rowsOf({
   grnNo: Schema.Int,
@@ -16,23 +17,22 @@ const readReceipts = rowsOf({
 const readLines = rowsAs(GoodsReceiptTag);
 
 /**
- * What the load tags of received pallets, and of received stacks of board, say. A finished pallet's tag comes from its job; goods
- * bought in may have no job, so this reads what the PO line knows of whose they are: its order
- * line, else its job's, else the customer of the item itself.
+ * What the load tags of received pallets, and of received stacks of board, say. A finished pallet's
+ * tag comes from its job; goods bought in may have no job, so this reads what the PO line knows of
+ * whose they are: its order line, else its job's, else the customer of the item itself.
  */
 export class ReceiptTags extends Context.Service<ReceiptTags>()("rl-one/purchasing/ReceiptTags", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const tags = Effect.fn("ReceiptTags.tags")(function* (grnNo: number) {
-      const [receipt] = yield* sql`
+      const receipt = yield* sql`
           SELECT g.grn_no AS "grnNo", g.po_no AS "poNo", su.name AS "supplierName",
                  g.received_on::text AS "receivedOn"
           FROM goods_receipts g
           JOIN purchase_orders po ON po.po_no = g.po_no
           JOIN suppliers su ON su.code = po.supplier_code
           WHERE g.grn_no = ${grnNo}
-        `.pipe(readReceipts);
-      if (!receipt) return yield* notFound("GoodsReceipt", grnNo);
+        `.pipe(readReceipts, oneOr(notFound("GoodsReceipt", grnNo)));
       const lines = yield* sql`
           SELECT gl.id AS "grnLineId", l.line_no AS "lineNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')

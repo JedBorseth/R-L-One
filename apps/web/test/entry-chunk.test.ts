@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readEntryChunk } from "./support/entry-chunk.ts";
 
@@ -43,4 +45,21 @@ describe("the entry chunk", () => {
     expect(unexpected.map(([, chain]) => chain)).toEqual([]);
     expect([...chunk.modules]).not.toContain("rpc-client.ts");
   });
+});
+
+/** Every staff page, a driver's phone included, loads the whole contract before it draws anything. */
+it("the RPC contract does not bring the quoting engine with it", () => {
+  const loaded = new Set<string>();
+  const load = (file: string) => {
+    if (loaded.has(file)) return;
+    loaded.add(file);
+    const imports = /^(?:import|export) (?!type )([^;]*?) from "(\.[^"]+)"/gm;
+    for (const [, names = "", from = ""] of readFileSync(file, "utf8").matchAll(imports)) {
+      const onlyTypes = names.split(/[{},]/).every((name) => /^\s*(type\s.*)?$/.test(name));
+      if (!onlyTypes) load(path.join(path.dirname(file), from));
+    }
+  };
+  load(path.resolve(import.meta.dirname, "../../../packages/domain/src/Rpcs.ts"));
+  expect(loaded.size).toBeGreaterThan(50);
+  expect([...loaded].filter((file) => file.split(path.sep).includes("quoting"))).toEqual([]);
 });

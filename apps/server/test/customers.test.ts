@@ -966,9 +966,9 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       yield* client.completeCrmTask({ id: done.id });
       yield* due(lately, "2027-02-01");
 
-      const sorted = (by: "lastContact" | "nextFollowUp") =>
+      const sorted = (by: "lastContact" | "nextFollowUp", desc = false) =>
         Effect.gen(function* () {
-          const input = { search: tag, sort: { by, desc: false }, limit: 2 } as const;
+          const input = { search: tag, sort: { by, desc }, limit: 2 } as const;
           const first = yield* client.pageCustomers(input);
           const rest = yield* client.pageCustomers({ ...input, after: first.next! });
           return [...first.rows, ...rest.rows].map((c) => [
@@ -982,8 +982,10 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         lately: [lately, "2026-11-02", "2027-02-01"],
         longAgo: [longAgo, "2026-01-05", "2027-03-01"],
       };
-      // Never contacted comes before the longest ago; nothing due comes last.
-      expect(yield* sorted("lastContact")).toEqual([rows.never, rows.longAgo, rows.lately]);
+      // One with nothing in the column comes last, whichever way the list is sorted.
+      expect(yield* sorted("lastContact")).toEqual([rows.longAgo, rows.lately, rows.never]);
+      expect(yield* sorted("lastContact", true)).toEqual([rows.lately, rows.longAgo, rows.never]);
+      expect(yield* sorted("nextFollowUp", true)).toEqual([rows.longAgo, rows.lately, rows.never]);
       expect(yield* sorted("nextFollowUp")).toEqual([rows.lately, rows.longAgo, rows.never]);
     }),
   );

@@ -526,7 +526,7 @@ function UnitField({ form }: { readonly form: PartForm }) {
       {(f) => (
         <f.SelectField
           label="Unit"
-          placeholder="Each"
+          none="Each"
           options={unitsOnce(units, form.getFieldValue("unitCode")).map((u) => ({
             value: u.code,
             label: unitChoice(u),

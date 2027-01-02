@@ -18,8 +18,8 @@ export interface TableFault {
  * with a cell on more than one line of text, a heading of a list that doesn't sort it, text cut short
  * with no tooltip, and a date, time, quantity, amount, percentage, code or document number cut short
  * at all, tooltip or not, in a cell or in a box to type in. Nothing is let off that last one. Let
- * off the others: a sheet that is filled in or read like a page
- * (`data-many-lines`), a table whose order is the point, like a job's steps (`data-own-order`), a
+ * off the others: a sheet that is filled in or read like a page (`data-many-lines` on it; on a cell
+ * it lets off only that cell's lines, as on Board to order), a table whose order is the point, like a job's steps (`data-own-order`), a
  * column of boxes to type in (`data-no-sort`), and every table on a touch screen
  * (`lib/touch-screen.ts`): its rows are big on purpose, to read at arm's length.
  */
@@ -152,7 +152,7 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
         [...row.cells].forEach((cell, i) => {
           const heading = clean(heads[i]?.textContent) || `column ${i + 1}`;
           const lines = linesOf(cell);
-          if (lines.length > 1) {
+          if (lines.length > 1 && !cell.hasAttribute("data-many-lines")) {
             add(
               "tall",
               `${title} › ${heading}`,
@@ -190,4 +190,24 @@ export const tableFaults = (page: Page): Promise<ReadonlyArray<TableFault>> =>
       where,
       what: `${count}× ${first}`,
     }));
+  });
+
+/** The words drawn on two lines, broken in the middle, in the tables on the screen now. */
+export const brokenWords = (page: Page): Promise<ReadonlyArray<string>> =>
+  page.evaluate(() => {
+    const broken = new Set<string>();
+    const range = document.createRange();
+    for (const cell of document.querySelectorAll("main td")) {
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (node.parentElement?.closest(".sr-only, option, svg")) continue;
+        for (const word of (node.textContent ?? "").matchAll(/[\p{L}\d]+/gu)) {
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          const lines = [...range.getClientRects()].filter((box) => box.width > 0.5);
+          if (new Set(lines.map((box) => Math.round(box.top))).size > 1) broken.add(word[0]);
+        }
+      }
+    }
+    return [...broken];
   });

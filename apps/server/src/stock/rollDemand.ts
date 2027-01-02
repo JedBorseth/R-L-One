@@ -3,43 +3,18 @@ import {
   IsoDate,
   linFtToLbs,
   RollGrade,
-  RollGradeWidth,
   RollJobDemand,
   rollFigures,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
-import {
-  ORDER_SHEET_LENGTH,
-  ORDER_SHEET_WIDTH,
-  PRESS_PER_ORDER_SHEET,
-  WORKS_ORDER_JOINS,
-} from "../production/rows.ts";
-import { rowsAs } from "../shared/rows.ts";
-import { rollHolds } from "./jobRolls.ts";
+import { WORKS_ORDER_JOINS } from "../production/rows.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { JOB_GRADE, JOB_GRADE_JOINS, JOB_SHEETS, rollHolds, sheetInches } from "./jobRolls.ts";
 
-/**
- * What open jobs need of each roll grade (docs/roll-stock.md, "Job demand"): shared by Roll stock
- * and the stock lists' Required figure (`partFigures`). Plain functions over `SqlClient`.
- */
+/** What open jobs need of each roll grade (docs/roll-stock.md, "Job demand"). */
 
-const GradeRow = Schema.Struct({
-  id: Schema.Int,
-  code: Schema.String,
-  description: Schema.String,
-  lbPerMsf: Schema.Number,
-  caliperPt: Schema.NullOr(Schema.Number),
-  directional: Schema.Boolean,
-  supplierCode: Schema.NullOr(Schema.String),
-  supplierName: Schema.NullOr(Schema.String),
-  active: Schema.Boolean,
-  rollParts: Schema.Int,
-  widths: Schema.Array(
-    Schema.Struct({ widthIn: Schema.Number, minRolls: Schema.Int, rollLbs: Schema.Number }),
-  ),
-});
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
   status: Schema.String,
@@ -53,18 +28,15 @@ const JobRow = Schema.Struct({
   sheets: Schema.Number,
   issuedLbs: Schema.Number,
 });
+
 const readJobs = rowsAs(JobRow);
-export const decodeGrades = Schema.decodeUnknownEffect(Schema.Array(GradeRow));
-const decodeParts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      grade: Schema.String,
-      widthIn: Schema.Number,
-      pallets: Schema.Array(Schema.Int),
-    }),
-  ),
-);
+export const readGrades = rowsAs(RollGrade);
+const readParts = rowsOf({
+  id: Schema.Int,
+  grade: Schema.String,
+  widthIn: Schema.Number,
+  pallets: Schema.Array(Schema.Int),
+});
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -86,18 +58,14 @@ export const GRADES_SQL = `
   FROM roll_grades g
   LEFT JOIN suppliers su ON su.code = g.supplier_code`;
 
-export const toGrade = (row: typeof GradeRow.Type) =>
-  new RollGrade({ ...row, widths: row.widths.map((w) => new RollGradeWidth(w)) });
-
-/** What open jobs' plans hold for each job: its pounds, and the rolls they are on. */
 type HeldByJob = ReadonlyMap<
   number,
   { readonly lbs: number; readonly rolls: ReadonlyArray<string> }
 >;
 
 /**
- * Each job's demand on its grade's best roll width, from rows already read. The jobs are read
- * after the grades, so a job on a grade added in between is left for the next read.
+ * Each job's demand on its grade's best roll width. The jobs are read after the grades, so a job on
+ * a grade added in between waits for the next read.
  */
 export const jobDemandOf = (
   jobs: ReadonlyArray<typeof JobRow.Type>,
@@ -108,8 +76,7 @@ export const jobDemandOf = (
   return jobs.flatMap((row) => {
     const grade = byId.get(row.gradeId);
     if (!grade) return [];
-    const sheetWidthIn = row.sheetWidth16ths ? row.sheetWidth16ths / 16 : null;
-    const sheetLengthIn = row.sheetLength16ths ? row.sheetLength16ths / 16 : null;
+    const { sheetWidthIn, sheetLengthIn } = sheetInches(row);
     const widthsIn = grade.widths.map((w) => w.widthIn);
     const fit =
       sheetWidthIn && sheetLengthIn
@@ -136,12 +103,7 @@ export const jobDemandOf = (
     const remainingLbs = lbs === null ? 0 : Math.max(0, lbs - row.issuedLbs - heldLbs);
     return [
       new RollJobDemand({
-        woNo: row.woNo,
-        status: row.status,
-        customerName: row.customerName,
-        partNo: row.partNo,
-        description: row.description,
-        dueOn: row.dueOn,
+        ...row,
         grade: grade.code,
         directional: grade.directional,
         sheetWidthIn,
@@ -165,13 +127,8 @@ export const jobDemandOf = (
   });
 };
 
-/** Every roll grade, by code. */
 export const rollGrades = (sql: SqlClient.SqlClient) =>
-  sql.unsafe(`${GRADES_SQL} ORDER BY lower(g.code)`).pipe(
-    Effect.flatMap(decodeGrades),
-    Effect.orDie,
-    Effect.map((rows) => rows.map(toGrade)),
-  );
+  sql.unsafe(`${GRADES_SQL} ORDER BY lower(g.code)`).pipe(readGrades);
 
 /** Feet held on rolls by open jobs' plans (card 99), per roll and per job. */
 export const rollHoldsByJob = (sql: SqlClient.SqlClient) =>
@@ -198,29 +155,20 @@ export const rollDemandJobs = (sql: SqlClient.SqlClient) =>
              coalesce(nullif(l.description, ''), nullif(p.description, ''),
                       v.description, '') AS description,
              w.due_on::text AS "dueOn", g.id AS "gradeId",
-             ${ORDER_SHEET_WIDTH}::float8 AS "sheetWidth16ths",
-             ${ORDER_SHEET_LENGTH}::float8 AS "sheetLength16ths",
-             ceil(w.quantity * ${PIECES_PER_BOX}
-                  / (greatest(coalesce(v.number_out_deckle, 1)
-                              * coalesce(v.number_out_chop, 1), 1)
-                     * ${PRESS_PER_ORDER_SHEET}))::float8 AS sheets,
+             ${JOB_SHEETS},
              (SELECT coalesce(sum(mi.quantity), 0) FROM material_issues mi
               JOIN parts ip ON ip.id = mi.part_id
               WHERE mi.wo_no = w.wo_no AND ip.kind = 'roll'
                 AND lower(ip.roll_grade) = lower(g.code))::float8 AS "issuedLbs"
       FROM works_orders w ${WORKS_ORDER_JOINS}
-      LEFT JOIN supplier_materials rsm ON rsm.id = v.supplier_material_id
-      LEFT JOIN materials rmm ON rmm.id = rsm.material_id
-      LEFT JOIN parts rsp ON rsp.id = v.stock_board_part_id
-      LEFT JOIN materials rsg ON rsg.id = rsp.material_id
+      ${JOB_GRADE_JOINS}
       JOIN roll_grades g ON g.active
-        AND lower(g.code) = lower(coalesce(rmm.grade, rsg.grade, rsp.roll_grade))
+        AND lower(g.code) = lower(${JOB_GRADE})
       WHERE w.status IN ('open', 'in_progress') AND v.id IS NOT NULL AND NOT v.bought_in
       ORDER BY w.due_on NULLS LAST, w.wo_no
     `)
     .pipe(readJobs);
 
-/** What an open job still needs of a roll part, in pounds. */
 export interface RollNeed {
   readonly partId: number;
   readonly woNo: number;
@@ -228,47 +176,42 @@ export interface RollNeed {
 }
 
 /**
- * Every open job's need of the roll parts: what its plans hold on each part's rolls, and the rest
- * on the part of its best width (the oldest active one, when several share a grade and width). A
- * width with no roll part yet has nothing to show it on; Roll stock lists it.
+ * Every open job's need of the roll parts: what its plans hold on each, and the rest on the part of
+ * its best width (the oldest active one). A width with no roll part is only on Roll stock.
  */
-export const rollNeeds = Effect.fn("rollDemand.needs")(
-  function* (sql: SqlClient.SqlClient) {
-    const [grades, held, jobs, parts] = yield* Effect.all([
-      rollGrades(sql),
-      rollHoldsByJob(sql),
-      rollDemandJobs(sql),
-      sql`
+export const rollNeeds = Effect.fn("rollDemand.needs")(function* (sql: SqlClient.SqlClient) {
+  const [grades, held, jobs, parts] = yield* Effect.all([
+    rollGrades(sql),
+    rollHoldsByJob(sql),
+    rollDemandJobs(sql),
+    sql`
         SELECT p.id, coalesce(p.roll_grade, '') AS grade, p.roll_width_in::float8 AS "widthIn",
                ARRAY(SELECT pl.id FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0)
                  AS pallets
         FROM parts p WHERE p.kind = 'roll' AND p.roll_width_in > 0
         ORDER BY p.active DESC, p.id
-      `.pipe(Effect.flatMap(decodeParts)),
-    ]);
-    const partOf = new Map<string, number>();
-    const partOfPallet = new Map<number, number>();
-    for (const p of parts) {
-      const key = gradeWidthKey(p.grade, p.widthIn);
-      if (!partOf.has(key)) partOf.set(key, p.id);
-      for (const palletId of p.pallets) partOfPallet.set(palletId, p.id);
+      `.pipe(readParts),
+  ]);
+  const partOf = new Map<string, number>();
+  const partOfPallet = new Map<number, number>();
+  for (const p of parts) {
+    const key = gradeWidthKey(p.grade, p.widthIn);
+    if (!partOf.has(key)) partOf.set(key, p.id);
+    for (const palletId of p.pallets) partOfPallet.set(palletId, p.id);
+  }
+  const needs = new Map<string, RollNeed>();
+  const add = (partId: number | undefined, woNo: number, lbs: number) => {
+    if (partId === undefined || !(lbs > 0)) return;
+    const key = `${partId}|${woNo}`;
+    needs.set(key, { partId, woNo, lbs: (needs.get(key)?.lbs ?? 0) + lbs });
+  };
+  for (const [palletId, holds] of held.byPallet) {
+    for (const h of holds) add(partOfPallet.get(palletId), h.woNo, h.lbs);
+  }
+  for (const d of jobDemandOf(jobs, grades, held.byJob)) {
+    if (d.widthIn !== null) {
+      add(partOf.get(gradeWidthKey(d.grade, d.widthIn)), d.woNo, d.remainingLbs);
     }
-    const needs = new Map<string, RollNeed>();
-    const add = (partId: number | undefined, woNo: number, lbs: number) => {
-      if (partId === undefined || !(lbs > 0)) return;
-      const key = `${partId}|${woNo}`;
-      needs.set(key, { partId, woNo, lbs: (needs.get(key)?.lbs ?? 0) + lbs });
-    };
-    for (const [palletId, holds] of held.byPallet) {
-      for (const h of holds) add(partOfPallet.get(palletId), h.woNo, h.lbs);
-    }
-    for (const d of jobDemandOf(jobs, grades, held.byJob)) {
-      if (d.widthIn !== null) {
-        add(partOf.get(gradeWidthKey(d.grade, d.widthIn)), d.woNo, d.remainingLbs);
-      }
-    }
-    return [...needs.values()].map((n) => ({ ...n, lbs: Math.round(n.lbs * 100) / 100 }));
-  },
-  Effect.catchTag("SqlError", Effect.die),
-  Effect.catchTag("SchemaError", Effect.die),
-);
+  }
+  return [...needs.values()].map((n) => ({ ...n, lbs: Math.round(n.lbs * 100) / 100 }));
+});

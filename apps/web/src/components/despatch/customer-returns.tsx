@@ -126,7 +126,7 @@ export function CustomerReturnList({
       ? ([
           {
             header: "BOL",
-            priority: 1,
+            priority: "phone",
             sort: (r) => r.despatchNo,
             cell: (r) => <DespatchLink despatchNo={r.despatchNo} />,
           },

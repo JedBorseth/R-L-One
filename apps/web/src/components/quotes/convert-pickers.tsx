@@ -163,6 +163,9 @@ export function MissingBoard({
   );
 }
 
+/** What typing in the list of boards looks through. */
+const searchText = (b: ConversionBoard) => `${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`;
+
 /** Every active board, those matching the quoted board first, searchable. */
 export function BoardPicker({
   id,
@@ -191,10 +194,10 @@ export function BoardPicker({
   const item = (b: ConversionBoard) => (
     <CommandItem
       key={boardKey(b)}
-      value={`${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`}
+      value={searchText(b)}
       keywords={sizeKeywords(b)}
       onSelect={() => {
-        onChange(boardKey(b));
+        if (boardKey(b) !== value) onChange(boardKey(b));
         setOpen(false);
       }}
     >
@@ -224,7 +227,7 @@ export function BoardPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
+        <Command picked={selected ? searchText(selected) : undefined}>
           <CommandInput placeholder="Search grade, supplier or part…" />
           <CommandList>
             <CommandEmpty>No boards match.</CommandEmpty>
@@ -299,7 +302,7 @@ export function StylePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
+        <Command picked={selected && value !== null ? `${value} ${text(selected)}` : undefined}>
           <CommandInput placeholder="Search style number or name…" />
           <CommandList>
             <CommandEmpty>No styles match.</CommandEmpty>
@@ -319,7 +322,7 @@ export function StylePicker({
                   key={st.id}
                   value={`${st.id} ${text(st)}`}
                   onSelect={() => {
-                    onChange(st.id);
+                    if (st.id !== value) onChange(st.id);
                     setOpen(false);
                   }}
                 >

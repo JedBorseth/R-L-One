@@ -51,6 +51,8 @@ export const savesWhatIsTyped = (tag: string): boolean =>
  */
 interface Press {
   readonly button: Element;
+  /** The window it was pressed in, or the one that asked about it. */
+  readonly window: Element | null;
   readonly boxes: ReadonlyArray<HTMLInputElement>;
   readonly forms: ReadonlyArray<HTMLElement>;
 }
@@ -82,6 +84,7 @@ const onPress = (event: Event) => {
   const form = savedWith(button);
   pressed = {
     button,
+    window: asked?.window ?? dialog,
     boxes: [...own, ...(asked?.boxes ?? [])],
     forms: [...(form === null ? [] : [form]), ...(asked?.forms ?? [])],
   };
@@ -184,6 +187,20 @@ export const holdForSave = (tag: string): (() => void) => {
       if (save.calls === 0 && at >= 0) saving.splice(at, 1);
     }, NEXT_CALL_MS);
   };
+};
+
+/** Whether a save is a person's own, or the page's: nobody waits to hear how it went. */
+export const isAside = (tag: string): boolean =>
+  (ASIDE.has(tag) && tag !== ("archiveSpec" satisfies Tag)) || BESIDE.has(tag);
+
+/**
+ * Told of each save sent: gives whether the window or form it was pressed in has gone since, and
+ * with it the place its answer would show.
+ */
+export const watchFormOf = (): (() => boolean) => {
+  if (!current || pressed === null) return () => false;
+  const places = [...pressed.forms, ...(pressed.window === null ? [] : [pressed.window])];
+  return () => places.some((at) => !at.isConnected || at.getAttribute("data-state") === "closed");
 };
 
 let leaving = 0;
