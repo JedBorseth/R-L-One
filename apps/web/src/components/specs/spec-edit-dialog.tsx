@@ -33,7 +33,6 @@ import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { PencilIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -400,28 +399,22 @@ function TrimSidesPicker({
  */
 export function SpecEditDialog({
   spec,
-  label,
+  open,
+  onOpenChange,
 }: {
   readonly spec: SpecDetail;
-  /** The button's name for screen readers, where a page has more than one. */
-  readonly label?: string;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label={label}>
-        <PencilIcon />
-        Edit
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <WideFormContent className="sm:max-w-[min(115rem,calc(100%-2rem))]">
-          <WideFormHeader title={`Edit item ${itemNumber(spec.specNo, spec.versionNo)}`}>
-            {spec.customerName} · the design, board and packing of this version
-          </WideFormHeader>
-          {open && <SpecDesignFields spec={spec} onDone={() => setOpen(false)} />}
-        </WideFormContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <WideFormContent className="sm:max-w-[min(115rem,calc(100%-2rem))]">
+        <WideFormHeader title={`Edit item ${itemNumber(spec.specNo, spec.versionNo)}`}>
+          {spec.customerName} · the design, board and packing of this version
+        </WideFormHeader>
+        {open && <SpecDesignFields spec={spec} onDone={() => onOpenChange(false)} />}
+      </WideFormContent>
+    </Dialog>
   );
 }
 

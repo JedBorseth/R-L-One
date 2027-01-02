@@ -19,7 +19,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { linkToolingSpecAtom, toolingKey, toolingListAtom } from "@/rpc/tooling";
-import { kindName } from "./tooling-dialogs";
+import { kindName } from "./kind-name";
 
 /** What the Files panel of a die or plate keeps. */
 const filesDescription = (tool: Pick<Tooling, "kind">) =>

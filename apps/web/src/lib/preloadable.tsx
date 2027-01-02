@@ -1,19 +1,11 @@
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { handleMissingChunk, isMissingChunk } from "./missing-chunk";
 
-interface DialogProps {
-  readonly open?: unknown;
-  readonly mode?: unknown;
-  readonly target?: unknown;
-  readonly onOpenChange?: (open: false) => void;
-  readonly onClose?: () => void;
-}
+/** Whether a dialog's props ask for it (`open`, or a `mode` that is null while closed). */
+const isOpen = (props: object): boolean =>
+  "open" in props ? Boolean(props.open) : "mode" in props ? props.mode !== null : true;
 
-/** Whether a dialog's props ask for it: `open`, or a `mode` or `target` that is null while closed. */
-const askedFor = (props: DialogProps): boolean =>
-  "open" in props ? Boolean(props.open) : props.mode !== null && props.target !== null;
-
-const close = (props: DialogProps) => {
+const close = (props: { onOpenChange?: (open: false) => void; onClose?: () => void }) => {
   props.onOpenChange?.(false);
   props.onClose?.();
 };
@@ -35,6 +27,7 @@ const close = (props: DialogProps) => {
 export function preloadable<P extends object>(
   load: () => Promise<ComponentType<P>>,
   fallback: (props: P) => ReactNode = () => null,
+  askedFor: (props: P) => boolean = isOpen,
 ) {
   let loaded: ComponentType<P> | undefined;
   let loading: Promise<ComponentType<P>> | undefined;
@@ -100,10 +93,13 @@ export function whenIdle(task: () => void): () => void {
 
 /**
  * A `preloadable` for what a page opens only when asked, such as a dialog with much behind it: the
- * page draws without waiting for it, and it is fetched as soon as the browser is idle.
+ * page draws without waiting for it, and it is fetched as soon as the browser is idle. Closed is
+ * `open` being false or, without one, a prop that is null (the record it is for).
  */
 export function openedLater<P extends object>(load: () => Promise<ComponentType<P>>) {
-  const component = preloadable(load);
+  const component = preloadable(load, undefined, (props) =>
+    "open" in props ? Boolean(props.open) : !Object.values(props).includes(null),
+  );
   // Opening it tries again, and shows the error if it fails then.
   if (typeof window !== "undefined") whenIdle(() => void component.preload().catch(() => {}));
   return component;

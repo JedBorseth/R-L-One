@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { CountedInput } from "@/components/counted-input";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
@@ -32,7 +33,6 @@ import {
 import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { moneyIn } from "@/components/money-in";
 import { PriceInput } from "@/components/price-input";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";

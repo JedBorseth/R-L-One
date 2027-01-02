@@ -41,7 +41,7 @@ import {
   SpecSize,
   VersionList,
 } from "@/components/specs/spec-detail";
-import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
+import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import {
   BoardCell,
   formatDimensions,
@@ -559,7 +559,7 @@ function SpecQuickLook({
               spec={spec}
               checks={specReadiness(spec, { seesPrices: showPrices })}
             />
-            {canEditDesign(spec) && <SpecEditDialog spec={spec} />}
+            {canEditDesign(spec) && <SpecEditButton spec={spec} />}
             <SpecOrderButton spec={spec} />
           </div>
         </SheetHeader>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
@@ -27,7 +28,6 @@ import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";

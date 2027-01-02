@@ -1,6 +1,6 @@
 import { useId } from "react";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 
 /** The BOLs screen's URL: both views share the customer, order and dates. */
 export interface BolsSearch {

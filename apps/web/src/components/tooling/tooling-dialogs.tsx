@@ -18,11 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { createToolingAtom, retireToolingAtom, toolingKey, updateToolingAtom } from "@/rpc/tooling";
 import { useDieTypeOptions } from "./die-types";
+import { kindName } from "./kind-name";
 import { ToolingPurchases } from "./tooling-purchases";
 import { ToolingRepairHistory } from "./tooling-repair";
-
-/** What staff call a kind of tool. */
-export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
 
 export const conditionOptions: ReadonlyArray<{
   readonly value: InUseCondition;

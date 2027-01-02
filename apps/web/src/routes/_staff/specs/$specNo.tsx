@@ -28,9 +28,7 @@ import { isClosedShort, OrderStatusBadge, ShippedBar } from "@/components/orders
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { ItemGapsNote } from "@/components/specs/item-gaps-note";
-import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import { MissingSteps } from "@/components/specs/missing-steps";
-import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
 import { RebuildFromQuote } from "@/components/specs/rebuild-from-quote";
 import { SpecAiConversion } from "@/components/specs/spec-ai-conversion";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
@@ -44,7 +42,7 @@ import {
   VersionList,
 } from "@/components/specs/spec-detail";
 import { SpecDocuments } from "@/components/specs/spec-documents";
-import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
+import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import { SpecFlags } from "@/components/specs/spec-flags";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
@@ -52,11 +50,6 @@ import { OutdatedNotice, useCanEditDesign } from "@/components/specs/spec-in-pla
 import { SpecLamination } from "@/components/specs/spec-lamination";
 import { useSpecListTabs } from "@/components/specs/spec-lists";
 import { SpecOrdering } from "@/components/specs/spec-ordering";
-import {
-  QtyBreaksDialog,
-  SpecChargesDialog,
-  SpecRouteDialog,
-} from "@/components/specs/spec-panel-editors";
 import { SpecPartitionPieces } from "@/components/specs/spec-partition";
 import { SpecPotentialValue } from "@/components/specs/spec-potential";
 import {
@@ -81,8 +74,25 @@ import {
   formatMoneyCompact,
   inCad,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { onlyParams, recordTab, searchParams } from "@/lib/search-params";
 import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
+
+const MinOrderDialog = openedLater(() =>
+  import("@/components/specs/min-order-dialog").then((m) => m.MinOrderDialog),
+);
+const PalletPriceDialog = openedLater(() =>
+  import("@/components/specs/pallet-price-dialog").then((m) => m.PalletPriceDialog),
+);
+const QtyBreaksDialog = openedLater(() =>
+  import("@/components/specs/spec-panel-editors").then((m) => m.QtyBreaksDialog),
+);
+const SpecChargesDialog = openedLater(() =>
+  import("@/components/specs/spec-panel-editors").then((m) => m.SpecChargesDialog),
+);
+const SpecRouteDialog = openedLater(() =>
+  import("@/components/specs/spec-panel-editors").then((m) => m.SpecRouteDialog),
+);
 
 const tabSearch = searchParams(recordTab);
 
@@ -226,7 +236,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <>
             <RecordNav list="pageSpecs" current={spec.specNo} />
             <SpecStatusActions spec={spec} checks={checks} />
-            {canEditDesign && <SpecEditDialog spec={spec} />}
+            {canEditDesign && <SpecEditButton spec={spec} />}
             <RebuildFromQuote spec={spec} version={v} />
             <SpecOrderButton spec={spec} />
             <SpecHousekeepingActions spec={spec} />
@@ -304,7 +314,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <OutdatedLinesPanel specNo={spec.specNo} />
           <Panel
             title="Design"
-            action={canEditDesign && <SpecEditDialog spec={spec} label="Edit design" />}
+            action={canEditDesign && <SpecEditButton spec={spec} label="Edit design" />}
           >
             <div className="space-y-5">
               <SpecSize spec={spec} />

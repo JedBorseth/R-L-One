@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
@@ -29,7 +30,6 @@ import { ItemBox, itemSize, StockItemBadge } from "@/components/orders/entry/ite
 import { parseNumber, parseQuantity } from "@/components/orders/entry/line-draft";
 import { PriceInput } from "@/components/price-input";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";

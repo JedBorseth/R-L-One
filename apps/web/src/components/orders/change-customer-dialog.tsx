@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import {
@@ -11,7 +12,6 @@ import {
   useDeliveryAddresses,
 } from "@/components/orders/delivery-address-select";
 import { DuplicatePoWarning, RequiredPoWarning } from "@/components/orders/po-warnings";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";

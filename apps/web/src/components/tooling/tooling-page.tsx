@@ -26,8 +26,9 @@ import { cents } from "@/lib/csv";
 import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom, toolingSettingsAtom } from "@/rpc/tooling";
+import { kindName } from "./kind-name";
 import { PlateInksDialog } from "./plate-inks-dialog";
-import { kindName, RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
+import { RetireToolingDialog, ToolingDialog } from "./tooling-dialogs";
 import { ToolingFilesButton, ToolingFilesDialog } from "./tooling-files";
 import { FlagRepairDialog, RepairedDialog, RepairFlag } from "./tooling-repair";
 

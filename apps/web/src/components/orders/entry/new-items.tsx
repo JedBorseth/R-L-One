@@ -14,7 +14,7 @@ import {
   SpecFacts,
   SpecSize,
 } from "@/components/specs/spec-detail";
-import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
+import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { useCanEditDesign } from "@/components/specs/spec-in-place";
 import { QtyBreaksDialog, SpecRouteDialog } from "@/components/specs/spec-panel-editors";
@@ -225,7 +225,7 @@ function SetUpFields({ spec }: { readonly spec: SpecDetail }) {
         {editable && <SpecReadinessPanel checks={checks} />}
         <Section
           title="Design and board"
-          action={canEditDesign && <SpecEditDialog spec={spec} label="Edit design and board" />}
+          action={canEditDesign && <SpecEditButton spec={spec} label="Edit design and board" />}
         >
           <SpecSize spec={spec} />
           <SpecFacts spec={spec} summary={summary} />

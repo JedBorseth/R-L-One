@@ -2,6 +2,7 @@ import type { IsoDate, QuoteRequestStatus } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { Labelled } from "@/components/field-box";
 import {
   CheckboxFilter,
@@ -14,7 +15,6 @@ import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { QuoteRequestDialog } from "@/components/quote-requests/request-dialog";
 import { QuoteRequestTable } from "@/components/quote-requests/request-list";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
