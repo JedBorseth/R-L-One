@@ -219,7 +219,7 @@ const longText = (cell: Element) => {
 
 /** On paper: CSS that wraps the cells `cell` selects, and the text in them, but nothing in `WHOLE`. */
 const paperRule = (cell: string) =>
-  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
+  `${cell}{white-space:normal;overflow-wrap:break-word;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap):not(:is(${WHOLE}),:is(${WHOLE}) *){white-space:normal}${cell} :is(${WHOLE}){white-space:nowrap;overflow-wrap:normal}`;
 
 /** On a phone a column has this much of the screen, or its longest word. */
 const PHONE_COLUMN = 96;
@@ -430,6 +430,26 @@ const showCutText = (box: HTMLElement) => {
   return () => box.removeEventListener("pointerover", point);
 };
 
+/**
+ * On paper: every column of the table in `box`, scaled down to the page's width. The page is laid out
+ * by the time `paper` says so. Gives back what takes it off again.
+ */
+const fitPaper = (box: HTMLElement, paper: MediaQueryList) => {
+  const scale = () => {
+    box.style.zoom = "";
+    const wide = box.querySelector("table")?.offsetWidth ?? 0;
+    // A printed document has its own sizes.
+    if (paper.matches && wide > box.clientWidth && !box.closest(".print-document")) {
+      box.style.zoom = String(Math.floor((box.clientWidth / wide) * 100) / 100);
+    }
+  };
+  paper.addEventListener("change", scale);
+  return () => {
+    paper.removeEventListener("change", scale);
+    box.style.zoom = "";
+  };
+};
+
 let tables = 0;
 
 /** What `styles.css` goes by, on the table's box: how far it has given way. */
@@ -504,6 +524,7 @@ export function useFitToWidth(
       }
     };
     paper.addEventListener("change", span);
+    const unscale = fitPaper(box, paper);
     /** Leaves out the columns `ids`, on screen. */
     const hide = (ids: ReadonlyArray<string>) => {
       const cells = (id: string, of = "") =>
@@ -667,6 +688,7 @@ export function useFitToWidth(
       box.removeAttribute("data-fit");
       box.removeAttribute("data-left-out");
       paper.removeEventListener("change", span);
+      unscale();
       publish([]);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -686,6 +708,7 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
     box.setAttribute("data-fit", name);
     const text = cutter(box, () => phone);
     const unpoint = showCutText(box);
+    const unscale = fitPaper(box, window.matchMedia("print"));
     if (phone) unmark(box);
     else markRows(box);
     /** The columns of long text, by position from 1; on a phone, every one that is wide. */
@@ -754,6 +777,7 @@ export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = tr
       rows.disconnect();
       sizes.disconnect();
       unpoint();
+      unscale();
       text.sheet.remove();
       box.removeAttribute("data-fit");
     };
