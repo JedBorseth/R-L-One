@@ -128,7 +128,7 @@ The clock starts. Its colour tells you what it is timing.
 - **Job sheet printed MM/DD/YY is void: …** (red): the office changed the job after printing it, and
   this is what ("quantity changed from 1,000", "item changed to ZZ100.1"). The sheet you have is wrong: get the new one before
   you run it.
-- **No board issued**: you can't start. Issue it, or ask the office.
+- **No board issued**: you can't start. Press **Issue board** in the red box, or see the warehouse.
 - **Job sheet not printed** (amber): the office has not printed or marked the job sheet. You can
   still start it; tell the office.
 - **Nothing here yet from ZZM1** (amber): the step before yours has booked no good yet. You can

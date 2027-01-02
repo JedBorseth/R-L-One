@@ -85,6 +85,15 @@ describe("why a job can't start", () => {
     expect(problem?.who).toBe("See purchasing.");
   });
 
+  it("offers to issue board only when it is in, to somebody who may", () => {
+    const offered = (canIssue: boolean, state: JobBoardStatus["state"]) =>
+      startProblems(job({ boardMissing: true }), { ...can, canIssue, board: board({ state }) })[0];
+    expect(offered(true, "from_stock")).toMatchObject({ stops: true, issues: true });
+    expect(offered(true, "received")?.who).toBe("Issue it here first, or see the warehouse.");
+    expect(offered(false, "received")).toMatchObject({ issues: false });
+    expect(offered(true, "to_order")).toMatchObject({ issues: false, who: "See purchasing." });
+  });
+
   it("keeps Start away from a job on hold, and says why", () => {
     const hold = { reason: "ZZ new print", heldBy: "ZZ Planner", heldOn: "2026-12-28" };
     const [problem] = startProblems(job({ hold: hold as JobHold }), can);
