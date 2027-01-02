@@ -1,26 +1,24 @@
 import type { ExpectedDelivery } from "@rl-one/domain";
-import { businessDate, poLineItemCode, supplierPoRef } from "@rl-one/domain";
+import { poLineItemCode, supplierPoRef } from "@rl-one/domain";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
 import { addDays, date, formatNumber } from "@/lib/format";
 import { countWord } from "@/lib/units";
 import {
   arrange,
+  changeText,
+  dayRank,
   etaText,
   groupKey,
   groupTitle,
   lateText,
+  palletsText,
   type Sort,
   statusLabel,
   totalsText,
   unloadText,
   whatText,
 } from "./model";
-
-/**
- * Expected deliveries as their PDF prints them: the list's columns as words, without the tick
- * boxes and menus, under a heading per day with late ones first (the list's own order).
- */
 
 const columns: ReadonlyArray<ReportColumn<ExpectedDelivery>> = [
   { header: "ETA", value: etaText },
@@ -50,7 +48,7 @@ const columns: ReadonlyArray<ReportColumn<ExpectedDelivery>> = [
   {
     header: "Pallets",
     numeric: true,
-    value: (d) => (d.pallets === null ? "—" : d.palletsSet ? String(d.pallets) : `~${d.pallets}`),
+    value: (d) => palletsText(d) ?? "—",
   },
   {
     header: "Customer",
@@ -76,15 +74,9 @@ const columns: ReadonlyArray<ReportColumn<ExpectedDelivery>> = [
   {
     header: "Last change",
     className: "whitespace-normal",
-    value: (d) =>
-      d.changedAt === null
-        ? "—"
-        : `${d.lastNote ? `"${d.lastNote}" · ` : ""}${d.changedByName ?? "System"}, ${date(businessDate(d.changedAt))}`,
+    value: (d) => changeText(d) ?? "—",
   },
 ];
-
-/** The list's day groups in its order: late, then each day, then no date. */
-const dayRank = (key: string) => (key === "late" ? "0" : key === "none" ? "2" : `1${key}`);
 
 export const expectedDeliveriesPrint = ({
   rows,

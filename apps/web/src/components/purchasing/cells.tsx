@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
  */
 const nameRoom = `block max-w-80 ${cutShort}`;
 
-/** A name with its code after it, in a row that is itself the link. */
 export function NameAndCode({ name, code }: { readonly name: string; readonly code: string }) {
   return (
     // The name is cut, and the code after it stays whole.
@@ -28,7 +27,6 @@ export function NameAndCode({ name, code }: { readonly name: string; readonly co
   );
 }
 
-/** A record's code with its name beside it, both in the one link. */
 function CodeAndName({
   link: RecordLink,
   code,
@@ -70,7 +68,6 @@ export function CustomerCell({
   return <CodeAndName link={CustomerLink} code={code} name={name} />;
 }
 
-/** A name in a column of its own, with the same room: in a link, or with a town after it. */
 export function NameCell({
   text,
   children = text,

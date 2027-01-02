@@ -1,12 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { InvoiceRegisterSummary, InvoiceSummary, IsoDate } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import type * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import {
   BookCheckIcon,
   CircleAlertIcon,
   FileMinusIcon,
   FilePlusIcon,
+  type LucideIcon,
   PrinterIcon,
   ReceiptTextIcon,
   SendIcon,
@@ -30,12 +33,10 @@ import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
-
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
-
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
-
+import { positive } from "@/components/invoices/print-search";
 import { OrderLink, PartLink } from "@/components/links";
 import { PeriodFilter } from "@/components/period-filter";
 import { Button } from "@/components/ui/button";
@@ -56,8 +57,9 @@ import {
   monthKey,
 } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
-import { day, onlyParams } from "@/lib/search-params";
+import { day, literal, onlyParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
+import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
   datedInvoicesQuery,
@@ -78,57 +80,81 @@ const ManualInvoiceDialog = openedLater(() =>
   import("@/components/invoices/manual-invoice-dialog").then((m) => m.ManualInvoiceDialog),
 );
 
-/**
- * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
- * posted): headline figures, invoiced value by month, and the list with
- * the issue → QuickBooks posting hand-off. `?invoice=` opens one document in a side sheet.
- */
+const viewNames = ["all", "issue", "unsent", "post", "posted", "corrected"] as const;
+type View = (typeof viewNames)[number];
 
-const views = ["all", "issue", "unsent", "post", "posted", "corrected"] as const;
-type View = (typeof views)[number];
-
-const inView: Record<View, (invoice: InvoiceSummary) => boolean> = {
-  all: () => true,
-  issue: (r) => r.status === "pending",
-  // Issued, and nobody has marked it sent to the customer.
-  unsent: (r) => r.notSent,
-  post: (r) => r.status === "issued",
-  posted: (r) => r.status === "posted",
-  // Accounting was given these before they were amended or voided.
-  corrected: (r) => r.changedSinceExport,
+const views: Record<
+  View,
+  {
+    readonly label: string;
+    readonly has: (invoice: InvoiceSummary) => boolean;
+    readonly empty: readonly [title: string, description: string];
+  }
+> = {
+  all: {
+    label: "All",
+    has: () => true,
+    empty: ["No invoices match", "Nothing in this view yet."],
+  },
+  issue: {
+    label: "To issue",
+    has: (r) => r.status === "pending",
+    empty: ["Nothing waiting to issue", "Accounting is all caught up."],
+  },
+  unsent: {
+    label: "Not sent",
+    has: (r) => r.notSent,
+    empty: [
+      "Everything issued is marked sent",
+      "An issued invoice or credit note shows here until it is emailed from RL One or marked sent.",
+    ],
+  },
+  post: {
+    label: "Awaiting posting",
+    has: (r) => r.status === "issued",
+    empty: ["Nothing waiting for QuickBooks", "Accounting is all caught up."],
+  },
+  posted: {
+    label: "Posted",
+    has: (r) => r.status === "posted",
+    empty: ["No invoices match", "Nothing in this view yet."],
+  },
+  /** Accounting was given these before they were amended or voided. */
+  corrected: {
+    label: "Corrected since export",
+    has: (r) => r.changedSinceExport,
+    empty: [
+      "Nothing to correct in QuickBooks",
+      "An invoice or credit note shows here when it is amended or voided after accounting was given it.",
+    ],
+  },
 };
 
 interface InvoicesSearch {
   readonly view?: View;
   readonly invoice?: number;
-  /** Only this sales order's invoices and credit notes, whenever they were raised. */
   readonly order?: number;
-  /** Only invoices and credit notes with a line for this part (its id), whenever raised. */
   readonly part?: number;
   /** Every invoice dated from/to these days, however long ago, in place of the last 12 months. */
   readonly from?: string;
   readonly to?: string;
 }
 
-const isDate = (v: unknown): v is string => day(v) !== undefined;
-
 export const Route = createFileRoute("/_staff/invoices/")({
   validateSearch: onlyParams((search: Record<string, unknown>): InvoicesSearch => {
-    const invoice = Number(search.invoice);
-    const order = Number(search.order);
-    const part = Number(search.part);
+    const invoice = positive(search.invoice);
+    const order = positive(search.order);
+    const part = positive(search.part);
+    const view = literal(viewNames)(search.view);
+    const from = day(search.from);
+    const to = day(search.to);
     return {
-      ...(Number.isInteger(order) && order > 0 ? { order } : {}),
       // One or the other: an order's invoices win.
-      ...(!(Number.isInteger(order) && order > 0) && Number.isInteger(part) && part > 0
-        ? { part }
-        : {}),
-      ...(views.includes(search.view as View) && search.view !== "all"
-        ? { view: search.view as View }
-        : {}),
-      ...(isDate(search.from) ? { from: search.from } : {}),
-      ...(isDate(search.to) ? { to: search.to } : {}),
-      ...(Number.isInteger(invoice) && invoice > 0 ? { invoice } : {}),
+      ...(order ? { order } : part ? { part } : {}),
+      ...(view && view !== "all" ? { view } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(invoice ? { invoice } : {}),
     };
   }),
   component: InvoicesPage,
@@ -145,6 +171,14 @@ function InvoicesPage() {
       replace: invoice !== undefined,
     });
   const [creating, setCreating] = useState<"invoice" | "credit" | null>(null);
+  const creates = (kind: "invoice" | "credit") => ({
+    open: creating === kind,
+    onOpenChange: (open: boolean) => setCreating(open ? kind : null),
+    onCreated: (no: number) => {
+      setCreating(null);
+      openInvoice(no);
+    },
+  });
   const { can, canCall } = useAccess();
   const canCreate = canCall("createManualInvoice");
   const canCredit = canCall("createCreditOnAccount");
@@ -180,26 +214,8 @@ function InvoicesPage() {
         }
       />
       <ClientOnly fallback={<RegisterLoading />}>
-        {canCreate && (
-          <ManualInvoiceDialog
-            open={creating === "invoice"}
-            onOpenChange={(open) => setCreating(open ? "invoice" : null)}
-            onCreated={(no) => {
-              setCreating(null);
-              openInvoice(no);
-            }}
-          />
-        )}
-        {canCredit && (
-          <CreditOnAccountDialog
-            open={creating === "credit"}
-            onOpenChange={(open) => setCreating(open ? "credit" : null)}
-            onCreated={(no) => {
-              setCreating(null);
-              openInvoice(no);
-            }}
-          />
-        )}
+        {canCreate && <ManualInvoiceDialog {...creates("invoice")} />}
+        {canCredit && <CreditOnAccountDialog {...creates("credit")} />}
         <Register />
         <InvoiceSheet
           invoiceNo={invoice}
@@ -229,19 +245,26 @@ function Register() {
   );
 }
 
+const Failed = ({
+  what,
+  cause,
+}: {
+  readonly what: string;
+  readonly cause: Cause.Cause<unknown>;
+}) => (
+  <Panel>
+    <EmptyMessage
+      icon={CircleAlertIcon}
+      title={`Couldn't load ${what}`}
+      description={describeCause(cause)}
+    />
+  </Panel>
+);
+
 function RegisterFigures({ today }: { readonly today: string }) {
-  const result = useAtomValue(invoiceSummaryAtom(today));
-  return AsyncResult.builder(result)
+  return AsyncResult.builder(useAtomValue(invoiceSummaryAtom(today)))
     .onInitial(() => <FiguresLoading />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load the invoice figures"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onFailure((cause) => <Failed what="the invoice figures" cause={cause} />)
     .onSuccess((summary) => <FiguresView summary={summary} today={today} />)
     .render();
 }
@@ -270,31 +293,45 @@ function FiguresView({
 }
 
 function RegisterRows({ today }: { readonly today: string }) {
-  const { order, part } = Route.useSearch();
-  if (order !== undefined) return <OrderRows orderNo={order} />;
-  if (part !== undefined) return <PartRows partId={part} />;
-  return <AllRows today={today} />;
+  const { order, part, from, to } = Route.useSearch();
+  if (order !== undefined) return <Rows key="order" atom={orderInvoicesQuery(order)} />;
+  if (part !== undefined) return <Rows key="part" atom={partInvoicesQuery(part)} />;
+  return (
+    <Rows
+      key="all"
+      keepShown
+      atom={
+        from === undefined && to === undefined
+          ? invoiceRegisterAtom(today)
+          : datedInvoicesQuery({
+              ...(from === undefined ? {} : { from: from as IsoDate }),
+              ...(to === undefined ? {} : { to: to as IsoDate }),
+            })
+      }
+    />
+  );
 }
 
-/** The invoices and credit notes with a line for one part, from "Invoices" on the part. */
-function PartRows({ partId }: { readonly partId: number }) {
-  const result = useAtomValue(partInvoicesQuery(partId));
+function Rows({
+  atom,
+  keepShown = false,
+}: {
+  readonly atom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown>>;
+  /** The rows on screen stay while other dates load, so the date boxes keep the keyboard. */
+  readonly keepShown?: boolean;
+}) {
+  const result = useAtomValue(atom);
+  const shown = useRef<ReadonlyArray<InvoiceSummary> | null>(null);
+  if (keepShown && AsyncResult.isSuccess(result)) shown.current = result.value;
   return AsyncResult.builder(result)
-    .onInitial(() => <TableLoading />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load invoices"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
+    .onInitial(() =>
+      shown.current === null ? <TableLoading /> : <RegisterTable rows={shown.current} refreshing />,
+    )
+    .onFailure((cause) => <Failed what="invoices" cause={cause} />)
     .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
     .render();
 }
 
-/** The part's number, linked to its page; "this part" until it loads or without stock.view. */
 function PartName({ partId }: { readonly partId: number }) {
   const allowed = useAccess().canCall("getPart");
   const part = AsyncResult.getOrElse(
@@ -310,60 +347,6 @@ function PartName({ partId }: { readonly partId: number }) {
   );
 }
 
-/** One sales order's invoices and credit notes, from "All invoices" on the order. */
-function OrderRows({ orderNo }: { readonly orderNo: number }) {
-  const result = useAtomValue(orderInvoicesQuery(orderNo));
-  return AsyncResult.builder(result)
-    .onInitial(() => <TableLoading />)
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load invoices"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
-    .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
-    .render();
-}
-
-/** The last 12 months and what is still open, or everything between two dates. */
-function AllRows({ today }: { readonly today: string }) {
-  const { from, to } = Route.useSearch();
-  const dated = from !== undefined || to !== undefined;
-  const result: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown> = useAtomValue(
-    dated
-      ? datedInvoicesQuery({
-          ...(from === undefined ? {} : { from: from as IsoDate }),
-          ...(to === undefined ? {} : { to: to as IsoDate }),
-        })
-      : invoiceRegisterAtom(today),
-  );
-  // The rows on screen stay while other dates load, so the date boxes keep the keyboard.
-  const shown = useRef<ReadonlyArray<InvoiceSummary> | null>(null);
-  if (AsyncResult.isSuccess(result)) shown.current = result.value;
-  return AsyncResult.builder(result)
-    .onInitial(() =>
-      shown.current === null ? <TableLoading /> : <RegisterTable rows={shown.current} refreshing />,
-    )
-    .onFailure((cause) => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load invoices"
-          description={describeCause(cause)}
-        />
-      </Panel>
-    ))
-    .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
-    .render();
-}
-
-/* -------------------------------------------------------------------------------------------- */
-/* Headline tiles                                                                               */
-/* -------------------------------------------------------------------------------------------- */
-
 const ageLabel = (days: number | null) =>
   days === null ? "" : days <= 0 ? "oldest today" : `oldest ${days} ${days === 1 ? "day" : "days"}`;
 
@@ -374,97 +357,79 @@ function StatTiles({
 }: {
   readonly stats: InvoiceStats;
   readonly today: string;
-  /** Without, only the counts show. */
   readonly prices: boolean;
 }) {
   const month = formatMonthYear(monthKey(today)).split(" ")[0];
   const change = stats.monthToDateChange;
-  if (!prices) {
+  const credits = stats.creditsThisMonth;
+  const waiting = (label: string, icon: LucideIcon, queue: InvoiceStats["toIssue"]) => {
+    const age = queue.count > 0 && ageLabel(queue.oldestDays);
     return (
-      <div className="grid gap-4 sm:grid-cols-2">
-        <StatCard
-          label="To issue"
-          icon={SendIcon}
-          value={formatInteger(stats.toIssue.count)}
-          footer={stats.toIssue.count > 0 && ageLabel(stats.toIssue.oldestDays)}
-        />
-        <StatCard
-          label="Awaiting QuickBooks posting"
-          icon={BookCheckIcon}
-          value={formatInteger(stats.awaitingPosting.count)}
-          footer={stats.awaitingPosting.count > 0 && ageLabel(stats.awaitingPosting.oldestDays)}
-        />
-      </div>
+      <StatCard
+        label={label}
+        icon={icon}
+        value={formatInteger(queue.count)}
+        footer={
+          prices ? (
+            <span className="tabular">
+              {formatMoney(queue.total)}
+              {age !== false && ` · ${age}`}
+            </span>
+          ) : (
+            age
+          )
+        }
+      />
     );
-  }
+  };
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatCard
-        label={`Net invoiced · ${month}`}
-        icon={TrendingUpIcon}
-        value={formatMoneyCompact(stats.thisMonth.net)}
-        delta={
-          change === null
-            ? undefined
-            : {
-                value: formatPercent(Math.abs(change)),
-                trend: Math.abs(change) < 0.005 ? "flat" : change > 0 ? "up" : "down",
-              }
-        }
-        deltaLabel={
-          change === null ? "No sales in the same days last month" : "vs same days last month"
-        }
-        chart={
-          <Sparkline
-            values={stats.months.map((m) => m.net)}
-            ariaLabel="Net invoiced, last 12 months"
-          />
-        }
-      />
-      <StatCard
-        label="To issue"
-        icon={SendIcon}
-        value={formatInteger(stats.toIssue.count)}
-        footer={
-          <span className="tabular">
-            {formatMoney(stats.toIssue.total)}
-            {stats.toIssue.count > 0 && ` · ${ageLabel(stats.toIssue.oldestDays)}`}
-          </span>
-        }
-      />
-      <StatCard
-        label="Awaiting QuickBooks posting"
-        icon={BookCheckIcon}
-        value={formatInteger(stats.awaitingPosting.count)}
-        footer={
-          <span className="tabular">
-            {formatMoney(stats.awaitingPosting.total)}
-            {stats.awaitingPosting.count > 0 && ` · ${ageLabel(stats.awaitingPosting.oldestDays)}`}
-          </span>
-        }
-      />
-      <StatCard
-        label={`Credit notes · ${month}`}
-        icon={FileMinusIcon}
-        value={formatMoneyCompact(stats.creditsThisMonth.goods)}
-        footer={
-          <span className="tabular">
-            {stats.creditsThisMonth.count === 0
-              ? "None raised this month"
-              : `${formatInteger(stats.creditsThisMonth.count)} ${stats.creditsThisMonth.count === 1 ? "credit note" : "credit notes"}`}
-            {stats.thisMonth.invoiced > 0 &&
-              stats.creditsThisMonth.goods > 0 &&
-              ` · ${formatPercent(stats.creditsThisMonth.goods / stats.thisMonth.invoiced)} of sales`}
-          </span>
-        }
-      />
+    <div className={cn("grid gap-4 sm:grid-cols-2", prices && "xl:grid-cols-4")}>
+      {prices && (
+        <StatCard
+          label={`Net invoiced · ${month}`}
+          icon={TrendingUpIcon}
+          value={formatMoneyCompact(stats.thisMonth.net)}
+          delta={
+            change === null
+              ? undefined
+              : {
+                  value: formatPercent(Math.abs(change)),
+                  trend: Math.abs(change) < 0.005 ? "flat" : change > 0 ? "up" : "down",
+                }
+          }
+          deltaLabel={
+            change === null ? "No sales in the same days last month" : "vs same days last month"
+          }
+          chart={
+            <Sparkline
+              values={stats.months.map((m) => m.net)}
+              ariaLabel="Net invoiced, last 12 months"
+            />
+          }
+        />
+      )}
+      {waiting("To issue", SendIcon, stats.toIssue)}
+      {waiting("Awaiting QuickBooks posting", BookCheckIcon, stats.awaitingPosting)}
+      {prices && (
+        <StatCard
+          label={`Credit notes · ${month}`}
+          icon={FileMinusIcon}
+          value={formatMoneyCompact(credits.goods)}
+          footer={
+            <span className="tabular">
+              {credits.count === 0
+                ? "None raised this month"
+                : `${formatInteger(credits.count)} ${credits.count === 1 ? "credit note" : "credit notes"}`}
+              {stats.thisMonth.invoiced > 0 &&
+                credits.goods > 0 &&
+                ` · ${formatPercent(credits.goods / stats.thisMonth.invoiced)} of sales`}
+            </span>
+          }
+        />
+      )}
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------------------------- */
-/* Chart                                                                                        */
-/* -------------------------------------------------------------------------------------------- */
 
 const chartSeries = ["Invoiced", "Credited"] as const;
 
@@ -519,7 +484,6 @@ function Legend() {
   );
 }
 
-/** This month by document type: what the net figure is made of. */
 function MonthBreakdown({
   byType,
   today,
@@ -527,56 +491,35 @@ function MonthBreakdown({
   readonly byType: InvoiceRegisterSummary["thisMonthByType"];
   readonly today: string;
 }) {
-  const current = monthKey(today);
-  const parts = useMemo(() => {
-    const of = (type: InvoiceSummary["type"]) => {
-      const row = byType.find((t) => t.type === type);
-      return { count: row?.count ?? 0, goods: row?.goods ?? 0, tax: row?.tax ?? 0 };
-    };
-    const invoice = of("invoice");
-    const manual = of("manual_invoice");
-    const credit = of("credit_note");
+  const items = (
+    [
+      ["invoice", "Shipment invoices", 1],
+      ["manual_invoice", "Manual invoices", 1],
+      ["credit_note", "Credit notes", -1],
+    ] as const
+  ).map(([type, label, sign]) => {
+    const row = byType.find((t) => t.type === type);
     return {
-      invoice: { count: invoice.count, goods: invoice.goods },
-      manual_invoice: { count: manual.count, goods: manual.goods },
-      credit_note: { count: credit.count, goods: credit.goods },
-      tax: invoice.tax + manual.tax - credit.tax,
+      type,
+      label,
+      sign,
+      count: row?.count ?? 0,
+      goods: row?.goods ?? 0,
+      tax: row?.tax ?? 0,
     };
-  }, [byType]);
-  const net = parts.invoice.goods + parts.manual_invoice.goods - parts.credit_note.goods;
-  const max = Math.max(parts.invoice.goods, parts.manual_invoice.goods, parts.credit_note.goods, 1);
-  const items = [
-    {
-      key: "invoice",
-      label: "Shipment invoices",
-      ...parts.invoice,
-      sign: 1,
-      color: "var(--chart-1)",
-    },
-    {
-      key: "manual",
-      label: "Manual invoices",
-      ...parts.manual_invoice,
-      sign: 1,
-      color: "var(--chart-1)",
-    },
-    {
-      key: "credit",
-      label: "Credit notes",
-      ...parts.credit_note,
-      sign: -1,
-      color: "var(--chart-2)",
-    },
-  ];
+  });
+  const net = items.reduce((sum, item) => sum + item.sign * item.goods, 0);
+  const tax = items.reduce((sum, item) => sum + item.sign * item.tax, 0);
+  const max = Math.max(...items.map((item) => item.goods), 1);
 
   return (
     <Panel
-      title={`${formatMonthYear(current)} so far`}
+      title={`${formatMonthYear(monthKey(today))} so far`}
       description={`By document type, goods before tax · ${IN_CAD_NOTE}`}
     >
       <div className="space-y-4">
         {items.map((item) => (
-          <div key={item.key}>
+          <div key={item.type}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span>
                 {item.label}
@@ -592,42 +535,32 @@ function MonthBreakdown({
             <div className="bg-muted mt-1.5 h-1.5 overflow-hidden rounded-full compact:mt-0.5">
               <div
                 className="h-full rounded-full"
-                style={{ width: `${(item.goods / max) * 100}%`, background: item.color }}
+                style={{
+                  width: `${(item.goods / max) * 100}%`,
+                  background: `var(--chart-${item.sign < 0 ? 2 : 1})`,
+                }}
               />
             </div>
           </div>
         ))}
         <dl className="space-y-1.5 border-t pt-3 text-sm compact:space-y-0 compact:pt-1.5">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Net goods</dt>
-            <dd className="font-medium tabular">{formatMoney(net)}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Tax</dt>
-            <dd className="tabular">{formatMoney(parts.tax)}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Gross</dt>
-            <dd className="tabular">{formatMoney(net + parts.tax)}</dd>
-          </div>
+          {(
+            [
+              ["Net goods", net],
+              ["Tax", tax],
+              ["Gross", net + tax],
+            ] as const
+          ).map(([label, value], i) => (
+            <div key={label} className="flex justify-between">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className={cn("tabular", i === 0 && "font-medium")}>{formatMoney(value)}</dd>
+            </div>
+          ))}
         </dl>
       </div>
     </Panel>
   );
 }
-
-/* -------------------------------------------------------------------------------------------- */
-/* Register table                                                                               */
-/* -------------------------------------------------------------------------------------------- */
-
-const viewLabels: Record<View, string> = {
-  all: "All",
-  issue: "To issue",
-  unsent: "Not sent",
-  post: "Awaiting posting",
-  posted: "Posted",
-  corrected: "Corrected since export",
-};
 
 function RegisterTable({
   rows,
@@ -639,29 +572,21 @@ function RegisterTable({
   const search = Route.useSearch();
   const { view = "all", order, part, from, to } = search;
   const dated = from !== undefined || to !== undefined;
-  const showAll = (
+  const showAll = (text: string) => (
     <Link
       to="/invoices"
       search={view === "all" ? {} : { view }}
       className="text-primary underline-offset-4 hover:underline"
     >
-      Show all invoices
+      {text}
     </Link>
   );
   const navigate = Route.useNavigate();
-  const counts = useMemo(() => {
-    const c: Record<View, number> = {
-      all: 0,
-      issue: 0,
-      unsent: 0,
-      post: 0,
-      posted: 0,
-      corrected: 0,
-    };
-    for (const r of rows) for (const v of views) if (inView[v](r)) c[v] += 1;
-    return c;
-  }, [rows]);
-  const visible = useMemo(() => (view === "all" ? rows : rows.filter(inView[view])), [rows, view]);
+  const counts = useMemo(() => viewNames.map((v) => rows.filter(views[v].has).length), [rows]);
+  const visible = useMemo(
+    () => (view === "all" ? rows : rows.filter(views[view].has)),
+    [rows, view],
+  );
   const { can, canCall } = useAccess();
   const mayEmail = useMayEmail("invoice");
   const table = useInvoiceTable(visible, {
@@ -690,8 +615,18 @@ function RegisterTable({
   }, [issuing, issueSort]);
 
   const selected = table.getSelectedRowModel().rows.map((r) => r.original);
-  const filtering =
-    table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter as string | undefined);
+  const filtering = table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter);
+  const [emptyTitle, emptyText] =
+    rows.length === 0
+      ? dated
+        ? ["No invoices in these dates", "Pick other dates, or clear them for the last 12 months."]
+        : [
+            "No invoices yet",
+            "Invoices appear here when goods are shipped or a manual invoice is raised.",
+          ]
+      : filtering
+        ? ["No invoices match", "Try a different search or clear the filters."]
+        : views[view].empty;
 
   return (
     <Panel contentClassName="space-y-4">
@@ -705,24 +640,19 @@ function RegisterTable({
               {order !== undefined ? (
                 <>
                   Every invoice and credit note raised for{" "}
-                  <OrderLink orderNo={order}>order {order}</OrderLink> · {showAll}
+                  <OrderLink orderNo={order}>order {order}</OrderLink> ·{" "}
+                  {showAll("Show all invoices")}
                 </>
               ) : part !== undefined ? (
                 <>
                   Every invoice and credit note with a line for <PartName partId={part} /> ·{" "}
-                  {showAll}
+                  {showAll("Show all invoices")}
                 </>
               ) : dated ? (
                 <>
                   Dated {from !== undefined && `from ${formatDate(from)} `}
                   {to !== undefined && `to ${formatDate(to)} `}·{" "}
-                  <Link
-                    to="/invoices"
-                    search={view === "all" ? {} : { view }}
-                    className="text-primary underline-offset-4 hover:underline"
-                  >
-                    Show the last 12 months
-                  </Link>
+                  {showAll("Show the last 12 months")}
                 </>
               ) : (
                 "Last 12 months, plus anything older still waiting on accounting. Pick dates to go further back."
@@ -741,11 +671,11 @@ function RegisterTable({
               }
             >
               <TabsList className="h-8">
-                {views.map((v) => (
+                {viewNames.map((v, i) => (
                   <TabsTrigger key={v} value={v} className="px-2.5 text-[13px]">
-                    {viewLabels[v]}
+                    {views[v].label}
                     <span className="text-muted-foreground font-mono text-[11px] tabular">
-                      {formatInteger(counts[v])}
+                      {formatInteger(counts[i] ?? 0)}
                     </span>
                   </TabsTrigger>
                 ))}
@@ -834,41 +764,7 @@ function RegisterTable({
           replace: search.invoice !== undefined,
         })}
         emptyState={
-          <EmptyMessage
-            icon={ReceiptTextIcon}
-            title={
-              rows.length === 0 && dated
-                ? "No invoices in these dates"
-                : rows.length === 0
-                  ? "No invoices yet"
-                  : filtering
-                    ? "No invoices match"
-                    : view === "issue"
-                      ? "Nothing waiting to issue"
-                      : view === "unsent"
-                        ? "Everything issued is marked sent"
-                        : view === "post"
-                          ? "Nothing waiting for QuickBooks"
-                          : view === "corrected"
-                            ? "Nothing to correct in QuickBooks"
-                            : "No invoices match"
-            }
-            description={
-              rows.length === 0 && dated
-                ? "Pick other dates, or clear them for the last 12 months."
-                : rows.length === 0
-                  ? "Invoices appear here when goods are shipped or a manual invoice is raised."
-                  : filtering
-                    ? "Try a different search or clear the filters."
-                    : view === "issue" || view === "post"
-                      ? "Accounting is all caught up."
-                      : view === "unsent"
-                        ? "An issued invoice or credit note shows here until it is emailed from RL One or marked sent."
-                        : view === "corrected"
-                          ? "An invoice or credit note shows here when it is amended or voided after accounting was given it."
-                          : "Nothing in this view yet."
-            }
-          />
+          <EmptyMessage icon={ReceiptTextIcon} title={emptyTitle} description={emptyText} />
         }
       />
       <DataTableScrollRows table={shared} noun="invoices" />

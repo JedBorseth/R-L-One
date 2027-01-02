@@ -15,48 +15,41 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
-import { ClosedDateNote, NoPeriodNote } from "@/components/finance/closed-date";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { CustomerReturnLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { afterPress } from "@/lib/after-press";
 import { formatDate, formatMoneyIn, formatNumber, linePrice, todayIso } from "@/lib/format";
-import { cadTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
-import {
-  createCreditNoteMutation,
-  creditedQuantitiesAtom,
-  invoicesKey,
-  invoiceTaxCodesAtom,
-} from "@/rpc/invoices";
+import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
 import { stockKey } from "@/rpc/stock";
-import { documentTotals, known } from "./document-totals";
+import {
+  DayField,
+  filledIn,
+  isDay,
+  LineTable,
+  NumberBox,
+  NumberCell,
+  numberIn,
+  Totals,
+  useTaxCodes,
+} from "./document-form";
+import { documentTotals } from "./document-totals";
 import { goodsBackLabel, typeMeta } from "./invoice-meta";
 
-/** What credit notes have already taken from a line. */
 interface Credited {
   readonly quantity: number;
   readonly goods: number;
@@ -66,21 +59,18 @@ interface Credited {
   readonly taxAlone: boolean;
 }
 
-/** The totals while a box can't be used. */
 const UNKNOWN = { goods: Number.NaN, tax: Number.NaN };
 
-/** "All of it" in the tax picker: the line's tax as a whole, not GST or PST alone. */
 const ALL_TAX = "all";
 
 /** What is left to credit of a line's tax: of one by name, or of all of it. */
 const taxLeft = (line: InvoiceLine, credited: Credited | undefined, name: string) => {
-  const whole = toCents(line.taxValue ?? 0) - toCents(credited?.tax ?? 0);
+  const whole = taxLeftOf(line, credited);
   if (name === ALL_TAX) return Math.max(0, whole) / 100;
   const part = line.taxParts.find((p) => p.name === name)?.taxValue ?? 0;
   return Math.max(0, Math.min(whole, toCents(part) - toCents(credited?.taxes[name] ?? 0))) / 100;
 };
 
-/** What a credit takes off one line, in dollars. */
 interface LineCredit {
   readonly goods: number;
   /** Set when it is not the tax code's share of the goods; the credit note's total works it out. */
@@ -137,7 +127,6 @@ const creditValue = (
   return withTax(line, credited, whole ? goodsLeft : Math.min(share, goodsLeft));
 };
 
-/** What a credit of a percentage of the line takes, up to what is left of it. */
 const percentValue = (
   line: InvoiceLine,
   credited: Credited | undefined,
@@ -171,11 +160,8 @@ const creditsParts = (line: InvoiceLine, quantity: number | undefined, price: nu
 
 interface CreditValues {
   mode: CreditMode;
-  /** The percentage of each line to credit, when a percentage is. */
   percents: Array<number | undefined>;
-  /** Which tax, by name, or `ALL_TAX`. */
   taxName: string;
-  /** The tax to credit on each line, when only tax is. */
   taxes: Array<number | undefined>;
   quantities: Array<number | undefined>;
   /** Blank = the invoiced price; a price makes the line a price credit. */
@@ -205,14 +191,10 @@ const checkNumbers = (
     : null;
 };
 
-/** Under a box that holds more than it can. */
-function AtMost({ most }: { readonly most: string }) {
-  return (
-    <span className="text-destructive block text-xs whitespace-nowrap tabular">At most {most}</span>
-  );
-}
+const AtMost = ({ most }: { readonly most: string }) => (
+  <span className="text-destructive block text-xs whitespace-nowrap tabular">At most {most}</span>
+);
 
-/** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => {
   const none = (n: number | undefined) => n === undefined || n === 0;
   const unusable = checkNumbers(value);
@@ -230,17 +212,9 @@ const checkCredit = (value: CreditValues, lines: ReadonlyArray<InvoiceLine>) => 
       return "Say whether the goods came back.";
   }
   if (value.narrative.trim() === "") return "Say why the customer is being credited.";
-  return /^\d{4}-\d{2}-\d{2}$/.test(value.creditDate) ? null : "Pick the credit date.";
+  return isDay(value.creditDate) ? null : "Pick the credit date.";
 };
 
-/**
- * Raises a credit note against an issued or posted invoice: how much of each line to
- * credit, at the invoiced price or a price of its own (an overcharge), a percentage of it (an
- * allowance), or tax alone (charged by mistake), the reason printed on it, its own reference and
- * PO, and what became of the goods. `start` fills one line in, to credit goods billed that never
- * shipped. Otherwise a delivery problem still open fills in what it recorded: the reason, and how
- * many of each line were counted short at the door.
- */
 export function CreditNoteDialog({
   invoice,
   start,
@@ -276,6 +250,12 @@ export interface CreditStart {
   readonly narrative: string;
 }
 
+type LineColumn = readonly [
+  name: string,
+  className: string,
+  cell: (line: InvoiceLine, index: number) => ReactNode,
+];
+
 function CreditNoteBody({
   invoice,
   start,
@@ -290,22 +270,19 @@ function CreditNoteBody({
   const create = useAtomSet(createCreditNoteMutation, { mode: "promiseExit" });
   const creditedResult = useAtomValue(creditedQuantitiesAtom(invoice.invoiceNo));
   const credited = AsyncResult.isSuccess(creditedResult) ? creditedResult.value : undefined;
-  const [serverError, setServerError] = useState<string | null>(null);
-  const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
+  const [error, setError] = useState<string | null>(null);
+  const taxCodes = useTaxCodes();
   // A deposit taken off is not credited: the goods are, and the deposit on its own invoice.
   const lines = invoice.lines.filter((l) => l.depositInvoiceNo === null);
-  const usedUp = (line: InvoiceLine) =>
-    invoice.deposit !== null &&
-    toCents(line.goodsValue ?? 0) <= toCents(credited?.get(line.id)?.goods ?? 0);
+  const takenOf = (line: InvoiceLine) => credited?.get(line.id);
   const remaining = (line: InvoiceLine) =>
-    usedUp(line)
+    invoice.deposit !== null && goodsLeftOf(line, takenOf(line)) <= 0
       ? 0
-      : Math.max(0, toCents(line.quantity) - toCents(credited?.get(line.id)?.quantity ?? 0)) / 100;
+      : Math.max(0, toCents(line.quantity) - toCents(takenOf(line)?.quantity ?? 0)) / 100;
   const nothingLeft = credited !== undefined && lines.every((l) => remaining(l) === 0);
   const delivered = new Map(
     (invoice.deliveryProblem?.shortLines ?? []).map((l) => [l.despatchLineId, l.delivered]),
   );
-  /** How many of the line to start at, undefined for none. */
   const startAt = (line: InvoiceLine) => {
     if (start !== undefined) return line.id === start.invoiceLineId ? start.quantity : undefined;
     const count = line.despatchLineId === null ? undefined : delivered.get(line.despatchLineId);
@@ -323,13 +300,12 @@ function CreditNoteBody({
   const taxed = (invoice.taxTotal ?? 0) > 0;
   const inCurrency = (value: number | null) => formatMoneyIn(value, invoice);
 
-  /** A line credited for more than is left of it, in words. */
   const overCredit = (
     value: Pick<CreditValues, "mode" | "taxName" | "taxes" | "quantities" | "prices">,
   ): string | null => {
     if (credited === undefined || value.mode === "percent") return null;
     for (const [i, line] of lines.entries()) {
-      const taken = credited.get(line.id);
+      const taken = takenOf(line);
       if (value.mode === "tax") {
         const left = taxLeft(line, taken, value.taxName);
         if (toCents(value.taxes[i] ?? 0) > toCents(left))
@@ -370,24 +346,14 @@ function CreditNoteBody({
       customerPo: invoice.customerPo,
     } as CreditValues,
     onSubmit: async ({ value }) => {
-      setServerError(null);
-      const problem = checkCredit(value, lines);
-      if (problem) {
-        setServerError(problem);
-        return;
-      }
-      const over = overCredit(value);
-      if (over !== null) {
-        setServerError(over);
-        return;
-      }
-      if (value.creditDate < invoice.invoiceDate) {
-        setServerError(
-          `Invoice ${invoice.invoiceNo} is dated ${formatDate(invoice.invoiceDate)}: date the credit then or later, so it doesn't count in an earlier tax period than the sale.`,
-        );
-        return;
-      }
-      const taxOnly = value.mode === "tax";
+      const problem =
+        checkCredit(value, lines) ??
+        overCredit(value) ??
+        (value.creditDate < invoice.invoiceDate
+          ? `Invoice ${invoice.invoiceNo} is dated ${formatDate(invoice.invoiceDate)}: date the credit then or later, so it doesn't count in an earlier tax period than the sale.`
+          : null);
+      setError(problem);
+      if (problem !== null) return;
       const goodsBack =
         value.mode === "goods" &&
         lines.some((l, i) => creditsParts(l, value.quantities[i], value.prices[i]))
@@ -399,14 +365,14 @@ function CreditNoteBody({
           narrative: value.narrative.trim(),
           creditDate: value.creditDate as IsoDate,
           ...(goodsBack === null ? {} : { goodsBack }),
-          ...(value.creditRef.trim() ? { creditRef: value.creditRef.trim() } : {}),
+          ...filledIn({ creditRef: value.creditRef }),
           customerPo: value.customerPo.trim(),
           lines: lines.flatMap((l, i): CreateCreditNotePayload["lines"] => {
             if (value.mode === "percent") {
               const percent = value.percents[i] ?? 0;
               return percent > 0 ? [{ invoiceLineId: l.id, percent }] : [];
             }
-            if (taxOnly) {
+            if (value.mode === "tax") {
               const taxValue = value.taxes[i] ?? 0;
               const name = value.taxName === ALL_TAX ? {} : { taxName: value.taxName };
               return taxValue > 0 ? [{ invoiceLineId: l.id, taxValue, ...name }] : [];
@@ -424,14 +390,11 @@ function CreditNoteBody({
             ? [invoicesKey, stockKey, despatchKey]
             : [invoicesKey, despatchKey],
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
-          description: `${inCurrency(exit.value.total)} against ${typeMeta[invoice.type].label.toLowerCase()} ${invoice.invoiceNo}. It waits for accounting to issue.`,
-        });
-        onCreated(exit.value.invoiceNo);
-      } else {
-        setServerError(mutationErrorMessage(exit.cause));
-      }
+      if (Exit.isFailure(exit)) return setError(mutationErrorMessage(exit.cause));
+      toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
+        description: `${inCurrency(exit.value.total)} against ${typeMeta[invoice.type].label.toLowerCase()} ${invoice.invoiceNo}. It waits for accounting to issue.`,
+      });
+      onCreated(exit.value.invoiceNo);
     },
   });
 
@@ -446,7 +409,7 @@ function CreditNoteBody({
       };
     }
     const credits = lines.map((line, i) => {
-      const taken = credited?.get(line.id);
+      const taken = takenOf(line);
       return value.mode === "percent"
         ? percentValue(line, taken, value.percents[i] ?? 0)
         : creditValue(line, taken, value.quantities[i] ?? 0, value.prices[i], perOf(line));
@@ -463,7 +426,7 @@ function CreditNoteBody({
             taxCode: line.taxCode,
             ratePct: line.taxRatePct,
             fixedTax: credit.tax,
-            mostTax: taxLeftOf(line, credited?.get(line.id)) / 100,
+            mostTax: taxLeftOf(line, takenOf(line)) / 100,
           },
         ];
       }),
@@ -475,325 +438,223 @@ function CreditNoteBody({
   };
 
   const fillAll = () => {
-    setServerError(null);
-    if (form.getFieldValue("mode") === "tax") {
-      const name = form.getFieldValue("taxName");
-      for (const [i, line] of lines.entries()) {
-        const left = taxLeft(line, credited?.get(line.id), name);
-        form.setFieldValue(`taxes[${i}]`, left > 0 ? left : undefined);
-      }
-      return;
-    }
+    setError(null);
+    const taxOnly = form.getFieldValue("mode") === "tax";
+    const name = form.getFieldValue("taxName");
     for (const [i, line] of lines.entries()) {
-      const left = remaining(line);
-      form.setFieldValue(`quantities[${i}]`, left > 0 ? left : undefined);
+      const left = taxOnly ? taxLeft(line, takenOf(line), name) : remaining(line);
+      form.setFieldValue(taxOnly ? `taxes[${i}]` : `quantities[${i}]`, left > 0 ? left : undefined);
     }
   };
 
-  /** "Credit __ %": the same percentage on every line with something left. */
   const fillPercent = (percent: number | undefined) => {
     for (const [i, line] of lines.entries()) {
-      const left = toCents(line.goodsValue ?? 0) > toCents(credited?.get(line.id)?.goods ?? 0);
+      const left = goodsLeftOf(line, takenOf(line)) > 0;
       form.setFieldValue(`percents[${i}]`, left ? percent : undefined);
     }
   };
 
-  const percentLines = (
-    <div className="overflow-x-auto rounded-lg border">
-      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
-        <thead className="bg-muted/40 text-muted-foreground text-xs">
-          <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
-            <th className="text-right">Line</th>
-            <th className={cn(fillColumn, "text-left")}>Description</th>
-            <th className="text-right">Billed</th>
-            <th className="text-right">Left to credit</th>
-            <th className="text-right">Credit %</th>
-            <th className="text-right">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, i) => (
-            <tr key={line.id} className="border-t [&>td]:px-3 [&>td]:py-2">
-              <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
-              <td className="font-medium">
-                <OneLine fill>{line.description}</OneLine>
-              </td>
-              <td className="text-muted-foreground text-right tabular">
-                {inCurrency(line.goodsValue)}
-              </td>
-              <td className="text-muted-foreground text-right tabular">
-                {credited === undefined
-                  ? "…"
-                  : inCurrency(
-                      (toCents(line.goodsValue ?? 0) - toCents(credited.get(line.id)?.goods ?? 0)) /
-                        100,
-                    )}
-              </td>
-              <td className="text-right">
-                <form.Field name={`percents[${i}]`}>
-                  {(field) => (
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      aria-label={`Percentage to credit on line ${line.lineNo}`}
-                      className="h-8 w-24 text-right tabular"
-                      min={0}
-                      max={100}
-                      step="any"
-                      placeholder="0"
-                      value={field.state.value ?? ""}
-                      onBlur={() => afterPress(field.handleBlur)}
-                      onChange={(e) =>
-                        field.handleChange(
-                          e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        )
-                      }
-                    />
-                  )}
-                </form.Field>
-              </td>
-              <td className="text-right whitespace-nowrap tabular">
-                <form.Subscribe selector={(s) => s.values.percents[i]}>
-                  {(percent) =>
-                    percent && percent > 0 && percent <= 100
-                      ? inCurrency(percentValue(line, credited?.get(line.id), percent).goods)
-                      : "—"
-                  }
-                </form.Subscribe>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  const money = "text-muted-foreground text-right tabular";
+  const leftText = (text: () => string) => (credited === undefined ? "…" : text());
+  const lineNo: LineColumn = ["Line", money, (line) => line.lineNo];
+  const description: LineColumn = [
+    "Description",
+    "font-medium",
+    (line) => <OneLine fill>{line.description}</OneLine>,
+  ];
 
-  const goodsLines = (
-    <div className="overflow-x-auto rounded-lg border">
-      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
-        <thead className="bg-muted/40 text-muted-foreground text-xs">
-          <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
-            <th className="text-right">Line</th>
-            <th className="text-left">Item</th>
-            <th className={cn(fillColumn, "text-left")}>Description</th>
-            <th className="text-right">Price</th>
-            <th className="text-right">Invoiced</th>
-            <th className="text-right">Left to credit</th>
-            <th className="text-right">Credit</th>
-            <th className="text-right">Price to take off</th>
-            <th className="text-right">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, i) => {
-            const left = remaining(line);
-            return (
-              <tr key={line.id} className="border-t [&>td]:px-3 [&>td]:py-2">
-                <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
-                <td className="font-mono text-xs">
-                  <OneLine className="max-w-40">{line.partNo}</OneLine>
-                </td>
-                <td className="font-medium">
-                  <OneLine fill>{line.description}</OneLine>
-                </td>
-                <td className="text-muted-foreground text-right whitespace-nowrap tabular">
-                  {formatMoneyIn(line.price, invoice, (v) =>
-                    linePrice(v, line.isCharge ? 0 : perOf(line)),
-                  )}{" "}
-                  {unitPer(line.priceUnitCode)}
-                </td>
-                <td className="text-muted-foreground text-right tabular">
-                  {formatNumber(line.quantity)}
-                </td>
-                <td className="text-muted-foreground text-right tabular">
-                  {credited === undefined ? "…" : formatNumber(left)}
-                </td>
-                <td className="text-right">
-                  <form.Subscribe selector={(s) => s.values.prices[i] !== undefined}>
-                    {(priced) => (
-                      <form.Field name={`quantities[${i}]`}>
-                        {(field) => {
-                          const value = field.state.value;
-                          const cap = priced ? line.quantity : left;
-                          const over =
-                            value !== undefined &&
-                            credited !== undefined &&
-                            toCents(value) > toCents(cap);
-                          const invalid = over || (value !== undefined && value < 0);
-                          return (
-                            <>
-                              <Input
-                                type="number"
-                                reads={
-                                  !line.isCharge && line.partNo && Number.isInteger(left)
-                                    ? "whole"
-                                    : "number"
-                                }
-                                inputMode="decimal"
-                                aria-label={`Quantity to credit on line ${line.lineNo}`}
-                                className="h-8 w-24 text-right tabular"
-                                aria-invalid={invalid || undefined}
-                                min={0}
-                                step="any"
-                                placeholder="0"
-                                disabled={credited !== undefined && left === 0 && !priced}
-                                value={value ?? ""}
-                                onBlur={() => afterPress(field.handleBlur)}
-                                onChange={(e) =>
-                                  field.handleChange(
-                                    e.target.value === "" ? undefined : e.target.valueAsNumber,
-                                  )
-                                }
-                              />
-                              {over && <AtMost most={formatNumber(cap)} />}
-                            </>
-                          );
-                        }}
-                      </form.Field>
-                    )}
-                  </form.Subscribe>
-                </td>
-                <td className="text-right">
-                  <form.Field name={`prices[${i}]`}>
-                    {(field) => (
-                      <>
-                        <PriceInput
-                          twin={cadTwin(invoice)}
-                          type="number"
-                          inputMode="decimal"
-                          aria-label={`Price to credit at on line ${line.lineNo}`}
-                          className="h-8 w-24 text-right tabular"
-                          min={0}
-                          step="any"
-                          placeholder={line.price === null ? "" : String(line.price)}
-                          value={field.state.value ?? ""}
-                          onBlur={() => afterPress(field.handleBlur)}
-                          onChange={(e) =>
-                            field.handleChange(
-                              e.target.value === "" ? undefined : e.target.valueAsNumber,
-                            )
-                          }
-                        />
-                        {(field.state.value ?? 0) > LIMITS.price && (
-                          <AtMost most={formatNumber(LIMITS.price)} />
-                        )}
-                        {/* The whole price typed by mistake for the difference shows as 0 here. */}
-                        {field.state.value !== undefined &&
-                          line.price !== null &&
-                          field.state.value >= 0 &&
-                          field.state.value <= line.price && (
-                            <span className="text-muted-foreground block text-xs whitespace-nowrap tabular">
-                              leaves{" "}
-                              {linePrice(
-                                line.price - field.state.value,
-                                line.isCharge ? 0 : perOf(line),
-                              )}{" "}
-                              {unitPer(line.priceUnitCode)}
-                            </span>
-                          )}
-                      </>
-                    )}
-                  </form.Field>
-                </td>
-                <td className="text-right whitespace-nowrap tabular">
-                  <form.Subscribe
-                    selector={(s) => [s.values.quantities[i], s.values.prices[i]] as const}
-                  >
-                    {([q, p]) =>
-                      q && q > 0 && !(p !== undefined && !(p >= 0))
-                        ? inCurrency(
-                            creditValue(line, credited?.get(line.id), q, p, perOf(line)).goods,
-                          )
-                        : "—"
-                    }
-                  </form.Subscribe>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  const percentColumns: ReadonlyArray<LineColumn> = [
+    lineNo,
+    description,
+    ["Billed", money, (line) => inCurrency(line.goodsValue)],
+    [
+      "Left to credit",
+      money,
+      (line) => leftText(() => inCurrency(goodsLeftOf(line, takenOf(line)) / 100)),
+    ],
+    [
+      "Credit %",
+      "text-right",
+      (line, i) => (
+        <form.Field name={`percents[${i}]`}>
+          {(field) => (
+            <NumberCell
+              field={field}
+              label={`Percentage to credit on line ${line.lineNo}`}
+              className="w-24"
+              max={100}
+            />
+          )}
+        </form.Field>
+      ),
+    ],
+    [
+      "Amount",
+      "text-right whitespace-nowrap tabular",
+      (line, i) => (
+        <form.Subscribe selector={(s) => s.values.percents[i]}>
+          {(percent) =>
+            percent && percent > 0 && percent <= 100
+              ? inCurrency(percentValue(line, takenOf(line), percent).goods)
+              : "—"
+          }
+        </form.Subscribe>
+      ),
+    ],
+  ];
 
-  const taxLines = (
-    <div className="overflow-x-auto rounded-lg border">
-      <table data-many-lines="" className={cn("w-full text-sm", condensedTable)}>
-        <thead className="bg-muted/40 text-muted-foreground text-xs">
-          <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
-            <th className="text-right">Line</th>
-            <th className={cn(fillColumn, "text-left")}>Description</th>
-            <th className="text-left">Tax charged</th>
-            <th className="text-right">Left to credit</th>
-            <th className="text-right">Credit tax</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, i) => (
-            <tr key={line.id} className="border-t [&>td]:px-3 [&>td]:py-2">
-              <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
-              <td className="font-medium">
-                <OneLine fill>{line.description}</OneLine>
-              </td>
-              <td className="text-muted-foreground whitespace-nowrap tabular">
-                {line.taxParts
-                  .map((part) => `${part.name} ${inCurrency(part.taxValue)}`)
-                  .join(" · ") || "None"}
-              </td>
-              <td className="text-muted-foreground text-right tabular">
-                <form.Subscribe selector={(s) => s.values.taxName}>
-                  {(name) =>
-                    credited === undefined
-                      ? "…"
-                      : inCurrency(taxLeft(line, credited.get(line.id), name))
-                  }
-                </form.Subscribe>
-              </td>
-              <td className="text-right">
-                <form.Field name={`taxes[${i}]`}>
-                  {(field) => (
+  const goodsColumns: ReadonlyArray<LineColumn> = [
+    lineNo,
+    ["Item", "font-mono text-xs", (line) => <OneLine className="max-w-40">{line.partNo}</OneLine>],
+    description,
+    [
+      "Price",
+      "text-muted-foreground text-right whitespace-nowrap tabular",
+      (line) => (
+        <>
+          {formatMoneyIn(line.price, invoice, (v) => linePrice(v, line.isCharge ? 0 : perOf(line)))}{" "}
+          {unitPer(line.priceUnitCode)}
+        </>
+      ),
+    ],
+    ["Invoiced", money, (line) => formatNumber(line.quantity)],
+    ["Left to credit", money, (line) => leftText(() => formatNumber(remaining(line)))],
+    [
+      "Credit",
+      "text-right",
+      (line, i) => {
+        const left = remaining(line);
+        return (
+          <form.Subscribe selector={(s) => s.values.prices[i] !== undefined}>
+            {(priced) => (
+              <form.Field name={`quantities[${i}]`}>
+                {(field) => {
+                  const value = field.state.value;
+                  const cap = priced ? line.quantity : left;
+                  const over =
+                    value !== undefined && credited !== undefined && toCents(value) > toCents(cap);
+                  return (
                     <>
-                      <PriceInput
-                        twin={cadTwin(invoice)}
-                        decimals={2}
-                        type="number"
-                        inputMode="decimal"
-                        aria-label={`Tax to credit on line ${line.lineNo}`}
-                        className="h-8 w-24 text-right tabular"
-                        min={0}
-                        step="any"
-                        placeholder="0"
-                        disabled={line.taxParts.length === 0}
-                        value={field.state.value ?? ""}
-                        onBlur={() => afterPress(field.handleBlur)}
-                        onChange={(e) =>
-                          field.handleChange(
-                            e.target.value === "" ? undefined : e.target.valueAsNumber,
-                          )
+                      <NumberCell
+                        field={field}
+                        label={`Quantity to credit on line ${line.lineNo}`}
+                        className="w-24"
+                        reads={
+                          !line.isCharge && line.partNo && Number.isInteger(left)
+                            ? "whole"
+                            : "number"
                         }
+                        aria-invalid={over || (value !== undefined && value < 0) || undefined}
+                        disabled={credited !== undefined && left === 0 && !priced}
                       />
-                      <form.Subscribe selector={(s) => s.values.taxName}>
-                        {(name) => {
-                          const left = taxLeft(line, credited?.get(line.id), name);
-                          return toCents(field.state.value ?? 0) > toCents(left) ? (
-                            <AtMost most={inCurrency(left)} />
-                          ) : null;
-                        }}
-                      </form.Subscribe>
+                      {over && <AtMost most={formatNumber(cap)} />}
                     </>
-                  )}
-                </form.Field>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+                  );
+                }}
+              </form.Field>
+            )}
+          </form.Subscribe>
+        );
+      },
+    ],
+    [
+      "Price to take off",
+      "text-right",
+      (line, i) => (
+        <form.Field name={`prices[${i}]`}>
+          {(field) => {
+            const off = field.state.value;
+            return (
+              <>
+                <NumberCell
+                  field={field}
+                  label={`Price to credit at on line ${line.lineNo}`}
+                  className="w-24"
+                  currency={invoice}
+                  placeholder={line.price === null ? "" : String(line.price)}
+                />
+                {(off ?? 0) > LIMITS.price && <AtMost most={formatNumber(LIMITS.price)} />}
+                {/* The whole price typed by mistake for the difference shows as 0 here. */}
+                {off !== undefined && line.price !== null && off >= 0 && off <= line.price && (
+                  <span className="text-muted-foreground block text-xs whitespace-nowrap tabular">
+                    leaves {linePrice(line.price - off, line.isCharge ? 0 : perOf(line))}{" "}
+                    {unitPer(line.priceUnitCode)}
+                  </span>
+                )}
+              </>
+            );
+          }}
+        </form.Field>
+      ),
+    ],
+    [
+      "Amount",
+      "text-right whitespace-nowrap tabular",
+      (line, i) => (
+        <form.Subscribe selector={(s) => [s.values.quantities[i], s.values.prices[i]] as const}>
+          {([q, p]) =>
+            q && q > 0 && !(p !== undefined && !(p >= 0))
+              ? inCurrency(creditValue(line, takenOf(line), q, p, perOf(line)).goods)
+              : "—"
+          }
+        </form.Subscribe>
+      ),
+    ],
+  ];
+
+  const taxColumns: ReadonlyArray<LineColumn> = [
+    lineNo,
+    description,
+    [
+      "Tax charged",
+      "text-muted-foreground whitespace-nowrap tabular",
+      (line) =>
+        line.taxParts.map((part) => `${part.name} ${inCurrency(part.taxValue)}`).join(" · ") ||
+        "None",
+    ],
+    [
+      "Left to credit",
+      money,
+      (line) => (
+        <form.Subscribe selector={(s) => s.values.taxName}>
+          {(name) => leftText(() => inCurrency(taxLeft(line, takenOf(line), name)))}
+        </form.Subscribe>
+      ),
+    ],
+    [
+      "Credit tax",
+      "text-right",
+      (line, i) => (
+        <form.Field name={`taxes[${i}]`}>
+          {(field) => (
+            <>
+              <NumberCell
+                field={field}
+                label={`Tax to credit on line ${line.lineNo}`}
+                className="w-24"
+                currency={invoice}
+                decimals={2}
+                disabled={line.taxParts.length === 0}
+              />
+              <form.Subscribe selector={(s) => s.values.taxName}>
+                {(name) => {
+                  const left = taxLeft(line, takenOf(line), name);
+                  return toCents(field.state.value ?? 0) > toCents(left) ? (
+                    <AtMost most={inCurrency(left)} />
+                  ) : null;
+                }}
+              </form.Subscribe>
+            </>
+          )}
+        </form.Field>
+      ),
+    ],
+  ];
+  const columnsOf = { percent: percentColumns, goods: goodsColumns, tax: taxColumns };
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form onChange={() => setServerError(null)} onSubmit={submits(() => form.handleSubmit())}>
+    <form onChange={() => setError(null)} onSubmit={submits(() => form.handleSubmit())}>
       <DialogHead framed title="Raise credit note">
         Against {typeMeta[invoice.type].label.toLowerCase()} <Code>{invoice.invoiceNo}</Code> for{" "}
         <span className="text-foreground font-medium">{invoice.customerName}</span>. Lines are
@@ -815,17 +676,17 @@ function CreditNoteBody({
                 value={field.state.value}
                 onValueChange={(v) => v && field.handleChange(v as CreditMode)}
               >
-                <ToggleGroupItem value="goods" className="px-3 text-xs">
-                  Quantities
-                </ToggleGroupItem>
-                <ToggleGroupItem value="percent" className="px-3 text-xs">
-                  Percentage
-                </ToggleGroupItem>
-                {taxed && (
-                  <ToggleGroupItem value="tax" className="px-3 text-xs">
-                    Tax only
+                {(
+                  [
+                    ["goods", "Quantities"],
+                    ["percent", "Percentage"],
+                    ...(taxed ? [["tax", "Tax only"] as const] : []),
+                  ] as const
+                ).map(([mode, text]) => (
+                  <ToggleGroupItem key={mode} value={mode} className="px-3 text-xs">
+                    {text}
                   </ToggleGroupItem>
-                )}
+                ))}
               </ToggleGroup>
             )}
           </form.Field>
@@ -836,19 +697,13 @@ function CreditNoteBody({
                   <Label htmlFor="credit-percent" className="font-normal">
                     Credit
                   </Label>
-                  <Input
+                  <NumberBox
                     id="credit-percent"
-                    type="number"
-                    inputMode="decimal"
                     aria-label="Percentage to credit on every line"
-                    className="h-8 w-20 text-right tabular"
-                    min={0}
+                    className="w-20"
                     max={100}
-                    step="any"
                     disabled={credited === undefined}
-                    onChange={(e) =>
-                      fillPercent(e.target.value === "" ? undefined : e.target.valueAsNumber)
-                    }
+                    onChange={(e) => fillPercent(numberIn(e))}
                   />
                   % of every line
                 </div>
@@ -860,9 +715,9 @@ function CreditNoteBody({
               taxOnly && taxNames.length > 1 ? (
                 <form.Field name="taxName">
                   {(field) => (
-                    <Select
+                    <Choice
                       value={field.state.value}
-                      onValueChange={(name) => {
+                      onChange={(name) => {
                         field.handleChange(name);
                         // Amounts typed for another tax are not this one's.
                         form.setFieldValue(
@@ -870,19 +725,11 @@ function CreditNoteBody({
                           lines.map(() => undefined),
                         );
                       }}
-                    >
-                      <SelectTrigger size="sm" className="w-44" aria-label="Tax to credit">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={ALL_TAX}>All the tax</SelectItem>
-                        {taxNames.map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      options={[[ALL_TAX, "All the tax"], ...taxNames]}
+                      size="sm"
+                      className="w-44"
+                      aria-label="Tax to credit"
+                    />
                   )}
                 </form.Field>
               ) : null
@@ -908,7 +755,33 @@ function CreditNoteBody({
             </form.Subscribe>
           </div>
           <form.Subscribe selector={(s) => s.values.mode}>
-            {(mode) => (mode === "tax" ? taxLines : mode === "percent" ? percentLines : goodsLines)}
+            {(mode) => (
+              <LineTable
+                key={mode}
+                headClass="sm:[&>th]:whitespace-nowrap [&>th]:px-3"
+                head={columnsOf[mode].map(([name, className]) => (
+                  <th
+                    key={name}
+                    className={cn(
+                      name === "Description" && fillColumn,
+                      className.includes("text-right") ? "text-right" : "text-left",
+                    )}
+                  >
+                    {name}
+                  </th>
+                ))}
+              >
+                {lines.map((line, i) => (
+                  <tr key={line.id} className="border-t [&>td]:px-3 [&>td]:py-2">
+                    {columnsOf[mode].map(([name, className, cell]) => (
+                      <td key={name} className={className}>
+                        {cell(line, i)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </LineTable>
+            )}
           </form.Subscribe>
           {nothingLeft && (
             <p className="text-muted-foreground mt-2 text-sm">
@@ -946,19 +819,7 @@ function CreditNoteBody({
             )}
           </form.AppField>
           <form.AppField name="creditDate">
-            {(f) => (
-              <div className="grid content-start gap-1.5">
-                <f.TextField label="Credit date" type="date" />
-                <form.Subscribe selector={(s) => s.values.creditDate}>
-                  {(day) => (
-                    <>
-                      <ClosedDateNote date={day} />
-                      <NoPeriodNote dates={[day]} />
-                    </>
-                  )}
-                </form.Subscribe>
-              </div>
-            )}
+            {(f) => <DayField field={f} label="Credit date" />}
           </form.AppField>
         </div>
 
@@ -1037,33 +898,18 @@ function CreditNoteBody({
             const totals = unusable === null ? totalsOf(typed) : UNKNOWN;
             return (
               <div className="ml-auto grid w-full max-w-64 gap-2">
-                {unusable !== null && unusable !== serverError && (
+                {unusable !== null && unusable !== error && (
                   <p className="text-warning-ink text-sm" data-testid="credit-unusable">
                     {unusable}
                   </p>
                 )}
-                <dl className="bg-muted/40 grid w-full gap-1.5 rounded-lg border px-4 py-3 text-sm">
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Goods</dt>
-                    <dd className="tabular">{inCurrency(known(totals.goods))}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Tax</dt>
-                    <dd className="tabular">{inCurrency(known(totals.tax))}</dd>
-                  </div>
-                  <div className="flex justify-between border-t pt-1.5 font-medium">
-                    <dt>Credit total</dt>
-                    <dd className="tabular" data-testid="credit-total">
-                      {inCurrency(known(totals.goods + totals.tax))}
-                    </dd>
-                  </div>
-                </dl>
+                <Totals className="" currency={invoice} testId="credit-total" {...totals} />
               </div>
             );
           }}
         </form.Subscribe>
 
-        <Refusal message={serverError} />
+        <Refusal message={error} />
       </div>
 
       <DialogButtons framed onCancel={onCancel}>

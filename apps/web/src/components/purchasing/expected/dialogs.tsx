@@ -1,7 +1,7 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { EtaPart, ExpectedDelivery, IsoDate, UnloadSpot } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
@@ -13,8 +13,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { describeExit } from "@/lib/errors";
 import { date, dateTime } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import {
   expectedDeliveryChangesAtom,
@@ -33,7 +33,6 @@ const errorText = {
   UnknownReference: () => "That machine isn't set up.",
 };
 
-/** What the ETA dialog says of a line: an expected delivery, or a line of the PO chase list. */
 export type EtaLine = Pick<
   ExpectedDelivery,
   | "poLineId"
@@ -54,10 +53,7 @@ export type EtaLine = Pick<
   readonly jobRunOn: string | null;
 };
 
-/**
- * Change the ETA of one line or several at once: the day, morning or afternoon, whether the
- * supplier confirmed it, and a short note. The PO's due date is not touched.
- */
+/** Changes the ETA of one line or several. The PO's due date is not touched. */
 export function EtaDialog({
   lines,
   day,
@@ -70,21 +66,13 @@ export function EtaDialog({
   readonly day?: string | undefined;
   readonly onClose: () => void;
   /** After the ETA is saved (before `onClose`). */
-  readonly onSaved?: () => void;
+  readonly onSaved?: (() => void) | undefined;
 }) {
   return (
     <Dialog open={lines.length > 0} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
         {lines.length > 0 && (
-          <EtaForm
-            lines={lines}
-            day={day}
-            onCancel={onClose}
-            onSaved={() => {
-              onSaved?.();
-              onClose();
-            }}
-          />
+          <EtaForm lines={lines} day={day} onSaved={onSaved} onClose={onClose} />
         )}
       </DialogContent>
     </Dialog>
@@ -94,18 +82,8 @@ export function EtaDialog({
 const same = <T,>(values: ReadonlyArray<T>): T | undefined =>
   values.every((v) => v === values[0]) ? values[0] : undefined;
 
-function EtaForm({
-  lines,
-  day,
-  onCancel,
-  onSaved,
-}: {
-  readonly lines: ReadonlyArray<EtaLine>;
-  readonly day?: string | undefined;
-  readonly onCancel: () => void;
-  readonly onSaved: () => void;
-}) {
-  const setEta = useAtomSet(setExpectedDeliveryEtaMutation, { mode: "promiseExit" });
+function EtaForm({ lines, day, onClose, onSaved }: ComponentProps<typeof EtaDialog>) {
+  const save = useSave(setExpectedDeliveryEtaMutation, expectedDeliveryKeys, errorText);
   const [etaOn, setEtaOn] = useState(day ?? same(lines.map((l) => l.etaOn)) ?? "");
   const [part, setPart] = useState<EtaPart | "any">(same(lines.map((l) => l.etaPart)) ?? "any");
   const allConfirmed = lines.every((l) => l.confirmed);
@@ -114,43 +92,31 @@ function EtaForm({
     same(lines.map((l) => l.confirmed)),
   );
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const one = lines.length === 1 ? lines[0] : undefined;
 
-  const save = async () => {
+  const submit = async () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(etaOn)) {
-      setError("Pick the day it is expected.");
-      return;
+      return save.refuse("Pick the day it is expected.");
     }
-    setBusy(true);
-    setError(null);
-    const exit = await setEta({
-      payload: {
-        poLineIds: lines.map((l) => l.poLineId),
-        etaOn: etaOn as IsoDate,
-        etaPart: part === "any" ? null : part,
-        ...(confirmed === undefined ? {} : { confirmed }),
-        note: note.trim(),
-      },
-      reactivityKeys: expectedDeliveryKeys,
+    const saved = await save.run({
+      poLineIds: lines.map((l) => l.poLineId),
+      etaOn: etaOn as IsoDate,
+      etaPart: part === "any" ? null : part,
+      ...(confirmed === undefined ? {} : { confirmed }),
+      note: note.trim(),
     });
-    setBusy(false);
-    const problem = describeExit(exit, errorText);
-    if (problem) {
-      setError(problem);
-      return;
-    }
+    if (!saved) return;
     toast.success(
       lines.length === 1
         ? `ETA set to ${date(etaOn)}`
         : `${lines.length} lines moved to ${date(etaOn)}`,
     );
-    onSaved();
+    onSaved?.();
+    onClose();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <DialogHead
         title={one ? `Change ETA: PO ${one.poNo}/${one.lineNo}` : `Move ${lines.length} lines`}
       >
@@ -213,13 +179,12 @@ function EtaForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </Labelled>
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onCancel} save="Save ETA" busy={busy} />
+      <Refusal message={save.error} plain />
+      <DialogButtons onCancel={onClose} save="Save ETA" busy={save.busy} />
     </form>
   );
 }
 
-/** Every change of a line's ETA: from what to what, who, when and the note. */
 export function EtaHistoryDialog({
   line,
   onClose,
@@ -263,10 +228,11 @@ function EtaHistory({ poLineId }: { readonly poLineId: number }) {
     <table className={cn("w-full text-sm", condensedTable)}>
       <thead>
         <tr className="text-muted-foreground text-left text-xs">
-          <th className="py-1 pr-3 font-medium">When</th>
-          <th className="py-1 pr-3 font-medium">Who</th>
-          <th className="py-1 pr-3 font-medium">From</th>
-          <th className="py-1 pr-3 font-medium">To</th>
+          {["When", "Who", "From", "To"].map((heading) => (
+            <th key={heading} className="py-1 pr-3 font-medium">
+              {heading}
+            </th>
+          ))}
           <th className="py-1 font-medium">Note</th>
         </tr>
       </thead>
@@ -293,7 +259,6 @@ function EtaHistory({ poLineId }: { readonly poLineId: number }) {
 const NOT_SET = "__none";
 const STAGING = "__staging";
 
-/** Where a line is unloaded (staging or a machine) and the pallets coming. */
 export function DetailsDialog({
   line,
   onClose,
@@ -317,7 +282,7 @@ function DetailsForm({
   readonly line: ExpectedDelivery;
   readonly onDone: () => void;
 }) {
-  const setDetails = useAtomSet(setExpectedDeliveryDetailsMutation, { mode: "promiseExit" });
+  const save = useSave(setExpectedDeliveryDetailsMutation, expectedDeliveryKeys, errorText);
   const machines = AsyncResult.getOrElse(useAtomValue(machinesAtom), () => []);
   const [spot, setSpot] = useState(
     line.unloadSpot === "staging"
@@ -327,40 +292,27 @@ function DetailsForm({
         : NOT_SET,
   );
   const [pallets, setPallets] = useState(line.palletsSet ? String(line.pallets ?? "") : "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const save = async () => {
+  const submit = async () => {
     const count = pallets.trim() === "" ? null : Number(pallets);
     if (count !== null && !(Number.isInteger(count) && count >= 0 && count <= 999)) {
-      setError("Pallets is a whole number up to 999, or blank for the estimate.");
-      return;
+      return save.refuse("Pallets is a whole number up to 999, or blank for the estimate.");
     }
     const unloadSpot: UnloadSpot | null =
       spot === NOT_SET ? null : spot === STAGING ? "staging" : "machine";
-    setBusy(true);
-    setError(null);
-    const exit = await setDetails({
-      payload: {
-        poLineId: line.poLineId,
-        unloadSpot,
-        unloadMachineCode: unloadSpot === "machine" ? spot : null,
-        pallets: count,
-      },
-      reactivityKeys: expectedDeliveryKeys,
+    const saved = await save.run({
+      poLineId: line.poLineId,
+      unloadSpot,
+      unloadMachineCode: unloadSpot === "machine" ? spot : null,
+      pallets: count,
     });
-    setBusy(false);
-    const problem = describeExit(exit, errorText);
-    if (problem) {
-      setError(problem);
-      return;
-    }
+    if (!saved) return;
     toast.success("Saved");
     onDone();
   };
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submits(save)}>
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <DialogHead
         title={
           <>
@@ -404,8 +356,8 @@ function DetailsForm({
         />
         <p className="text-muted-foreground text-xs">Leave blank to use the estimate.</p>
       </Labelled>
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone} save="Save" busy={busy} />
+      <Refusal message={save.error} plain />
+      <DialogButtons onCancel={onDone} save="Save" busy={save.busy} />
     </form>
   );
 }

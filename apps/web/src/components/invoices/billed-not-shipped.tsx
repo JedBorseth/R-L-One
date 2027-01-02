@@ -106,7 +106,6 @@ export function BilledNotShippedPanel({ orderNo }: { readonly orderNo?: number }
   );
 }
 
-/** The credit note for one of them, filled in once its invoice has loaded. */
 function CreditBilled({
   row,
   onClose,

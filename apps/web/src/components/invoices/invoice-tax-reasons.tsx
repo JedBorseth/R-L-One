@@ -54,9 +54,7 @@ export function TaxReasons({
   warnPst = false,
 }: {
   readonly customerCode: string;
-  /** Null: the account's own address. */
   readonly address: (TaxPlace & { readonly taxCode: string | null }) | null;
-  /** The code of each line, the default already worked out; null for none. */
   readonly lineCodes: ReadonlyArray<string | null>;
   readonly warnPst?: boolean;
 }) {
@@ -92,7 +90,6 @@ export function TaxReasons({
   );
 }
 
-/** The reasons for the tax on an invoice still to issue; an issued one keeps what it was given. */
 export function InvoiceTaxReasons({ invoice }: { readonly invoice: InvoiceDetail }) {
   const pending = invoice.status === "pending" && invoice.type !== "credit_note";
   const elsewhere = invoice.deliveryAddressId !== null;

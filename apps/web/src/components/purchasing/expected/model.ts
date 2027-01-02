@@ -1,14 +1,15 @@
 import {
+  businessDate,
+  type CsvColumn,
+  csvOf,
   DELIVERY_KIND_LABELS,
   type EtaPart,
   EXPECTED_DELIVERY_STATUS_LABELS,
   type ExpectedDelivery,
   type ExpectedDeliveryStatus,
-  toCsv,
 } from "@rl-one/domain";
 import type { Tone } from "@/components/app/page";
 import { date, formatNumber, inches } from "@/lib/format";
-import { deliveryUnit } from "@/lib/units";
 
 /** Expected deliveries: wording and figures the list, calendar and forklift view share. */
 
@@ -62,9 +63,14 @@ export const unloadText = (d: ExpectedDelivery) =>
       ? `Machine ${d.unloadMachineCode ?? ""}`
       : "";
 
-/** The quantity still to come with its unit: "1,200 sheets". */
-export const toComeText = (d: ExpectedDelivery) =>
-  `${formatNumber(d.outstandingQty)} ${deliveryUnit(d)}`;
+/** What was last said of the ETA, by whom and when; null for one nobody changed. */
+export const changeText = (d: ExpectedDelivery) =>
+  d.changedAt &&
+  `${d.lastNote ? `"${d.lastNote}" · ` : ""}${d.changedByName ?? "System"}, ${date(businessDate(d.changedAt))}`;
+
+/** "~4" for an estimate; null when there is nothing to work it out from. */
+export const palletsText = (d: ExpectedDelivery) =>
+  d.pallets === null ? null : `${d.palletsSet ? "" : "~"}${d.pallets}`;
 
 const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" });
 /** "Wed" for an ISO date. */
@@ -74,6 +80,8 @@ export const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:
 export const groupKey = (d: ExpectedDelivery, today: string) =>
   d.etaOn === null ? "none" : d.etaOn < today ? "late" : d.etaOn;
 
+export const dayRank = (key: string) => (key === "late" ? "0" : key === "none" ? "2" : `1${key}`);
+
 export const groupTitle = (key: string, today: string, tomorrow: string) =>
   key === "late"
     ? "Late: expected before today, still to come"
@@ -81,7 +89,6 @@ export const groupTitle = (key: string, today: string, tomorrow: string) =>
       ? "No date"
       : `${key === today ? "Today, " : key === tomorrow ? "Tomorrow, " : ""}${weekdayOf(key)} ${date(key)}`;
 
-/** Totals for a set of lines: sheets (board lines' quantity), pallets and lines. */
 export const totals = (rows: ReadonlyArray<ExpectedDelivery>) => ({
   lines: rows.length,
   sheets: rows.filter((r) => r.kind === "sheets").reduce((s, r) => s + r.outstandingQty, 0),
@@ -116,10 +123,7 @@ export const arrange = (
   today: string,
   sort: Sort,
 ): ReadonlyArray<ExpectedDelivery> => {
-  const rank = (d: ExpectedDelivery) => {
-    const key = groupKey(d, today);
-    return key === "late" ? "0" : key === "none" ? "2" : `1${key}`;
-  };
+  const rank = (d: ExpectedDelivery) => dayRank(groupKey(d, today));
   const within = (a: ExpectedDelivery, b: ExpectedDelivery) => {
     switch (sort) {
       case "supplier":
@@ -141,68 +145,38 @@ export const arrange = (
   return [...rows].sort((a, b) => rank(a).localeCompare(rank(b)) || within(a, b));
 };
 
-/** The list as CSV, for Excel: every column the screen has, each in its own. */
-export const deliveriesCsv = (rows: ReadonlyArray<ExpectedDelivery>) =>
-  toCsv(
-    [
-      "ETA",
-      "AM/PM",
-      "Status",
-      "Supplier",
-      "Supplier name",
-      "Our pickup",
-      "PO",
-      "Line",
-      "Kind",
-      "Description",
-      "Width (in)",
-      "Length (in)",
-      "Grade",
-      "To come",
-      "Unit",
-      "Pallets",
-      "Customer",
-      "Customer name",
-      "Job",
-      "Job runs",
-      "ETA after job run",
-      "Due",
-      "Days late",
-      "Unload",
-      "Last note",
-      "Changed by",
-    ],
-    rows.map((d) => [
-      d.etaOn,
-      d.etaPart ? PART_LABELS[d.etaPart] : "",
-      statusLabel(d.status),
-      d.supplierCode,
-      d.supplierName,
-      d.ourPickup ? "Yes" : "No",
-      d.poNo,
-      d.lineNo,
-      DELIVERY_KIND_LABELS[d.kind],
-      d.description,
-      d.width16ths === null ? null : d.width16ths / 16,
-      d.length16ths === null ? null : d.length16ths / 16,
-      d.boardGrade,
-      d.outstandingQty,
-      d.unitCode,
-      d.pallets,
-      d.customerCode,
-      d.customerName,
-      d.worksOrderNo,
-      d.jobRunOn,
-      d.afterJobRun ? "Yes" : "No",
-      d.dueOn,
-      d.daysLate,
-      unloadText(d),
-      d.lastNote,
-      d.changedByName,
-    ]),
-  );
+const csvColumns: ReadonlyArray<CsvColumn<ExpectedDelivery>> = [
+  { header: "ETA", value: (d) => d.etaOn },
+  { header: "AM/PM", value: (d) => (d.etaPart ? PART_LABELS[d.etaPart] : "") },
+  { header: "Status", value: (d) => statusLabel(d.status) },
+  { header: "Supplier", value: (d) => d.supplierCode },
+  { header: "Supplier name", value: (d) => d.supplierName },
+  { header: "Our pickup", value: (d) => (d.ourPickup ? "Yes" : "No") },
+  { header: "PO", value: (d) => d.poNo },
+  { header: "Line", value: (d) => d.lineNo },
+  { header: "Kind", value: (d) => DELIVERY_KIND_LABELS[d.kind] },
+  { header: "Description", value: (d) => d.description },
+  { header: "Width (in)", value: (d) => (d.width16ths === null ? null : d.width16ths / 16) },
+  { header: "Length (in)", value: (d) => (d.length16ths === null ? null : d.length16ths / 16) },
+  { header: "Grade", value: (d) => d.boardGrade },
+  { header: "To come", value: (d) => d.outstandingQty },
+  { header: "Unit", value: (d) => d.unitCode },
+  { header: "Pallets", value: (d) => d.pallets },
+  { header: "Customer", value: (d) => d.customerCode },
+  { header: "Customer name", value: (d) => d.customerName },
+  { header: "Job", value: (d) => d.worksOrderNo },
+  { header: "Job runs", value: (d) => d.jobRunOn },
+  { header: "ETA after job run", value: (d) => (d.afterJobRun ? "Yes" : "No") },
+  { header: "Due", value: (d) => d.dueOn },
+  { header: "Days late", value: (d) => d.daysLate },
+  { header: "Unload", value: (d) => unloadText(d) },
+  { header: "Last note", value: (d) => d.lastNote },
+  { header: "Changed by", value: (d) => d.changedByName },
+];
 
-/** Monday of the week `iso` is in. */
+/** The list as CSV, for Excel: every column the screen has, each in its own. */
+export const deliveriesCsv = (rows: ReadonlyArray<ExpectedDelivery>) => csvOf(csvColumns, rows);
+
 export const mondayOf = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   const back = (d.getUTCDay() + 6) % 7;

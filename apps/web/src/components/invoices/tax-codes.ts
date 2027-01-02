@@ -40,7 +40,6 @@ const partsOf = (code: ReferenceCode | undefined): ReadonlyArray<TaxComponent> =
     onSome: (attributes) => attributes.components ?? [],
   });
 
-/** The tax code charges PST, as one of its parts. */
 export const chargesPst = (codes: ReadonlyArray<ReferenceCode>, code: string | null): boolean =>
   partsOf(codes.find((c) => c.code === code)).some((part) => part.name.toUpperCase() === "PST");
 

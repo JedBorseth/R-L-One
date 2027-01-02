@@ -50,11 +50,7 @@ const views: Record<
   },
 };
 
-/**
- * Board decisions: the jobs the office sent to whoever decides where their board comes from.
- * The decider works "Awaiting decision"; the office works "Ready to process" (raise the board
- * PO, or print the job sheet with the stock sheet) and "Sent back".
- */
+/** The decider works "Awaiting decision"; the office "Ready to process" and "Sent back". */
 function BoardDecisionsPage() {
   const { canCall } = useAccess();
   const search = Route.useSearch();
@@ -96,7 +92,6 @@ function BoardDecisionsPage() {
   );
 }
 
-/** How many open decisions wait in a tab. */
 function OpenCount({ view }: { readonly view: Exclude<View, "recent"> }) {
   const result = useAtomValue(openBoardDecisionsAtom);
   if (!AsyncResult.isSuccess(result)) return null;

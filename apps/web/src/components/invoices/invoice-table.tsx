@@ -1,6 +1,7 @@
 import type { InvoiceSummary } from "@rl-one/domain";
 import {
   type ColumnDef,
+  type ColumnMeta,
   createColumnHelper,
   type ReactTable,
   rowSelectionFeature,
@@ -9,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 import { MailIcon } from "lucide-react";
 import { useMemo } from "react";
-import { Code, StatusBadge } from "@/components/app/page";
+import { Code, StatusBadge, type Tone } from "@/components/app/page";
 import { besideStatus } from "@/components/data-table/condensed";
 import {
   DataTableColumnHeader,
@@ -21,22 +22,17 @@ import { OneLine } from "@/components/one-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney, formatTotals } from "@/lib/format";
 import { isEmailable } from "./email-invoice";
-import { isHeld } from "./invoice-checks";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
+  isHeld,
   SignedMoney,
   signedValue,
   statusOptions,
   typeOptions,
 } from "./invoice-meta";
-import { waitsForSignedBol } from "./signed-bol";
+import { waitsForSignedBol } from "./invoice-notes";
 
-/**
- * The invoice register's table: the shared list feature set plus row selection, so
- * accounting can issue or post a batch. Rendering reuses the shared
- * `DataTable`, toolbar and pagination.
- */
 export const invoiceTableFeatures = tableFeatures({ ...dataTableFeatures, rowSelectionFeature });
 type InvoiceFeatures = typeof invoiceTableFeatures;
 export type InvoiceTable = ReactTable<InvoiceFeatures, InvoiceSummary>;
@@ -50,30 +46,11 @@ export const isActionable = (invoice: InvoiceSummary) =>
 
 const helper = createColumnHelper<InvoiceFeatures, InvoiceSummary>();
 
-/** The shared sortable header, typed for this table's feature set. */
 const header =
   (title: string) =>
   ({ column }: { column: unknown }) => (
     <DataTableColumnHeader column={column as never} title={title} />
   );
-
-/** A `signedValue` amount, drawn with its minus sign. */
-const ColumnMoney = ({
-  row,
-  value,
-  className,
-}: {
-  readonly row: InvoiceSummary;
-  readonly value: number | null;
-  readonly className?: string;
-}) => (
-  <SignedMoney
-    value={signedValue(row, value)}
-    credit={row.type === "credit_note"}
-    currency={row}
-    {...(className === undefined ? {} : { className })}
-  />
-);
 
 /** Not "emailed to": the envelope marks who wants them by email, not that one was sent. */
 const wantsEmail = (row: InvoiceSummary) => `Wants invoices by email: ${row.customerEmail}`;
@@ -83,6 +60,51 @@ const dash = <span className="text-muted-foreground/60">—</span>;
 /** Another record's number. Not a link: a click anywhere on the row opens the invoice. */
 const RecordNo = ({ value }: { readonly value: number | null }) =>
   value === null ? dash : <Code className="text-muted-foreground">{value}</Code>;
+
+const recordColumn = (id: "salesOrderNo" | "despatchNo", title: string) =>
+  helper.accessor((row) => row[id] ?? -1, {
+    id,
+    header: header(title),
+    cell: (info) => <RecordNo value={info.row.original[id]} />,
+    meta: { priority: "phone", label: title },
+  });
+
+/** Sorts by the signed amount; null, an amount the user may not see, stays null. */
+const moneyColumn = (
+  id: string,
+  title: string,
+  amount: (row: InvoiceSummary) => number | null,
+  meta: Pick<ColumnMeta<InvoiceFeatures, InvoiceSummary, number | null>, "label" | "priority">,
+  className?: string,
+) =>
+  helper.accessor((row) => signedValue(row, amount(row)), {
+    id,
+    header: header(title),
+    cell: ({ row: { original: row } }) => (
+      <SignedMoney
+        value={amount(row)}
+        credit={row.type === "credit_note"}
+        currency={row}
+        className={className}
+      />
+    ),
+    meta: {
+      label: title,
+      align: "right",
+      ...(className === undefined ? { cellClassName: "text-muted-foreground" } : {}),
+      ...meta,
+    },
+  });
+
+const statusMarks: ReadonlyArray<
+  readonly [text: string, applies: (row: InvoiceSummary) => boolean, tone?: Tone]
+> = [
+  ["Price hold", isHeld],
+  ["No PO", (row) => row.poMissing],
+  ["Needs signed BOL", waitsForSignedBol],
+  ["Corrected since export", (row) => row.changedSinceExport],
+  ["Not sent", (row) => row.notSent, "neutral"],
+];
 
 const columns = helper.columns([
   helper.display({
@@ -99,13 +121,7 @@ const columns = helper.columns([
         <Checkbox
           aria-label="Select all invoices listed"
           disabled={actionable.length === 0}
-          checked={
-            selected > 0 && selected === actionable.length
-              ? true
-              : selected > 0
-                ? "indeterminate"
-                : false
-          }
+          checked={selected > 0 && (selected === actionable.length || "indeterminate")}
           onCheckedChange={(value) => {
             for (const row of actionable) row.toggleSelected(!!value);
           }}
@@ -198,18 +214,8 @@ const columns = helper.columns([
       ),
     meta: { priority: "phone", label: "Customer PO" },
   }),
-  helper.accessor((row) => row.salesOrderNo ?? -1, {
-    id: "salesOrderNo",
-    header: header("Order"),
-    cell: (info) => <RecordNo value={info.row.original.salesOrderNo} />,
-    meta: { priority: "phone", label: "Order" },
-  }),
-  helper.accessor((row) => row.despatchNo ?? -1, {
-    id: "despatchNo",
-    header: header("BOL"),
-    cell: (info) => <RecordNo value={info.row.original.despatchNo} />,
-    meta: { priority: "phone", label: "BOL" },
-  }),
+  recordColumn("salesOrderNo", "Order"),
+  recordColumn("despatchNo", "BOL"),
   helper.accessor((row) => row.creditedInvoiceNo ?? -1, {
     id: "creditedInvoiceNo",
     header: header("Credits"),
@@ -231,88 +237,31 @@ const columns = helper.columns([
     cell: (info) => <span className="tabular">{formatInteger(info.getValue())}</span>,
     meta: { priority: 3, label: "Items", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor(
+  moneyColumn(
+    "goodsOnly",
+    "Goods excl. charges",
     (row) =>
       row.goodsTotal === null || row.chargesTotal === null
         ? null
-        : signedValue(row, row.goodsTotal - row.chargesTotal),
-    {
-      id: "goodsOnly",
-      header: header("Goods excl. charges"),
-      cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
-      meta: {
-        priority: 3,
-        label: "Goods (no charges)",
-        align: "right",
-        cellClassName: "text-muted-foreground",
-      },
-    },
+        : row.goodsTotal - row.chargesTotal,
+    { priority: 3, label: "Goods (no charges)" },
   ),
-  helper.accessor((row) => signedValue(row, row.chargesTotal), {
-    id: "chargesTotal",
-    header: header("Charges"),
-    cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
-    meta: { priority: 3, label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
-  }),
-  helper.accessor((row) => signedValue(row, row.goodsTotal), {
-    id: "goodsTotal",
-    header: header("Goods"),
-    cell: (info) => <ColumnMoney row={info.row.original} value={info.getValue()} />,
-    meta: { priority: 2, label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
-  }),
-  helper.accessor((row) => signedValue(row, row.taxTotal), {
-    id: "taxTotal",
-    header: header("Tax"),
-    cell: (info) => (
-      <ColumnMoney
-        row={info.row.original}
-        value={info.getValue()}
-        className="text-muted-foreground"
-      />
-    ),
-    meta: { priority: 2, label: "Tax", align: "right" },
-  }),
-  helper.accessor((row) => signedValue(row, row.total), {
-    id: "total",
-    header: header("Total"),
-    cell: (info) => (
-      <ColumnMoney
-        row={info.row.original}
-        value={info.getValue()}
-        className="text-foreground font-medium"
-      />
-    ),
-    meta: { label: "Total", align: "right" },
-  }),
+  moneyColumn("chargesTotal", "Charges", (row) => row.chargesTotal, { priority: 3 }),
+  moneyColumn("goodsTotal", "Goods", (row) => row.goodsTotal, { priority: 2 }),
+  moneyColumn("taxTotal", "Tax", (row) => row.taxTotal, { priority: 2 }, "text-muted-foreground"),
+  moneyColumn("total", "Total", (row) => row.total, {}, "text-foreground font-medium"),
   helper.accessor("status", {
     header: header("Status"),
-    cell: (info) => (
+    cell: ({ row: { original: row } }) => (
       <span className="inline-flex flex-wrap items-center gap-1.5 compact:flex-nowrap">
-        <InvoiceStatusBadge status={info.getValue()} />
-        {isHeld(info.row.original) && (
-          <span className={besideStatus}>
-            <StatusBadge tone="warning">Price hold</StatusBadge>
-          </span>
-        )}
-        {info.row.original.poMissing && (
-          <span className={besideStatus}>
-            <StatusBadge tone="warning">No PO</StatusBadge>
-          </span>
-        )}
-        {waitsForSignedBol(info.row.original) && (
-          <span className={besideStatus}>
-            <StatusBadge tone="warning">Needs signed BOL</StatusBadge>
-          </span>
-        )}
-        {info.row.original.changedSinceExport && (
-          <span className={besideStatus}>
-            <StatusBadge tone="warning">Corrected since export</StatusBadge>
-          </span>
-        )}
-        {info.row.original.notSent && (
-          <span className={besideStatus}>
-            <StatusBadge tone="neutral">Not sent</StatusBadge>
-          </span>
+        <InvoiceStatusBadge status={row.status} />
+        {statusMarks.map(
+          ([text, applies, tone = "warning"]) =>
+            applies(row) && (
+              <span key={text} className={besideStatus}>
+                <StatusBadge tone={tone}>{text}</StatusBadge>
+              </span>
+            ),
         )}
       </span>
     ),
@@ -355,7 +304,11 @@ const emptyRows: Array<InvoiceSummary> = [];
 
 export function useInvoiceTable(
   data: ReadonlyArray<InvoiceSummary> | undefined,
-  options: {
+  {
+    prices,
+    selectable,
+    sendable,
+  }: {
     /** The user sees selling values; without, the total column is hidden. */
     readonly prices: boolean;
     /** The user can issue, post or email, so rows can be picked for a batch. */
@@ -364,7 +317,6 @@ export function useInvoiceTable(
     readonly sendable: boolean;
   },
 ): InvoiceTable {
-  const { prices, selectable, sendable } = options;
   const atATime = useRowsAtATime();
   const initialState = useMemo(
     () => ({
@@ -399,7 +351,6 @@ export function useInvoiceTable(
   });
 }
 
-/** The same table seen through the shared rendering pieces' type. */
 export const asDataTable = (table: InvoiceTable) =>
   table as unknown as DataTableInstance<InvoiceSummary>;
 
