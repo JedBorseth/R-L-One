@@ -17,7 +17,7 @@ import { SupplierInvoiceChangedNote } from "@/components/finance/supplier-invoic
 import { UndoPostedButton } from "@/components/invoices/undo-posted";
 import { GoodsReceiptLink, JobLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
-import { fillColumn, OneLine } from "@/components/one-line";
+import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { EditSupplierInvoiceAction } from "@/components/purchasing/edit-supplier-invoice";
 import { RecordSupplierCreditAction } from "@/components/purchasing/supplier-credit";
@@ -28,6 +28,7 @@ import { ReportWarning } from "@/components/report/valuation-notes";
 import { column } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { boardSize } from "@/components/stock/part-no";
+import { wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
@@ -104,12 +105,7 @@ const lineColumns = (invoice: PurchaseInvoice): ReadonlyArray<Column<PurchaseInv
     cell: (l) => <OneLine text={l.supplierAdviceNo} className="max-w-36" />,
   },
   { ...partColumn, priority: 1 },
-  {
-    header: "Description",
-    className: fillColumn,
-    cell: (l) => <OneLine fill text={l.description} />,
-    sort: (l) => l.description,
-  },
+  wide("Description", (l) => l.description),
   {
     header: "Quantity",
     cell: (l) => (isGoods(l) ? quantityText(l) : ""),

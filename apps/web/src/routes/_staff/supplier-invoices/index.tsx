@@ -31,6 +31,7 @@ import { SupplierPicker } from "@/components/purchasing/supplier-picker";
 import { QueryView } from "@/components/query-view";
 import { column, figures } from "@/components/setup/setup-parts";
 import { StatusBadge } from "@/components/status-badge";
+import { cutAt } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -100,12 +101,7 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
     sort: (i) => i.invoiceDate,
   },
   column("Due", (i) => i.dueDate, date),
-  {
-    header: "Internal ref",
-    priority: "phone",
-    cell: (i) => <OneLine text={i.internalRef} className="max-w-36" />,
-    sort: (i) => i.internalRef,
-  },
+  column("Internal ref", (i) => i.internalRef, cutAt("max-w-36"), { priority: "phone" }),
   {
     header: "POs",
     priority: "phone",

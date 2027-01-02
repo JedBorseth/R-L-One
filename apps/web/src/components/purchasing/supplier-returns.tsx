@@ -13,6 +13,7 @@ import { moneyIn } from "@/components/money-in";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { poLineColumn } from "@/components/purchasing/po-line-columns";
 import { column, figures } from "@/components/setup/setup-parts";
+import { cutAt } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
@@ -195,12 +196,7 @@ export function SupplierReturnList({
       cell: (r) => <OneLine fill text={cancelledText(r) ?? r.reason} />,
       sort: (r) => r.reason,
     },
-    {
-      header: "By",
-      priority: 2,
-      cell: (r) => <OneLine text={r.createdByName} className="max-w-36" />,
-      sort: (r) => r.createdByName,
-    },
+    column("By", (r) => r.createdByName, cutAt("max-w-36"), { priority: 2 }),
     {
       header: "",
       cell: (r) => (

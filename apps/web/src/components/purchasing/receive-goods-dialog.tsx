@@ -306,6 +306,7 @@ function ReceiveGoodsBody({
   // The line whose pallets were just put away: its "Split into pallets" takes the focus back.
   const unsplitLine = useRef<number | null>(null);
   const setLinePallets = (lineId: number, rows: ReadonlyArray<PalletRow> | null) => {
+    // The breakdown's buttons make no change event on the form.
     setServerError(null);
     setOverWarning(null);
     overConfirmed.current = false;

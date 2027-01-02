@@ -48,6 +48,7 @@ import { Refusal } from "@/components/refusal";
 import { column } from "@/components/setup/setup-parts";
 import { boardSize } from "@/components/stock/part-no";
 import { TickBox } from "@/components/tick-box";
+import { cutAt, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -402,12 +403,7 @@ function AllocateInvoicePage() {
       (grnNo) => <GoodsReceiptLink grnNo={grnNo} />,
     ),
     poLineColumn,
-    {
-      header: "Advice no.",
-      priority: 3,
-      cell: (r) => <OneLine text={r.supplierAdviceNo} className="max-w-36" />,
-      sort: (r) => r.supplierAdviceNo,
-    },
+    column("Advice no.", (r) => r.supplierAdviceNo, cutAt("max-w-36"), { priority: 3 }),
     // With the description, what the bill is matched by: never left out.
     partColumn,
     {
@@ -652,12 +648,7 @@ function AllocateInvoicePage() {
                               (c: UnbilledPurchaseCharge) => c.poNo,
                               (poNo) => <PurchaseOrderLink poNo={poNo} />,
                             ),
-                            {
-                              header: "Charge",
-                              className: fillColumn,
-                              cell: (c) => <OneLine fill text={c.description} />,
-                              sort: (c) => c.description,
-                            },
+                            wide("Charge", (c: UnbilledPurchaseCharge) => c.description),
                             {
                               header: "Goods",
                               cell: (c) => (c.received ? "Received" : "Nothing received yet"),
@@ -876,12 +867,7 @@ function BilledAhead({
                   set,
                 ),
                 poLineColumn,
-                {
-                  header: "Description",
-                  className: fillColumn,
-                  cell: (l) => <OneLine fill text={purchaseLineText(l)} />,
-                  sort: purchaseLineText,
-                },
+                wide("Description", purchaseLineText),
                 column("Due", (l: PurchaseOrderBookLine) => l.dueOn, date, { priority: 1 }),
                 {
                   header: "Still to come",

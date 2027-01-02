@@ -18,7 +18,6 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
-import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
@@ -45,7 +44,7 @@ import {
   signed,
 } from "@/components/stock/stocktake-sheets";
 import { TickBox } from "@/components/tick-box";
-import { only } from "@/components/tooling/columns";
+import { cutAt, only, wide } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -109,20 +108,10 @@ const lineColumns = (
     ),
     sort: (l) => l.partNo,
   },
-  {
-    header: "Description",
-    className: fillColumn,
-    cell: (l) => <OneLine fill text={l.description} />,
-    sort: (l) => l.description,
-  },
+  wide("Description", (l) => l.description),
   ...only<Column<StocktakeLine>>(
     showRefs,
-    column(
-      "Customer ref",
-      (l) => l.customerRef,
-      (ref) => <OneLine text={ref} className="max-w-36" />,
-      { priority: 2 },
-    ),
+    column("Customer ref", (l) => l.customerRef, cutAt("max-w-36"), { priority: 2 }),
   ),
   { header: "Unit", cell: (l) => countWord(l.unitCode), sort: (l) => l.unitCode, priority: 3 },
   figures("Book", (l) => l.bookQty),
