@@ -1,12 +1,9 @@
 import { CurrentUser, EDITING_LAPSES_MS, PageEditingRpcs, PageEditor } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { rowsOf } from "../shared/rows.ts";
+import { rowsAs } from "../shared/rows.ts";
 
-const readEditors = rowsOf({ userId: Schema.String, name: Schema.String });
-
-/** Who is editing which page (docs/live-updates.md). Requires `SqlClient`. */
+/** Who is editing which page (docs/live-updates.md). */
 export const PageEditingHandlers = PageEditingRpcs.toLayer(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -14,13 +11,12 @@ export const PageEditingHandlers = PageEditingRpcs.toLayer(
     return {
       listPageEditors: Effect.fn("listPageEditors")(function* ({ page }) {
         const user = yield* CurrentUser;
-        const rows = yield* sql`
+        return yield* sql`
           SELECT u.id AS "userId", coalesce(nullif(trim(u.name), ''), u.email) AS name
           FROM page_editors e JOIN auth_user u ON u.id = e.user_id
           WHERE e.page = ${page} AND e.user_id <> ${user.id} AND e.seen_at > ${lapsed}
           GROUP BY u.id
-          ORDER BY min(e.started_at), u.id`.pipe(readEditors);
-        return rows.map((row) => new PageEditor(row));
+          ORDER BY min(e.started_at), u.id`.pipe(rowsAs(PageEditor));
       }),
       setPageEditing: Effect.fn("setPageEditing")(function* ({ page, tab, editing }) {
         const user = yield* CurrentUser;

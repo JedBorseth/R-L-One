@@ -18,18 +18,14 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { activeWith } from "../notifications/recipients.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { atomic, rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
-const MemberRow = Schema.Struct({
+const readMembers = rowsOf({
   ...StaffMember.fields,
   hoursFrom: Schema.NullOr(Schema.String),
   hoursUntil: Schema.NullOr(Schema.String),
 });
-const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(MemberRow));
-const readDirectory = rowsAs(StaffDirectoryEntry);
-const decodeExpected = Schema.decodeUnknownEffect(Schema.Array(ExpectedStaff));
-const readAudit = rowsAs(AccessAuditEntry);
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
 /** Someone outside the company holds outside roles and nothing else (`OUTSIDE_ROLES`). */
 const outsideRolesOnly = (email: string) =>
@@ -42,14 +38,13 @@ const outsideRolesOnly = (email: string) =>
 const inCatalogueOrder = (roles: ReadonlyArray<Role>) => ROLES.filter((r) => roles.includes(r));
 
 export interface ListAccessAuditInput {
-  readonly userId?: string;
-  readonly limit?: number;
+  readonly userId?: string | undefined;
+  readonly limit?: number | undefined;
 }
 
 /**
- * Staff roles and the disabled list (`staff_roles`, `staff_disabled`), with every change
- * written to `staff_access_audit`. `actorId` is the admin making the change. Roles for people
- * who have not signed in yet wait in `expected_staff_roles`, and are logged when they do.
+ * Staff roles and the disabled list, with every change written to `staff_access_audit`. Roles for
+ * people who have not signed in yet wait in `expected_staff_roles`, and are logged when they do.
  */
 export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo", {
   make: Effect.gen(function* () {
@@ -82,7 +77,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
                ELSE 0 END,
           lower(u.name), u.email
       `.pipe(
-        Effect.flatMap(decodeMembers),
+        readMembers,
         Effect.map((rows) => {
           const now = new Date();
           return rows.map(({ hoursFrom: from, hoursUntil: until, ...m }) => {
@@ -93,7 +88,6 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
             return new StaffMember({ ...m, status, roles: inCatalogueOrder(m.roles) });
           });
         }),
-        Effect.orDie,
       );
 
     const directory = sql`
@@ -103,39 +97,30 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
         LEFT JOIN staff_preferences p ON p.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
         ORDER BY lower(u.name), u.email
-      `.pipe(readDirectory);
+      `.pipe(rowsAs(StaffDirectoryEntry));
 
-    const find = (userId: string) =>
-      members(userId).pipe(
-        Effect.flatMap((rows) =>
-          rows[0] === undefined ? Effect.fail(notFound("user", userId)) : Effect.succeed(rows[0]),
-        ),
-      );
+    const find = (userId: string) => members(userId).pipe(oneOr(notFound("user", userId)));
 
-    /** Active admins other than `userId`: someone must be left to manage users. */
-    const otherActiveAdmins = (userId: string) =>
-      sql`
-          SELECT count(*)::int AS count FROM staff_roles r
+    /** Refuses to leave RL One with no active admin but `userId`, who is losing the role. */
+    const keepAnAdmin = Effect.fn("AccessRepo.keepAnAdmin")(function* (userId: string) {
+      const others = yield* sql`
+          SELECT 1 FROM staff_roles r
           WHERE r.role = 'admin' AND r.user_id <> ${userId}
             AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = r.user_id)
-        `.pipe(
-        Effect.flatMap(decodeCount),
-        Effect.map((rows) => rows[0]?.count ?? 0),
-        Effect.orDie,
-      );
+          LIMIT 1
+        `;
+      if (others.length === 0) {
+        return yield* invalid(
+          "RL One needs at least one active admin. Make someone else an admin first.",
+        );
+      }
+    });
 
-    const keepAnAdmin = (userId: string) =>
-      otherActiveAdmins(userId).pipe(
-        Effect.flatMap((n) =>
-          n > 0
-            ? Effect.void
-            : Effect.fail(
-                invalid(
-                  "RL One needs at least one active admin. Make someone else an admin first.",
-                ),
-              ),
-        ),
-      );
+    const log = (actorId: string, userId: string, action: string, role: Role | null = null) =>
+      sql`
+          INSERT INTO staff_access_audit (actor_id, user_id, action, role)
+          VALUES (${actorId}, ${userId}, ${action}, ${role})
+        `;
 
     const setRoles = Effect.fn("AccessRepo.setRoles")(function* (
       actorId: string,
@@ -165,10 +150,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
       }
       for (const role of removed) {
         yield* sql`DELETE FROM staff_roles WHERE user_id = ${userId} AND role = ${role}`;
-        yield* sql`
-              INSERT INTO staff_access_audit (actor_id, user_id, action, role)
-              VALUES (${actorId}, ${userId}, 'revoke', ${role})
-            `;
+        yield* log(actorId, userId, "revoke", role);
       }
       for (const role of added) {
         yield* sql`
@@ -176,10 +158,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
               VALUES (${userId}, ${role}, ${actorId})
               ON CONFLICT DO NOTHING
             `;
-        yield* sql`
-              INSERT INTO staff_access_audit (actor_id, user_id, action, role)
-              VALUES (${actorId}, ${userId}, 'grant', ${role})
-            `;
+        yield* log(actorId, userId, "grant", role);
       }
       return yield* find(userId);
     }, atomic(sql));
@@ -188,11 +167,10 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
         SELECT email, array_agg(role) AS roles FROM expected_staff_roles
         GROUP BY email ORDER BY email
       `.pipe(
-      Effect.flatMap(decodeExpected),
+      rowsAs(ExpectedStaff),
       Effect.map((rows) =>
         rows.map((e) => new ExpectedStaff({ ...e, roles: inCatalogueOrder(e.roles) })),
       ),
-      Effect.orDie,
     );
 
     const setExpectedRoles = Effect.fn("AccessRepo.setExpectedRoles")(function* (
@@ -249,20 +227,17 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
         yield* sql`
               INSERT INTO staff_disabled (user_id, disabled_by) VALUES (${userId}, ${actorId})
             `;
-        // Sign them out everywhere. Their next call is refused regardless: the /rpc proxy
-        // reads staff_disabled on every request.
+        // Their next call is refused regardless: the /rpc proxy reads staff_disabled on every
+        // request.
         yield* sql`DELETE FROM auth_session WHERE user_id = ${userId}`;
       } else {
         yield* sql`DELETE FROM staff_disabled WHERE user_id = ${userId}`;
       }
-      // Disconnect Claude. On enabling too, for a connection that was refreshing as they were
-      // disabled: they connect again.
+      // Disconnects Claude. On enabling too, for a connection that was refreshing as they were
+      // disabled.
       yield* sql`DELETE FROM auth_oauth_refresh_token WHERE user_id = ${userId}`;
       yield* sql`DELETE FROM auth_oauth_access_token WHERE user_id = ${userId}`;
-      yield* sql`
-            INSERT INTO staff_access_audit (actor_id, user_id, action)
-            VALUES (${actorId}, ${userId}, ${disabled ? "disable" : "enable"})
-          `;
+      yield* log(actorId, userId, disabled ? "disable" : "enable");
       return yield* find(userId);
     }, atomic(sql));
 
@@ -277,7 +252,7 @@ export class AccessRepo extends Context.Service<AccessRepo>()("rl-one/AccessRepo
           WHERE ${input.userId === undefined ? sql`true` : sql`a.user_id = ${input.userId}`}
           ORDER BY a.at DESC, a.id DESC
           LIMIT ${limit}
-        `.pipe(readAudit);
+        `.pipe(rowsAs(AccessAuditEntry));
     });
 
     return {

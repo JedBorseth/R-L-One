@@ -3,9 +3,8 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
- * How many order lines, jobs and samples an item has, all versions, as its page's tabs list them
- * (`pageOrderLines`, `listWorksOrders`, `listSpecSamples`); null for a list `user` may not see,
- * and 0 for an item that isn't there.
+ * Counted as the item page's tabs list them (`pageOrderLines`, `listWorksOrders`,
+ * `listSpecSamples`), all versions; null for a list `user` may not see.
  */
 export const itemTabCounts = Effect.fn("itemTabCounts")(function* (
   sql: SqlClient.SqlClient,
