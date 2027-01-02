@@ -727,7 +727,8 @@ export function CreateDespatchBody({
         <ShippingStops rules={rules} answers={answers} onChange={setAnswers} />
         <SupplierNotSent unsent={unsent} has={supplierHasOrder} onChange={setSupplierHasOrder} />
         <div className="overflow-x-auto rounded-lg border">
-          {/* One line a row, with what is typed straight after the line, so a long PO or description never pushes the ship quantity off to the side. */}
+          {/* One line a row, with what is typed straight after the line, so a long PO or
+              description never pushes the ship quantity off to the side. */}
           <table className={cn("w-full text-sm max-sm:table-fixed", condensedTable)}>
             <thead className="bg-muted/40 text-muted-foreground text-xs">
               <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-3 max-sm:[&>th]:px-2 [&>th]:font-medium">
