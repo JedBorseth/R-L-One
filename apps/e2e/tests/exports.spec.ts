@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { supplierNamed } from "./office-helpers.ts";
+import { newItem, supplierNamed } from "./office-helpers.ts";
 import { pickCustomer } from "./pickers.ts";
 import { testCode } from "./print-helpers.ts";
 import { customerNamed } from "./records.ts";
@@ -34,9 +34,7 @@ async function customerWithContact(
 
 test("PCKs011: exports items one row per quantity break", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Export Items");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ export carton",
+  const specNo = await newItem(rpc, code, "ZZ export carton", {
     blankWidth16ths: 192,
     blankLength16ths: 384,
   });

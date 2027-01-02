@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { pressUntil, supplierNamed } from "./office-helpers.ts";
+import { poTo, pressUntil, supplierNamed } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { closeWith } from "./records.ts";
 import { choose, contains, fitsWidth, linksTo, press, rowWith, says } from "./screen.ts";
@@ -24,17 +24,13 @@ test("adds a collection stop between drops and the driver collects it on the pho
     location: { lat: 49.15, lng: -122.45 },
   });
   const supplierName = `ZZ Mill ${supplierCode}`;
-  const po = await rpc.createPurchaseOrder({
-    type: "sundry",
+  const each = { unitCode: "EAC", price: 1, dueOn: date };
+  const po = await poTo(
+    rpc,
     supplierCode,
-    lines: [1, 2].map((n) => ({
-      description: `ZZ board ${n}`,
-      quantity: 10 * n,
-      unitCode: "EAC",
-      price: 1,
-      dueOn: date,
-    })),
-  });
+    { description: "ZZ board 1", quantity: 10, ...each },
+    { description: "ZZ board 2", quantity: 20, ...each },
+  );
   const { truckCode, driverCode } = await newTruckAndDriver();
   const first = await delivery(rpc, date, ON_MAP);
   const second = await delivery(rpc, date, { lat: 49.2, lng: -122.6 });

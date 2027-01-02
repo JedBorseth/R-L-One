@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { sheetOf } from "./office-helpers.ts";
+import { newItem, sheetOf } from "./office-helpers.ts";
 import { addStock, closeWith, customerNamed, millGrade, orderItem } from "./records.ts";
 import { choose, fillIn, openDialog, press, says } from "./screen.ts";
 
@@ -15,9 +15,7 @@ async function itemOnMillBoard(rpc: Rpc) {
     isStockBoard: true,
   });
   await addStock(rpc, stock.id, 400);
-  const { specNo } = await rpc.createSpec({
-    customerCode: await customerNamed(rpc, "ZZ Sheet"),
-    description: "ZZ sheet plan",
+  const specNo = await newItem(rpc, await customerNamed(rpc, "ZZ Sheet"), "ZZ sheet plan", {
     blankWidth16ths: 24 * 16,
     blankLength16ths: 40 * 16,
     supplierMaterialId,
@@ -99,9 +97,7 @@ test("counts whole partitions on the sheet of a partition, not its long pieces",
   rpc,
 }) => {
   const code = await customerNamed(rpc, "ZZ Partition");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ partition plan ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ partition plan ${code}`, {
     blankWidth16ths: 8 * 16,
     blankLength16ths: 15 * 16,
     sheetDeckle16ths: 24 * 16,

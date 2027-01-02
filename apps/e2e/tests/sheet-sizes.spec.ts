@@ -1,5 +1,5 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { holds, pick } from "./office-helpers.ts";
+import { holds, newItem, pick } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says, shows } from "./screen.ts";
@@ -41,9 +41,7 @@ async function itemFrom(rpc: Rpc, supplierCode: string) {
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ nested die ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ nested die ${code}`, {
     blankWidth16ths: s(8),
     blankLength16ths: s(10),
     supplierMaterialId: price.id,
@@ -143,9 +141,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
 
 test("a box with die-cut hand holes runs on its blank, with no trim", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Hand holes");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ hand-hole box ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ hand-hole box ${code}`, {
     blankWidth16ths: s(20),
     blankLength16ths: s(50),
     trimDeckle16ths: 16,

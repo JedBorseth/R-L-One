@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { supplierNamed } from "./office-helpers.ts";
+import { newItem, supplierNamed } from "./office-helpers.ts";
 import { closeWith, customerNamed, priceAndApprove } from "./records.ts";
 import { isRefused, openDialog, press, says } from "./screen.ts";
 import { createShipment, readyToShip, zeroRate } from "./shipping-helpers.ts";
@@ -20,9 +20,7 @@ const SEEN = { timeout: 30_000 };
 async function dropShipOrder(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Direct");
   const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ mailer",
+  const specNo = await newItem(rpc, code, "ZZ mailer", {
     boughtIn: true,
     boughtInType: "receive_to_stock",
   });

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { supplierNamed } from "./office-helpers.ts";
+import { poTo, supplierNamed } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { contains } from "./screen.ts";
 import { delivery, ON_MAP, testDate, tripWith } from "./transport-helpers.ts";
@@ -15,15 +15,10 @@ test("prints the POs ticked on the purchase order list, in one run", async ({ pa
   const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
   const poNos: Array<number> = [];
   for (const quantity of [5, 6, 7]) {
-    const { poNo } = await rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      lines: [
-        { description: "ZZ tape", quantity, price: 3 },
-        // Nobody has priced the last order's second line.
-        ...(quantity === 7 ? [{ description: "ZZ straps", quantity, price: 0 }] : []),
-      ],
-    });
+    const lines = [{ description: "ZZ tape", quantity, price: 3 }];
+    // Nobody has priced the last order's second line.
+    if (quantity === 7) lines.push({ description: "ZZ straps", quantity, price: 0 });
+    const { poNo } = await poTo(rpc, supplierCode, ...lines);
     poNos.push(poNo);
   }
   const [first, second, third] = poNos as [number, number, number];

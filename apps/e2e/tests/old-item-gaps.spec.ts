@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { newItem } from "./office-helpers.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { millBoard } from "./print-helpers.ts";
 import { closeWith, customerNamed, orderItem, priceAndApprove } from "./records.ts";
@@ -10,9 +11,7 @@ test("an old partition says it has no pieces, and is completed on its item page"
 }) => {
   const code = await customerNamed(rpc, "ZZ Gaps");
   // One cell's size, and cells counted as the number out.
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ partition ${code} 12 cells`,
+  const specNo = await newItem(rpc, code, `ZZ partition ${code} 12 cells`, {
     length16ths: 48,
     width16ths: 48,
     depth16ths: 128,

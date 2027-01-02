@@ -1,7 +1,7 @@
+import { loaded } from "./office-helpers.ts";
 import {
   type Finding,
   finish,
-  loaded,
   measureSizes,
   open,
   overlays,

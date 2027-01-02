@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { firstStep, operatorFor } from "./jobs.ts";
-import { holds } from "./office-helpers.ts";
+import { holds, newItem } from "./office-helpers.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, closeWith, customerNamed, priceAndApprove, stockSheet } from "./records.ts";
@@ -26,9 +26,7 @@ test.use({ viewport: { width: 2200, height: 1000 } });
 /** A made-up customer with one spec. */
 async function newSpec(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Samples");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ sample item ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ sample item ${code}`, {
     customerRef: `REF-${code}`,
     ...CARTON,
   });

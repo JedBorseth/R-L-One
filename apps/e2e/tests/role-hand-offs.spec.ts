@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { queuesOf, sundryPo } from "./office-helpers.ts";
+import { newItem, queuesOf, sundryPo } from "./office-helpers.ts";
 import { newJob } from "./print-helpers.ts";
 import { CARTON, customerNamed } from "./records.ts";
 import { fillIn, press, rowWith, shows } from "./screen.ts";
@@ -13,9 +13,7 @@ test.describe.configure({ timeout: 120_000 });
 async function pendingItem(rpc: Rpc) {
   const code = await customerNamed(rpc, "ZZ Hand off");
   const description = `ZZ waiting carton ${code}`;
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description,
+  const specNo = await newItem(rpc, code, description, {
     priceUnitCode: "EAC",
     ...CARTON,
   });

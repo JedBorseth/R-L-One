@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openLoaded, pick } from "./office-helpers.ts";
+import { newItem, openLoaded, pick } from "./office-helpers.ts";
 import { newPriceBook, testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
@@ -108,10 +108,8 @@ test("costs an item made without a quote on the quote engine", async ({ page, rp
   });
   cleanup.push(() => rpc.updateStyle({ id: style.id, live: false }));
   // An inside 12 x 10 x 8 RSC in B flute.
-  const { specNo } = await rpc.createSpec({
-    customerCode: customer,
+  const specNo = await newItem(rpc, customer, "ZZ costed RSC", {
     styleId: style.id,
-    description: "ZZ costed RSC",
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,

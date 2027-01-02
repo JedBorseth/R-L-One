@@ -9,24 +9,13 @@ import { choose, openDialog, openPage, press } from "./screen.ts";
 // read whatever rate the server has saved (none, on a fresh database) and expect that.
 test.describe.configure({ mode: "serial" });
 
-interface FxRate {
-  readonly rateDate: string;
-  readonly rate: number;
-  readonly fetchedAt: string;
-}
-
-interface Setup {
-  readonly settings: { readonly fxAuto?: boolean; readonly fxUSDCAD?: number };
-  readonly fx: FxRate | null;
-}
-
 async function openRates(page: Page) {
   await openPage(page, "/setup/quoting-rates", "Quoting rates");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
 }
 
 let releaseLock: (() => void) | undefined;
-let restore: Setup["settings"] | undefined;
+let restore: { readonly fxAuto?: boolean; readonly fxUSDCAD?: number } | undefined;
 
 test.afterEach(async ({ rpc }) => {
   try {

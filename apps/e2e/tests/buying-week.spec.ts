@@ -1,6 +1,6 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { pressUntil, sundryPo } from "./office-helpers.ts";
+import { poTo, pressUntil, sundryPo } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, openPage, press, rowWith, says, shows } from "./screen.ts";
@@ -94,11 +94,8 @@ test("keeps a bill for more than came, and lists it until the rest comes", async
   await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible();
 
   // One list has what is billed and not here, and what is here and not billed.
-  const other = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [{ description: "ZZ tape", quantity: 2, unitCode: "EAC", price: 7 }],
-  });
+  const tape = { description: "ZZ tape", quantity: 2, unitCode: "EAC", price: 7 };
+  const other = await poTo(rpc, supplierCode, tape);
   await rpc.receiveGoods({
     poNo: other.poNo,
     lines: [{ poLineId: other.lines[0]!.id, quantity: 2 }],

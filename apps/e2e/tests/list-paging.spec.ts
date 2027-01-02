@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { RPC } from "./lost-answer.ts";
-import { makeMany } from "./office-helpers.ts";
+import { makeMany, newItem } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed } from "./records.ts";
 import { press, rowWith } from "./screen.ts";
@@ -92,9 +92,7 @@ test("a screen that used to stop at 200 rows loads every one as it is scrolled",
   rpc,
 }) => {
   const code = await customerNamed(rpc, "ZZ Paging");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ paged item ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ paged item ${code}`, {
     ...CARTON,
   });
   // One at a time: each takes the item's next sample number.

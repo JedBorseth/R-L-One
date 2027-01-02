@@ -85,6 +85,16 @@ export async function supplierNamed(
   return code;
 }
 
+/** An item of the customer's, not priced or approved (`approvedItem` is). Returns its number. */
+export async function newItem(
+  rpc: Rpc,
+  customerCode: string,
+  description: string,
+  more: Partial<Sent<"createSpec">> = {},
+) {
+  return (await rpc.createSpec({ customerCode, description, ...more })).specNo;
+}
+
 /** A type of CRM task, from Setup > Codes: its code, and its label in the type pickers. */
 export async function newTaskType(rpc: Rpc) {
   const code = testCode();
@@ -114,10 +124,14 @@ export async function openBell(page: Page) {
 
 type PoLines = Sent<"createPurchaseOrder">["lines"];
 
+/** A sundry PO with these lines, to a supplier on file. */
+export const poTo = (rpc: Rpc, supplierCode: string, ...lines: NonNullable<PoLines>) =>
+  rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines });
+
 /** A sundry PO with these lines, to a supplier of its own. `lineIds` are its lines'. */
 export async function sundryPo(rpc: Rpc, name: string, ...lines: NonNullable<PoLines>) {
   const supplierCode = await supplierNamed(rpc, name);
-  const po = await rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines });
+  const po = await poTo(rpc, supplierCode, ...lines);
   const lineIds = po.lines.map((line) => line.id);
   return { supplierCode, supplierName: `${name} ${supplierCode}`, poNo: po.poNo, lineIds };
 }

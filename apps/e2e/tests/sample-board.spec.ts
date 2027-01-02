@@ -1,7 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { openJob, openOnJob } from "./jobs.ts";
-import { sheetOf } from "./office-helpers.ts";
+import { newItem, sheetOf } from "./office-helpers.ts";
 import { createTestMachine, millBoard } from "./print-helpers.ts";
 import { addStock, CARTON, closeWith, customerNamed } from "./records.ts";
 import { says } from "./screen.ts";
@@ -21,9 +21,7 @@ test("issues a sample's board from a stock sheet chosen as Board decisions choos
 }) => {
   const code = await customerNamed(rpc, "ZZ Sample board");
   // The item's board is a mill grade, ordered for its jobs; its blank is 23.5 x 63.875 in.
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ sample carton",
+  const specNo = await newItem(rpc, code, "ZZ sample carton", {
     ...CARTON,
     blankWidth16ths: 376,
     blankLength16ths: 1022,

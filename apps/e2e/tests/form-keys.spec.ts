@@ -7,7 +7,7 @@ import { typeByHand } from "./scanner.ts";
 import { openDialog, pickAction, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
-const newItem = async (rpc: Rpc) =>
+const pricedItem = async (rpc: Rpc) =>
   approvedItem(rpc, await customerNamed(rpc, "ZZ Keys"), "ZZ keyed carton", {
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
@@ -54,7 +54,7 @@ test("Enter is never a dead key: a short window with no form, a picked list, one
   page,
   rpc,
 }) => {
-  const specNo = await newItem(rpc);
+  const specNo = await pricedItem(rpc);
   await openPurchasing(page);
   const po = await openDialog(page, "New PO", "New purchase order", { exact: true });
   const type = po.getByRole("combobox", { name: "Type" });
@@ -132,7 +132,7 @@ test("a page that is a form starts in its first box, and a quote has no dead Ent
 });
 
 test("a short form goes to what is missing instead of being refused", async ({ page, rpc }) => {
-  const specNo = await newItem(rpc);
+  const specNo = await pricedItem(rpc);
   await page.goto(`/specs/${specNo}`);
   await press(page, "Edit ordering");
   const minimum = page.getByLabel("Minimum order");

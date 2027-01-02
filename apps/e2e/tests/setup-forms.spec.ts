@@ -1,9 +1,8 @@
 import type { Page } from "@playwright/test";
-import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
 import { drawnRow } from "./long-table.ts";
 import { holdCalls, loseFirstAnswer } from "./lost-answer.ts";
-import { openLoaded, pick, sidebar, supplierNamed } from "./office-helpers.ts";
+import { openLoaded, pick, sidebar, signedInAs, supplierNamed } from "./office-helpers.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { newPriceBook, retirePriceBook } from "./quotes-helpers.ts";
 import { addCode, closeWith, customerNamed } from "./records.ts";
@@ -286,9 +285,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
 }) => {
   test.slow();
   const email = `zz-e2e-roles-${Date.now()}@rlpackaging.ca`;
-  const worker = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const theirs = await worker.newPage();
-  await signIn(theirs.request, email, ["sales"]);
+  const theirs = await signedInAs(browser, email, ["sales"]);
   const member = one(await rpc.listStaffMembers(), (m) => m.email === email);
   const dialog = page.getByRole("dialog");
   await openLoaded(page, "/setup/users");
@@ -308,7 +305,7 @@ test("two admins giving one person a role both have it kept, and a removed role 
   await expect(theirs.getByText("You don't have access to this screen")).toBeVisible();
   await expect(theirs.getByText(/server didn't answer/)).toHaveCount(0);
   await rpc.setStaffDisabled({ userId: member.id, disabled: true });
-  await worker.close();
+  await theirs.context().close();
 
   // Someone already waiting for their first sign-in keeps the roles they were given.
   const waiting = `zz-e2e-waiting-${Date.now()}@rlpackaging.ca`;

@@ -5,7 +5,7 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { test as base, expect, type Rpc, rpcOf } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
-import { newTaskType, sheetOf, supplierNamed } from "./office-helpers.ts";
+import { loaded, newTaskType, sheetOf, supplierNamed } from "./office-helpers.ts";
 import { tableFaults } from "./one-line.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { approvedItem, customerNamed, orderItem } from "./records.ts";
@@ -66,23 +66,6 @@ const TABLET_AND_PHONE = [
 /** Full-screen pages without the sidebar, used on tablets and phones. */
 const FULL_SCREEN = new Set(["/floor", "/driver"]);
 
-interface Seed {
-  readonly customer: string;
-  /** A customer who buys in US dollars: its amounts show both currencies. */
-  readonly usCustomer: string;
-  readonly supplier: string;
-  readonly quoteNo: number;
-  readonly specNo: string;
-  readonly orderNo: number;
-  readonly woNo: number;
-  readonly machineCode: string;
-  readonly poNo: number;
-  readonly despatchNo: number;
-  readonly invoiceNo: number;
-  readonly tripNo: number;
-  readonly today: string;
-}
-
 /** Long text, as real records have: a name, a description, a reference. */
 const LONG = {
   customer: "Corrugated Packaging and Point of Sale Display Solutions Incorporated",
@@ -97,10 +80,11 @@ const LONG = {
  * order, job, board PO, BOL, trip and invoice, plus a CRM task, a contact, a contact-log entry,
  * a sample request, a die and a plate.
  */
-async function seed(rpc: Rpc): Promise<Seed> {
+async function seed(rpc: Rpc) {
   const today = businessToday();
   const buyer = `ZZ ${LONG.customer}`;
   const code = await customerNamed(rpc, buyer);
+  // Buys in US dollars: its amounts show both currencies.
   const usCustomer = await customerNamed(rpc, buyer, { currencyCode: "USD" });
   const specNo = await approvedItem(rpc, code, `ZZ ${LONG.item}`, { palletQty: 250 });
   const { orderNo, woNo, lineId } = await orderItem(rpc, specNo, 1000, {
@@ -203,6 +187,8 @@ async function seed(rpc: Rpc): Promise<Seed> {
     today,
   };
 }
+
+type Seed = Awaited<ReturnType<typeof seed>>;
 
 /** This worker's seeded records, made by the first test that asks for them. */
 let seeded: Promise<Seed> | undefined;
@@ -434,10 +420,6 @@ async function steadyFaults(page: Page) {
   return found.map((f) => ({ what: `${f.fault}: ${f.where}: ${f.what}`, by: 0 }));
 }
 
-export async function loaded(page: Page) {
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-}
-
 async function setSidebar(page: Page, open: boolean) {
   const sidebar = page.locator('[data-slot="sidebar"][data-state]').first();
   if ((await sidebar.count()) === 0) return;
@@ -506,10 +488,8 @@ export async function sweep(page: Page, path: string, findings: Array<Finding>) 
   }
 }
 
-async function pressEdit(page: Page) {
-  const dialog = await openDialog(page, "Edit", undefined, { exact: true });
-  await expect(dialog).toBeVisible();
-}
+const pressEdit = async (page: Page) =>
+  expect(await openDialog(page, "Edit", undefined, { exact: true })).toBeVisible();
 
 /** Dialogs, side sheets and the command menu with a table or a long form. */
 export const overlays = (
@@ -556,16 +536,8 @@ export const overlays = (
       await dialog.getByLabel("Price, line 1", { exact: true }).fill("1234.5678");
     },
   },
-  {
-    name: "edit customer",
-    path: `/customers/${r.customer}`,
-    show: pressEdit,
-  },
-  {
-    name: "edit supplier",
-    path: `/suppliers/${r.supplier}`,
-    show: pressEdit,
-  },
+  { name: "edit customer", path: `/customers/${r.customer}`, show: pressEdit },
+  { name: "edit supplier", path: `/suppliers/${r.supplier}`, show: pressEdit },
   {
     name: "stock part side sheet",
     path: `/stock?q=${r.specNo}`,

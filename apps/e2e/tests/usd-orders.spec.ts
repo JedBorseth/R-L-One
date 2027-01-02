@@ -1,7 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { issue } from "./invoice-helpers.ts";
-import { invoiceFor } from "./office-helpers.ts";
+import { invoiceFor, newItem } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { approvedItem, closeWith, orderItem, priceAndApprove, taxedCustomer } from "./records.ts";
 import { fillIn, openDialog, panelNamed, press, says } from "./screen.ts";
@@ -75,9 +75,7 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   rpc,
 }) => {
   const { code } = await usCustomer(rpc, "ZZ Pallets");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ palletised shipper",
+  const specNo = await newItem(rpc, code, "ZZ palletised shipper", {
     palletQty: 300,
   });
   // Before its approval, which locks it.

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { pdfFile } from "./office-helpers.ts";
+import { newItem, pdfFile } from "./office-helpers.ts";
 import { sendButton } from "./quotes-helpers.ts";
 import { customerNamed } from "./records.ts";
 import { linksTo, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
@@ -20,9 +20,7 @@ test("an item converted by AI is approved only once someone has checked it", asy
   rpc,
 }) => {
   const code = await customerNamed(rpc, "ZZ Quotes");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ AI item ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ AI item ${code}`, {
     aiConversion: {
       sourceFile: SOURCE,
       confidence: "low",
@@ -134,9 +132,7 @@ test("an imported item opens its original quote, which the shop floor never sees
 }) => {
   const code = await customerNamed(rpc, "ZZ Quotes");
   const source = `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ1 Box/ZZ1 NEW Docket.pdf`;
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ imported item ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ imported item ${code}`, {
     aiConversion: { sourceFile: source, confidence: "medium" },
   });
 

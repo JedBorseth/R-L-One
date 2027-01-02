@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import { TEST_EMAIL } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newTaskType, pick } from "./office-helpers.ts";
+import { newItem, newTaskType, pick } from "./office-helpers.ts";
 import { chooseCustomer } from "./pickers.ts";
 import { newCustomer, testCode } from "./quotes-helpers.ts";
 import { addCode, CARTON, closeWith } from "./records.ts";
@@ -166,9 +166,7 @@ test("My CRM lists my unapproved items, and completing a task can set its item d
   const customer = await newCustomer(rpc);
   const lostCode = testCode();
   await addCode(rpc, "lost_reason", lostCode, `ZZ Lost ${lostCode}`);
-  const { specNo } = await rpc.createSpec({
-    customerCode: customer.code,
-    description: `ZZ CRM carton ${customer.code}`,
+  const specNo = await newItem(rpc, customer.code, `ZZ CRM carton ${customer.code}`, {
     ...CARTON,
   });
   await rpc.setSpecStatus({ specNo, status: "unapproved" });

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { issue, manualInvoice } from "./invoice-helpers.ts";
-import { holds, supplierNamed } from "./office-helpers.ts";
+import { holds, poTo, supplierNamed } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith, taxedCustomer } from "./records.ts";
 import { fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
@@ -72,11 +72,8 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
 
 test("emails a PO to its supplier with the files ticked", async ({ page, request, rpc }) => {
   const supplierCode = await supplierNamed(rpc, "ZZ Supplier", { poEmail: "zz.pos@example.com" });
-  const { poNo } = await rpc.createPurchaseOrder({
-    type: "sundry",
-    supplierCode,
-    lines: [{ description: "ZZ tape", quantity: 2, price: 3 }],
-  });
+  const tape = { description: "ZZ tape", quantity: 2, price: 3 };
+  const { poNo } = await poTo(rpc, supplierCode, tape);
   const upload = await request.post(
     `/files/attachments?kind=purchaseOrder&key=${poNo}&fileName=zz-label.pdf`,
     {
@@ -164,12 +161,8 @@ test("emails the POs picked in the list to their supplier in one email", async (
   const supplierCode = await supplierNamed(rpc, "ZZ Supplier", { poEmail: "zz.pos@example.com" });
   const poNos: Array<number> = [];
   for (const quantity of [1, 2]) {
-    const { poNo } = await rpc.createPurchaseOrder({
-      type: "sundry",
-      supplierCode,
-      lines: [{ description: "ZZ tape", quantity, price: 3 }],
-    });
-    poNos.push(poNo);
+    const po = await poTo(rpc, supplierCode, { description: "ZZ tape", quantity, price: 3 });
+    poNos.push(po.poNo);
   }
 
   await page.goto("/purchasing");

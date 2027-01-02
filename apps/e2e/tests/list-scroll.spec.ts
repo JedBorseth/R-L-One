@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { makeMany } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { press, rowWith } from "./screen.ts";
+import { fitsWidth, press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -152,9 +152,7 @@ test("on a phone, a table that scrolls sideways keeps its headings over their co
   await pinned.locator("button", { hasText: "Name" }).click();
   await expect(page).toHaveURL(/[?&]sort=-?name/);
   // The page itself never scrolls sideways.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  await fitsWidth(page);
 });
 
 test("a list with labelled filters keeps them and its headings in view", async ({ page, rpc }) => {

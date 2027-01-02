@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { newItem } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
 import { fillScores, scoreField } from "./score-helpers.ts";
@@ -22,9 +23,7 @@ async function rscItem(
     dimsMode: "calculated",
     blankLayout: "rsc",
   });
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ RSC ${code}`,
+  return newItem(rpc, code, `ZZ RSC ${code}`, {
     styleId: style.id,
     length16ths: 18 * 16,
     width16ths: 12 * 16,
@@ -32,7 +31,6 @@ async function rscItem(
     glueFlap16ths: 26,
     ...stored,
   });
-  return specNo;
 }
 
 const inches16 = async (field: Locator) =>
@@ -145,9 +143,7 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, rpc 
 test("edits scores a row each, against the blank", async ({ page, rpc }) => {
   test.setTimeout(90_000);
   const code = await customerNamed(rpc, "ZZ Scores");
-  const { specNo } = await rpc.createSpec({
-    customerCode: code,
-    description: `ZZ keyed blank ${code}`,
+  const specNo = await newItem(rpc, code, `ZZ keyed blank ${code}`, {
     blankWidth16ths: 24 * 16,
     blankLength16ths: 40 * 16,
   });
