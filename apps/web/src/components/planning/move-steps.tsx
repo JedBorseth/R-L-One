@@ -1,33 +1,19 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { type IsoDate, MAX_PLAN_MOVES, type Machine, sheetMisfits } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ListChecksIcon, LockIcon } from "lucide-react";
+import { ListChecksIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Choice } from "@/components/choice";
-import { condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { JobLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, date, formatDate, formatInteger } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   applyPlanMovesAtom,
@@ -36,9 +22,11 @@ import {
   productionKey,
 } from "@/rpc/production";
 import {
+  type BoardRow,
   type BulkDay,
   bulkMoves,
   checkDrop,
+  isDay,
   mondayOf,
   type PlanItem,
   planningLines,
@@ -46,38 +34,34 @@ import {
 } from "./model";
 import { afterDue, ShiftList, useBulkPlanSaved } from "./plan-shifts";
 import { useSeenSteps } from "./seen-steps";
-import { SeenTag } from "./seen-tag";
+import { StepTable } from "./step-table";
 
 /** The most days one schedule covers, from the first day asked for. */
 const DAYS_AHEAD = 91;
-/** The select's value for "leave each step on its machine". */
 const STAY = "stay";
 
-const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
-
-/** Where Move steps starts: a machine's day picked on the board, or nothing picked yet. */
 export interface MoveStart {
   readonly line: string;
   readonly day: string;
 }
 
+interface Plan {
+  readonly today: string;
+  readonly machines: ReadonlyArray<Machine>;
+}
+
 /**
- * Move many steps at once, as when a machine is down for a day: the steps on a planning line on
- * the days picked, less the ones unticked, to another line, another day, or both. Saved in one
- * go (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
+ * Moves many steps at once, as when a machine is down for a day. Saved in one go
+ * (`applyPlanMoves`), so either all of them move or none do, and put back in one with Undo.
  */
 export function MoveStepsButton({
-  today,
-  machines,
   disabled,
   start,
   onStart,
-}: {
-  readonly today: string;
-  readonly machines: ReadonlyArray<Machine>;
+  ...plan
+}: Plan & {
   /** While a what-if is open: its moves come first. */
   readonly disabled: boolean;
-  /** Open, on this machine and day; null when shut. */
   readonly start: MoveStart | null;
   readonly onStart: (start: MoveStart | null) => void;
 }) {
@@ -90,46 +74,33 @@ export function MoveStepsButton({
         className="h-8"
         disabled={disabled}
         title={disabled ? "Save or discard the what-if first" : undefined}
-        onClick={() => onStart({ line: "", day: today })}
+        onClick={() => onStart({ line: "", day: plan.today })}
       >
         <ListChecksIcon />
         Move steps
       </Button>
-      <Dialog open={start !== null} onOpenChange={(open) => !open && onStart(null)}>
-        <DialogContent className="sm:max-w-4xl">
-          {start && (
-            <MoveStepsForm
-              start={start}
-              today={today}
-              machines={machines}
-              onDone={() => onStart(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <DialogFor on={start} onClose={() => onStart(null)} className="sm:max-w-4xl">
+        {(start) => <MoveStepsForm {...plan} start={start} onDone={() => onStart(null)} />}
+      </DialogFor>
     </>
   );
 }
 
-/** Which of a machine's days: the one from, its week, or as far ahead as the plan is read. */
-const spanEnds = (from: string) => ({
-  "That day only": from,
-  "To the end of its week": addDays(mondayOf(from), 6),
-  "Everything from then on": addDays(from, DAYS_AHEAD),
-});
+const lineOption = (line: Pick<BoardRow, "code" | "description">) =>
+  [line.code, `${line.code} · ${line.description}`] as const;
+
+const steps = (count: number) => `${formatInteger(count)} step${count === 1 ? "" : "s"}`;
 
 function MoveStepsForm({
   start,
   today,
   machines,
   onDone,
-}: {
+}: Plan & {
   readonly start: MoveStart;
-  readonly today: string;
-  readonly machines: ReadonlyArray<Machine>;
   readonly onDone: () => void;
 }) {
-  const apply = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
+  const save = useSave(applyPlanMovesAtom, [productionKey]);
   const { canCall } = useAccess();
   const lines = useMemo(() => planningLines(machines), [machines]);
   const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
@@ -140,8 +111,6 @@ function MoveStepsForm({
   const [dayKind, setDayKind] = useState<BulkDay["kind"]>("keep");
   const [day, setDay] = useState(start.day < today ? today : start.day);
   const [later, setLater] = useState("1");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const result = useAtomValue(
     machineScheduleQuery(from as IsoDate, addDays(from, DAYS_AHEAD) as IsoDate),
@@ -158,16 +127,17 @@ function MoveStepsForm({
     schedule?.operations.filter((o) => o.completedAt === null),
   );
   const target = to === STAY ? null : (lines.find((l) => l.code === to) ?? null);
-  const checkOf = (item: PlanItem) =>
-    target === null
-      ? ({ ok: true, machineCode: item.machineCode } as const)
-      : checkDrop(item, target, byCode);
+  const checkOf = (item: PlanItem) => checkDrop(item, target, byCode);
   // A step nobody touched is ticked unless its date is locked, or it came in since.
   const ticked = (item: PlanItem) => checkOf(item).ok && seen.ticked(item, !item.dateLocked);
   const picked = items.filter(ticked);
   const pickable = items.filter((i) => checkOf(i).ok);
   const arrived = items.filter((i) => seen.seenAs(i) !== "seen").length;
-  const ends = spanEnds(from);
+  const ends = {
+    "That day only": from,
+    "To the end of its week": addDays(mondayOf(from), 6),
+    "Everything from then on": addDays(from, DAYS_AHEAD),
+  };
 
   const workingDays = Number(later);
   const bulkDay: BulkDay | null =
@@ -202,25 +172,12 @@ function MoveStepsForm({
   const submit = async () => {
     const [first, ...rest] = moves;
     if (first === undefined) return;
-    setBusy(true);
-    setError(null);
-    const exit = await apply({
-      payload: { moves: [first, ...rest] },
-      reactivityKeys: [productionKey],
-    });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      setError(describeExit(exit));
-      return;
-    }
-    saved(
-      `Moved ${formatInteger(moves.length)} step${moves.length === 1 ? "" : "s"}${target ? ` to ${target.code}` : ""}`,
-      exit.value.undo,
-    );
+    const done = await save.run({ moves: [first, ...rest] });
+    if (!done) return;
+    saved(`Moved ${steps(moves.length)}${target ? ` to ${target.code}` : ""}`, done.value.undo);
     onDone();
   };
 
-  /** Where a step would run, or why it can't go. */
   const outcome = (item: PlanItem) => {
     const check = checkOf(item);
     if (!check.ok) return <span className="text-critical-ink">{check.reason}</span>;
@@ -243,12 +200,7 @@ function MoveStepsForm({
           <Choice
             value={line}
             onChange={setLine}
-            options={lines.map((l) => [
-              l.code,
-              <>
-                {l.code} · {l.description}
-              </>,
-            ])}
+            options={lines.map(lineOption)}
             placeholder="Pick a machine"
             id="move-line"
           />
@@ -277,10 +229,7 @@ function MoveStepsForm({
               min={from}
               max={addDays(from, DAYS_AHEAD)}
               value={until}
-              onValue={(value) => {
-                const next = value;
-                setUntil(isDay(next) && next >= from ? next : from);
-              }}
+              onValue={(value) => setUntil(isDay(value) && value >= from ? value : from)}
             />
           </div>
           <div className="flex flex-wrap gap-1">
@@ -304,17 +253,7 @@ function MoveStepsForm({
             onChange={setTo}
             options={[
               [STAY, "Leave on its machine"],
-              ...lines
-                .filter((l) => l.code !== line)
-                .map(
-                  (l) =>
-                    [
-                      l.code,
-                      <>
-                        {l.code} · {l.description}
-                      </>,
-                    ] as const,
-                ),
+              ...lines.filter((l) => l.code !== line).map(lineOption),
             ]}
             id="move-to"
           />
@@ -370,75 +309,15 @@ function MoveStepsForm({
               {from === until ? `on ${date(from)}` : `from ${date(from)} to ${date(until)}`}.
             </p>
           ) : (
-            <Table aria-label="Steps to move" className={condensedTable}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>
-                    <Checkbox
-                      aria-label="Tick every step"
-                      disabled={pickable.length === 0}
-                      checked={
-                        picked.length === 0
-                          ? false
-                          : picked.length === pickable.length
-                            ? true
-                            : "indeterminate"
-                      }
-                      onCheckedChange={(v) => seen.tick(pickable, v === true)}
-                    />
-                  </TableHead>
-                  <TableHead>Planned</TableHead>
-                  <TableHead>Job</TableHead>
-                  <TableHead className="text-right">Seq</TableHead>
-                  <TableHead>Machine</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead className="text-right">Left</TableHead>
-                  <TableHead>Goes to</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((item) => (
-                  <TableRow key={item.operationId}>
-                    <TableCell>
-                      <Checkbox
-                        aria-label={`Tick job ${item.woNo} step ${item.seq}`}
-                        disabled={!checkOf(item).ok}
-                        checked={ticked(item)}
-                        onCheckedChange={(v) => seen.tick([item], v === true)}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <span data-whole="" className="inline-flex items-center gap-1">
-                        {date(item.plannedOn)}
-                        {item.dateLocked && (
-                          <LockIcon
-                            className="text-muted-foreground size-3"
-                            aria-label="Date locked"
-                          />
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className="inline-flex items-center gap-1.5">
-                        <JobLink woNo={item.woNo} />
-                        <SeenTag as={seen.seenAs(item)} />
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{item.seq}</TableCell>
-                    <TableCell>{item.machineCode}</TableCell>
-                    <TableCell>
-                      <OneLine>{item.customerName ?? "Stock job"}</OneLine>
-                    </TableCell>
-                    <TableCell>{date(item.jobDueOn)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatInteger(item.remainingQty)}
-                    </TableCell>
-                    <TableCell>{outcome(item)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <StepTable
+              name="Steps to move"
+              tickAll="Tick every step"
+              steps={items}
+              seen={seen}
+              picked={picked}
+              pickable={pickable}
+              goesTo={outcome}
+            />
           )}
         </div>
       )}
@@ -457,7 +336,7 @@ function MoveStepsForm({
         >
           {pastDue.length > 0 && (
             <p className="text-critical-ink font-medium">
-              {formatInteger(pastDue.length)} step{pastDue.length === 1 ? "" : "s"} would run after{" "}
+              {steps(pastDue.length)} would run after{" "}
               {pastDue.length === 1 ? "its job is" : "their jobs are"} due.
             </p>
           )}
@@ -478,18 +357,18 @@ function MoveStepsForm({
           At most {MAX_PLAN_MOVES} steps move at once. Untick some, or pick fewer days.
         </p>
       )}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         onCancel={onDone}
         save={
           <>
-            Move {formatInteger(moves.length)} step{moves.length === 1 ? "" : "s"}
+            Move {steps(moves.length)}
             {target && ` to ${target.code}`}
             {bulkDay?.kind === "on" && ` on ${formatDate(bulkDay.day)}`}
           </>
         }
-        disabled={busy || moves.length === 0 || tooMany}
-        onSave={() => void submit()}
+        disabled={save.busy || moves.length === 0 || tooMany}
+        onSave={submit}
       />
     </div>
   );

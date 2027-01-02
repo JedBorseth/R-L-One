@@ -6115,7 +6115,7 @@ the quote ("Customer documents are PDFs that fit their pages"): `/despatches/$de
 
 Why: the owner's page rules for documents (2026-12-29): customer documents readable and on as
 few pages as stay readable, floor paperwork always one page. Code:
-`apps/web/src/components/despatch/pdf/` (`bol-pdf-fit.tsx` has the rule).
+`apps/web/src/components/despatch/pdf/` (`bol-pdf-file.tsx` has the rule).
 
 ## Reports and lists are PDFs that run over pages
 

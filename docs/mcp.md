@@ -83,7 +83,7 @@ Backend          the same RPCs, Authentication middleware, permissions and redac
 2. **Who is calling.** Each request's token is verified (`apps/web/src/server/bearer.ts`) (signature with the stored keys,
    issuer, audience = this site's `/mcp`, type `at+jwt`); its subject is the Better Auth user.
    Their roles, disabled flag and access hours are then looked up exactly as for `/rpc`
-   (`lookUpAccess`), on every request, so a role change or a disable applies to the next call.
+   (`lookUpStaffAccess`), on every request, so a role change or a disable applies to the next call.
    Pending, disabled or out-of-hours staff get no permissions; an admin's "preview as role"
    cookie is ignored. The user goes to the backend in `x-rl-one-user`, like `/rpc`.
 3. **Tools are RPCs.** Nearly every tool (`RpcTool`) is one RPC of the contract, called on the
