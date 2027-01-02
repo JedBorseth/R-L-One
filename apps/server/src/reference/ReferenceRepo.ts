@@ -3,6 +3,7 @@ import {
   NumberSequence,
   ReferenceCode,
   type ReferenceCodeKind,
+  type ReferenceRpcs,
   referenceAttributesSchema,
   singleDefaultKinds,
 } from "@rl-one/domain";
@@ -12,11 +13,17 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { canonical } from "../shared/canonical.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { atomic, rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { codeUses } from "./codeUses.ts";
 
-const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(ReferenceCode));
+const readCodes = rowsAs(ReferenceCode);
+const readSaved = rowsOf({
+  attributes: Schema.Record(Schema.String, Schema.Unknown),
+  active: Schema.Boolean,
+});
 const readSequences = rowsAs(NumberSequence);
 
 /** The words a single-default kind's messages use. */
@@ -25,6 +32,14 @@ const kindNoun: Partial<Record<ReferenceCodeKind, string>> = {
   cost_centre: "cost centre",
   income_account: "income account",
 };
+
+/** The attribute only one code of a kind has at a time: its default, or the initial CRM task. */
+const soleMark = (kind: ReferenceCodeKind) =>
+  singleDefaultKinds.includes(kind)
+    ? "isDefault"
+    : kind === "crm_task_type"
+      ? "defaultTask"
+      : undefined;
 
 /** Code-valued attributes checked against the active codes of another kind. */
 const codeAttributes: Partial<
@@ -43,32 +58,11 @@ const codeAttributes: Partial<
   ],
 };
 
-/** List paging: `limit` defaults to 100 and is capped at 500. */
-export interface ListReferenceCodesInput {
-  readonly kind: ReferenceCodeKind;
-  readonly includeInactive?: boolean;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-export interface UpsertReferenceCodeInput {
-  readonly kind: ReferenceCodeKind;
-  readonly code: string;
-  /** Refused when the table has the code already. */
-  readonly create?: boolean;
-  readonly description?: string;
-  readonly attributes?: { readonly [key: string]: unknown };
-  /** What the form opened with: an attribute not changed since keeps what is saved now. */
-  readonly seenAttributes?: { readonly [key: string]: unknown };
-  readonly sortOrder?: number;
-}
+type Call = Payloads<typeof ReferenceRpcs>;
+type Attributes = { readonly [key: string]: unknown };
 
 /** `stored` with the attributes that differ between `seen` and `next`, removed ones too. */
-const changedSince = (
-  seen: { readonly [key: string]: unknown },
-  next: { readonly [key: string]: unknown },
-  stored: { readonly [key: string]: unknown },
-) => {
+const changedSince = (seen: Attributes, next: Attributes, stored: Attributes) => {
   const out: Record<string, unknown> = { ...stored };
   for (const key of new Set([...Object.keys(seen), ...Object.keys(next)])) {
     if (canonical(seen[key]) === canonical(next[key])) continue;
@@ -88,17 +82,16 @@ export class ReferenceRepo extends Context.Service<ReferenceRepo>()("rl-one/Refe
 
     const find = (kind: ReferenceCodeKind, code: string) =>
       sql`SELECT ${columns} FROM reference_codes WHERE kind = ${kind} AND code = ${code}`.pipe(
-        Effect.flatMap(decodeCodes),
-        Effect.map((rows) => rows[0]),
-        Effect.orDie,
+        readCodes,
       );
 
     /**
      * A single-default kind with active codes but no default gets one: the first active code
      * by sort order. Run after any change that could leave it without.
      */
-    const keepADefault = (kind: ReferenceCodeKind) =>
-      sql`
+    const keepADefault = Effect.fnUntraced(function* (kind: ReferenceCodeKind) {
+      if (!singleDefaultKinds.includes(kind)) return;
+      yield* sql`
           UPDATE reference_codes
           SET attributes = attributes || '{"isDefault": true}', updated_at = now()
           WHERE kind = ${kind}
@@ -106,160 +99,139 @@ export class ReferenceRepo extends Context.Service<ReferenceRepo>()("rl-one/Refe
                         WHERE kind = ${kind} AND active ORDER BY sort_order, code LIMIT 1)
             AND NOT EXISTS (SELECT 1 FROM reference_codes
                             WHERE kind = ${kind} AND active AND attributes @> '{"isDefault": true}')
-        `.pipe(Effect.orDie);
+        `;
+    });
 
     /**
      * Serialises changes to one single-default kind until the transaction ends. Without it,
      * two codes saved at once (the seed saves codes concurrently) each see no default, each
      * mark themselves, and the second commit breaks the one-default index.
      */
-    const lockDefaults = (kind: ReferenceCodeKind) =>
-      singleDefaultKinds.includes(kind)
-        ? sql`SELECT pg_advisory_xact_lock(hashtext(${`reference_codes.default.${kind}`}))`.pipe(
-            Effect.asVoid,
-            Effect.orDie,
-          )
-        : Effect.void;
+    const lockDefaults = Effect.fnUntraced(function* (kind: ReferenceCodeKind) {
+      if (!singleDefaultKinds.includes(kind)) return;
+      yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`reference_codes.default.${kind}`}))`;
+    });
 
-    const list = Effect.fn("ReferenceRepo.list")(function* (input: ListReferenceCodesInput) {
+    const list = Effect.fn("ReferenceRepo.list")(function* (input: Call["listReferenceCodes"]) {
       return yield* sql`
           SELECT ${columns} FROM reference_codes
           WHERE kind = ${input.kind} AND (${input.includeInactive ?? false} OR active)
           ORDER BY sort_order, code
           ${input.limit === undefined ? sql`` : sql`LIMIT ${Math.min(input.limit, 500)}`}
           OFFSET ${input.offset ?? 0}
-        `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+        `.pipe(readCodes);
     });
 
-    const upsert = Effect.fn("ReferenceRepo.upsert")(function* (input: UpsertReferenceCodeInput) {
-      yield* lockDefaults(input.kind);
-      const existing = yield* sql`
+    const upsert = Effect.fn("ReferenceRepo.upsert")(function* (
+      input: Call["upsertReferenceCode"],
+    ) {
+      const { kind, code } = input;
+      yield* lockDefaults(kind);
+      const [existing] = yield* sql`
             SELECT attributes, active FROM reference_codes
-            WHERE kind = ${input.kind} AND code = ${input.code}
+            WHERE kind = ${kind} AND code = ${code}
             FOR UPDATE
-          `.pipe(Effect.orDie);
-      if (input.create && existing.length > 0) {
-        return yield* invalid(
-          `${input.code} is already in this table${existing[0]!.active === true ? "" : ", retired"}: nothing was changed. Use Edit on its row to change it.`,
-        );
-      }
-      if (existing.length === 0) {
+          `.pipe(readSaved);
+      if (existing === undefined) {
         const [twin] = yield* sql<{ code: string }>`
               SELECT code FROM reference_codes
-              WHERE kind = ${input.kind} AND lower(code) = lower(${input.code})
+              WHERE kind = ${kind} AND lower(code) = lower(${code})
             `;
         if (twin) {
           return yield* invalid(
-            `${input.code} is already in this table as ${twin.code}: change that one.`,
+            `${code} is already in this table as ${twin.code}: change that one.`,
           );
         }
+      } else if (input.create) {
+        return yield* invalid(
+          `${code} is already in this table${existing.active ? "" : ", retired"}: nothing was changed. Use Edit on its row to change it.`,
+        );
       }
-      const stored = (existing[0]?.attributes as { [key: string]: unknown } | undefined) ?? {};
+      const stored = existing?.attributes ?? {};
+      const given = input.attributes ?? stored;
       const attributes =
-        input.attributes === undefined
-          ? stored
-          : existing.length === 0 || input.seenAttributes === undefined
-            ? input.attributes
-            : changedSince(input.seenAttributes, input.attributes, stored);
+        existing && input.seenAttributes
+          ? changedSince(input.seenAttributes, given, stored)
+          : given;
       // Each kind with typed attributes is checked against its schema; unknown keys fail
       // too, so a misspelt attribute is not silently dropped.
-      const checked = yield* Schema.decodeUnknownEffect(referenceAttributesSchema(input.kind))(
-        attributes,
-        { onExcessProperty: "error" },
-      ).pipe(
-        Effect.mapError((error) =>
-          invalid(`Attributes do not fit a ${input.kind} code: ${error.message}`),
-        ),
-      );
-      const values: Record<string, unknown> = { ...(checked as object) };
-      for (const [key, kind, noun] of codeAttributes[input.kind] ?? []) {
+      const values: Record<string, unknown> = {
+        ...(yield* Schema.decodeUnknownEffect(referenceAttributesSchema(kind))(attributes, {
+          onExcessProperty: "error",
+        }).pipe(
+          Effect.mapError((error) =>
+            invalid(`Attributes do not fit a ${kind} code: ${error.message}`),
+          ),
+        )),
+      };
+      for (const [key, ofKind, noun] of codeAttributes[kind] ?? []) {
         const value = values[key];
         if (typeof value !== "string") continue;
         const found = yield* sql`
-              SELECT 1 AS ok FROM reference_codes WHERE kind = ${kind} AND code = ${value} AND active
-            `.pipe(Effect.orDie);
-        if (found.length === 0) {
-          return yield* invalid(`${value} is not an active ${noun} code.`);
-        }
+              SELECT 1 AS ok FROM reference_codes WHERE kind = ${ofKind} AND code = ${value} AND active
+            `;
+        if (found.length === 0) return yield* invalid(`${value} is not an active ${noun} code.`);
       }
       // A customer location names a customer that exists.
-      if (input.kind === "location" && typeof values.customerCode === "string") {
-        const found = yield* sql`
-              SELECT 1 AS ok FROM customers WHERE code = ${values.customerCode}
-            `.pipe(Effect.orDie);
+      if (kind === "location" && typeof values.customerCode === "string") {
+        const found = yield* sql`SELECT 1 AS ok FROM customers WHERE code = ${values.customerCode}`;
         if (found.length === 0) {
           return yield* invalid(`${values.customerCode} is not a customer account.`);
         }
       }
-      const singleDefault = singleDefaultKinds.includes(input.kind);
-      const wasDefault =
-        singleDefault &&
-        (existing[0]?.attributes as { isDefault?: unknown } | undefined)?.isDefault === true;
-      // Only `isDefault: true` is stored, so the unique index can see it.
-      if (singleDefault && values.isDefault !== true) delete values.isDefault;
-      if (wasDefault && values.isDefault !== true) {
-        const noun = kindNoun[input.kind];
+      // Only `true` is stored, so the unique index can see it.
+      const mark = soleMark(kind);
+      if (mark && values[mark] !== true) delete values[mark];
+      if (mark === "isDefault" && stored.isDefault === true && !values.isDefault) {
+        const noun = kindNoun[kind];
         return yield* invalid(
-          `${input.code} is the default ${noun}: make another ${noun} the default instead.`,
+          `${code} is the default ${noun}: make another ${noun} the default instead.`,
         );
       }
-      // At most one CRM task type is the initial default task; only `true` is stored.
-      if (input.kind === "crm_task_type") {
-        if (values.defaultTask !== true) delete values.defaultTask;
-        else {
-          yield* sql`
-                UPDATE reference_codes
-                SET attributes = attributes - 'defaultTask', updated_at = now()
-                WHERE kind = 'crm_task_type' AND code <> ${input.code}
-                  AND attributes ? 'defaultTask'
-              `.pipe(Effect.orDie);
-        }
-      }
       // One charge item has each kind of quote charge: it moves here from the one that had it.
-      if (input.kind === "charge_type") {
+      if (kind === "charge_type") {
         if (values.noCommission !== true) delete values.noCommission;
-        const kinds = (checked as ChargeTypeAttributes).quoteCharges ?? [];
-        if (kinds.length === 0) delete values.quoteCharges;
-        for (const kind of new Set(kinds)) {
+        const charges = (values as ChargeTypeAttributes).quoteCharges ?? [];
+        if (charges.length === 0) delete values.quoteCharges;
+        for (const charge of new Set(charges)) {
           yield* sql`
                 UPDATE reference_codes
-                SET attributes = CASE WHEN attributes -> 'quoteCharges' = ${JSON.stringify([kind])}::jsonb
+                SET attributes = CASE WHEN attributes -> 'quoteCharges' = ${JSON.stringify([charge])}::jsonb
                                       THEN attributes - 'quoteCharges'
                                       ELSE jsonb_set(attributes, '{quoteCharges}',
-                                                     (attributes -> 'quoteCharges') - ${kind}::text)
+                                                     (attributes -> 'quoteCharges') - ${charge}::text)
                                  END,
                     updated_at = now()
-                WHERE kind = 'charge_type' AND code <> ${input.code}
-                  AND attributes -> 'quoteCharges' ? ${kind}
-              `.pipe(Effect.orDie);
+                WHERE kind = 'charge_type' AND code <> ${code}
+                  AND attributes -> 'quoteCharges' ? ${charge}
+              `;
         }
       }
-      if (values.isDefault === true) {
+      if (mark && values[mark]) {
         yield* sql`
               UPDATE reference_codes
-              SET attributes = attributes - 'isDefault', updated_at = now()
-              WHERE kind = ${input.kind} AND code <> ${input.code} AND attributes ? 'isDefault'
-            `.pipe(Effect.orDie);
+              SET attributes = attributes - ${mark}::text, updated_at = now()
+              WHERE kind = ${kind} AND code <> ${code} AND attributes ? ${mark}
+            `;
       }
       const json = JSON.stringify(values);
-      if (existing.length === 0) {
-        yield* sql`
+      yield* existing === undefined
+        ? sql`
               INSERT INTO reference_codes (kind, code, description, attributes, sort_order)
-              VALUES (${input.kind}, ${input.code}, ${input.description ?? ""}, ${json}::jsonb,
+              VALUES (${kind}, ${code}, ${input.description ?? ""}, ${json}::jsonb,
                       ${input.sortOrder ?? 0})
-            `.pipe(Effect.orDie);
-      } else {
-        yield* sql`
+            `
+        : sql`
               UPDATE reference_codes
               SET description = coalesce(${input.description ?? null}, description),
                   attributes = ${json}::jsonb,
                   sort_order = coalesce(${input.sortOrder ?? null}::integer, sort_order),
                   updated_at = now()
-              WHERE kind = ${input.kind} AND code = ${input.code}
-            `.pipe(Effect.orDie);
-      }
-      if (singleDefault) yield* keepADefault(input.kind);
-      return (yield* find(input.kind, input.code))!;
+              WHERE kind = ${kind} AND code = ${code}
+            `;
+      yield* keepADefault(kind);
+      const [saved] = yield* find(kind, code);
+      return saved!;
     }, atomic(sql));
 
     const setActive = Effect.fn("ReferenceRepo.setActive")(function* (
@@ -275,13 +247,9 @@ export class ReferenceRepo extends Context.Service<ReferenceRepo>()("rl-one/Refe
                 attributes = CASE WHEN ${active} THEN attributes ELSE attributes - 'isDefault' END,
                 updated_at = now()
             WHERE kind = ${kind} AND code = ${code}
-          `.pipe(Effect.orDie);
-      if (singleDefaultKinds.includes(kind)) yield* keepADefault(kind);
-      const row = yield* find(kind, code);
-      if (!row) {
-        return yield* notFound("ReferenceCode", `${kind}/${code}`);
-      }
-      return row;
+          `;
+      yield* keepADefault(kind);
+      return yield* find(kind, code).pipe(oneOr(notFound("ReferenceCode", `${kind}/${code}`)));
     }, atomic(sql));
 
     const listSequences = sql`
@@ -293,14 +261,12 @@ export class ReferenceRepo extends Context.Service<ReferenceRepo>()("rl-one/Refe
       name: string,
       nextValue: number,
     ) {
-      const rows = yield* sql`
+      const current = yield* sql`
             SELECT name, next_value AS "nextValue", max_value AS "maxValue"
             FROM number_sequences
             WHERE name = ${name}
             FOR UPDATE
-          `.pipe(readSequences);
-      const [current] = rows;
-      if (!current) return yield* notFound("NumberSequence", name);
+          `.pipe(readSequences, oneOr(notFound("NumberSequence", name)));
       if (nextValue < current.nextValue) {
         return yield* invalid(
           `Sequence ${name} is at ${current.nextValue}; it can be raised but never lowered`,
@@ -311,23 +277,21 @@ export class ReferenceRepo extends Context.Service<ReferenceRepo>()("rl-one/Refe
           `Sequence ${name} ends at ${current.maxValue}, so it cannot continue from ${nextValue}`,
         );
       }
-      yield* sql`UPDATE number_sequences SET next_value = ${nextValue} WHERE name = ${name}`.pipe(
-        Effect.orDie,
-      );
+      yield* sql`UPDATE number_sequences SET next_value = ${nextValue} WHERE name = ${name}`;
       // Every document takes a number, so the table isn't recorded: only this, by hand, is.
       if (nextValue !== current.nextValue)
         yield* sql`
               SELECT note_change('number_sequences', ${name}, 'update', 'number_sequences', ${name},
                                  ${name}, jsonb_build_object('next_value', jsonb_build_array(
                                    ${current.nextValue}::int, ${nextValue}::int)))
-            `.pipe(Effect.orDie);
-      return new NumberSequence({ name, nextValue, maxValue: current.maxValue });
+            `;
+      return new NumberSequence({ ...current, nextValue });
     }, atomic(sql));
 
     return {
       list,
       /** One code, active or not; undefined when there is none. */
-      get: find,
+      get: (kind: ReferenceCodeKind, code: string) => Effect.map(find(kind, code), ([row]) => row),
       upsert,
       setActive,
       /** What still uses a code, most first. */

@@ -25,39 +25,31 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
     const followed = yield* FollowedLineRepo;
     return {
       morningNumbers: (input) =>
-        Effect.gen(function* () {
-          return redactMorningNumbers(yield* CurrentUser, yield* morning.get(input));
-        }),
+        Effect.zipWith(CurrentUser, morning.get(input), redactMorningNumbers),
       onTimeDeliveries: (input) => morning.onTime(input),
       supplierOnTime: (input) => suppliers.get(input),
       ordersByStage: (input) => stages.get(input),
       listFollowedLines: (input) => CurrentUser.use((user) => followed.list(user, input)),
       dashboardSummary: (input) =>
-        Effect.gen(function* () {
-          return redactDashboard(yield* CurrentUser, yield* repo.dashboard(input));
-        }),
+        Effect.zipWith(CurrentUser, repo.dashboard(input), redactDashboard),
       orderBookSummary: (input) =>
-        Effect.gen(function* () {
-          return redactOrderBook(yield* CurrentUser, yield* repo.orderBook(input));
-        }),
+        Effect.zipWith(CurrentUser, repo.orderBook(input), redactOrderBook),
       invoiceSummary: (input) =>
-        Effect.gen(function* () {
-          return redactInvoiceRegister(yield* CurrentUser, yield* repo.invoices(input));
-        }),
+        Effect.zipWith(CurrentUser, repo.invoices(input), redactInvoiceRegister),
       invoiceRegister: ({ from }) =>
-        Effect.gen(function* () {
-          const user = yield* CurrentUser;
-          const rows = yield* repo.invoiceRegister(from);
-          return rows.map((row) => redactInvoiceSummary(user, row));
-        }),
+        Effect.zipWith(CurrentUser, repo.invoiceRegister(from), (user, rows) =>
+          rows.map((row) => redactInvoiceSummary(user, row)),
+        ),
     };
   }),
 ).pipe(
-  Layer.provide(SummaryRepo.layer),
-  Layer.provide(MorningNumbersRepo.layer),
-  Layer.provide(SupplierOnTimeRepo.layer),
-  Layer.provide(OrderStageRepo.layer),
-  Layer.provide(FollowedLineRepo.layer),
+  Layer.provide([
+    SummaryRepo.layer,
+    MorningNumbersRepo.layer,
+    SupplierOnTimeRepo.layer,
+    OrderStageRepo.layer,
+    FollowedLineRepo.layer,
+  ]),
   Layer.provide(ProductionReportRepo.layer),
   Layer.provide(ProductionCalendar.layer),
 );

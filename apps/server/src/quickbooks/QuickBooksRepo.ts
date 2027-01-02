@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import {
   authorizeUrl,
   Intuit,
@@ -34,7 +34,7 @@ const NOT_CONNECTED = "QuickBooks isn't connected. An admin connects it on Setup
 const RECONNECT =
   "QuickBooks no longer accepts RL One's connection. An admin needs to connect it again on Setup > QuickBooks.";
 
-const ConnectionRow = Schema.Struct({
+const readConnection = rowsOf({
   realmId: Schema.String,
   environment: QuickBooksEnvironment,
   company: QuickBooksCompany,
@@ -47,10 +47,7 @@ const ConnectionRow = Schema.Struct({
   lastUsedAt: Schema.NullOr(Schema.Date),
   lastError: Schema.NullOr(Schema.String),
 });
-const decodeConnection = Schema.decodeUnknownEffect(Schema.Array(ConnectionRow));
-
-const StateRow = Schema.Struct({ redirectUri: Schema.String });
-const readState = rowsAs(StateRow);
+const readState = rowsOf({ redirectUri: Schema.String });
 
 const SELECT_CONNECTION = `
   SELECT c.realm_id AS "realmId", c.environment, c.company,
@@ -83,38 +80,28 @@ export class QuickBooksRepo extends Context.Service<QuickBooksRepo>()(
       const sql = yield* SqlClient.SqlClient;
       const intuit = yield* Intuit;
 
-      const appKeys = Effect.gen(function* () {
-        return (yield* QuickBooksApp).keys;
-      });
-      const requireKeys = Effect.gen(function* () {
-        const keys = yield* appKeys;
-        if (keys === null) return yield* invalid(NOT_SET_UP);
-        return keys;
-      });
+      const appKeys = Effect.map(QuickBooksApp, ({ keys }) => keys);
+      const requireKeys = Effect.flatMap(appKeys, (keys) =>
+        keys === null ? Effect.fail(invalid(NOT_SET_UP)) : Effect.succeed(keys),
+      );
 
       const connection = (lock: boolean) =>
         sql`${sql.literal(SELECT_CONNECTION)} ${sql.literal(lock ? "FOR UPDATE OF c" : "")}`.pipe(
-          Effect.flatMap(decodeConnection),
-          Effect.map((rows) => rows[0] ?? null),
-          Effect.orDie,
+          readConnection,
+          Effect.map(([row]) => row ?? null),
         );
 
-      const recordError = (message: string | null) =>
-        sql`
-          UPDATE quickbooks_connection SET last_error = ${message}, updated_at = now()
-        `.pipe(Effect.orDie);
+      /** Fails with `message`, keeping it (or `kept`) as the connection's last error. */
+      const refused = (message: string, kept = message) =>
+        sql`UPDATE quickbooks_connection SET last_error = ${kept}, updated_at = now()`.pipe(
+          Effect.orDie,
+          Effect.andThen(Effect.fail(invalid(message))),
+        );
 
-      const saveTokens = (keys: QuickBooksAppKeys, tokens: IntuitTokens) =>
-        Effect.gen(function* () {
-          const access = yield* encryptToken(keys.clientSecret, tokens.accessToken);
-          const refresh = yield* encryptToken(keys.clientSecret, tokens.refreshToken);
-          yield* sql`
-            UPDATE quickbooks_connection
-            SET access_token = ${access}, access_token_expires_at = ${tokens.accessTokenExpiresAt},
-                refresh_token = ${refresh},
-                refresh_token_expires_at = ${tokens.refreshTokenExpiresAt},
-                last_used_at = now(), last_error = NULL, updated_at = now()
-          `.pipe(Effect.orDie);
+      const sealed = (keys: QuickBooksAppKeys, tokens: IntuitTokens) =>
+        Effect.all({
+          access: encryptToken(keys.clientSecret, tokens.accessToken),
+          refresh: encryptToken(keys.clientSecret, tokens.refreshToken),
         });
 
       /**
@@ -123,40 +110,42 @@ export class QuickBooksRepo extends Context.Service<QuickBooksRepo>()(
        * A refusal is kept in `last_error` (after the transaction, so it is not rolled back).
        */
       const session = (keys: QuickBooksAppKeys, force: boolean) =>
-        sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const row = yield* connection(true);
-              if (row === null) return yield* invalid(NOT_CONNECTED);
-              const base = { environment: row.environment, realmId: row.realmId };
-              if (
-                !force &&
-                row.accessTokenExpiresAt.getTime() - Date.now() > ACCESS_TOKEN_MARGIN_MS
-              ) {
-                const accessToken = yield* decryptToken(keys.clientSecret, row.accessToken);
-                if (accessToken !== null) return { ...base, accessToken } satisfies IntuitSession;
-              }
-              const refreshToken = yield* decryptToken(keys.clientSecret, row.refreshToken);
-              if (refreshToken === null) {
-                return yield* new IntuitError({
-                  message:
-                    "RL One can't read its saved QuickBooks connection: the Intuit app keys have changed since it was made. Connect again.",
-                  revoked: true,
-                });
-              }
-              const tokens = yield* intuit.refresh(keys, refreshToken);
-              yield* saveTokens(keys, tokens);
-              return { ...base, accessToken: tokens.accessToken } satisfies IntuitSession;
-            }),
-          )
-          .pipe(
-            Effect.catchTag("SqlError", Effect.die),
-            Effect.catchTag("IntuitError", (error) =>
-              recordError(error.revoked ? `${RECONNECT} (${error.message})` : error.message).pipe(
-                Effect.andThen(Effect.fail(invalid(error.revoked ? RECONNECT : error.message))),
-              ),
-            ),
-          );
+        Effect.gen(function* () {
+          const row = yield* connection(true);
+          if (row === null) return yield* invalid(NOT_CONNECTED);
+          const reached = (accessToken: string): IntuitSession => ({
+            environment: row.environment,
+            realmId: row.realmId,
+            accessToken,
+          });
+          if (!force && row.accessTokenExpiresAt.getTime() - Date.now() > ACCESS_TOKEN_MARGIN_MS) {
+            const saved = yield* decryptToken(keys.clientSecret, row.accessToken);
+            if (saved !== null) return reached(saved);
+          }
+          const refreshToken = yield* decryptToken(keys.clientSecret, row.refreshToken);
+          if (refreshToken === null) {
+            return yield* new IntuitError({
+              message:
+                "RL One can't read its saved QuickBooks connection: the Intuit app keys have changed since it was made. Connect again.",
+              revoked: true,
+            });
+          }
+          const tokens = yield* intuit.refresh(keys, refreshToken);
+          const { access, refresh } = yield* sealed(keys, tokens);
+          yield* sql`
+            UPDATE quickbooks_connection
+            SET access_token = ${access}, access_token_expires_at = ${tokens.accessTokenExpiresAt},
+                refresh_token = ${refresh},
+                refresh_token_expires_at = ${tokens.refreshTokenExpiresAt},
+                last_used_at = now(), last_error = NULL, updated_at = now()
+          `;
+          return reached(tokens.accessToken);
+        }).pipe(
+          atomic(sql),
+          Effect.catchTag("IntuitError", ({ revoked, message }) =>
+            revoked ? refused(RECONNECT, `${RECONNECT} (${message})`) : refused(message),
+          ),
+        );
 
       const status = Effect.gen(function* () {
         const keys = yield* appKeys;
@@ -224,8 +213,7 @@ export class QuickBooksRepo extends Context.Service<QuickBooksRepo>()(
             accessToken: tokens.accessToken,
           })
           .pipe(Effect.mapError(failed));
-        const access = yield* encryptToken(keys.clientSecret, tokens.accessToken);
-        const refresh = yield* encryptToken(keys.clientSecret, tokens.refreshToken);
+        const { access, refresh } = yield* sealed(keys, tokens);
         yield* sql`
           INSERT INTO quickbooks_connection (id, realm_id, environment, company, access_token,
                                              access_token_expires_at, refresh_token,
@@ -255,9 +243,7 @@ export class QuickBooksRepo extends Context.Service<QuickBooksRepo>()(
           { concurrency: 3 },
         );
         const [company, customerCount, taxCodes] = yield* read.pipe(
-          Effect.catchTag("IntuitError", (error) =>
-            recordError(error.message).pipe(Effect.andThen(Effect.fail(invalid(error.message)))),
-          ),
+          Effect.catchTag("IntuitError", (error) => refused(error.message)),
         );
         yield* sql`
           UPDATE quickbooks_connection

@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 
 const QueriedInvoice = Schema.Struct({
   ...RepInvoice.fields,
@@ -19,7 +19,7 @@ const QueriedInvoice = Schema.Struct({
   commissionPct: Schema.NullOr(Schema.Number),
 });
 const readInvoices = rowsAs(QueriedInvoice);
-const readSettings = rowsAs(CommissionSettings);
+const readSettings = rowAs(CommissionSettings);
 
 const readCodes = rowsOf({ code: Schema.String });
 
@@ -62,23 +62,19 @@ export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`commission_excluded_words AS "excludedWords"`;
 
-      const settings = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        readSettings,
-        Effect.map((rows) => rows[0]!),
-      );
+      const settings = sql`SELECT ${columns} FROM system_parameters`.pipe(readSettings);
 
       const updateSettings = Effect.fn("SalesByRepRepo.updateSettings")(function* (
         input: CommissionSettings,
       ) {
         const words = [...new Set(input.excludedWords.map((word) => word.toLowerCase()))];
-        const [row] = yield* sql`
+        return yield* sql`
           INSERT INTO system_parameters (id, commission_excluded_words, updated_at)
           VALUES (true, ${words}, now())
           ON CONFLICT (id) DO UPDATE
           SET commission_excluded_words = excluded.commission_excluded_words, updated_at = now()
           RETURNING ${columns}
         `.pipe(readSettings);
-        return row!;
       });
 
       const report = Effect.fn("SalesByRepRepo.report")(function* ({
