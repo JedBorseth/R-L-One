@@ -37,6 +37,7 @@ import { type ComponentProps, createContext, type ReactNode, useContext, useRef 
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
+import { LeftOut } from "@/components/data-table/data-table";
 import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { lastKnown } from "@/components/floor/live";
@@ -46,7 +47,6 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -68,6 +68,7 @@ import { firstMovable, isBookable, isOperationEditable, isRouteEditable } from "
 import { StepLine } from "./job-step";
 import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
+import { MenuAction } from "./menu-action";
 import { PlannedDateCell } from "./planned-date-picker";
 import { type OpState, opState } from "./step-state";
 import { toldAs } from "./told-as";
@@ -151,6 +152,12 @@ function Cell({ col, className, ...props }: { readonly col: string } & Component
   );
 }
 
+const Figure = ({ col, value }: { readonly col: string; readonly value: ReactNode }) => (
+  <Cell col={col} className="tabular">
+    {value}
+  </Cell>
+);
+
 const RowButton = (button: Pick<ComponentProps<typeof Button>, "onClick" | "children">) => (
   <Button
     variant="outline"
@@ -203,6 +210,7 @@ function NameCell(props: ComponentProps<typeof StepName>) {
   );
 }
 
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
 
 /**
@@ -403,9 +411,10 @@ export function JobStatusTable({
         <Cell col="dueBack" className={cn("tabular", backLate && "text-critical-ink font-medium")}>
           {done || !order?.dueBackOn ? dash : formatDate(order.dueBackOn)}
         </Cell>
-        <Cell col="sent" className="tabular">
-          {order !== undefined && order.sentQty > 0 ? formatNumber(order.sentQty) : dash}
-        </Cell>
+        <Figure
+          col="sent"
+          value={order !== undefined && order.sentQty > 0 ? formatNumber(order.sentQty) : dash}
+        />
         <Cell col="operation" className="font-mono text-xs">
           {inHouse(op.operationCode ?? dash)}
         </Cell>
@@ -418,15 +427,14 @@ export function JobStatusTable({
             ),
           )}
         </Cell>
-        <Cell col="setup" className="tabular">
-          {inHouse(`${op.setupMinutes} min`)}
-        </Cell>
-        <Cell col="crew" className="tabular">
-          {inHouse(op.operators)}
-        </Cell>
-        <Cell col="toGo" className="tabular">
-          {inHouse(done ? dash : `~${formatNumber(Math.round(op.estimatedHours * 10) / 10)}h`)}
-        </Cell>
+        <Figure col="setup" value={inHouse(`${op.setupMinutes} min`)} />
+        <Figure col="crew" value={inHouse(op.operators)} />
+        <Figure
+          col="toGo"
+          value={inHouse(
+            done ? dash : `~${formatNumber(Math.round(op.estimatedHours * 10) / 10)}h`,
+          )}
+        />
         <Cell
           col="planned"
           className={cn(late && "text-critical-ink font-medium")}
@@ -446,9 +454,7 @@ export function JobStatusTable({
             "—"
           )}
         </Cell>
-        <Cell col="plannedQty" className="tabular">
-          {formatInteger(op.plannedQty)}
-        </Cell>
+        <Figure col="plannedQty" value={formatInteger(op.plannedQty)} />
         {/* OrderlineBOX's loading: printing the sheet loads the first step, each booking the
             next. Shown, not enforced (docs/departures.md). */}
         <Cell
@@ -495,9 +501,7 @@ export function JobStatusTable({
             </div>
           )}
         </Cell>
-        <Cell col="completed" className="tabular">
-          {op.completedAt ? formatDate(op.completedAt) : dash}
-        </Cell>
+        <Figure col="completed" value={op.completedAt ? formatDate(op.completedAt) : dash} />
         <Cell col="done">
           {onToggleComplete && !outside ? (
             <DoneToggle
@@ -529,52 +533,52 @@ export function JobStatusTable({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {canRaisePo && !outside && (
-                    <DropdownMenuItem onSelect={() => onSendOutside(op)}>
-                      <TruckIcon />
-                      Send to a supplier
-                    </DropdownMenuItem>
+                    <MenuAction
+                      icon={TruckIcon}
+                      label="Send to a supplier"
+                      run={() => onSendOutside(op)}
+                    />
                   )}
                   {canChangeMachine && outside && (
-                    <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
-                      <FactoryIcon />
-                      Do it in-house on {op.machineCode}
-                    </DropdownMenuItem>
+                    <MenuAction
+                      icon={FactoryIcon}
+                      label={`Do it in-house on ${op.machineCode}`}
+                      run={() => onBringInHouse(op)}
+                    />
                   )}
                   {canChangeMachine && !outside && (
                     <>
-                      <DropdownMenuItem onSelect={() => onEditStep(op)}>
-                        <PencilIcon />
-                        Edit step
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
-                        <ArrowRightLeftIcon />
-                        Change machine
-                      </DropdownMenuItem>
+                      <MenuAction icon={PencilIcon} label="Edit step" run={() => onEditStep(op)} />
+                      <MenuAction
+                        icon={ArrowRightLeftIcon}
+                        label="Change machine"
+                        run={() => onChangeMachine(op)}
+                      />
                     </>
                   )}
                   {movable && (
                     <>
-                      <DropdownMenuItem
+                      <MenuAction
+                        icon={ArrowUpIcon}
+                        label="Move up"
                         disabled={saving || index === movableFrom}
-                        onSelect={() => void move(index, index - 1)}
-                      >
-                        <ArrowUpIcon />
-                        Move up
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
+                        run={() => move(index, index - 1)}
+                      />
+                      <MenuAction
+                        icon={ArrowDownIcon}
+                        label="Move down"
                         disabled={saving || index === ops.length - 1}
-                        onSelect={() => void move(index, index + 1)}
-                      >
-                        <ArrowDownIcon />
-                        Move down
-                      </DropdownMenuItem>
+                        run={() => move(index, index + 1)}
+                      />
                     </>
                   )}
                   {canRemove && (
-                    <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
-                      <Trash2Icon />
-                      Remove step
-                    </DropdownMenuItem>
+                    <MenuAction
+                      variant="destructive"
+                      icon={Trash2Icon}
+                      label="Remove step"
+                      run={() => onRemove(op)}
+                    />
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -591,21 +595,7 @@ export function JobStatusTable({
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <TableFrame
           scrollerRef={scroller}
-          footer={
-            leftOut.length > 0 && (
-              <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-                <span>Left out to fit the screen: {leftOut.map((c) => c.label).join(", ")}</span>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0 text-xs"
-                  onClick={fitted.keepAll}
-                >
-                  Show them
-                </Button>
-              </p>
-            )
-          }
+          footer={<LeftOut columns={leftOut.map((c) => c.label)} onShow={fitted.keepAll} />}
         >
           <Columns.Provider value={columns}>
             <table
@@ -764,13 +754,13 @@ function SuggestionsBar({ suggestions }: { readonly suggestions: ReadonlyArray<P
     [productionKey],
     toldAs("Couldn't plan the suggestions"),
   );
-  const steps = (n: number) => `${n} step${n === 1 ? "" : "s"}`;
   const late = suggestions.some((s) => s.late);
   const onClick = async () => {
     const [first, ...rest] = suggestions.map((s) => s.operationId);
     if (first === undefined) return;
     const planned = await accept.run({ operationIds: [first, ...rest] });
-    if (planned) toast.success(`Planned ${steps(planned.value.length)} on suggested days`);
+    if (planned)
+      toast.success(`Planned ${counted(planned.value.length, "step")} on suggested days`);
   };
   return (
     <div
@@ -781,7 +771,8 @@ function SuggestionsBar({ suggestions }: { readonly suggestions: ReadonlyArray<P
     >
       <CalendarCheckIcon className="text-muted-foreground size-4" />
       <span className="min-w-0 flex-1">
-        {steps(suggestions.length)} not planned. Suggested days work back from the due date.
+        {counted(suggestions.length, "step")} not planned. Suggested days work back from the due
+        date.
         {late && <span className="text-critical-ink font-medium"> The job is behind.</span>}
         {suggestions.some((s) => s.finishesAfterDue) && (
           <span className="text-critical-ink font-medium"> It will finish after the due date.</span>
@@ -829,9 +820,7 @@ function EndRow({
         <span className="text-muted-foreground font-mono text-[11px]">{code}</span>
       </Cell>
       <NameCell {...name} />
-      <Cell col="plannedQty" className="tabular">
-        {plannedQty}
-      </Cell>
+      <Figure col="plannedQty" value={plannedQty} />
       <Cell col="loaded" className={loaded && "font-medium tabular"}>
         {loaded ?? dash}
       </Cell>
@@ -868,7 +857,7 @@ function MaterialRow({
   const moved = job.materialIssues.length;
   const movements =
     moved > 0
-      ? `${moved} material movement${moved === 1 ? "" : "s"}`
+      ? counted(moved, "material movement")
       : "Board is issued before the first machine runs.";
   return (
     <EndRow
@@ -916,7 +905,6 @@ function StockRow({
 }) {
   const received = job.bookedToStockQty;
   const done = received >= job.quantity && job.quantity > 0;
-  const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
   const receipts =
     job.receipts.length > 0
       ? `${counted(job.receipts.length, "receipt")} on ${counted(job.pallets.length, "pallet")}`

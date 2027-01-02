@@ -6,6 +6,7 @@ import {
   poRefText,
   type WorksOrderPallet,
 } from "@rl-one/domain";
+import type { ColumnMeta, RowData } from "@tanstack/react-table";
 import {
   CornerDownRightIcon,
   type LucideIcon,
@@ -13,10 +14,17 @@ import {
   ScissorsIcon,
   Undo2Icon,
 } from "lucide-react";
-import { type ComponentProps, createContext, useContext, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
-import { createDataTableColumns } from "@/components/data-table/features";
+import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
 import { titled } from "@/components/data-table/titled";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { issuedQty } from "@/components/production/issue-units";
@@ -29,12 +37,11 @@ import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { correctedText } from "./booked-by";
 
+const receiptDialogs = () => import("./reverse-receipt-dialog");
 const ReverseReceiptDialog = openedLater(() =>
-  import("./reverse-receipt-dialog").then((m) => m.ReverseReceiptDialog),
+  receiptDialogs().then((m) => m.ReverseReceiptDialog),
 );
-const AmendReceiptDialog = openedLater(() =>
-  import("./reverse-receipt-dialog").then((m) => m.AmendReceiptDialog),
-);
+const AmendReceiptDialog = openedLater(() => receiptDialogs().then((m) => m.AmendReceiptDialog));
 
 const hours = (v: number) => (v === 0 ? "—" : `${formatNumber(Math.round(v * 100) / 100)}h`);
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
@@ -90,13 +97,38 @@ const ActButton = ({
   </Button>
 );
 
-const notesCell = (info: { readonly getValue: () => string }) => (
-  <OneLine fill className="text-muted-foreground">
-    {info.getValue()}
-  </OneLine>
-);
+/** What a cell shows of its value. */
+const shows =
+  <V,>(show: (value: V) => ReactNode) =>
+  (info: { readonly getValue: () => V }) =>
+    show(info.getValue());
+const qtyCell = shows(qty);
+const hoursCell = shows(hours);
+const integerCell = shows(formatInteger);
+const codeCell = shows((code: string) => <Code>{code}</Code>);
+const palletCell = shows((id: number) => <Code>#{id}</Code>);
 
-const actionsHeader = () => <span className="sr-only">Actions</span>;
+/** A heading that doesn't sort. */
+const plain = <const Meta extends Partial<ColumnMeta<DataTableFeatures, RowData, unknown>>>(
+  label: string,
+  meta?: Meta,
+) => ({
+  header: label,
+  meta: { label, ...meta },
+});
+const notes = {
+  ...plain("Notes", { cellClassName: fillColumn }),
+  cell: shows((text: string) => (
+    <OneLine fill className="text-muted-foreground">
+      {text}
+    </OneLine>
+  )),
+};
+const actions = {
+  id: "actions",
+  header: () => <span className="sr-only">Actions</span>,
+  meta: { align: "right" },
+} as const;
 
 interface ListProps<T> {
   readonly rows: ReadonlyArray<T>;
@@ -178,19 +210,19 @@ const bookingColumns = bookingHelper.columns([
   }),
   bookingHelper.accessor("scrapQty", {
     ...titled("Scrap", { align: "right" }),
-    cell: (info) => qty(info.getValue()),
+    cell: qtyCell,
   }),
   bookingHelper.accessor("setupHours", {
     ...titled("Setup", { priority: 3, align: "right" }),
-    cell: (info) => hours(info.getValue()),
+    cell: hoursCell,
   }),
   bookingHelper.accessor("runHours", {
     ...titled("Run", { priority: "phone", align: "right" }),
-    cell: (info) => hours(info.getValue()),
+    cell: hoursCell,
   }),
   bookingHelper.accessor("downHours", {
     ...titled("Down", { priority: "phone", align: "right" }),
-    cell: (info) => hours(info.getValue()),
+    cell: hoursCell,
   }),
   bookingHelper.accessor(
     (r) =>
@@ -254,14 +286,9 @@ const bookingColumns = bookingHelper.columns([
       );
     },
   }),
-  bookingHelper.accessor("notes", {
-    header: "Notes",
-    cell: notesCell,
-    meta: { label: "Notes", cellClassName: fillColumn },
-  }),
+  bookingHelper.accessor("notes", notes),
   bookingHelper.display({
-    id: "actions",
-    header: actionsHeader,
+    ...actions,
     cell: ({ row: { original: b } }) =>
       editable(b) && (
         <RowButton
@@ -273,7 +300,6 @@ const bookingColumns = bookingHelper.columns([
           Edit
         </RowButton>
       ),
-    meta: { align: "right" },
   }),
 ]);
 
@@ -339,23 +365,16 @@ const issueColumns = issueHelper.columns([
     ),
   }),
   issueHelper.accessor("damagedQty", {
-    header: "Damaged",
-    cell: (info) => qty(info.getValue()),
-    meta: { priority: "phone", label: "Damaged", align: "right" },
+    ...plain("Damaged", { priority: "phone", align: "right" }),
+    cell: qtyCell,
   }),
   issueHelper.accessor("shortQty", {
-    header: "Short",
-    cell: (info) => qty(info.getValue()),
-    meta: { priority: "phone", label: "Short", align: "right" },
+    ...plain("Short", { priority: "phone", align: "right" }),
+    cell: qtyCell,
   }),
-  issueHelper.accessor("notes", {
-    header: "Notes",
-    cell: notesCell,
-    meta: { label: "Notes", cellClassName: fillColumn },
-  }),
+  issueHelper.accessor("notes", notes),
   issueHelper.display({
-    id: "actions",
-    header: actionsHeader,
+    ...actions,
     cell: ({ row: { original: issue } }) =>
       issue.reversalOf === null &&
       issue.returnableQty > 0 && (
@@ -367,7 +386,6 @@ const issueColumns = issueHelper.columns([
           Return
         </RowButton>
       ),
-    meta: { align: "right" },
   }),
 ]);
 
@@ -391,15 +409,15 @@ const palletHelper = createDataTableColumns<PalletRow>();
 const palletColumns = palletHelper.columns([
   palletHelper.accessor("palletId", {
     ...titled("Pallet"),
-    cell: (info) => <Code>#{info.getValue()}</Code>,
+    cell: palletCell,
   }),
   palletHelper.accessor("locationCode", {
     ...titled("Location"),
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: codeCell,
   }),
   palletHelper.accessor("producedQty", {
     ...titled("Produced", { align: "right" }),
-    cell: (info) => formatInteger(info.getValue()),
+    cell: integerCell,
   }),
   palletHelper.accessor("quantity", {
     ...titled("On pallet", { align: "right" }),
@@ -420,15 +438,13 @@ const palletColumns = palletHelper.columns([
 const palletColumnsWithSplit = [
   ...palletColumns,
   palletHelper.display({
-    id: "actions",
-    header: actionsHeader,
+    ...actions,
     cell: ({ row: { original: pallet } }) =>
       pallet.quantity > 1 && (
         <RowButton row={pallet} icon={ScissorsIcon} aria-label={`Split pallet ${pallet.palletId}`}>
           Split
         </RowButton>
       ),
-    meta: { align: "right" },
   }),
 ];
 
@@ -510,9 +526,8 @@ const receiptColumnsFor = (
       : []),
     receiptHelper.accessor((r) => r.palletIds.length, {
       id: "pallets",
-      header: "Pallets",
-      cell: (info) => qty(info.getValue()),
-      meta: { priority: 1, label: "Pallets", align: "right" },
+      ...plain("Pallets", { priority: 1, align: "right" }),
+      cell: qtyCell,
     }),
     receiptHelper.accessor((r) => r.operatorCode ?? "", {
       id: "crew",
@@ -542,11 +557,7 @@ const receiptColumnsFor = (
       cell: (info) => <OneLine>{info.getValue()}</OneLine>,
       meta: { label: "Reason given" },
     }),
-    receiptHelper.accessor("notes", {
-      header: "Notes",
-      cell: notesCell,
-      meta: { label: "Notes", cellClassName: fillColumn },
-    }),
+    receiptHelper.accessor("notes", notes),
     ...(onReverse || onAmend
       ? [
           receiptHelper.display({
@@ -629,9 +640,8 @@ export function ReceiptsTable({
 const leftoverHelper = createDataTableColumns<JobLeftover>();
 const leftoverColumns = leftoverHelper.columns([
   leftoverHelper.accessor("palletId", {
-    header: "Pallet",
-    cell: (info) => <Code>#{info.getValue()}</Code>,
-    meta: { label: "Pallet" },
+    ...plain("Pallet"),
+    cell: palletCell,
   }),
   leftoverHelper.accessor("disposition", {
     header: "Went to",
@@ -645,7 +655,7 @@ const leftoverColumns = leftoverHelper.columns([
   }),
   leftoverHelper.accessor("quantity", {
     header: "Qty",
-    cell: (info) => formatInteger(info.getValue()),
+    cell: integerCell,
     meta: { label: "Quantity", align: "right" },
   }),
   leftoverHelper.accessor((r) => r.quantity * r.unitCost, {

@@ -90,6 +90,7 @@ import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { JobSplitNotice } from "@/components/production/job-split-notice";
 import { JobStatusTable } from "@/components/production/job-status-table";
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
+import { MenuAction } from "@/components/production/menu-action";
 import { type JobStep, nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
 import { OrderQuantityNotice } from "@/components/production/order-quantity-notice";
@@ -297,20 +298,7 @@ interface Action {
   readonly step?: JobStep;
 }
 
-function MenuAction({
-  icon: Icon,
-  label,
-  run,
-  step: _,
-  ...item
-}: Action & Pick<ComponentProps<typeof DropdownMenuItem>, "variant">) {
-  return (
-    <DropdownMenuItem onSelect={() => void run()} {...item}>
-      <Icon />
-      {label}
-    </DropdownMenuItem>
-  );
-}
+const menuItem = ({ step: _, ...action }: Action) => <MenuAction key={action.label} {...action} />;
 
 function JobDetail({ job }: { readonly job: WorksOrder }) {
   const { woNo } = job;
@@ -338,7 +326,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       changing?.how === how
         ? (job.operations.find((o) => o.id === changing.op.id) ?? changing.op)
         : null,
-    onOpenChange: (open: boolean) => !open && setChanging(null),
+    onOpenChange: closes(setChanging),
   });
 
   const markPrinted = useToldChange(
@@ -654,13 +642,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
-                  {notNow.map((action) => (
-                    <MenuAction key={action.label} {...action} />
-                  ))}
+                  {notNow.map(menuItem)}
                   {canOpenItem && <DropdownMenuItem asChild>{openItem}</DropdownMenuItem>}
-                  {others.map((action) => (
-                    <MenuAction key={action.label} {...action} />
-                  ))}
+                  {others.map(menuItem)}
                   {canCancelJob && (
                     <>
                       <DropdownMenuSeparator />
@@ -980,7 +964,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               : undefined
           }
         />
-        <SplitPalletDialog pallet={splitting} onOpenChange={(o) => !o && setSplitting(null)} />
+        <SplitPalletDialog pallet={splitting} onOpenChange={closes(setSplitting)} />
       </Panel>
 
       <ReconciliationsPanel woNo={woNo} />
@@ -1042,12 +1026,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <EditBookingDialog
         job={job}
         booking={editingBooking}
-        onOpenChange={(open) => !open && setEditingBooking(null)}
+        onOpenChange={closes(setEditingBooking)}
       />
       <ReturnIssueDialog
         job={job}
         issue={returningIssue}
-        onOpenChange={(open) => !open && setReturningIssue(null)}
+        onOpenChange={closes(setReturningIssue)}
       />
       {isKitJob && <AssembleKitsDialog kit={kit} {...dialog("assemble")} />}
       <AddOperationDialog job={job} {...dialog("add")} />
@@ -1072,6 +1056,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     </>
   );
 }
+
+const closes = (set: (now: null) => void) => (open: boolean) => {
+  if (!open) set(null);
+};
 
 const NoticeButton = (button: ComponentProps<typeof Button>) => (
   <Button size="sm" variant="outline" {...button} />
@@ -1100,6 +1088,30 @@ function LabelsButton({
   );
 }
 
+/** One of a list of costs; a `total` is ruled off from those above. */
+function Figure({
+  label,
+  total = false,
+  ruled = total,
+  className,
+  ...figure
+}: {
+  readonly label: string;
+  readonly total?: boolean;
+  readonly ruled?: boolean;
+} & ComponentProps<"dd">) {
+  const rule = ruled && "border-t pt-2";
+  return (
+    <>
+      <dt className={cn(total ? "font-medium" : "text-muted-foreground", rule)}>{label}</dt>
+      <dd
+        className={cn("text-right tabular", total && "font-medium", rule, className)}
+        {...figure}
+      />
+    </>
+  );
+}
+
 function CostsPanel({
   costs,
   quantity,
@@ -1125,19 +1137,17 @@ function CostsPanel({
           ] as const
         ).map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-right tabular">{formatMoney(value)}</dd>
+            <Figure label={label}>{formatMoney(value)}</Figure>
           </div>
         ))}
-        <dt className="border-t pt-2 font-medium">Total</dt>
-        <dd className="border-t pt-2 text-right font-medium tabular">
+        <Figure label="Total" total>
           {formatMoney(total)}
           {total > 0 && quantity > 0 && (
             <span className="text-muted-foreground block text-xs font-normal">
               {formatMoney(total / quantity)} each on {formatInteger(quantity)}
             </span>
           )}
-        </dd>
+        </Figure>
       </dl>
       {costs.board !== null && <BoardCostingFacts board={costs.board} toStock={toStock} />}
     </Panel>
@@ -1171,34 +1181,29 @@ function MarginPanel({
       description={`${formatInteger(soldQty)} ${shipped ? "shipped" : "ordered"}, before tax, charges and freight${split ? ". Costs of the jobs split from this one are included" : ""}`}
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-margin">
-        <dt className="text-muted-foreground">Selling value</dt>
-        <dd className="text-right font-medium tabular">{formatMoney(sales)}</dd>
+        <Figure label="Selling value" className="font-medium">
+          {formatMoney(sales)}
+        </Figure>
         {costs.map(([label, cost, missing]) => {
           const pct = marginPctOf(sales, cost);
           const profit = cost === null ? null : sales - cost;
           return (
             <Fragment key={label}>
-              <dt className="text-muted-foreground border-t pt-2">{label} cost</dt>
-              <dd className="border-t pt-2 text-right tabular">
+              <Figure label={`${label} cost`} ruled>
                 {cost === null ? (
                   <span className="text-muted-foreground">{missing}</span>
                 ) : (
                   formatMoney(cost)
                 )}
-              </dd>
+              </Figure>
               {profit !== null && (
-                <>
-                  <dt className="text-muted-foreground">{label} margin</dt>
-                  <dd
-                    className={cn(
-                      "text-right font-medium tabular",
-                      profit < 0 && "text-critical-ink",
-                    )}
-                  >
-                    {formatMoney(profit)}
-                    {pct !== null && ` · ${pct.toFixed(1)}%`}
-                  </dd>
-                </>
+                <Figure
+                  label={`${label} margin`}
+                  className={cn("font-medium", profit < 0 && "text-critical-ink")}
+                >
+                  {formatMoney(profit)}
+                  {pct !== null && ` · ${pct.toFixed(1)}%`}
+                </Figure>
               )}
             </Fragment>
           );
@@ -1253,8 +1258,7 @@ function BoardCostingFacts({
         </p>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Planned</dt>
-        <dd className="text-right tabular" data-testid="board-planned">
+        <Figure label="Planned" data-testid="board-planned">
           {formatInteger(board.plannedSheets)} sheets
           {board.plannedSheetCost === null
             ? ", cost not known"
@@ -1266,31 +1270,24 @@ function BoardCostingFacts({
               from {PLANNED_FROM[board.plannedFrom]}
             </span>
           )}
-        </dd>
-        <dt className="text-muted-foreground">Issued</dt>
-        <dd className="text-right tabular" data-testid="board-issued">
+        </Figure>
+        <Figure label="Issued" data-testid="board-issued">
           {formatInteger(board.issuedSheets)} sheets
           {issuedEach !== null && ` at ${unitCost(issuedEach)} = ${formatMoney(board.issuedCost)}`}
-        </dd>
+        </Figure>
         {toStock && (
-          <>
-            <dt className="border-t pt-2 font-medium">Stock goes in at</dt>
-            <dd
-              className="border-t pt-2 text-right font-medium tabular"
-              data-testid="board-stock-cost"
-            >
-              {unitCost(board.stockUnitCost)} each
-              <span className="text-muted-foreground block text-xs font-normal">
-                {board.adjustmentEach === 0
-                  ? unknown
-                    ? "the cost price: what the item's own board costs is not known"
-                    : "the cost price"
-                  : `cost price ${unitCost(board.baseUnitCost)}, board ${
-                      board.adjustmentEach > 0 ? "+" : ""
-                    }${unitCost(board.adjustmentEach)} each`}
-              </span>
-            </dd>
-          </>
+          <Figure label="Stock goes in at" total data-testid="board-stock-cost">
+            {unitCost(board.stockUnitCost)} each
+            <span className="text-muted-foreground block text-xs font-normal">
+              {board.adjustmentEach === 0
+                ? unknown
+                  ? "the cost price: what the item's own board costs is not known"
+                  : "the cost price"
+                : `cost price ${unitCost(board.baseUnitCost)}, board ${
+                    board.adjustmentEach > 0 ? "+" : ""
+                  }${unitCost(board.adjustmentEach)} each`}
+            </span>
+          </Figure>
         )}
       </dl>
     </div>

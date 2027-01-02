@@ -405,7 +405,7 @@ function PickRollForm({
             />
             <p className="text-muted-foreground text-xs" data-testid="worked-feet">
               {worked && worked.across !== null && worked.cutIn !== null
-                ? `Works out at ${feet(worked.calculatedLinFt)}: ${worked.across} across${worked.turned ? " (turned)" : ""}, ${formatInteger(worked.cuts)} cuts × ${formatRollWidth(worked.cutIn)}${worked.wasteLinFt > 0 ? ` + ${formatInteger(worked.wasteLinFt)} set-up waste` : ""}.`
+                ? `Works out at ${feet(worked.calculatedLinFt)}: ${layoutText(worked)}${worked.wasteLinFt > 0 ? ` + ${formatInteger(worked.wasteLinFt)} set-up waste` : ""}.`
                 : "Choose a roll the sheet fits across."}
               {typed !== null && workedFeet !== null && (
                 <>

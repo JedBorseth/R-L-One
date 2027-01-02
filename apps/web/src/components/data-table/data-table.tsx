@@ -383,6 +383,25 @@ export interface SubRow {
 const cellClass =
   "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:border-foreground/15 compact:first:border-l";
 
+/** Under a table that leaves columns out to fit: which, and the way to have them. */
+export function LeftOut({
+  columns,
+  onShow,
+}: {
+  readonly columns: ReadonlyArray<string>;
+  readonly onShow: () => void;
+}) {
+  if (columns.length === 0) return null;
+  return (
+    <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
+      <span>Left out to fit the screen: {columns.join(", ")}</span>
+      <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onShow}>
+        Show them
+      </Button>
+    </p>
+  );
+}
+
 export function DataTable<TData extends RowData>({
   table,
   getRowLink,
@@ -483,16 +502,11 @@ export function DataTable<TData extends RowData>({
       footer={
         <>
           {inParts && growing.foot}
-          {leftOut.length > 0 && !fit.hasMenu && (
-            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
-              <span>
-                Left out to fit the screen:{" "}
-                {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
-              </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={fit.keepAll}>
-                Show them
-              </Button>
-            </p>
+          {!fit.hasMenu && (
+            <LeftOut
+              columns={leftOut.map((c) => c.columnDef.meta?.label ?? c.id)}
+              onShow={fit.keepAll}
+            />
           )}
         </>
       }

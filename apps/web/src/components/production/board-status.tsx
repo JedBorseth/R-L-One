@@ -61,22 +61,17 @@ export const boardPlanText = (status: JobBoardStatus): string =>
 
 /** What a board state says by itself, for a list that knows no more than that. */
 export const boardStateText = (status: Pick<JobBoardStatus, "state" | "dueOn">): string => {
-  switch (status.state) {
-    case "not_needed":
-      return "No board needed";
-    case "to_order":
-      return "Board to order";
-    case "from_stock":
-      return "Board from stock";
-    case "ordered":
-      return status.dueOn ? `Board due ${formatDate(status.dueOn)}` : "Board ordered";
-    case "late":
-      return status.dueOn ? `Board late, due ${formatDate(status.dueOn)}` : "Board late";
-    case "received":
-      return "Board in, not issued";
-    case "issued":
-      return "Board issued";
-  }
+  const due = status.dueOn && formatDate(status.dueOn);
+  const texts: Record<JobBoardState, string> = {
+    not_needed: "No board needed",
+    to_order: "Board to order",
+    from_stock: "Board from stock",
+    ordered: due ? `Board due ${due}` : "Board ordered",
+    late: due ? `Board late, due ${due}` : "Board late",
+    received: "Board in, not issued",
+    issued: "Board issued",
+  };
+  return texts[status.state];
 };
 
 /**
@@ -102,16 +97,13 @@ export const boardShortText = (board: JobBoard | null | undefined): string | nul
 export const toolingStatusText = (t: JobToolingStatus): string => {
   const what = t.kind === "die" ? "Die" : "Plates";
   const due = t.dueOn ? `, due ${formatDate(t.dueOn)}` : "";
-  switch (t.state) {
-    case "to_order":
-      return `${what} to order`;
-    case "on_order":
-      return `${what} on order${due}`;
-    case "late":
-      return `${what} late${due}`;
-    case "repair":
-      return `${what}${t.number ? ` ${t.number}` : ""} need${t.kind === "die" ? "s" : ""} repair${t.note ? `: ${t.note}` : ""}`;
-  }
+  const texts: Record<JobToolingStatus["state"], string> = {
+    to_order: `${what} to order`,
+    on_order: `${what} on order${due}`,
+    late: `${what} late${due}`,
+    repair: `${what}${t.number ? ` ${t.number}` : ""} need${t.kind === "die" ? "s" : ""} repair${t.note ? `: ${t.note}` : ""}`,
+  };
+  return texts[t.state];
 };
 
 export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
@@ -124,14 +116,12 @@ export const toolingStateTone: Record<JobToolingStatus["state"], Tone> = {
 /** An ink the job waits for (docs/ink.md): "Ink on order: Grey, due 03/14/27". */
 export const inkStatusText = (ink: JobInkStatus): string => {
   const due = ink.dueOn ? `, due ${formatDate(ink.dueOn)}` : "";
-  switch (ink.state) {
-    case "to_order":
-      return `Ink to order: ${ink.colour}`;
-    case "on_order":
-      return `Ink on order: ${ink.colour}${due}`;
-    case "late":
-      return `Ink late: ${ink.colour}${due}`;
-  }
+  const texts: Record<JobInkStatus["state"], string> = {
+    to_order: `Ink to order: ${ink.colour}`,
+    on_order: `Ink on order: ${ink.colour}${due}`,
+    late: `Ink late: ${ink.colour}${due}`,
+  };
+  return texts[ink.state];
 };
 
 export const inkStateTone: Record<JobInkStatus["state"], Tone> = {
