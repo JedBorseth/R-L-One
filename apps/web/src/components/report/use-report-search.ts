@@ -7,11 +7,23 @@ interface SearchRoute<S> {
 
 type Navigate<S> = (to: { readonly search: (prev: S) => S; readonly replace: true }) => unknown;
 
-/** A report's filters, kept in its address: what they are, and how to change some of them. */
+/**
+ * A report's filters, kept in its address: what they are, how to change some of them, and the props
+ * of a filter (`field`) or a tick box (`tick`) for one of them.
+ */
 export function useReportSearch<S extends object>(route: SearchRoute<S>) {
   const search = route.useSearch() as S;
   const navigate = route.useNavigate() as Navigate<S>;
   const setSearch = (patch: Partial<S>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-  return [search, setSearch] as const;
+  const set = (key: keyof S, value: unknown) => setSearch({ [key]: value } as Partial<S>);
+  const field = <K extends keyof S>(key: K) => ({
+    value: search[key],
+    onChange: (value: S[K]) => set(key, value),
+  });
+  const tick = (key: keyof S) => ({
+    checked: search[key] === true,
+    onChange: (checked: boolean) => set(key, checked || undefined),
+  });
+  return { search, setSearch, field, tick };
 }

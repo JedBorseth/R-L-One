@@ -158,7 +158,9 @@ function OnTimeTile({
   month,
   today,
 }: NonNullable<MorningNumbers["onTime"]> & { readonly today: string }) {
-  const ownLate = week.overdue - week.carriedOver;
+  const carried = week.carriedOver ?? 0;
+  const carriedIn = month.carriedOver ?? 0;
+  const ownLate = week.overdue - carried;
   return (
     <Tile
       label="On-time shipping"
@@ -173,7 +175,7 @@ function OnTimeTile({
           : `${formatInteger(week.onTime)} of ${formatInteger(week.delivered + week.overdue)} on or before due`}
       </p>
       {ownLate > 0 && <p>{formatInteger(ownLate)} late and not all shipped, counted as late</p>}
-      {week.carriedOver > 0 && <p>{carriedOverText(week.carriedOver, week.from)}</p>}
+      {carried > 0 && <p>{carriedOverText(carried, week.from)}</p>}
       <p>
         This month{" "}
         {month.rate === null ? (
@@ -184,7 +186,7 @@ function OnTimeTile({
             {`(${formatInteger(month.onTime)}/${formatInteger(month.delivered + month.overdue)})`}
           </>
         )}
-        {month.carriedOver > 0 && ` · ${carriedOverText(month.carriedOver, month.from)}`}
+        {carriedIn > 0 && ` · ${carriedOverText(carriedIn, month.from)}`}
       </p>
     </Tile>
   );

@@ -7,7 +7,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, whyColumn } from "@/components/report/report";
-import { dateColumn, quantity } from "@/components/report/report-columns";
+import { dateColumn, descriptionColumn, quantity } from "@/components/report/report-columns";
 import {
   DateRangeFilter,
   dayFilename,
@@ -67,12 +67,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   },
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Item", value: (l) => l.partNo, priority: 1 },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    className: "max-w-48 truncate",
-    priority: 3,
-  },
+  { ...descriptionColumn, className: "max-w-48 truncate", priority: 3 },
   dateColumn("Due", (l) => l.dueOn),
   dateColumn("Last shipped", (l) => l.shippedOn),
   {
@@ -82,12 +77,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     priority: 1,
   },
   dateColumn("Delivered", (l) => l.deliveredOn),
-  {
-    header: "To ship",
-    value: (l) => (l.toShip > 0 ? l.toShip : null),
-    ...quantity,
-    priority: 3,
-  },
+  { header: "To ship", value: (l) => (l.toShip > 0 ? l.toShip : null), ...quantity, priority: 3 },
   {
     header: "Result",
     value: (l) => results[l.result].label,
@@ -104,7 +94,7 @@ const byResult: ReportGrouping<Line> = {
 
 /** What the dashboard's On-time shipping counts, a row each (docs/sales.md, "On time"). */
 function OnTimeShippingPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const range = reportRange(search);
   const customerCode = codeOf(search.customer);
   const atom = onTimeDeliveriesQuery({ ...range, ...(customerCode ? { customerCode } : {}) });
@@ -128,10 +118,7 @@ function OnTimeShippingPage() {
       filters={
         <>
           <DateRangeFilter labels={["Shipped from", "To"]} range={range} onChange={setSearch} />
-          <CustomerFilter
-            value={search.customer}
-            onChange={(customer) => setSearch({ customer })}
-          />
+          <CustomerFilter {...field("customer")} />
         </>
       }
       summary={

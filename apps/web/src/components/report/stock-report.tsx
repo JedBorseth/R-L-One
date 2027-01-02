@@ -1,7 +1,10 @@
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { createContext, type ReactNode, useContext } from "react";
 import { ListHead } from "@/components/data-table/frozen";
 import { FilterBar } from "@/components/filters";
 import { Page } from "@/components/page";
+import { QueryView } from "@/components/query-view";
 import { Card, CardContent } from "@/components/ui/card";
 import { todayIso } from "@/lib/format";
 import { ReportActions, type ReportColumn, ReportTable } from "./report";
@@ -10,10 +13,15 @@ import { printTable } from "./report-print";
 import { ReportNotes } from "./valuation-notes";
 
 /** The report's name and what it shows, for its printed copy. */
-const StockReportContext = createContext<{ readonly title: string; readonly description: string }>({
-  title: "Stock report",
-  description: "",
-});
+const StockReportContext = createContext({ title: "Stock report", description: "" });
+
+interface StockReportPageProps {
+  readonly title: string;
+  readonly description: string;
+  readonly actions?: ReactNode;
+  readonly filters: ReactNode;
+  readonly children?: ReactNode;
+}
 
 export function StockReportPage({
   title,
@@ -21,13 +29,7 @@ export function StockReportPage({
   actions,
   filters,
   children,
-}: {
-  readonly title: string;
-  readonly description: string;
-  readonly actions?: ReactNode;
-  readonly filters: ReactNode;
-  readonly children: ReactNode;
-}) {
+}: StockReportPageProps) {
   return (
     <StockReportContext.Provider value={{ title, description }}>
       <Page title={title} description={description} actions={actions}>
@@ -37,6 +39,38 @@ export function StockReportPage({
         {children}
       </Page>
     </StockReportContext.Provider>
+  );
+}
+
+interface StockReportResultProps<T> {
+  readonly name: string;
+  /** The table's accessible name; by default `name`. */
+  readonly title?: string;
+  readonly rows: ReadonlyArray<T>;
+  readonly columns: ReadonlyArray<ReportColumn<T>>;
+  readonly rowKey: (row: T) => string | number;
+  /** What the report was run for, e.g. ["As at 12/14/26", "Stock board only"]. */
+  readonly criteria: ReadonlyArray<string>;
+  readonly notes?: ReadonlyArray<ReportNote>;
+  readonly summary?: ReactNode;
+  readonly empty: string;
+}
+
+/** A stock report of one table: its page, its query and what that answered. */
+export function StockReport<A, T>({
+  atom,
+  result,
+  children,
+  ...page
+}: StockReportPageProps & {
+  readonly atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>;
+  readonly result: (data: A) => StockReportResultProps<T>;
+}) {
+  return (
+    <StockReportPage {...page}>
+      <QueryView atom={atom}>{(data) => <StockReportResult {...result(data)} />}</QueryView>
+      {children}
+    </StockReportPage>
   );
 }
 
@@ -50,19 +84,7 @@ export function StockReportResult<T>({
   notes = [],
   summary,
   empty,
-}: {
-  readonly name: string;
-  /** The table's accessible name; by default `name`. */
-  readonly title?: string;
-  readonly rows: ReadonlyArray<T>;
-  readonly columns: ReadonlyArray<ReportColumn<T>>;
-  readonly rowKey: (row: T) => string | number;
-  /** What the report was run for, e.g. ["As at 12/14/26", "Stock board only"]. */
-  readonly criteria: ReadonlyArray<string>;
-  readonly notes?: ReadonlyArray<ReportNote>;
-  readonly summary?: ReactNode;
-  readonly empty: string;
-}) {
+}: StockReportResultProps<T>) {
   const report = useContext(StockReportContext);
   const key = (row: T) => String(rowKey(row));
   return (

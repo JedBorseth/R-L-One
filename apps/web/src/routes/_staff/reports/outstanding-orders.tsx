@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-orders")({
 
 /** OrderlineBOX's Outstanding Orders (PCKp050). */
 function OutstandingOrdersPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field, tick } = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
   const byOrdered = search.sort === "ordered";
   const { input, due, customers } = outstandingFilters(search);
@@ -82,21 +82,12 @@ function OutstandingOrdersPage() {
           <CustomerRangeFilter value={search} onChange={setSearch} />
           <SelectFilter
             label="Sort by"
-            value={search.sort}
+            {...field("sort")}
             options={[["ordered", "Order date"]]}
             allLabel="Due date"
-            onChange={(sort) => setSearch({ sort })}
           />
-          <CheckboxFilter
-            label="Part shipped only"
-            checked={search.partDespatched ?? false}
-            onChange={(checked) => setSearch({ partDespatched: checked || undefined })}
-          />
-          <CheckboxFilter
-            label="Show routing"
-            checked={search.routing ?? false}
-            onChange={(checked) => setSearch({ routing: checked || undefined })}
-          />
+          <CheckboxFilter label="Part shipped only" {...tick("partDespatched")} />
+          <CheckboxFilter label="Show routing" {...tick("routing")} />
         </>
       }
     />

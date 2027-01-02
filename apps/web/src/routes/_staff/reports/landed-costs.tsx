@@ -71,7 +71,7 @@ const landedNotes = (rows: ReadonlyArray<LandedCost>) =>
   ]);
 
 function LandedCostsPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const from = (search.from ?? addDays(todayIso(), -90)) as IsoDate;
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
@@ -96,10 +96,7 @@ function LandedCostsPage() {
       filters={
         <>
           <DateRangeFilter label="Ordered" range={{ from, to }} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
+          <SupplierFilter {...field("supplier")} />
         </>
       }
     />

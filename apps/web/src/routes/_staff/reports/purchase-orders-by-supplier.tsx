@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_staff/reports/purchase-orders-by-supplie
 
 /** OrderlineBOX's P/Orders by Supplier (PCKp040). */
 function PurchaseOrdersBySupplierPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field, tick } = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");
 
   const range = reportRange(search);
@@ -90,15 +90,8 @@ function PurchaseOrdersBySupplierPage() {
       filters={
         <>
           <DateRangeFilter label="Ordered" range={range} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
-          <CheckboxFilter
-            label="Outstanding only"
-            checked={search.outstanding ?? false}
-            onChange={(checked) => setSearch({ outstanding: checked || undefined })}
-          />
+          <SupplierFilter {...field("supplier")} />
+          <CheckboxFilter label="Outstanding only" {...tick("outstanding")} />
         </>
       }
     />

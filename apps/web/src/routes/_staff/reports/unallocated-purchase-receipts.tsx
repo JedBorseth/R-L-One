@@ -16,7 +16,7 @@ import { moneyIn } from "@/components/money-in";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, sumKnown } from "@/components/report/report";
-import { amount, quantity } from "@/components/report/report-columns";
+import { amount, descriptionColumn, quantity } from "@/components/report/report-columns";
 import { dayFilename } from "@/components/report/report-filters";
 import {
   counted,
@@ -89,15 +89,27 @@ type Unmatched = Pick<
   readonly receipt: Pick<UnallocatedReceipt, "grnNo" | "lineNo" | "receivedOn"> | null;
 };
 
-const ofReceipt = (r: UnallocatedReceipt): Unmatched => ({
-  ...r,
-  kind: "received",
+const nothing = {
+  partNo: null,
+  lineNo: null,
+  supplierAdviceNo: "",
+  receivedQty: null,
+  allocatedQty: null,
+  unallocatedQty: null,
   notReceivedQty: null,
   invoices: [],
+  receipt: null,
+};
+
+const ofReceipt = (r: UnallocatedReceipt): Unmatched => ({
+  ...nothing,
+  ...r,
+  kind: "received",
   key: String(r.grnLineId),
-  receipt: { grnNo: r.grnNo, lineNo: r.lineNo, receivedOn: r.receivedOn },
+  receipt: r,
 });
 const ofBilled = (b: BilledNotReceivedLine): Unmatched => ({
+  ...nothing,
   ...b,
   kind: "invoiced",
   key: `billed-${b.kind}-${b.poLineId}-${b.returnId ?? ""}`,
@@ -105,35 +117,17 @@ const ofBilled = (b: BilledNotReceivedLine): Unmatched => ({
     b.kind === "returned"
       ? `Sent back, not credited yet: ${purchaseLineText(b)}`
       : purchaseLineText(b),
-  receipt: null,
-  supplierAdviceNo: "",
-  receivedQty: null,
-  allocatedQty: null,
-  unallocatedQty: null,
   notReceivedQty: b.quantity,
   unallocatedValue: b.value,
 });
 const ofCharge = (c: UnbilledPurchaseCharge): Unmatched => ({
+  ...nothing,
+  ...c,
   kind: "received",
-  notReceivedQty: null,
-  invoices: [],
-  lineNo: null,
   key: `charge-${c.id}`,
-  receipt: null,
-  supplierAdviceNo: "",
-  supplierCode: c.supplierCode,
-  supplierName: c.supplierName,
-  poNo: c.poNo,
-  partNo: null,
   description: `Charge: ${c.description}`,
-  receivedQty: null,
-  allocatedQty: null,
-  unallocatedQty: null,
   unitCode: "",
   unallocatedValue: c.value,
-  currencyCode: c.currencyCode,
-  exchangeRate: c.exchangeRate,
-  homeValue: c.homeValue,
 });
 
 /** Both as at a day: the rows, and figures that cover every line and charge. */
@@ -271,24 +265,9 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
     cell: (r) => boardSize(r.partNo) ?? r.partNo ?? "",
     priority: 2,
   },
-  {
-    header: "Description",
-    value: (r) => r.description,
-    className: "max-w-xs truncate",
-    priority: 1,
-  },
-  {
-    header: "Received qty",
-    value: (r) => r.receivedQty,
-    ...quantity,
-    priority: 2,
-  },
-  {
-    header: "Invoiced qty",
-    value: (r) => r.allocatedQty,
-    ...quantity,
-    priority: 2,
-  },
+  { ...descriptionColumn, priority: 1 },
+  { header: "Received qty", value: (r) => r.receivedQty, ...quantity, priority: 2 },
+  { header: "Invoiced qty", value: (r) => r.allocatedQty, ...quantity, priority: 2 },
   { header: "Not invoiced", value: (r) => r.unallocatedQty, ...quantity },
   { header: "Not received", value: (r) => r.notReceivedQty, ...quantity },
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode), priority: 2 },
@@ -298,12 +277,7 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
     cell: (r) => moneyIn(r.unallocatedValue, r),
     numeric: true,
   },
-  {
-    header: "Home value",
-    value: (r) => r.homeValue ?? NO_RATE,
-    ...amount,
-    total: sameKindTotal,
-  },
+  { header: "Home value", value: (r) => r.homeValue ?? NO_RATE, ...amount, total: sameKindTotal },
 ];
 
 /**
@@ -313,7 +287,7 @@ const columns: ReadonlyArray<ReportColumn<Unmatched>> = [
  * goods billed that did not come, or went back and are not credited yet.
  */
 function UnallocatedPurchaseReceiptsPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const asOf = (search.asOf ?? todayIso()) as IsoDate;
   const supplierCode = codeOf(search.supplier);
   const { show } = search;
@@ -362,10 +336,7 @@ function UnallocatedPurchaseReceiptsPage() {
       filters={
         <>
           <DateFilter label="As at" value={asOf} onChange={(next) => setSearch({ asOf: next })} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
+          <SupplierFilter {...field("supplier")} />
           <SelectFilter
             label="Show"
             allLabel="Both"

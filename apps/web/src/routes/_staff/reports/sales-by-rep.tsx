@@ -87,7 +87,7 @@ const invoiceColumns: ReadonlyArray<ReportColumn<RepInvoice & { repName: string 
 ];
 
 function SalesByRepPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   const range = reportRange(search);
 
   return (

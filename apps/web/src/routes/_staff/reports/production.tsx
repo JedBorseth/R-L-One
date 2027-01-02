@@ -50,7 +50,11 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     header: "Operator",
     value: (l) => [operatorText(l), ...(l.helperNames ?? [])].filter(Boolean).join(" + "),
   },
-  { header: "Crew", value: (l) => l.crewSize ?? "", numeric: true },
+  {
+    header: "Crew",
+    value: (l) => l.crewSize ?? "",
+    numeric: true,
+  },
   { header: "Machine", value: (l) => l.machineCode },
   jobColumn,
   { header: "Op", value: stepText },
@@ -78,7 +82,7 @@ const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
 };
 
 function ProductionReportPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   return (
     <ReportPage
       title="Production report"

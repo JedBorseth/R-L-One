@@ -42,11 +42,7 @@ const columns: ReadonlyArray<ReportColumn<ValuationLine>> = [
   { header: "Std labour h", value: (l) => l.stdLabourHours, ...hours },
   { header: "Labour value", value: (l) => (hasNoRate(l) ? "No rate" : l.labourValue), ...money },
   { header: "Fixed overhead", value: (l) => l.fixedOverheadValue, ...money },
-  {
-    header: "Total value",
-    value: (l) => roundTo(l.labourValue + l.fixedOverheadValue),
-    ...money,
-  },
+  { header: "Total value", value: (l) => roundTo(l.labourValue + l.fixedOverheadValue), ...money },
 ];
 
 const groupBy: Record<(typeof analyses)[number], ReportGrouping<ValuationLine>> = {
@@ -61,7 +57,7 @@ const groupBy: Record<(typeof analyses)[number], ReportGrouping<ValuationLine>> 
 };
 
 function ProductionValuationPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field, tick } = useReportSearch(Route);
   const by = search.by ?? "machine";
   return (
     <ReportPage
@@ -91,18 +87,8 @@ function ProductionValuationPage() {
       filters={
         <>
           <ProductionFilters search={search} setSearch={setSearch} />
-          <SelectFilter
-            label="By"
-            value={search.by}
-            options={[["job", "Job"]]}
-            allLabel="Machine"
-            onChange={(next) => setSearch({ by: next })}
-          />
-          <CheckboxFilter
-            label="Full crew in setup"
-            checked={search.fullCrew ?? false}
-            onChange={(fullCrew) => setSearch({ fullCrew: fullCrew || undefined })}
-          />
+          <SelectFilter label="By" {...field("by")} options={[["job", "Job"]]} allLabel="Machine" />
+          <CheckboxFilter label="Full crew in setup" {...tick("fullCrew")} />
         </>
       }
     />

@@ -8,7 +8,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { SelectFilter } from "@/components/filters";
 import type { StockJobStart } from "@/components/production/new-stock-job-dialog";
-import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import {
   customerColumn,
@@ -21,7 +20,7 @@ import {
   partsCriteria,
   partsPayload,
 } from "@/components/report/stock-filters";
-import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { StockReport } from "@/components/report/stock-report";
 import { useReportSearch } from "@/components/report/use-report-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,7 +82,7 @@ const columns: ReadonlyArray<ReportColumn<FinishedCoverLine>> = [
 
 /** What to make for stock (docs/departures.md, "Finished stock has a cover review"). */
 function FinishedStockCoverPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   const canMake = useAccess().canCall("createStockWorksOrder");
   const [job, setJob] = useState<StockJobStart | null>(null);
   const all = search.show === "all";
@@ -97,7 +96,7 @@ function FinishedStockCoverPage() {
   );
 
   return (
-    <StockReportPage
+    <StockReport
       title="Finished stock cover"
       description={`Finished items kept in stock: how fast they are used and how long the stock lasts, against their minimum and maximum. ${FINISHED_COVER_BASIS} Available is free stock plus what is on order and on stock jobs.`}
       filters={
@@ -112,58 +111,51 @@ function FinishedStockCoverPage() {
           <FinishedPartsFilter search={search} setSearch={setSearch} />
         </>
       }
+      atom={atom}
+      result={(rows) => ({
+        name: "finished-stock-cover",
+        rows,
+        columns: canMake
+          ? [
+              ...columns,
+              {
+                header: "",
+                value: () => null,
+                cell: (l) =>
+                  l.suggestedQty > 0 ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Raise a stock job for ${l.partNo}`}
+                      onClick={() =>
+                        setJob({
+                          part: {
+                            id: l.partId,
+                            partNo: l.partNo,
+                            description: l.description,
+                          },
+                          quantity: l.suggestedQty,
+                        })
+                      }
+                    >
+                      Raise stock job
+                    </Button>
+                  ) : null,
+              },
+            ]
+          : columns,
+        rowKey: (l: FinishedCoverLine) => l.partId,
+        criteria: [all ? "Every stocked item" : "Outside its levels", ...partsCriteria(search)],
+        empty: all
+          ? "No finished items are kept in stock."
+          : "Every item with levels is inside them.",
+      })}
     >
-      <QueryView atom={atom}>
-        {(rows) => (
-          <StockReportResult
-            name="finished-stock-cover"
-            rows={rows}
-            columns={
-              canMake
-                ? [
-                    ...columns,
-                    {
-                      header: "",
-                      value: () => null,
-                      cell: (l) =>
-                        l.suggestedQty > 0 ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Raise a stock job for ${l.partNo}`}
-                            onClick={() =>
-                              setJob({
-                                part: {
-                                  id: l.partId,
-                                  partNo: l.partNo,
-                                  description: l.description,
-                                },
-                                quantity: l.suggestedQty,
-                              })
-                            }
-                          >
-                            Raise stock job
-                          </Button>
-                        ) : null,
-                    },
-                  ]
-                : columns
-            }
-            rowKey={(l) => l.partId}
-            criteria={[all ? "Every stocked item" : "Outside its levels", ...partsCriteria(search)]}
-            empty={
-              all
-                ? "No finished items are kept in stock."
-                : "Every item with levels is inside them."
-            }
-          />
-        )}
-      </QueryView>
       <NewStockJobDialog
         open={job !== null}
         start={job ?? undefined}
         onOpenChange={(open) => !open && setJob(null)}
       />
-    </StockReportPage>
+    </StockReport>
   );
 }

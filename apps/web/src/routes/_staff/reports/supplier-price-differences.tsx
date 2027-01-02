@@ -6,7 +6,12 @@ import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { codeOf } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
-import { bySupplier, dateColumn, money } from "@/components/report/report-columns";
+import {
+  bySupplier,
+  dateColumn,
+  descriptionColumn,
+  money,
+} from "@/components/report/report-columns";
 import {
   DateRangeFilter,
   dayFilename,
@@ -82,12 +87,7 @@ const columns: ReadonlyArray<ReportColumn<PurchaseVariance>> = [
     cell: (r) => (r.worksOrderNo === null ? "—" : <JobLink woNo={r.worksOrderNo} />),
   },
   { header: "Part", value: (r) => r.partNo ?? "", priority: 3 },
-  {
-    header: "Description",
-    value: (r) => r.description,
-    className: "max-w-xs truncate",
-    priority: 1,
-  },
+  { ...descriptionColumn, priority: 1 },
   {
     header: "Quantity",
     priority: 3,
@@ -154,7 +154,7 @@ const differenceNotes = (rows: ReadonlyArray<PurchaseVariance>) =>
 
 /** What suppliers billed off the PO price, and extra charges, over invoice dates. */
 function SupplierPriceDifferencesPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const { from } = reportRange(search);
   const to = search.to as IsoDate | undefined;
   const supplierCode = codeOf(search.supplier);
@@ -185,10 +185,7 @@ function SupplierPriceDifferencesPage() {
       filters={
         <>
           <DateRangeFilter label="Invoiced" range={{ from, to }} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
+          <SupplierFilter {...field("supplier")} />
           <SelectFilter
             label="Group by"
             allLabel="Supplier"

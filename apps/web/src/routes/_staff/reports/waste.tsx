@@ -82,7 +82,7 @@ const byMachine = ({ machines }: ProductionWaste): ReportGrouping<WasteLine> => 
  * rate. OrderlineBOX records scrap on its bookings with no report of it by reason.
  */
 function WastePage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const byReasons = search.group === "reason";
   return (
     <ReportPage
@@ -113,10 +113,9 @@ function WastePage() {
           <ProductionFilters search={search} setSearch={setSearch} />
           <SelectFilter
             label="By"
-            value={search.group}
+            {...field("group")}
             options={[["reason", "Reason"]]}
             allLabel="Machine"
-            onChange={(next) => setSearch({ group: next })}
           />
         </>
       }

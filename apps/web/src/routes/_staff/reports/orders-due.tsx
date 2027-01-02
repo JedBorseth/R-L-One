@@ -20,6 +20,7 @@ import { codeOf } from "@/components/report/order-report";
 import { ReportActions, type ReportColumn, ReportTable } from "@/components/report/report";
 import {
   customerColumn,
+  descriptionColumn,
   money,
   partColumn,
   quantity,
@@ -84,7 +85,7 @@ const DESCRIPTION =
 const deliveryKey = (r: OrderDueRow) => `${r.lineId}-${r.callOffSeq ?? 0}`;
 
 function OrdersDuePage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
   const by: OrdersDueGroupBy = search.by ?? "customer";
   const measure: OrdersDueMeasure = showPrices && search.measure === "value" ? "value" : "quantity";
@@ -255,7 +256,7 @@ function Analysis({
     },
     { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
     { ...partColumn, header: "Item" },
-    { header: "Description", value: (r) => r.description, className: "max-w-56 truncate" },
+    { ...descriptionColumn, className: "max-w-56 truncate" },
     worksOrderColumn,
     { header: "Machine", priority: 2, value: (r) => r.machineCode ?? "" },
     { header: "Due qty", value: (r) => r.quantity, ...quantity, total: "sum" },

@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-purchase-order
 
 /** OrderlineBOX's Outstanding P/Orders (PCKp025). */
 function OutstandingPurchaseOrdersPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");
   const byOrdered = search.sort === "ordered";
   const dateName = byOrdered ? "Ordered" : "Due";
@@ -80,22 +80,13 @@ function OutstandingPurchaseOrdersPage() {
         <>
           <SelectFilter
             label="Sequence"
-            value={search.sort}
+            {...field("sort")}
             options={[["ordered", "Order date"]]}
             allLabel="Due date"
-            onChange={(sort) => setSearch({ sort })}
           />
           <DateRangeFilter label={dateName} range={search} onChange={setSearch} clearable />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
-          <SelectFilter
-            label="Category"
-            value={search.category}
-            options={purchaseOrderCategories}
-            onChange={(category) => setSearch({ category })}
-          />
+          <SupplierFilter {...field("supplier")} />
+          <SelectFilter label="Category" {...field("category")} options={purchaseOrderCategories} />
         </>
       }
     />

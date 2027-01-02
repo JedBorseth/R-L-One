@@ -6,7 +6,12 @@ import { moneyIn } from "@/components/money-in";
 import { returnKind } from "@/components/purchasing/supplier-returns";
 import { codeOf } from "@/components/report/order-report";
 import type { ReportColumn } from "@/components/report/report";
-import { bySupplier, dateColumn, quantity } from "@/components/report/report-columns";
+import {
+  bySupplier,
+  dateColumn,
+  descriptionColumn,
+  quantity,
+} from "@/components/report/report-columns";
 import {
   DateRangeFilter,
   dayFilename,
@@ -52,7 +57,7 @@ const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
     ),
   },
   { header: "Part", value: (r) => r.partNo ?? "" },
-  { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },
+  descriptionColumn,
   { header: "Quantity", value: (r) => r.quantity, ...quantity },
   { header: "Unit", value: (r) => r.unitCode, cell: (r) => unitCount(r.unitCode) },
   { header: "How", value: returnKind },
@@ -68,7 +73,7 @@ const valueColumn: ReportColumn<SupplierReturn> = {
 
 /** OrderlineBOX's Supplier Returns (`PCKp062`). */
 function SupplierReturnsReportPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");
   const range = reportRange(search);
   const supplierCode = codeOf(search.supplier);
@@ -97,10 +102,7 @@ function SupplierReturnsReportPage() {
       filters={
         <>
           <DateRangeFilter label="Returned" range={range} onChange={setSearch} />
-          <SupplierFilter
-            value={search.supplier}
-            onChange={(supplier) => setSearch({ supplier })}
-          />
+          <SupplierFilter {...field("supplier")} />
         </>
       }
     />

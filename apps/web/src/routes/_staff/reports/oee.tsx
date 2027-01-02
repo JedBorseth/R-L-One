@@ -107,7 +107,7 @@ function OeeCell({ value }: { readonly value: number | null }) {
 
 /** Availability x performance x quality, as rl-erp works it out. OrderlineBOX has no OEE. */
 function OeePage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   return (
     <ReportPage
       title="OEE by machine"

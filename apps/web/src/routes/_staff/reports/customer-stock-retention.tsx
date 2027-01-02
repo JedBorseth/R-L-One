@@ -2,7 +2,6 @@ import type { IsoDate, RetainedPallet } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { DateFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import {
   amount,
@@ -18,7 +17,7 @@ import {
   partsCriteria,
   partsPayload,
 } from "@/components/report/stock-filters";
-import { ReportFigure, StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { ReportFigure, StockReport } from "@/components/report/stock-report";
 import { useReportSearch } from "@/components/report/use-report-search";
 import { useAccess } from "@/lib/access";
 import { addDays, date, formatMoney, qty, todayIso } from "@/lib/format";
@@ -82,7 +81,7 @@ const sinceImportNotes = (pallets: number) =>
   );
 
 function CustomerStockRetentionPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
 
   const showCosts = useAccess().can("costs.view");
   const before = (search.before ?? addDays(todayIso(), -90)) as IsoDate;
@@ -96,7 +95,7 @@ function CustomerStockRetentionPage() {
   );
 
   return (
-    <StockReportPage
+    <StockReport
       title="Customer stock retention"
       description="Customer pallets still held that were booked into stock on or before a date, oldest first."
       filters={
@@ -109,33 +108,29 @@ function CustomerStockRetentionPage() {
           <FinishedPartsFilter search={search} setSearch={setSearch} />
         </>
       }
-    >
-      <QueryView atom={atom}>
-        {(pallets) => (
-          <StockReportResult
-            name="customer-stock-retention"
-            rows={pallets}
-            columns={showCosts ? [...columns, ...costColumns] : columns}
-            rowKey={(p) => p.palletId}
-            criteria={[`Booked on or before ${date(before)}`, ...partsCriteria(search)]}
-            summary={
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-8">
-                  {showCosts && (
-                    <ReportFigure
-                      label="Value held"
-                      value={formatMoney(pallets.reduce((sum, p) => sum + p.value, 0))}
-                    />
-                  )}
-                  <ReportFigure label="Pallets" value={qty(pallets.length)} />
-                </div>
-              </div>
-            }
-            notes={sinceImportNotes(pallets.filter((p) => p.sinceImport).length)}
-            empty="No customer stock held from before that date."
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(pallets) => ({
+        name: "customer-stock-retention",
+        rows: pallets,
+        columns: showCosts ? [...columns, ...costColumns] : columns,
+        rowKey: (p: RetainedPallet) => p.palletId,
+        criteria: [`Booked on or before ${date(before)}`, ...partsCriteria(search)],
+        summary: (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-8">
+              {showCosts && (
+                <ReportFigure
+                  label="Value held"
+                  value={formatMoney(pallets.reduce((sum, p) => sum + p.value, 0))}
+                />
+              )}
+              <ReportFigure label="Pallets" value={qty(pallets.length)} />
+            </div>
+          </div>
+        ),
+        notes: sinceImportNotes(pallets.filter((p) => p.sinceImport).length),
+        empty: "No customer stock held from before that date.",
+      })}
+    />
   );
 }

@@ -99,7 +99,7 @@ const byMachine = (availability: Availability): ReportGrouping<Line> => ({
 });
 
 function ProductionEfficiencyPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const byOperators = search.by === "operator";
   return (
     <ReportPage
@@ -134,16 +134,14 @@ function ProductionEfficiencyPage() {
               label="Cost centre"
               allLabel="All cost centres"
               atom={costCentresAtom}
-              value={search.costCentre}
-              onChange={(costCentre) => setSearch({ costCentre })}
+              {...field("costCentre")}
             />
           </ClientOnly>
           <SelectFilter
             label="By"
-            value={search.by}
+            {...field("by")}
             options={[["operator", "Operator"]]}
             allLabel="Machine"
-            onChange={(next) => setSearch({ by: next })}
           />
         </>
       }

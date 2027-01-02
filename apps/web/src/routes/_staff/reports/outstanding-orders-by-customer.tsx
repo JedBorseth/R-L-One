@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_staff/reports/outstanding-orders-by-cust
 
 /** OrderlineBOX's Outstanding Orders by Customer (SOPp022). */
 function OutstandingByCustomerPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
   const showPrices = useAccess().can("prices.view");
   // Staff who can't see prices see free stock.
   const show = showPrices ? (search.show ?? "value") : "stock";

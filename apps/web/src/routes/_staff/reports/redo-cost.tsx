@@ -4,7 +4,7 @@ import { CustomerFilter } from "@/components/account-filter";
 import { ComplaintLink, CustomerReturnLink, OrderLink } from "@/components/links";
 import { codeOf } from "@/components/report/order-report";
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
-import { jobColumn, money } from "@/components/report/report-columns";
+import { descriptionColumn, jobColumn, money } from "@/components/report/report-columns";
 import {
   DateRangeFilter,
   rangeFilename,
@@ -33,12 +33,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Status", value: (l) => statusText(l.status), priority: 2 },
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Item", value: (l) => l.partNo },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    className: "max-w-48 truncate",
-    priority: 3,
-  },
+  { ...descriptionColumn, className: "max-w-48 truncate", priority: 3 },
   {
     header: "Because of",
     value: because,
@@ -75,7 +70,7 @@ const csvColumns: ReadonlyArray<ReportColumn<Line>> = [
 
 /** The material that went into making goods again, by week (docs/departures.md, "Complaints"). */
 function RedoCostPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const range = reportRange(search);
   const customerCode = codeOf(search.customer);
   return (
@@ -99,10 +94,7 @@ function RedoCostPage() {
       filters={
         <>
           <DateRangeFilter label="Issued" range={range} onChange={setSearch} />
-          <CustomerFilter
-            value={search.customer}
-            onChange={(customer) => setSearch({ customer })}
-          />
+          <CustomerFilter {...field("customer")} />
         </>
       }
       footer={

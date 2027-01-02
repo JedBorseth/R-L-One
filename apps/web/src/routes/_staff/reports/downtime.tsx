@@ -80,7 +80,7 @@ function DownHoursChart({
 
 /** OrderlineBOX keeps downtime on its bookings but has no report of it: this is rl-erp's pareto. */
 function DowntimePage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const showCosts = useAccess().can("costs.view");
   const byMachines = search.group === "machine";
   return (
@@ -126,10 +126,9 @@ function DowntimePage() {
           <ProductionFilters search={search} setSearch={setSearch} />
           <SelectFilter
             label="By"
-            value={search.group}
+            {...field("group")}
             options={[["machine", "Machine"]]}
             allLabel="Reason"
-            onChange={(next) => setSearch({ group: next })}
           />
         </>
       }

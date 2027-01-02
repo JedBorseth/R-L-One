@@ -1,7 +1,6 @@
 import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { SpecLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import {
   customerColumn,
@@ -17,7 +16,7 @@ import {
   partsCriteria,
   partsPayload,
 } from "@/components/report/stock-filters";
-import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { StockReport } from "@/components/report/stock-report";
 import {
   AsAtFilter,
   NoCostFilter,
@@ -65,7 +64,7 @@ const columns = (totalValue: number): ReadonlyArray<ReportColumn<FinishedValuati
 ];
 
 function FinishedValuationPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch } = useReportSearch(Route);
 
   const asAt = (search.asAt ?? todayIso()) as IsoDate;
   const atom = RlOneClient.query(
@@ -79,7 +78,7 @@ function FinishedValuationPage() {
   );
 
   return (
-    <StockReportPage
+    <StockReport
       title="Finished parts stock valuation"
       actions={<AdjustStockAction quiet />}
       description="Customer stock on hand at the end of a day, rebuilt from the stock audit, with each part's last movement."
@@ -90,32 +89,24 @@ function FinishedValuationPage() {
           <NoCostFilter search={search} setSearch={setSearch} />
         </>
       }
-    >
-      <QueryView atom={atom}>
-        {(valuation) => (
-          <StockReportResult
-            name="finished-stock-valuation"
-            rows={valuation.lines}
-            columns={columns(valuation.totalValue)}
-            rowKey={(l) => l.partId}
-            criteria={[
-              `As at ${date(valuation.asAt)}`,
-              `Total value ${totalValueText(valuation)}`,
-              ...partsCriteria(search),
-              ...(search.noCost ? ["Only stock at no cost"] : []),
-            ]}
-            notes={valuationNotes(valuation, search.noCost ?? false)}
-            summary={
-              <ValuationSummary valuation={valuation} search={search} setSearch={setSearch} />
-            }
-            empty={
-              search.noCost
-                ? "No finished stock held at no cost."
-                : "No finished stock held at that date."
-            }
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(valuation) => ({
+        name: "finished-stock-valuation",
+        rows: valuation.lines,
+        columns: columns(valuation.totalValue),
+        rowKey: (l: FinishedValuationLine) => l.partId,
+        criteria: [
+          `As at ${date(valuation.asAt)}`,
+          `Total value ${totalValueText(valuation)}`,
+          ...partsCriteria(search),
+          ...(search.noCost ? ["Only stock at no cost"] : []),
+        ],
+        notes: valuationNotes(valuation, search.noCost ?? false),
+        summary: <ValuationSummary valuation={valuation} search={search} setSearch={setSearch} />,
+        empty: search.noCost
+          ? "No finished stock held at no cost."
+          : "No finished stock held at that date.",
+      })}
+    />
   );
 }

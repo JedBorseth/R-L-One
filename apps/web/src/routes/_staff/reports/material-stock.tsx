@@ -3,11 +3,10 @@ import { materialKinds, materialStockShows } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckboxFilter, SearchFilter, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
-import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import { descriptionColumn, quantity } from "@/components/report/report-columns";
 import { PartRangeFilter, partsCriteria, partsPayload } from "@/components/report/stock-filters";
-import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { StockReport } from "@/components/report/stock-report";
 import { useReportSearch } from "@/components/report/use-report-search";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { categoryLabels } from "@/components/stock/model";
@@ -60,7 +59,7 @@ const columns: ReadonlyArray<ReportColumn<MaterialStockLine>> = [
 ];
 
 function MaterialStockPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field, tick } = useReportSearch(Route);
 
   const atom = RlOneClient.query(
     "materialStockList",
@@ -82,7 +81,7 @@ function MaterialStockPage() {
   ];
 
   return (
-    <StockReportPage
+    <StockReport
       title="Material stock list"
       actions={<AdjustStockAction quiet />}
       description="Stock, on order and what open jobs still need. Set aside is board that came other than ordered and is not accepted. Available = stock − set aside + on order − required; below zero is short."
@@ -98,12 +97,7 @@ function MaterialStockPage() {
             allLabel={showLabels.held}
             onChange={(value) => setSearch({ show: value })}
           />
-          <SelectFilter
-            label="Kind"
-            value={search.kind}
-            options={materialKinds}
-            onChange={(value) => setSearch({ kind: value })}
-          />
+          <SelectFilter label="Kind" {...field("kind")} options={materialKinds} />
           <SearchFilter
             label="Part"
             value={search.q ?? ""}
@@ -111,26 +105,18 @@ function MaterialStockPage() {
             onChange={(value) => setSearch({ q: value || undefined })}
           />
           <PartRangeFilter search={search} setSearch={setSearch} />
-          <CheckboxFilter
-            label="Stock sheets only"
-            checked={search.stockBoard ?? false}
-            onChange={(checked) => setSearch({ stockBoard: checked || undefined })}
-          />
+          <CheckboxFilter label="Stock sheets only" {...tick("stockBoard")} />
         </>
       }
-    >
-      <QueryView atom={atom}>
-        {(rows) => (
-          <StockReportResult
-            name="material-stock"
-            rows={rows}
-            columns={columns}
-            rowKey={(l) => l.partId}
-            criteria={criteria}
-            empty="No material matches."
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(rows) => ({
+        name: "material-stock",
+        rows,
+        columns,
+        rowKey: (l: MaterialStockLine) => l.partId,
+        criteria,
+        empty: "No material matches.",
+      })}
+    />
   );
 }

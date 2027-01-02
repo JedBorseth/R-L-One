@@ -118,26 +118,24 @@ function CustomizeForm({
                 <span className="text-muted-foreground block text-xs">{panel.description}</span>
               </label>
               <div className="flex shrink-0 gap-0.5">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Move ${panel.label} up`}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUpIcon />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-7"
-                  aria-label={`Move ${panel.label} down`}
-                  disabled={index === order.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDownIcon />
-                </Button>
+                {(
+                  [
+                    ["up", -1, index === 0, ArrowUpIcon],
+                    ["down", 1, index === order.length - 1, ArrowDownIcon],
+                  ] as const
+                ).map(([way, by, last, Icon]) => (
+                  <Button
+                    key={way}
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={`Move ${panel.label} ${way}`}
+                    disabled={last}
+                    onClick={() => move(index, by)}
+                  >
+                    <Icon />
+                  </Button>
+                ))}
               </div>
             </li>
           );

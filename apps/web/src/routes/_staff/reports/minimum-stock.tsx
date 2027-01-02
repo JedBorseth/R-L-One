@@ -3,7 +3,6 @@ import { minimumStockModes, stockPartKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { SelectFilter } from "@/components/filters";
 import { CustomerCell } from "@/components/purchasing/cells";
-import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import { quantity } from "@/components/report/report-columns";
 import {
@@ -11,7 +10,7 @@ import {
   partsCriteria,
   partsPayload,
 } from "@/components/report/stock-filters";
-import { StockReportPage, StockReportResult } from "@/components/report/stock-report";
+import { StockReport } from "@/components/report/stock-report";
 import { useReportSearch } from "@/components/report/use-report-search";
 import { categoryLabels } from "@/components/stock/model";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
@@ -74,7 +73,7 @@ const columns: ReadonlyArray<ReportColumn<MinimumStockLine>> = [
 ];
 
 function MinimumStockPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
 
   const mode = search.mode ?? "available";
   const atom = RlOneClient.query(
@@ -88,7 +87,7 @@ function MinimumStockPage() {
   );
 
   return (
-    <StockReportPage
+    <StockReport
       title="Minimum stock list"
       description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. On order is for stock, not for a job. Required is open order lines for finished parts, open jobs' sheets for board and pounds for rolls, and what open kits need, whether or not stock is held for them."
       filters={
@@ -104,32 +103,23 @@ function MinimumStockPage() {
             allLabel={modeLabels.available}
             onChange={(value) => setSearch({ mode: value })}
           />
-          <SelectFilter
-            label="Kind"
-            value={search.kind}
-            options={stockPartKinds}
-            onChange={(value) => setSearch({ kind: value })}
-          />
+          <SelectFilter label="Kind" {...field("kind")} options={stockPartKinds} />
           <FinishedPartsFilter search={search} setSearch={setSearch} />
         </>
       }
-    >
-      <QueryView atom={atom}>
-        {(rows) => (
-          <StockReportResult
-            name="minimum-stock"
-            rows={rows}
-            columns={columns}
-            rowKey={(l) => l.partId}
-            criteria={[
-              modeLabels[mode],
-              ...(search.kind ? [label(search.kind)] : []),
-              ...partsCriteria(search),
-            ]}
-            empty="No parts are due to re-order."
-          />
-        )}
-      </QueryView>
-    </StockReportPage>
+      atom={atom}
+      result={(rows) => ({
+        name: "minimum-stock",
+        rows,
+        columns,
+        rowKey: (l: MinimumStockLine) => l.partId,
+        criteria: [
+          modeLabels[mode],
+          ...(search.kind ? [label(search.kind)] : []),
+          ...partsCriteria(search),
+        ],
+        empty: "No parts are due to re-order.",
+      })}
+    />
   );
 }

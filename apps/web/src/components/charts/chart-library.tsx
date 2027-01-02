@@ -36,6 +36,16 @@ interface PointsProps extends ChartProps {
   readonly color?: string;
 }
 
+const frame = ({
+  ariaLabel,
+  height = DEFAULT_HEIGHT,
+  className,
+}: Pick<ChartProps, "ariaLabel" | "height" | "className">) => ({
+  ariaLabel,
+  height,
+  className: cn("rl-chart", className),
+});
+
 const categoryAxis = { ticks: { size: 0 }, line: false } as const;
 const bands = (padding: number) => ({
   scale: () => scaleBand<string>().padding(padding),
@@ -50,12 +60,10 @@ const valueScale = (format: ValueFormat) => ({
 
 export function TrendChart({
   data,
-  ariaLabel,
-  height = DEFAULT_HEIGHT,
   format = formatCompact,
   valueLabel = "Value",
   color = "var(--chart-1)",
-  className,
+  ...rest
 }: PointsProps) {
   const definition = useMemo(
     () =>
@@ -97,24 +105,15 @@ export function TrendChart({
       }),
     [data, format, valueLabel, color],
   );
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
+  return <Chart definition={definition} {...frame(rest)} />;
 }
 
 export function ColumnChart({
   data,
-  ariaLabel,
-  height = DEFAULT_HEIGHT,
   format = formatCompact,
   valueLabel = "Value",
   color = "var(--chart-1)",
-  className,
+  ...rest
 }: PointsProps) {
   const definition = useMemo(
     () =>
@@ -137,23 +136,14 @@ export function ColumnChart({
       }),
     [data, format, valueLabel, color],
   );
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
+  return <Chart definition={definition} {...frame(rest)} />;
 }
 
 export function StackedColumnChart({
   data,
   series,
-  ariaLabel,
-  height = DEFAULT_HEIGHT,
   format = formatCompact,
-  className,
+  ...rest
 }: ChartProps & {
   readonly data: ReadonlyArray<SeriesPoint>;
   readonly series: ReadonlyArray<string>;
@@ -183,23 +173,15 @@ export function StackedColumnChart({
       }),
     [data, series, format],
   );
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
+  return <Chart definition={definition} {...frame(rest)} />;
 }
 
 export function RankChart({
   data,
-  ariaLabel,
   format = formatCompact,
   valueLabel = "Value",
   rowHeight = 30,
-  className,
+  ...rest
 }: Omit<PointsProps, "height" | "color"> & { readonly rowHeight?: number }) {
   const definition = useMemo(
     () =>
@@ -222,12 +204,6 @@ export function RankChart({
       }),
     [data, format, valueLabel],
   );
-  return (
-    <Chart
-      definition={definition}
-      height={rankChartHeight(data.length, rowHeight)}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
+  const height = rankChartHeight(data.length, rowHeight);
+  return <Chart definition={definition} {...frame({ ...rest, height })} />;
 }

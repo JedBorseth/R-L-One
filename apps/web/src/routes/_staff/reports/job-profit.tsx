@@ -5,7 +5,13 @@ import { SelectFilter } from "@/components/filters";
 import { OrderLink } from "@/components/links";
 import { codeOf } from "@/components/report/order-report";
 import { type ReportColumn, type ReportGrouping, roundTo } from "@/components/report/report";
-import { byCustomer, dateColumn, jobColumn, money } from "@/components/report/report-columns";
+import {
+  byCustomer,
+  dateColumn,
+  descriptionColumn,
+  jobColumn,
+  money,
+} from "@/components/report/report-columns";
 import {
   DateRangeFilter,
   rangeFilename,
@@ -72,12 +78,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Customer", value: (l) => l.customerName, className: "max-w-48 truncate" },
   { header: "Rep", value: (l) => l.repName ?? l.repCode ?? "", priority: 2 },
   { header: "Item", value: (l) => l.partNo },
-  {
-    header: "Description",
-    value: (l) => l.description,
-    className: "max-w-48 truncate",
-    priority: 3,
-  },
+  { ...descriptionColumn, className: "max-w-48 truncate", priority: 3 },
   { header: "Sold", value: (l) => l.soldQty, numeric: true, format: formatInteger },
   { header: "Sales", value: (l) => l.sales, ...money },
   { header: "Quoted cost", value: quoted, ...money },
@@ -106,7 +107,7 @@ const groupBy: Record<(typeof groupings)[number], ReportGrouping<Line>> = {
 
 /** OrderlineBOX's Gross Profit Analysis (PCKp035; docs/departures.md, "Job margin and gross profit by job"). */
 function JobProfitPage() {
-  const [search, setSearch] = useReportSearch(Route);
+  const { search, setSearch, field } = useReportSearch(Route);
   const range = reportRange(search);
   const customerCode = codeOf(search.customer);
   return (
@@ -135,26 +136,22 @@ function JobProfitPage() {
       filters={
         <>
           <DateRangeFilter label="Completed" range={range} onChange={setSearch} />
-          <CustomerFilter
-            value={search.customer}
-            onChange={(customer) => setSearch({ customer })}
-          />
+          <CustomerFilter {...field("customer")} />
           <ClientOnly
             fallback={
               <SelectFilter label="Rep" value={undefined} options={[]} onChange={() => {}} />
             }
           >
-            <RepFilter value={search.rep} onChange={(rep) => setSearch({ rep })} />
+            <RepFilter {...field("rep")} />
           </ClientOnly>
           <SelectFilter
             label="Group by"
-            value={search.by}
+            {...field("by")}
             options={[
               ["customer", "Customer"],
               ["rep", "Rep"],
             ]}
             allLabel="None"
-            onChange={(by) => setSearch({ by })}
           />
         </>
       }
