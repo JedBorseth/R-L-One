@@ -6,12 +6,13 @@ import { MessageSquareReplyIcon } from "lucide-react";
 import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { headed } from "@/components/dashboard/panel";
+import { ByAt } from "@/components/data-table/by-at";
 import { DataTable, DataTableSkeleton, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CustomerLink, JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
-import { date, dateTime } from "@/lib/format";
+import { date } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { boardDecisionsAtom } from "@/rpc/board-decisions";
 
@@ -75,9 +76,9 @@ const columns = helper.columns([
   helper.accessor("returnedAt", {
     ...headed("Sent back", { priority: 1 }),
     cell: ({ row }) => (
-      <OneLine className="text-muted-foreground max-w-64">
-        {`${row.original.returnedByName ?? "—"} · ${dateTime(row.original.returnedAt)}`}
-      </OneLine>
+      <span className="text-muted-foreground">
+        <ByAt name={row.original.returnedByName} at={row.original.returnedAt} />
+      </span>
     ),
   }),
   helper.accessor("boardRequiredOn", {

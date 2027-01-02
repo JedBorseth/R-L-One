@@ -897,7 +897,7 @@ const lineColumns = lineHelper.columns([
     id: "production",
     header: "Production",
     cell: (info) => <LineJobCell lineId={info.row.original.id} fact="production" />,
-    meta: { label: "Production", priority: 1 },
+    meta: { label: "Production", priority: 1, manyLines: true },
   }),
   lineHelper.display({
     id: "made",

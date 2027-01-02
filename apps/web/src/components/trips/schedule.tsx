@@ -5,7 +5,7 @@ import { Choice } from "@/components/choice";
 import { RowCommentsButton } from "@/components/comments/comments-button";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
 import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { breakable, OneLine } from "@/components/one-line";
 import { NameCell } from "@/components/purchasing/cells";
 import type { ReportColumn } from "@/components/report/report";
 import { StarButton } from "@/components/watching/stars";
@@ -99,9 +99,21 @@ function TripCell({ row }: { readonly row: ScheduleRow }) {
 function WhereCell({ row }: { readonly row: ScheduleRow }) {
   if (row.worksOrderNo === null) return whereText(row);
   return (
-    <span className="whitespace-nowrap">
+    <>
       <JobLink woNo={row.worksOrderNo} /> · {whereText(row)}
-    </span>
+    </>
+  );
+}
+
+/** The name may be cut short, the town under it never: it says which of a customer's places. */
+function DeliverTo({ row }: { readonly row: ScheduleRow }) {
+  return (
+    <>
+      {row.deliverToName && <NameCell text={row.deliverToName} />}{" "}
+      <span data-kept="" className="text-muted-foreground block text-xs">
+        {row.city}
+      </span>
+    </>
   );
 }
 
@@ -157,7 +169,7 @@ export const scheduleColumns = (
     cell: (r) => (
       <NameCell text={r.customerName}>
         <CustomerLink code={r.customerCode}>
-          <span className="font-sans">{r.customerName}</span>
+          <span className="font-sans">{breakable(r.customerName)}</span>
         </CustomerLink>
       </NameCell>
     ),
@@ -165,7 +177,8 @@ export const scheduleColumns = (
   {
     header: "Deliver to",
     value: deliverToText,
-    cell: (r) => <NameCell text={deliverToText(r)} />,
+    manyLines: true,
+    cell: (r) => <DeliverTo row={r} />,
   },
   { header: "Post code", priority: 3, value: (r) => r.postcode },
   { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
@@ -200,10 +213,18 @@ export const scheduleColumns = (
       </span>
     ),
   },
-  { header: "Where", value: whereText, cell: (r) => <WhereCell row={r} /> },
+  {
+    header: "Where",
+    value: whereText,
+    manyLines: true,
+    className: "min-w-20 min-[1360px]:min-w-24",
+    cell: (r) => <WhereCell row={r} />,
+  },
   {
     header: "Flags",
     priority: 1,
+    manyLines: true,
+    className: "min-w-20 min-[1360px]:min-w-24",
     value: (r) => [r.late ? "Late" : "", materialFlag(r) ?? ""].filter(Boolean).join(", "),
   },
   {

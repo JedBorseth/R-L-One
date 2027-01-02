@@ -34,6 +34,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { DeliverToCell } from "@/components/despatch/deliver-to";
 import {
   buildReadyRows,
   draftLabel,
@@ -390,15 +391,12 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
     cell: (info) => (
-      <OneLine
-        fill
-        className={cn(
-          "min-w-32",
-          info.row.original.line.deliveryAddressId === null && "text-muted-foreground",
-        )}
-      >
-        {info.getValue()}
-      </OneLine>
+      <DeliverToCell
+        line={info.row.original.line}
+        className={
+          info.row.original.line.deliveryAddressId === null ? "text-muted-foreground" : undefined
+        }
+      />
     ),
     filterFn: "oneOf",
     meta: { label: "Deliver to", priority: 2, facet: {}, cellClassName: "w-1/6" },

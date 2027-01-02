@@ -246,7 +246,7 @@ const makeColumns = (
               {initials(row.name)}
             </span>
             <span
-              data-whole=""
+              data-name=""
               className="text-foreground max-w-[22rem] truncate font-medium"
               title={row.name}
             >
@@ -339,9 +339,12 @@ const makeColumns = (
       columnHelper.accessor((row) => row[field] ?? "", { id, ...filterOnly(label, analysis[id]) }),
     ),
     columnHelper.accessor("phone", {
-      ...titled("Phone", { priority: 2 }),
+      ...titled("Phone", { priority: 2, manyLines: true, cellClassName: "min-w-28" }),
       cell: (info) => (
-        <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>
+        // With the name or extension somebody wrote beside it, on a second line.
+        <span title={info.getValue()} className="text-muted-foreground line-clamp-2 tabular">
+          {info.getValue() || "—"}
+        </span>
       ),
     }),
     // Sorts by city: what says where a customer is.

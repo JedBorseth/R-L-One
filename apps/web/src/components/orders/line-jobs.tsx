@@ -117,7 +117,7 @@ export const jobCells = {
   production: (job: OrderLineJob | undefined) =>
     job ? (
       <div data-testid={`line-job-${job.woNo}`}>
-        <OneLine className="max-w-28 2xl:max-w-48">{jobStateText(job)}</OneLine>
+        <OneLine className="line-clamp-2 min-w-24 whitespace-normal">{jobStateText(job)}</OneLine>
       </div>
     ) : (
       dash

@@ -158,12 +158,18 @@ function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
     >
       <div className="flex items-baseline gap-1.5">
         <span className="min-w-0 truncate font-medium">{title}</span>
-        <PriceCount quote={q} noun={noun} />
-        {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
-        <DateInRow
-          quote={q}
-          className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline compact:in-[[data-left-out~=quoteDate]]:inline"
-        />
+        {/* Under one another where the title has two lines (`data-table/fit.ts`). */}
+        <span
+          data-many-lines=""
+          className="flex shrink-0 items-baseline gap-1.5 compact:flex-1 in-data-fit-two:flex-col in-data-fit-two:gap-0"
+        >
+          <PriceCount quote={q} noun={noun} />
+          {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
+          <DateInRow
+            quote={q}
+            className="ml-auto hidden shrink-0 compact:[tr:not(:has(>[data-col=quoteDate]))_&]:inline compact:in-[[data-left-out~=quoteDate]]:inline"
+          />
+        </span>
       </div>
       <div className="text-muted-foreground truncate text-xs font-normal compact:hidden">
         {quoteTypeTitle(q.quoteType)}

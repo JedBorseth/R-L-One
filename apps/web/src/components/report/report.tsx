@@ -57,6 +57,8 @@ export interface ReportColumn<T> {
    * "phone" is left out on a phone only. Printing and the CSV keep every column.
    */
   readonly priority?: FitPriority;
+  /** Its cells may have two lines: see `Column.manyLines` (`components/data-table.tsx`). */
+  readonly manyLines?: boolean;
   /** In the CSV and on paper only: on screen another column's cell says it. */
   readonly offScreen?: boolean;
 }
@@ -94,9 +96,10 @@ const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode =>
 };
 
 /** How a column's cells are marked and drawn, in a row and in a total. */
-const cellProps = <T,>({ header, numeric, className }: ReportColumn<T>) => ({
+const cellProps = <T,>({ header, numeric, className }: ReportColumn<T>, manyLines = false) => ({
   "data-col": header,
-  className: cn(numeric && "text-right tabular-nums", className),
+  "data-many-lines": manyLines ? "" : undefined,
+  className: cn(numeric && "text-right tabular-nums", manyLines && "whitespace-normal", className),
 });
 
 function TotalsRow<T>({
@@ -269,7 +272,7 @@ export function ReportTable<T>({
                     className={cn("break-inside-avoid", className)}
                   >
                     {columns.map((column) => (
-                      <TableCell key={column.header} {...cellProps(column)}>
+                      <TableCell key={column.header} {...cellProps(column, column.manyLines)}>
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
                       </TableCell>
                     ))}

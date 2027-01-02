@@ -174,7 +174,7 @@ const columns = columnHelper.columns([
     id: "waitsFor",
     header: "Waiting for",
     cell: ({ row }) => <JobWaitsFor woNo={row.original.woNo} />,
-    meta: { label: "Waiting for", cellClassName: "w-1/3" },
+    meta: { label: "Waiting for", cellClassName: "w-1/3", manyLines: true },
   }),
   // Where the job is now: the machine of its first step not done, even before it starts.
   columnHelper.accessor((row) => row.nextMachineCode ?? "", {

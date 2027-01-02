@@ -23,6 +23,7 @@ import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { ByAt } from "@/components/data-table/by-at";
 import { DialogButtons } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
@@ -160,16 +161,21 @@ function JobSheetState({ decision: d }: { readonly decision: BoardDecision }) {
   if (d.jobSheetVoidNote !== "") {
     return (
       <>
-        <span className="text-warning-ink font-medium">Reprint needed</span>{" "}
+        <span data-kept="" className="text-warning-ink font-medium">
+          Reprint needed
+        </span>{" "}
         <span className="text-muted-foreground">{d.jobSheetVoidNote}</span>
       </>
     );
   }
   return (
     <>
-      Not printed yet
+      <span data-kept="">Not printed yet</span>
       {d.status === "awaiting_decision" && (
-        <span className="text-muted-foreground"> · not needed to decide the board</span>
+        <span data-aside="note" className="text-muted-foreground">
+          {" "}
+          · not needed to decide the board
+        </span>
       )}
     </>
   );
@@ -542,7 +548,7 @@ export function BoardDecisionTable({
   const asProduction = canCall("getJobSheet");
   const seesSheet = (d: BoardDecision) =>
     asProduction || (d.salesOrderNo !== null && canCall("getOrderJobSheet"));
-  const anyDecided = decisions.some((d) => d.choice !== null);
+  const decided = decisions.some((d) => d.choice !== null);
   const columns: ReadonlyArray<Column<BoardDecision> | false> = [
     {
       header: "Job",
@@ -631,12 +637,16 @@ export function BoardDecisionTable({
     {
       header: "Sent",
       priority: 2,
-      cell: (d) => byAt(d.sentByName, d.sentAt),
+      manyLines: decided,
+      className: decided ? "min-[1440px]:min-w-34" : "",
+      cell: (d) => <ByAt name={d.sentByName} at={d.sentAt} lines={decided} />,
       sort: (d) => d.sentAt,
     },
-    anyDecided && {
+    decided && {
       header: "Decision",
-      className: "min-w-40",
+      // What the list is read for: the sheets, their size and who from, never cut short.
+      manyLines: true,
+      className: "min-w-48 min-[1440px]:min-w-56 min-[1800px]:min-w-52",
       cell: (d) => (
         <span className="font-medium" data-testid={`decision-${d.woNo}`}>
           <DecisionText decision={d} />
@@ -644,14 +654,18 @@ export function BoardDecisionTable({
       ),
       sort: (d) => decisionText(d),
     },
-    anyDecided && {
+    decided && {
       header: "Decided",
       priority: 2,
-      cell: (d) => (d.decidedAt === null ? <OneLine /> : byAt(d.decidedByName, d.decidedAt)),
+      manyLines: true,
+      className: "min-[1440px]:min-w-34",
+      cell: (d) =>
+        d.decidedAt === null ? <OneLine /> : <ByAt name={d.decidedByName} at={d.decidedAt} lines />,
       sort: (d) => d.decidedAt?.getTime(),
     },
     {
       header: "Job sheet",
+      manyLines: true,
       ...(withStatus ? { priority: 1 as const } : {}),
       cell: (d) => (
         <span data-testid={`job-sheet-${d.woNo}`}>
@@ -679,6 +693,7 @@ export function BoardDecisionTable({
     withStatus &&
       decisions.some((d) => d.status === "processed" || d.status === "cancelled") && {
         header: "Outcome",
+        manyLines: decided,
         priority: 1,
         cell: (d) => <Outcome decision={d} />,
       },

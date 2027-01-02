@@ -313,8 +313,9 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   },
   {
     header: "Reason",
-    cell: (c) => <OneLine fill>{c.reason}</OneLine>,
-    className: fillColumn,
+    cell: (c) => c.reason || <OneLine />,
+    manyLines: true,
+    className: cn(fillColumn, "min-w-32"),
     csv: (c) => c.reason,
   },
 ];

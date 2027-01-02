@@ -110,11 +110,12 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   {
     header: "Board",
     value: (r) => (r.board ? boardGradeText(r.board) : ""),
+    manyLines: true,
     cell: (r) =>
       r.board ? (
         <span className="inline-flex items-center gap-1.5">
           <BoardStockFlag board={r.board} />
-          <span className="truncate">{boardGradeText(r.board)}</span>
+          <span>{boardGradeText(r.board)}</span>
         </span>
       ) : (
         "—"
@@ -157,9 +158,10 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     header: "Where",
     priority: 2,
     value: (r) => (r.board ? boardWhereText(r.board) : ""),
-    className: "max-w-40 truncate",
+    manyLines: true,
+    className: "min-w-36",
   },
-  { header: "Route", priority: 1, value: (r) => r.route },
+  { header: "Route", priority: 1, value: (r) => r.route, manyLines: true, className: "min-w-20" },
   // Where the job is now: its first step not done, before it starts too; blank once all are.
   { header: "Current machine", value: (r) => currentMachineText(r.nextMachineCode) },
   { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
