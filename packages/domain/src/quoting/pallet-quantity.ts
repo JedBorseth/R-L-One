@@ -1,4 +1,4 @@
-import { intText, isRecord, numOr } from "./common.ts";
+import { ceilInt, intText, isRecord, numOr } from "./common.ts";
 import type { BaseInputs, QuoteEngine } from "./types.ts";
 
 /**
@@ -48,7 +48,7 @@ export const withPiecesPerPallet = <I extends BaseInputs>(
         ...c,
         values: {
           ...c.values,
-          pallets: c.qty > 0 ? Math.ceil(c.qty / perPallet - 1e-9) : null,
+          pallets: c.qty > 0 ? ceilInt(c.qty / perPallet) : null,
         },
       })),
       rows: [

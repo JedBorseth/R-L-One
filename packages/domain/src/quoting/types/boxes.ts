@@ -1,8 +1,8 @@
 import type { BoardSpec } from "../../Quote.ts";
-import { num, numOr } from "../common.ts";
+import { isRecord, num, numOr } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
-import { allowanceOf, FLAP_STYLES, fluteNotListed } from "./boxes/geometry.ts";
+import { fluteNotListed } from "./boxes/geometry.ts";
 import {
   type BoxesInputs,
   type BoxOrderLine,
@@ -98,31 +98,24 @@ export {
 export type { ShippedPiece } from "./boxes/shipping.ts";
 export { boxPallet, bundleQtyOf, bundlesText, shippedPiece } from "./boxes/shipping.ts";
 
-const RATES_KEY = BOXES_RATES_KEY;
-
 /** The boxes rate table in use: saved values merged over the placeholders. */
 export const boxesRatesOf = (ctx: QuotingContext): BoxesRates =>
-  boxesRates(ctx.savedRates(RATES_KEY));
+  boxesRates(ctx.savedRates(BOXES_RATES_KEY));
 
-const boxEngine = (meta: {
-  readonly id: BoxStyleId;
-  readonly title: string;
-  readonly sub: string;
-  readonly order: number;
-  readonly unit: string;
-  readonly group?: string;
-  readonly columnModes: ReadonlyArray<"qty" | "sqft">;
-}): QuoteEngine<BoxesInputs> => ({
-  id: meta.id,
-  title: meta.title,
-  sub: meta.sub,
-  group: meta.group ?? "Boxes",
-  order: meta.order,
-  ratesKey: RATES_KEY,
-  columnModes: meta.columnModes,
-  unit: meta.unit,
-  defaults: (ctx) => normalizeBoxes(meta.id, boxDefaults(meta.id, ctx), boxesRatesOf(ctx), ctx),
-  normalize: (raw, ctx) => normalizeBoxes(meta.id, raw, boxesRatesOf(ctx), ctx),
+const boxEngine = ({
+  id,
+  ...rest
+}: { readonly id: BoxStyleId } & Pick<
+  QuoteEngine<BoxesInputs>,
+  "title" | "sub" | "order" | "unit"
+> &
+  Partial<QuoteEngine<BoxesInputs>>): QuoteEngine<BoxesInputs> => ({
+  id,
+  group: "Boxes",
+  ratesKey: BOXES_RATES_KEY,
+  columnModes: ["qty", "sqft"],
+  defaults: (ctx) => normalizeBoxes(id, boxDefaults(id, ctx), boxesRatesOf(ctx), ctx),
+  normalize: (raw, ctx) => normalizeBoxes(id, raw, boxesRatesOf(ctx), ctx),
   calc: (inputs, ctx) =>
     inputs.rollStock
       ? calcRollPad(inputs, inputs.rollStock, boxesRatesOf(ctx), ctx)
@@ -134,6 +127,7 @@ const boxEngine = (meta: {
       : boxesToSpec(inputs, column, boxesRatesOf(ctx), ctx),
   defaultRates: defaultBoxesRates,
   rates: boxesRatesOf,
+  ...rest,
 });
 
 export const slottedEngine = boxEngine({
@@ -142,26 +136,21 @@ export const slottedEngine = boxEngine({
   sub: "RSC, HSC, FOL and sleeves",
   order: 10,
   unit: "boxes",
-  columnModes: ["qty", "sqft"],
 });
-export const padEngine: QuoteEngine<BoxesInputs> = {
-  ...boxEngine({
-    id: "pad",
-    title: "Pads",
-    sub: "Cut from a stock or custom sheet, or from a roll",
-    order: 20,
-    unit: "pads",
-    columnModes: ["qty", "sqft"],
-  }),
+export const padEngine = boxEngine({
+  id: "pad",
+  title: "Pads",
+  sub: "Cut from a stock or custom sheet, or from a roll",
+  order: 20,
+  unit: "pads",
   atTodaysRates: rollPadAtTodaysRates,
-};
+});
 export const trayEngine = boxEngine({
   id: "tray",
   title: "Trays",
   sub: "Scored and slotted, shipped flat. Roll-over trays are under Die cut",
   order: 30,
   unit: "trays",
-  columnModes: ["qty", "sqft"],
 });
 export const wrapEngine = boxEngine({
   id: "wrap",
@@ -169,7 +158,6 @@ export const wrapEngine = boxEngine({
   sub: "Shipped flat",
   order: 40,
   unit: "wraps",
-  columnModes: ["qty", "sqft"],
 });
 export const specialtyEngine = boxEngine({
   id: "specialty",
@@ -177,7 +165,6 @@ export const specialtyEngine = boxEngine({
   sub: "Two-piece, FOL top with RSC bottom, manual blank",
   order: 50,
   unit: "boxes",
-  // rl-erp's Specialty starts on total sq ft brackets (the jumbo.xlsm layout).
   columnModes: ["sqft", "qty"],
 });
 export const diecutEngine = boxEngine({
@@ -187,23 +174,19 @@ export const diecutEngine = boxEngine({
   order: 60,
   group: "Die cut",
   unit: "pieces",
-  columnModes: ["qty", "sqft"],
 });
 
-// ---------------------------------------------------------------------------------------
-// Pricing one slotted piece (lamination)
-
-/** One piece of a laminated box, as the lamination form describes it. */
-export interface SlottedPiece {
-  readonly flaps: FlapStyle;
+/**
+ * A flat piece cut to a typed blank, W (across the flutes) × L: a layer of a laminated product
+ * quoted by its blank size (an octagon, a laminated sheet).
+ */
+export interface FlatPiece {
   readonly board: BoardSpec;
-  /** Inside sizes, inches. */
-  readonly L: number;
+  /** Inches. */
   readonly W: number;
-  readonly D: number;
-  readonly glueTab?: number | undefined;
-  /** The one machine it runs on (rl-erp: AOpack, Jumbo, or Jumbo printing for the outer). */
-  readonly machine: "aopack" | "jumbo" | "jumboprint";
+  readonly L: number;
+  /** The one machine it runs on; none for a sheet bought to size and only laminated. */
+  readonly machine: "none" | "aopack" | "jumbo" | "jumboprint";
   readonly print?: BoxesInputs["print"] | undefined;
   readonly msfOverride?: number | null | undefined;
   /** The stock sheet it is cut from; null = ordered as its blank, one up. */
@@ -212,22 +195,17 @@ export interface SlottedPiece {
   readonly twoSheets?: true | undefined;
   /** The customer supplies the board: none in the price. */
   readonly boardSupplied?: true | undefined;
+}
+
+/** One slotted piece of a laminated box: L, W and D are inside sizes. */
+export interface SlottedPiece extends FlatPiece {
+  readonly machine: Exclude<FlatPiece["machine"], "none">;
+  readonly flaps: FlapStyle;
+  readonly D: number;
+  readonly glueTab?: number | undefined;
   /** Hand holes are cut in it (the boxes rates' extra, on the Jumbo). */
   readonly handHoles?: boolean | undefined;
 }
-
-/** Board layers under the depth per flap style (RSC 4, HSC 2, FOL 6, sleeve 0). */
-export const FLAP_LAYERS: Readonly<Record<FlapStyle, number>> = {
-  RSC: FLAP_STYLES.RSC.layers,
-  HSC: FLAP_STYLES.HSC.layers,
-  FOL: FLAP_STYLES.FOL.layers,
-  SLEEVE: FLAP_STYLES.SLEEVE.layers,
-};
-
-/** Board caliper (inches) from the boxes' flute allowance table. */
-export const boxCaliper = (board: BoardSpec, ctx: QuotingContext): number => {
-  return num(allowanceOf({ board }, boxesRatesOf(ctx)).cal);
-};
 
 /** `fluteNotListed` for a board on its own, from the boxes' allowance table. */
 export const boardFluteNotListed = (
@@ -244,10 +222,9 @@ export interface PieceStockSheet {
 
 /** A piece's stock sheet as saved; null when it has none (quotes saved before it could). */
 export const readPieceStockSheet = (raw: unknown): PieceStockSheet | null => {
-  if (typeof raw !== "object" || raw === null) return null;
-  const o = raw as Record<string, unknown>;
-  const w = numOr(o.w, 0);
-  const l = numOr(o.l, 0);
+  if (!isRecord(raw)) return null;
+  const w = numOr(raw.w, 0);
+  const l = numOr(raw.l, 0);
   return w > 0 && l > 0 ? { w, l } : null;
 };
 
@@ -257,48 +234,61 @@ const pieceSheet = (sheet: PieceStockSheet | null | undefined): BoxOrderLine =>
     ? { auto: false, stock: true, sheetW: sheet.w, sheetL: sheet.l, up: 1, oversPct: null }
     : { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
 
-/** Slotted boxes inputs for one piece: gluing off, no margin, quantity columns = `qtys`. */
-export const slottedPieceInputs = (
-  piece: SlottedPiece,
+/** Nearest 0.0001 in; money takes `r4`. */
+const size4 = (v: number) => Math.round(num(v) * 10000) / 10000;
+
+/** At cost, for these quantities. */
+const atCost = (qtys: ReadonlyArray<number>) => ({
+  gpPct: 0,
+  gpByCol: {},
+  columns: { mode: "qty", values: [...qtys] },
+});
+
+/** A piece priced at each quantity at cost; `own` is what its style of box adds. */
+const pricePiece = (
+  style: "slotted" | "pad",
+  piece: FlatPiece,
+  own: Partial<BoxesInputs>,
   qtys: ReadonlyArray<number>,
   ctx: QuotingContext,
-): BoxesInputs => {
-  const R = boxesRatesOf(ctx);
-  const d = boxDefaults("slotted", ctx);
-  const r4 = (v: number) => Math.round(num(v) * 10000) / 10000;
-  return normalizeBoxes(
-    "slotted",
-    {
-      ...d,
-      flaps: piece.flaps,
-      board: piece.board,
-      msfOverride: piece.msfOverride ?? null,
-      dimsAre: "ID",
-      L: r4(piece.L),
-      W: r4(piece.W),
-      D: r4(piece.D),
-      glueTab: piece.glueTab ?? 1.625,
-      gpPct: 0,
-      gpByCol: {},
-      columns: { mode: "qty", values: [...qtys] },
-      extras: piece.handHoles ? { handholes: true } : {},
-      scoreNote: "",
-      actualW: null,
-      actualL: null,
-      orderSheets: [pieceSheet(piece.stockSheet)],
-      twoSheets: piece.twoSheets,
-      boardSupplied: piece.boardSupplied,
-      print: piece.print ?? d.print,
-      machines: {
-        gluing: false,
-        aopack: piece.machine === "aopack",
-        jumbo: piece.machine === "jumbo",
-        jumboprint: piece.machine === "jumboprint",
-      },
+): PricedPiece => {
+  const d = boxDefaults(style, ctx);
+  const raw = {
+    ...d,
+    ...own,
+    board: piece.board,
+    msfOverride: piece.msfOverride ?? null,
+    L: size4(piece.L),
+    W: size4(piece.W),
+    ...atCost(qtys),
+    scoreNote: "",
+    actualW: null,
+    actualL: null,
+    orderSheets: [pieceSheet(piece.stockSheet)],
+    twoSheets: piece.twoSheets,
+    boardSupplied: piece.boardSupplied,
+    print: piece.print ?? d.print,
+    machines: {
+      ...(style === "slotted" ? { gluing: false } : {}),
+      aopack: piece.machine === "aopack",
+      jumbo: piece.machine === "jumbo",
+      jumboprint: piece.machine === "jumboprint",
     },
-    R,
-    ctx,
-  );
+  };
+  return pricedPiece(normalizeBoxes(style, raw, boxesRatesOf(ctx), ctx), ctx);
+};
+
+const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
+  const R = boxesRatesOf(ctx);
+  // A piece of a laminated product is not what ships: no worked-out pallet for it.
+  const { result, geometry } = calcBoxes(inputs, R, ctx, { plain: true, part: true });
+  return {
+    inputs,
+    result,
+    columns: result.columns,
+    geometry,
+    toSpec: (column) => boxesToSpec(inputs, column, R, ctx, { autoPallet: false }),
+  };
 };
 
 export interface PricedPiece {
@@ -311,107 +301,50 @@ export interface PricedPiece {
 }
 
 /**
- * Prices one slotted piece at each quantity (no margin, no near breaks). Pass the quantities
- * already grossed up for spoilage. A column's `costPerPc` is the piece cost; its
+ * Prices one slotted piece at each quantity: no gluing, no margin, no near breaks. Pass the
+ * quantities already grossed up for spoilage. A column's `costPerPc` is the piece cost; its
  * `values.material` and `values.printAdd` split out board and the print add-on.
  */
 export const priceSlottedPiece = (
   piece: SlottedPiece | BoxesInputs,
   qtys: ReadonlyArray<number>,
   ctx: QuotingContext,
-): PricedPiece => {
-  const R = boxesRatesOf(ctx);
-  const inputs =
-    "style" in piece
-      ? normalizeBoxes(
-          "slotted",
-          { ...piece, gpPct: 0, gpByCol: {}, columns: { mode: "qty", values: [...qtys] } },
-          R,
-          ctx,
-        )
-      : slottedPieceInputs(piece, qtys, ctx);
-  return pricedPiece(inputs, ctx);
-};
+): PricedPiece =>
+  "style" in piece
+    ? pricedPiece(
+        normalizeBoxes("slotted", { ...piece, ...atCost(qtys) }, boxesRatesOf(ctx), ctx),
+        ctx,
+      )
+    : pricePiece(
+        "slotted",
+        piece,
+        {
+          flaps: piece.flaps,
+          dimsAre: "ID",
+          D: size4(piece.D),
+          glueTab: piece.glueTab ?? 1.625,
+          extras: piece.handHoles ? { handholes: true } : {},
+        },
+        qtys,
+        ctx,
+      );
 
-const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
-  const R = boxesRatesOf(ctx);
-  // A piece of a laminated product is not what ships: no worked-out pallet for it.
-  const built = calcBoxes(inputs, R, ctx, { plain: true, part: true });
-  return {
-    inputs,
-    result: built.result,
-    columns: built.result.columns,
-    geometry: built.geometry,
-    toSpec: (column) => boxesToSpec(inputs, column, R, ctx, { autoPallet: false }),
-  };
-};
-
-/**
- * A flat piece cut to a typed blank, W (across the flutes) × L, bought one to a sheet
- * unless it is cut from a stock sheet: a
- * layer of a laminated product quoted by its blank size (an octagon, a laminated sheet).
- */
-export interface FlatPiece {
-  readonly board: BoardSpec;
-  /** The blank, inches. */
-  readonly W: number;
-  readonly L: number;
-  /** The machine it runs on, or none for a sheet bought to size and only laminated. */
-  readonly machine: "none" | "aopack" | "jumbo" | "jumboprint";
-  readonly print?: BoxesInputs["print"] | undefined;
-  readonly msfOverride?: number | null | undefined;
-  /** The stock sheet it is cut from; null = ordered as its blank, one up. */
-  readonly stockSheet?: PieceStockSheet | null | undefined;
-  /** Joined from two sheets (`canBeTwoSheets`). */
-  readonly twoSheets?: true | undefined;
-  /** The customer supplies the board: none in the price. */
-  readonly boardSupplied?: true | undefined;
-}
-
-/**
- * Prices a flat piece at each quantity on the boxes engine (as a pad cut one up from a sheet
- * the blank's size): board price books, small runs, the machine, print set-up and ink; no
- * margin, no near breaks. Pass the quantities already grossed up for spoilage.
- */
+/** The same for a flat piece, priced as a pad cut one up from a sheet the blank's size. */
 export const priceFlatPiece = (
   piece: FlatPiece,
   qtys: ReadonlyArray<number>,
   ctx: QuotingContext,
-): PricedPiece => {
-  const R = boxesRatesOf(ctx);
-  const d = boxDefaults("pad", ctx);
-  const r4 = (v: number) => Math.round(num(v) * 10000) / 10000;
-  const inputs = normalizeBoxes(
+): PricedPiece =>
+  pricePiece(
     "pad",
+    piece,
     {
-      ...d,
-      board: piece.board,
-      msfOverride: piece.msfOverride ?? null,
-      L: r4(piece.L),
-      W: r4(piece.W),
       D: 0,
       glueTab: 0,
-      gpPct: 0,
-      gpByCol: {},
-      columns: { mode: "qty", values: [...qtys] },
       extras: {},
-      scoreNote: "",
-      actualW: null,
-      actualL: null,
       band: false,
-      padSheet: { ...d.padSheet, mode: "manual" },
-      orderSheets: [pieceSheet(piece.stockSheet)],
-      twoSheets: piece.twoSheets,
-      boardSupplied: piece.boardSupplied,
-      print: piece.print ?? d.print,
-      machines: {
-        aopack: piece.machine === "aopack",
-        jumbo: piece.machine === "jumbo",
-        jumboprint: piece.machine === "jumboprint",
-      },
+      padSheet: { ...boxDefaults("pad", ctx).padSheet, mode: "manual" },
     },
-    R,
+    qtys,
     ctx,
   );
-  return pricedPiece(inputs, ctx);
-};

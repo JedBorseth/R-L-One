@@ -206,15 +206,6 @@ export const intText = (v: number) => intFormat.format(v);
 // ---------------------------------------------------------------------------------------
 // Settings
 
-export const DEFAULT_BENEFITS: Benefits = {
-  cpp: 0.03,
-  ei: 0.0336,
-  wcb: 0.0158,
-  holidays: 0.04,
-  stat: 0.04,
-  misc: 0.0324,
-};
-
 export const BENEFIT_LABELS: Record<keyof Benefits, string> = {
   cpp: "CPP",
   ei: "EI",
@@ -225,7 +216,7 @@ export const BENEFIT_LABELS: Record<keyof Benefits, string> = {
 };
 
 export const DEFAULT_SETTINGS: QuotingSettingsValue = {
-  benefits: DEFAULT_BENEFITS,
+  benefits: { cpp: 0.03, ei: 0.0336, wcb: 0.0158, holidays: 0.04, stat: 0.04, misc: 0.0324 },
   fxUSDCAD: 1.38,
   fxAuto: true,
   fxBufferPct: 0,
@@ -323,13 +314,6 @@ export const priceFromMargin = (cost: number, gpPct: number) =>
 /** Real margin % of a price over its cost. */
 export const marginOf = (price: number, cost: number) =>
   price > 0 ? ((price - cost) / price) * 100 : 0;
-
-/** Gross-profit choices for a select: 0 … max in `step`s. */
-export const gpOptions = (max = 80, step = 2.5): ReadonlyArray<number> => {
-  const out: Array<number> = [];
-  for (let v = 0; v <= max + 1e-9; v += step) out.push(round(v, 2));
-  return out;
-};
 
 /**
  * Reads stored per-break gross profits (`BaseInputs.gpByCol`): column key → % from 0 to
@@ -748,50 +732,52 @@ export const priceBreaks = (
 /** The result's columns whose board has no price, and why. Reads stored results tolerantly. */
 export const unpricedColumns = (
   result: unknown,
-): ReadonlyArray<{ readonly qty: number; readonly why: string }> => {
-  if (typeof result !== "object" || result === null) return [];
-  const columns = (result as { readonly columns?: unknown }).columns;
-  if (!Array.isArray(columns)) return [];
-  return (columns as ReadonlyArray<unknown>).flatMap((c) => {
-    if (typeof c !== "object" || c === null) return [];
-    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
-    return typeof unpriced === "string" && typeof qty === "number" ? [{ qty, why: unpriced }] : [];
-  });
+): ReadonlyArray<{ readonly qty: number; readonly why: string }> =>
+  isRecord(result) && Array.isArray(result.columns)
+    ? result.columns
+        .filter(isRecord)
+        .flatMap(({ qty, unpriced }) =>
+          typeof unpriced === "string" && typeof qty === "number" ? [{ qty, why: unpriced }] : [],
+        )
+    : [];
+
+/** "material has no price at 500, 1,000 (why)", or null when every break is priced. */
+const unpricedText = (
+  result: unknown,
+  quantities: ReadonlyArray<number> | undefined,
+): string | null => {
+  const wanted = quantities?.map((q) => round(q, 2));
+  const hit = unpricedColumns(result).filter(
+    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
+  );
+  if (hit.length === 0) return null;
+  const why = [...new Set(hit.map((h) => h.why))].join("; ");
+  return `material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why})`;
 };
 
 /**
  * Why some of the result's breaks cannot be quoted: their board has no price, so their cost
- * leaves the board out (`CalcColumn.unpriced`). Null when every break is priced. `quantities`
- * limits the check to those breaks. Reads stored results tolerantly (`unknown` JSON).
+ * leaves it out (`CalcColumn.unpriced`). Null when every break is priced. `quantities` limits
+ * the check to those breaks.
  */
 export const unpricedBoardMessage = (
   result: unknown,
   quantities?: ReadonlyArray<number>,
 ): string | null => {
-  const wanted = quantities?.map((q) => round(q, 2));
-  const hit = unpricedColumns(result).filter(
-    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
+  const text = unpricedText(result, quantities);
+  return (
+    text &&
+    `The ${text}: the cost leaves it out. Type its price, or pick a board a price book sells.`
   );
-  if (hit.length === 0) return null;
-  const why = [...new Set(hit.map((h) => h.why))].join("; ");
-  return `The material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves it out. Type its price, or pick a board a price book sells.`;
 };
 
-/**
- * Why the margin at those quantities can't be worked out, to finish "The margin can't be worked
- * out: …"; null when it can. As `unpricedBoardMessage` otherwise.
- */
+/** The same, to finish "The margin can't be worked out: …". */
 export const missingCostReason = (
   result: unknown,
   quantities?: ReadonlyArray<number>,
 ): string | null => {
-  const wanted = quantities?.map((q) => round(q, 2));
-  const hit = unpricedColumns(result).filter(
-    (c) => wanted === undefined || wanted.includes(round(c.qty, 2)),
-  );
-  if (hit.length === 0) return null;
-  const why = [...new Set(hit.map((h) => h.why))].join("; ");
-  return `the material has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}), so the cost leaves it out`;
+  const text = unpricedText(result, quantities);
+  return text && `the ${text}, so the cost leaves it out`;
 };
 
 /**
@@ -803,12 +789,8 @@ export const breakForQuantity = <B extends { readonly quantity: number }>(
   breaks: ReadonlyArray<B>,
   quantity: number,
 ): B | undefined => {
-  let best: B | undefined;
-  for (const b of breaks) {
-    if (!(b.quantity > 0) || b.quantity > quantity + 1e-9) continue;
-    if (best === undefined || b.quantity > best.quantity) best = b;
-  }
-  return best;
+  const taken = breaks.filter((b) => b.quantity > 0 && !(b.quantity > quantity + 1e-9));
+  return taken.toSorted((a, b) => b.quantity - a.quantity)[0];
 };
 
 /**

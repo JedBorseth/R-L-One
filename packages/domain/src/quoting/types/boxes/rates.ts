@@ -234,13 +234,13 @@ export const defaultBoxesRates = (): BoxesRates => ({
   stripMachineCode: null,
 });
 
-/**
- * The saved table merged over the defaults. As rl-erp does: perforation and extra-score
- * extras are dropped (round 10) and handholes are always Jumbo-only.
- */
 /** The quoting rates key the box engines share. */
 export const BOXES_RATES_KEY = "boxes";
 
+/**
+ * The saved table merged over the defaults. As rl-erp does, perforation and extra-score extras
+ * are dropped and handholes are always Jumbo-only.
+ */
 export const boxesRates = (saved: unknown): BoxesRates => {
   const r = mergeRates(defaultBoxesRates(), saved);
   const extras: Record<string, BoxExtraRate> = {};
@@ -266,8 +266,7 @@ export interface MachineCost extends BoxMachineRate {
 }
 
 export const machineCalc = (m: BoxMachineRate, settings: QuotingSettingsValue): MachineCost => {
-  const ben = benefitsTotal(settings);
-  const totalWages = num(m.wages) * (1 + (m.noBen ? 0 : ben));
+  const totalWages = num(m.wages) * (1 + (m.noBen ? 0 : benefitsTotal(settings)));
   const machineCost = num(m.glue) + num(m.dies) + num(m.hydro) + num(m.ink);
   const hourly = totalWages + machineCost;
   const setup = num(m.setupHrs) * totalWages;

@@ -37,9 +37,11 @@ export const TOOLING_STATUSES: ReadonlyArray<{
   { value: "one_time", label: "One-time", printed: "one-time charge" },
 ];
 
+const statusInfo = (v: unknown) => TOOLING_STATUSES.find((s) => s.value === v);
+
 /** `{ status }` when a stored one is known, else nothing. */
 export const toolingStatusIf = (v: unknown): { readonly status?: ToolingStatus } => {
-  const found = TOOLING_STATUSES.find((s) => s.value === v);
+  const found = statusInfo(v);
   return found ? { status: found.value } : {};
 };
 
@@ -54,7 +56,7 @@ export const isFreeTooling = (status: ToolingStatus | undefined): boolean =>
 export const oneTimePrintedLabel = (
   c: Pick<OneTimeCharge, "label" | "status" | "paidOnOrder">,
 ): string => {
-  const said = TOOLING_STATUSES.find((s) => s.value === c.status);
+  const said = statusInfo(c.status);
   if (c.paidOnOrder !== undefined) return `${c.label} (already paid on order ${c.paidOnOrder})`;
   return said && said.value !== "one_time" ? `${c.label} (${said.printed})` : c.label;
 };
@@ -64,7 +66,7 @@ export const oneTimeAmountText = (
   c: Pick<OneTimeCharge, "amount" | "toConfirm" | "status" | "paidOnOrder">,
 ): string => {
   if (c.paidOnOrder !== undefined) return `already paid on order ${c.paidOnOrder}: no charge`;
-  const said = TOOLING_STATUSES.find((s) => s.value === c.status);
+  const said = statusInfo(c.status);
   if (said && isFreeTooling(said.value)) return `${said.label.toLowerCase()}: no charge`;
   const amount = c.toConfirm ? "to be confirmed" : `$${r2(c.amount).toFixed(2)} one-time`;
   const extra = said && said.value !== "one_time" ? ` (${said.label.toLowerCase()})` : "";
@@ -153,24 +155,9 @@ const asCharges = (list: ReadonlyArray<OneTimeInput>): ReadonlyArray<OneTimeChar
     );
   });
 
-/** `charges` naming the order that paid for the ones already paid (`paid-tooling.ts`). */
-const namingOrder = (
-  charges: ReadonlyArray<OneTimeCharge>,
-  orderNo: number | undefined,
-): ReadonlyArray<OneTimeCharge> =>
-  orderNo === undefined
-    ? charges
-    : charges.map((c) => (c.status === "paid" ? { ...c, paidOnOrder: orderNo } : c));
-
 /** Tolerant read of `BaseInputs.toolingPaidFrom`. */
 export const readPaidFrom = (v: unknown): ReadonlyArray<number> =>
   Array.isArray(v) ? v.filter((id): id is number => typeof id === "number" && id > 0) : [];
-
-/** Tolerant read of `BaseInputs.toolingBilledAgain`. */
-const readBilledAgain = (v: unknown): Pick<BaseInputs, "toolingBilledAgain"> =>
-  isRecord(v) && typeof v.orderNo === "number"
-    ? { toolingBilledAgain: { orderNo: v.orderNo, cancelled: v.cancelled === true } }
-    : {};
 
 /** `engine` with the list of one-time charges every quote type takes. */
 export const withOneTimeCharges = <I extends BaseInputs>(
@@ -179,26 +166,30 @@ export const withOneTimeCharges = <I extends BaseInputs>(
   ...engine,
   normalize: (raw, ctx) => {
     const inputs = engine.normalize(raw, ctx);
-    const { oneTimeCharges, toolingPaidOn, toolingPaidFrom, toolingBilledAgain } = isRecord(raw)
-      ? raw
-      : {};
-    const list = readOneTime(oneTimeCharges);
-    const from = readPaidFrom(toolingPaidFrom);
+    const stored: Record<string, unknown> = isRecord(raw) ? raw : {};
+    const { toolingPaidOn, toolingBilledAgain: again } = stored;
+    const list = readOneTime(stored.oneTimeCharges);
+    const from = readPaidFrom(stored.toolingPaidFrom);
     return {
       ...inputs,
       ...(list.length === 0 ? {} : { oneTimeCharges: list }),
       ...(typeof toolingPaidOn === "number" && toolingPaidOn > 0 ? { toolingPaidOn } : {}),
       ...(from.length === 0 ? {} : { toolingPaidFrom: from }),
-      ...readBilledAgain(toolingBilledAgain),
+      ...(isRecord(again) && typeof again.orderNo === "number"
+        ? { toolingBilledAgain: { orderNo: again.orderNo, cancelled: again.cancelled === true } }
+        : {}),
     };
   },
   calc: (inputs, ctx) => {
     const result = engine.calc(inputs, ctx);
     const extra = asCharges(inputs.oneTimeCharges ?? []);
+    const orderNo = inputs.toolingPaidOn;
     return {
       ...result,
       warnings: withoutDiesListed(result.warnings, extra),
-      oneTime: namingOrder([...result.oneTime, ...extra], inputs.toolingPaidOn),
+      oneTime: [...result.oneTime, ...extra].map((c) =>
+        c.status === "paid" && orderNo !== undefined ? { ...c, paidOnOrder: orderNo } : c,
+      ),
     };
   },
 });

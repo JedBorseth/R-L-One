@@ -109,13 +109,13 @@ const countText = (n: number) => `${n} colour${n > 1 ? "s" : ""}`;
 /** "2 colours", or "2 colours: Black, PMS 186 red" once they are named. */
 export const coloursText = (n: number, inks?: ReadonlyArray<PrintInk>): string => {
   const names = inkNamesText(inks);
-  return `${countText(n)}${names ? `: ${names}` : ""}`;
+  return countText(n) + (names && `: ${names}`);
 };
 
 /** The same inside a label that already has a colon: "2 colours (Black, PMS 186 red)". */
 export const coloursLabel = (n: number, inks?: ReadonlyArray<PrintInk>): string => {
   const names = inkNamesText(inks);
-  return `${countText(n)}${names ? ` (${names})` : ""}`;
+  return countText(n) + (names && ` (${names})`);
 };
 
 /** The item's print colours: each ink's name, `Colour n` for one still to be named. */

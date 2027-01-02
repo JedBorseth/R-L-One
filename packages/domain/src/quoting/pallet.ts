@@ -14,7 +14,7 @@ export interface Size2 {
 }
 
 /** One piece on the layer, inches from the pallet's corner (negative where it overhangs). */
-export interface PalletRect {
+interface PalletRect {
   readonly x: number;
   readonly y: number;
   /** Across the pallet's width. */
@@ -98,21 +98,21 @@ export interface PalletFacts {
 }
 
 /** The standard North American pallet. */
-export const DEFAULT_PALLET: Size2 = { w: 40, l: 48 };
+const DEFAULT_PALLET: Size2 = { w: 40, l: 48 };
 /** A 53 ft dry van's inside length (rl-erp's 636) and width. */
-export const DEFAULT_TRAILER: Size2 = { w: 98, l: 636 };
+const DEFAULT_TRAILER: Size2 = { w: 98, l: 636 };
 
 const EPS = 1e-9;
 const fit = (span: number, piece: number) =>
   piece > 0 && span > 0 ? Math.max(0, Math.floor(span / piece + EPS)) : 0;
 const pos = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
+/** Pieces laid the same way round, each `a` across by `b` along. */
 interface Block {
   readonly x: number;
   readonly y: number;
   readonly cols: number;
   readonly rows: number;
-  /** Piece size as laid in this block. */
   readonly a: number;
   readonly b: number;
   readonly turned: boolean;
@@ -132,166 +132,118 @@ export const layerPattern = (
   const allowed = pos(opts.overhang ?? 0);
   const pw = pos(piece.w);
   const pl = pos(piece.l);
-  const empty: LayerPattern = {
-    pallet,
-    allowed,
-    perLayer: 0,
-    rects: [],
-    text: "—",
-    load: { w: 0, l: 0 },
-    overhang: { w: 0, l: 0 },
-    footprint: pallet,
-    oversize: false,
-    grid: true,
-  };
-  if (!(pw > 0 && pl > 0 && pallet.w > 0 && pallet.l > 0)) return empty;
-  const W = pallet.w + 2 * allowed;
-  const L = pallet.l + 2 * allowed;
-  const orient = [
-    { a: pw, b: pl, turned: false },
-    { a: pl, b: pw, turned: true },
-  ] as const;
-
-  // Candidates: a plain grid each way round, then two blocks split across or along, the
-  // second block the other way round in the strip the first leaves.
-  const cands: Array<ReadonlyArray<Block>> = [];
-  for (const o of orient) {
-    const cols = fit(W, o.a);
-    const rows = fit(L, o.b);
-    if (cols * rows > 0) cands.push([{ x: 0, y: 0, cols, rows, ...o }]);
-  }
-  for (const [i, o1] of orient.entries()) {
-    const o2 = orient[1 - i] as (typeof orient)[number];
-    // Side by side across the width.
-    const rows1 = fit(L, o1.b);
-    for (let c1 = 1; c1 <= fit(W, o1.a) && rows1 > 0; c1++) {
-      const rest = W - c1 * o1.a;
-      const cols2 = fit(rest, o2.a);
-      const rows2 = fit(L, o2.b);
-      if (cols2 * rows2 === 0) continue;
-      cands.push([
-        { x: 0, y: 0, cols: c1, rows: rows1, ...o1 },
-        { x: c1 * o1.a, y: 0, cols: cols2, rows: rows2, ...o2 },
-      ]);
-    }
-    // One after the other along the length.
-    const cols1 = fit(W, o1.a);
-    for (let r1 = 1; r1 <= fit(L, o1.b) && cols1 > 0; r1++) {
-      const rest = L - r1 * o1.b;
-      const rows2 = fit(rest, o2.b);
-      const cols2 = fit(W, o2.a);
-      if (cols2 * rows2 === 0) continue;
-      cands.push([
-        { x: 0, y: 0, cols: cols1, rows: r1, ...o1 },
-        { x: 0, y: r1 * o1.b, cols: cols2, rows: rows2, ...o2 },
-      ]);
-    }
-  }
-
-  const outline = (blocks: ReadonlyArray<Block>): Size2 => ({
-    w: Math.max(...blocks.map((b) => b.x + b.cols * b.a)),
-    l: Math.max(...blocks.map((b) => b.y + b.rows * b.b)),
-  });
-  const over = (load: Size2): Size2 => ({
-    w: Math.max(0, (load.w - pallet.w) / 2),
-    l: Math.max(0, (load.l - pallet.l) / 2),
-  });
-
-  if (!cands.length) {
-    // Too big for the pallet plus overhang: one a layer, the way round that hangs over least.
-    const best = [...orient].sort((p, q) => {
-      const op = over({ w: p.a, l: p.b });
-      const oq = over({ w: q.a, l: q.b });
-      return Math.max(op.w, op.l) - Math.max(oq.w, oq.l) || op.w + op.l - (oq.w + oq.l);
-    })[0] as (typeof orient)[number];
-    const load = { w: best.a, l: best.b };
-    const o = over(load);
+  if (!(pw > 0 && pl > 0 && pallet.w > 0 && pallet.l > 0)) {
     return {
       pallet,
       allowed,
-      perLayer: 1,
-      rects: [
-        {
-          x: (pallet.w - load.w) / 2,
-          y: (pallet.l - load.l) / 2,
-          w: load.w,
-          l: load.l,
-          turned: best.turned,
-        },
-      ],
-      text: best.turned ? "1 turned" : "1",
-      load,
-      overhang: o,
-      footprint: { w: Math.max(pallet.w, load.w), l: Math.max(pallet.l, load.l) },
-      oversize: true,
+      perLayer: 0,
+      rects: [],
+      text: "—",
+      load: { w: 0, l: 0 },
+      overhang: { w: 0, l: 0 },
+      footprint: pallet,
+      oversize: false,
       grid: true,
     };
   }
+  const W = pallet.w + 2 * allowed;
+  const L = pallet.l + 2 * allowed;
+  const straight = { a: pw, b: pl, turned: false };
+  const turned = { a: pl, b: pw, turned: true };
 
-  const score = (blocks: ReadonlyArray<Block>) => {
-    const o = over(outline(blocks));
+  const layOut = (blocks: ReadonlyArray<Block>) => {
+    const load = {
+      w: Math.max(...blocks.map((b) => b.x + b.cols * b.a)),
+      l: Math.max(...blocks.map((b) => b.y + b.rows * b.b)),
+    };
+    const overhang = {
+      w: Math.max(0, (load.w - pallet.w) / 2),
+      l: Math.max(0, (load.l - pallet.l) / 2),
+    };
+    const count = (some: ReadonlyArray<Block>) => some.reduce((a, b) => a + blockCount(b), 0);
     return {
-      n: blocks.reduce((a, b) => a + blockCount(b), 0),
-      over: o.w + o.l,
-      grid: blocks.length === 1 ? 0 : 1,
-      turned: blocks.reduce((a, b) => a + (b.turned ? blockCount(b) : 0), 0),
+      blocks,
+      load,
+      overhang,
+      over: overhang.w + overhang.l,
+      perLayer: count(blocks),
+      turned: count(blocks.filter((b) => b.turned)),
     };
   };
-  let best = cands[0] as ReadonlyArray<Block>;
-  let bs = score(best);
-  for (const c of cands.slice(1)) {
-    const s = score(c);
-    const better =
-      s.n !== bs.n
-        ? s.n > bs.n
-        : Math.abs(s.over - bs.over) > EPS
-          ? s.over < bs.over
-          : s.grid !== bs.grid
-            ? s.grid < bs.grid
-            : s.turned < bs.turned;
-    if (better) {
-      best = c;
-      bs = s;
+  type Layout = ReturnType<typeof layOut>;
+
+  // A plain grid each way round, then two blocks split across or along, the second block the
+  // other way round in the strip the first leaves.
+  const layouts: Array<Layout> = [];
+  for (const [one, two] of [
+    [straight, turned],
+    [turned, straight],
+  ] as const) {
+    const cols = fit(W, one.a);
+    const rows = fit(L, one.b);
+    if (cols * rows === 0) continue;
+    const add = (c: number, r: number, second?: Block) => {
+      if (second && blockCount(second) === 0) return;
+      layouts.push(layOut([{ x: 0, y: 0, cols: c, rows: r, ...one }, ...(second ? [second] : [])]));
+    };
+    add(cols, rows);
+    for (let c = 1; c <= cols; c++) {
+      const x = c * one.a;
+      add(c, rows, { x, y: 0, cols: fit(W - x, two.a), rows: fit(L, two.b), ...two });
+    }
+    for (let r = 1; r <= rows; r++) {
+      const y = r * one.b;
+      add(cols, r, { x: 0, y, cols: fit(W, two.a), rows: fit(L - y, two.b), ...two });
     }
   }
 
-  const load = outline(best);
-  const ox = (pallet.w - load.w) / 2;
-  const oy = (pallet.l - load.l) / 2;
-  const rects: Array<PalletRect> = [];
-  for (const b of best) {
-    for (let r = 0; r < b.rows; r++) {
-      for (let c = 0; c < b.cols; c++) {
-        rects.push({
-          x: ox + b.x + c * b.a,
-          y: oy + b.y + r * b.b,
-          w: b.a,
-          l: b.b,
-          turned: b.turned,
-        });
-      }
-    }
-  }
-  const o = over(load);
-  const blockText = (b: Block) => `${b.cols} × ${b.rows}${b.turned ? " turned" : ""}`;
-  let text: string;
-  if (best.length === 1) text = blockText(best[0] as Block);
-  else {
-    const straight = best.find((b) => !b.turned) as Block;
-    const turned = best.find((b) => b.turned) as Block;
-    text = `${straight.cols} × ${straight.rows} + ${blockCount(turned)} turned`;
-  }
+  const oversize = layouts.length === 0;
+  const best = oversize
+    ? // Too big for the pallet plus overhang: one a layer, the way round that hangs over least.
+      [straight, turned]
+        .map((way) => layOut([{ x: 0, y: 0, cols: 1, rows: 1, ...way }]))
+        .reduce((a, b) => {
+          const most = (p: Layout) => Math.max(p.overhang.w, p.overhang.l);
+          return (most(b) - most(a) || b.over - a.over) < 0 ? b : a;
+        })
+    : layouts.reduce((a, b) => {
+        const worse =
+          a.perLayer - b.perLayer ||
+          (Math.abs(b.over - a.over) > EPS ? b.over - a.over : 0) ||
+          b.blocks.length - a.blocks.length ||
+          b.turned - a.turned;
+        return worse < 0 ? b : a;
+      });
+
+  const { blocks, load, overhang, perLayer } = best;
+  const x0 = (pallet.w - load.w) / 2;
+  const y0 = (pallet.l - load.l) / 2;
+  const rects = blocks.flatMap((b) =>
+    Array.from({ length: blockCount(b) }, (_, i) => ({
+      x: x0 + b.x + (i % b.cols) * b.a,
+      y: y0 + b.y + Math.floor(i / b.cols) * b.b,
+      w: b.a,
+      l: b.b,
+      turned: b.turned,
+    })),
+  );
+  const grid = blocks.length === 1;
+  // Of two blocks, the straight one is written out.
+  const main = blocks.find((b) => grid || !b.turned) as Block;
+  const more = grid ? (main.turned ? " turned" : "") : ` + ${best.turned} turned`;
   return {
     pallet,
     allowed,
-    perLayer: bs.n,
+    perLayer,
     rects,
-    text,
+    text: `${oversize ? "1" : `${main.cols} × ${main.rows}`}${more}`,
     load,
-    overhang: o,
-    footprint: { w: pallet.w + 2 * o.w, l: pallet.l + 2 * o.l },
-    oversize: false,
-    grid: best.length === 1,
+    overhang,
+    footprint: oversize
+      ? { w: Math.max(pallet.w, load.w), l: Math.max(pallet.l, load.l) }
+      : { w: pallet.w + 2 * overhang.w, l: pallet.l + 2 * overhang.l },
+    oversize,
+    grid,
   };
 };
 

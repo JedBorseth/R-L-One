@@ -32,38 +32,35 @@ import type { CalcColumn, OrderSheet } from "./types.ts";
 
 const EPS = 1e-9;
 
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Not `common.ts`'s, which reads "$1,200" too. */
 const num = (v: unknown): number => {
-  const n = typeof v === "number" ? v : Number(v);
+  const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
+
 /** The tier an order of `msf` lands in: the last whose minimum it reaches (else the first). */
 const tierIndexAt = (tiers: ReadonlyArray<BoardTier>, msf: number): number => {
-  let idx = 0;
-  tiers.forEach((t, i) => {
-    if (msf >= num(t.minMsf) - EPS) idx = i;
-  });
-  return idx;
+  const last = tiers.findLastIndex((t) => msf >= num(t.minMsf) - EPS);
+  return Math.max(0, last);
 };
 
-/** A book's tiers, each resolved at the MSF it starts at (priceTiers, else resolve per tier). */
+/** Resolve `spec` in one named book (whether Auto would pick it or not). */
+const inBook = (pricer: BoardPricer, spec: BoardSpec, bookCode: string, msf: number) =>
+  pricer.resolve({ ...withoutCustomBoard(spec), supplier: bookCode }, msf);
+
+/** A book's tiers, each resolved at the MSF it starts at. */
 const tiersOf = (
   pricer: BoardPricer,
   spec: BoardSpec,
   bookCode: string,
 ): ReadonlyArray<{ readonly tier: BoardTier; readonly res: BoardResolution }> => {
   if (pricer.priceTiers) return pricer.priceTiers(spec, bookCode);
-  const book = pricer.books.find((b) => b.code === bookCode);
-  const tiers = Array.isArray(book?.body?.tiers) ? book.body.tiers : [];
-  return tiers.map((t, index) => ({
+  const tiers = pricer.books.find((b) => b.code === bookCode)?.body?.tiers;
+  return (Array.isArray(tiers) ? tiers : []).map((t, index) => ({
     tier: { key: t.key, label: t.label, minMsf: num(t.minMsf), index },
     res: inBook(pricer, spec, bookCode, num(t.minMsf)),
   }));
 };
-
-/** Resolve `spec` in one named book (whether Auto would pick it or not). */
-const inBook = (pricer: BoardPricer, spec: BoardSpec, bookCode: string, msf: number) =>
-  pricer.resolve({ ...withoutCustomBoard(spec), supplier: bookCode }, msf);
 
 // ---------------------------------------------------------------------------------------
 // The ladder
@@ -120,31 +117,21 @@ export const boardLadder = (
   orderMsfs: ReadonlyArray<number>,
 ): BoardLadder => {
   const msfs = orderMsfs.map((m) => Math.max(0, num(m)));
-  const first = pricer.compare(spec, msfs[0] ?? 0);
-  const cheapest = msfs.map((m) => {
-    const best = pricer.compare(spec, m).find((r) => r.ok);
-    return best?.bookCode ?? null;
-  });
-  const books = first.map((r): BoardLadderBook => {
-    const code = r.bookCode ?? "";
-    const base = {
-      bookCode: code,
+  const cheapest = msfs.map((m) => pricer.compare(spec, m).find((r) => r.ok)?.bookCode ?? null);
+  const books = pricer.compare(spec, msfs[0] ?? 0).map((r): BoardLadderBook => {
+    const bookCode = r.bookCode ?? "";
+    const ok = r.ok && bookCode !== "";
+    const priced = ok ? tiersOf(pricer, spec, bookCode) : [];
+    const tiers = priced.map((t) => t.tier);
+    const lowest = tiers[0] && num(tiers[0].minMsf);
+    return {
+      bookCode,
       supplier: r.supplier,
       currency: r.currency,
-      fx: isNum(r.fx) ? r.fx : 1,
-    };
-    if (!r.ok || !code)
-      return {
-        ...base,
-        ok: false,
-        reason: r.reason ?? "",
-        steps: [],
-        landsIn: msfs.map(() => null),
-        belowMin: msfs.map(() => false),
-      };
-    const priced = tiersOf(pricer, spec, code);
-    const steps = priced.map(
-      ({ tier, res }): BoardLadderStep => ({
+      fx: r.fx !== undefined && Number.isFinite(r.fx) ? r.fx : 1,
+      ok,
+      reason: ok ? "" : (r.reason ?? ""),
+      steps: priced.map(({ tier, res }) => ({
         tier,
         ok: res.ok,
         perMSF: res.ok ? res.perMSF : 0,
@@ -152,19 +139,12 @@ export const boardLadder = (
         setupCharge: res.ok ? res.setupCharge : 0,
         setupChargeSupplier: res.ok ? (res.setupChargeSupplier ?? res.setupCharge) : 0,
         pricedAs:
-          res.ok && res.tier && res.tier.index !== undefined && res.tier.index !== tier.index
+          res.ok && res.tier?.index !== undefined && res.tier.index !== tier.index
             ? res.tier.label
             : null,
-      }),
-    );
-    const tiers = steps.map((s) => s.tier);
-    return {
-      ...base,
-      ok: true,
-      reason: "",
-      steps,
-      landsIn: msfs.map((m) => (tiers.length ? tierIndexAt(tiers, m) : null)),
-      belowMin: msfs.map((m) => tiers.length > 0 && m > 0 && m < num(tiers[0]!.minMsf) - EPS),
+      })),
+      landsIn: msfs.map((m) => (lowest === undefined ? null : tierIndexAt(tiers, m))),
+      belowMin: msfs.map((m) => lowest !== undefined && m > 0 && m < lowest - EPS),
     };
   });
   return { books, cheapest };
@@ -282,9 +262,8 @@ export interface BoardOrderOptions {
 
 /** The spec priced for one sheet line: its size, for small-sheet adders (as the engines do). */
 const sizedSpec = (spec: BoardSpec, line: OrderSheet | undefined, shortFirst: boolean) => {
-  if (!line) return spec;
-  const w = num(line.sheetW);
-  const l = num(line.sheetL);
+  const w = num(line?.sheetW);
+  const l = num(line?.sheetL);
   if (!(w > 0 && l > 0)) return spec;
   const [a, b] = shortFirst ? [Math.min(w, l), Math.max(w, l)] : [w, l];
   return { ...spec, sheetW: round3(a), sheetL: round3(b) };
@@ -314,73 +293,54 @@ export const boardOrderBreaks = (
 ): BoardOrderBreaks => {
   const msf = Math.max(0, num(order.msf));
   const lines = order.lines.filter((l) => num(l.sheets) > 0 && sheetSqft(l) > 0);
-  const shortFirst = !!opts.shortSideFirst;
+  const shortFirst = opts.shortSideFirst === true;
   const pct = num(opts.nearBreakPct) || 15;
   const one = lines.length === 1 ? lines[0]! : null;
   const baseSpec = sizedSpec(spec, lines[0], shortFirst);
-  const empty: BoardOrderBreaks = {
-    msf,
-    sheets: one ? num(one.sheets) : null,
-    lineCount: lines.length,
-    quotedBook: null,
-    quotedCost: null,
-    suppliers: [],
-  };
-  if (!(msf > 0)) return empty;
+  const asked = { msf, sheets: one ? num(one.sheets) : null, lineCount: lines.length };
+  if (!(msf > 0)) return { ...asked, quotedBook: null, quotedCost: null, suppliers: [] };
 
-  /** Each line's MSF for a set of sheet counts (no lines: the order's MSF in one piece). */
-  const lineMsfs = (counts: ReadonlyArray<number>) =>
-    lines.map((l, i) => (num(counts[i]) * sheetSqft(l)) / 1000);
-  const nowCounts = lines.map((l) => num(l.sheets));
+  /** Each line's MSF at these sheet counts; an order with no lines is one piece of `all`. */
+  const partsOf = (counts: ReadonlyArray<number>, all: number) =>
+    lines.length ? lines.map((l, i) => (num(counts[i]) * sheetSqft(l)) / 1000) : [all];
+  const totalOf = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
 
-  /** The bill in one book at tier MSF `at`, for these line MSFs. */
+  /** The bill in one book at tier MSF `at`, for these parts; null when it can't price one. */
   const bill = (code: string, at: number, parts: ReadonlyArray<number>) => {
-    if (!lines.length) {
-      const r = inBook(pricer, baseSpec, code, at);
-      if (!r.ok) return null;
-      const board = at * r.perMSFCAD;
-      return { r, cost: board + num(r.setupCharge) + insertChargeOf(r, board) };
-    }
-    let first: BoardResolution | null = null;
-    let cost = 0;
-    let setup = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const r = inBook(pricer, sizedSpec(spec, lines[i], shortFirst), code, at);
-      if (!r.ok) return null;
-      first ??= r;
-      cost += num(parts[i]) * r.perMSFCAD;
-      setup = Math.max(setup, num(r.setupCharge));
-    }
-    return first ? { r: first, cost: cost + setup + insertChargeOf(first, cost) } : null;
+    const priced = parts.map((_, i) =>
+      inBook(pricer, sizedSpec(spec, lines[i], shortFirst), code, at),
+    );
+    const r = priced[0];
+    if (r === undefined || priced.some((p) => !p.ok)) return null;
+    const board = totalOf(parts.map((msf, i) => msf * (priced[i]?.perMSFCAD ?? 0)));
+    const setup = Math.max(...priced.map((p) => num(p.setupCharge)));
+    return { r, cost: board + setup + insertChargeOf(r, board) };
   };
 
   /** Sheet counts that reach `min` MSF, never one short. */
   const countsFor = (min: number): ReadonlyArray<number> => {
-    if (!lines.length) return [];
-    let counts: Array<number>;
-    if (one) counts = [Math.ceil((min * 1000) / sheetSqft(one) - EPS)];
-    else {
-      const f = min / msf;
-      counts = lines.map((l) => Math.ceil(num(l.sheets) * f - EPS));
-    }
+    const counts = lines.map((l) =>
+      Math.ceil((one ? (min * 1000) / sheetSqft(one) : num(l.sheets) * (min / msf)) - EPS),
+    );
     // Floating-point slop must never leave the order a sheet short of the tier.
-    for (let guard = 0; guard < 5; guard++) {
-      const total = lineMsfs(counts).reduce((a, b) => a + b, 0);
-      if (total >= min - EPS) break;
-      counts = counts.map((c, i) => (i === 0 ? c + 1 : c));
+    for (let guard = 0; guard < 5 && totalOf(partsOf(counts, min)) < min - EPS; guard++) {
+      counts[0] = num(counts[0]) + 1;
     }
     return counts;
   };
 
   const quoted = pricer.resolve(baseSpec, msf);
   const quotedBook = quoted.ok ? quoted.bookCode : null;
-  const nowParts = lines.length ? lineMsfs(nowCounts) : [msf];
+  const nowParts = partsOf(
+    lines.map((l) => num(l.sheets)),
+    msf,
+  );
   const quotedBill = quotedBook ? bill(quotedBook, msf, nowParts) : null;
   // A board typed on the quote is in no book: its bill is its own price, with no set-up.
   const quotedCost = quotedBill
     ? quotedBill.cost
     : quoted.custom
-      ? nowParts.reduce((a, b) => a + b, 0) * quoted.perMSFCAD
+      ? totalOf(nowParts) * quoted.perMSFCAD
       : null;
 
   const ranked = pricer.compare(baseSpec, msf);
@@ -388,32 +348,26 @@ export const boardOrderBreaks = (
 
   const suppliers = ranked.map((r): BoardOrderSupplier => {
     const code = r.bookCode ?? "";
+    const nowBill = r.ok && code ? bill(code, msf, nowParts) : null;
     const head = {
       bookCode: code,
       supplier: r.supplier,
       currency: r.currency,
+      ok: nowBill !== null,
+      reason: nowBill ? "" : r.reason || "No price.",
       quoted: code !== "" && code === quotedBook,
       cheapest: code !== "" && code === cheapestCode,
     };
-    const nowBill = r.ok && code ? bill(code, msf, nowParts) : null;
-    if (!nowBill)
-      return {
-        ...head,
-        ok: false,
-        reason: r.reason || "No price.",
-        now: null,
-        breaks: [],
-      };
+    if (!nowBill) return { ...head, now: null, breaks: [] };
     const tiers = tiersOf(pricer, baseSpec, code).map((t) => t.tier);
     const at = tierIndexAt(tiers, msf);
-    const nowTier = tiers[at] ?? nowBill.r.tier ?? { key: "", label: "", minMsf: 0 };
     const breaks: Array<BoardBreak> = [];
     for (const t of tiers.slice(at + 1)) {
       const min = num(t.minMsf);
       if (!(min > msf + EPS)) continue;
       const counts = countsFor(min);
-      const parts = lines.length ? lineMsfs(counts) : [min];
-      const atMsf = parts.reduce((a, b) => a + b, 0);
+      const parts = partsOf(counts, min);
+      const atMsf = totalOf(parts);
       const there = bill(code, atMsf, parts);
       if (!there) continue;
       const saves = nowBill.cost - there.cost;
@@ -444,10 +398,8 @@ export const boardOrderBreaks = (
     }
     return {
       ...head,
-      ok: true,
-      reason: "",
       now: {
-        tier: nowTier,
+        tier: tiers[at] ?? nowBill.r.tier ?? { key: "", label: "", minMsf: 0 },
         perMSF: nowBill.r.perMSF,
         perMSFCAD: nowBill.r.perMSFCAD,
         setupCharge: num(nowBill.r.setupCharge),
@@ -458,7 +410,7 @@ export const boardOrderBreaks = (
     };
   });
 
-  return { ...empty, quotedBook, quotedCost, suppliers };
+  return { ...asked, quotedBook, quotedCost, suppliers };
 };
 
 // ---------------------------------------------------------------------------------------

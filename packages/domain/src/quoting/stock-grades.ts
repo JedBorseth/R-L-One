@@ -7,7 +7,7 @@ import { type BoardLiner, HEX_FLUTE, hexGradeKey, hexThickness } from "./board.t
  */
 
 /** A stock board grade read from its text: the quote's grade key, flute, wall and liner. */
-export interface StockBoardGrade {
+interface StockBoardGrade {
   /** The quote's grade key: "ECT32", "200#", "HEX1". */
   readonly grade: string;
   /** null when neither the grade text nor the material names a flute. */
@@ -34,7 +34,7 @@ export const STOCK_FLUTES: ReadonlyArray<string> = [
  * Liner words in a grade's text ("ECT 32 B White", "ECT40 C KW", "ECT 23 E KRAFT"); no word
  * means kraft. Add a word here when a new spelling turns up.
  */
-export const STOCK_LINER_WORDS: Readonly<Record<string, BoardLiner>> = {
+const STOCK_LINER_WORDS: Readonly<Record<string, BoardLiner>> = {
   K: "kraft",
   KR: "kraft",
   KRAFT: "kraft",

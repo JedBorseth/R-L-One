@@ -89,12 +89,11 @@ export const stockSheetFit = (
   const area = W * L;
   const fit = (w: number, l: number, p: StockSheetPiece) => {
     const g = num(p.gutter);
-    const across = (size: number) =>
-      Math.max(0, Math.floor((W - num(p.trimW) + g) / (size + g) + 1e-9));
-    const along = (size: number) =>
-      Math.max(0, Math.floor((L - num(p.trimL) + g) / (size + g) + 1e-9));
-    const a = across(w) * along(l);
-    return rotate ? Math.max(a, across(l) * along(w)) : a;
+    const along = (side: number, trim: unknown, size: number) =>
+      Math.max(0, Math.floor((side - num(trim) + g) / (size + g) + 1e-9));
+    const up = (across: number, down: number) =>
+      along(W, p.trimW, across) * along(L, p.trimL, down);
+    return rotate ? Math.max(up(w, l), up(l, w)) : up(w, l);
   };
   const per = pieces
     .filter((p) => num(p.w) > 0 && num(p.l) > 0)
@@ -166,10 +165,10 @@ export const hexGradesOf = (
 ): ReadonlyArray<HexGrade> => {
   const out = new Map<string, HexGrade>();
   for (const m of materials) {
-    const g = parseStockGrade(m.grade, m.fluteCode);
-    const thickness = g ? hexThickness(g.grade) : null;
-    if (g && thickness !== null) {
-      out.set(`${g.grade}|${g.liner}`, { grade: g.grade, liner: g.liner, thickness });
+    const { grade, liner } = parseStockGrade(m.grade, m.fluteCode) ?? {};
+    const thickness = grade ? hexThickness(grade) : null;
+    if (grade && liner && thickness !== null) {
+      out.set(`${grade}|${liner}`, { grade, liner, thickness });
     }
   }
   return [...out.values()].sort(
@@ -202,19 +201,21 @@ export const boardFromStockSheet = (board: BoardSpec, sheet: ChosenStockSheet): 
 // ---------------------------------------------------------------------------------------
 // The quote types
 
+const blankIn = (inputs: BoxesInputs, R: BoxesRates) => blankInUse(applyStyle(inputs, R), R);
+
 /** Box quotes: the blank; pads and die cut may turn, other boxes keep their direction. */
 export const boxStockPieces = (
   inputs: BoxesInputs,
   R: BoxesRates,
 ): { readonly pieces: ReadonlyArray<StockSheetPiece>; readonly rotate: boolean } => {
   const st = BOX_STYLES[inputs.style];
-  const b = blankInUse(applyStyle(inputs, R), R);
+  const { w, l } = blankIn(inputs, R);
   const die = st.dieCut ? inputs.dieSheet : undefined;
   return {
     pieces: [
       {
-        w: b.w,
-        l: b.l,
+        w,
+        l,
         ...(die ? { trimW: die.trimW, trimL: die.trimL, gutter: num(R.dcGutter) } : {}),
       },
     ],
@@ -240,7 +241,7 @@ export const stockSheetOnBox = (
       st.dieCut && inputs.dieSheet
         ? mostOutOnSheet(
             inputs.dieSheet,
-            blankInUse(applyStyle(inputs, R), R),
+            blankIn(inputs, R),
             sheet.sheetW,
             sheet.sheetL,
             R.dcGutter,
@@ -253,23 +254,14 @@ export const stockSheetOnBox = (
       padSheet: { mode: "stock", stockW: sheet.sheetW, stockL: sheet.sheetL },
     };
   }
-  const b = blankInUse(applyStyle(inputs, R), R);
-  const up = blanksUp(b, sheet.sheetW, sheet.sheetL);
+  const { sheetW, sheetL } = sheet;
+  const up = blanksUp(blankIn(inputs, R), sheetW, sheetL);
   if (!(up > 0)) return null;
-  const first = inputs.orderSheets[0] ?? {
-    auto: true,
-    sheetW: 0,
-    sheetL: 0,
-    up: 1,
-    oversPct: null,
-  };
+  const [first = { oversPct: null }, ...others] = inputs.orderSheets;
   return {
     ...inputs,
     board,
-    orderSheets: [
-      { ...first, auto: false, stock: true, sheetW: sheet.sheetW, sheetL: sheet.sheetL, up },
-      ...inputs.orderSheets.slice(1),
-    ],
+    orderSheets: [{ ...first, auto: false, stock: true, sheetW, sheetL, up }, ...others],
   };
 };
 
