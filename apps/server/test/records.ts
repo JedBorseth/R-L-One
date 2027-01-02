@@ -56,6 +56,24 @@ export const boardIntoStock = (
   more: Parameters<typeof intoStock>[2] = {},
 ) => intoStock(partId, quantity, { type: "adjustment", unitCost: 3.22, ...more });
 
+/** A new grade's stock sheet, and a pallet of so many of them in stock, at $3.22 a sheet. */
+export const boardPallet = (quantity: number, more: Parameters<typeof intoStock>[2] = {}) =>
+  Effect.gen(function* () {
+    const board = yield* fixtures.boardPart();
+    return { ...board, palletId: yield* boardIntoStock(board.partId, quantity, more) };
+  });
+
+/** A box style, with what its box is made of if that is more than one piece; gives its id. */
+export const newStyle = (description: string, components: ReadonlyArray<Columns> = []) =>
+  Effect.gen(function* () {
+    yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+    const styleId = yield* insert("styles", { styleNo: zz("ST"), fluteCode: "ZZF", description });
+    for (const [i, component] of components.entries()) {
+      yield* insert("style_components", { styleId, componentNo: i + 1, ...component });
+    }
+    return styleId;
+  });
+
 /** An open job for 100 of a part, that no order asked for and with no steps; gives its number. */
 export const jobWithoutSteps = (partId: number, columns: Columns = {}) =>
   Effect.gen(function* () {
@@ -270,13 +288,16 @@ export const newOrder = (order: Partial<FromSpec> = {}, item: SpecOptions = {}) 
     return { ...spec, ...(yield* orderItem(spec.specNo, order)) };
   });
 
+/** Somebody to book work for: a new operator's code. */
+export const newOperator = Effect.suspend(() => fixtures.referenceCode("operator", zz("OP")));
+
 /** What a test reads of a job, and an operator to book on it. `op(machine)` is a step's id. */
 export const jobToBook = (woNo: number) =>
   Effect.gen(function* () {
     const reload = rpc.getWorksOrder({ woNo });
     const job = yield* reload;
     const step = (machine: string) => job.operations.find((o) => o.machineCode === machine)!;
-    const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
+    const operatorCode = yield* newOperator;
     return { woNo, job, step, op: (machine: string) => step(machine).id, operatorCode, reload };
   });
 
@@ -294,6 +315,20 @@ export const newStockJob = (
       ...job,
     });
     return { ...made, ...(yield* jobToBook(woNo)) };
+  });
+
+/**
+ * A job for an order, written straight to the database: 1,000 of a new item (`item`) over two new
+ * machines, due 3 March 2033. `line` sets columns of the order's line.
+ */
+export const newOrderJob = (line: Columns = {}, item: SpecOptions = {}) =>
+  Effect.gen(function* () {
+    const made = yield* newItem({ machines: 2, ...item });
+    const { partId, customerCode, machines } = made;
+    const { orderNo, lineId, woNo } = yield* salesOrder(customerCode, [
+      { partId, quantity: 1000, dueOn: "2033-03-03", ...line, job: machines },
+    ]);
+    return { ...made, orderNo, lineId, ...(yield* jobToBook(woNo)) };
   });
 
 /** Plans a step for a day, at a place in the machine's run order of it, whatever else is planned. */

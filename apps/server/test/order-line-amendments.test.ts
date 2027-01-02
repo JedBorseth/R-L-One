@@ -9,10 +9,10 @@ const jobOf = (woNo: number) =>
   Effect.gen(function* () {
     const [job] = yield* sql<{ quantity: number; dueOn: string; planned: Array<number> }>`
       SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
-             (SELECT array_agg(planned_qty::float8 ORDER BY seq) FROM job_operations
-              WHERE wo_no = w.wo_no) AS planned
-FROM works_orders w WHERE w.wo_no = ${woNo}
-`;
+      (SELECT array_agg(planned_qty::float8 ORDER BY seq) FROM job_operations
+      WHERE wo_no = w.wo_no) AS planned
+      FROM works_orders w WHERE w.wo_no = ${woNo}
+    `;
     return job!;
   });
 
@@ -226,9 +226,9 @@ suite("order line amendments and multi-line orders", (it) => {
     yield* rpc.closeOrderLineShort({ lineId }).pipe(refusedAs("ValidationFailed"));
     yield* rpc.closeOrderLineShort({ lineId, madeStock: "stock" });
     const free = yield* sql`
-SELECT coalesce(sum(quantity), 0)::float8 AS free FROM pallets
-WHERE part_id = ${partId} AND works_order_no IS NULL
-`;
+      SELECT coalesce(sum(quantity), 0)::float8 AS free FROM pallets
+      WHERE part_id = ${partId} AND works_order_no IS NULL
+    `;
     expect(free).toEqual([{ free: 50 }]);
   });
 

@@ -132,6 +132,6 @@ suite("complaints", (it) => {
     yield* link("order", r.orderNo).pipe(refusedAs("ValidationFailed", "the one complained about"));
     yield* link("creditNote", r.invoiceNo).pipe(refusedAs("ValidationFailed", "not a credit note"));
     yield* rpc.cancelCustomerReturn({ returnNo: r.returnNo, reason: "ZZ" });
-    yield* link("return", r.returnNo).pipe(refusedAs("ValidationFailed", "is cancelled"));
+    yield* link("return", r.returnNo).pipe(refusedAs("InvalidState", "is cancelled"));
   });
 });

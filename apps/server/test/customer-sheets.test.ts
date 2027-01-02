@@ -18,9 +18,9 @@ suite("customer sheets", (it) => {
     expect([two.labourOnly, two.sheets, two.receipts.length]).toEqual([true, 550, 2]);
     expect(two.receipts[0]!.reference).toBe("ZZ slip 1");
     const stock = yield* sql`
-SELECT (SELECT count(*) FROM material_issues WHERE wo_no = ${woNo})::int
-+ (SELECT count(*) FROM pallets WHERE works_order_no = ${woNo})::int AS n
-`;
+      SELECT (SELECT count(*) FROM material_issues WHERE wo_no = ${woNo})::int
+      + (SELECT count(*) FROM pallets WHERE works_order_no = ${woNo})::int AS n
+    `;
     expect(stock).toEqual([{ n: 0 }]);
 
     // One entered by mistake comes off the count.

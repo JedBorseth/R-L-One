@@ -391,6 +391,10 @@ export const fixtures = {
   referenceCode,
   machine,
 
+  /** A machine of its own with these columns set: its operation code, standards, place in the plan. */
+  machineWith: (columns: Columns) =>
+    Effect.tap(machine(), (code) => update("machines", { code }, columns)),
+
   /** A customer, charged `taxPct` when given, with any other columns of theirs. */
   customer: (code = zz("C"), { taxPct, ...columns }: Columns & { taxPct?: number } = {}) =>
     Effect.gen(function* () {

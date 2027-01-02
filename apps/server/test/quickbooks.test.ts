@@ -119,9 +119,9 @@ const connect = Effect.gen(function* () {
 
 const savedTokens = Effect.map(
   sql<{ accessToken: string; refreshToken: string }>`
-SELECT access_token AS "accessToken", refresh_token AS "refreshToken"
-FROM quickbooks_connection
-`,
+    SELECT access_token AS "accessToken", refresh_token AS "refreshToken"
+    FROM quickbooks_connection
+  `,
   ([saved]) => saved,
 );
 

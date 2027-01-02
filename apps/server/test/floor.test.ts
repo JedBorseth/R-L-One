@@ -2,7 +2,7 @@ import { expect } from "@effect/vitest";
 import { BOOKED_TIME, businessDate, plantInstant } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { countedUntil, overBookedText } from "../src/floor/TimerService.ts";
-import { boardIntoStock, newStockJob, planStep, salesOrder } from "./records.ts";
+import { boardIntoStock, newOperator, newStockJob, planStep, salesOrder } from "./records.ts";
 import {
   as,
   day,
@@ -62,8 +62,6 @@ const newJob = (item: Parameters<typeof newStockJob>[1] = {}) =>
     });
     return { ...job, start, backdate, hours };
   });
-
-const newOperator = Effect.suspend(() => fixtures.referenceCode("operator", zz("OP")));
 
 const about = (hours: number) => expect.closeTo(hours, 1);
 
@@ -291,7 +289,7 @@ suite("shop floor", (it) => {
     const palletId = yield* boardIntoStock(board.partId, 600);
     yield* rpc.issueMaterial({ woNo, palletId, quantity: 500 });
     yield* start("run", { machineCode: m2 }).pipe(
-      refusedAs("ValidationFailed", { message: `that step runs on ${m1}, not ${m2}` }),
+      refusedAs("InvalidState", { message: `that step runs on ${m1}, not ${m2}` }),
     );
 
     const both = yield* Effect.all(
@@ -687,11 +685,11 @@ suite("shop floor", (it) => {
         `;
         for (const [i, [from, to]] of spans.entries()) {
           yield* sql`
-              UPDATE production_timer_pauses
-              SET started_at = now() - make_interval(mins => ${from}),
-                  ended_at = ${to === null ? null : sql`now() - make_interval(mins => ${to})`}
-WHERE id = ${rows[i]!.id}
-`;
+            UPDATE production_timer_pauses
+            SET started_at = now() - make_interval(mins => ${from}),
+                ended_at = now() - make_interval(mins => ${to}::int)
+            WHERE id = ${rows[i]!.id}
+          `;
         }
       });
 
@@ -792,8 +790,8 @@ WHERE id = ${rows[i]!.id}
     yield* rpc.pauseTimer({ timerId: run.id, reason: "other_job" });
     yield* sql`
       UPDATE production_timer_pauses SET started_at = now() - interval '5 minutes'
-WHERE timer_id = ${run.id}
-`;
+      WHERE timer_id = ${run.id}
+    `;
     const held = yield* rpc.holdTimer({ timerId: run.id, idempotencyKey: "zz-hold" });
     expect(held).toMatchObject({ held: true, bookingId: null, discarded: false });
     expect(held.stoppedAt).not.toBeNull();
@@ -819,8 +817,8 @@ WHERE timer_id = ${run.id}
     expect(yield* hours).toMatchObject({ runHours: about(0.67), setupHours: about(0.2) });
     const timers = yield* sql<{ id: number; bookingId: number | null }>`
       SELECT id, booking_id AS "bookingId" FROM production_timers
-WHERE id IN (${run.id}, ${setup.id}, ${next.id})
-`;
+      WHERE id IN (${run.id}, ${setup.id}, ${next.id})
+    `;
     expect(new Set(timers.map((t) => t.bookingId))).toEqual(new Set([stopped.booking!.id]));
     const after = yield* rpc.floorJob({ machineCode: m1, woNo });
     expect(after).toMatchObject({ heldRunSeconds: 0, heldSetupSeconds: 0 });

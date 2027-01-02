@@ -34,10 +34,10 @@ const correctedVersion = (
     });
     yield* update("specs", { id: specId }, { latestVersion: 2 });
     yield* sql`
-INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
-markup_pct, price_each)
-VALUES (${specVersionId}, 1, 500, 1400, 50, 2.10), (${specVersionId}, 2, 1000, 1100, 45, 1.60)
-`;
+      INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
+      markup_pct, price_each)
+      VALUES (${specVersionId}, 1, 500, 1400, 50, 2.10), (${specVersionId}, 2, 1000, 1100, 45, 1.60)
+    `;
     for (const [i, machineCode] of machines.entries()) {
       const standard = { setupMinutes: 30, runSpeed: 1000, operators: 2 };
       yield* insert("spec_route_ops", {
@@ -52,17 +52,17 @@ VALUES (${specVersionId}, 1, 500, 1400, 50, 2.10), (${specVersionId}, 2, 1000, 1
 
 const stepsOf = (woNo: number) =>
   sql<{ seq: number; machineCode: string; plannedOn: string | null }>`
-SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
-FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
-`;
+    SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn"
+    FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq
+  `;
 
 const jobRow = (woNo: number) =>
   Effect.map(
     sql`
-SELECT status, part_id AS "partId", job_sheet_printed_at IS NOT NULL AS printed,
-completion_reason AS reason
-FROM works_orders WHERE wo_no = ${woNo}
-`,
+      SELECT status, part_id AS "partId", job_sheet_printed_at IS NOT NULL AS printed,
+      completion_reason AS reason
+      FROM works_orders WHERE wo_no = ${woNo}
+    `,
     ([job]) => job!,
   );
 
@@ -166,9 +166,9 @@ suite("cancelling a line whose job has started", (it) => {
     expect(job).toMatchObject({ status: "complete", reason: "Order line cancelled" });
     const left = yield* sql`
       SELECT pl.quantity::float8 AS quantity,
-             (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
-FROM pallets pl WHERE pl.id = ${pallet}
-`;
+      (SELECT disposition FROM job_leftovers WHERE pallet_id = pl.id) AS leftover
+      FROM pallets pl WHERE pl.id = ${pallet}
+    `;
     expect(left).toEqual([{ quantity: 0, leftover: "waste" }]);
   });
 
@@ -179,8 +179,8 @@ FROM pallets pl WHERE pl.id = ${pallet}
     expect((yield* jobRow(woNo)).status).toBe("complete");
     const left = yield* sql`
       SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
-WHERE id = ${pallet}
-`;
+      WHERE id = ${pallet}
+    `;
     expect(left).toEqual([{ quantity: 120, woNo: null }]);
   });
 

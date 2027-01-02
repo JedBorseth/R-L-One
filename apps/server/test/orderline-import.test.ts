@@ -704,11 +704,11 @@ layer(testLayer(Layer.merge(RpcHandlers, OrderlineImport.layer)), { timeout: 60_
       addSpec(bottom, 1, `${ids.letters}7C Bottom`);
 
       const numbers = sql<{ specNo: number; itemNo: string; partNo: string }>`
-      SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
-      FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-      JOIN parts p ON p.spec_version_id = v.id
-      WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
-    `;
+        SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
+        FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+        JOIN parts p ON p.spec_version_id = v.id
+        WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
+      `;
       const expected = [
         { specNo: ids.specNo, itemNo: ids.itemNo, partNo: ids.itemNo },
         // Version 3 is the second decimal.

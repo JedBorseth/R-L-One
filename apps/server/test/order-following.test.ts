@@ -97,12 +97,12 @@ const call = <E, R>(write: Effect.Effect<unknown, E, R>) =>
 /** What a driver records at the door. */
 const recordDelivery = (despatchNo: number, outcome: string, at = "2027-06-10T18:00:00Z") =>
   call(sql`
-INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
-idempotency_key)
-VALUES (${despatchNo}, ${outcome}, 'ZZ Receiver', 'ZZ', ${at}::timestamptz,
-${crypto.randomUUID()})
-ON CONFLICT (despatch_no) DO UPDATE SET outcome = EXCLUDED.outcome
-`);
+    INSERT INTO stop_deliveries (despatch_no, outcome, receiver_name, note, captured_at,
+    idempotency_key)
+    VALUES (${despatchNo}, ${outcome}, 'ZZ Receiver', 'ZZ', ${at}::timestamptz,
+    ${crypto.randomUUID()})
+    ON CONFLICT (despatch_no) DO UPDATE SET outcome = EXCLUDED.outcome
+  `);
 
 const ship = (customerCode: string, lineId: number, quantity: number, on = "2027-06-09") =>
   shipLines(customerCode, [[lineId, quantity]], { despatchDate: day(on) });
@@ -492,12 +492,15 @@ suite("following orders", (it) => {
     // Stopping sticks, and what the importer and the seed bring in watches nothing.
     yield* star(person, "salesOrder", orderNo, false);
     const broughtIn = sql`
-INSERT INTO sales_orders (order_no, customer_code) VALUES (next_number('sales_order'), ${ours})
-`;
+      INSERT INTO sales_orders (order_no, customer_code) VALUES (next_number('sales_order'), ${ours})
+    `;
     yield* broughtIn;
     const { withTransaction } = yield* SqlClient.SqlClient;
     yield* sql`SELECT set_config('rlone.user_id', ${testUser.id}, true),
-set_config('rlone.history_brief', 'on', true)`.pipe(Effect.andThen(broughtIn), withTransaction);
+      set_config('rlone.history_brief', 'on', true)`.pipe(
+      Effect.andThen(broughtIn),
+      withTransaction,
+    );
     expect(yield* stars).toEqual([]);
 
     // Linked to no rep any more, they hear of no new ones.

@@ -71,7 +71,7 @@ suite("order lines planned onto trips", (it) => {
       expect((yield* rpc.getTrip({ tripNo })).lines).toEqual([]);
       // Off the trip it is back to unplanned on the board, not left on the trip's day.
       const places = yield* sql`
-SELECT 1 FROM delivery_board_places WHERE sales_order_line_id = ${lineId}
+        SELECT 1 FROM delivery_board_places WHERE sales_order_line_id = ${lineId}
       `;
       expect(places).toEqual([]);
 

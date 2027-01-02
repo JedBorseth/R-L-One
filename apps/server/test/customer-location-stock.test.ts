@@ -331,7 +331,7 @@ suite("customer location stock", (it) => {
     const { lineId } = yield* salesOrder(customerCode, [{ partId, quantity: 50, dueOn: due }]);
     const truckCode = zz("T");
     yield* sql`INSERT INTO trucks (code, name, floor_spots, max_weight_lb)
-VALUES (${truckCode}, 'ZZ Truck', 12, 20000)`;
+      VALUES (${truckCode}, 'ZZ Truck', 12, 20000)`;
     const { tripNo } = yield* rpc.createTrip({ tripDate: due, truckCode });
     yield* rpc.planOrderLines({ tripNo, salesOrderLineIds: [lineId] });
     yield* found(partId, 50);

@@ -26,13 +26,13 @@ const BOARD_ON = day("2034-09-01");
 /** What is on order for an order line, or for its job. */
 const poLines = (lineId: number) =>
   sql<{ poNo: number; quantity: number }>`
-SELECT po.po_no AS "poNo", po.type, po.supplier_code AS "supplierCode",
-po.sales_order_no AS "salesOrderNo", l.quantity::float8 AS quantity,
-l.price::float8 AS price, l.due_on::text AS "dueOn"
-FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
-WHERE l.sales_order_line_id = ${lineId}
-OR l.works_order_no IN (SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${lineId})
-`;
+    SELECT po.po_no AS "poNo", po.type, po.supplier_code AS "supplierCode",
+    po.sales_order_no AS "salesOrderNo", l.quantity::float8 AS quantity,
+    l.price::float8 AS price, l.due_on::text AS "dueOn"
+    FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+    WHERE l.sales_order_line_id = ${lineId}
+    OR l.works_order_no IN (SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${lineId})
+  `;
 
 /**
  * A customer with a spec on a board grade one supplier sells at $100/MSF (two out across the
@@ -69,9 +69,9 @@ const setup = Effect.gen(function* () {
 const jobOf = (lineId: number) =>
   Effect.map(
     sql<{ woNo: number; boardRequiredOn: string | null }>`
-SELECT wo_no AS "woNo", board_required_on::text AS "boardRequiredOn"
-FROM works_orders WHERE sales_order_line_id = ${lineId}
-`,
+      SELECT wo_no AS "woNo", board_required_on::text AS "boardRequiredOn"
+      FROM works_orders WHERE sales_order_line_id = ${lineId}
+    `,
     ([job]) => job!,
   );
 
@@ -143,11 +143,11 @@ suite("buying with the order", (it) => {
     const s = yield* setup;
     // A second blank of 12 1/2" x 18 3/4", 3 x 2 out (no style: one piece a box).
     yield* sql`
-UPDATE spec_versions
-SET blank2_width_16ths = 200, blank2_length_16ths = 300,
-number_out_deckle2 = 3, number_out_chop2 = 2
-WHERE id = ${s.made.specVersionId}
-`;
+      UPDATE spec_versions
+      SET blank2_width_16ths = 200, blank2_length_16ths = 300,
+      number_out_deckle2 = 3, number_out_chop2 = 2
+      WHERE id = ${s.made.specVersionId}
+    `;
     const order = yield* rpc.enterSalesOrder({
       customerCode: s.customerCode,
       boardRequiredOn: BOARD_ON,
@@ -239,8 +239,8 @@ WHERE id = ${s.made.specVersionId}
     const sent = yield* sql`
       SELECT w.kit_wo_no AS "kitJob" FROM board_decisions d
       JOIN works_orders w ON w.wo_no = d.wo_no
-WHERE w.wo_no = ${kitJob} OR w.kit_wo_no = ${kitJob}
-`;
+      WHERE w.wo_no = ${kitJob} OR w.kit_wo_no = ${kitJob}
+    `;
     expect(sent).toEqual([{ kitJob }]);
   });
 });

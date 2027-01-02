@@ -23,9 +23,9 @@ const boardOnOrder = (worksOrderNo: number, quantity: number, printedAt: string 
 const poLine = (id: number) =>
   Effect.map(
     sql<{ status: string; woNo: number | null; quantity: number }>`
-SELECT status, works_order_no AS "woNo", quantity::float8 AS quantity
-FROM purchase_order_lines WHERE id = ${id}
-`,
+      SELECT status, works_order_no AS "woNo", quantity::float8 AS quantity
+      FROM purchase_order_lines WHERE id = ${id}
+    `,
     ([line]) => line!,
   );
 

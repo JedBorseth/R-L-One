@@ -32,10 +32,10 @@ suite("sales order RPCs", (it) => {
     expect(line.worksOrderNo).toBeGreaterThanOrEqual(10_001);
 
     const ops = yield* sql`
-SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
-planned_qty::float8 AS "plannedQty"
-FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
-`;
+      SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
+      planned_qty::float8 AS "plannedQty"
+      FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
+    `;
     // The job is planned on its suggested days: the last step the working day before the
     // line is due (Friday 2033-03-04), each earlier one the working day before the next.
     expect(ops).toEqual([
@@ -47,12 +47,12 @@ FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
     expect(version).toEqual([{ status: "live" }]);
     const bands = yield* sql`
       SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason,
-             h.created_by AS "createdBy"
+      h.created_by AS "createdBy"
       FROM customer_prices cp
       JOIN customer_price_bands b ON b.customer_price_id = cp.id
       JOIN customer_price_history h ON h.customer_price_id = cp.id
-WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
-`;
+      WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
+    `;
     expect(bands).toEqual([
       { fromQty: 0, price: 1.5, reason: "first order", createdBy: testUser.id },
     ]);
@@ -61,8 +61,8 @@ WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
       FROM sales_orders so
       JOIN sales_order_lines l ON l.order_no = so.order_no
       JOIN works_orders w ON w.sales_order_line_id = l.id
-WHERE l.id = ${line.id}
-`;
+      WHERE l.id = ${line.id}
+    `;
     expect(stamps).toEqual([{ orderBy: testUser.id, lineBy: testUser.id, jobBy: testUser.id }]);
 
     // A second spec of the same customer onto the same order, at an unquoted quantity.
@@ -92,9 +92,9 @@ WHERE l.id = ${line.id}
 
     // Nothing was written for the refused orders.
     const orders = yield* sql`
-SELECT order_no FROM sales_orders
-WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
-`;
+      SELECT order_no FROM sales_orders
+      WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
+    `;
     expect(orders).toEqual([]);
   });
 
@@ -196,9 +196,9 @@ WHERE customer_code IN (${pending.customerCode}, ${onStop.customerCode})
     expect(updated).toMatchObject({ quantity: 1200, price: 1.45, costPrice: 1 });
     const job = yield* sql`
       SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
-             (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
-FROM works_orders w WHERE w.wo_no = ${woNo}
-`;
+      (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
+      FROM works_orders w WHERE w.wo_no = ${woNo}
+    `;
     expect(job).toEqual([{ quantity: 1200, dueOn: "2033-03-11", planned: 1200 }]);
 
     yield* update("sales_order_lines", { id: lineId }, { despatchedQty: 100 });
@@ -470,9 +470,9 @@ FROM works_orders w WHERE w.wo_no = ${woNo}
     const { line } = yield* orderItem(specNo, { price: 0, priceReason: "ZZ agreed" });
     expect(line.price).toBe(0);
     const lists = yield* sql`
-SELECT id FROM customer_prices
-WHERE customer_code = ${customerCode} AND part_id = ${line.partId}
-`;
+      SELECT id FROM customer_prices
+      WHERE customer_code = ${customerCode} AND part_id = ${line.partId}
+    `;
     expect(lists).toEqual([]);
   });
 
@@ -526,10 +526,10 @@ WHERE customer_code = ${customerCode} AND part_id = ${line.partId}
       Effect.gen(function* () {
         const { orderNo, lineId, woNo } = yield* newOrder({ quantity: 500 });
         const [po] = yield* sql<{ poNo: number }>`
-INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
-RETURNING po_no AS "poNo"
-`;
+          INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+          VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
+          RETURNING po_no AS "poNo"
+        `;
         const poLineId = yield* insert("purchase_order_lines", {
           poNo: po!.poNo,
           lineNo: 1,

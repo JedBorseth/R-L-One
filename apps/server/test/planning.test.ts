@@ -1,10 +1,23 @@
 import { expect } from "@effect/vitest";
 import type { WeekCrew } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as SqlClient from "effect/sql/SqlClient";
-import * as Tracer from "effect/Tracer";
 import { addDays } from "../src/production/Calendar.ts";
-import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from "./support.ts";
+import { newItem, newOperator, newStockJob } from "./records.ts";
+import {
+  asRoles,
+  type Columns,
+  countStatements,
+  day,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  testUser,
+  update,
+  zz,
+} from "./support.ts";
 
 /**
  * A fresh stock job for 1000 routed over `machines`, due Thursday 2033-03-03. A new job is
@@ -13,71 +26,39 @@ import { asRoles, day, fixtures, refusedAs, rpc, sql, suite, testUser, zz } from
  */
 const stockJob = (machines: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const created = yield* rpc.createStockWorksOrder({
-      partId,
-      quantity: 1000,
-      dueOn: day("2033-03-03"),
-    });
+    const { woNo, job: created, reload } = yield* newStockJob({}, { machines });
     expect(created.operations.every((o) => o.plannedOn !== null)).toBe(true);
-    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${created.woNo}`;
-    const job = yield* rpc.getWorksOrder({ woNo: created.woNo });
-    return { job, ops: job.operations };
+    yield* update("job_operations", { woNo }, { plannedOn: null });
+    const job = yield* reload;
+    const ids = job.operations.map((o) => o.id);
+    /** The day each step is planned for now. */
+    const planned = Effect.map(reload, (now) => now.operations.map((o) => o.plannedOn));
+    return { woNo, job, ids, first: ids[0]!, second: ids[1]!, planned };
   });
 
-/** A fresh machine with the given standards and planning fields. */
-const machine = (fields: {
-  resource?: string;
-  operationCode?: string;
-  setupMinutes?: number;
-  runSpeed?: number;
-  operators?: number;
-  planningSeq?: number;
-}) =>
-  Effect.gen(function* () {
-    const code = yield* fixtures.machine();
-    yield* sql`
-      UPDATE machines
-      SET planning_resource_code = ${fields.resource ?? null},
-          operation_code = ${fields.operationCode ?? null},
-          setup_minutes = ${fields.setupMinutes ?? 30}, run_speed = ${fields.runSpeed ?? 1000},
-          operators = ${fields.operators ?? 2}, planning_seq = ${fields.planningSeq ?? 0}
-      WHERE code = ${code}
-    `;
-    return code;
-  });
+/** So many jobs on one machine, and the step of each. */
+const jobsOn = (machine: string, count: number) =>
+  Effect.map(Effect.replicateEffect(stockJob([machine]), count), (jobs) =>
+    jobs.map((job) => job.first),
+  );
 
 /** The run order of a day's operations among `ids`: [id, sequence_on_day]. */
 const runOrder = (ids: ReadonlyArray<number>) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ id: number; seq: number | null; plannedOn: string | null }>`
       SELECT id, sequence_on_day AS seq, planned_on::text AS "plannedOn" FROM job_operations
-      WHERE id IN ${sql.in(ids)} ORDER BY sequence_on_day NULLS LAST, id
+      WHERE id = ANY(${ids}) ORDER BY sequence_on_day NULLS LAST, id
     `;
     return rows.map((r) => [r.id, r.seq, r.plannedOn]);
   });
 
+/** An operator no longer in use. */
+const retire = (code: string) =>
+  update("reference_codes", { kind: "operator", code }, { active: false });
+
 /** How many statements `effect` sends to the database. */
 const statements = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    let sent = 0;
-    const tracer = Tracer.make({
-      span: (options) => {
-        const span = new Tracer.NativeSpan(options);
-        const end = span.end.bind(span);
-        span.end = (time, exit) => {
-          if (span.attributes.has("db.query.text")) sent++;
-          end(time, exit);
-        };
-        return span;
-      },
-    });
-    yield* effect.pipe(Effect.withTracer(tracer));
-    return sent;
-  });
+  Effect.map(countStatements(effect), (counted) => counted.statements);
 
 /** A random Monday well in the future, so repeated runs do not share a week. */
 const randomMonday = () => day(addDays("2035-01-01", 7 * Math.floor(Math.random() * 5000)));
@@ -86,43 +67,41 @@ suite("planning board RPCs", (it) => {
   it("lists a job's unplanned operations, with the operation before each", function* () {
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
-    const { job, ops } = yield* stockJob([m1, m2]);
-    expect(ops.map((o) => o.plannedOn)).toEqual([null, null]);
-    expect(job).toMatchObject({ plannedOn: null, nextMachineCode: m1 });
+    const { woNo, job, first, second } = yield* stockJob([m1, m2]);
+    expect(job).toMatchObject({
+      operations: [{ plannedOn: null }, { plannedOn: null }],
+      plannedOn: null,
+      nextMachineCode: m1,
+    });
 
     const mine = <A extends { woNo: number }>(rows: ReadonlyArray<A>) =>
-      rows.filter((r) => r.woNo === job.woNo);
-    const drawer = mine(yield* rpc.unplannedOperations());
-    expect(drawer).toHaveLength(2);
-    expect(drawer[0]).toMatchObject({
-      operationId: ops[0]!.id,
-      seq: 20,
-      machineCode: m1,
-      plannedQty: 1000,
-      remainingQty: 1000,
-      estimatedHours: 2.5,
-      jobStatus: "open",
-      jobDueOn: "2033-03-03",
-      jobSheetPrinted: false,
-      previousMachineCode: null,
-      previousPlannedOn: null,
-    });
-    expect(drawer[1]).toMatchObject({
-      seq: 30,
-      machineCode: m2,
-      previousMachineCode: m1,
-      previousPlannedOn: null,
-    });
+      rows.filter((r) => r.woNo === woNo);
+    const drawer = Effect.map(rpc.unplannedOperations(), mine);
+    expect(yield* drawer).toMatchObject([
+      {
+        operationId: first,
+        seq: 20,
+        machineCode: m1,
+        plannedQty: 1000,
+        remainingQty: 1000,
+        estimatedHours: 2.5,
+        jobStatus: "open",
+        jobDueOn: "2033-03-03",
+        jobSheetPrinted: false,
+        previousMachineCode: null,
+        previousPlannedOn: null,
+      },
+      { seq: 30, machineCode: m2, previousMachineCode: m1, previousPlannedOn: null },
+    ]);
 
-    yield* rpc.markJobSheetPrinted({ woNo: job.woNo });
-    yield* rpc.planOperation({ operationId: ops[0]!.id, plannedOn: day("2033-03-03") });
-    const after = mine(yield* rpc.unplannedOperations());
-    expect(after.map((o) => [o.seq, o.previousPlannedOn, o.jobSheetPrinted])).toEqual([
-      [30, "2033-03-03", true],
+    yield* rpc.markJobSheetPrinted({ woNo });
+    yield* rpc.planOperation({ operationId: first, plannedOn: day("2033-03-03") });
+    expect(yield* drawer).toMatchObject([
+      { seq: 30, previousPlannedOn: "2033-03-03", jobSheetPrinted: true },
     ]);
 
     // The schedule shows the operation before each one too.
-    yield* rpc.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
+    yield* rpc.planOperation({ operationId: second, plannedOn: day("2033-03-04") });
     const scheduled = [];
     for (const machineCode of [m1, m2]) {
       const schedule = yield* rpc.machineSchedule({
@@ -137,24 +116,24 @@ suite("planning board RPCs", (it) => {
       { machineCode: m2, previousMachineCode: m1, previousPlannedOn: "2033-03-03" },
     ]);
     // A finished operation no longer comes first.
-    yield* rpc.completeOperation({ operationId: ops[0]!.id });
+    yield* rpc.completeOperation({ operationId: first });
     const later = yield* rpc.machineSchedule({
       machineCode: m2,
       from: day("2033-03-04"),
       to: day("2033-03-04"),
     });
-    expect(mine(later.operations).map((o) => o.previousMachineCode)).toEqual([null]);
-    expect(mine(yield* rpc.unplannedOperations())).toEqual([]);
+    expect(mine(later.operations)).toMatchObject([{ previousMachineCode: null }]);
+    expect(yield* drawer).toEqual([]);
   });
 
   it("moves operations into a day's run order across a planning resource", function* () {
-    const resource = yield* machine({});
-    const a = yield* machine({ resource });
-    const b = yield* machine({ resource, setupMinutes: 60, runSpeed: 500, operators: 3 });
-    const jobA = yield* stockJob([a]);
-    const jobB = yield* stockJob([b]);
-    const jobC = yield* stockJob([a]);
-    const [opA, opB, opC] = [jobA.ops[0]!.id, jobB.ops[0]!.id, jobC.ops[0]!.id];
+    const planningResourceCode = yield* fixtures.machine();
+    const standards = { setupMinutes: 60, runSpeed: 500, operators: 3 };
+    const a = yield* fixtures.machineWith({ planningResourceCode });
+    const b = yield* fixtures.machineWith({ planningResourceCode, ...standards });
+    const { first: opA } = yield* stockJob([a]);
+    const { first: opB } = yield* stockJob([b]);
+    const { first: opC } = yield* stockJob([a]);
     const monday = day("2033-05-02");
 
     yield* rpc.moveOperation({ operationId: opA, plannedOn: monday });
@@ -166,7 +145,7 @@ suite("planning board RPCs", (it) => {
     ]);
     // First in the day's order, across both machines of the resource.
     const moved = yield* rpc.moveOperation({ operationId: opC, plannedOn: monday, position: 0 });
-    expect(moved.map((o) => [o.id, o.plannedOn, o.sequenceOnDay])).toEqual([[opC, monday, 1]]);
+    expect(moved).toMatchObject([{ id: opC, plannedOn: monday, sequenceOnDay: 1 }]);
     expect(yield* runOrder([opA, opB, opC])).toEqual([
       [opC, 1, monday],
       [opA, 2, monday],
@@ -193,96 +172,78 @@ suite("planning board RPCs", (it) => {
       machineCode: b,
       plannedOn: "2033-05-10",
       sequenceOnDay: 1,
-      setupMinutes: 60,
-      runSpeed: 500,
-      operators: 3,
+      ...standards,
     });
   });
 
   it("changes machine only to one that runs the operation, before any bookings", function* () {
     const cut = yield* fixtures.referenceCode("operation_code", zz("OP"));
     const print = yield* fixtures.referenceCode("operation_code", zz("OP"));
-    const m1 = yield* machine({ operationCode: cut });
-    const m3 = yield* machine({
-      operationCode: cut,
-      setupMinutes: 45,
-      runSpeed: 2000,
-      operators: 3,
-    });
-    const m4 = yield* machine({ operationCode: print });
-    const retired = yield* machine({ operationCode: cut });
-    yield* sql`UPDATE machines SET active = false WHERE code = ${retired}`;
-    const m5 = yield* machine({});
-    const { ops } = yield* stockJob([m1, m5]);
-    const [first, second] = [ops[0]!, ops[1]!];
-    expect(first.operationCode).toBe(cut);
+    const faster = { operationCode: cut, setupMinutes: 45, runSpeed: 2000, operators: 3 };
+    const m1 = yield* fixtures.machineWith({ operationCode: cut });
+    const m3 = yield* fixtures.machineWith(faster);
+    const m4 = yield* fixtures.machineWith({ operationCode: print });
+    const retired = yield* fixtures.machineWith({ operationCode: cut, active: false });
+    const m5 = yield* fixtures.machine();
+    const { job, first, second } = yield* stockJob([m1, m5]);
+    expect(job.operations[0]!.operationCode).toBe(cut);
 
     // The later operation is planned first; moving the first past it pushes it on.
-    yield* rpc.planOperation({ operationId: second.id, plannedOn: day("2033-06-01") });
-    const moved = yield* rpc.moveOperation({
-      operationId: first.id,
-      machineCode: m3,
-      plannedOn: day("2033-06-03"),
-    });
-    expect(moved.map((o) => [o.machineCode, o.plannedOn])).toEqual([
-      [m3, "2033-06-03"],
+    yield* rpc.planOperation({ operationId: second, plannedOn: day("2033-06-01") });
+    const to = (machineCode: string, plannedOn = day("2033-06-03")) =>
+      rpc.moveOperation({ operationId: first, machineCode, plannedOn });
+    expect(yield* to(m3)).toMatchObject([
+      { machineCode: m3, plannedOn: "2033-06-03", ...faster },
       // Pushed past the catch-up Monday.
-      [m5, "2033-06-07"],
+      { machineCode: m5, plannedOn: "2033-06-07" },
     ]);
-    expect(moved[0]).toMatchObject({
-      operationCode: cut,
-      setupMinutes: 45,
-      runSpeed: 2000,
-      operators: 3,
-    });
 
-    yield* rpc
-      .moveOperation({ operationId: first.id, machineCode: m4, plannedOn: day("2033-06-03") })
-      .pipe(
-        refusedAs("ValidationFailed", {
-          message: `${m4} does not do the work of ${m3}. To run the step on it anyway, open the job and press Change machine`,
-        }),
-      );
-    yield* rpc
-      .moveOperation({ operationId: first.id, machineCode: retired, plannedOn: day("2033-06-03") })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* to(m4).pipe(
+      refusedAs("ValidationFailed", {
+        message: `${m4} does not do the work of ${m3}. To run the step on it anyway, open the job and press Change machine`,
+      }),
+    );
+    yield* to(retired).pipe(refusedAs("ValidationFailed"));
 
-    const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-    yield* rpc.bookProduction({ operationId: first.id, goodQty: 5, operatorCode });
-    yield* rpc
-      .moveOperation({ operationId: first.id, machineCode: m1, plannedOn: day("2033-06-03") })
-      .pipe(refusedAs("InvalidState"));
+    const operatorCode = yield* newOperator;
+    yield* rpc.bookProduction({ operationId: first, goodQty: 5, operatorCode });
+    yield* to(m1).pipe(refusedAs("InvalidState"));
     // A booked operation can still move day on its own machine.
-    const later = yield* rpc.moveOperation({
-      operationId: first.id,
-      machineCode: m3,
-      plannedOn: day("2033-06-08"),
-    });
-    expect(later.map((o) => o.plannedOn)).toEqual(["2033-06-08", "2033-06-09"]);
+    expect(yield* to(m3, day("2033-06-08"))).toMatchObject([
+      { plannedOn: "2033-06-08" },
+      { plannedOn: "2033-06-09" },
+    ]);
   });
 
   it("saves a batch of moves as the same moves saved one at a time", function* () {
-    const sql = yield* SqlClient.SqlClient;
     const week = randomMonday();
     const on = (days: number) => day(addDays(week, days));
 
     /** Five jobs over two machines of their own, four moved about, and what that left. */
     const run = (batch: boolean) =>
       Effect.gen(function* () {
-        const resource = yield* machine({ runSpeed: 1000 });
-        const other = yield* machine({ resource, setupMinutes: 7, runSpeed: 812.5 });
-        const last = yield* machine({ resource, setupMinutes: 9, runSpeed: 300 });
-        const after = yield* machine({});
-        const jobs = [];
-        for (let i = 0; i < 5; i++) jobs.push(yield* stockJob([resource, after]));
-        const first = jobs.map((j) => j.ops[0]!.id);
-        const second = jobs.map((j) => j.ops[1]!.id);
-        const steps = jobs.flatMap((j) => j.ops.map((o) => o.id));
+        const resource = yield* fixtures.machine();
+        const onResource = { planningResourceCode: resource };
+        const other = yield* fixtures.machineWith({
+          ...onResource,
+          setupMinutes: 7,
+          runSpeed: 812.5,
+        });
+        const last = yield* fixtures.machineWith({
+          ...onResource,
+          setupMinutes: 9,
+          runSpeed: 300,
+        });
+        const after = yield* fixtures.machine();
+        const jobs = yield* Effect.replicateEffect(stockJob([resource, after]), 5);
+        const first = jobs.map((j) => j.first);
+        const second = jobs.map((j) => j.second);
+        const steps = jobs.flatMap((j) => j.ids);
         yield* sql`UPDATE job_operations SET planned_on = ${on(1)}::date, sequence_on_day = NULL
-                     WHERE id IN ${sql.in(first)}`;
+          WHERE id = ANY(${first})`;
         yield* sql`UPDATE job_operations SET planned_on = ${on(2)}::date
-                     WHERE id IN ${sql.in(second)}`;
-        yield* sql`UPDATE job_operations SET date_locked = true WHERE id = ${second[1]!}`;
+          WHERE id = ANY(${second})`;
+        yield* update("job_operations", { id: second[1]! }, { dateLocked: true });
         const [before] = yield* sql<{ from: string }>`
             SELECT coalesce(max(id), 0)::text AS "from" FROM change_history`;
         const moves = [
@@ -309,14 +270,14 @@ suite("planning board RPCs", (it) => {
           }
         }
         const plan = yield* sql<Record<string, unknown>>`
-            SELECT id, planned_on::text AS "plannedOn", sequence_on_day AS place, date_locked,
-                   machine_code AS machine, setup_minutes, run_speed::float8 AS speed
-            FROM job_operations WHERE id IN ${sql.in(steps)} ORDER BY id`;
+          SELECT id, planned_on::text AS "plannedOn", sequence_on_day AS place, date_locked,
+          machine_code AS machine, setup_minutes, run_speed::float8 AS speed
+          FROM job_operations WHERE id = ANY(${steps}) ORDER BY id`;
         const history = yield* sql<{ step: string; changes: unknown }>`
-            SELECT record_id AS step, changes FROM change_history
-            WHERE table_name = 'job_operations' AND id > ${before!.from}::bigint
-              AND record_id IN ${sql.in(steps.map(String))}
-            ORDER BY record_id::int, id`;
+          SELECT record_id AS step, changes FROM change_history
+          WHERE table_name = 'job_operations' AND id > ${before!.from}::bigint
+          AND record_id = ANY(${steps.map(String)})
+          ORDER BY record_id::int, id`;
         // The two runs have their own steps and machines: say which, not their codes.
         const machines = [resource, other, last, after];
         const said = JSON.stringify([
@@ -335,11 +296,10 @@ suite("planning board RPCs", (it) => {
   });
 
   it("refuses a batch whose cards another planner moved meanwhile, saving none of it", function* () {
-    const press = yield* machine({});
+    const press = yield* fixtures.machine();
     const monday = randomMonday();
     const [tuesday, friday] = [day(addDays(monday, 1)), day(addDays(monday, 4))];
-    const jobs = [yield* stockJob([press]), yield* stockJob([press])];
-    const [a, b] = jobs.map((j) => j.ops[0]!.id) as [number, number];
+    const [a, b] = (yield* jobsOn(press, 2)) as [number, number];
     const drawer = { plannedOn: null, machineCode: press };
 
     // The other planner's move, made after this one opened the board.
@@ -349,8 +309,8 @@ suite("planning board RPCs", (it) => {
       { operationId: b, plannedOn: tuesday, was: drawer },
     ] as const;
     yield* rpc.applyPlanMoves({ moves }).pipe(refusedAs("InvalidState", { key: String(b) }));
-    const days = Effect.map(runOrder([a, b]), (rows) => new Map(rows.map((r) => [r[0], r[2]])));
-    expect(yield* days).toEqual(
+    const order = yield* runOrder([a, b]);
+    expect(new Map(order.map(([id, , plannedOn]) => [id, plannedOn]))).toEqual(
       new Map([
         [a, null],
         [b, friday],
@@ -359,12 +319,10 @@ suite("planning board RPCs", (it) => {
   });
 
   it("moves a card, or a batch, without a statement for every card on the day", function* () {
-    const press = yield* machine({});
+    const press = yield* fixtures.machine();
     const monday = randomMonday();
     const tuesday = day(addDays(monday, 1));
-    const jobs = [];
-    for (let i = 0; i < 10; i++) jobs.push(yield* stockJob([press]));
-    const ids = jobs.map((j) => j.ops[0]!.id);
+    const ids = yield* jobsOn(press, 10);
     const [a, b, c, ...rest] = ids as [number, number, number, ...Array<number>];
     const top = (operationId: number) => ({ operationId, plannedOn: tuesday, position: 0 });
 
@@ -381,12 +339,10 @@ suite("planning board RPCs", (it) => {
   });
 
   it("lets planners rearrange the same days at once", function* () {
-    const press = yield* machine({});
+    const press = yield* fixtures.machine();
     const monday = randomMonday();
     const days = [day(addDays(monday, 1)), day(addDays(monday, 2))] as const;
-    const jobs = [];
-    for (let i = 0; i < 6; i++) jobs.push(yield* stockJob([press]));
-    const ids = jobs.map((j) => j.ops[0]!.id);
+    const ids = yield* jobsOn(press, 6);
     for (const [i, operationId] of ids.entries()) {
       yield* rpc.moveOperation({ operationId, plannedOn: days[i % 2]! });
     }
@@ -395,11 +351,7 @@ suite("planning board RPCs", (it) => {
       ids,
       (operationId, i) =>
         Effect.forEach([1, 2, 3, 4, 5], (turn) =>
-          rpc.moveOperation({
-            operationId,
-            plannedOn: days[(i + turn) % 2]!,
-            position: 0,
-          }),
+          rpc.moveOperation({ operationId, plannedOn: days[(i + turn) % 2]!, position: 0 }),
         ),
       { concurrency: "unbounded" },
     );
@@ -409,30 +361,23 @@ suite("planning board RPCs", (it) => {
   });
 
   it("says which later steps a move takes with it, brings them back, and undoes it", function* () {
-    const [m1, m2, m3] = [
-      yield* fixtures.machine(),
-      yield* fixtures.machine(),
-      yield* fixtures.machine(),
-    ] as const;
-    const { ops, job } = yield* stockJob([m1, m2, m3]);
-    const [a, b, c] = ops.map((o) => o.id) as [number, number, number];
+    const machines = yield* Effect.replicateEffect(fixtures.machine(), 3);
+    const { ids, planned } = yield* stockJob(machines);
+    const [a, b, c] = ids as [number, number, number];
     // Tuesday, Wednesday and the Friday before it is due on Thursday 2033-03-03.
     const days = ["2033-02-22", "2033-02-23", "2033-02-25"].map(day);
-    for (const [i, id] of [a, b, c].entries()) {
-      yield* sql`UPDATE job_operations SET planned_on = ${days[i]!}::date WHERE id = ${id}`;
-    }
-    const planned = rpc
-      .getWorksOrder({ woNo: job.woNo })
-      .pipe(Effect.map((j) => j.operations.map((o) => o.plannedOn)));
+    const setStep = (id: number, columns: Columns) => update("job_operations", { id }, columns);
+    for (const [i, id] of ids.entries()) yield* setStep(id, { plannedOn: days[i]! });
 
     // Thursday the 3rd: the steps after it are pushed to the 4th and, past the weekend and
     // the catch-up Monday, the 8th. Nothing is saved by asking.
     const move = { operationId: a, plannedOn: day("2033-03-03") };
     const preview = yield* rpc.previewPlanMoves({ moves: [move] });
-    expect(preview.map((s) => [s.operationId, s.asked, s.from, s.to, s.jobDueOn])).toEqual([
-      [a, true, "2033-02-22", "2033-03-03", "2033-03-03"],
-      [b, false, "2033-02-23", "2033-03-04", "2033-03-03"],
-      [c, false, "2033-02-25", "2033-03-08", "2033-03-03"],
+    const jobDueOn = "2033-03-03";
+    expect(preview).toMatchObject([
+      { operationId: a, asked: true, from: "2033-02-22", to: "2033-03-03", jobDueOn },
+      { operationId: b, asked: false, from: "2033-02-23", to: "2033-03-04", jobDueOn },
+      { operationId: c, asked: false, from: "2033-02-25", to: "2033-03-08", jobDueOn },
     ]);
     expect(yield* planned).toEqual(days);
 
@@ -441,141 +386,132 @@ suite("planning board RPCs", (it) => {
 
     // Moved back on its own it leaves them; asked to, they follow straight on.
     const back = { operationId: a, plannedOn: days[0]! };
-    expect((yield* rpc.previewPlanMoves({ moves: [back] })).map((s) => s.operationId)).toEqual([a]);
+    expect(yield* rpc.previewPlanMoves({ moves: [back] })).toMatchObject([{ operationId: a }]);
     yield* rpc.moveOperation({ ...back, bringLater: true });
     expect(yield* planned).toEqual(["2033-02-22", "2033-02-23", "2033-02-24"]);
 
     // A locked step stays, and the ones after it follow it.
-    yield* sql`UPDATE job_operations SET date_locked = true, planned_on = '2033-03-02'
-                 WHERE id = ${b}`;
-    yield* sql`UPDATE job_operations SET planned_on = '2033-03-15' WHERE id = ${c}`;
+    yield* setStep(b, { dateLocked: true, plannedOn: "2033-03-02" });
+    yield* setStep(c, { plannedOn: "2033-03-15" });
     yield* rpc.moveOperation({ ...back, plannedOn: day("2033-02-24"), bringLater: true });
     expect(yield* planned).toEqual(["2033-02-24", "2033-03-02", "2033-03-03"]);
 
     // Undo: every step back to its own day, unless somebody has moved one since.
-    yield* sql`UPDATE job_operations SET date_locked = false WHERE id = ${b}`;
+    yield* setStep(b, { dateLocked: false });
     const before = yield* planned;
     const shifts = yield* rpc.previewPlanMoves({ moves: [move] });
     yield* rpc.moveOperation(move);
-    const undo = shifts.map((s) => ({
+    const [first, ...rest] = shifts.map((s) => ({
       operationId: s.operationId,
       plannedOn: s.from,
       was: { plannedOn: s.to, machineCode: s.machineCode },
     }));
-    yield* rpc.applyPlanMoves({ moves: [undo[0]!, ...undo.slice(1)] });
+    const undo = rpc.applyPlanMoves({ moves: [first!, ...rest] });
+    yield* undo;
     expect(yield* planned).toEqual(before);
-    const again = yield* Effect.flip(rpc.applyPlanMoves({ moves: [undo[0]!, ...undo.slice(1)] }));
-    expect(again._tag).toBe("InvalidState");
+    yield* undo.pipe(refusedAs("InvalidState"));
   });
 
   it("re-plans a job back from a due date that has moved, or from a start day", function* () {
-    const { job } = yield* stockJob([yield* fixtures.machine(), yield* fixtures.machine()]);
-    const planned = rpc
-      .getWorksOrder({ woNo: job.woNo })
-      .pipe(Effect.map((j) => j.operations.map((o) => o.plannedOn)));
-    yield* rpc.replanWorksOrder({ woNo: job.woNo });
+    const machines = yield* Effect.replicateEffect(fixtures.machine(), 2);
+    const { woNo, second, planned } = yield* stockJob(machines);
+    yield* rpc.replanWorksOrder({ woNo });
     const first = yield* planned;
     expect(first.every((d) => d !== null && d <= "2033-03-03")).toBe(true);
 
     // Due two weeks sooner: the plan stays until it is re-planned, then ends by the new date.
-    yield* rpc.updateWorksOrder({ woNo: job.woNo, dueOn: day("2033-02-17") });
+    yield* rpc.updateWorksOrder({ woNo, dueOn: day("2033-02-17") });
     expect(yield* planned).toEqual(first);
-    const preview = yield* rpc.previewReplan({ woNo: job.woNo });
+    const preview = yield* rpc.previewReplan({ woNo });
     expect(preview.map((s) => s.from)).toEqual(first);
     expect(yield* planned).toEqual(first);
-    yield* rpc.replanWorksOrder({ woNo: job.woNo });
+    yield* rpc.replanWorksOrder({ woNo });
     const moved = yield* planned;
     expect(moved).toEqual(preview.map((s) => s.to));
     expect(moved.every((d) => d !== null && d <= "2033-02-17")).toBe(true);
     expect(moved[0]! < moved[1]!).toBe(true);
-    expect(yield* rpc.previewReplan({ woNo: job.woNo })).toEqual([]);
+    expect(yield* rpc.previewReplan({ woNo })).toEqual([]);
 
     // A locked date stays, with the step before it worked back from it.
-    yield* sql`UPDATE job_operations SET planned_on = '2033-02-10', date_locked = true
-                 WHERE id = ${job.operations[1]!.id}`;
-    yield* rpc.replanWorksOrder({ woNo: job.woNo });
+    const locked = { plannedOn: "2033-02-10", dateLocked: true };
+    yield* update("job_operations", { id: second }, locked);
+    yield* rpc.replanWorksOrder({ woNo });
     expect((yield* planned)[1]).toBe("2033-02-10");
     expect((yield* planned)[0]! < "2033-02-10").toBe(true);
 
-    yield* rpc.replanWorksOrder({ woNo: job.woNo, startOn: day("2033-03-02") });
+    yield* rpc.replanWorksOrder({ woNo, startOn: day("2033-03-02") });
     expect((yield* planned)[0]).toBe("2033-03-02");
   });
 
   it("unplans an operation back to the drawer", function* () {
     const m1 = yield* fixtures.machine();
     const m2 = yield* fixtures.machine();
-    const { job, ops } = yield* stockJob([m1, m2]);
+    const { woNo, first, second } = yield* stockJob([m1, m2]);
     yield* rpc.planOperation({
-      operationId: ops[0]!.id,
+      operationId: first,
       plannedOn: day("2033-03-03"),
       sequenceOnDay: 4,
       lock: true,
     });
-    const unplanned = yield* rpc.unplanOperation({ operationId: ops[0]!.id });
+    const unplanned = yield* rpc.unplanOperation({ operationId: first });
     expect(unplanned[0]).toMatchObject({ plannedOn: null, sequenceOnDay: null, dateLocked: false });
-    const drawer = (yield* rpc.unplannedOperations()).filter((o) => o.woNo === job.woNo);
-    expect(drawer.map((o) => o.operationId)).toEqual([ops[0]!.id, ops[1]!.id]);
+    const drawer = (yield* rpc.unplannedOperations()).filter((o) => o.woNo === woNo);
+    expect(drawer).toMatchObject([{ operationId: first }, { operationId: second }]);
 
-    yield* rpc.unplanOperation({ operationId: 2_000_000_000 }).pipe(refusedAs("NotFound"));
-    yield* rpc
-      .moveOperation({ operationId: 2_000_000_000, plannedOn: day("2033-03-03") })
-      .pipe(refusedAs("NotFound"));
+    /** Neither planned nor taken off the plan. */
+    const staysPut = (operationId: number, tag: "NotFound" | "InvalidState") =>
+      Effect.gen(function* () {
+        yield* rpc.unplanOperation({ operationId }).pipe(refusedAs(tag));
+        yield* rpc
+          .moveOperation({ operationId, plannedOn: day("2033-03-03") })
+          .pipe(refusedAs(tag));
+      });
+    yield* staysPut(2_000_000_000, "NotFound");
 
-    yield* rpc.completeOperation({ operationId: ops[0]!.id });
-    yield* rpc.unplanOperation({ operationId: ops[0]!.id }).pipe(refusedAs("InvalidState"));
-    yield* rpc
-      .moveOperation({ operationId: ops[0]!.id, plannedOn: day("2033-03-03") })
-      .pipe(refusedAs("InvalidState"));
+    yield* rpc.completeOperation({ operationId: first });
+    yield* staysPut(first, "InvalidState");
 
     const other = yield* stockJob([m1]);
-    yield* rpc.cancelWorksOrder({ woNo: other.job.woNo });
-    yield* rpc.unplanOperation({ operationId: other.ops[0]!.id }).pipe(refusedAs("InvalidState"));
-    yield* rpc
-      .moveOperation({ operationId: other.ops[0]!.id, plannedOn: day("2033-03-03") })
-      .pipe(refusedAs("InvalidState"));
+    yield* rpc.cancelWorksOrder({ woNo: other.woNo });
+    yield* staysPut(other.first, "InvalidState");
     // A cancelled job's operations are not in the drawer.
     const all = yield* rpc.unplannedOperations();
-    expect(all.some((o) => o.woNo === other.job.woNo)).toBe(false);
+    expect(all.some((o) => o.woNo === other.woNo)).toBe(false);
   });
 
   it("shows the board to the shop floor but leaves planning to planners", function* () {
-    const press = yield* machine({});
-    const ann = yield* fixtures.referenceCode("operator", zz("OP"));
+    const press = yield* fixtures.machine();
+    const ann = yield* newOperator;
     const week = randomMonday();
-    const { job } = yield* stockJob([press]);
+    const { woNo } = yield* stockJob([press]);
     const shopfloor = asRoles(["shopfloor"]);
 
     const drawer = yield* rpc.unplannedOperations().pipe(shopfloor);
-    expect(drawer.some((o) => o.woNo === job.woNo)).toBe(true);
+    expect(drawer.some((o) => o.woNo === woNo)).toBe(true);
     yield* rpc
       .machineSchedule({ machineCode: press, from: week, to: addDays(week, 6) })
       .pipe(shopfloor);
     yield* rpc.weekCrew({ weekOf: week }).pipe(shopfloor);
 
-    const refusals = [
-      yield* rpc
-        .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [ann] })
-        .pipe(shopfloor, Effect.flip),
-      yield* rpc
-        .copyWeekCrew({ fromWeek: week, toWeek: addDays(week, 7) })
-        .pipe(shopfloor, Effect.flip),
-    ];
-    for (const error of refusals) {
-      expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
-    }
+    const refusedEdit = refusedAs("Forbidden", { permission: "production.edit" });
+    yield* rpc
+      .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [ann] })
+      .pipe(shopfloor, refusedEdit);
+    yield* rpc
+      .copyWeekCrew({ fromWeek: week, toWeek: addDays(week, 7) })
+      .pipe(shopfloor, refusedEdit);
   });
 
   it("works out each operator's usual machine from bookings, else the crew", function* () {
     const week = randomMonday();
-    const press = yield* machine({ planningSeq: 1 });
-    const pressTwo = yield* machine({ resource: press });
-    const folder = yield* machine({ planningSeq: 2 });
-    const { ops } = yield* stockJob([folder, pressTwo]);
-    const [onFolder, onPress] = [ops[0]!.id, ops[1]!.id];
-    const ann = yield* fixtures.referenceCode("operator", zz("OP"));
-    const bob = yield* fixtures.referenceCode("operator", zz("OP"));
-    const cy = yield* fixtures.referenceCode("operator", zz("OP"));
-    const gone = yield* fixtures.referenceCode("operator", zz("OP"));
+    const press = yield* fixtures.machineWith({ planningSeq: 1 });
+    const pressTwo = yield* fixtures.machineWith({ planningResourceCode: press });
+    const folder = yield* fixtures.machineWith({ planningSeq: 2 });
+    const { first: onFolder, second: onPress } = yield* stockJob([folder, pressTwo]);
+    const ann = yield* newOperator;
+    const bob = yield* newOperator;
+    const cy = yield* newOperator;
+    const gone = yield* newOperator;
     const book = (operationId: number, operator: string, daysBefore: number) =>
       sql`
         INSERT INTO production_bookings (job_operation_id, good_qty, operator_code, booked_at)
@@ -590,27 +526,21 @@ suite("planning board RPCs", (it) => {
     // Too long ago to count: the folder would win.
     for (const daysBefore of [100, 101, 102]) yield* book(onFolder, ann, daysBefore);
     // Bob never booked: crewed on the folder two weeks, the press one.
-    for (const [weeks, code] of [
-      [0, folder],
-      [1, folder],
-      [2, press],
-    ] as const) {
-      yield* rpc.setMachineCrew({
-        weekOf: addDays(week, -7 * weeks),
-        machineCode: code,
-        operatorCodes: [bob],
+    const crew = (weeksBefore: number, machineCode: string, operatorCodes: Array<string>) =>
+      rpc.setMachineCrew({
+        weekOf: addDays(week, -7 * weeksBefore),
+        machineCode,
+        operatorCodes,
       });
-    }
+    yield* crew(0, folder, [bob]);
+    yield* crew(1, folder, [bob]);
+    yield* crew(2, press, [bob]);
     // Cy booked once on the folder: bookings win over the crew.
-    yield* rpc.setMachineCrew({
-      weekOf: addDays(week, -14),
-      machineCode: press,
-      operatorCodes: [bob, cy],
-    });
+    yield* crew(2, press, [bob, cy]);
     yield* book(onFolder, cy, 5);
     // Inactive operators are left out.
     yield* book(onFolder, gone, 1);
-    yield* sql`UPDATE reference_codes SET active = false WHERE kind = 'operator' AND code = ${gone}`;
+    yield* retire(gone);
 
     const usual = yield* rpc.usualMachines({ asOf: week });
     const ours = usual
@@ -640,82 +570,82 @@ suite("planning board RPCs", (it) => {
       reminders: [],
     });
 
-    const empty = yield* rpc.dailyTasks({ day: monday });
-    expect(empty).toMatchObject({ day: monday, sheet: null, previous: null, updatedAt: null });
+    const tasks = rpc.dailyTasks({ day: monday });
+    type Was = Parameters<typeof rpc.saveDailyTasks>[0]["was"];
+    const save = (operator: string, was?: Was) =>
+      rpc.saveDailyTasks({
+        day: monday,
+        sheet: sheet(operator),
+        ...(was === undefined ? {} : { was }),
+      });
+
+    expect(yield* tasks).toMatchObject({
+      day: monday,
+      sheet: null,
+      previous: null,
+      updatedAt: null,
+    });
 
     yield* rpc.saveDailyTasks({ day: friday, sheet: sheet("ZZ Ann") });
-    const monday1 = yield* rpc.dailyTasks({ day: monday });
-    expect(monday1.sheet).toBeNull();
-    expect(monday1.previous).toEqual({ day: friday, sheet: sheet("ZZ Ann") });
+    const unsaved = yield* tasks;
+    expect(unsaved.sheet).toBeNull();
+    expect(unsaved.previous).toEqual({ day: friday, sheet: sheet("ZZ Ann") });
     // A sheet more than two weeks back is too old to start from.
     expect((yield* rpc.dailyTasks({ day: addDays(friday, 15) })).previous).toBeNull();
 
-    yield* rpc.saveDailyTasks({ day: monday, sheet: sheet("ZZ Bob") });
-    yield* rpc.saveDailyTasks({ day: monday, sheet: sheet("ZZ Cy") });
-    const kept = yield* rpc.dailyTasks({ day: monday });
+    yield* save("ZZ Bob");
+    yield* save("ZZ Cy");
+    const kept = yield* tasks;
     expect(kept.sheet).toEqual(sheet("ZZ Cy"));
     expect(kept.updatedBy).toBe(testUser.name);
     expect(kept.updatedAt).toBeInstanceOf(Date);
 
     // Two planners on one sheet: the second is told, not saved over the first.
-    const mine = yield* rpc.saveDailyTasks({
-      day: monday,
-      sheet: sheet("ZZ Eve"),
-      was: kept.updatedAt,
-    });
-    yield* rpc
-      .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: kept.updatedAt })
-      .pipe(refusedAs("InvalidState"));
-    yield* rpc
-      .saveDailyTasks({ day: monday, sheet: sheet("ZZ Fay"), was: null })
-      .pipe(refusedAs("InvalidState"));
-    const now = yield* rpc.dailyTasks({ day: monday });
+    const mine = yield* save("ZZ Eve", kept.updatedAt);
+    yield* save("ZZ Fay", kept.updatedAt).pipe(refusedAs("InvalidState"));
+    yield* save("ZZ Fay", null).pipe(refusedAs("InvalidState"));
+    const now = yield* tasks;
     expect(now.sheet).toEqual(sheet("ZZ Eve"));
     expect(now.updatedAt).toEqual(mine.updatedAt);
-    yield* rpc.saveDailyTasks({ day: monday, sheet: sheet("ZZ Cy"), was: mine.updatedAt });
+    yield* save("ZZ Cy", mine.updatedAt);
 
     // Looking needs production.view; changing it, production.edit.
     const shopfloor = asRoles(["shopfloor"]);
-    yield* rpc.dailyTasks({ day: monday }).pipe(shopfloor);
-    yield* rpc
-      .saveDailyTasks({ day: monday, sheet: sheet("ZZ Dee") })
-      .pipe(shopfloor, refusedAs("Forbidden", { permission: "production.edit" }));
+    yield* tasks.pipe(shopfloor);
+    yield* save("ZZ Dee").pipe(
+      shopfloor,
+      refusedAs("Forbidden", { permission: "production.edit" }),
+    );
 
     yield* rpc.clearDailyTasks({ day: monday });
-    expect((yield* rpc.dailyTasks({ day: monday })).sheet).toBeNull();
+    expect((yield* tasks).sheet).toBeNull();
   });
 
   it("lists jobs due soon for the daily tasks sheet, soonest first, with their route", function* () {
-    const m1 = yield* fixtures.machine();
-    const m2 = yield* fixtures.machine();
-    const customerCode = yield* fixtures.customer();
-    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const { m1, m2, partId } = yield* newItem({ machines: 2 });
     const due = randomMonday();
-    const later = yield* rpc.createStockWorksOrder({
-      partId,
-      quantity: 500,
-      dueOn: addDays(due, 1),
-    });
-    const soon = yield* rpc.createStockWorksOrder({ partId, quantity: 1200, dueOn: due });
-    const gone = yield* rpc.createStockWorksOrder({ partId, quantity: 10, dueOn: due });
+    const jobFor = (quantity: number, dueOn: string) =>
+      rpc.createStockWorksOrder({ partId, quantity, dueOn: day(dueOn) });
+    const later = yield* jobFor(500, addDays(due, 1));
+    const soon = yield* jobFor(1200, due);
+    const gone = yield* jobFor(10, due);
     yield* rpc.cancelWorksOrder({ woNo: gone.woNo });
     const ours = (jobs: ReadonlyArray<{ woNo: number }>) =>
       jobs.filter((j) => [later.woNo, soon.woNo, gone.woNo].includes(j.woNo));
 
     const firstDay = yield* rpc.upcomingJobs({ from: due, through: due });
-    expect(ours(firstDay)).toEqual([
-      expect.objectContaining({
+    expect(ours(firstDay)).toMatchObject([
+      {
         woNo: soon.woNo,
         partNo: soon.partNo,
         dueOn: due,
         route: `${m1} ${m2}`,
         quantity: 1200,
         nextMachineCode: m1,
-      }),
+      },
     ]);
     const twoDays = yield* rpc.upcomingJobs({ from: due, through: addDays(due, 1) });
-    expect(ours(twoDays).map((j) => j.woNo)).toEqual([soon.woNo, later.woNo]);
+    expect(ours(twoDays)).toMatchObject([{ woNo: soon.woNo }, { woNo: later.woNo }]);
     // Without a start, overdue jobs of any age count too.
     const all = yield* rpc.upcomingJobs({ through: addDays(due, 1) });
     expect(all.length).toBeGreaterThan(0);
@@ -728,25 +658,22 @@ suite("planning board RPCs", (it) => {
   it("keeps a weekly crew per machine and copies it to another week", function* () {
     const week = randomMonday();
     const nextWeek = addDays(week, 7);
-    const press = yield* machine({ planningSeq: 2 });
-    const folder = yield* machine({ planningSeq: 1 });
-    const old = yield* machine({ planningSeq: 3 });
-    const ann = yield* fixtures.referenceCode("operator", zz("OP"));
-    const bob = yield* fixtures.referenceCode("operator", zz("OP"));
+    const press = yield* fixtures.machineWith({ planningSeq: 2 });
+    const folder = yield* fixtures.machineWith({ planningSeq: 1 });
+    const old = yield* fixtures.machineWith({ planningSeq: 3 });
+    const ann = yield* newOperator;
+    const bob = yield* newOperator;
     const cy = zz("OP");
-    yield* sql`
-      INSERT INTO reference_codes (kind, code, description) VALUES ('operator', ${cy}, '')
-    `;
+    yield* insert("reference_codes", { kind: "operator", code: cy, description: "" });
+    /** Who works a machine, in the week unless another day is given. */
+    const setCrew = (machineCode: string, operatorCodes: Array<string>, weekOf = week) =>
+      rpc.setMachineCrew({ weekOf, machineCode, operatorCodes });
     const ours = (crew: WeekCrew) =>
       crew.assignments
         .filter((a) => [press, folder, old].includes(a.machineCode))
         .map((a) => [a.machineCode, a.operatorCode]);
 
-    const set = yield* rpc.setMachineCrew({
-      weekOf: week,
-      machineCode: press,
-      operatorCodes: [ann, bob, ann],
-    });
+    const set = yield* setCrew(press, [ann, bob, ann]);
     expect(set.weekOf).toBe(week);
     expect(ours(set).sort()).toEqual(
       [
@@ -757,64 +684,50 @@ suite("planning board RPCs", (it) => {
     expect(set.assignments.find((a) => a.operatorCode === ann)!.operatorName).toBe("Test operator");
     // A name pressed twice quickly sends two saves at once: neither fails.
     yield* Effect.all(
-      [[ann], [ann, bob], [ann, bob]].map((operatorCodes) =>
-        rpc.setMachineCrew({ weekOf: week, machineCode: press, operatorCodes }),
-      ),
+      [setCrew(press, [ann]), setCrew(press, [ann, bob]), setCrew(press, [ann, bob])],
       { concurrency: "unbounded" },
     );
-    yield* rpc.setMachineCrew({
-      weekOf: week,
-      machineCode: press,
-      operatorCodes: [ann, bob],
-    });
-    const [stamp] = yield* sql<{ createdBy: string }>`
-      SELECT created_by AS "createdBy" FROM crew_assignments
+    yield* setCrew(press, [ann, bob]);
+    const stamp = yield* sql`
+      SELECT created_by FROM crew_assignments
       WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1
     `;
-    expect(stamp!.createdBy).toBe(testUser.id);
+    expect(stamp).toEqual([{ created_by: testUser.id }]);
 
     // An operator may run two machines in a week; machines come in planning order.
-    yield* rpc.setMachineCrew({ weekOf: week, machineCode: folder, operatorCodes: [ann] });
-    const both = yield* rpc.setMachineCrew({ weekOf: week, machineCode: old, operatorCodes: [cy] });
+    yield* setCrew(folder, [ann]);
+    const both = yield* setCrew(old, [cy]);
     expect(ours(both).map((a) => a[0])).toEqual([folder, press, press, old]);
     expect(both.assignments.find((a) => a.operatorCode === cy)!.operatorName).toBe(cy);
 
     // Setting a machine's crew replaces it; an empty list clears it.
-    yield* rpc.setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [bob] });
-    const cleared = yield* rpc.setMachineCrew({
-      weekOf: week,
-      machineCode: folder,
-      operatorCodes: [],
-    });
+    yield* setCrew(press, [bob]);
+    const cleared = yield* setCrew(folder, []);
     expect(ours(cleared)).toEqual([
       [press, bob],
       [old, cy],
     ]);
     expect(ours(yield* rpc.weekCrew({ weekOf: week }))).toEqual(ours(cleared));
 
-    yield* rpc
-      .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [bob, "ZZNOBODY"] })
-      .pipe(refusedAs("UnknownReference", { field: "operatorCodes", value: "ZZNOBODY" }));
-    yield* rpc
-      .setMachineCrew({ weekOf: week, machineCode: "ZZNONE", operatorCodes: [] })
-      .pipe(refusedAs("NotFound"));
+    yield* setCrew(press, [bob, "ZZNOBODY"]).pipe(
+      refusedAs("UnknownReference", { field: "operatorCodes", value: "ZZNOBODY" }),
+    );
+    yield* setCrew("ZZNONE", []).pipe(refusedAs("NotFound"));
     const tuesday = addDays(week, 1);
-    yield* rpc
-      .setMachineCrew({ weekOf: tuesday, machineCode: press, operatorCodes: [] })
-      .pipe(refusedAs("ValidationFailed", { message: "weekOf must be a Monday" }));
+    yield* setCrew(press, [], tuesday).pipe(
+      refusedAs("ValidationFailed", { message: "weekOf must be a Monday" }),
+    );
     yield* rpc.weekCrew({ weekOf: tuesday }).pipe(refusedAs("ValidationFailed"));
 
     // Copying replaces next week's crew, leaving out machines and operators not in use.
-    yield* rpc.setMachineCrew({ weekOf: nextWeek, machineCode: folder, operatorCodes: [ann] });
-    yield* sql`UPDATE machines SET active = false WHERE code = ${old}`;
-    yield* rpc.setMachineCrew({ weekOf: week, machineCode: folder, operatorCodes: [cy] });
-    yield* sql`UPDATE reference_codes SET active = false WHERE kind = 'operator' AND code = ${cy}`;
+    yield* setCrew(folder, [ann], nextWeek);
+    yield* update("machines", { code: old }, { active: false });
+    yield* setCrew(folder, [cy]);
+    yield* retire(cy);
     const copied = yield* rpc.copyWeekCrew({ fromWeek: week, toWeek: nextWeek });
     expect(copied.weekOf).toBe(nextWeek);
     expect(ours(copied)).toEqual([[press, bob]]);
-    yield* rpc
-      .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [cy] })
-      .pipe(refusedAs("UnknownReference"));
+    yield* setCrew(press, [cy]).pipe(refusedAs("UnknownReference"));
 
     yield* rpc.copyWeekCrew({ fromWeek: week, toWeek: week }).pipe(refusedAs("ValidationFailed"));
     yield* rpc

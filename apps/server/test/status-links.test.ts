@@ -22,10 +22,10 @@ const linkedOrder = Effect.gen(function* () {
 const shipped = ({ customerCode, lineId, partId }: Effect.Success<typeof linkedOrder>) =>
   Effect.gen(function* () {
     const [note] = yield* sql<{ despatchNo: number }>`
-INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
-RETURNING despatch_no AS "despatchNo"
-`;
+      INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
+      VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
+      RETURNING despatch_no AS "despatchNo"
+    `;
     const { despatchNo } = note!;
     const line = { salesOrderLineId: lineId, partId, quantity: 400 };
     yield* insert("despatch_lines", { despatchNo, ...line });
@@ -48,8 +48,8 @@ suite("order-status links", (it) => {
     });
 
     const [stored] = yield* sql<{ tokenHash: string }>`
-SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
-`;
+      SELECT token_hash AS "tokenHash" FROM status_links WHERE id = ${link.id}
+    `;
     expect(stored!.tokenHash).toBe(yield* hashToken(token));
     expect(stored!.tokenHash).not.toContain(token);
 

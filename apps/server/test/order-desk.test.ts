@@ -275,9 +275,9 @@ suite("order desk", (it) => {
       yield* insert("customer_price_bands", { customerPriceId, fromQty: 0, priceEach: 1.2 });
       yield* update("spec_qty_breaks", { specVersionId }, { priceEach: null });
       yield* sql`
-INSERT INTO status_links (token_hash, token_hint, customer_code, order_no)
-VALUES (encode(sha256(${wrong}::bytea), 'hex'), 'ZZZZ', ${wrong}, ${orderNo})
-`;
+        INSERT INTO status_links (token_hash, token_hint, customer_code, order_no)
+        VALUES (encode(sha256(${wrong}::bytea), 'hex'), 'ZZZZ', ${wrong}, ${orderNo})
+      `;
       const contactId = yield* insert("contacts", { customerCode: wrong, surname: "ZZ Buyer" });
       yield* rpc.updateSalesOrder({ orderNo, contactId });
       yield* rpc.markOrderAcknowledgementSent({ orderNo });

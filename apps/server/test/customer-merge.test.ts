@@ -111,9 +111,9 @@ suite("merging customers", (it) => {
     expect(new Set(addresses.map((a) => a.number)).size).toBe(3);
     expect(addresses[2]!.city).toBe("ZZ Old Town");
     const shipsTo = (orderNo: number) => sql`
-SELECT o.delivery_address_id AS order, l.delivery_address_id AS line
-FROM sales_orders o JOIN sales_order_lines l USING (order_no) WHERE order_no = ${orderNo}
-`;
+      SELECT o.delivery_address_id AS order, l.delivery_address_id AS line
+      FROM sales_orders o JOIN sales_order_lines l USING (order_no) WHERE order_no = ${orderNo}
+    `;
     const oldTown = addresses[2]!.id;
     expect(yield* shipsTo(old.orderNo)).toEqual([{ order: oldTown, line: oldTown }]);
     expect(yield* shipsTo(kept.orderNo)).toMatchObject([{ order: null }]);

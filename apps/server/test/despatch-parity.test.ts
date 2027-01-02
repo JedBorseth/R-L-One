@@ -102,9 +102,9 @@ suite("despatch parity", (it) => {
     });
     expect(moved.deliveryAddressId).toBe(yard);
     const orders = yield* sql`
-SELECT delivery_address_id AS "addressId" FROM sales_orders
-WHERE order_no IN (${home.orderNo}, ${toDepot.orderNo})
-`;
+      SELECT delivery_address_id AS "addressId" FROM sales_orders
+      WHERE order_no IN (${home.orderNo}, ${toDepot.orderNo})
+    `;
     expect(orders).toEqual([{ addressId: yard }, { addressId: yard }]);
 
     yield* shipLines(customerCode, [[home.lines[1]!.lineId, 5]], {
@@ -187,16 +187,16 @@ WHERE order_no IN (${home.orderNo}, ${toDepot.orderNo})
     });
     expect(result.moved).toBe(3);
     const dueDates = sql`
-SELECT due_on::text AS "dueOn" FROM sales_order_lines
-WHERE id IN (${a.lineId}, ${b.lineId}, ${inParts}) ORDER BY id
-`;
+      SELECT due_on::text AS "dueOn" FROM sales_order_lines
+      WHERE id IN (${a.lineId}, ${b.lineId}, ${inParts}) ORDER BY id
+    `;
     const moved = [{ dueOn: "2026-12-18" }, { dueOn: "2026-12-18" }, { dueOn: "2026-12-04" }];
     expect(yield* dueDates).toEqual(moved);
     // The moved instalment is now the later one, renumbered in date order.
     const callOffs = yield* sql`
-SELECT id, seq, due_on::text AS "dueOn" FROM sales_order_call_offs
-WHERE sales_order_line_id = ${inParts} ORDER BY seq
-`;
+      SELECT id, seq, due_on::text AS "dueOn" FROM sales_order_call_offs
+      WHERE sales_order_line_id = ${inParts} ORDER BY seq
+    `;
     expect(callOffs).toMatchObject([
       { seq: 1, dueOn: "2026-12-10" },
       { id: callOffId, seq: 2, dueOn: "2026-12-18" },
@@ -233,10 +233,10 @@ WHERE sales_order_line_id = ${inParts} ORDER BY seq
   it("lists the despatch history line by line, early, on time or late", function* () {
     yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
     const [style] = yield* sql<{ id: number }>`
-INSERT INTO styles (style_no, flute_code) VALUES ('ZZ0201', 'ZZF')
-ON CONFLICT (style_no, flute_code) DO UPDATE SET live = true
-RETURNING id
-`;
+      INSERT INTO styles (style_no, flute_code) VALUES ('ZZ0201', 'ZZF')
+      ON CONFLICT (style_no, flute_code) DO UPDATE SET live = true
+      RETURNING id
+    `;
     const inDollars = { currencyCode: "USD", exchangeRate: 1.25 };
     const { customerCode, orderNo, lines } = yield* readyToShip(
       [

@@ -49,10 +49,10 @@ const issued = Effect.gen(function* () {
 const lineState = (salesOrderLineId: number) =>
   Effect.map(
     sql`
-SELECT l.status, l.despatched_qty::float8 AS "despatchedQty", so.status AS "orderStatus"
-FROM sales_order_lines l JOIN sales_orders so ON so.order_no = l.order_no
-WHERE l.id = ${salesOrderLineId}
-`,
+      SELECT l.status, l.despatched_qty::float8 AS "despatchedQty", so.status AS "orderStatus"
+      FROM sales_order_lines l JOIN sales_orders so ON so.order_no = l.order_no
+      WHERE l.id = ${salesOrderLineId}
+    `,
     ([line]) => line,
   );
 
@@ -373,8 +373,8 @@ suite("customer returns", (it) => {
     yield* update("invoice_lines", { partId }, { costPrice: 4.5 });
     yield* credit(30, "restocked");
     const pallets = yield* sql`
-SELECT unit_cost::float8 AS cost FROM pallets WHERE part_id = ${partId} AND quantity = 30
-`;
+      SELECT unit_cost::float8 AS cost FROM pallets WHERE part_id = ${partId} AND quantity = 30
+    `;
     expect(pallets).toEqual([{ cost: 1.25 }]);
   });
 });
