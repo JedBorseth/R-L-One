@@ -128,7 +128,8 @@ interface Deletion {
   readonly hint: string;
   readonly done: string;
   readonly id: number;
-  readonly tight?: boolean;
+  /** Nothing around its parts, and Delete keeps the focus while it saves. */
+  readonly bare?: boolean;
   readonly save: Parameters<typeof useSave<{ readonly id: number }, unknown, unknown>>;
 }
 
@@ -174,7 +175,7 @@ function DeleteFields({
   id,
   save,
   done,
-  tight,
+  bare,
   onDone,
 }: Deletion & { readonly onDone: () => void }) {
   const { run, busy, error } = useSave(...save);
@@ -183,10 +184,17 @@ function DeleteFields({
     toast.success(`${done} deleted`);
     onDone();
   };
-  return (
-    <div className={tight ? "grid gap-4" : "grid gap-5"}>
+  const parts = (
+    <>
       <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone} save="Delete" destructive disabled={busy} onSave={remove} />
-    </div>
+      <DialogButtons
+        onCancel={onDone}
+        save="Delete"
+        destructive
+        disabled={busy && !bare}
+        onSave={remove}
+      />
+    </>
   );
+  return bare ? parts : <div className="grid gap-5">{parts}</div>;
 }

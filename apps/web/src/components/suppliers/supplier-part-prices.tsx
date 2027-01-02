@@ -114,7 +114,7 @@ const priceColumns = (
           hint: "New PO lines will start at 0.00. Existing lines keep theirs.",
           done: `Price for ${p.partNo}`,
           id: p.id,
-          tight: true,
+          bare: true,
           save: [deleteSupplierPartPriceAtom, [purchasingKey]],
         }}
       >
