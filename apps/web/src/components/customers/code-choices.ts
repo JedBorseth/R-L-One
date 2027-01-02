@@ -24,6 +24,15 @@ const optionsOf = (codes: ReadonlyArray<ReferenceCode>, keep: string | null): Ar
   ...(keep && !codes.some((c) => c.code === keep) ? [{ value: keep, label: keep }] : []),
 ];
 
+/** The choices in a table of codes: none until it loads. */
+export const useCodeOptions = (
+  codes: typeof taxCodeChoicesAtom | ReturnType<typeof accountCodesAtom>,
+  keep: string | null = null,
+): Array<CodeOption> => {
+  const result = useAtomValue(codes);
+  return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
+};
+
 /** A code select's value for "none". */
 export const NO_CODE = "__none";
 
@@ -107,10 +116,8 @@ export const taxSuggestionHint = (
       }.`;
 
 /** The delivery codes set up under Setup > Codes, plus `keep` when it is no longer there. */
-export const useDeliveryCodeOptions = (keep: string | null = null): Array<CodeOption> => {
-  const result = useAtomValue(accountCodesAtom("delivery_code"));
-  return optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
-};
+export const useDeliveryCodeOptions = (keep: string | null) =>
+  useCodeOptions(accountCodesAtom("delivery_code"), keep);
 
 /**
  * Under the currency of an account in the US still on another one. It is not changed for them:
@@ -123,7 +130,6 @@ export const usCurrencyHint = (country: string, currencyCode: string): string | 
 
 /** The currencies a customer can trade in; CAD while they load. */
 export const useCurrencyOptions = (keep: string) => {
-  const result = useAtomValue(currencyChoicesAtom);
-  const options = optionsOf(AsyncResult.isSuccess(result) ? result.value : [], keep);
+  const options = useCodeOptions(currencyChoicesAtom, keep);
   return options.length > 0 ? options : [{ value: keep, label: keep }];
 };

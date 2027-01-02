@@ -169,3 +169,7 @@ export const describeCustomerError = (error: unknown): string =>
       `“${e.value}” isn't a ${fieldLabels[e.field] ?? e.field} code that's set up`,
     NotFound: (e) => `That ${entityName(e.entity)} no longer exists`,
   });
+
+/** A refused save in those words, for `useSave`. */
+export const sayCustomerError = (exit: Exit.Exit<unknown, unknown>) =>
+  describeCustomerError(failureOf(exit));
