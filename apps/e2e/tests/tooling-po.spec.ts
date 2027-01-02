@@ -1,42 +1,17 @@
-import { canSeedSql, sql } from "./db.ts";
+import { dieToOrder, newSupplier, poLine, raisedPo } from "./buying-records.ts";
+import { canSeedSql } from "./db.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { choose, openDialog, openPage, pickAction, press, rowWith, says } from "./screen.ts";
-
-/** A made-up customer's item, naming its die or not, and a proposal to buy one charged at 300. */
-async function dieToOrder(dieRef = "") {
-  const customerCode = testCode(8);
-  await sql("INSERT INTO customers (code, name) VALUES ($1, $2)", [
-    customerCode,
-    `ZZ Tooling ${customerCode}`,
-  ]);
-  const [spec] = await sql<{ id: number; itemNo: string }>(
-    `INSERT INTO specs (item_no, customer_code)
-     VALUES ('ZZT' || (1000 + nextval(pg_get_serial_sequence('specs', 'id'))), $1)
-     RETURNING id, item_no AS "itemNo"`,
-    [customerCode],
-  );
-  await sql(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description, die_ref)
-     VALUES ($1, 1, 'approved', 'ZZ die-cut tray', $2)`,
-    [spec!.id, dieRef],
-  );
-  await sql("INSERT INTO tooling_needs (kind, spec_id, charge) VALUES ('die', $1, 300)", [
-    spec!.id,
-  ]);
-  return spec!.itemNo;
-}
 
 test("raises a tooling PO for a die to order and receives it into the register", async ({
   page,
   rpc,
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const specNo = await dieToOrder();
-  const supplierCode = testCode(8);
-  const supplierName = `ZZ Die Maker ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
+  const specNo = await dieToOrder(rpc);
+  const maker = await newSupplier(rpc, "ZZ Die Maker");
   const dieNumber = testCode(9);
 
   await openPage(page, "/tooling/to-order", "Tooling to order");
@@ -44,17 +19,13 @@ test("raises a tooling PO for a die to order and receives it into the register",
   await expect(row).toContainText("New cutting die");
   await row.getByRole("checkbox", { name: `Pick New cutting die for ${specNo}` }).click();
   const raise = await openDialog(page, "Raise tooling PO (1)", "Raise tooling PO");
-  await choose(raise, "Supplier", `${supplierName} (${supplierCode})`);
+  await choose(raise, "Supplier", `${maker.name} (${maker.code})`);
   await press(raise, "Raise PO");
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(new URL(page.url()).pathname.split("/").pop());
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
+  const poNo = await raisedPo(page);
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  const line = page
-    .getByRole("row")
-    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
+  const line = poLine(page);
   await expect(line).toContainText(specNo);
 
   // The die maker's number and price go on the line before it is received.
@@ -83,9 +54,9 @@ test("raises a tooling PO for a die to order and receives it into the register",
   const die = rowWith(page, dieNumber);
   await expect(die).toContainText(specNo);
   await expect(die.getByRole("link", { name: String(poNo), exact: true })).toBeVisible();
-  await expect(die.getByRole("cell", { name: "$250.00", exact: true })).toBeVisible();
-  await expect(die.getByRole("cell", { name: "$300.00", exact: true })).toBeVisible();
-  await expect(die.getByRole("cell", { name: "+$50.00", exact: true })).toBeVisible();
+  for (const money of ["$250.00", "$300.00", "+$50.00"]) {
+    await expect(die.getByRole("cell", { name: money, exact: true })).toBeVisible();
+  }
 
   // It has left Tooling to order and shows under On order with its PO.
   await page.goto("/tooling/to-order?state=ordered");
@@ -103,14 +74,12 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
 }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const dieNumber = testCode(9);
-  const specNo = await dieToOrder(dieNumber);
-  const supplierCode = testCode(8);
-  const supplierName = `ZZ Die Maker ${supplierCode}`;
-  await rpc.createSupplier({ code: supplierCode, name: supplierName });
+  const specNo = await dieToOrder(rpc, { dieRef: dieNumber });
+  const maker = await newSupplier(rpc, "ZZ Die Maker");
   // An earlier die for the same item came from this maker: that is the supplier on file.
   await rpc.createPurchaseOrder({
     type: "tooling",
-    supplierCode,
+    supplierCode: maker.code,
     lines: [{ quantity: 1, tooling: { kind: "die", specNos: [specNo] } }],
   });
 
@@ -130,21 +99,16 @@ test("creates a PO from one row with its supplier on file, and opens a blank too
     `Create PO for New cutting die for ${specNo}`,
     "Raise tooling PO",
   );
-  await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(supplierName);
-  await expect(raise).toContainText(`Last bought from ${supplierName}`);
+  await expect(raise.getByRole("combobox", { name: "Supplier" })).toContainText(maker.name);
+  await expect(raise).toContainText(`Last bought from ${maker.name}`);
   // The die is named by its number, as on the list, beside its price.
   await says(rowWith(raise, specNo), `New cutting die ${dieNumber}`);
   await raise.getByLabel(`Price for New cutting die for ${specNo}`).fill("275");
   await press(raise, "Raise PO");
 
-  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  const poNo = Number(new URL(page.url()).pathname.split("/").pop());
-  await expect(page.getByRole("heading", { name: new RegExp(`^PO ${poNo}`) })).toBeVisible();
+  await raisedPo(page);
   // Wide enough for every column of the PO's lines: a narrower screen leaves some out.
   await page.setViewportSize({ width: 2200, height: 900 });
-  const line = page
-    .getByRole("row")
-    .filter({ has: page.getByRole("button", { name: "Actions for line 1" }) });
-  await expect(line).toContainText(specNo);
+  await expect(poLine(page)).toContainText(specNo);
   await expect(page.getByRole("table", { name: "Cost vs charge" })).toContainText("$275.00");
 });

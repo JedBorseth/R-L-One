@@ -1,51 +1,28 @@
-import { expect, type Rpc, test } from "./fixtures.ts";
+import { expect } from "./fixtures.ts";
 import {
-  acquireQuotingSettingsLock,
+  boardOf,
   customerQuote,
   openMore,
   openQuote,
   openQuoteTab,
   quantities,
+  test,
 } from "./quotes-helpers.ts";
 import { press, says } from "./screen.ts";
-
-// The test pins the boxes rate table's pallet and C-flute rows so it knows the numbers: it
-// holds the shared quoting settings lock (like quoting-rates.spec.ts) and puts the table back.
-test.describe.configure({ mode: "serial" });
-
-const getBoxesRates = async (rpc: Rpc) =>
-  (await rpc.getQuotingSetup()).rates.boxes as Record<string, unknown> | undefined;
-
-let releaseLock: (() => void) | undefined;
-let restoreBoxesRates: { readonly value: unknown } | undefined;
-
-test.afterEach(async ({ rpc }) => {
-  try {
-    if (restoreBoxesRates !== undefined) {
-      const before = restoreBoxesRates.value;
-      restoreBoxesRates = undefined;
-      await rpc.setQuotingRates({ ratesKey: "boxes", value: before ?? {} });
-    }
-  } finally {
-    releaseLock?.();
-    releaseLock = undefined;
-  }
-});
 
 test("works out the boxes per pallet and per truck, in whole bundles, and a typed quantity wins", async ({
   page,
   rpc,
+  quotingSetup,
 }) => {
   test.setTimeout(60_000);
-  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
-  const before = await getBoxesRates(rpc);
-  restoreBoxesRates = { value: before };
-  const allow = (before?.allow ?? {}) as Record<string, unknown>;
+  // The rates of pallets and C flute are pinned, so the test knows the numbers.
+  const before = quotingSetup.rates.boxes as { readonly allow?: object } | undefined;
   await rpc.setQuotingRates({
     ratesKey: "boxes",
     value: {
       ...before,
-      allow: { ...allow, C: { l: 0.1875, w: 0.1875, d: 0.375, cal: 0.15625 } },
+      allow: { ...before?.allow, C: { l: 0.1875, w: 0.1875, d: 0.375, cal: 0.15625 } },
       truckLengthIn: 636,
       truckWidthIn: 98,
       palletsHigh: 1,
@@ -61,16 +38,15 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   // A glued RSC on C flute with a 22 × 43 15/32 blank: knocked down it is 22 × 21, two
   // calipers (5/16 in) thick. 2 × 2 a layer (turned: 42 × 44, 1 in over each side), ⌊48 ÷ 5/16⌋
   // = 153 layers: 612 a pallet. Loaded pallets 42 × 48: 2 across × 15 = 30 a truck, 18,360 boxes.
-  const { quote } = await customerQuote(rpc, "slotted", { title: "ZZ pallet box" });
-  await rpc.saveQuote({
-    quoteNo: quote.quoteNo,
+  const { quote } = await customerQuote(rpc, "slotted", {
+    title: "ZZ pallet box",
     inputs: {
       L: 12,
       W: 8.625,
       D: 12.8125,
       flaps: "RSC",
       glueTab: 1.625,
-      board: { wall: "SW", flute: "C", grade: "ECT32", liner: "kraft", upgrades: {} },
+      board: boardOf("ECT32"),
       machines: { gluing: true },
       freight: { truck: 0, perPallet: 0, orderQty: null },
       columns: quantities(1000, 5000),

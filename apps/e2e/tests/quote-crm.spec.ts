@@ -4,13 +4,12 @@ import {
   customerQuote,
   markSent,
   newCustomer,
-  newQuote,
   openQuote,
   pickStatus,
   testCode,
 } from "./quotes-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, openDialog, pickAction, press, rowWith, says } from "./screen.ts";
+import { choose, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
 
 test("a sent quote raises a follow-up, carries a win chance and is reported by lost reason", async ({
   page,
@@ -24,7 +23,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   await expect(page.getByRole("combobox", { name: "Win chance" })).toContainText("75%");
 
   await markSent(page, quote, "zz.buyer@example.com");
-  await expect(page.getByText(/Follow-up due .* for /)).toBeVisible();
+  await shows(page, /Follow-up due .* for /);
 
   // The follow-up is on the author's CRM list, linked to the quote, with the rating.
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
@@ -36,9 +35,9 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   // enough for the win chance, which a narrower one leaves out to fit.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/quotes?tab=sent");
-  await page.getByPlaceholder("Search quotes, customers, refs, dies, notes…").fill(quote.reference);
-  const row = rowWith(page, quote.reference);
-  await expect(row).toContainText("75%");
+  const search = page.getByPlaceholder("Search quotes, customers, refs, dies, notes…");
+  await search.fill(quote.reference);
+  await expect(rowWith(page, quote.reference)).toContainText("75%");
   await expect(page.getByTestId("weighted-pipeline")).toBeVisible();
 
   // Lost with a reason from the pick list: the follow-up closes, the list filters by reason.
@@ -47,25 +46,21 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   const lost = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
   await choose(lost, "Why did we lose it?", "Lead time", { exact: true });
   await closeWith(lost, "Mark lost");
-  await expect(page.getByText(/This quote is lost \(Lead time\)/)).toBeVisible();
+  await shows(page, /This quote is lost \(Lead time\)/);
   await expect(page.getByText(/Follow-up due/)).toHaveCount(0);
 
   await page.goto("/quotes?tab=lost");
   const reasons = page.getByRole("navigation", { name: "Lost by reason" });
   await press(reasons, /^Lead time \d+$/);
   await expect(page).toHaveURL(/reason=LEADTIME/);
-  await page.getByPlaceholder("Search quotes, customers, refs, dies, notes…").fill(quote.reference);
+  await search.fill(quote.reference);
   await says(rowWith(page, quote.reference), "Lead time");
 });
 
 test("completing a quote's follow-up says what came of the quote", async ({ page, rpc }) => {
   const customer = await newCustomer(rpc);
   const sentQuote = async (title: string) => {
-    const quote = await newQuote(rpc, {
-      quoteType: "partition",
-      customerCode: customer.code,
-      title,
-    });
+    const { quote } = await customerQuote(rpc, "partition", { customer, title });
     await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
     return quote;
   };
@@ -85,7 +80,7 @@ test("completing a quote's follow-up says what came of the quote", async ({ page
   await choose(losing, "Lost reason", "Lead time");
   await closeWith(losing, "Complete task");
   await openQuote(page, lost);
-  await expect(page.getByText(/This quote is lost \(Lead time/)).toBeVisible();
+  await shows(page, /This quote is lost \(Lead time/);
 
   // Won needs what only converting asks for, so the quote opens on that dialog.
   const winning = await complete(won.reference, /^Won: convert/);
@@ -132,19 +127,20 @@ test("an item's potential value shows on the item, the item list and the custome
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const spec = await rpc.createSpec({ customerCode: customer.code, description: "ZZ potential" });
+  const { code } = await newCustomer(rpc);
+  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ potential" });
 
-  await page.goto(`/specs/${spec.specNo}`);
-  await expect(page.getByTestId("spec-potential-value")).toHaveText("Not estimated");
+  await page.goto(`/specs/${specNo}`);
+  const value = page.getByTestId("spec-potential-value");
+  await expect(value).toHaveText("Not estimated");
   await press(page, "Edit potential value");
   await page.getByRole("textbox", { name: "Potential value a year (CAD)" }).fill("48,000");
   await press(page, "Save", { exact: true });
-  await expect(page.getByTestId("spec-potential-value")).toHaveText("$48,000.00");
+  await expect(value).toHaveText("$48,000.00");
 
   // A screen wide enough for the item list's potential value, which a narrower one leaves out.
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(`/customers/${customer.code}?tab=details`);
+  await page.goto(`/customers/${code}?tab=details`);
   await expect(page.getByText("$48,000.00")).toBeVisible();
   await page.getByRole("tab", { name: /Items/ }).click();
   await says(rowWith(page, "ZZ potential"), "48,000.00");

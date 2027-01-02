@@ -1,4 +1,5 @@
-import { expect, test } from "./fixtures.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { holdCalls } from "./lost-answer.ts";
 import {
   customerQuote,
   newCustomer,
@@ -11,13 +12,18 @@ import {
 } from "./quotes-helpers.ts";
 import { press, says } from "./screen.ts";
 
+/** A partition quote for a customer who pays in US$. */
+async function usdQuote(rpc: Rpc) {
+  const customer = await newCustomer(rpc);
+  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
+  return newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+}
+
 test("a US$ price is typed in its own box, and Tab and Enter go on from it", async ({
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const quote = await usdQuote(rpc);
   await openQuote(page, quote);
   const usdOf = (quantity: string) =>
     pricePanel(page).getByRole("textbox", { name: `Price each, ${quantity}, in US$`, exact: true });
@@ -64,27 +70,14 @@ test("a US$ price is typed in its own box, and Tab and Enter go on from it", asy
 });
 
 test("a price typed before the customer has loaded keeps its box", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
-  let arrive = () => {};
-  const typed = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  let held = 0;
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"getCustomer"')) {
-      held += 1;
-      await typed;
-    }
-    await route.continue();
-  });
+  const quote = await usdQuote(rpc);
+  const { release: arrive, calls: held } = await holdCalls(page, "getCustomer");
   await openQuote(page, quote);
   // Both boxes are there, though the customer is not.
   const usd = pricePanel(page).getByRole("textbox", { name: "Price each, 1,000, in US$" });
   await usd.click();
   await page.keyboard.type("2.", { delay: 40 });
-  expect(held).toBeGreaterThan(0);
+  expect(held()).toBeGreaterThan(0);
   const answered = page.waitForResponse((r) =>
     Boolean(r.request().postData()?.includes('"getCustomer"')),
   );
@@ -115,9 +108,7 @@ test("a quantity in the millions and a typed US$ price fit without scrolling sid
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  await rpc.updateCustomer({ code: customer.code, currencyCode: "USD" });
-  const quote = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
+  const quote = await usdQuote(rpc);
   await openQuote(page, quote);
   await priceOf(page, "2,500").fill("1.5");
   const quantity = pricePanel(page).getByRole("textbox", { name: "Quantity 4", exact: true });
@@ -126,9 +117,8 @@ test("a quantity in the millions and a typed US$ price fit without scrolling sid
   await expect(quantity).toHaveValue("1,600,000");
   for (const width of [1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect
-      .poll(() => quantity.evaluate((box) => box.scrollWidth - box.clientWidth))
-      .toBeLessThanOrEqual(0);
+    const cut = () => quantity.evaluate((box) => box.scrollWidth - box.clientWidth);
+    await expect.poll(cut).toBeLessThanOrEqual(0);
     await expect
       .poll(() =>
         pricePanel(page)
@@ -143,10 +133,10 @@ test("says when nothing says what the die costs, and when there is no delivery a
   page,
   rpc,
 }) => {
-  const unsaid = /^Die cut, and nothing says what the die costs/;
   const { customer, quote: box } = await customerQuote(rpc, "diecut");
   await openQuote(page, box);
-  await expect(pricePanel(page).getByText(unsaid)).toBeVisible();
+  const unsaid = pricePanel(page).getByText(/^Die cut, and nothing says what the die costs/);
+  await expect(unsaid).toBeVisible();
   const shipTo = page.getByRole("combobox", { name: "Ship to" });
   await expect(shipTo).toContainText("No default delivery address");
   await shipTo.click();
@@ -157,7 +147,7 @@ test("says when nothing says what the die costs, and when there is no delivery a
   await page.keyboard.press("Escape");
   // A number names a die they have.
   await page.getByRole("combobox", { name: "Die number", exact: true }).fill("ZZ-D1");
-  await expect(pricePanel(page).getByText(unsaid)).toHaveCount(0);
+  await expect(unsaid).toHaveCount(0);
 
   const partition = await newQuote(rpc, { quoteType: "partition", customerCode: customer.code });
   await openQuote(page, partition);

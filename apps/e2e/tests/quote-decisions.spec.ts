@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import {
-  newCustomer,
-  newQuote,
+  type Customer,
+  customerQuote,
   openConvert,
   openMore,
   openQuote,
@@ -13,7 +13,7 @@ import {
   typeIn,
 } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { choose, contains, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
+import { choose, contains, fillIn, openDialog, press, rowWith, says, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -23,29 +23,32 @@ test.describe.configure({ timeout: 90_000 });
  */
 
 /** A partition quote at one quantity, 500, for `price` each. */
-async function pricedQuote(
-  rpc: Rpc,
-  customerCode: string,
-  title: string,
-  price: number,
-): Promise<QuoteRef> {
-  const quote = await newQuote(rpc, {
-    quoteType: "partition",
-    customerCode,
+async function pricedQuote(rpc: Rpc, title: string, price: number, given?: Customer) {
+  const inputs = { columns: quantities(500) };
+  const { customer, quote } = await customerQuote(rpc, "partition", {
+    customer: given,
     title,
-    inputs: { columns: quantities(500) },
+    inputs,
   });
   await rpc.saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "500": price } });
-  return quote;
+  return { customer, quote };
 }
+
+/** A lid at $0.50 and a box at $2.00, quoted to one customer. */
+async function lidAndBox(rpc: Rpc, lidTitle: string, boxTitle: string) {
+  const { customer, quote: lid } = await pricedQuote(rpc, lidTitle, 0.5);
+  return { lid, box: (await pricedQuote(rpc, boxTitle, 2, customer)).quote };
+}
+
+const sendByPhone = (rpc: Rpc, { quoteNo }: QuoteRef) =>
+  rpc.sendQuote({ quoteNo, method: "phone", recipients: [] });
 
 test("a quote marked won waits to be converted, with the sample asked for before there is an item", async ({
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await pricedQuote(rpc, customer.code, "ZZ won early", 2);
-  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  const { customer, quote } = await pricedQuote(rpc, "ZZ won early", 2);
+  await sendByPhone(rpc, quote);
 
   await openQuote(page, quote);
   await pickStatus(page, quote.reference, "Won");
@@ -53,7 +56,7 @@ test("a quote marked won waits to be converted, with the sample asked for before
   await fillIn(won, { Quantity: "500", "Their PO": "ZZ-PO-77" });
   await won.getByLabel(/What they said yes to/).fill("ZZ 500 by the end of the month");
   await closeWith(won, "Mark won");
-  await expect(page.getByText(/waiting to be converted to an item and order/)).toBeVisible();
+  await shows(page, /waiting to be converted to an item and order/);
   await expect(page.getByText("ZZ 500 by the end of the month").first()).toBeVisible();
 
   // Whoever makes the order starts from what they said.
@@ -85,9 +88,7 @@ test("a quote marked won waits to be converted, with the sample asked for before
 });
 
 test("quotes two items as one multi-part quote, priced as a set", async ({ page, rpc }) => {
-  const customer = await newCustomer(rpc);
-  const lid = await pricedQuote(rpc, customer.code, "ZZ lid", 0.5);
-  const box = await pricedQuote(rpc, customer.code, "ZZ box", 2);
+  const { lid, box } = await lidAndBox(rpc, "ZZ lid", "ZZ box");
 
   await openQuote(page, box);
   const parts = await openQuoteTab(page, "Parts");
@@ -99,9 +100,8 @@ test("quotes two items as one multi-part quote, priced as a set", async ({ page,
   await says(prices, "500 sets", "$2.50");
 
   // Both are on the copy of either, and going out takes both.
-  const text = await quoteCopy(page, lid);
-  contains(text, "ZZ box", "ZZ lid", "500 sets");
-  await rpc.sendQuote({ quoteNo: box.quoteNo, method: "phone", recipients: [] });
+  contains(await quoteCopy(page, lid), "ZZ box", "ZZ lid", "500 sets");
+  await sendByPhone(rpc, box);
   await openQuote(page, lid);
   await expect(await openQuoteTab(page, "Parts")).toContainText(
     "A part has gone to the customer, so the parts stay as they have them",
@@ -112,9 +112,7 @@ test("keeps every change to the parts, made while the one before is still saving
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const lid = await pricedQuote(rpc, customer.code, "ZZ slow lid", 0.5);
-  const box = await pricedQuote(rpc, customer.code, "ZZ slow box", 2);
+  const { lid, box } = await lidAndBox(rpc, "ZZ slow lid", "ZZ slow box");
   await rpc.saveQuoteSet({
     name: "",
     priceBy: "part",
@@ -133,11 +131,12 @@ test("keeps every change to the parts, made while the one before is still saving
   });
   await choose(parts, "Add a part", new RegExp(`^${lid.reference}`));
   await parts.getByLabel(/What the set is called/).fill("ZZ slow kit");
-  await parts.getByLabel("In one set, part A").fill("3");
+  const perSet = parts.getByLabel("In one set, part A");
+  await perSet.fill("3");
   await press(parts, "One price for the set");
   await expect(parts.getByRole("list", { name: "Parts" }).getByRole("listitem")).toHaveCount(2);
   await expect(parts.getByText(/^Adding/)).toHaveCount(0);
-  await expect(parts.getByLabel("In one set, part A")).toHaveValue("3");
+  await expect(perSet).toHaveValue("3");
   expect(saves).toBeGreaterThan(1);
 
   await expect
@@ -152,8 +151,7 @@ test("a quote keeps terms of its own, and says the item's minimum and lead time"
   page,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const quote = await pricedQuote(rpc, customer.code, "ZZ own terms", 2);
+  const { quote } = await pricedQuote(rpc, "ZZ own terms", 2);
   await openQuote(page, quote);
   const copy = await openMore(page, "Customer's copy");
   await typeIn(copy, { "Minimum order": "250", "Lead time": "10" });
@@ -162,12 +160,11 @@ test("a quote keeps terms of its own, and says the item's minimum and lead time"
     .getByRole("textbox", { name: "Terms on this quote only" })
     .fill("ZZ made-up terms for one quote.");
   await press(page, "Save");
-  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
-  await rpc.sendQuote({ quoteNo: quote.quoteNo, method: "phone", recipients: [] });
+  await shows(page, `Quote ${quote.reference} saved`);
+  await sendByPhone(rpc, quote);
 
-  const text = await quoteCopy(page, quote);
   contains(
-    text,
+    await quoteCopy(page, quote),
     "ZZ made-up terms for one quote.",
     "Minimum order 250",
     "Lead time 10 working days",
