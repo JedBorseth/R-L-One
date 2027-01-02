@@ -193,10 +193,8 @@ suite("stock RPCs", (it) => {
 
     const allocated = yield* rpc.allocatePallet({ palletId: pallet.id, worksOrderNo: woNo });
     expect(allocated.worksOrderNo).toBe(woNo);
-    const part = yield* rpc.getPart({ id: partId });
-    expect(part).toMatchObject({ allocated: 200, free: 0 });
-    const free = yield* rpc.listPallets({ partId, freeOnly: true });
-    expect(free).toHaveLength(0);
+    expect(yield* rpc.getPart({ id: partId })).toMatchObject({ allocated: 200, free: 0 });
+    expect(yield* rpc.listPallets({ partId, freeOnly: true })).toHaveLength(0);
 
     yield* rpc
       .transferStock({ palletId: pallet.id, quantity: 50, toPartId })
@@ -264,8 +262,7 @@ suite("stock RPCs", (it) => {
     const production = asRoles(["production"]);
     const patched = yield* rpc.updatePart({ id: part.id, minStock: 20 }).pipe(production);
     expect(patched).toMatchObject({ minStock: 20, sheetCost: null });
-    const kept = yield* rpc.getPart({ id: part.id });
-    expect(kept.sheetCost).toBe(1.25);
+    expect(yield* rpc.getPart({ id: part.id })).toMatchObject({ sheetCost: 1.25 });
   });
 
   it("refuses writes to view-only staff and adjustments to stock.edit alone", function* () {

@@ -308,8 +308,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
 
     const undone = yield* rpc.undoPriceIncrease({ id: inc.id });
     expect(undone).toMatchObject({ status: "draft", appliedAt: null, appliedBy: null });
-    const restored = yield* bookState(book);
-    expect(restored).toEqual({ body: bookBody, effectiveDate: "2026-01-01" });
+    expect(yield* bookState(book)).toEqual({ body: bookBody, effectiveDate: "2026-01-01" });
     yield* rpc.undoPriceIncrease({ id: inc.id }).pipe(refusedAs("InvalidState"));
 
     // Stacked supplier increases can be undone in reverse order.
@@ -369,8 +368,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     const applied = yield* rpc.applyPriceIncrease({ id: inc.id });
     expect(applied).toMatchObject({ status: "applied", recordOnly: true });
     expect(yield* bookState(book)).toEqual({ body: bookBody, effectiveDate: "2026-01-01" });
-    const undone = yield* rpc.undoPriceIncrease({ id: inc.id });
-    expect(undone.status).toBe("draft");
+    expect(yield* rpc.undoPriceIncrease({ id: inc.id })).toMatchObject({ status: "draft" });
   });
 
   it("raises customers' current item and band prices, and undoes them", function* () {

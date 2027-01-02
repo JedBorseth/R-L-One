@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { Quote, QuoteTypeId } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { convertQuote, markQuote, newQuote, requoteQuote, saveQuote } from "./quoting-records.ts";
 import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -32,13 +33,11 @@ const quoted = (
   priceOverrides: Record<string, number> = {},
 ) =>
   Effect.gen(function* () {
-    const { quoteNo, inputs: defaults } = yield* rpc.createQuote({
-      quoteType,
+    const { quoteNo, inputs: defaults } = yield* newQuote(quoteType, {
       customerCode: yield* fixtures.customer(),
       title: `ZZ ${zz()}`,
     });
-    return yield* rpc.saveQuote({
-      quoteNo,
+    return yield* saveQuote(quoteNo, {
       inputs: inputs(defaults as Record<string, unknown>) as never,
       priceOverrides,
     });
@@ -55,8 +54,7 @@ const unratedMachine = Effect.gen(function* () {
 const ordered = (quote: Quote) =>
   Effect.gen(function* () {
     const { materialId } = yield* fixtures.boardPart();
-    const { salesOrderNo } = yield* rpc.convertQuote({
-      quoteNo: quote.quoteNo,
+    const { salesOrderNo } = yield* convertQuote(quote, {
       supplierMaterialId: yield* fixtures.supplies(yield* fixtures.supplier(), materialId),
       order: { breakSeq: 1 },
     });
@@ -100,10 +98,7 @@ export const quoteNumbersSuite = () =>
         (d) => ({ ...d, columns: { mode: "qty", values: [25] } }),
         { "25": 1.005 },
       );
-      const { salesOrderNo } = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
-        order: { breakSeq: 1 },
-      });
+      const { salesOrderNo } = yield* convertQuote(quote, { order: { breakSeq: 1 } });
       const order = yield* rpc.getSalesOrder({ orderNo: salesOrderNo! });
       expect(order.lines[0]!.lineValue).toBe(25.13);
       expect(quote.breaks[0]!.total).toBe(25.13);
@@ -116,7 +111,7 @@ export const quoteNumbersSuite = () =>
         msfOverride: 100,
         columns: { mode: "qty", values: [300, 700, 20000] },
       }));
-      const sent = yield* rpc.setQuoteStatus({ quoteNo, status: "sent" });
+      const sent = yield* markQuote(quoteNo, "sent");
       const offer = (quote: Quote) => quote.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
       expect(offer(sent).slice(0, 2)).toEqual([
         [300, 6.6667, 2000],
@@ -125,15 +120,12 @@ export const quoteNumbersSuite = () =>
 
       // Also when the minimum has changed since, and when the draft is saved again.
       yield* quoting({ minimum: 2500 });
-      const requoted = yield* rpc.requoteQuote({
-        quoteNo,
-        reason: "other",
+      const requoted = yield* requoteQuote(quoteNo, "other", {
         detail: "ZZ new delivery date",
         prices: "as_sent",
       });
       expect(offer(requoted)).toEqual(offer(sent));
-      const saved = yield* rpc.saveQuote({
-        quoteNo: requoted.quoteNo,
+      const saved = yield* saveQuote(requoted, {
         title: "ZZ later",
         priceOverrides: requoted.priceOverrides,
       });

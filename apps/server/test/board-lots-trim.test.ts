@@ -131,8 +131,7 @@ suite("board by the sheet and trim", (it) => {
     yield* receiveLot(300, 3, first);
     yield* receiveLot(300, 3.5, second);
     yield* receiveLot(50, 3, null);
-    const part = yield* rpc.getPart({ id: board.partId });
-    expect(part.physical).toBe(650);
+    expect(yield* rpc.getPart({ id: board.partId })).toMatchObject({ physical: 650 });
     const all = yield* rpc.listBoardLots({ partId: board.partId });
     expect(all.map((l) => [l.poRef, l.sheets])).toEqual([
       [first, 300],
@@ -307,12 +306,10 @@ suite("board by the sheet and trim", (it) => {
       yield* move(80, 480).pipe(refusedAs("ValidationFailed"));
       // Narrower than the minimum sheet both ways round.
       yield* move(120, 300).pipe(refusedAs("ValidationFailed"));
-      const accepted = yield* move(80, 480, true);
-      expect(accepted).toMatchObject({ belowCutOff: true, poRef: null });
+      expect(yield* move(80, 480, true)).toMatchObject({ belowCutOff: true, poRef: null });
 
       yield* rpc.setTrimSettings({ minSheets: 50, minWidth16ths: null, minLength16ths: null });
-      const fine = yield* move(80, 300);
-      expect(fine.belowCutOff).toBe(false);
+      expect(yield* move(80, 300)).toMatchObject({ belowCutOff: false });
     },
   );
 
@@ -427,8 +424,7 @@ suite("board by the sheet and trim", (it) => {
 
     // Sheets put on a trim part made inactive bring it back, or planning never suggests it.
     yield* sql`UPDATE parts SET active = false WHERE id = ${added.partId}`;
-    const again = yield* rpc.addTrimLot({ ...lot, quantity: 80 });
-    expect(again.partId).toBe(added.partId);
+    expect(yield* rpc.addTrimLot({ ...lot, quantity: 80 })).toMatchObject({ partId: added.partId });
     expect((yield* rpc.getPart({ id: added.partId })).active).toBe(true);
   });
 
@@ -489,8 +485,7 @@ suite("board by the sheet and trim", (it) => {
     });
     // 100 left over: 60 went to trim with the job, 40 back to stock.
     expect(yield* onHand(board.partId)).toBe(40);
-    const job = yield* rpc.getWorksOrder({ woNo });
-    expect(job.boardIssuedQty).toBe(560);
+    expect(yield* rpc.getWorksOrder({ woNo })).toMatchObject({ boardIssuedQty: 560 });
     const trim = yield* rpc.getJobTrim({ woNo });
     expect(trim.movedToTrim.map((m) => [m.quantity, m.poRef])).toEqual([[60, po]]);
     expect(trim.rackTrim.map((r) => r.poRef)).toEqual([null]);

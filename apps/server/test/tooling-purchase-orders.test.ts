@@ -230,8 +230,7 @@ suite("tooling purchase orders", (it) => {
     expect(back.some((n) => n.id === needId)).toBe(true);
     const dismissed = yield* rpc.dismissToolingNeed({ id: needId, note: "Old plates do" });
     expect(dismissed).toMatchObject({ state: "dismissed", dismissNote: "Old plates do" });
-    const restored = yield* rpc.restoreToolingNeed({ id: needId });
-    expect(restored.state).toBe("to_order");
+    expect(yield* rpc.restoreToolingNeed({ id: needId })).toMatchObject({ state: "to_order" });
   });
 
   it("a job shows its die to order, then on order", function* () {

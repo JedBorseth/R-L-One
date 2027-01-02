@@ -3,6 +3,7 @@ import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/quote-import/importUser.ts";
 import { ApprovalNotices } from "../src/quoting/ApprovalNotices.ts";
+import { decideQuote, markQuote, newQuote, saveQuote } from "./quoting-records.ts";
 import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
 
 /**
@@ -34,7 +35,7 @@ const setUp = Effect.gen(function* () {
   const customerCode = (yield* fixtures.customer(zz("QA"), {
     name: "ZZ Approval Co",
   })) as CustomerCode;
-  const make = rpc.createQuote({ quoteType: "partition", customerCode }).pipe(as(people.rep));
+  const make = newQuote("partition", { customerCode }).pipe(as(people.rep));
   /** What someone's bell says of approvals, newest first. */
   const bell = (user: StaffUser) =>
     rpc.listNotifications({}).pipe(
@@ -64,9 +65,7 @@ suite("quote approvals", (it) => {
     for (const person of [t.unable, t.manager, t.rep]) expect(yield* t.said(person)).toEqual([]);
 
     // One answers: the other has nothing left to do, and the author hears each answer.
-    yield* rpc
-      .decideQuote({ quoteNo, decision: "changes", note: "ZZ more margin" })
-      .pipe(as(t.mike));
+    yield* decideQuote(quoteNo, "changes", { note: "ZZ more margin" }).pipe(as(t.mike));
     expect(yield* t.said(t.dana)).toEqual([]);
     expect(yield* t.said(t.rep)).toEqual(["Sent back for changes by ZZ Mike: ZZ more margin"]);
 
@@ -76,11 +75,11 @@ suite("quote approvals", (it) => {
     expect(withdrawn.approvalStatus).toBe("none");
     expect(yield* t.said(t.mike)).toEqual([]);
     yield* rpc.submitQuote({ quoteNo }).pipe(as(t.other));
-    yield* rpc.decideQuote({ quoteNo, decision: "rejected", note: "ZZ no" }).pipe(as(t.dana));
+    yield* decideQuote(quoteNo, "rejected", { note: "ZZ no" }).pipe(as(t.dana));
     for (const person of [t.rep, t.other]) {
       expect(yield* t.said(person)).toEqual(["Rejected by ZZ Dana: ZZ no"]);
     }
-    yield* rpc.decideQuote({ quoteNo, decision: "approved" }).pipe(as(t.mike));
+    yield* decideQuote(quoteNo, "approved").pipe(as(t.mike));
     expect(yield* t.said(t.rep)).toEqual(["Approved by ZZ Mike"]);
   });
 
@@ -137,7 +136,7 @@ suite("quote approvals", (it) => {
     expect(yield* canApprove(t.unable)).toBe(false);
     const queue = yield* rpc.pageQuotes({ awaitingMyApproval: true }).pipe(as(t.manager));
     expect(queue.rows.map((q) => q.quoteNo)).toContain(quoteNo);
-    const approved = yield* rpc.decideQuote({ quoteNo, decision: "approved" }).pipe(as(t.manager));
+    const approved = yield* decideQuote(quoteNo, "approved").pipe(as(t.manager));
     expect(approved.approvalStatus).toBe("approved");
   });
 
@@ -162,9 +161,9 @@ suite("quote approvals", (it) => {
 
   test("holds an approver's own quote once they submit it", function* () {
     const t = yield* setUp;
-    const { quoteNo } = yield* rpc
-      .createQuote({ quoteType: "partition", customerCode: t.customerCode })
-      .pipe(as(t.mike));
+    const { quoteNo } = yield* newQuote("partition", { customerCode: t.customerCode }).pipe(
+      as(t.mike),
+    );
     const q = { quoteNo };
     const submit = rpc.submitQuote(q).pipe(as(t.mike));
     /** Whether it is on `user`'s Needs my approval (other tests' quotes may be too). */
@@ -173,7 +172,7 @@ suite("quote approvals", (it) => {
         as(user),
         Effect.map((page) => page.rows.some((row) => row.quoteNo === quoteNo)),
       );
-    const send = rpc.setQuoteStatus({ ...q, status: "sent" }).pipe(as(t.mike));
+    const send = markQuote(q, "sent").pipe(as(t.mike));
     expect(yield* rpc.getQuote(q)).toMatchObject({ needsApproval: false });
 
     // It waits for either approver, its author included, and can't go to the customer.
@@ -186,14 +185,12 @@ suite("quote approvals", (it) => {
     expect(yield* waitingFor(t.dana)).toBe(true);
     expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
     // An approver's edit, or the settings saved again, doesn't let it go.
-    yield* rpc.saveQuote({ ...q, title: "ZZ tidied" }).pipe(as(t.mike));
+    yield* saveQuote(q, { title: "ZZ tidied" }).pipe(as(t.mike));
     yield* t.name([t.mike, t.dana]);
     expect(yield* waitingFor(t.mike)).toBe(true);
 
     // Sent back, it is still held, and can be submitted again.
-    const back = yield* rpc
-      .decideQuote({ ...q, decision: "changes", note: "ZZ check the board" })
-      .pipe(as(t.dana));
+    const back = yield* decideQuote(q, "changes", { note: "ZZ check the board" }).pipe(as(t.dana));
     expect(back).toMatchObject({ approvalStatus: "changes", needsApproval: true });
     expect((yield* Effect.flip(send))._tag).toBe("InvalidState");
     yield* submit;
@@ -205,7 +202,7 @@ suite("quote approvals", (it) => {
     });
     yield* submit;
     // Approved, it can be taken back and is held again.
-    const decide = rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(t.mike));
+    const decide = decideQuote(q, "approved").pipe(as(t.mike));
     expect(yield* decide).toMatchObject({ canTakeBackApproval: true });
     expect(yield* rpc.takeBackQuoteApproval({ quoteNo }).pipe(as(t.dana))).toMatchObject({
       approvalStatus: "submitted",
@@ -224,8 +221,7 @@ suite("quote approvals", (it) => {
       ON CONFLICT DO NOTHING
     `;
     const imported = Effect.gen(function* () {
-      const { quoteNo } = yield* rpc.createQuote({
-        quoteType: "partition",
+      const { quoteNo } = yield* newQuote("partition", {
         customerCode: t.customerCode,
         aiConversion: { sourceFile: "ZZ Quotes/ZZ1.pdf", confidence: "high" },
       });
@@ -241,7 +237,7 @@ suite("quote approvals", (it) => {
     // The rep checks it: theirs from then on, whoever saves it next.
     const checked = yield* imported;
     yield* rpc.markQuoteAiReviewed({ quoteNo: checked }).pipe(as(t.rep));
-    yield* rpc.saveQuote({ quoteNo: checked, title: "ZZ tidied" }).pipe(as(t.other));
+    yield* saveQuote(checked, { title: "ZZ tidied" }).pipe(as(t.other));
     expect(yield* mine(t.rep)).toEqual([checked]);
     expect(yield* mine(t.other)).toEqual([]);
     expect(yield* rpc.getQuote({ quoteNo: checked })).toMatchObject({
@@ -252,9 +248,7 @@ suite("quote approvals", (it) => {
 
     // An approver's needs no approval, as any quote they wrote.
     const approvers = yield* imported;
-    const saved = yield* rpc
-      .saveQuote({ quoteNo: approvers, title: "ZZ checked prices" })
-      .pipe(as(t.mike));
+    const saved = yield* saveQuote(approvers, { title: "ZZ checked prices" }).pipe(as(t.mike));
     expect(saved).toMatchObject({ createdBy: t.mike.id, needsApproval: false });
   });
 });

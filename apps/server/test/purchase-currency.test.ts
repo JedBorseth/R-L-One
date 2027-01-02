@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate, PurchaseOrder } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import { markQuote, newQuote } from "./quoting-records.ts";
 import { fixtures, freeEct, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -250,8 +251,7 @@ suite("Canadian costs on a US supplier's PO", (it) => {
         });
         return { kitCost: 1000 * each, poCost: po!.totalValue! * rateOf(po!) };
       });
-    const canadian = yield* buy(yield* supplierIn("CAD"));
-    expect(canadian).toEqual({ kitCost: 1380, poCost: 1380 });
+    expect(yield* buy(yield* supplierIn("CAD"))).toEqual({ kitCost: 1380, poCost: 1380 });
     const american = yield* buy(yield* supplierIn("USD"));
     expect(american.poCost).toBeCloseTo(american.kitCost, 0);
   });
@@ -264,12 +264,11 @@ suite("Canadian costs on a US supplier's PO", (it) => {
       },
     });
     yield* rpc.setQuotingRates({ ratesKey: "partition", value: { chipRoll: { perTon: 690 } } });
-    const quote = yield* rpc.createQuote({
-      quoteType: "partition",
+    const quote = yield* newQuote("partition", {
       customerCode: yield* fixtures.customer(),
       title: `ZZ ${zz()}`,
     });
-    yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
+    yield* markQuote(quote, "won");
     const perTonFrom = (supplierCode: string) =>
       rpc
         .raiseRollPurchaseOrder({ quoteNo: quote.quoteNo, supplierCode })

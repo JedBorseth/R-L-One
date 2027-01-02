@@ -183,8 +183,7 @@ suite("item RPCs", (it) => {
     });
     expect(explicit.route.map((op) => op.seq)).toEqual([5]);
 
-    const fetched = yield* rpc.getSpec({ specNo: spec.specNo });
-    expect(fetched.description).toBe("Test RSC");
+    expect(yield* rpc.getSpec({ specNo: spec.specNo })).toMatchObject({ description: "Test RSC" });
     const listed = yield* rpc.listSpecs({ customerCode });
     expect(listed.map((s) => s.specNo)).toEqual([explicit.specNo, spec.specNo]);
     expect(listed[1]).toMatchObject({ styleNo: "201", length16ths: 192, status: "pending" });
@@ -1454,8 +1453,7 @@ suite("item RPCs", (it) => {
 
     const pending = yield* rpc.listSpecSamples({ specNo: spec.specNo, status: "pending" });
     expect(pending.map((s) => s.id)).toEqual([second.id]);
-    const all = yield* rpc.listSpecSamples({ customerCode });
-    expect(all).toHaveLength(2);
+    expect(yield* rpc.listSpecSamples({ customerCode })).toHaveLength(2);
 
     // Who asked and who replied are the customer's people: not for the shop floor.
     const floor = yield* rpc

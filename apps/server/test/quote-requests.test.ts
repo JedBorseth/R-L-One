@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { newQuote } from "./quoting-records.ts";
 import {
   as,
   asRoles,
@@ -118,7 +119,7 @@ suite("quote requests", (it) => {
       [late.requestNo, "new"],
     ]);
 
-    const quote = yield* rpc.createQuote({ quoteType: "slotted", requestNo });
+    const quote = yield* newQuote("slotted", { requestNo });
     expect(quote).toMatchObject({
       customerCode,
       contactId,
@@ -165,19 +166,19 @@ suite("quote requests", (it) => {
       company: "ZZ Riverside",
       contactName: "ZZ Robin",
     });
-    const quote = yield* rpc.createQuote({ quoteType: "slotted", requestNo });
+    const quote = yield* newQuote("slotted", { requestNo });
     expect(quote.customerCode).toBeNull();
     expect(quote.internalNotes).toContain("ZZ Riverside, ZZ Robin");
     // On file since: the quote picks its own customer.
     const customerCode = yield* fixtures.customer();
-    const second = yield* rpc.createQuote({ quoteType: "slotted", requestNo, customerCode });
+    const second = yield* newQuote("slotted", { requestNo, customerCode });
     expect(second).toMatchObject({ customerCode, contactId: null, quoteRequestNo: requestNo });
   });
 
   it("lets the Quoting role ask a supplier for prices for a quote", function* () {
     const estimator = asRoles(["estimating"]);
     const supplierCode = yield* fixtures.supplier();
-    const quote = yield* rpc.createQuote({ quoteType: "slotted" });
+    const quote = yield* newQuote("slotted");
     const input = { supplierCode, description: "ZZ board", breaks: [{ quantity: 1000 }] };
     yield* rpc
       .createSupplierRequest({ ...input, quoteNo: 999_999_999 })

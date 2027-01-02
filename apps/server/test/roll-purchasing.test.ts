@@ -1,5 +1,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { convertQuote, markQuote, newQuote, saveQuote } from "./quoting-records.ts";
 import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -9,17 +10,13 @@ import { fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 const win = (quoteNo: number) =>
   Effect.gen(function* () {
     yield* sql`UPDATE quotes SET approval_status = 'approved' WHERE quote_no = ${quoteNo}`;
-    return yield* rpc.setQuoteStatus({ quoteNo, status: "won" });
+    return yield* markQuote(quoteNo, "won");
   });
 
 /** A won chipboard partition quote (the partition engine's defaults: chipboard off the roll). */
 const wonPartitionQuote = Effect.gen(function* () {
   const customerCode = yield* fixtures.customer();
-  const quote = yield* rpc.createQuote({
-    quoteType: "partition",
-    customerCode,
-    title: `ZZ partition ${zz()}`,
-  });
+  const quote = yield* newQuote("partition", { customerCode, title: `ZZ partition ${zz()}` });
   yield* win(quote.quoteNo);
   return quote;
 });
@@ -43,8 +40,7 @@ suite("chipboard rolls", (it) => {
       .createPart({ kind: "other", partNo: zz("O"), rollWidthIn: 42 })
       .pipe(refusedAs("ValidationFailed"));
 
-    const heavier = yield* rpc.updatePart({ id: roll.id, lbPerMsf: 125 });
-    expect(heavier.lbPerMsf).toBe(125);
+    expect(yield* rpc.updatePart({ id: roll.id, lbPerMsf: 125 })).toMatchObject({ lbPerMsf: 125 });
   });
 
   it("buys rolls per ton on a board PO and receives each roll's weight into stock", function* () {
@@ -109,8 +105,7 @@ suite("chipboard rolls", (it) => {
       [1480, 0.4, null],
       [1470, 0.4, null],
     ]);
-    const valuation = yield* rpc.stockValuation({ partId: roll.id });
-    expect(valuation.totalValue).toBe(1180);
+    expect(yield* rpc.stockValuation({ partId: roll.id })).toMatchObject({ totalValue: 1180 });
   });
 
   it("takes whole rolls in beyond the 10% tolerance once confirmed, but not sheets", function* () {
@@ -225,7 +220,7 @@ suite("chipboard rolls", (it) => {
 
   it("finds the rolls from the item a quote was converted to", function* () {
     const quote = yield* wonPartitionQuote;
-    const converted = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+    const converted = yield* convertQuote(quote);
     const bySpec = yield* rpc.rollNeeds({ specNo: converted.specNo });
     expect(bySpec).toMatchObject({ quoteNo: quote.quoteNo, specNo: converted.specNo });
     expect(bySpec.rolls.length).toBeGreaterThan(0);
@@ -233,13 +228,12 @@ suite("chipboard rolls", (it) => {
 
   it("refuses quotes that are not won or need no rolls", function* () {
     const customerCode = yield* fixtures.customer();
-    const draft = yield* rpc.createQuote({ quoteType: "partition", customerCode });
+    const draft = yield* newQuote("partition", { customerCode });
     yield* rpc.rollNeeds({ quoteNo: draft.quoteNo }).pipe(refusedAs("InvalidState"));
 
     // Its board priced by hand: no price book is this test's to count on.
-    const box = yield* rpc.createQuote({ quoteType: "slotted", customerCode });
-    yield* rpc.saveQuote({
-      quoteNo: box.quoteNo,
+    const box = yield* newQuote("slotted", { customerCode });
+    yield* saveQuote(box, {
       inputs: { ...(box.inputs as Record<string, unknown>), msfOverride: 100 },
     });
     yield* win(box.quoteNo);

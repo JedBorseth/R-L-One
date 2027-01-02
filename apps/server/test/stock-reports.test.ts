@@ -176,8 +176,7 @@ suite("stock reports", (it) => {
     });
     const required = yield* rpc.materialStockList({ show: "required", kind: "board" });
     expect(required.some((l) => l.partId === boardId)).toBe(true);
-    const roll = yield* rpc.materialStockList({ kind: "roll", search: board.partNo });
-    expect(roll).toHaveLength(0);
+    expect(yield* rpc.materialStockList({ kind: "roll", search: board.partNo })).toHaveLength(0);
 
     // Minimum stock modes.
     const find = (lines: ReadonlyArray<{ partId: number; shortfall: number }>) =>

@@ -4,6 +4,13 @@ import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockLedger } from "../src/shared/index.ts";
+import {
+  convertQuote,
+  duplicateQuote,
+  newQuote,
+  requoteQuote,
+  saveQuote,
+} from "./quoting-records.ts";
 import { asRoles, fixtures, rolledBack, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -104,7 +111,7 @@ export const palletChargeSuite = () =>
 
       // Shipped with no amounts: a new quote has no pallet charge until someone types one.
       yield* settings([{ ...STANDARD, price: null }]);
-      const before = yield* rpc.createQuote({ quoteType: slotted, customerCode });
+      const before = yield* newQuote(slotted, { customerCode });
       expect(before.copy.palletPrice).toBeNull();
 
       // The shipped default is the standard pallet: 40 × 48 at $12 (Trello card 57).
@@ -114,22 +121,20 @@ export const palletChargeSuite = () =>
       });
 
       yield* settings([{ ...STANDARD, size: "40 × 48" }, OVERSIZE]);
-      const created = yield* rpc.createQuote({ quoteType: slotted, customerCode });
+      const created = yield* newQuote(slotted, { customerCode });
       expect(created.copy).toMatchObject({ palletPrice: 11, palletSize: "40 × 48" });
       // Its board is priced by hand: left to the price books, the workings name every book on
       // file, and other test files add some while this runs.
-      const quote = yield* rpc.saveQuote({
-        quoteNo: created.quoteNo,
+      const quote = yield* saveQuote(created, {
         inputs: { ...(created.inputs as object), msfOverride: 100 },
       });
       // Every quote type takes it: it sits on the quote, not in the engine.
-      const partition = yield* rpc.createQuote({ quoteType: "partition", customerCode });
+      const partition = yield* newQuote("partition", { customerCode });
       expect([partition.copy.palletPrice, partition.copy.palletSize]).toEqual([11, "40 × 48"]);
-      const free = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, copy: { palletPrice: 0 } });
+      const free = yield* saveQuote(quote, { copy: { palletPrice: 0 } });
       expect(free.copy.palletPrice).toBe(0);
       // A custom pallet: its own size and price.
-      const typed = yield* rpc.saveQuote({
-        quoteNo: quote.quoteNo,
+      const typed = yield* saveQuote(quote, {
         copy: { palletPrice: 17.5, palletSize: " 48 × 48 " },
       });
       expect(typed.copy).toMatchObject({ palletPrice: 17.5, palletSize: "48 × 48" });
@@ -138,20 +143,16 @@ export const palletChargeSuite = () =>
       expect(typed.results).toEqual(quote.results);
 
       // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
-      const old = yield* rpc.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
+      const old = yield* saveQuote(before, { title: "ZZ old" });
       expect(old.copy).toMatchObject({ palletPrice: null, palletSize: "" });
       expect(old.breaks).toEqual(before.breaks);
       yield* sql`UPDATE quotes SET status = 'sent', sent_at = now() WHERE quote_no = ${old.quoteNo}`;
-      const requoted = yield* rpc.requoteQuote({
-        quoteNo: old.quoteNo,
-        reason: "pricing",
-        prices: "as_sent",
-      });
+      const requoted = yield* requoteQuote(old, "pricing", { prices: "as_sent" });
       expect(requoted.copy.palletPrice).toBeNull();
       expect(requoted.breaks.map((b) => b.unitPrice)).toEqual(old.breaks.map((b) => b.unitPrice));
 
       // A copy and a requote of one that has it start at its own price.
-      const copy = yield* rpc.duplicateQuote({ quoteNo: typed.quoteNo });
+      const copy = yield* duplicateQuote(typed);
       expect(copy.copy).toMatchObject({ palletPrice: 17.5, palletSize: "48 × 48" });
 
       // It is a price: staff without prices.view get neither it nor the list.
@@ -257,9 +258,8 @@ export const palletChargeSuite = () =>
 
     it("goes from the quote to the item, the order and each despatch's invoice", function* () {
       const customerCode = (yield* customer) as never;
-      const created = yield* rpc.createQuote({ quoteType: slotted, customerCode });
-      yield* rpc.saveQuote({
-        quoteNo: created.quoteNo,
+      const created = yield* newQuote(slotted, { customerCode });
+      yield* saveQuote(created, {
         inputs: {
           ...(created.inputs as object),
           msfOverride: 100,
@@ -278,8 +278,7 @@ export const palletChargeSuite = () =>
         { key: "plates", label: "Printing plates" },
         { key: "extra0", label: "ZZ tooling" },
       ]);
-      const won = yield* rpc.convertQuote({
-        quoteNo: created.quoteNo,
+      const won = yield* convertQuote(created, {
         boughtIn: "receive_to_stock",
         palletQty: 300,
         confirmedCharges: { plates: 95 },
@@ -419,27 +418,16 @@ export const palletChargeSuite = () =>
       expect(refused._tag).toBe("Forbidden");
 
       // Quoted with no charge, then the item was given one: its requote keeps the item's.
-      const quote = yield* rpc.createQuote({
-        quoteType: slotted,
-        customerCode: customerCode as never,
-      });
-      yield* rpc.saveQuote({
-        quoteNo: quote.quoteNo,
+      const quote = yield* newQuote(slotted, { customerCode: customerCode as never });
+      yield* saveQuote(quote, {
         inputs: { ...(quote.inputs as object), msfOverride: 100 },
         copy: { palletPrice: null },
       });
-      const won = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, boughtIn: "receive_to_stock" });
+      const won = yield* convertQuote(quote, { boughtIn: "receive_to_stock" });
       yield* rpc.setSpecPalletPrice({ specNo: won.specNo, palletPrice: 14 });
-      const requote = yield* rpc.requoteQuote({
-        quoteNo: quote.quoteNo,
-        reason: "pricing",
-        prices: "today",
-      });
+      const requote = yield* requoteQuote(quote, "pricing", { prices: "today" });
       expect(requote.copy.palletPrice).toBeNull();
-      const again = yield* rpc.convertQuote({
-        quoteNo: requote.quoteNo,
-        boughtIn: "receive_to_stock",
-      });
+      const again = yield* convertQuote(requote, { boughtIn: "receive_to_stock" });
       expect(again.specNo).toBe(won.specNo);
       expect((yield* rpc.getSpec({ specNo: won.specNo })).palletPrice).toBe(14);
     });

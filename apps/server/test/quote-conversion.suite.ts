@@ -30,6 +30,15 @@ import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import {
+  convertQuote,
+  duplicateQuote,
+  markQuote,
+  newQuote,
+  requoteQuote,
+  saveQuote,
+  sendQuote,
+} from "./quoting-records.ts";
+import {
   asRoles,
   decodeIds,
   fixtures,
@@ -254,16 +263,11 @@ const quoteFor = (
 ) =>
   Effect.gen(function* () {
     const customerCode = yield* fixtures.customer();
-    const created = yield* rpc.createQuote({
-      quoteType,
+    const created = yield* newQuote(quoteType, {
       customerCode: customerCode as never,
       title: `ZZ ${quoteType}`,
     });
-    const saved = yield* rpc.saveQuote({
-      quoteNo: created.quoteNo,
-      inputs: inputs(created.inputs),
-      ...extra,
-    });
+    const saved = yield* saveQuote(created, { inputs: inputs(created.inputs), ...extra });
     return { quote: saved, customerCode };
   }).pipe(Effect.orDie);
 
@@ -337,10 +341,9 @@ export const quoteConversionSuite = () =>
           `);
 
           // What the customer calls it, given on the quote before any item exists.
-          yield* rpc.saveQuote({ quoteNo: quote.quoteNo, copy: { yourRef: " ZZBOX32 " } });
+          yield* saveQuote(quote, { copy: { yourRef: " ZZBOX32 " } });
           // It needs a new die and new plates (Trello card 69): proposed on conversion.
-          const ticked = yield* rpc.saveQuote({
-            quoteNo: quote.quoteNo,
+          const ticked = yield* saveQuote(quote, {
             tooling: { newDie: true, newPlates: true, plateColours: ["Black", "ZZ red 186"] },
           });
           expect(ticked.tooling).toEqual({
@@ -374,8 +377,7 @@ export const quoteConversionSuite = () =>
             )
             UPDATE quotes SET contact_id = (SELECT id FROM c) WHERE quote_no = ${quote.quoteNo}
           `;
-          const result = yield* rpc.convertQuote({
-            quoteNo: quote.quoteNo,
+          const result = yield* convertQuote(quote, {
             order: { breakSeq: 1, customerOrderRef: "ZZ-PO" },
           });
           expect(result.salesOrderNo).not.toBeNull();
@@ -516,7 +518,7 @@ export const quoteConversionSuite = () =>
         expect(preview.suggestedBoard, c.type).toEqual(
           c.board ? { kind: "supplier", id: millGrade } : null,
         );
-        const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+        const result = yield* convertQuote(quote);
         expect(result.salesOrderNo).toBeNull();
         const spec = yield* rpc.getSpec({ specNo: result.specNo });
         // One item: a pad partition and a one-line custom quote are one piece.
@@ -680,8 +682,7 @@ export const quoteConversionSuite = () =>
           }
           return inputs;
         });
-        const result = yield* rpc.convertQuote({
-          quoteNo: quote.quoteNo,
+        const result = yield* convertQuote(quote, {
           order: { breakSeq: 1, customerOrderRef: `ZZ-${type}` },
           ...(type === "kitting"
             ? { components: [{ componentSpecNo: box as never, qtyPerKit: 1 }] }
@@ -755,7 +756,7 @@ export const quoteConversionSuite = () =>
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(preview.suggestedBoard?.id).toBe(both.supplierMaterialIds[1]);
       expect(preview.pricedBy[0]).toMatchObject({ seq: 1, supplierCode: mill });
-      const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const { specNo } = yield* convertQuote(quote);
       expect((yield* rpc.getSpec({ specNo })).supplierMaterialId).toBe(both.supplierMaterialIds[1]);
 
       const second = yield* quoted(unlisted);
@@ -792,8 +793,7 @@ export const quoteConversionSuite = () =>
         [1, few, board.supplierMaterialIds[0]],
         [2, many, board.supplierMaterialIds[1]],
       ]);
-      const { specNo } = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const { specNo } = yield* convertQuote(quote, {
         order: { breakSeq: 2, customerOrderRef: "ZZ-PO" },
       });
       expect((yield* rpc.getSpec({ specNo })).supplierMaterialId).toBe(
@@ -845,16 +845,13 @@ export const quoteConversionSuite = () =>
       expect(preview.boards.some((x) => x.matches)).toBe(false);
       expect(preview.boards.map((x) => x.id)).toContain(picked.supplierMaterialIds[0]);
 
-      const refused = yield* rpc
-        .convertQuote({ quoteNo: quote.quoteNo })
-        .pipe(refusedAs("ValidationFailed"));
+      const refused = yield* convertQuote(quote).pipe(refusedAs("ValidationFailed"));
       expect(String((refused as { message?: string }).message)).toContain("Pick the board");
-      yield* rpc
-        .convertQuote({ quoteNo: quote.quoteNo, supplierMaterialId: 1, stockBoardPartId: 1 })
-        .pipe(refusedAs("ValidationFailed"));
+      yield* convertQuote(quote, { supplierMaterialId: 1, stockBoardPartId: 1 }).pipe(
+        refusedAs("ValidationFailed"),
+      );
 
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         supplierMaterialId: picked.supplierMaterialIds[0]!,
         styleId: null,
         palletQty: 120,
@@ -881,7 +878,7 @@ export const quoteConversionSuite = () =>
       }));
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(preview.suggestedBoard).toEqual({ kind: "stock", id: sheet.partId });
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec).toMatchObject({ stockBoardPartId: sheet.partId, supplierMaterialId: null });
       expect(spec.joint).toBe("none");
@@ -905,7 +902,7 @@ export const quoteConversionSuite = () =>
         },
         orderSheets: [{ auto: false, stock: true, sheetW: 48, sheetL: 96, up: 1, oversPct: null }],
       }));
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec).toMatchObject({ stockBoardPartId: sheet.partId, supplierMaterialId: null });
     }, 60_000);
@@ -930,7 +927,7 @@ export const quoteConversionSuite = () =>
         },
         padSheet: { mode: "stock", stockW: 48, stockL: 96 },
       }));
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec).toMatchObject({ stockBoardPartId: sheet.partId, supplierMaterialId: null });
     }, 60_000);
@@ -1015,10 +1012,7 @@ export const quoteConversionSuite = () =>
           });
           const { quote } = yield* quoteFor("custom", inputs);
           expect(quote.breaks[0]!.unitPrice).toBeGreaterThan(0);
-          yield* rpc.saveQuote({
-            quoteNo: quote.quoteNo,
-            copy: { palletSize: `40 × ${side}` },
-          });
+          yield* saveQuote(quote, { copy: { palletSize: `40 × ${side}` } });
           const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
           expect(preview).toMatchObject({
             palletQty: 480,
@@ -1027,8 +1021,7 @@ export const quoteConversionSuite = () =>
             colours: 2,
           });
 
-          const result = yield* rpc.convertQuote({
-            quoteNo: quote.quoteNo,
+          const result = yield* convertQuote(quote, {
             order: { breakSeq: 1, sendForBoardDecision: true },
           });
           const spec = yield* rpc.getSpec({ specNo: result.specNo });
@@ -1062,8 +1055,7 @@ export const quoteConversionSuite = () =>
 
           // A die there already is, is not made again, and nothing is sent that wasn't asked for.
           const again = yield* quoteFor("custom", inputs);
-          const second = yield* rpc.convertQuote({
-            quoteNo: again.quote.quoteNo,
+          const second = yield* convertQuote(again.quote, {
             dieRef: "ZZDIE9",
             newTooling: { newDie: false, newPlates: true },
             palletTypeCode: null,
@@ -1127,7 +1119,7 @@ export const quoteConversionSuite = () =>
                     { ...quoteBoard(grade, book), extras: ["k42"], ...extra },
                   ),
                 );
-                const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+                const { specNo } = yield* convertQuote(quote);
                 return { quote, spec: yield* rpc.getSpec({ specNo }) };
               });
             const { quote, spec } = yield* convertOn({
@@ -1166,8 +1158,7 @@ export const quoteConversionSuite = () =>
       yield* material(`${grade} C`, [mill]);
       const customerCode = yield* fixtures.customer();
       const sourceFile = "04 Quotes/Z/ZZ/ZZ1 Docket.xlsx";
-      const quote = yield* rpc.createQuote({
-        quoteType: "slotted",
+      const quote = yield* newQuote("slotted", {
         customerCode: customerCode as never,
         inputs: { L: 10, W: 8, D: 6, board: quoteBoard(grade, book) },
         aiConversion: { sourceFile, confidence: "high", notes: "ZZ note" },
@@ -1186,7 +1177,7 @@ export const quoteConversionSuite = () =>
                  (${quoteId}, 'ZZ artwork.png', 'image/png', 2, '\\x5a5a'::bytea, false, NULL)
         `;
       yield* rpc.markQuoteAiReviewed({ quoteNo: quote.quoteNo });
-      const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const { specNo } = yield* convertQuote(quote);
       expect(specNo).toBe(quote.reference);
 
       const spec = yield* rpc.getSpec({ specNo });
@@ -1221,8 +1212,7 @@ export const quoteConversionSuite = () =>
         board: quoteBoard(grade, book),
       }));
       // No board matches, but a bought-in product needs none.
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         boughtIn: "receive_to_stock",
         order: { breakSeq: 1 },
       });
@@ -1250,8 +1240,7 @@ export const quoteConversionSuite = () =>
       yield* sql`
           UPDATE quoting_settings SET value = value || '{"usdSell": 1.4}'::jsonb WHERE id = 1
         `;
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         boughtIn: "receive_to_stock",
         order: { breakSeq: 1 },
       });
@@ -1280,12 +1269,10 @@ export const quoteConversionSuite = () =>
             machines: { gluing: true },
           }));
           const trips: Array<number> = [];
-          const result = yield* rpc
-            .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
-            .pipe(
-              watchTrips(sql, (statements) => trips.push(statements.length)),
-              sql.withTransaction,
-            );
+          const result = yield* convertQuote(quote, { order: { breakSeq: 1 } }).pipe(
+            watchTrips(sql, (statements) => trips.push(statements.length)),
+            sql.withTransaction,
+          );
           expect(result.salesOrderNo).not.toBeNull();
           // About 120 statements, each of which took a trip of its own before `fewerTrips`.
           expect(trips.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(90);
@@ -1320,8 +1307,7 @@ export const quoteConversionSuite = () =>
         yield* sql`
             UPDATE customers SET currency_code = ${currencyCode} WHERE code = ${customerCode}
           `;
-        const { salesOrderNo } = yield* rpc.convertQuote({
-          quoteNo: quote.quoteNo,
+        const { salesOrderNo } = yield* convertQuote(quote, {
           boughtIn: "receive_to_stock",
           order: { breakSeq },
         });
@@ -1335,8 +1321,7 @@ export const quoteConversionSuite = () =>
     test("an account on stop gets its item but no order", function* () {
       const { quote, customerCode } = yield* quoteFor("kitting", (d) => d);
       yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
-      expect(result.salesOrderNo).toBeNull();
+      expect(yield* convertQuote(quote)).toMatchObject({ salesOrderNo: null });
     }, 60_000);
 
     test("a kitted quote becomes a kit of the components the dialog names, and is ordered", function* () {
@@ -1351,21 +1336,19 @@ export const quoteConversionSuite = () =>
       expect(preview).toMatchObject({ kit: true, pieces: [] });
 
       // A kit is ordered with its components: none named is refused.
-      const bare = yield* rpc
-        .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
-        .pipe(refusedAs("ValidationFailed"));
+      const bare = yield* convertQuote(quote, { order: { breakSeq: 1 } }).pipe(
+        refusedAs("ValidationFailed"),
+      );
       expect(String((bare as { message?: string }).message)).toContain("components");
 
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         components: [
           { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
           { componentSpecNo: pad.specNo as never, qtyPerKit: 2, notes: "ZZ top and bottom" },
         ],
         order: { breakSeq: 1 },
       });
-      const spec = yield* rpc.getSpec({ specNo: result.specNo });
-      expect(spec.status).toBe("live");
+      expect(yield* rpc.getSpec({ specNo: result.specNo })).toMatchObject({ status: "live" });
       const kit = yield* rpc.getSpecKit({ specNo: result.specNo });
       expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual([
         [box.specNo, 1],
@@ -1388,8 +1371,7 @@ export const quoteConversionSuite = () =>
           INSERT INTO parts (part_no, kind, description)
           VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
         `);
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         components: [
           { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
           {
@@ -1412,12 +1394,9 @@ export const quoteConversionSuite = () =>
 
       // Components belong to a kitted quote only.
       const other = yield* quoteFor("sheeter", (d) => d);
-      yield* rpc
-        .convertQuote({
-          quoteNo: other.quote.quoteNo,
-          components: [{ componentSpecNo: box.specNo as never, qtyPerKit: 1 }],
-        })
-        .pipe(refusedAs("ValidationFailed"));
+      yield* convertQuote(other.quote, {
+        components: [{ componentSpecNo: box.specNo as never, qtyPerKit: 1 }],
+      }).pipe(refusedAs("ValidationFailed"));
     }, 60_000);
 
     test("a partition cut separately is one item: long pieces its blank, short pieces component 2, each on Board to order", function* () {
@@ -1454,8 +1433,7 @@ export const quoteConversionSuite = () =>
       // One item, no kit of pieces.
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(preview.pieces).toEqual([]);
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         order: { breakSeq: 1, customerOrderRef: "ZZ-PART" },
       });
       expect(result.pieceSpecNos).toEqual([]);
@@ -1521,15 +1499,10 @@ export const quoteConversionSuite = () =>
       expect(other.addByQty["2000"]).toBeCloseTo(flat - own.unitPrice!, 9);
 
       // The copy gives the unassembled price only: it is what was sent, and what converts.
-      yield* rpc.saveQuote({ quoteNo: quote.quoteNo, copy: { prices: "other" } });
-      const sent = yield* rpc.sendQuote({
-        quoteNo: quote.quoteNo,
-        method: "phone",
-        recipients: [],
-      });
+      yield* saveQuote(quote, { copy: { prices: "other" } });
+      const sent = yield* sendQuote(quote, [], { method: "phone" });
       expect(sent.sends[0]?.prices).toMatchObject([{ quantity: 2000, unitPrice: flat }]);
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         order: { breakSeq: 1, customerOrderRef: "ZZ-FLAT" },
       });
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
@@ -1543,17 +1516,17 @@ export const quoteConversionSuite = () =>
 
       // Picked at conversion, whatever the copy gave.
       const { quote: second } = yield* bothWays();
-      yield* rpc.saveQuote({ quoteNo: second.quoteNo, copy: { prices: "other" } });
-      const assembled = yield* rpc.convertQuote({ quoteNo: second.quoteNo, otherPrice: false });
+      yield* saveQuote(second, { copy: { prices: "other" } });
+      const assembled = yield* convertQuote(second, { otherPrice: false });
       const made = yield* rpc.getSpec({ specNo: assembled.specNo });
       expect(made.qtyBreaks[0]?.priceEach).toBeCloseTo(own.unitPrice!, 4);
       const { quote: single } = yield* quoteFor("partition", (d) => ({
         ...(d as object),
         material: "chip",
       }));
-      expect(
-        yield* Effect.flip(rpc.convertQuote({ quoteNo: single.quoteNo, otherPrice: true })),
-      ).toMatchObject({ _tag: "ValidationFailed" });
+      expect(yield* Effect.flip(convertQuote(single, { otherPrice: true }))).toMatchObject({
+        _tag: "ValidationFailed",
+      });
     }, 60_000);
 
     test("a second price stored before it was kept as sold reads the same everywhere", function* () {
@@ -1568,7 +1541,7 @@ export const quoteConversionSuite = () =>
       const { quoteNo } = quote;
       const own = quote.breaks[0]!.unitPrice!;
       const flat = otherUnitPrice(storedOtherPrice(quote.results)!, 2000, own)!;
-      yield* rpc.saveQuote({ quoteNo, copy: { prices: "other" } });
+      yield* saveQuote(quoteNo, { copy: { prices: "other" } });
       // As it was stored: both prices unrounded, and the difference between those.
       const price = own - 0.0004;
       const add = flat + 0.0004 - price;
@@ -1587,7 +1560,7 @@ export const quoteConversionSuite = () =>
           FROM quotes q JOIN quote_breaks b ON b.quote_id = q.id WHERE q.quote_no = ${quoteNo}
         `;
       expect(row?.price).toBe(flat);
-      const sent = yield* rpc.sendQuote({ quoteNo, method: "phone", recipients: [] });
+      const sent = yield* sendQuote(quoteNo, [], { method: "phone" });
       expect(sent.sends[0]?.prices).toMatchObject([{ quantity: 2000, unitPrice: flat }]);
     }, 60_000);
 
@@ -1624,7 +1597,7 @@ export const quoteConversionSuite = () =>
 
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(preview.pieces).toEqual([]);
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       expect(result.pieceSpecNos).toEqual([]);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec.numberOutDeckle * spec.numberOutChop).toBe(4);
@@ -1648,9 +1621,9 @@ export const quoteConversionSuite = () =>
       expect(results.columns.every((c) => typeof c.unpriced === "string")).toBe(true);
 
       for (const refused of [
-        yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] }).pipe(Effect.flip),
-        yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" }).pipe(Effect.flip),
-        yield* rpc.convertQuote({ quoteNo: quote.quoteNo }).pipe(Effect.flip),
+        yield* sendQuote(quote, []).pipe(Effect.flip),
+        yield* markQuote(quote, "won").pipe(Effect.flip),
+        yield* convertQuote(quote).pipe(Effect.flip),
       ]) {
         expect(refused._tag).toBe("InvalidState");
         expect(String((refused as { message?: string }).message)).toContain(
@@ -1659,17 +1632,15 @@ export const quoteConversionSuite = () =>
       }
 
       // A typed $0 price is refused; a typed $/MSF prices the board and the quote can go.
-      yield* rpc
-        .saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "1000": 0 } })
-        .pipe(refusedAs("ValidationFailed"));
-      const priced = yield* rpc.saveQuote({
-        quoteNo: quote.quoteNo,
+      yield* saveQuote(quote, { priceOverrides: { "1000": 0 } }).pipe(
+        refusedAs("ValidationFailed"),
+      );
+      const priced = yield* saveQuote(quote, {
         inputs: { ...(quote.inputs as object), msfOverride: 450 },
       });
       const pricedCols = (priced.results as { columns: Array<{ unpriced?: string }> }).columns;
       expect(pricedCols.every((c) => c.unpriced === undefined)).toBe(true);
-      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
-      expect(sent.status).toBe("sent");
+      expect(yield* sendQuote(quote, [])).toMatchObject({ status: "sent" });
 
       // Prices somebody typed convert once it is accepted that no cost is behind them.
       const { quote: agreed } = yield* quoteFor("slotted", (d) => ({
@@ -1679,11 +1650,10 @@ export const quoteConversionSuite = () =>
       }));
       const q = { quoteNo: agreed.quoteNo };
       expect((yield* rpc.previewQuoteConversion(q)).unpriced[0]?.typed).toBe(false);
-      yield* rpc.saveQuote({ ...q, priceOverrides: { "1000": 1.25 } });
+      yield* saveQuote(q, { priceOverrides: { "1000": 1.25 } });
       expect((yield* rpc.previewQuoteConversion(q)).unpriced[0]?.typed).toBe(true);
       yield* rpc.convertQuote(q).pipe(refusedAs("InvalidState"));
-      const kept = yield* rpc.convertQuote({
-        ...q,
+      const kept = yield* convertQuote(q, {
         acceptNoCost: true,
         stockBoardPartId: (yield* fixtures.boardPart()).partId,
       });
@@ -1720,8 +1690,7 @@ export const quoteConversionSuite = () =>
         ],
       }));
       const only = yield* address(customerCode, 1);
-      yield* rpc.saveQuote({
-        quoteNo: pad.quoteNo,
+      yield* saveQuote(pad, {
         title: "ZZ bottle divider",
         copy: { specialInstructions: "ZZ deliver before noon" },
         ordering: { minQty: null, reorderFrequency: "", leadTimeDays: 12 },
@@ -1729,7 +1698,7 @@ export const quoteConversionSuite = () =>
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: pad.quoteNo });
       const supplierMaterialId = listed.supplierMaterialIds[0]!;
       expect(preview.suggestedBoard).toEqual({ kind: "supplier", id: supplierMaterialId });
-      const divided = yield* rpc.convertQuote({ quoteNo: pad.quoteNo, order: { breakSeq: 1 } });
+      const divided = yield* convertQuote(pad, { order: { breakSeq: 1 } });
       const divider = yield* rpc.getSpec({ specNo: divided.specNo });
       expect(divider.supplierMaterialId).toBe(supplierMaterialId);
       expect(divider.description).toMatch(/^ZZ bottle divider/);
@@ -1769,7 +1738,7 @@ export const quoteConversionSuite = () =>
       const { freight } = yield* rpc.previewQuoteConversion({ quoteNo: box.quoteNo });
       expect(freight[0]!.each).toBeGreaterThan(0);
       const q = { quoteNo: box.quoteNo };
-      yield* rpc.convertQuote({ ...q, order: { breakSeq: 1 } }).pipe(refusedAs("ValidationFailed"));
+      yield* convertQuote(q, { order: { breakSeq: 1 } }).pipe(refusedAs("ValidationFailed"));
       const result = yield* rpc.convertQuote({
         ...q,
         deliveryAddressId: second,
@@ -1801,9 +1770,9 @@ export const quoteConversionSuite = () =>
           expect(small!.unitPrice!).toBeGreaterThan(large!.unitPrice!);
 
           // Fewer than the smallest break: the quote has no price for it.
-          const tooFew = yield* rpc
-            .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 2, quantity: 500 } })
-            .pipe(refusedAs("ValidationFailed"));
+          const tooFew = yield* convertQuote(quote, { order: { breakSeq: 2, quantity: 500 } }).pipe(
+            refusedAs("ValidationFailed"),
+          );
           expect(String((tooFew as { message?: string }).message)).toContain(
             "its smallest break is 1000",
           );
@@ -1811,20 +1780,16 @@ export const quoteConversionSuite = () =>
           // Between breaks nothing was quoted: the break below is used only when it is chosen,
           // and never the one above.
           for (const chosen of [{}, { priceBreakSeq: 2 }]) {
-            const between = yield* rpc
-              .convertQuote({
-                quoteNo: quote.quoteNo,
-                order: { breakSeq: 2, quantity: 2000, ...chosen },
-              })
-              .pipe(refusedAs("ValidationFailed"));
+            const between = yield* convertQuote(quote, {
+              order: { breakSeq: 2, quantity: 2000, ...chosen },
+            }).pipe(refusedAs("ValidationFailed"));
             expect(String((between as { message?: string }).message)).toContain(
               "use its price for 1000",
             );
           }
           // Due the sales lead time from today when no date is given.
           yield* sql`UPDATE system_parameters SET sales_lead_days = 9`;
-          const result = yield* rpc.convertQuote({
-            quoteNo: quote.quoteNo,
+          const result = yield* convertQuote(quote, {
             order: { breakSeq: 2, quantity: 2000, priceBreakSeq: 1 },
           });
           const order = yield* rpc.getSalesOrder({ orderNo: result.salesOrderNo! });
@@ -1850,15 +1815,12 @@ export const quoteConversionSuite = () =>
             `);
       yield* address(1, true);
       const shipTo = yield* address(2, false);
-      yield* rpc.saveQuote({
-        quoteNo: quote.quoteNo,
+      yield* saveQuote(quote, {
         quoteDate: "2026-01-05" as IsoDate,
         copy: { shipToAddressId: shipTo },
       });
 
-      yield* rpc
-        .convertQuote({ quoteNo: quote.quoteNo, withIncrease: true })
-        .pipe(refusedAs("InvalidState"));
+      yield* convertQuote(quote, { withIncrease: true }).pipe(refusedAs("InvalidState"));
 
       const increaseId = yield* firstId(sql`
           INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
@@ -1880,11 +1842,7 @@ export const quoteConversionSuite = () =>
       // Each price raised once, to 3 decimals, on the item's breaks and on the order.
       const raised = old.breaks.map((b) => roundUnitPrice(b.unitPrice! * 1.1));
       expect(raised[0]).toBeGreaterThan(old.breaks[0]!.unitPrice!);
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
-        withIncrease: true,
-        order: { breakSeq: 1 },
-      });
+      const result = yield* convertQuote(quote, { withIncrease: true, order: { breakSeq: 1 } });
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
         [500, raised[0]],
@@ -1924,7 +1882,7 @@ export const quoteConversionSuite = () =>
         supplierCode: null,
         adds: false,
       });
-      const bare = yield* rpc.convertQuote({ quoteNo: unmatched.quoteNo });
+      const bare = yield* convertQuote(unmatched);
       expect((yield* rpc.getSpec({ specNo: bare.specNo })).supplierMaterialId).toBeNull();
 
       yield* rpc.upsertRollGrade({
@@ -1940,7 +1898,7 @@ export const quoteConversionSuite = () =>
       const first = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(first.rollGrade).toEqual({ quoted, code, supplierCode, adds: true });
       expect(yield* materials).toBe(0);
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
+      const result = yield* convertQuote(quote, { order: { breakSeq: 1 } });
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec.supplierMaterialId).not.toBeNull();
 
@@ -1965,7 +1923,7 @@ export const quoteConversionSuite = () =>
       const second = yield* rpc.previewQuoteConversion({ quoteNo: partition.quoteNo });
       expect(second.suggestedBoard).toEqual({ kind: "supplier", id: spec.supplierMaterialId });
       expect(second.rollGrade?.adds).toBe(false);
-      const divided = yield* rpc.convertQuote({ quoteNo: partition.quoteNo });
+      const divided = yield* convertQuote(partition);
       expect((yield* rpc.getSpec({ specNo: divided.specNo })).supplierMaterialId).toBe(
         spec.supplierMaterialId,
       );
@@ -2013,7 +1971,7 @@ export const quoteConversionSuite = () =>
         }));
         const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
         expect(preview.rollGrade).toMatchObject({ quoted: code, code });
-        const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
+        const result = yield* convertQuote(quote, { order: { breakSeq: 1 } });
         const spec = yield* rpc.getSpec({ specNo: result.specNo });
         expect(spec.supplierMaterialId).not.toBeNull();
         expect(spec.numberOutDeckle * spec.numberOutChop).toBe(up);
@@ -2072,13 +2030,10 @@ export const quoteConversionSuite = () =>
       });
       expect(preview.pieces[1]?.suggestedBoard).toBeNull();
 
-      const refused = yield* rpc
-        .convertQuote({ quoteNo: quote.quoteNo })
-        .pipe(refusedAs("ValidationFailed"));
+      const refused = yield* convertQuote(quote).pipe(refusedAs("ValidationFailed"));
       expect(String((refused as { message?: string }).message)).toContain("zz insert");
 
-      const result = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
+      const result = yield* convertQuote(quote, {
         pieceBoards: [null, { supplierMaterialId: other.supplierMaterialIds[0]! }],
       });
       const [boxNo, insertNo] = result.pieceSpecNos;
@@ -2131,7 +2086,7 @@ export const quoteConversionSuite = () =>
         ["Layer 1", 1],
         ["Layers 2 and 3", 2],
       ]);
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       expect(result.pieceSpecNos).toHaveLength(2);
       const whole = yield* rpc.getSpec({ specNo: result.specNo });
       expect([whole.length16ths, whole.width16ths]).toEqual([768, 640]);
@@ -2159,7 +2114,7 @@ export const quoteConversionSuite = () =>
         const i = withBoard(d as Record<string, unknown>, b) as Record<string, unknown>;
         return { ...i, sizeBy: "blank", blankW: 40, blankL: 48 };
       });
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       expect(result.pieceSpecNos).toEqual([]);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([640, 768]);
@@ -2191,7 +2146,7 @@ export const quoteConversionSuite = () =>
           },
         };
       });
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } });
+      const result = yield* convertQuote(quote, { order: { breakSeq: 1 } });
       // Finished size 24 × 40 and an inch of trim: a 25 × 41 sheet.
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec).toMatchObject({
@@ -2238,7 +2193,7 @@ export const quoteConversionSuite = () =>
       });
       const preview = yield* rpc.previewQuoteConversion({ quoteNo: quote.quoteNo });
       expect(preview.innerBoard?.suggestedBoard).toEqual({ kind: "stock", id: sheet.partId });
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec.innerStockBoardPartId).toBe(sheet.partId);
       expect(spec.innerSupplierMaterialId).toBeNull();
@@ -2286,7 +2241,7 @@ export const quoteConversionSuite = () =>
         expect.stringMatching(/for 10,000$/),
       ]);
 
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo, breakSeqs: [1] });
+      const result = yield* convertQuote(quote, { breakSeqs: [1] });
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect([spec.piecesPerUnit, spec.innerPieces]).toEqual([2, 2]);
       expect(spec.internalNotes).toContain("Quoted for other quantities only");
@@ -2311,7 +2266,7 @@ export const quoteConversionSuite = () =>
           inner: { ...inner, ownSize: true, L: 11, W: 9, D: 7, glueTab: 1.5 },
         };
       });
-      const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const result = yield* convertQuote(quote);
       const spec = yield* rpc.getSpec({ specNo: result.specNo });
       expect(spec.innerSleeve).toBe(true);
       // As tall as its own depth, around its own panels; the outer's blank is its own.
@@ -2336,48 +2291,40 @@ export const quoteConversionSuite = () =>
       });
       const { quote: first, customerCode } = yield* quoteFor("slotted", inputs("ZZ plates A"));
       const other = yield* quoteFor("slotted", inputs("ZZ plates B"));
-      const second = yield* rpc
-        .createQuote({ quoteType: "slotted", customerCode: customerCode as never })
-        .pipe(
-          Effect.flatMap((q) =>
-            rpc.saveQuote({
-              quoteNo: q.quoteNo,
-              inputs: {
-                ...inputs("ZZ plates C")(q.inputs),
-                priceExtras: [
-                  { kind: "outside", label: "ZZ coating", cost: 0.1, per: "piece", markup: true },
-                  {
-                    kind: "outside",
-                    label: "ZZ litho print",
-                    cost: 0.36,
-                    per: "piece",
-                    markup: true,
-                    supplier: "ZZ Printer",
-                    currency: "CAD",
-                    shipping: 150,
-                  },
-                  { kind: "outside", label: "Freight in", cost: 40, per: "order", markup: false },
-                ],
-              },
-            }),
-          ),
-        );
+      const second = yield* newQuote("slotted", { customerCode: customerCode as never }).pipe(
+        Effect.flatMap((q) =>
+          saveQuote(q, {
+            inputs: {
+              ...inputs("ZZ plates C")(q.inputs),
+              priceExtras: [
+                { kind: "outside", label: "ZZ coating", cost: 0.1, per: "piece", markup: true },
+                {
+                  kind: "outside",
+                  label: "ZZ litho print",
+                  cost: 0.36,
+                  per: "piece",
+                  markup: true,
+                  supplier: "ZZ Printer",
+                  currency: "CAD",
+                  shipping: 150,
+                },
+                { kind: "outside", label: "Freight in", cost: 40, per: "order", markup: false },
+              ],
+            },
+          }),
+        ),
+      );
       expect(second.breaks[0]!.unitPrice).toBeGreaterThan(first.breaks[0]!.unitPrice!);
 
-      const one = yield* rpc.convertQuote({
-        quoteNo: first.quoteNo,
+      const one = yield* convertQuote(first, {
         order: { breakSeq: 1, customerOrderRef: "ZZ-PO-77" },
       });
       const orderNo = one.salesOrderNo!;
-      yield* rpc
-        .convertQuote({
-          quoteNo: other.quote.quoteNo,
-          order: { breakSeq: 1, addToOrderNo: orderNo },
-        })
-        .pipe(refusedAs("ValidationFailed"));
+      yield* convertQuote(other.quote, { order: { breakSeq: 1, addToOrderNo: orderNo } }).pipe(
+        refusedAs("ValidationFailed"),
+      );
 
-      const two = yield* rpc.convertQuote({
-        quoteNo: second.quoteNo,
+      const two = yield* convertQuote(second, {
         order: { breakSeq: 1, addToOrderNo: orderNo, sendForBoardDecision: true },
       });
       expect(two.salesOrderNo).toBe(orderNo);
@@ -2434,9 +2381,7 @@ export const quoteConversionSuite = () =>
           ...(withBoard(d, { ...quoteBoard("ECT32", "auto") }) as object),
           ...patch,
         }));
-        const refused = yield* rpc
-          .sendQuote({ quoteNo: quote.quoteNo, recipients: [] })
-          .pipe(Effect.flip);
+        const refused = yield* sendQuote(quote, []).pipe(Effect.flip);
         expect(refused, type).toMatchObject({
           _tag: "InvalidState",
           message: expect.stringContaining(message),
@@ -2462,17 +2407,13 @@ export const quoteConversionSuite = () =>
               // The last bracket is this customer's own price.
               return { ...i, chipPrices: [...i.chipPrices.slice(0, 4), 41] };
             });
-            yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] });
+            yield* sendQuote(quote, ["zz@example.com"]);
             yield* setChip([200, 190, 180, 170, 160]);
             const today = { chipPrices: [200, 190, 180, 170, 41] };
-            const again = yield* rpc.requoteQuote({
-              quoteNo: quote.quoteNo,
-              reason: "pricing",
-              prices: "today",
-            });
+            const again = yield* requoteQuote(quote, "pricing", { prices: "today" });
             expect(again.inputs).toMatchObject(today);
             expect(again.breaks[0]!.unitPrice).toBeGreaterThan(quote.breaks[0]!.unitPrice!);
-            const copy = yield* rpc.duplicateQuote({ quoteNo: quote.quoteNo });
+            const copy = yield* duplicateQuote(quote);
             expect(copy.inputs).toMatchObject(today);
           }).pipe(withQuoting({})),
         ),
@@ -2516,16 +2457,12 @@ export const quoteConversionSuite = () =>
             expect(quote.inputs).toMatchObject({ board });
             expect(quote.results).toMatchObject({ columns: [{ values: { perMSF: 238 } }] });
 
-            const copy = yield* rpc.duplicateQuote({ quoteNo: quote.quoteNo });
+            const copy = yield* duplicateQuote(quote);
             expect(copy.inputs).toMatchObject({ board });
             expect(prices(copy)).toEqual(prices(quote));
-            yield* rpc.sendQuote({ quoteNo: copy.quoteNo, recipients: ["zz@example.com"] });
+            yield* sendQuote(copy, ["zz@example.com"]);
             for (const how of ["as_sent", "today"] as const) {
-              const next = yield* rpc.requoteQuote({
-                quoteNo: copy.quoteNo,
-                reason: "pricing",
-                prices: how,
-              });
+              const next = yield* requoteQuote(copy, "pricing", { prices: how });
               expect(next.inputs).toMatchObject({ board });
               expect(prices(next)).toEqual(prices(quote));
               yield* rpc.deleteQuote({ quoteNo: next.quoteNo });
@@ -2537,7 +2474,7 @@ export const quoteConversionSuite = () =>
               suggestedBoard: null,
               board: { grade: `ECT${ect}`, custom },
             });
-            yield* rpc.convertQuote({ quoteNo: quote.quoteNo }).pipe(refusedAs("ValidationFailed"));
+            yield* convertQuote(quote).pipe(refusedAs("ValidationFailed"));
 
             const added = yield* rpc.addBoard({
               ect,
@@ -2553,7 +2490,7 @@ export const quoteConversionSuite = () =>
               kind: "supplier",
               id: added.supplierMaterialId,
             });
-            const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+            const result = yield* convertQuote(quote);
             const spec = yield* rpc.getSpec({ specNo: result.specNo });
             expect(spec.supplierMaterialId).toBe(added.supplierMaterialId);
             // The grade on the list has no make-up: the item carries the quote's.
@@ -2600,7 +2537,7 @@ export const quoteConversionSuite = () =>
             fluteCode: "BC",
             description: "BC Half Slotted Carton",
           });
-          const result = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+          const result = yield* convertQuote(quote);
           const spec = yield* rpc.getSpec({ specNo: result.specNo });
           expect(yield* styleOf(spec.styleId)).toBe("200 BC");
           const parts = yield* sql<{ description: string }>`
@@ -2666,17 +2603,11 @@ export const quoteConversionSuite = () =>
         ["tbd", false],
       ]);
       const [gluing, tbd] = off.map((st) => st.label);
-      yield* rpc
-        .convertQuote({
-          quoteNo: quote.quoteNo,
-          machines: [{ step: "gluing", machineCode: "ZZNONE" }],
-        })
-        .pipe(refusedAs("ValidationFailed"));
+      yield* convertQuote(quote, { machines: [{ step: "gluing", machineCode: "ZZNONE" }] }).pipe(
+        refusedAs("ValidationFailed"),
+      );
 
-      const { specNo, salesOrderNo } = yield* rpc.convertQuote({
-        quoteNo: quote.quoteNo,
-        order: { breakSeq: 1 },
-      });
+      const { specNo, salesOrderNo } = yield* convertQuote(quote, { order: { breakSeq: 1 } });
       const waiting = (yield* rpc.getSalesOrder({ orderNo: salesOrderNo! })).lines[0]!
         .worksOrderNo!;
       const again = yield* rpc.createOrderFromSpec({
@@ -2768,8 +2699,7 @@ export const quoteConversionSuite = () =>
       expect(unchanged.steps.find((st) => st.step === "gluing")!.machineCode).toBe(glue);
 
       // Picked while converting, it goes straight on the route.
-      const straight = yield* rpc.convertQuote({
-        quoteNo: next.quote.quoteNo,
+      const straight = yield* convertQuote(next.quote, {
         machines: [{ step: "tbd", machineCode: hand }],
       });
       const second = yield* rpc.getSpec({ specNo: straight.specNo });
@@ -2811,7 +2741,7 @@ export const quoteConversionSuite = () =>
               { ...step, workcenterId: `machine:${saw}`, desc: "ZZ trim", crew: null },
             ],
           }));
-          const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+          const { specNo } = yield* convertQuote(quote);
           const steps = yield* sql`
             SELECT r.machine_code AS machine
             FROM spec_route_ops r JOIN spec_versions v ON v.id = r.spec_version_id
@@ -2839,7 +2769,7 @@ export const quoteConversionSuite = () =>
       });
       const q = { quoteNo: quote.quoteNo };
       const typed = { "500": 3.217, "1000": 2.85 };
-      const before = yield* rpc.saveQuote({ ...q, priceOverrides: typed });
+      const before = yield* saveQuote(q, { priceOverrides: typed });
       const found = (quoteType: QuoteTypeId) =>
         rpc
           .listQuotes({ customerCode: customerCode as never, quoteType })
@@ -2887,9 +2817,9 @@ export const quoteConversionSuite = () =>
       expect(note(seen)).toBe("From Custom to Trays");
 
       // Someone with it still open as Custom can't save those inputs over the tray's.
-      yield* rpc
-        .saveQuote({ ...q, quoteType: "custom", inputs: before.inputs })
-        .pipe(refusedAs("InvalidState"));
+      yield* saveQuote(q, { quoteType: "custom", inputs: before.inputs }).pipe(
+        refusedAs("InvalidState"),
+      );
       expect((yield* rpc.getQuote(q)).inputs).toEqual(moved.inputs);
       yield* rpc.changeQuoteType({ ...q, to: "pad" }).pipe(
         refusedAs("InvalidState", {

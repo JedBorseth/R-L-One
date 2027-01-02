@@ -34,8 +34,7 @@ suite("estimating RPCs", (it) => {
 
     const updated = yield* rpc.updateStyle({ id: style.id, live: false, minJobValue: 75 });
     expect(updated).toMatchObject({ live: false, minJobValue: 75, description: "RSC" });
-    const live = yield* rpc.listStyles({ fluteCode: flute });
-    expect(live).toHaveLength(0);
+    expect(yield* rpc.listStyles({ fluteCode: flute })).toHaveLength(0);
     const all = yield* rpc.listStyles({ fluteCode: flute, includeRetired: true });
     expect(all.map((s) => s.id)).toEqual([style.id]);
 

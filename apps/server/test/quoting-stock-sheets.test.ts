@@ -120,8 +120,7 @@ layer(testLayer(StockSheetHandlers))("stock sheets RPC", (it) => {
     expect(whites.map((s) => s.partNo)).toEqual([whiteSheet.partNo]);
     expect(yield* rpc.listStockSheets({ ...board, wall: "DW", flute: "BC" })).toEqual([]);
     // A board with no flute picked matches grade and liner: the B flute sheet too.
-    const anyFlute = yield* rpc.listStockSheets({ ...board, flute: null });
-    expect(anyFlute).toHaveLength(4);
+    expect(yield* rpc.listStockSheets({ ...board, flute: null })).toHaveLength(4);
   });
 
   it("lists hex by thickness, with what a free sheet cost", function* () {

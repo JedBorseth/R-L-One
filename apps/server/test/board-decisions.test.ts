@@ -315,8 +315,7 @@ suite("board sourcing decisions", (it) => {
         VALUES (${`${zz("G")} C`}, 'C', 'ZZ other board') RETURNING id`);
     yield* sql`UPDATE parts SET material_id = ${other} WHERE id = ${s.stockPartId}`;
     yield* rpc.useStockBoardForJob({ woNo: s.woNo, stockPartId: s.stockPartId, sheets: 175 });
-    const moved = yield* rpc.getJobSheet({ woNo: s.woNo });
-    expect(moved.fluteCode).toBe("C");
+    expect(yield* rpc.getJobSheet({ woNo: s.woNo })).toMatchObject({ fluteCode: "C" });
   });
 
   it("issues a stock decision's sheets as it is processed, oldest PO first", function* () {
@@ -346,8 +345,7 @@ suite("board sourcing decisions", (it) => {
     expect(yield* onHand).toBe(416);
     const sheet = yield* rpc.getJobSheet({ woNo: s.woNo });
     expect(sheet).toMatchObject({ issuedQty: 184, board: { sheetsRequired: 175 } });
-    const job = yield* rpc.getWorksOrder({ woNo: s.woNo });
-    expect(job.boardOveragePct).toBe(5);
+    expect(yield* rpc.getWorksOrder({ woNo: s.woNo })).toMatchObject({ boardOveragePct: 5 });
 
     // Pressing it again takes no more.
     yield* rpc

@@ -460,8 +460,7 @@ suite("supplier returns and invoices", (it) => {
       receipts: [{ grnLineId: r.grnLineId }],
     });
     expect(made.total).toBe(25);
-    const gone = yield* rpc.removePurchaseInvoiceLine({ id: made.lines[0]!.id });
-    expect(gone).toBeNull();
+    expect(yield* rpc.removePurchaseInvoiceLine({ id: made.lines[0]!.id })).toBeNull();
     const missing = yield* rpc.getPurchaseInvoice({ id: made.id }).pipe(Effect.exit);
     expect(Exit.isFailure(missing)).toBe(true);
   });

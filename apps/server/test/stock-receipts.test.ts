@@ -283,8 +283,7 @@ suite("production list, stock jobs and stock receipts", (it) => {
     yield* rpc
       .reverseJobReceipt({ receiptId: receipt.id, reason: "Wrong job" })
       .pipe(refusedAs("InvalidState", `pallet ${receipt.palletIds[1]} has been moved`));
-    const unchanged = yield* rpc.getWorksOrder({ woNo: job.woNo });
-    expect(unchanged.bookedToStockQty).toBe(500);
+    expect(yield* rpc.getWorksOrder({ woNo: job.woNo })).toMatchObject({ bookedToStockQty: 500 });
   });
 
   it("refuses list figures and reversals to staff without the permission", function* () {

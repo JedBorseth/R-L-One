@@ -529,8 +529,7 @@ suite("board grade tests", (it) => {
       [`ECT 51 ${flute}`, 51, null, "double"],
       [`275# ${flute}`, null, 275, "double"],
     ]);
-    const again = yield* rpc.addStandardMaterials({ fluteCode: flute, keys: ["ECT51"] });
-    expect(again).toEqual([]);
+    expect(yield* rpc.addStandardMaterials({ fluteCode: flute, keys: ["ECT51"] })).toEqual([]);
     yield* rpc
       .addStandardMaterials({ fluteCode: flute, keys: ["ECT20"] })
       .pipe(refusedAs("ValidationFailed"));

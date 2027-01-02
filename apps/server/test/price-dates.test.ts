@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { DuePrices } from "../src/quoting/DuePrices.ts";
+import { newQuote, saveQuote } from "./quoting-records.ts";
 import {
   asRoles,
   fixtures,
@@ -268,11 +269,8 @@ layer(testLayer(Layer.merge(RpcHandlers, DuePrices.live)), { timeout: 30_000 })(
         };
         /** A quote for 1,000 at 100/MSF, sold 1.25 times what it costs: a 20% margin. */
         const quote = Effect.gen(function* () {
-          const made = yield* rpc.createQuote({ quoteType: "slotted", customerCode });
-          const saved = yield* rpc.saveQuote({
-            quoteNo: made.quoteNo,
-            inputs: onBoard(made.inputs),
-          });
+          const made = yield* newQuote("slotted", { customerCode });
+          const saved = yield* saveQuote(made, { inputs: onBoard(made.inputs) });
           return saved;
         });
         const open = yield* quote;

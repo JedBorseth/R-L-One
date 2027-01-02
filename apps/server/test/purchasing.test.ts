@@ -124,8 +124,7 @@ suite("purchasing RPCs", (it) => {
     expect(first!.sheetFt2).toBeCloseTo(26.6667, 3);
     expect(po.totalValue).toBeCloseTo(32 + 266.67, 2);
 
-    const onOrder = yield* rpc.getPart({ id: jobBoard });
-    expect(onOrder.onOrder).toBe(100);
+    expect(yield* rpc.getPart({ id: jobBoard })).toMatchObject({ onOrder: 100 });
 
     const otherId = yield* otherPart;
     yield* rpc
@@ -199,10 +198,8 @@ suite("purchasing RPCs", (it) => {
     yield* rpc.cancelPurchaseOrderLine({ id: second!.id }).pipe(refusedAs("InvalidState"));
 
     yield* rpc.receiveGoods({ poNo: po.poNo, lines: [{ poLineId: second!.id, quantity: 60 }] });
-    const done = yield* rpc.getPurchaseOrder({ poNo: po.poNo });
-    expect(done.status).toBe("complete");
-    const receipts = yield* rpc.listGoodsReceipts({ poNo: po.poNo });
-    expect(receipts).toHaveLength(2);
+    expect(yield* rpc.getPurchaseOrder({ poNo: po.poNo })).toMatchObject({ status: "complete" });
+    expect(yield* rpc.listGoodsReceipts({ poNo: po.poNo })).toHaveLength(2);
     const fetched = yield* rpc.getGoodsReceipt({ grnNo: grn.grnNo });
     expect(fetched.supplierAdviceNo).toBe("ADV1");
   });
@@ -621,8 +618,7 @@ suite("purchasing RPCs", (it) => {
     yield* rpc.clearPurchaseFollowUp({ id: short.id }).pipe(refusedAs("InvalidState"));
     yield* rpc.clearPurchaseFollowUp({ id: 2_000_000_000 }).pipe(refusedAs("NotFound"));
 
-    const open = yield* rpc.listPurchaseFollowUps({ poNo: po.poNo, openOnly: true });
-    expect(open).toHaveLength(3);
+    expect(yield* rpc.listPurchaseFollowUps({ poNo: po.poNo, openOnly: true })).toHaveLength(3);
     const all = yield* rpc.listPurchaseFollowUps({ supplierCode });
     expect(all).toHaveLength(4);
     expect(all.at(-1)!.id).toBe(short.id);

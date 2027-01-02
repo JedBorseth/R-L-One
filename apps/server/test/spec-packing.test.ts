@@ -27,8 +27,7 @@ suite("item packing and charges per break", (it) => {
     yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
     const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Art" });
     expect(raised).toMatchObject({ versionNo: 2, ...packing });
-    const copied = yield* rpc.cloneSpec({ specNo: spec.specNo });
-    expect(copied).toMatchObject(packing);
+    expect(yield* rpc.cloneSpec({ specNo: spec.specNo })).toMatchObject(packing);
   });
 
   it("keeps a charge's amount per quantity break", function* () {

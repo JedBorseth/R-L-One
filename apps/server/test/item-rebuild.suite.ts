@@ -1,6 +1,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
+import { convertQuote, saveQuote } from "./quoting-records.ts";
 import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -100,7 +101,7 @@ export const itemRebuildSuite = () =>
         .startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" })
         .pipe(Effect.flip);
       expect(again.message).toContain(quote.reference);
-      yield* rpc.convertQuote({ quoteNo: quote.quoteNo }).pipe(refusedAs("InvalidState"));
+      yield* convertQuote(quote).pipe(refusedAs("InvalidState"));
 
       const keep = { quoteNo: quote.quoteNo, prices: "item", approve: true } as const;
       const preview = yield* rpc.previewItemRebuild({ ...keep, moveStock: false });
@@ -214,15 +215,13 @@ export const itemRebuildSuite = () =>
             supplier_material_id = ${board.supplierMaterialIds[0]!}
           WHERE id = ${specVersionId}
         `;
-      const start = yield* rpc.getItemRebuild({ specNo });
-      expect(start.quoteType).toBe("partition");
+      expect(yield* rpc.getItemRebuild({ specNo })).toMatchObject({ quoteType: "partition" });
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "partition" });
       expect(quote.rebuild!.notes.join(" ")).toContain("is one cell");
       expect(quote.inputs).toMatchObject({ cellType: "12 cell - 3 x 4", H: 10 });
 
       const inputs = quote.inputs as { readonly board: object; readonly cutting: object };
-      yield* rpc.saveQuote({
-        quoteNo: quote.quoteNo,
+      yield* saveQuote(quote, {
         inputs: {
           ...inputs,
           L: 12,
@@ -392,8 +391,7 @@ export const itemRebuildSuite = () =>
       expect(row("ZZ Guillotine step")).toMatchObject({ state: "lost", keepStep: guillotine });
 
       // Somebody takes the trim off the quote: the item can keep its own.
-      yield* rpc.saveQuote({
-        quoteNo,
+      yield* saveQuote(quoteNo, {
         inputs: { ...inputs, dieSheet: { ...inputs.dieSheet, trimW: 0, trimL: 0 } },
       });
       const trimmed = yield* rpc.previewItemRebuild({ ...about, quoteNo });
@@ -440,8 +438,6 @@ export const itemRebuildSuite = () =>
         quoteType: "slotted",
       });
       const other = yield* fixtures.customer(zz("C"));
-      yield* rpc
-        .saveQuote({ quoteNo: quote.quoteNo, customerCode: other as never })
-        .pipe(refusedAs("ValidationFailed"));
+      yield* saveQuote(quote, { customerCode: other as never }).pipe(refusedAs("ValidationFailed"));
     }, 60_000);
   });

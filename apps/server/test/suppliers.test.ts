@@ -7,8 +7,7 @@ suite("supplier RPCs", (it) => {
   it("lets view-only staff read suppliers but not change them", function* () {
     const code = yield* fixtures.supplier();
     const readonly = asRoles(["readonly"]);
-    const supplier = yield* rpc.getSupplier({ code }).pipe(readonly);
-    expect(supplier.code).toBe(code);
+    expect(yield* rpc.getSupplier({ code }).pipe(readonly)).toMatchObject({ code });
     yield* rpc.listSupplierContacts({ supplierCode: code }).pipe(readonly);
 
     yield* rpc
@@ -60,8 +59,7 @@ suite("supplier RPCs", (it) => {
     expect(created.addressLines).toHaveLength(6);
     expect(created).toMatchObject({ currencyCode: "USD", taxCode: tax, isOutworker: false });
 
-    const fetched = yield* rpc.getSupplier({ code });
-    expect(fetched.name).toBe("Test Board Mill");
+    expect(yield* rpc.getSupplier({ code })).toMatchObject({ name: "Test Board Mill" });
 
     const found = yield* rpc.listSuppliers({ search: code.toLowerCase() });
     expect(found.map((s) => s.code)).toEqual([code]);
@@ -79,8 +77,7 @@ suite("supplier RPCs", (it) => {
 
     const outworkers = yield* rpc.listSuppliers({ search: code, isOutworker: true });
     expect(outworkers.map((s) => s.code)).toEqual([code]);
-    const active = yield* rpc.listSuppliers({ search: code, inactive: false });
-    expect(active).toHaveLength(0);
+    expect(yield* rpc.listSuppliers({ search: code, inactive: false })).toHaveLength(0);
   });
 
   it("refuses duplicates, unknown codes and missing suppliers", function* () {
@@ -170,8 +167,7 @@ suite("supplier RPCs", (it) => {
       .updateSupplier({ code, buyerCode: "ZZNOBUYER" })
       .pipe(refusedAs("UnknownReference", { field: "buyerCode" }));
 
-    const cleared = yield* rpc.updateSupplier({ code, buyerCode: null });
-    expect(cleared.buyerCode).toBeNull();
+    expect(yield* rpc.updateSupplier({ code, buyerCode: null })).toMatchObject({ buyerCode: null });
   });
 
   it("keeps one main contact, with fax and contact code", function* () {

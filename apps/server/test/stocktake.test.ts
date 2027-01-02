@@ -786,8 +786,7 @@ suite("stocktake RPCs", (it) => {
     expect((yield* rpc.getPart({ id: other.id })).physical).toBe(0);
     expect((yield* rpc.getPart({ id: part.id })).physical).toBe(38);
 
-    const cancelled = yield* rpc.cancelStocktake({ id: two.id });
-    expect(cancelled.status).toBe("cancelled");
+    expect(yield* rpc.cancelStocktake({ id: two.id })).toMatchObject({ status: "cancelled" });
     expect((yield* rpc.getPart({ id: part.id })).physical).toBe(38);
   });
 
