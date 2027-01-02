@@ -33,7 +33,8 @@ The panel then lists each component, one line each, with its quantity per kit an
 (and, for a kit with bought-in parts, its supply, supplier, cost each, minimum, overs and
 set-up), and (with `costs.view`) a **Kit cost** table: components and assembly labour per kit at each break.
 Assembly labour there is at the machine's own labour rate (**Setup › Machines**), not the quote's. A machine
-with no rate is named under the table, and its labour counts as nothing until one is set.
+with no rate is named under the table, and its labour counts as nothing until one is set. A step a
+supplier does is left out, and so is what the supplier charges for it.
 
 ## Good to know
 
@@ -43,7 +44,8 @@ with no rate is named under the table, and its labour counts as nothing until on
   custom quote converts into a kit of one item per piece, and so does a custom quote with one
   board line at more than one piece per unit. A partition is one item, never a kit.
 - The kit job's **assembly labour** per kit shows only with `costs.view`; other staff see "hand
-  assembled".
+  assembled". When it is $0.00 because a machine has no labour rate, the order and the job name the
+  machine under it, as the item does.
 - An item used in a kit shows "A component of …" on its own page.
 - When the kit is ordered, free stock of a component is held for the kit job first; the rest is
   made or proposed to buy. The kit job assembles the kits into stock.
