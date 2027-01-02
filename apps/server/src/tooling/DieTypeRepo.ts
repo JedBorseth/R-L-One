@@ -4,9 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { atomic, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
  * Die types (Setup > Die types; Trello card 88): Flatbed, 66" Rotary, Pioneer and whatever
@@ -15,6 +14,7 @@ import { atomic, rowsOf } from "../shared/rows.ts";
  * picked again.
  */
 
+const readTypes = rowsAs(DieTypeSetup);
 const readRetired = rowsOf({ name: Schema.String, retired: Schema.Boolean });
 
 /**
@@ -47,7 +47,6 @@ const codeFrom = (name: string) =>
 export class DieTypeRepo extends Context.Service<DieTypeRepo>()("rl-one/tooling/DieTypeRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const decode = decodeRows(DieTypeSetup);
     const select = sql`
         SELECT d.code, d.name, d.sort_order AS "sortOrder", d.retired_at IS NOT NULL AS retired,
                (SELECT count(*)::int FROM tooling t
@@ -55,12 +54,13 @@ export class DieTypeRepo extends Context.Service<DieTypeRepo>()("rl-one/tooling/
         FROM die_types d
       `;
 
-    const list = decode(sql`${select} ORDER BY d.sort_order, upper(d.name)`).pipe(
+    const list = sql`${select} ORDER BY d.sort_order, upper(d.name)`.pipe(
+      readTypes,
       Effect.withSpan("DieTypeRepo.list"),
     );
 
     const get = Effect.fn("DieTypeRepo.get")(function* (code: string) {
-      const [type] = yield* decode(sql`${select} WHERE d.code = ${code}`);
+      const [type] = yield* sql`${select} WHERE d.code = ${code}`.pipe(readTypes);
       if (!type) return yield* notFound("Die type", code);
       return type;
     });
@@ -131,16 +131,12 @@ export class DieTypeRepo extends Context.Service<DieTypeRepo>()("rl-one/tooling/
       ) {
         return yield* invalid("List every die type once to put them in order");
       }
-      yield* sql
-        .withTransaction(
-          Effect.forEach(
-            codes,
-            (code, i) =>
-              sql`UPDATE die_types SET sort_order = ${i + 1}, updated_at = now() WHERE code = ${code}`,
-            { discard: true },
-          ),
-        )
-        .pipe(Effect.orDie);
+      yield* Effect.forEach(
+        codes,
+        (code, i) =>
+          sql`UPDATE die_types SET sort_order = ${i + 1}, updated_at = now() WHERE code = ${code}`,
+        { discard: true },
+      ).pipe(atomic(sql));
       return yield* list;
     });
 

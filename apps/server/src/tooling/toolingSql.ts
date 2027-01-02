@@ -3,6 +3,10 @@
  * tooling register, the dashboard's queues and a job's board badge, so all three agree.
  */
 
+/** Items `s` with their current version `v`. */
+export const CURRENT_ITEMS = `specs s
+  JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version`;
+
 /**
  * Spec version `v` names tool `t`: its die reference for a die, its print reference otherwise,
  * trimmed and matched case-insensitively. Each arm repeats the expression and condition of its
