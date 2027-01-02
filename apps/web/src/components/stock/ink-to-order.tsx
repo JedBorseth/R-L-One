@@ -94,28 +94,14 @@ const amountOf = (text: string) => {
  */
 const lineFromInk = (ink: Ink) =>
   new InkOrderLine({
-    partId: ink.partId,
-    partNo: ink.partNo,
-    colour: ink.colour,
-    inkType: ink.inkType,
-    customerName: ink.customerName,
-    unitCode: ink.unitCode,
-    pailSize: ink.pailSize,
-    physical: ink.physical,
-    free: ink.free,
-    onOrder: ink.onOrder,
-    minStock: ink.minStock,
-    demand: ink.demand,
+    ...ink,
     belowMin: false,
     shortForJobs: false,
-    lastCountedAt: ink.lastCountedAt,
-    lastCountedByName: ink.lastCountedByName,
     jobs: [],
     quantity: roundUpToPails(
       Math.max(ink.orderQty, ink.pailSize > 0 ? ink.pailSize : 1),
       ink.pailSize,
     ),
-    price: ink.price,
   });
 
 /** "1 job", "3 jobs". */

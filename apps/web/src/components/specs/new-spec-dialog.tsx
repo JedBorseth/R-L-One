@@ -7,7 +7,7 @@ import { Choice } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { useListed } from "@/components/customers/code-choices";
 import { CustomerPicker } from "@/components/customers/customer-picker";
-import { FormDialog } from "@/components/customers/record-dialogs";
+import { dialogWhen } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { SaveForm } from "@/components/save-form";
@@ -48,20 +48,7 @@ interface NewSpec {
  * brings its standard route. With `onCreated` it stays where it is (order entry) and hands
  * the new item's number back instead.
  */
-export function NewSpecDialog({
-  open,
-  onOpenChange,
-  ...item
-}: NewSpec & {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="sm:max-w-lg">
-      {(close) => <NewSpecForm {...item} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const NewSpecDialog = dialogWhen("sm:max-w-lg", NewSpecForm);
 
 function NewSpecForm({
   customerCode: fixedCustomer,

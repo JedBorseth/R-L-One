@@ -23,11 +23,11 @@ import { Input } from "@/components/ui/input";
 import { dateTime, qty } from "@/lib/format";
 import { endOn } from "@/lib/sentence";
 import { countWord } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { changeCountAtom, deleteCountAtom, lineCountsAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { parseQuantity } from "./count-rows";
-import { mutationErrorMessage } from "./rpc-errors";
+import { mutationErrorMessage, stockErrors } from "./rpc-errors";
 
-/** What a stocktake counts, in words. */
 const isRowId = Schema.is(RowId);
 
 /** The stocktake id in a URL, or null when it can't be one ("abc", "0", "1.5"). */
@@ -145,32 +145,18 @@ function ChangeCountDialog({
   readonly touch: boolean;
   readonly onClose: () => void;
 }) {
-  const change = useAtomSet(changeCountAtom, { mode: "promiseExit" });
+  const save = useSave(changeCountAtom, [stocktakeKey], stockErrors);
   const [typed, setTyped] = useState(String(count.quantity));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const submit = async () => {
-    if (saving) return;
+    if (save.busy) return;
     const quantity = parseQuantity(typed);
-    if (quantity === null) {
-      setError("Enter the number counted.");
-      return;
-    }
-    setSaving(true);
-    const exit = await change({
-      payload: { id: count.id, quantity },
-      reactivityKeys: [stocktakeKey],
-    });
-    setSaving(false);
-    if (Exit.isFailure(exit)) {
-      setError(mutationErrorMessage(exit.cause));
-      return;
-    }
+    if (quantity === null) return save.refuse("Enter the number counted.");
+    if (!(await save.run({ id: count.id, quantity }))) return;
     toast.success(`${count.partNo}: ${qty(count.quantity)} changed to ${qty(quantity)}`);
     onClose();
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !save.busy && onClose()}>
       <DialogContent className="sm:max-w-[400px]">
         <form
           className="grid gap-4"
@@ -200,8 +186,13 @@ function ChangeCountDialog({
               onChange={(event) => setTyped(event.target.value)}
             />
           </Labelled>
-          <Refusal message={error} />
-          <DialogButtons onCancel={onClose} locked={saving} save="Save count" disabled={saving} />
+          <Refusal message={save.error} />
+          <DialogButtons
+            onCancel={onClose}
+            locked={save.busy}
+            save="Save count"
+            disabled={save.busy}
+          />
         </form>
       </DialogContent>
     </Dialog>

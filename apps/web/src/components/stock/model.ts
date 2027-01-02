@@ -107,7 +107,7 @@ export const levelTones: Record<StockLevel, Tone> = {
 };
 
 /** Matches the server's minimum stock list: free plus on order for stock below the minimum. */
-export const stockLevel = (part: {
+const stockLevel = (part: {
   readonly minStock: number;
   readonly free: number;
   readonly onOrderForStock: number;
@@ -120,15 +120,10 @@ export const stockLevel = (part: {
       : "ok";
 
 /** Figures for one row: a whole part, its overrun pallets, or the rest of its stock. */
-interface RowFigures {
-  readonly key: string;
-  readonly category: StockCategory;
-  readonly physical: number;
-  readonly allocated: number;
-  readonly onOrder: number;
-  readonly onOrderForStock: number;
-  readonly minStock: number;
-}
+type RowFigures = Pick<
+  StockPart,
+  "category" | "physical" | "allocated" | "onOrder" | "onOrderForStock" | "minStock"
+>;
 
 type Values = ReadonlyMap<number, StockValuation["lines"][number]>;
 type Names = ReadonlyMap<string, string>;
@@ -141,17 +136,12 @@ const lookups = (
   new Map(customers?.map((c) => [c.code as string, c.name]) ?? []),
 ];
 
-const wholeFigures = (part: StockPart): RowFigures => ({
-  key: String(part.id),
-  category: part.category,
-  physical: part.physical,
-  allocated: part.allocated,
-  onOrder: part.onOrder,
-  onOrderForStock: part.onOrderForStock,
-  minStock: part.minStock,
-});
-
-function makeRow(part: StockPart, values: Values, names: Names, figures: RowFigures): StockRow {
+function makeRow(
+  part: StockPart,
+  [values, names]: readonly [Values, Names],
+  figures: RowFigures = part,
+  key = String(part.id),
+): StockRow {
   const line = values.get(part.id);
   const unitValue = line && line.quantity > 0 ? line.value / line.quantity : part.sheetCost;
   const whole = figures.physical === part.physical;
@@ -167,7 +157,7 @@ function makeRow(part: StockPart, values: Values, names: Names, figures: RowFigu
           : figures.physical * unitValue;
   return {
     part,
-    key: figures.key,
+    key,
     id: part.id,
     partNo: part.partNo,
     description: part.description,
@@ -197,26 +187,29 @@ export function buildStockRows(
   valuation: StockValuation | undefined,
   customers: ReadonlyArray<CustomerSummary> | undefined,
 ): ReadonlyArray<StockRow> {
-  const [values, names] = lookups(valuation, customers);
+  const known = lookups(valuation, customers);
   return parts.flatMap((part) => {
-    if (part.overrun === 0) return [makeRow(part, values, names, wholeFigures(part))];
-    const overrun = makeRow(part, values, names, {
-      key: `${part.id}:overrun`,
+    if (part.overrun === 0) return [makeRow(part, known)];
+    const leftovers: RowFigures = {
       category: "overrun",
       physical: part.overrun,
       allocated: part.overrunAllocated,
       onOrder: 0,
       onOrderForStock: 0,
       minStock: 0,
-    });
+    };
+    const overrun = makeRow(part, known, leftovers, `${part.id}:overrun`);
     const own: RowFigures = {
-      ...wholeFigures(part),
+      category: part.category,
       physical: part.physical - part.overrun,
       allocated: part.allocated - part.overrunAllocated,
+      onOrder: part.onOrder,
+      onOrderForStock: part.onOrderForStock,
+      minStock: part.minStock,
     };
     return own.physical === 0 && own.onOrder === 0 && own.minStock === 0
       ? [overrun]
-      : [makeRow(part, values, names, own), overrun];
+      : [makeRow(part, known, own), overrun];
   });
 }
 
@@ -226,8 +219,8 @@ export function buildPartRows(
   valuation: StockValuation | undefined,
   customers: ReadonlyArray<CustomerSummary> | undefined,
 ): ReadonlyArray<StockRow> {
-  const [values, names] = lookups(valuation, customers);
-  return parts.map((part) => makeRow(part, values, names, wholeFigures(part)));
+  const known = lookups(valuation, customers);
+  return parts.map((part) => makeRow(part, known));
 }
 
 export const movementLabels: Record<StockMovementType, string> = {

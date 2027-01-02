@@ -13,9 +13,8 @@ import * as Schema from "effect/Schema";
 import { CheckIcon, ChevronsUpDownIcon, PackageCheckIcon, PackageXIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FormDialog } from "@/components/customers/record-dialogs";
 import { boxesFor, dayText } from "@/components/customers/record-form";
-import { DialogFor } from "@/components/dialog-parts";
+import { dialogAbout, dialogWhen } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -109,20 +108,7 @@ interface SampleOf {
  * `quote` what it is of is fixed; without, staff search for the item, among the customer's own
  * when it opens from their page.
  */
-export function NewSampleDialog({
-  open,
-  onOpenChange,
-  ...of
-}: SampleOf & {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} className="sm:max-w-lg">
-      {(close) => <NewSampleForm {...of} onDone={close} />}
-    </FormDialog>
-  );
-}
+export const NewSampleDialog = dialogWhen("sm:max-w-lg", NewSampleForm);
 
 function NewSampleForm({
   spec,
@@ -406,25 +392,13 @@ function SpecPicker({
   );
 }
 
-interface OfSample {
-  readonly sample: SpecSample | null;
-  readonly onOpenChange: (open: boolean) => void;
-}
-
 interface SampleFields {
   readonly sample: SpecSample;
   readonly onDone: () => void;
 }
 
 /** Change the quantity, who asked, the due date or the notes of a pending sample request. */
-export function EditSampleDialog({ sample, onOpenChange }: OfSample) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={sample} onClose={close} className="sm:max-w-lg">
-      {(shown) => <EditSampleFields sample={shown} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const EditSampleDialog = dialogAbout("sample", "sm:max-w-lg", EditSampleFields);
 
 function EditSampleFields({ sample, onDone }: SampleFields) {
   const { run, error, refuse } = useSave(updateSpecSampleMutation, [specSamplesKey, productionKey]);
@@ -493,14 +467,7 @@ const SampleReply = Schema.Struct({
 const Reply = boxesFor<typeof SampleReply.Type>();
 
 /** Record whether the customer approved or rejected a pending sample. */
-export function SampleReplyDialog({ sample, onOpenChange }: OfSample) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={sample} onClose={close} className="sm:max-w-lg">
-      {(shown) => <SampleReplyFields sample={shown} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const SampleReplyDialog = dialogAbout("sample", "sm:max-w-lg", SampleReplyFields);
 
 function SampleReplyFields({ sample, onDone }: SampleFields) {
   const { run, error, refuse } = useSave(replySpecSampleMutation, [specSamplesKey]);

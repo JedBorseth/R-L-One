@@ -2,7 +2,7 @@ import type { EmptyPalletChange, EmptyPalletSize } from "@rl-one/domain";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout, submits } from "@/components/dialog-parts";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -31,43 +31,20 @@ export type PalletAction = "reuse" | "takeOff";
  * Add pallets that board or other deliveries came on and are kept (at no cost), or take broken
  * pallets, or pallets used otherwise, off the count with the reason.
  */
-export function PalletActionDialog({
-  action,
-  sizes,
-  initialCode,
-  onOpenChange,
-}: {
-  readonly action: PalletAction | null;
-  readonly sizes: ReadonlyArray<EmptyPalletSize>;
-  readonly initialCode?: string | undefined;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={action} onClose={close} className="sm:max-w-[460px]">
-      {(chosen) => (
-        <PalletActionForm
-          action={chosen}
-          sizes={sizes.filter((s) => s.stocked && s.active)}
-          initialCode={initialCode}
-          onDone={close}
-        />
-      )}
-    </DialogFor>
-  );
-}
+export const PalletActionDialog = dialogAbout("action", "sm:max-w-[460px]", PalletActionForm);
 
 function PalletActionForm({
   action,
-  sizes,
+  sizes: all,
   initialCode,
   onDone,
 }: {
   readonly action: PalletAction;
   readonly sizes: ReadonlyArray<EmptyPalletSize>;
-  readonly initialCode: string | undefined;
+  readonly initialCode?: string | undefined;
   readonly onDone: () => void;
 }) {
+  const sizes = all.filter((s) => s.stocked && s.active);
   const reusing = action === "reuse";
   const addReused = useSave(addReusedPalletsAtom, emptyPalletKeys);
   const takeOff = useSave(takeOffEmptyPalletsAtom, emptyPalletKeys);
@@ -181,32 +158,24 @@ const changeColumns: ReadonlyArray<Column<EmptyPalletChange>> = [
 ];
 
 /** A stocked size's changes, newest first: counts, pallets used and reused, receipts. */
-export function PalletHistoryDialog({
-  size,
-  onOpenChange,
-}: {
-  readonly size: EmptyPalletSize | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+export const PalletHistoryDialog = dialogAbout("size", "sm:max-w-[720px]", PalletHistory);
+
+function PalletHistory({ size }: { readonly size: EmptyPalletSize; readonly onDone: () => void }) {
   return (
-    <DialogFor on={size} onClose={() => onOpenChange(false)} className="sm:max-w-[720px]">
-      {(size) => (
-        <div className="grid gap-4">
-          <DialogHead title={`History of ${size.description}`}>
-            Every change to the count, newest first: who, when, and what it was and is.
-          </DialogHead>
-          <QueryView atom={emptyPalletHistoryAtom(size.code)}>
-            {(changes) => (
-              <DataTable
-                rows={changes}
-                columns={changeColumns}
-                rowKey={(c) => `${c.at.toISOString()}-${c.type}-${c.reference}`}
-                empty="Nothing has changed this size's count yet."
-              />
-            )}
-          </QueryView>
-        </div>
-      )}
-    </DialogFor>
+    <div className="grid gap-4">
+      <DialogHead title={`History of ${size.description}`}>
+        Every change to the count, newest first: who, when, and what it was and is.
+      </DialogHead>
+      <QueryView atom={emptyPalletHistoryAtom(size.code)}>
+        {(changes) => (
+          <DataTable
+            rows={changes}
+            columns={changeColumns}
+            rowKey={(c) => `${c.at.toISOString()}-${c.type}-${c.reference}`}
+            empty="Nothing has changed this size's count yet."
+          />
+        )}
+      </QueryView>
+    </div>
   );
 }

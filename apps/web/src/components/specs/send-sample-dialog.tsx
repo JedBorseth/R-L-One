@@ -12,7 +12,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { boxesFor, dayText, trimmed } from "@/components/customers/record-form";
-import { DialogFor, DialogHead } from "@/components/dialog-parts";
+import { DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -88,20 +88,7 @@ interface Sending {
 }
 
 /** Records that a sample went to the customer, or corrects what was recorded. */
-export function SendSampleDialog({
-  sample,
-  onOpenChange,
-}: {
-  readonly sample: SpecSample | null;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const close = () => onOpenChange(false);
-  return (
-    <DialogFor on={sample} onClose={close} className="sm:max-w-lg">
-      {(shown) => <SendSampleBody sample={shown} onDone={close} />}
-    </DialogFor>
-  );
-}
+export const SendSampleDialog = dialogAbout("sample", "sm:max-w-lg", SendSampleBody);
 
 function SendSampleBody({ sample, onDone }: Sending) {
   const { can, canCall } = useAccess();
