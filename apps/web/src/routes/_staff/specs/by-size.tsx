@@ -214,7 +214,7 @@ function SizeInput({
   onChange,
 }: {
   label: string;
-  placeholder?: string;
+  placeholder?: string | undefined;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -279,27 +279,22 @@ function BySizePage() {
       >
         <div className="space-y-4">
           <FilterBar>
-            <SizeInput
-              label="Length"
-              value={search.l ?? ""}
-              onChange={(v) => setSearch({ l: v || undefined })}
-            />
-            <SizeInput
-              label="Width"
-              value={search.w ?? ""}
-              onChange={(v) => setSearch({ w: v || undefined })}
-            />
-            <SizeInput
-              label="Depth"
-              value={search.d ?? ""}
-              onChange={(v) => setSearch({ d: v || undefined })}
-            />
-            <SizeInput
-              label={`Tolerance (default ${DEFAULT_TOLERANCE})`}
-              placeholder={DEFAULT_TOLERANCE}
-              value={search.tol ?? ""}
-              onChange={(v) => setSearch({ tol: v || undefined })}
-            />
+            {(
+              [
+                ["l", "Length"],
+                ["w", "Width"],
+                ["d", "Depth"],
+                ["tol", `Tolerance (default ${DEFAULT_TOLERANCE})`, DEFAULT_TOLERANCE],
+              ] as const
+            ).map(([key, label, placeholder]) => (
+              <SizeInput
+                key={key}
+                label={label}
+                placeholder={placeholder}
+                value={search[key] ?? ""}
+                onChange={(v) => setSearch({ [key]: v || undefined })}
+              />
+            ))}
             <CustomerFilter
               value={search.customer}
               onChange={(customer) => setSearch({ customer })}
@@ -323,10 +318,13 @@ function BySizePage() {
             </p>
           ) : (
             <Matches
-              l={l}
-              w={w}
-              d={d}
-              tolerance={tolerance}
+              size={{
+                length16ths: l,
+                width16ths: w,
+                depth16ths: d,
+                ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
+                ...(search.customer ? { customerCode: typedCustomerCode(search.customer) } : {}),
+              }}
               customer={search.customer}
               style={search.style}
               archived={search.archived ?? false}
@@ -338,31 +336,23 @@ function BySizePage() {
   );
 }
 
+type SizeQuery = Parameters<typeof pagedQuery<"pageQuotesBySize">>[1];
+
 function Matches({
-  l,
-  w,
-  d,
-  tolerance,
+  size,
   customer,
   style,
   archived,
 }: {
-  l: number;
-  w: number;
-  d: number;
-  tolerance: number | null;
-  customer: string | undefined;
-  style: string | undefined;
-  archived: boolean;
+  readonly size: SizeQuery;
+  readonly customer: string | undefined;
+  readonly style: string | undefined;
+  readonly archived: boolean;
 }) {
   const items = pagedQuery(
     "pageSpecsBySize",
     {
-      length16ths: l,
-      width16ths: w,
-      depth16ths: d,
-      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
+      ...size,
       ...(style ? { styleNo: style } : {}),
       ...(archived ? { includeArchived: true } : {}),
     },
@@ -393,7 +383,7 @@ function Matches({
                 quotes too.
               </p>
             ) : (
-              <QuoteMatches l={l} w={w} d={d} tolerance={tolerance} customer={customer} />
+              <QuoteMatches size={size} />
             )}
           </MatchList>
         )}
@@ -402,30 +392,8 @@ function Matches({
   );
 }
 
-function QuoteMatches({
-  l,
-  w,
-  d,
-  tolerance,
-  customer,
-}: {
-  l: number;
-  w: number;
-  d: number;
-  tolerance: number | null;
-  customer: string | undefined;
-}) {
-  const quotes = pagedQuery(
-    "pageQuotesBySize",
-    {
-      length16ths: l,
-      width16ths: w,
-      depth16ths: d,
-      ...(tolerance !== null ? { tolerance16ths: tolerance } : {}),
-      ...(customer ? { customerCode: typedCustomerCode(customer) } : {}),
-    },
-    { rowKey: (m) => String(m.quoteNo) },
-  );
+function QuoteMatches({ size }: { readonly size: SizeQuery }) {
+  const quotes = pagedQuery("pageQuotesBySize", size, { rowKey: (m) => String(m.quoteNo) });
   return (
     <PagedView query={quotes} noun="quotes">
       {(rows) => (

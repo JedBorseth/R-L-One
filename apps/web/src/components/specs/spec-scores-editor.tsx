@@ -1,6 +1,5 @@
 import {
   DndContext,
-  type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
   useDraggable,
@@ -18,11 +17,10 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { TickRow } from "@/components/tick-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "./spec-format";
 
@@ -89,19 +87,11 @@ export function ScoreListEditor({
   const parts = rows.map((r) => (r.trim() === "" ? 0 : (parseSixteenths(r) ?? Number.NaN)));
   const valid = parts.every((p) => Number.isFinite(p));
   const total = valid ? sum(parts) : null;
-  const set = (i: number, value: string) => onChange(rows.map((r, j) => (j === i ? value : r)));
-  const remove = (i: number) => onChange(rows.filter((_, j) => j !== i));
-  const add = () => onChange([...rows, ""]);
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= rows.length) return;
     const next = [...rows];
-    const [row] = next.splice(from, 1);
-    next.splice(to, 0, row ?? "");
+    next.splice(to, 0, ...next.splice(from, 1));
     onChange(next);
-  };
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
-    move(Number(active.id), Number(over.id));
   };
   let at = 0;
   return (
@@ -120,7 +110,10 @@ export function ScoreListEditor({
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">No scores.</p>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          onDragEnd={({ active, over }) => over && move(Number(active.id), Number(over.id))}
+        >
           <ol className={cn("grid", dense ? "gap-1" : "gap-1.5")}>
             {rows.map((row, i) => {
               const part = parts[i] ?? 0;
@@ -136,8 +129,8 @@ export function ScoreListEditor({
                   at={at}
                   invalid={!Number.isFinite(part) || (row.trim() !== "" && part <= 0)}
                   disabled={disabled}
-                  onChange={(v) => set(i, v)}
-                  onRemove={() => remove(i)}
+                  onChange={(v) => onChange(rows.map((r, j) => (j === i ? v : r)))}
+                  onRemove={() => onChange(rows.filter((_, j) => j !== i))}
                   onMove={(to) => move(i, to)}
                   last={i === rows.length - 1}
                   dense={dense}
@@ -151,7 +144,7 @@ export function ScoreListEditor({
         <Button
           variant="outline"
           size="sm"
-          onClick={add}
+          onClick={() => onChange([...rows, ""])}
           disabled={disabled || rows.length >= MAX_SCORES}
           aria-label={`Add score to ${label}`}
         >
@@ -201,12 +194,6 @@ export function ReverseScorePicker({
   const parts = rows.filter((r) => r.trim()).map((r) => parseSixteenths(r) ?? Number.NaN);
   const count = Math.max(0, parts.length - 1);
   const picked = new Set(reverseLinesWithin(lines, rows));
-  const toggle = (line: number, on: boolean) => {
-    const next = new Set(picked);
-    if (on) next.add(line);
-    else next.delete(line);
-    onChange([...next].sort((a, b) => a - b));
-  };
   let at = 0;
   return (
     <fieldset className="grid gap-2" aria-labelledby={`${id}-label`}>
@@ -224,17 +211,22 @@ export function ReverseScorePicker({
             at += parts[i] ?? 0;
             const where = Number.isFinite(at) && at > 0 ? ` at ${formatSixteenths(at)}` : "";
             return (
-              <div key={line} className="flex items-center gap-2">
-                <Checkbox
-                  id={`${id}-${line}`}
-                  checked={picked.has(line)}
-                  disabled={disabled}
-                  onCheckedChange={(v) => toggle(line, v === true)}
-                />
-                <Label htmlFor={`${id}-${line}`} className="font-normal">
-                  {`Line ${line}${where}`}
-                </Label>
-              </div>
+              <TickRow
+                key={line}
+                id={`${id}-${line}`}
+                checked={picked.has(line)}
+                disabled={disabled}
+                onChange={(on) =>
+                  onChange(
+                    [...(on ? [...picked, line] : [...picked].filter((l) => l !== line))].sort(
+                      (a, b) => a - b,
+                    ),
+                  )
+                }
+                className="items-center gap-2"
+              >
+                {`Line ${line}${where}`}
+              </TickRow>
             );
           })}
         </div>
@@ -559,17 +551,27 @@ export function BlankDrawing({
   const scale = (W - 2 * pad) / length16ths;
   const h = Math.max(40, width16ths * scale);
   const H = h + 2 * pad;
+  /** Where the score lines fall, from the start. */
   const lines = (parts: ReadonlyArray<number>, total: number) => {
-    const out: Array<number> = [];
     let at = 0;
-    for (const p of parts.slice(0, -1)) {
-      at += p;
-      if (at > 0 && at < total) out.push(at);
-    }
-    return out;
+    return parts.slice(0, -1).flatMap((part) => {
+      at += part;
+      return at > 0 && at < total ? [at] : [];
+    });
   };
+  const score = (key: string, from: readonly [number, number], to: readonly [number, number]) => (
+    <line
+      key={key}
+      x1={from[0]}
+      x2={to[0]}
+      y1={from[1]}
+      y2={to[1]}
+      className="stroke-current"
+      strokeDasharray="5 4"
+      strokeWidth={1}
+    />
+  );
   const crossAt = lines(cross, length16ths);
-  const millAt = lines(mill, width16ths);
   const crossEdges = [0, ...crossAt, length16ths];
   return (
     <figure className="grid gap-1">
@@ -588,30 +590,10 @@ export function BlankDrawing({
           className="fill-muted stroke-current"
           strokeWidth={1.5}
         />
-        {crossAt.map((x) => (
-          <line
-            key={`c${x}`}
-            x1={pad + x * scale}
-            x2={pad + x * scale}
-            y1={pad}
-            y2={pad + h}
-            className="stroke-current"
-            strokeDasharray="5 4"
-            strokeWidth={1}
-          />
-        ))}
-        {millAt.map((y) => (
-          <line
-            key={`m${y}`}
-            x1={pad}
-            x2={pad + length16ths * scale}
-            y1={pad + y * scale}
-            y2={pad + y * scale}
-            className="stroke-current"
-            strokeDasharray="5 4"
-            strokeWidth={1}
-          />
-        ))}
+        {crossAt.map((x) => score(`c${x}`, [pad + x * scale, pad], [pad + x * scale, pad + h]))}
+        {lines(mill, width16ths).map((y) =>
+          score(`m${y}`, [pad, pad + y * scale], [pad + length16ths * scale, pad + y * scale]),
+        )}
         {crossEdges.slice(1).map((end, i) => {
           const start = crossEdges[i] ?? 0;
           const span = (end - start) * scale;

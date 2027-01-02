@@ -1,10 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import { blanksOnSheet, partitionFirstOnSheet, type SpecPartition } from "@rl-one/domain";
 import { layoutFitsText, type OverLayout, overLayoutDoubt } from "@rl-one/domain/quoting";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Choice } from "@/components/choice";
+import { useListed } from "@/components/customers/code-choices";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,25 +13,24 @@ import { formatInteger } from "@/lib/format";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 import { formatSixteenths } from "./spec-format";
 
-/** The sheet a job of the item runs on, and how the blanks sit on it, sixteenths. */
-export interface ProductionSheet {
-  readonly blankWidth16ths: number;
-  readonly blankLength16ths: number;
+interface OnSheet {
   /** The sheet the job runs on: the ordered sheet, else the worked-out one; 0 when unknown. */
   readonly sheetDeckle16ths: number;
   readonly sheetChop16ths: number;
   readonly numberOutDeckle: number;
   readonly numberOutChop: number;
+}
+
+/** The sheet a job of the item runs on, and how the blanks sit on it, sixteenths. */
+export interface ProductionSheet extends OnSheet {
+  readonly blankWidth16ths: number;
+  readonly blankLength16ths: number;
   /** The item runs on its stock board's sheet, whose size is not known here. */
   readonly onStockBoard: boolean;
 }
 
 /** What laying the blank out on a sheet sets on the item. */
-export interface SheetLayout {
-  readonly sheetDeckle16ths: number;
-  readonly sheetChop16ths: number;
-  readonly numberOutDeckle: number;
-  readonly numberOutChop: number;
+export interface SheetLayout extends OnSheet {
   /** What is left at the sheet's width and length edges. */
   readonly trimDeckle16ths: number;
   readonly trimChop16ths: number;
@@ -241,13 +239,7 @@ export function ProductionSheetPlanner({
   );
 }
 
-function Figure({
-  label,
-  children,
-}: {
-  readonly label: string;
-  readonly children: React.ReactNode;
-}) {
+function Figure({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div className="flex gap-2">
       <dt className="text-muted-foreground w-20 shrink-0">{label}</dt>
@@ -268,9 +260,9 @@ function StockSheetPicker({
   readonly partition: SpecPartition | null;
   readonly onPick: (layout: SheetLayout) => void;
 }) {
-  const sheets = AsyncResult.getOrElse(useAtomValue(stockBoardSheetsAtom(null)), () => []);
+  const sheets = useListed(stockBoardSheetsAtom(null));
   const options = sheets
-    .map((s) => {
+    .flatMap((s) => {
       const layout = layOutOnSheet(
         blankW,
         blankL,
@@ -279,11 +271,10 @@ function StockSheetPicker({
         true,
         partition,
       );
-      return { s, layout };
+      return layout ? [{ s, layout }] : [];
     })
-    .filter((o) => o.layout !== null)
     // Least waste first.
-    .sort((a, b) => (b.layout?.usedPct ?? 0) - (a.layout?.usedPct ?? 0));
+    .sort((a, b) => b.layout.usedPct - a.layout.usedPct);
   return (
     <div className="grid min-w-0 flex-1 basis-48 gap-1">
       <Label htmlFor="production-stock-sheet" className="text-xs">
@@ -292,12 +283,12 @@ function StockSheetPicker({
       <Choice
         value=""
         onChange={(v) => {
-          const o = options.find((x) => String(x.s.partId) === v);
-          if (o?.layout) onPick(o.layout);
+          const picked = options.find((x) => String(x.s.partId) === v);
+          if (picked) onPick(picked.layout);
         }}
         options={options.map(({ s, layout }) => [
           String(s.partId),
-          `${s.sheetW}″ × ${s.sheetL}″ · ${s.grade} · ${(layout?.numberOutDeckle ?? 0) * (layout?.numberOutChop ?? 0)} up · ${formatInteger(s.free)} free`,
+          `${s.sheetW}″ × ${s.sheetL}″ · ${s.grade} · ${layout.numberOutDeckle * layout.numberOutChop} up · ${formatInteger(s.free)} free`,
         ])}
         data-adds=""
         placeholder={options.length === 0 ? "No stock sheet fits" : "Choose a stock sheet"}
