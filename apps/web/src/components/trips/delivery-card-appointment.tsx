@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   DELIVERY_APPOINTMENT_NOTE_MAX,
   type DeliveryAppointment,
@@ -6,25 +5,19 @@ import {
   deliveryWindowLabel,
   deliveryWindowRange,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { describeExit } from "@/lib/errors";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { endOn } from "@/lib/sentence";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { setDeliveryCardAppointmentMutation, tripsKey } from "@/rpc/trips";
-
-/**
- * A delivery's appointment on the delivery board (Trello card 78): a time ("Appt 10:30"), a
- * window ("8:00–12:00"), or wanted with the time not set yet; with a short note.
- */
+import { CardAction, RadioRow } from "./board-parts";
+import { orderText } from "./delivery-board-order";
 
 /** "08:00" as "8:00". */
 const short = (time: string) => time.replace(/^0(\d)/, "$1");
@@ -53,30 +46,22 @@ export function AppointmentChip({ appointment }: { readonly appointment: Deliver
   );
 }
 
-const orderText = (c: DeliveryCard) =>
-  `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
-
 /** The card's appointment button and the dialog it opens. */
 export function AppointmentButton({ card }: { readonly card: DeliveryCard }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
+      <CardAction
         aria-label={`Appointment: order ${orderText(card)}`}
         title="Appointment or delivery window"
-        className="text-muted-foreground h-6 gap-1 px-1.5 text-[11px] has-[>svg]:px-1.5"
         onClick={() => setOpen(true)}
       >
         <ClockIcon className="size-3" />
         Appt
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          {open && <AppointmentForm card={card} onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      </CardAction>
+      <DialogFor on={open || null} onClose={() => setOpen(false)} className="sm:max-w-md">
+        {() => <AppointmentForm card={card} onDone={() => setOpen(false)} />}
+      </DialogFor>
     </>
   );
 }
@@ -90,7 +75,7 @@ function AppointmentForm({
   readonly card: DeliveryCard;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setDeliveryCardAppointmentMutation, { mode: "promiseExit" });
+  const save = useSave(setDeliveryCardAppointmentMutation, [tripsKey], toastRefusal);
   const a = card.appointment;
   // The customer's usual window, as a hint and the window to start from.
   const usual = deliveryWindowRange(card.deliveryWindow);
@@ -103,7 +88,6 @@ function AppointmentForm({
   );
   const [to, setTo] = useState(a?.to ?? (usual ? minutesText(usual[1]) : ""));
   const [note, setNote] = useState(a?.note ?? "");
-  const [saving, setSaving] = useState(false);
   const ready =
     kind === "none" ||
     kind === "unset" ||
@@ -111,6 +95,7 @@ function AppointmentForm({
     (kind === "window" && from !== "" && to !== "" && to > from);
 
   const submit = async () => {
+    if (!ready) return;
     const appointment =
       kind === "none"
         ? null
@@ -119,34 +104,16 @@ function AppointmentForm({
             to: kind === "window" ? to : null,
             note: note.trim(),
           };
-    setSaving(true);
-    const exit = await save({
-      payload: {
-        salesOrderLineId: card.salesOrderLineId,
-        callOffSeq: card.callOffSeq,
-        appointment,
-      },
-      reactivityKeys: [tripsKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        appointment
-          ? `Order ${orderText(card)}: ${appointmentText(appointment)}`
-          : `Order ${orderText(card)}: no appointment`,
-      );
-      onDone();
-    } else toast.error(describeExit(exit) ?? "Could not save the appointment");
+    const { salesOrderLineId, callOffSeq } = card;
+    if (!(await save.run({ salesOrderLineId, callOffSeq, appointment }))) return;
+    toast.success(
+      `Order ${orderText(card)}: ${appointment ? appointmentText(appointment) : "no appointment"}`,
+    );
+    onDone();
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) void submit();
-      }}
-      className="flex flex-col gap-4"
-    >
+    <form onSubmit={submits(submit)} className="flex flex-col gap-4">
       <DialogHead title={<>Appointment for order {orderText(card)}</>}>
         {endOn(card.customerName)} A delivery time or window the customer booked.
         {card.deliveryWindow !== "any" &&
@@ -158,58 +125,20 @@ function AppointmentForm({
         aria-label="Appointment"
         className="gap-2.5"
       >
-        <div className="flex items-center gap-2 text-sm">
-          <RadioGroupItem id="appt-none" value="none" />
-          <Label htmlFor="appt-none" className="font-normal">
-            No appointment
-          </Label>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <RadioGroupItem id="appt-unset" value="unset" />
-          <Label htmlFor="appt-unset" className="font-normal">
-            Appointment, time not set yet
-          </Label>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <RadioGroupItem id="appt-time" value="time" />
-          <Label htmlFor="appt-time" className="font-normal">
-            At a time
-          </Label>
-          {kind === "time" && (
-            <Input
-              type="time"
-              aria-label="Time"
-              value={at}
-              onChange={(e) => setAt(e.target.value)}
-              className="h-8 w-32"
-            />
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <RadioGroupItem id="appt-window" value="window" />
-          <Label htmlFor="appt-window" className="font-normal">
-            Delivery window
-          </Label>
+        <RadioRow id="appt-none" value="none" label="No appointment" />
+        <RadioRow id="appt-unset" value="unset" label="Appointment, time not set yet" />
+        <RadioRow id="appt-time" value="time" label="At a time">
+          {kind === "time" && <TimeInput label="Time" value={at} onChange={setAt} />}
+        </RadioRow>
+        <RadioRow id="appt-window" value="window" label="Delivery window">
           {kind === "window" && (
             <>
-              <Input
-                type="time"
-                aria-label="From"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="h-8 w-32"
-              />
+              <TimeInput label="From" value={from} onChange={setFrom} />
               <span aria-hidden>–</span>
-              <Input
-                type="time"
-                aria-label="To"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="h-8 w-32"
-              />
+              <TimeInput label="To" value={to} onChange={setTo} />
             </>
           )}
-        </div>
+        </RadioRow>
       </RadioGroup>
       {kind === "window" && from !== "" && to !== "" && to <= from && (
         <p className="text-critical-ink text-xs">The window must end after it starts.</p>
@@ -225,7 +154,27 @@ function AppointmentForm({
           />
         </Labelled>
       )}
-      <DialogButtons onCancel={onDone} save="Save appointment" disabled={!ready || saving} />
+      <DialogButtons onCancel={onDone} save="Save appointment" disabled={!ready || save.busy} />
     </form>
+  );
+}
+
+function TimeInput({
+  label,
+  value,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  return (
+    <Input
+      type="time"
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-8 w-32"
+    />
   );
 }

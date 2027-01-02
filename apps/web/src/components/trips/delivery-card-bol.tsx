@@ -1,4 +1,3 @@
-import { useAtomSet } from "@effect/atom-react";
 import {
   BLIND_TAG_NEEDS_ADDRESS,
   type CustomerCode,
@@ -10,41 +9,35 @@ import {
   startsBlind,
 } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { draftLabel } from "@/components/despatch/model";
 import { ShipButton } from "@/components/despatch/ship-line-dialog";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatInteger } from "@/lib/format";
 import {
   currentPlace,
   rememberPlanningScroll,
   useRestorePlanningScroll,
 } from "@/lib/planning-back";
+import { toastRefusal } from "@/lib/toast-refusal";
+import { useSave } from "@/lib/use-save";
 import { createDraftDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { tripsKey } from "@/rpc/trips";
+import { cardKey, orderText } from "./delivery-board-order";
 
 /**
- * Print BOL on a delivery board card (Trello card 80). Before goods ship, a delivery's BOL is its
- * draft note (D1, D2…: docs/despatch-drafts.md), printed for the warehouse to pick and load;
- * "Ship and invoice" later turns it into the BOL proper. A card on no draft gets **Print BOL**,
- * which makes the draft (the same `createDraftDespatch` the Shipping screen uses) and opens it to
- * print; a card on one gets **Print BOL**, or **Reprint BOL** once printed. The print page comes
- * back to the board, at the same week and scroll position. **Ship** sits beside it (card 83).
+ * Before goods ship, a delivery's BOL is its draft note (docs/despatch-drafts.md), printed for
+ * the warehouse to pick and load: a card on none makes one first. The print page comes back to
+ * the board, at the same week and scroll position.
  */
-
-const orderText = (c: DeliveryCard) =>
-  `${c.orderNo}/${c.lineNo}${c.callOffSeq === null ? "" : ` #${c.callOffSeq}`}`;
 
 /** Back on the board from printing a BOL: scroll where it was. */
 export const useRestoreBoardScroll = useRestorePlanningScroll;
@@ -95,32 +88,27 @@ export function CardBolButton({
         {printed ? "Reprint BOL" : "Print BOL"}
       </Button>
       {draftNo === null && (
-        <Dialog open={asked} onOpenChange={setAsked}>
-          <DialogContent className="sm:max-w-lg">
-            {asked && (
-              <MakeBolForm
-                card={card}
-                cards={cards}
-                tags={tags}
-                today={today}
-                onCancel={() => setAsked(false)}
-                onMade={(no) => {
-                  setAsked(false);
-                  print(no);
-                }}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+        <DialogFor on={asked || null} onClose={() => setAsked(false)} className="sm:max-w-lg">
+          {() => (
+            <MakeBolForm
+              card={card}
+              cards={cards}
+              tags={tags}
+              today={today}
+              onCancel={() => setAsked(false)}
+              onMade={(no) => {
+                setAsked(false);
+                print(no);
+              }}
+            />
+          )}
+        </DialogFor>
       )}
     </>
   );
 }
 
-/**
- * The card's Ship button (Trello card 83), beside Print BOL and as wide: on a draft, it confirms that draft;
- * otherwise the cards going with it (as for Print BOL) start ticked on the new BOL.
- */
+/** On a draft, confirms it; else the cards going with this one start ticked on the new BOL. */
 export function CardShipButton({
   card,
   cards,
@@ -149,7 +137,7 @@ export function CardShipButton({
   );
 }
 
-/** Beside Tag and Appt (under them when there is no room): which BOL it is on, and when printed. */
+/** Which BOL it is on, and when printed. */
 export function CardBolHint({ card }: { readonly card: DeliveryCard }) {
   if (card.bolDraftNo === null) return null;
   const label = `BOL ${draftLabel(card.bolDraftNo)}`;
@@ -197,10 +185,7 @@ const lineFor = (c: DeliveryCard): DraftDespatchLineInput => ({
   ...(c.callOffId !== null ? { callOffId: c.callOffId } : c.unscheduled ? { callOffId: null } : {}),
 });
 
-/**
- * Make the BOL (a draft note) for a card, with the other deliveries going to the same place on
- * the same trip or day ticked to go on it too, then print it.
- */
+/** Makes a card's BOL, those going with it ticked to go on it too, then prints it. */
 function MakeBolForm({
   card,
   cards,
@@ -216,18 +201,13 @@ function MakeBolForm({
   readonly onCancel: () => void;
   readonly onMade: (draftNo: number) => void;
 }) {
-  const create = useAtomSet(createDraftDespatchAtom, { mode: "promiseExit" });
+  const create = useSave(createDraftDespatchAtom, [tripsKey, despatchKey], toastRefusal);
   // One card per order line: a draft takes a line once.
   const others = cards
     .filter((c) => goesWith(card, c))
     .filter((c, i, all) => all.findIndex((o) => o.salesOrderLineId === c.salesOrderLineId) === i);
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(
-    () => new Set(others.map((c) => `${c.salesOrderLineId}-${c.callOffSeq ?? 0}`)),
-  );
-  const chosen = [
-    card,
-    ...others.filter((c) => ticked.has(`${c.salesOrderLineId}-${c.callOffSeq ?? 0}`)),
-  ];
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(others.map(cardKey)));
+  const chosen = [card, ...others.filter((c) => ticked.has(cardKey(c)))];
   const blindTags = new Set(tags.filter((t) => t.blind).map((t) => t.tagId));
   const canBlind = card.deliveryAddressId !== null && card.deliverToName.trim() !== "";
   // The rule every BOL starts from, on the lines ticked now; what someone ticks stays.
@@ -239,7 +219,6 @@ function MakeBolForm({
   const [blindTicked, setBlindTicked] = useState<boolean | null>(null);
   const blind = blindTicked ?? rule === true;
   const blindStop = blindTicked === null && rule === "address_needs_name";
-  const [saving, setSaving] = useState(false);
   // What they should weigh together, for the gross weight box until someone types in it.
   const estimate = chosen.reduce<number | null>(
     (n, c) => (n === null || c.weightLb === null ? null : n + c.weightLb),
@@ -252,24 +231,18 @@ function MakeBolForm({
   const onTrip = card.tripNo !== null && card.tripStatus === "planned" ? card.tripNo : null;
 
   const submit = async () => {
-    setSaving(true);
-    const exit = await create({
-      payload: {
-        customerCode: card.customerCode as CustomerCode,
-        ...(card.deliveryAddressId !== null ? { deliveryAddressId: card.deliveryAddressId } : {}),
-        despatchDate: shipOn as IsoDate,
-        ...(blindTicked === null ? {} : { blind: blindTicked }),
-        ...(onTrip !== null ? { tripNo: onTrip } : {}),
-        ...(grossWeight === null ? {} : { grossWeight }),
-        lines: chosen.map(lineFor),
-      },
-      reactivityKeys: [tripsKey, despatchKey],
+    const made = await create.run({
+      customerCode: card.customerCode as CustomerCode,
+      ...(card.deliveryAddressId !== null ? { deliveryAddressId: card.deliveryAddressId } : {}),
+      despatchDate: shipOn as IsoDate,
+      ...(blindTicked === null ? {} : { blind: blindTicked }),
+      ...(onTrip !== null ? { tripNo: onTrip } : {}),
+      ...(grossWeight === null ? {} : { grossWeight }),
+      lines: chosen.map(lineFor),
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`BOL ${draftLabel(exit.value.draftNo)} made`);
-      onMade(exit.value.draftNo);
-    } else toast.error(describeExit(exit) ?? "Could not make the BOL");
+    if (!made) return;
+    toast.success(`BOL ${draftLabel(made.value.draftNo)} made`);
+    onMade(made.value.draftNo);
   };
 
   return (
@@ -284,7 +257,7 @@ function MakeBolForm({
         <legend className="mb-1.5 text-sm font-medium">On this BOL</legend>
         <BolLine card={card} checked disabled onChange={() => {}} />
         {others.map((c) => {
-          const key = `${c.salesOrderLineId}-${c.callOffSeq ?? 0}`;
+          const key = cardKey(c);
           return (
             <BolLine
               key={key}
@@ -348,7 +321,7 @@ function MakeBolForm({
             Make BOL and print
           </>
         }
-        disabled={saving || blindStop}
+        disabled={create.busy || blindStop}
       />
     </form>
   );
@@ -365,7 +338,7 @@ function BolLine({
   readonly disabled?: boolean;
   readonly onChange: (on: boolean) => void;
 }) {
-  const id = `bol-line-${card.salesOrderLineId}-${card.callOffSeq ?? 0}`;
+  const id = `bol-line-${cardKey(card)}`;
   return (
     <div className="flex items-center gap-2 text-sm">
       <Checkbox
