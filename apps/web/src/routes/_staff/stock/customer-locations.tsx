@@ -260,7 +260,6 @@ function CustomerLocationStockPage() {
                         columns={reportColumns}
                         rowKey={rowKey}
                         empty="No stock matches."
-                        printAll
                       />
                     }
                   >
@@ -272,7 +271,6 @@ function CustomerLocationStockPage() {
                     columns={reportColumns}
                     rowKey={rowKey}
                     empty="No stock matches."
-                    printAll
                   />
                 )}
               </div>
@@ -380,7 +378,6 @@ function TransferTable({
         columns={columns}
         rowKey={rowKey}
         empty="This customer has no finished stock."
-        printAll
       />
       {lines.length > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-3 print:hidden">

@@ -31,7 +31,7 @@ export interface StockReportColumn<T> {
   readonly total?: boolean | number;
   readonly className?: string;
   /** How readily it is left out on a narrow screen (`ReportColumn.priority`). */
-  readonly priority?: 1 | 2 | 3;
+  readonly priority?: 1 | 2 | 3 | "phone";
 }
 
 const numberFormats = {

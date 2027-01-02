@@ -409,7 +409,7 @@ test("sends a job back with a question, the office answers it from the dashboard
   await expect(card.getByTestId("customer-due")).toHaveText(shownDate(due), {
     timeout: 30_000,
   });
-  await expect(card.getByTestId("board-needed-by")).toContainText("(estimate)");
+  await expect(card.getByTestId("board-needed-by")).toContainText("est.");
 
   // Whether the docket is printed, and the docket itself, without leaving the queue.
   await expect(card.getByTestId(`job-sheet-${orderJob}`)).toContainText("Not printed yet");

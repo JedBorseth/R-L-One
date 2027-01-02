@@ -108,7 +108,7 @@ function ProvinceTable({ rows }: { readonly rows: ReadonlyArray<ProvinceTaxCode>
       header: "Last changed",
       cell: (r) =>
         r.updatedBy === null ? "—" : `${formatDate(new Date(r.updatedAt))} · ${r.updatedBy}`,
-      priority: 3,
+      priority: "phone",
     },
   ];
 

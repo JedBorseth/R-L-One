@@ -477,6 +477,38 @@ test("the board picker's upgrade list starts with the common upgrades, in bold",
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 });
 
+test("Enter on the way through a quote passes the upgrades by, and Space opens them", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ passed upgrades ${testCode()}`,
+  });
+  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
+  const a = await book(request, 76, "CAD", all, [200], "SW", [
+    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+  ]);
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: { ...board(76), supplier: a.code },
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  await openQuote(page, quote);
+  const upgrades = page.getByRole("combobox", { name: "Upgrades" });
+  await expect(upgrades).toBeEnabled();
+  await upgrades.press("Enter");
+  await expect(upgrades).not.toBeFocused();
+  await expect(page.locator("body")).not.toBeFocused();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Chosen upgrades" })).toHaveCount(0);
+  await upgrades.press("Space");
+  await expect(page.getByRole("listbox").getByRole("option").first()).toContainText("ZZ WRA");
+});
+
 test("an upgrade priced per liner goes on one liner or both, and a white top leaves it the inside one", async ({
   page,
   request,

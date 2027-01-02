@@ -248,6 +248,7 @@ function SelectField({
   description,
   className,
   placeholder,
+  none,
   options,
   disabled,
 }: {
@@ -255,6 +256,8 @@ function SelectField({
   readonly description?: ReactNode | undefined;
   readonly className?: string | undefined;
   readonly placeholder?: string;
+  /** For one that can stay empty: what that means, as its first row. Shown while nothing is picked. */
+  readonly none?: string | undefined;
   readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
   /** Shown but not changeable, for a setting someone else keeps. */
   readonly disabled?: boolean | undefined;
@@ -264,6 +267,7 @@ function SelectField({
   return (
     <FieldShell label={label} description={description} className={className}>
       <Select
+        none={none}
         disabled={disabled}
         value={field.state.value ?? ""}
         onValueChange={(v) => {
@@ -272,7 +276,7 @@ function SelectField({
         }}
       >
         <SelectTrigger id={field.name} aria-invalid={invalid || undefined} className="w-full">
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={placeholder ?? none} />
         </SelectTrigger>
         <SelectContent>
           {options.map((o) => (
@@ -361,7 +365,7 @@ function WhyNot() {
   return (
     <button
       type="button"
-      data-why-not
+      data-why-not={why}
       className="text-muted-foreground hover:text-foreground self-center text-xs underline underline-offset-2"
       onClick={(event) => {
         const area = event.currentTarget.closest("form") ?? document.body;

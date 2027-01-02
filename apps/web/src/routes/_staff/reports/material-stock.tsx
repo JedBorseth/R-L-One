@@ -48,18 +48,18 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
     value: (l) => l.partNo,
     cell: (l) => (
       <PartLink partId={l.partId}>
-        <PartNo partNo={l.partNo} inline plain />
+        <PartNo partNo={l.partNo} inline plain graded />
       </PartLink>
     ),
   },
   { header: "Type", priority: 2, value: (l) => categoryLabels[l.category] },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
-  { header: "Grade", priority: 2, value: (l) => l.grade },
+  { header: "Grade", priority: "phone", value: (l) => l.grade },
   { header: "Unit", priority: 3, value: (l) => l.unitCode, cell: (l) => unitCount(l.unitCode) },
   { header: "Stock", value: (l) => l.physical, format: "qty" },
-  { header: "Allocated", priority: 2, value: (l) => l.allocated, format: "qty" },
+  { header: "Allocated", priority: "phone", value: (l) => l.allocated, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },
-  { header: "Set aside", priority: 2, value: (l) => l.setAside, format: "qty" },
+  { header: "Set aside", priority: "phone", value: (l) => l.setAside, format: "qty" },
   { header: "On order", value: (l) => l.onOrder, format: "qty" },
   { header: "Required", priority: 2, value: (l) => l.required, format: "qty" },
   { header: "Available", value: (l) => l.available, format: "qty" },

@@ -397,7 +397,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
     ),
-    meta: { priority: 2, label: "Minimum", align: "right" },
+    meta: { priority: "phone", label: "Minimum", align: "right" },
   }),
 ]);
 
@@ -415,7 +415,7 @@ const costColumns = columnHelper.columns([
     id: "value",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
-    meta: { priority: 1, label: "Value", align: "right" },
+    meta: { priority: "phone", label: "Value", align: "right" },
   }),
 ]);
 
