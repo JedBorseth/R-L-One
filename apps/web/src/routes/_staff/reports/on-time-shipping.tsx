@@ -93,7 +93,7 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     cell: (l) => <StatusBadge tone={results[l.result].tone}>{results[l.result].label}</StatusBadge>,
   },
   { header: "Off by", value: daysOff },
-  whyColumn(whyText, "Result"),
+  whyColumn(whyText),
 ];
 
 const byResult: ReportGrouping<Line> = {

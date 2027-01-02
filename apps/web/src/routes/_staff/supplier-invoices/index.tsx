@@ -97,13 +97,13 @@ const columns: ReadonlyArray<Column<PurchaseInvoiceSummary>> = [
   { header: "Due", cell: (i) => date(i.dueDate), sort: (i) => i.dueDate },
   {
     header: "Internal ref",
-    priority: 2,
+    priority: "phone",
     cell: (i) => <OneLine text={i.internalRef} className="max-w-36" />,
     sort: (i) => i.internalRef,
   },
   {
     header: "POs",
-    priority: 1,
+    priority: "phone",
     cell: (i) => (
       <OneLine text={i.poNos.join(", ")}>
         <span className="space-x-1">

@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { useContext, useSyncExternalStore } from "react";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
+import { sendsAgain } from "@/lib/sends-again";
 import { recordCountAtom, stocktakeKey } from "@/rpc/stocktakes";
 
 /**
@@ -227,7 +228,7 @@ const sendCount =
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       registry.set(recordCountAtom, {
-        payload: {
+        payload: sendsAgain({
           stocktakeId,
           quantity: entry.quantity,
           ...(entry.lineId !== null ? { lineId: entry.lineId } : { code: entry.code }),
@@ -236,7 +237,7 @@ const sendCount =
           ...(entry.ifCounted ? { ifCounted: entry.ifCounted } : {}),
           ...(entry.countsSeen ? { countsSeen: entry.countsSeen } : {}),
           ...(entry.elsewhere ? { elsewhere: entry.elsewhere } : {}),
-        },
+        }),
         headers: { [SAVE_KEY_HEADER]: id },
         reactivityKeys: [stocktakeKey],
       });

@@ -16,7 +16,8 @@ export function Choice<T extends string>({
   value,
   onChange,
   options,
-  placeholder,
+  none,
+  placeholder = none,
   disabled,
   ...trigger
 }: {
@@ -24,10 +25,17 @@ export function Choice<T extends string>({
   readonly onChange: (value: T) => void;
   /** In order; a choice that is false or null is left out. */
   readonly options: ReadonlyArray<Maybe<Option<T>>>;
+  /** What nothing picked means, for a choice that may stay empty (`Select`). */
+  readonly none?: string | undefined;
   readonly placeholder?: string | undefined;
 } & Omit<ComponentProps<typeof SelectTrigger>, "value" | "onChange" | "children">) {
   return (
-    <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as T)}>
+    <Select
+      none={none}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next as T)}
+    >
       <SelectTrigger {...trigger}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

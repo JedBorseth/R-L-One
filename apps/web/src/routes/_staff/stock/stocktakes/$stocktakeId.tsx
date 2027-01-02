@@ -208,7 +208,7 @@ const lineColumns = (
           cell: (l: StocktakeLine) => money(l.varianceValue),
           numeric: true,
           sort: (l: StocktakeLine) => l.varianceValue,
-          priority: 1 as const,
+          priority: "phone" as const,
         },
       ]
     : []),
@@ -524,7 +524,6 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               rows={lines}
               columns={columns(showRefs)}
               rowKey={(l) => l.id}
-              printAll
               empty={
                 filter === "all" && sheet === undefined
                   ? "Nothing on the count list."
@@ -560,7 +559,6 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
                   rows={sheetLines}
                   columns={columns(showRefs)}
                   rowKey={(l) => l.id}
-                  printAll
                   empty="Nothing on this sheet."
                 />
                 {showCosts && (

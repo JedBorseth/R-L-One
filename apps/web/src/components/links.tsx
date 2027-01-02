@@ -14,6 +14,7 @@ const linkClass = "font-mono text-primary underline-offset-4 hover:underline";
 
 type Key = string | number;
 
+/** A customer's page: their code, or `children`, their name, which a table may cut short. */
 export function CustomerLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
     <Link
@@ -22,11 +23,12 @@ export function CustomerLink({ code, children }: { code: string; children?: Reac
       className={linkClass}
       {...prefetchOn("/customers/$code", { code })}
     >
-      {children ?? code}
+      {children === undefined ? code : <span className="font-sans">{children}</span>}
     </Link>
   );
 }
 
+/** A supplier's page, as `CustomerLink` does a customer's. */
 export function SupplierLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
     <Link
@@ -35,7 +37,7 @@ export function SupplierLink({ code, children }: { code: string; children?: Reac
       className={linkClass}
       {...prefetchOn("/suppliers/$code", { code })}
     >
-      {children ?? code}
+      {children === undefined ? code : <span className="font-sans">{children}</span>}
     </Link>
   );
 }

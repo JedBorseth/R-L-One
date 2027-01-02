@@ -216,21 +216,30 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     Several of a thing (a pallet's jobs) are the first and "+2", the rest in the tooltip. Row
     buttons sit side by side in one last column.
   - Say what a list is read for. `priority: 3` is a reference column, left out first; `0` goes
-    last of all. A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
+    last of all. Money, quantities and codes a list is read for have none, or `"phone"`, which
+    leaves them out on a phone only: anywhere else words are cut shorter, and then the list
+    scrolls. `apps/e2e/tests/kept-columns.json` lists the columns each screen always shows on a
+    desktop, and the sweep fails when one is left out. A column left out is only hidden, by the
+    table's own style sheet (`useFitToWidth`), so paper has every column and a sort draws none
+    again: give each cell of a hand-written table its `data-col`, and a cell over several columns
+    the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
     after every other column of text. `data-aside="note"` is for words beside a value that can go
     before a column does ("in 5 days"); `data-aside="last"` for the Canadian figure beside a US$
     one (`moneyIn`, `components/money-in.tsx`), which goes after it. Long text is `<OneLine>`
     (`components/one-line.tsx`), or `<OneLine fill>` in a `fillColumn` for the column that takes
     the room the others leave.
   - `data-many-lines` on a `<table>` lets it off: only a sheet that is filled in or read like a
-    page, such as a price grid. Phones wrap, since nothing there can be pointed at, and paper
-    prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
+    page, such as a price grid. `manyLines` on a plain table's column lets its cells off: only
+    Board to order, whose lines are worked through one by one and have more on them than any screen
+    is wide, so the order is under the job and the customer's PO under their name. Phones wrap, since nothing there can be pointed at, but
+    never inside a word (a longer name ends in "…"), and paper prints the text in full. So does a touch screen (`useTouchScreen`): the forklift's jobs are
     big rows of two or three lines, read at arm's length, with no tooltip for what would be cut.
     A date or a number is never cut there either.
 - **Every heading sorts.** Give a plain table's or a report's column a `sort` only where what it
   shows is not what it should sort by; otherwise the table works it out. `sort: null` is for a column
   that has no order (buttons, boxes to type in). A table written by hand uses `useSortedRows`
-  (`data-table/sort-heading.tsx`). Blanks come last either way. `data-own-order` on a `<table>` is
+  (`data-table/sort-heading.tsx`). Blanks come last either way, and capitals don't count;
+  a list the server sorts does the same with `wordKeys` and `blankLast` (`shared/Paging.ts`). `data-own-order` on a `<table>` is
   for one whose order is the point, like a job's steps. `tableFaults` (`apps/e2e/tests/one-line.ts`)
   checks these rules, and runs with every test that measures a page sideways (`sideways.ts`).
 - **Which table.** A main list with a search box, filters or an export uses the TanStack
@@ -369,6 +378,27 @@ is typed, ticked or chosen, and comes back if the next save is refused too, scro
 and the form's buttons into view each time. What a form works out as it is filled in (blanks that don't fit the sheet) is no
 refusal: it stays until it is put right.
 
+**A refusal nobody is there to see.** Whoever pressed Save and went on (by the sidebar, or the window
+closed meanwhile) believes it is saved. When a save is refused after its screen or window is gone, a
+message that stays until it is dismissed says so and names the record: "Order 300580 was not
+cancelled", with the reason. Every save has this by itself, through the RPC client
+(`lib/unheard-refusal.ts`), which also keeps the save going when its screen is left. The name comes
+from the RPC and what was sent (`lib/save-names.ts`). A test fails when a new RPC's message would use a
+word staff don't (despatch, spec): give it its own words in `SAID`.
+
+A save its screen keeps on the device and sends again by itself (the driver's deliveries, a stocktake's
+counts) is left out of that: wrap what it sends in `sendsAgain` (`lib/sends-again.ts`).
+
+**A save that could not be made.** A form's own code can throw before anything is sent, when a value is
+not one the contract takes and the form didn't check it. Nothing waits for a form's submit, so that was
+silent, with the button looking dead. It now says "Not saved" and which box to check, in every form
+(`lib/thrown-save.ts`).
+
+**No answer, or not as shown.** After a save that got no answer, and after a refusal because the record
+has changed (`InvalidState`, `NotFound`), what is on screen is fetched again (`rpc-client.ts`), so the
+page shows what is true. Cancelling what is cancelled already is no error: say so in a plain message
+(`isAlreadyCancelled`).
+
 **What isn't a number.** A number box says so itself (`"abc" isn't a number. Type one like …`), and
 a `NumberField` shows that before anything its form asks of the number. Give a box that takes a
 number but is a `TextField` an `inputMode` or `reads="size"`, so it does too.
@@ -413,8 +443,10 @@ leaves none behind, and lies under any dialog opened over its box.
 **Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
 `useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /
 `SheetContent`). While the form differs from its defaults, Escape, a click outside and the
-corner × ask "Discard changes?" instead of closing; the form's own Cancel button is a
-deliberate choice and closes without asking.
+corner × ask "Discard changes?" instead of closing. So does the form's own Cancel pressed with a key:
+Enter or Space there is often one too many on the way through the boxes. A click on Cancel is a
+deliberate choice and closes without asking. The guard knows a Cancel by what it says (`BACKS_OUT` in
+`components/confirm.tsx`: "Cancel", "Keep order", "Back"), so a new window needs nothing for it.
 
 **While it saves.** A dialog's `SubmitButton` keeps the dialog open until the save is answered,
 so a refusal is not lost behind an Escape. A dialog that saves without one calls
@@ -438,13 +470,34 @@ boxes in the rows of a table) or do nothing (the save button is greyed out, or t
 it goes on to the next box, as Tab does, and from the last to the button that saves. Ctrl+Enter
 (⌘+Enter) saves from any box; with the button greyed out while a price is looked up, it waits up to 5
 seconds for it, with the button showing that it is busy, and any other key or click takes it back.
-Greyed out with nothing being looked up, it goes to what is missing. After a pick from a drop-down
+Greyed out with nothing being looked up, it goes to what is missing; given up after the 5 seconds, it
+says "Not saved", and why where the form says it (`data-why-not="Pick who ran it"`). After a pick from a drop-down
 Enter goes on too, instead of opening it again: `SelectContent` and `PopoverContent` give the focus
 back as the list closes, not once it has faded out (`lib/settle-focus.ts`), and no menu, list or
 dialog takes it back from where it has gone by then. A note and a box that searches keep their own Enter. On a page with no `<form>`, put
 `useLongForm` on it and mark the button that saves with `data-save` (one with no such button marks
 what comes next with `data-go-on`); a form that is a page of its own
 asks before it is left with `LeaveGuard`.
+
+**A pick that can be left out.** Enter opens a list and Enter picks the highlighted row, so somebody
+going through a form with Enter picks whatever is first. An optional picker therefore starts with a row
+for nothing ("No order", "None"), highlighted while nothing is picked: `none` on `Select` and
+`SelectField`, `noneLabel` on the search-and-picks. One that has a pick opens on it (`picked` on
+`Command`), so Enter twice never changes it. A list may have a "None" row of its own instead, with a
+value of its own: `Select` passes that on as it is.
+
+A box that adds what is picked to a list and is empty again ("Add an upgrade") has no row for nothing.
+Mark it `data-adds` (`adds` on `SupplierSelect`): Enter passes it by while it is closed, and the
+arrows, Space and a click open it.
+
+**A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
+keep the name in the button's first child.
+
+**Where the focus goes when a window closes.** Back to what opened it, whether or not that was a
+`DialogTrigger` (`useGiveBack`, `lib/give-back.tsx`, in every dialog, sheet and question): from a row of
+a "…" menu, to the menu's button; and if that is gone, as the button on a deleted row is, to the same
+button on the row that took its place, else the nearest thing. Whoever has gone on by then is left
+alone. Don't put the focus back yourself.
 
 **Where a dialog opens.** At its first box, not on a "?" or the corner × (`openAtFirstBox`). Give
 another box `autoFocus` when that is the one to start from. One with nothing in it yet but the × has

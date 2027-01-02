@@ -46,6 +46,7 @@ export function SupplierList({
           id={id}
           value=""
           placeholder={placeholder}
+          adds
           without={[...without, ...value]}
           onChange={(code) => onChange([...value, code])}
         />

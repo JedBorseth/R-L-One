@@ -19,7 +19,12 @@ const entityNames: Record<string, string> = {
   Despatch: "BOL",
   "Draft despatch": "draft BOL",
   CrmTask: "CRM task",
+  Spec: "item",
+  SpecVersion: "item version",
   SpecSample: "sample",
+  SpecDocument: "item document",
+  SpecRoute: "item route",
+  SpecComponent: "component",
   ProductionBooking: "booking",
   ProductionTimer: "timer",
   ReferenceCode: "code",
@@ -53,6 +58,7 @@ const fieldNames: Record<string, string> = {
   priceUnitCode: "price unit",
   currencyCode: "currency",
   buyerCode: "buyer",
+  deliveryCode: "delivery code",
   // Boxes whose label isn't the contract's name in plain letters.
   boardLeadDays: "board lead time",
   boardMinMsf: "board minimum",
@@ -316,6 +322,15 @@ export const wasAnswered = (cause: Cause.Cause<unknown>): boolean => {
 /** `describeError` for a failed RPC's cause: its typed failure, else whatever squashed it. */
 export const describeCause = (cause: Cause.Cause<unknown>, overrides?: ErrorOverrides): string =>
   describeError(Cause.squash(cause), overrides);
+
+/** Whether cancelling something was refused because it is cancelled already: there is no harm done. */
+export const isAlreadyCancelled = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "_tag" in error &&
+  error._tag === "InvalidState" &&
+  "message" in error &&
+  /\bis (?:already )?cancelled\.?$/.test(String(error.message));
 
 /** The message for a failed mutation exit (`useAtomSet(..., { mode: "promiseExit" })`). */
 export function describeExit(

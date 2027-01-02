@@ -51,10 +51,11 @@ export function MoveReasonFields({
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
       <Choice
+        none="No reason given"
         value={value.reason ?? ""}
         onChange={(reason) =>
           onChange({
-            reason: reason as OrderDateReason,
+            reason: reason === "" ? null : (reason as OrderDateReason),
             told: reason === "customer" ? true : value.told,
           })
         }

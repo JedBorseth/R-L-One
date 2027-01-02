@@ -196,19 +196,19 @@ const columns = helper.columns([
       ) : (
         dash
       ),
-    meta: { priority: 1, label: "Customer PO" },
+    meta: { priority: "phone", label: "Customer PO" },
   }),
   helper.accessor((row) => row.salesOrderNo ?? -1, {
     id: "salesOrderNo",
     header: header("Order"),
     cell: (info) => <RecordNo value={info.row.original.salesOrderNo} />,
-    meta: { priority: 2, label: "Order" },
+    meta: { priority: "phone", label: "Order" },
   }),
   helper.accessor((row) => row.despatchNo ?? -1, {
     id: "despatchNo",
     header: header("BOL"),
     cell: (info) => <RecordNo value={info.row.original.despatchNo} />,
-    meta: { priority: 2, label: "BOL" },
+    meta: { priority: "phone", label: "BOL" },
   }),
   helper.accessor((row) => row.creditedInvoiceNo ?? -1, {
     id: "creditedInvoiceNo",
@@ -224,7 +224,7 @@ const columns = helper.columns([
       ) : (
         <RecordNo value={row.creditedInvoiceNo} />
       ),
-    meta: { priority: 2, label: "Credits invoice" },
+    meta: { priority: "phone", label: "Credits invoice" },
   }),
   helper.accessor("itemCount", {
     header: header("Items"),

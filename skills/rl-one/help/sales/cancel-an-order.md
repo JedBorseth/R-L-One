@@ -43,6 +43,8 @@ Only on an open order. Needs `orders.edit` (Sales / CSR, Order desk, Manager, Ad
 ## Good to know
 
 - Cancelling can't be undone.
+- If somebody has cancelled it already, RL One says "Order … is already cancelled" and shows the order
+  as it is now.
 - **Tooling it was to bill.** A die, plates or tooling not invoiced yet is paid by nobody. A quote
   that had it as already paid on this order bills it again. When another order for the item was taken
   without it, the cancelled order says "Tooling for item … is now unbilled" and which order to add it

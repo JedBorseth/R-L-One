@@ -766,7 +766,7 @@ function EditCustomerFields({
                     {(suggestion) => (
                       <f.SelectField
                         label="Tax code"
-                        placeholder="Not set"
+                        none={f.state.value === "" ? "Not set" : undefined}
                         options={taxCodes.options}
                         description={
                           taxCodes.loaded && taxCodes.options.length === 0
