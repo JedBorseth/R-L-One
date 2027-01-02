@@ -12,76 +12,75 @@ import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrderCategory } from "./Purchasing.ts";
 
 /**
- * The operations brief: what needs attention on a day, worked out on the server with the
- * screens' own rules, so everyone who asks (on screen or through Claude) gets one answer. It
- * carries no money, and no contact details but whom to tell of a moved date (`BriefMovedLine`).
+ * What needs attention on a day, by the screens' own rules, so everyone who asks (on screen or
+ * through Claude) gets one answer. No money, and no contact details but whom to tell of a moved
+ * date (`BriefMovedLine`).
  */
 
-/** The most rows a list in the brief holds; its `count` counts them all. */
+/** `count` counts them all. */
 export const BRIEF_ROWS = 50;
-/** How many days of the plan, from `asOf`, are checked against the machines' hours. */
+/** From `asOf`, checked against the machines' hours. */
 export const BRIEF_PLAN_DAYS = 14;
-/** Deliveries due up to this many days after `asOf` are checked. */
+/** After `asOf`. */
 export const BRIEF_DELIVERY_DAYS = 7;
-/** Tasks completed up to this many days before `asOf` are listed. */
+/** Before `asOf`. */
 export const BRIEF_COMPLETED_DAYS = 7;
-/** A task's notes are cut after this many characters, ending in "…". */
+/** In characters, ending in "…". */
 export const BRIEF_NOTE_LENGTH = 300;
 
 export const OperationsBriefInput = Schema.Struct({
-  /** "Today" (the caller's business date). */
+  /** The caller's business date. */
   asOf: IsoDate,
-  /** Rows in each list, at most and by default `BRIEF_ROWS`. */
+  /** In each list; `BRIEF_ROWS` by default. */
   limit: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(BRIEF_ROWS))),
 });
 export type OperationsBriefInput = typeof OperationsBriefInput.Type;
 
-/** A list in the brief: its most urgent rows, and how many there are in all. */
+/** Its most urgent rows, and how many there are in all. */
 const BriefList = <Row extends Schema.Top>(row: Row) =>
   Schema.Struct({ count: Schema.Int, rows: Schema.Array(row) });
-
-// ---------------------------------------------------------------------------
-// CRM tasks
 
 export const BriefTask = Schema.Struct({
   id: RowId,
   customerCode: Schema.String,
   customerName: Schema.String,
-  /** A spec task's item and what it is (its latest version). */
+  /** A spec task's item, at its latest version. */
   specNo: Schema.NullOr(ItemNo),
   specDescription: Schema.NullOr(Schema.String),
-  /** The quote a follow-up chases. */
+  /** That a follow-up chases. */
   quoteNo: Schema.NullOr(Schema.Int),
   quoteReference: Schema.NullOr(Schema.String),
   taskTypeCode: Schema.String,
   taskType: Schema.String,
   dueOn: IsoDate,
-  /** Cut after `BRIEF_NOTE_LENGTH` characters, as is `completionNote`. */
+  /** As is `completionNote`, cut after `BRIEF_NOTE_LENGTH` characters. */
   notes: Schema.String,
   completedAt: Schema.NullOr(Schema.Date),
   completionNote: Schema.String,
 });
 
-/** CRM tasks assigned to the signed-in user. */
 export const BriefTasks = Schema.Struct({
-  /** Open, due before `asOf`, oldest first. */
+  /** Oldest first. */
   overdue: BriefList(BriefTask),
-  /** Open, due on `asOf`. */
   dueToday: BriefList(BriefTask),
-  /** Completed on one of the `BRIEF_COMPLETED_DAYS` days before `asOf` or on it, newest first. */
+  /** Newest first. */
   recentlyCompleted: BriefList(BriefTask),
 });
 
-// ---------------------------------------------------------------------------
-// Jobs
+const LineFields = {
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+};
 
-/** What says which job a row is about. */
 const JobFields = {
   woNo: Schema.Int,
   status: WorksOrderStatus,
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  /** The order line's customer PO, or the order's; empty with neither. */
+  /** The order line's, or the order's. */
   customerPo: Schema.String,
   /** Null for a job for stock. */
   orderNo: Schema.NullOr(Schema.Int),
@@ -92,31 +91,29 @@ const JobFields = {
   dueOn: IsoDate,
   rush: Schema.optionalKey(Schema.Boolean),
   /**
-   * The order line a new date for the job would move (`rescheduleDeliveries`); null for a job
-   * with none, or whose line has call-offs, each with a date of its own.
+   * The order line a new date for the job would move (`rescheduleDeliveries`); null for a job with
+   * none, or whose line has call-offs, each with a date of its own.
    */
   movableLineId: Schema.optionalKey(Schema.NullOr(RowId)),
-  /** Set when a delivery of its order line is due later than we first promised. */
+  /** When a delivery of its order line is due later than we first promised. */
   dateMove: Schema.optionalKey(Schema.NullOr(OrderDateMove)),
 };
 
-/** An open or in-progress job due before `asOf`. */
 export const BriefOverdueJob = Schema.Struct({
   ...JobFields,
   daysLate: Schema.Int,
-  /** Good quantity booked on its last step. */
+  /** Booked on its last step. */
   madeQty: Schema.Number,
-  /** Machine of its first step not done ("outwork": a supplier's); null with none left. */
+  /** Of its first step not done ("outwork": a supplier's). */
   nextMachineCode: Schema.NullOr(Schema.String),
-  /** Earliest planned day of a step still to do; null when none is planned. */
+  /** Earliest, of a step still to do. */
   plannedOn: Schema.NullOr(IsoDate),
 });
 export type BriefOverdueJob = typeof BriefOverdueJob.Type;
 
-/** An open or in-progress job with a step here still to do planned after the job's due date. */
 export const BriefFinishingLate = Schema.Struct({
   ...JobFields,
-  /** The day its last planned step here is planned, and that step's machine. */
+  /** Its last planned step here. */
   plannedFinishOn: IsoDate,
   lastMachineCode: Schema.String,
   daysAfterDue: Schema.Int,
@@ -126,84 +123,70 @@ export const BriefFinishingLate = Schema.Struct({
 export type BriefFinishingLate = typeof BriefFinishingLate.Type;
 
 /**
- * An open order line nobody is making, past its due date or bought in for after it: bought
- * goods, stock, or made and not shipped yet. Its next delivery decides, a call-off's or its own.
+ * An open order line nobody is making, past its due date or bought in for after it: bought goods,
+ * stock, or made and not shipped yet. Its next delivery decides, a call-off's or its own.
  */
 export const BriefLateLine = Schema.Struct({
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   salesOrderLineId: RowId,
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  customerPo: Schema.String,
-  partNo: Schema.String,
-  description: Schema.String,
-  /** Still to ship of the whole line. */
+  ...LineFields,
+  /** Of the whole line. */
   outstanding: Schema.Number,
-  /** Its next delivery's date. */
   dueOn: IsoDate,
   rush: Schema.Boolean,
-  /** As on a job: the line a new date would move; null with call-offs. */
+  /** The line a new date would move; null with call-offs. */
   movableLineId: Schema.NullOr(RowId),
-  /** Days past due on `asOf` when overdue; else the days after due its goods are expected. */
+  /** When not yet overdue, the days after due its goods are expected. */
   daysLate: Schema.Int,
-  /** The PO still to bring its goods, and the last day one is expected; null with none. */
+  /** The PO still to bring its goods, and the last day one is expected. */
   poNo: Schema.NullOr(Schema.Int),
   expectedOn: Schema.NullOr(IsoDate),
-  /** Its job, made and not shipped yet; null for goods we don't make. */
+  /** Made and not shipped yet; null for goods we don't make. */
   madeWoNo: Schema.NullOr(Schema.Int),
 });
 export type BriefLateLine = typeof BriefLateLine.Type;
 
-/** An open order line, or a call-off of one still to ship, due later than we first promised. */
+/** Or a call-off of one still to ship, due later than we first promised. */
 export const BriefMovedLine = Schema.Struct({
   orderNo: Schema.Int,
   lineNo: Schema.Int,
   salesOrderLineId: RowId,
-  /** The call-off that moved; null for the line's own date. */
+  /** Null for the line's own date. */
   callOffSeq: Schema.NullOr(Schema.Int),
-  /** The job making it; null for goods bought in or shipped from stock. */
+  /** Null for goods bought in or shipped from stock. */
   woNo: Schema.NullOr(Schema.Int),
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  customerPo: Schema.String,
-  partNo: Schema.String,
-  description: Schema.String,
+  ...LineFields,
   dateMove: OrderDateMove,
-  /** Days from the day first promised to the day it is due now. */
+  /** From the day first promised to the day it is due now. */
   daysPastPromise: Schema.Int,
-  /**
-   * Who ordered it, to tell them: "" when the order names nobody. The phone and email are "" too
-   * for staff without `contacts.view`.
-   */
+  /** "" when the order names nobody; the phone and email are "" too without `contacts.view`. */
   contactName: Schema.String,
   contactPhone: Schema.String,
   contactEmail: Schema.String,
-  /** What happens next, "" when nobody has said, and whose job it is (`setLateOrderStep`). */
+  /** "" when nobody has said (`setLateOrderStep`). */
   nextStep: Schema.String,
   owner: Schema.NullOr(Schema.String),
-  /** The owner's name; null when nobody of that email has signed in. */
+  /** Null when nobody of that email has signed in. */
   ownerName: Schema.NullOr(Schema.String),
 });
 export type BriefMovedLine = typeof BriefMovedLine.Type;
 
 /**
- * A machine on a day with more work planned than it has hours, as the planning board's row
- * shows it: the machine and those planned on it (`planningResourceCode`), work not done.
+ * As the planning board's row shows it: the machine and those planned on it
+ * (`planningResourceCode`), work not done.
  */
 export const BriefOverloadedDay = Schema.Struct({
-  /** `closed`: work is planned on a day the machine has no hours. */
+  /** `closed`: the machine has no hours that day. */
   problem: Schema.Literals(["over_capacity", "closed"]),
   machineCode: Schema.String,
   machineName: Schema.String,
   day: IsoDate,
-  /** Steps planned that day. */
   operationCount: Schema.Int,
   plannedHours: Schema.Number,
   /** 0 when closed. */
   capacityHours: Schema.Number,
   overHours: Schema.Number,
-  /** A catch-up or overtime day. */
   catchUp: Schema.Boolean,
 });
 export type BriefOverloadedDay = typeof BriefOverloadedDay.Type;
@@ -216,76 +199,63 @@ export const BriefPlanFlags = Schema.Struct({
 });
 
 /**
- * A job that runs by the next working day without its board: not issued, nor enough held for it
- * or free of its stock sheet (`JobBoard.inStock`, the Production Plan's "short").
+ * Runs by the next working day without its board: not issued, nor enough held for it or free of its
+ * stock sheet (`JobBoard.inStock`).
  */
 export const BriefBoardShortage = Schema.Struct({
   ...JobFields,
-  /** Its next step here, and the day it is planned. */
+  /** Here. */
   nextMachineCode: Schema.String,
   plannedOn: IsoDate,
-  /** Where the board is: its state, supplier, PO, when it is due, and the sheets needed and held. */
   board: JobBoard,
 });
 
-/**
- * A job planned to run before what it needs is in: its board, or work a supplier has. The rule is
- * `arrivesAfterRun`.
- */
+/** Planned to run before what it needs is in (`arrivesAfterRun`). */
 export const BriefLateArrival = Schema.Struct({
   ...JobFields,
-  /** `board`: its board; `outwork`: the outside step before the one named. */
+  /** `outwork`: the outside step before the one named. */
   waitsFor: Schema.Literals(["board", "outwork"]),
-  /** The PO it is on; the last to come in when there are several. */
+  /** The last to come in when there are several. */
   poNo: Schema.NullOr(Schema.Int),
-  /** When the last of it is expected. */
+  /** The last of it. */
   expectedOn: IsoDate,
-  /** The first step planned before that, and its day. */
+  /** The first step planned before that. */
   machineCode: Schema.String,
   plannedOn: IsoDate,
-  /** Days between the two. */
+  /** Between the two. */
   daysLate: Schema.Int,
 });
 export type BriefLateArrival = typeof BriefLateArrival.Type;
 
-/** An open or in-progress job whose sheet is not printed, planned or due by the next working day. */
+/** Not printed, and planned or due by the next working day. */
 export const BriefJobSheet = Schema.Struct({
   ...JobFields,
-  /** Earliest planned day of a step still to do; null when none is planned. */
+  /** Earliest, of a step still to do. */
   plannedOn: Schema.NullOr(IsoDate),
   nextMachineCode: Schema.NullOr(Schema.String),
-  /** Due before `asOf`. */
   overdue: Schema.Boolean,
 });
 
-// ---------------------------------------------------------------------------
-// Deliveries
-
 /**
- * - `short_of_stock`: the job's stock and the free stock don't cover what the order line still
- *   has to ship (the delivery schedule's "insufficient");
- * - `no_trip`: it goes on our truck and is planned on no trip.
+ * `short_of_stock`: the job's stock and the free stock don't cover what the order line still has to
+ * ship. `no_trip`: it goes on our truck and is planned on no trip.
  */
 export const BriefDeliveryProblem = Schema.Literals(["short_of_stock", "no_trip"]);
 
-/** A delivery still owed (an order line, or one instalment of a call-off) that may not go out. */
+/** A delivery still owed: an order line, or one instalment of a call-off. */
 export const BriefDeliveryAtRisk = Schema.Struct({
   problems: Schema.Array(BriefDeliveryProblem),
   orderNo: Schema.Int,
   lineNo: Schema.Int,
-  /** The call-off instalment; null for a line without a schedule. */
+  /** Null for a line without a schedule. */
   callOffSeq: Schema.NullOr(Schema.Int),
   dueOn: IsoDate,
-  customerCode: Schema.String,
-  customerName: Schema.String,
-  customerPo: Schema.String,
-  partNo: Schema.String,
-  description: Schema.String,
-  /** Due on this delivery. */
+  ...LineFields,
+  /** Of this delivery. */
   quantity: Schema.Number,
-  /** Everything the line still has to ship, which the stock is measured against. */
+  /** Of the whole line, which the stock is measured against. */
   lineOutstandingQty: Schema.Number,
-  /** On pallets of the line's job, and free. */
+  /** On pallets of the line's job. */
   allocatedStock: Schema.Number,
   freeStock: Schema.Number,
   deliveryMethod: DeliveryMethod,
@@ -296,16 +266,13 @@ export const BriefDeliveryAtRisk = Schema.Struct({
 });
 export type BriefDeliveryAtRisk = typeof BriefDeliveryAtRisk.Type;
 
-// ---------------------------------------------------------------------------
-// Purchase orders
-
-/** An open PO line due before `asOf`. No prices. */
+/** No prices. */
 export const BriefOverduePurchaseOrder = Schema.Struct({
   poNo: Schema.Int,
   lineNo: Schema.Int,
   supplierCode: Schema.String,
   supplierName: Schema.String,
-  /** What it buys; `other` for anything that is not board, roll or a finished item. */
+  /** `other`: not board, roll or a finished item. */
   kind: Schema.Literals(["board", "roll", "finished", "other"]),
   category: PurchaseOrderCategory,
   /** Null for a line described in words only. */
@@ -316,23 +283,19 @@ export const BriefOverduePurchaseOrder = Schema.Struct({
   outstandingQty: Schema.Number,
   dueOn: IsoDate,
   daysLate: Schema.Int,
-  /** The supplier has acknowledged the line. */
   acknowledged: Schema.Boolean,
-  /** The job and sales order it is for; null with none (for stock). */
+  /** Null for stock. */
   woNo: Schema.NullOr(Schema.Int),
   orderNo: Schema.NullOr(Schema.Int),
 });
 
-// ---------------------------------------------------------------------------
-// The brief
-
 /**
- * The brief's sections, each null for staff who may not see it (`BRIEF_PERMISSIONS`): null is
- * "no access", never "nothing to report".
+ * Each section is null for staff who may not see it (`BRIEF_PERMISSIONS`), never for "nothing to
+ * report".
  */
 export const OperationsBrief = Schema.Struct({
   asOf: IsoDate,
-  /** The plant's next normal working day after `asOf` (catch-up days are skipped). */
+  /** Catch-up days are skipped. */
   nextWorkingDay: IsoDate,
   tasks: Schema.NullOr(BriefTasks),
   /** Most days late first. */
@@ -349,35 +312,32 @@ export const OperationsBrief = Schema.Struct({
 });
 export type OperationsBrief = typeof OperationsBrief.Type;
 
-/** Late jobs on their own, for the At risk panel: the brief's own lists. */
+/** For the At risk panel: the brief's own lists. */
 export const JobsAtRisk = Schema.Struct({
-  /** Due on `asOf` or later, but planned to finish after it is due. Most days after due first. */
+  /** Due on `asOf` or later, but planned to finish after. Most days after due first. */
   willBeLate: BriefList(BriefFinishingLate),
-  /** Due before `asOf`. Most days late first. */
+  /** Most days late first. */
   overdue: BriefList(BriefOverdueJob),
-  /**
-   * Jobs planned to run before their board, or work a supplier has, is due in. Soonest run
-   * first.
-   */
+  /** Soonest run first. */
   arrivesLate: Schema.optionalKey(BriefList(BriefLateArrival)),
-  /** The same two lists of open order lines with no job being made: `BriefLateLine`. */
+  /** Open order lines with no job being made. */
   willBeLateLines: Schema.optionalKey(BriefList(BriefLateLine)),
   overdueLines: Schema.optionalKey(BriefList(BriefLateLine)),
   /**
-   * Open order lines and call-offs due later than we first promised, made here or not, on
-   * whatever date they are due now. Those whose customer isn't told yet first, then soonest due.
+   * Open order lines and call-offs due later than we first promised. Those whose customer isn't
+   * told yet first, then soonest due.
    */
   moved: Schema.optionalKey(
     Schema.Struct({
       ...BriefList(BriefMovedLine).fields,
-      /** How many of them the customer hasn't been told of. */
+      /** Of them, the customer hasn't been told. */
       untold: Schema.Int,
     }),
   ),
 });
 export type JobsAtRisk = typeof JobsAtRisk.Type;
 
-/** Who sees each section: the `view` permission of the screens it is read from. */
+/** The `view` permission of the screens it is read from. */
 export const BRIEF_PERMISSIONS = {
   tasks: "sales.view",
   overdueJobs: "production.view",
@@ -391,12 +351,12 @@ export const BRIEF_PERMISSIONS = {
 };
 
 export class BriefRpcs extends RpcGroup.make(
-  /** What needs attention on a day, for the signed-in member of staff. */
+  /** For the signed-in member of staff. */
   Rpc.make("operationsBrief", {
     payload: OperationsBriefInput,
     success: OperationsBrief,
   }),
-  /** The jobs that are late, or will be as planned, by the brief's rules. */
+  /** Late, or will be as planned. */
   Rpc.make("jobsAtRisk", {
     payload: OperationsBriefInput,
     success: JobsAtRisk,

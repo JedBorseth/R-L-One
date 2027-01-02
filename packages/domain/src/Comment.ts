@@ -7,12 +7,10 @@ import { NotFound, RowId, StaffEmail, ValidationFailed } from "./Common.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
- * Comments on records (docs/notifications.md): a conversation kept with a quote, an order, a
- * trip or any other record, like the comments on a Trello card. Writing `@Name` mentions a
- * member of staff, who is notified; everyone already in the conversation hears of replies.
+ * Comments on records (docs/notifications.md). Writing `@Name` mentions a member of staff, who is
+ * notified; everyone already in the conversation hears of replies.
  */
 
-/** The kinds of record that take comments. */
 export const COMMENT_KINDS = [
   "customer",
   "supplier",
@@ -37,13 +35,13 @@ export const CommentKind = Schema.Literals(COMMENT_KINDS);
 export type CommentKind = typeof CommentKind.Type;
 
 /**
- * What reading and writing a kind's comments needs: the permission that opens the record.
- * Commenting changes nothing on the record, so read-only staff may join in too.
+ * The permission that opens the record. Commenting changes nothing on it, so read-only staff may
+ * join in too.
  */
 export const COMMENT_KIND_PERMISSIONS: { readonly [Kind in CommentKind]: Permission } =
   HISTORY_KIND_PERMISSIONS;
 
-/** How a record of each kind is named in a sentence ("a comment on sales order 1234"). */
+/** In a sentence: "a comment on sales order 1234". */
 export const COMMENT_KIND_LABELS: { readonly [Kind in CommentKind]: string } = {
   customer: "customer",
   supplier: "supplier",
@@ -65,12 +63,9 @@ export const COMMENT_KIND_LABELS: { readonly [Kind in CommentKind]: string } = {
   designRequest: "design request",
 };
 
-/** The longest comment, in characters. */
 export const COMMENT_MAX_LENGTH = 4000;
-/** The most people one comment may mention. */
 export const COMMENT_MAX_MENTIONS = 25;
 
-/** Someone a comment mentions. */
 export class CommentMention extends Schema.Class<CommentMention>("CommentMention")({
   email: Schema.String,
   name: Schema.String,
@@ -79,22 +74,19 @@ export class CommentMention extends Schema.Class<CommentMention>("CommentMention
 export class Comment extends Schema.Class<Comment>("Comment")({
   id: RowId,
   kind: CommentKind,
-  /** The record as its page names it (a code, an item number, a document number). */
   key: Schema.String,
   authorEmail: Schema.String,
   authorName: Schema.String,
   body: Schema.String,
-  /** The people it mentions, each written in the body as `@` and their name. */
+  /** Each written in the body as `@` and their name. */
   mentions: Schema.Array(CommentMention),
   createdAt: Schema.Date,
-  /** When its author last changed it; null if never. */
   editedAt: Schema.NullOr(Schema.Date),
 }) {}
 
-/** A comment as posted, and who it mentions that wasn't told because they can't open the record. */
 export class CommentPosted extends Schema.Class<CommentPosted>("CommentPosted")({
   comment: Comment,
-  /** Names of mentioned staff who can't open this kind of record, so got no notification. */
+  /** Mentioned staff who can't open this kind of record, so got no notification. */
   notNotified: Schema.Array(Schema.String),
 }) {}
 
@@ -111,11 +103,11 @@ const Mentions = Schema.Array(StaffEmail).check(Schema.isMaxLength(COMMENT_MAX_M
 export const AddCommentInput = Schema.Struct({
   ...CommentRecord.fields,
   body: CommentBody,
-  /** Work emails of the staff the body mentions. Anyone not in it is ignored. */
+  /** Of the staff the body mentions. Anyone not in it is ignored. */
   mentions: Mentions,
   /**
-   * Sent again after an answer that never came: when it is already the author's last comment
-   * on the record, that one is returned and nobody is told twice.
+   * Sent again after an answer that never came: when it is already the author's last comment on the
+   * record, that one is returned and nobody is told twice.
    */
   again: Schema.optionalKey(Schema.Boolean),
 });
@@ -137,34 +129,33 @@ export type CountCommentsInput = typeof CountCommentsInput.Type;
 export const CommentCount = Schema.Struct({ key: Schema.String, count: Schema.Int });
 
 export class CommentRpcs extends RpcGroup.make(
-  /** A record's comments, oldest first. Needs the permission that opens the record. */
+  /** Oldest first. */
   Rpc.make("listComments", {
     payload: CommentRecord,
     success: Schema.Array(Comment),
     error: Forbidden,
   }),
-  /** How many comments each of `keys` has; records with none are left out. For lists. */
+  /** Records with none are left out. */
   Rpc.make("countComments", {
     payload: CountCommentsInput,
     success: Schema.Array(CommentCount),
     error: Forbidden,
   }),
   /**
-   * Comments on a record. Everyone mentioned who can open it, and everyone who commented
-   * or was mentioned there before, is notified (docs/notifications.md).
+   * Notifies everyone mentioned who can open the record, and everyone in the conversation before.
    */
   Rpc.make("addComment", {
     payload: AddCommentInput,
     success: CommentPosted,
     error: Schema.Union([Forbidden, NotFound, ValidationFailed]),
   }),
-  /** Changes one's own comment. Only people it newly mentions are notified. */
+  /** One's own. Only people it newly mentions are notified. */
   Rpc.make("editComment", {
     payload: EditCommentInput,
     success: CommentPosted,
     error: Schema.Union([Forbidden, NotFound, ValidationFailed]),
   }),
-  /** Deletes one's own comment, and the notifications it sent. */
+  /** One's own, and the notifications it sent. */
   Rpc.make("deleteComment", {
     payload: { id: RowId },
     error: Schema.Union([Forbidden, NotFound]),
@@ -172,8 +163,8 @@ export class CommentRpcs extends RpcGroup.make(
 ).middleware(Authentication) {}
 
 /**
- * The comment's body in pieces, each mention on its own: `@Name` where Name is one of
- * `mentions` (the longest name first, so "@Ann Lee" wins over "@Ann").
+ * Each mention on its own: `@Name` where Name is one of `mentions`, the longest name first, so
+ * "@Ann Lee" wins over "@Ann".
  */
 export const splitMentions = (
   body: string,

@@ -13,53 +13,48 @@ import {
 } from "./Common.ts";
 
 /**
- * Call-off schedules (go-live questionnaire S6, 2026-12-14): an order line, often a blanket
- * quantity, delivered in planned instalments. Each instalment has its own date, quantity and
- * customer reference, shows in the despatch due list on its date, and is despatched (and so
- * invoiced) on its own. The line's works order makes the whole quantity up front and the
- * stock waits on the job's pallets until it is called off (docs/sales.md, "Call-offs").
+ * An order line, often a blanket quantity, delivered in planned instalments (go-live questionnaire
+ * S6), each despatched and so invoiced on its own. The line's works order makes the whole quantity
+ * up front and the stock waits on the job's pallets (docs/sales.md, "Call-offs").
  */
 
 export const CallOffStatus = Schema.Literals(["open", "part_despatched", "despatched"]);
 export type CallOffStatus = typeof CallOffStatus.Type;
 
-/** One instalment of a call-off schedule. */
 export class CallOff extends Schema.Class<CallOff>("CallOff")({
   id: RowId,
-  /** 1, 2, 3 ... in delivery date order. */
+  /** In delivery date order. */
   seq: PositiveInt,
   dueOn: IsoDate,
   quantity: Schema.Number,
-  /** The customer's call-off or release reference. */
+  /** Their call-off or release reference. */
   reference: Schema.String,
   /** On despatch notes that are not cancelled. */
   despatchedQty: Schema.Number,
-  /** Still to deliver: quantity less despatched, never below 0. */
+  /** Never below 0. */
   outstandingQty: Schema.Number,
   status: CallOffStatus,
 }) {}
 
-/** An order line's call-off schedule with the line's balances. */
 export class CallOffSchedule extends Schema.Class<CallOffSchedule>("CallOffSchedule")({
   salesOrderLineId: RowId,
   orderNo: Schema.Int,
-  /** The line's customer PO, or the order's; empty with neither. */
+  /** The line's, or the order's. */
   customerPo: Schema.String,
   lineNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
   lineStatus: Schema.String,
-  /** The line's quantity: the blanket the instalments call off. */
+  /** The blanket the instalments call off. */
   quantity: Schema.Number,
-  /** Despatched against the line, with or without an instalment. */
   despatchedQty: Schema.Number,
-  /** The line's remaining balance: quantity less despatched, never below 0. */
+  /** Never below 0. */
   remainingQty: Schema.Number,
-  /** Total of the instalments. */
+  /** Of the instalments. */
   scheduledQty: Schema.Number,
   /**
-   * Still to be called off: what is left to ship that no instalment covers. An instalment that
-   * shipped over takes the extra from it.
+   * What is left to ship that no instalment covers. An instalment that shipped over takes the extra
+   * from it.
    */
   unscheduledQty: Schema.Number,
   callOffs: Schema.Array(CallOff),
@@ -76,9 +71,9 @@ export const CallOffInput = Schema.Struct({
 export const SetCallOffsInput = Schema.Struct({
   lineId: RowId,
   /**
-   * The whole schedule: instalments left out are deleted (only if nothing was despatched
-   * against them). Together they may not exceed the line's quantity, and an instalment may not
-   * be lowered below what was despatched against it. An empty list removes the schedule.
+   * The whole schedule: instalments left out are deleted (only if nothing was despatched against
+   * them). Together they may not exceed the line's quantity, and none may be lowered below what was
+   * despatched against it. An empty list removes the schedule.
    */
   callOffs: Schema.Array(CallOffInput).check(Schema.isMaxLength(200)),
   /**
@@ -99,7 +94,7 @@ export const SetCallOffsInput = Schema.Struct({
 export type SetCallOffsInput = typeof SetCallOffsInput.Type;
 
 export class CallOffRpcs extends RpcGroup.make(
-  /** The call-off schedules of an order's lines; lines without one are left out. */
+  /** Lines without one are left out. */
   Rpc.make("listCallOffs", {
     payload: { orderNo: PositiveInt },
     success: Schema.Array(CallOffSchedule),

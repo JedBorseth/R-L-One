@@ -9,36 +9,35 @@ import {
 } from "./Common.ts";
 
 /**
- * Numbers and dates that could be right but are probably a slip: a digit or two too many, a price
- * typed in the quantity, a date in the wrong year. Nobody is refused one; whoever saves it is shown the figures and asked "Is that
- * right?" once (docs/surprising-numbers.md). What no number may pass is `LIMITS`.
+ * Numbers and dates that are probably a slip: a digit or two too many, a date in the wrong year.
+ * Nobody is refused one; whoever saves it is asked "Is that right?" once
+ * (docs/surprising-numbers.md). What no number may pass is `LIMITS`.
  */
 
-/** More than this many times what the record explains is asked about: a digit or two too many. */
+/** A digit or two too many. */
 const TIMES = 10;
 
 /**
- * What a box plant's lines stay under, for a number with nothing on record to go by. Set from the
- * records the plant works with: each is a few times the largest of its kind there, so that a big
- * order somebody means asks now and then and an ordinary one never does.
+ * For a number with nothing on record to go by. Each is a few times the largest of its kind in the
+ * plant's records, so an ordinary one never asks.
  */
 export const SANE = {
-  /** Pieces, sheets or pounds on one line, or in one price break. */
+  /** Pieces, sheets or pounds, on a line or in a price break. */
   quantity: 100_000,
-  /** One price, for each of ten or more. */
+  /** For each of ten or more. */
   priceEach: 1_000,
   /** What a line, or a price break, comes to. */
   lineValue: 250_000,
-  /** One charge: a die, plates, freight; and the price of one of something bought singly. */
+  /** A die, plates, freight; or one of something bought singly. */
   charge: 25_000,
-  /** Extra sheets on top of what the boxes take, in %. */
+  /** Extra sheets, in %. */
   oversPct: 50,
 } as const;
 
-/** Up to this many pieces is an ordinary order, however few the item has gone out in before. */
+/** Pieces: up to this an order is ordinary, however few the item has gone out in before. */
 const ORDINARY = 5_000;
 
-/** What one line can't come to: near what the database holds. */
+/** Near what the database holds. */
 const TOO_MUCH = 100_000_000_000;
 
 const number = (n: number) => n.toLocaleString("en-CA", { maximumFractionDigits: 2 });
@@ -46,9 +45,8 @@ const money = (n: number) =>
   `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: n < 10 ? 4 : 2 })}`;
 
 /**
- * What to ask when a typed quantity is far more than the record it belongs to can explain, with
- * the figures; null when it isn't. `explains` is the largest figure on that record, 0 when there
- * is none, and `what` names it: "the 400 in stock".
+ * The question, or null for an ordinary quantity. `explains` is the largest figure on the record it
+ * belongs to, 0 when there is none, and `what` names it: "the 400 in stock".
  */
 export const surprising = (
   typed: number,
@@ -66,33 +64,29 @@ export const surprising = (
   return size > SANE.quantity ? `${number(size)} is a lot, with nothing on record to go by.` : null;
 };
 
-/** More hours than one booking can hold without somebody working round the clock. */
 export const longHours = (hours: number): string | null =>
   hours > 24 ? `${number(hours)} hours is more than a day.` : null;
 
-/** A line of an order, a PO or a quote, and the most its item has been before. */
 export interface LineToDoubt {
-  /** What it is of, as staff know it: an item number. "" when it has none. */
+  /** An item number, or "". */
   readonly name: string;
   readonly quantity: number;
-  /** What one comes to, and the whole line; null for whoever may not see it. */
   readonly each: number | null;
   readonly value: number | null;
-  /** The most of it ever ordered, 0 when it never was. */
+  /** Ever ordered, 0 when it never was. */
   readonly most: number;
-  /** The most one of it has ever cost, 0 when nobody knows. */
+  /** The most one has ever cost, 0 when nobody knows. */
   readonly dearest: number;
 }
 
 /**
- * What a record's new figure is held against: the highest on other records, or what it `stood` at
- * when that is higher. A first figure of 10 explains nothing by itself, so with no other record it
- * counts only once it was past the `sane` one, and so was asked about already.
+ * The highest on other records, or what it `stood` at when that is higher. A first figure of 10
+ * explains nothing by itself, so with no other record it counts only once it was past the `sane`
+ * one, and so was asked about already.
  */
 export const onRecord = (others: number, stood: number, sane: number): number =>
   others > 0 || stood > sane ? Math.max(others, stood) : 0;
 
-/** What is surprising about a line, a sentence each; none for an ordinary one. */
 export const doubtsAbout = (line: LineToDoubt): ReadonlyArray<string> => {
   const { name, quantity, each, value, most, dearest } = line;
   const it = name === "" ? "it" : name;
@@ -120,13 +114,11 @@ export const doubtsAbout = (line: LineToDoubt): ReadonlyArray<string> => {
   return doubts;
 };
 
-/** What is surprising about one charge; null for an ordinary one. */
 export const doubtfulCharge = (what: string, amount: number): string | null =>
   Math.abs(amount) > SANE.charge
     ? `${what} at ${money(Math.abs(amount))} is a lot for one charge.`
     : null;
 
-/** What a quote's box calls the extra sheets: a question names the box it is about. */
 export type OversWord = "overs" | "spoilage";
 
 export const doubtfulOvers = (pct: number, word: OversWord = "overs"): string | null =>
@@ -134,31 +126,29 @@ export const doubtfulOvers = (pct: number, word: OversWord = "overs"): string | 
     ? `${number(pct)}% ${word} is a lot: ${number(pct)} extra sheets for every 100 the job needs.`
     : null;
 
-/** Why overs can't be taken: more extra sheets than the job itself needs. */
+/** More extra sheets than the job itself needs. */
 export const tooManyOvers = (pct: number, word: OversWord = "overs"): string | null =>
   pct > LIMITS.overs
     ? `${number(pct)}% ${word} is too much. It can be at most ${number(LIMITS.overs)}%`
     : null;
 
-/** Why a line can't be taken: its quantity and price each pass, but together can't be meant. */
+/** Its quantity and price each pass, but together can't be meant. */
 export const tooMuchForOneLine = (quantity: number, price: number, value = quantity * price) =>
   value < TOO_MUCH
     ? null
     : `${number(quantity)} at ${money(price)} is too much for one line. Check the quantity and the price`;
 
-/** One price of a quote: what it is for, and what it comes to. */
 export interface BreakToDoubt {
   readonly quantity: number;
   /**
-   * The price quoted, and what the quote works out at; null for whoever may not see them. What it
-   * works out at is null too when the costs behind it are only part of the real ones.
+   * Null for whoever may not see them; what it works out at is null too when the costs behind it
+   * are only part of the real ones.
    */
   readonly unitPrice: number | null;
   readonly calcUnitPrice: number | null;
   readonly total: number | null;
 }
 
-/** What is surprising about one price of a quote, a sentence each. */
 export const doubtsAboutBreak = (b: BreakToDoubt): ReadonlyArray<string> => {
   const each = b.unitPrice ?? 0;
   const worked = b.calcUnitPrice ?? 0;
@@ -180,7 +170,7 @@ export const doubtsAboutBreak = (b: BreakToDoubt): ReadonlyArray<string> => {
   ];
 };
 
-/** Why a quote can't be kept: a number on it is past what one may be. */
+/** A number on it is past what one may be. */
 export const tooMuchOnQuote = (
   breaks: ReadonlyArray<BreakToDoubt & { readonly deliveredUnitPrice: number | null }>,
   charges: ReadonlyArray<{ readonly label: string; readonly amount: number }>,
@@ -203,14 +193,14 @@ export const tooMuchOnQuote = (
 };
 
 /**
- * The days a document's date stays within, seen from today. Terms and month ends are well inside
- * them; a date typed with the wrong year is not.
+ * Days, seen from today. Terms and month ends are well inside them; a date typed with the wrong
+ * year is not.
  */
 export const SANE_DATE = { ahead: 60, back: 366 } as const;
 
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 
-/** What is surprising about the date of a document, which `what` names; null for an ordinary one. */
+/** `what` names the document's date. */
 export const doubtfulDate = (what: string, date: string, today: string): string | null => {
   const days = dayNumber(date) - dayNumber(today);
   return days > SANE_DATE.ahead
@@ -220,11 +210,9 @@ export const doubtfulDate = (what: string, date: string, today: string): string 
       : null;
 };
 
-/** What is surprising about the day something not yet here is due; null when it is still to come. */
 export const doubtfulDue = (date: string, today: string): string | null =>
   date < today ? `The due date ${dateText(date)} has already passed.` : null;
 
-/** The most doubts one question lists. */
 const SHOWN = 4;
 
 /** The doubts as one question, to ask once; null when there are none. */
@@ -236,21 +224,19 @@ export const questionOf = (doubts: ReadonlyArray<string>): string | null => {
 };
 
 /**
- * A save holds a number that is probably a slip, and nothing was saved: ask `question`, which has
- * the figures, and send the save again with it in `SAID_YES_HEADER` if the answer is yes.
+ * Nothing was saved: ask `question`, and send the save again with it in `SAID_YES_HEADER` if the
+ * answer is yes.
  */
 export class NeedsConfirming extends Schema.TaggedError<NeedsConfirming>()("NeedsConfirming", {
   question: Schema.String,
 }) {}
 
-/** Carries the questions whoever is saving said yes to (`encodeSaidYes`). */
 export const SAID_YES_HEADER = "x-rl-one-said-yes";
 
 /** Headers hold plain letters only. */
 export const encodeSaidYes = (questions: ReadonlyArray<string>) =>
   encodeURIComponent(JSON.stringify(questions));
 
-/** The questions in the header; none when it is missing or nonsense. */
 export const decodeSaidYes = (header: string | undefined): ReadonlyArray<string> => {
   if (header === undefined) return [];
   try {
