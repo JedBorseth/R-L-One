@@ -335,7 +335,8 @@ function IssueMaterialForm({
   // A sample's stock sheet picker waits for this line, so its own first pick doesn't race it.
   const [started, setStarted] = useState(false);
   // Filling in the sheets under someone already in the box unmarks the number there, and 200
-  // typed then would be added to it. Marked again, what they type replaces it.
+  // typed then would be added to it. Marked again, what they type replaces it. Not once they have
+  // typed: a key is drawn before the sheets are, and the 1 of 12 would be marked for the 2 to replace.
   const filledIn = useRef(false);
   useLayoutEffect(() => {
     if (!filledIn.current) return;
@@ -671,6 +672,9 @@ function IssueMaterialForm({
                   edit(line.key, { ...patch, quantity: suggest(patch.partId, left) });
                 }
               }}
+              onTyping={() => {
+                filledIn.current = false;
+              }}
               onRemove={() => remove(line.key)}
             />
           ))}
@@ -813,6 +817,7 @@ function LineRow({
   issuedAs,
   removable,
   onChange,
+  onTyping,
   onRemove,
 }: {
   readonly job: WorksOrder;
@@ -828,6 +833,8 @@ function LineRow({
   readonly issuedAs: string | undefined;
   readonly removable: boolean;
   readonly onChange: (patch: { partId?: number | null; quantity?: number | undefined }) => void;
+  /** A key is in the sheets, also one that leaves them as they were (9 typed over a 9). */
+  readonly onTyping: () => void;
   readonly onRemove: () => void;
 }) {
   const id = `issue-board-${line.key}`;
@@ -904,6 +911,7 @@ function LineRow({
             className="tabular"
             disabled={done}
             value={line.quantity ?? ""}
+            onInput={onTyping}
             onChange={(e) =>
               onChange({
                 quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,

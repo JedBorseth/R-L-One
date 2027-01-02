@@ -467,6 +467,52 @@ export const withCustomDie = <I extends DieInputs>(I: I): I => {
 export const customBlankNow = (I: Pick<CustomInputs, "style" | "dims" | "board">) =>
   customSuggestBlank(I.style, I.dims, I.board[0]?.board?.flute ?? "C");
 
+/** To the sixteenth, as blanks are kept. */
+const sameSize = (a: number, b: number) => Math.abs(a - b) < 1 / 32;
+
+/**
+ * The blank the quote still holds though its size, style or flute has changed since, with the one
+ * it makes now; null when they agree, and where the screen suggests none (a die cut, other styles).
+ */
+export const customOldBlank = (
+  I: Pick<CustomInputs, "style" | "dieRef" | "dims" | "board" | "blank">,
+) => {
+  const now = customDieCut(I) ? null : customBlankNow(I);
+  if (!I.blank || !now) return null;
+  return sameSize(I.blank.w, now.w) && sameSize(I.blank.l, now.l) ? null : { held: I.blank, now };
+};
+
+const OLD_BLANK = "The blank on this quote, ";
+const oldBlankText = ({ held, now }: NonNullable<ReturnType<typeof customOldBlank>>): string =>
+  `${OLD_BLANK}${dimsText(held.w, held.l)} in, and its sheet are for an earlier size, style or flute. The box now makes a blank of ${dimsText(now.w, now.l)} in. Until the quote takes the new one, its item is made with the old one.`;
+
+/** Converting asks about this warning too. */
+export const isOldBlank = (warning: string): boolean => warning.startsWith(OLD_BLANK);
+
+/**
+ * The first line cut to the blank the box makes now: a sheet that was the old blank becomes the new
+ * one, any other sheet stays with as many out as it gives. One the new blank doesn't fit becomes a
+ * sheet of that size, no longer the stock sheet it was.
+ */
+export const withBlankNow = (I: CustomInputs): CustomInputs => {
+  const old = customOldBlank(I);
+  const [line, ...rest] = I.board;
+  if (!old) return I;
+  const { held, now } = old;
+  if (!line) return { ...I, blank: now };
+  const toSize = sameSize(line.sheetW, held.w) && sameSize(line.sheetL, held.l);
+  const outs = toSize ? 0 : customOutsOnSheet(now, line.sheetW, line.sheetL);
+  const { stock: _stock, ...own } = line;
+  return {
+    ...I,
+    blank: now,
+    board: [
+      outs > 0 ? { ...line, outs } : { ...own, sheetW: now.w, sheetL: now.l, outs: 1 },
+      ...rest,
+    ],
+  };
+};
+
 /**
  * The outs on the first line above what its sheet gives of the blank on the screen: the piece its
  * die cuts, else the one the box's size makes. A quote that shows neither is held to nothing.
@@ -905,6 +951,8 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
       warn(name, "counted per sheet, but the quote has no board lines.");
     }
   });
+  const oldBlank = customOldBlank(I);
+  if (oldBlank) warnings.push(oldBlankText(oldBlank));
   const heavy = breaks.find((b) => b.figures.labourSharePct >= LABOUR_HEAVY_PCT);
   if (heavy) {
     const { labourSharePct, labourHrs } = heavy.figures;

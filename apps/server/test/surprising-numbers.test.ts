@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { RpcClient, RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { StockLedger } from "../src/shared/StockLedger.ts";
 import { fixtures, signedIn, testLayer } from "./support.ts";
 
 /** "Is that right?" (docs/surprising-numbers.md): asked by the server, so no screen can skip it. */
@@ -323,6 +324,43 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks at convert about a blank left from an earlier size", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const made = yield* client.createQuote({ quoteType: "custom", customerCode }).pipe(signedIn);
+      const { quoteNo } = made;
+      const inputs = made.inputs as { readonly board: ReadonlyArray<Record<string, unknown>> };
+      const save = (L: number) =>
+        client
+          .saveQuote({
+            quoteNo,
+            inputs: {
+              ...inputs,
+              style: "RSC",
+              dims: { L, W: 10, D: 8 },
+              blank: { w: 18.375, l: 45.75 },
+              board: [
+                { ...inputs.board[0], sheetW: 18.375, sheetL: 45.75, outs: 1, costPerSheet: 1 },
+              ],
+              columns: { mode: "qty", values: [1000] },
+            },
+          })
+          .pipe(signedIn);
+      // Kept with no question: the price was given on that sheet.
+      yield* save(14);
+      const convert = client.convertQuote({ quoteNo });
+      const asked = yield* question(convert);
+      expect(asked).toContain("18.375 × 45.75 in, and its sheet are for an earlier size");
+      expect(asked).toContain("now makes a blank of 18.375 × 49.75 in");
+      yield* save(12);
+      const { specNo } = yield* convert.pipe(signedIn);
+      expect(yield* client.getSpec({ specNo }).pipe(signedIn)).toMatchObject({
+        blankWidth16ths: 294,
+        blankLength16ths: 732,
+      });
+    }),
+  );
+
   it.effect("asks at convert only about the quantity being made", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;
@@ -391,6 +429,74 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
       yield* client
         .updateSpecVersion({ specNo, versionNo: 1, description: "ZZ pad 2" })
         .pipe(signedIn);
+    }),
+  );
+
+  it.effect("asks about far more sheets than a job needs, and a yes issues them once", () =>
+    Effect.gen(function* () {
+      const { client, customerCode, spec } = yield* setup;
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const own = yield* fixtures.boardPart();
+      // Cut two at a time from its own sheet, and fifteen from one twice as long and as wide.
+      const big = yield* fixtures.boardPart(undefined, 1536, 2560);
+      for (const board of [own, big]) {
+        yield* ledger.receive({
+          type: "adjustment",
+          partId: board.partId,
+          quantity: 9_000,
+          unitCost: 1,
+          reference: "ZZ test board",
+        });
+      }
+      const job = (quantity: number) =>
+        client.createStockWorksOrder({ partId, quantity, dueOn: DUE }).pipe(
+          signedIn,
+          Effect.map((made) => made.woNo),
+        );
+      const issued = (woNo: number) =>
+        client.getWorksOrder({ woNo }).pipe(
+          signedIn,
+          Effect.map((found) => found.materialIssues.map((i) => i.quantity)),
+        );
+
+      // No board on the item: what the job needs isn't known, so there is nothing to ask.
+      const unknown = yield* job(16);
+      yield* client
+        .issueMaterial({ woNo: unknown, partId: own.partId, quantity: 912 })
+        .pipe(signedIn);
+
+      yield* sql`
+        UPDATE spec_versions
+        SET stock_board_part_id = ${own.partId}, number_out_deckle = 2, number_out_chop = 1
+        WHERE id = ${spec.specVersionId}
+      `;
+      // Sixteen boxes are 8 sheets, 9 with the overage.
+      const woNo = yield* job(16);
+      yield* client.issueMaterial({ woNo, partId: own.partId, quantity: 12 }).pipe(signedIn);
+      const more = client.issueMaterial({
+        woNo,
+        partId: own.partId,
+        quantity: 900,
+        idempotencyKey: `zz-too-many-${woNo}`,
+      });
+      const asked = yield* question(more);
+      expect(asked).toBe(`Job ${woNo} needs 9 sheets. This makes 912 issued.`);
+      expect(yield* issued(woNo)).toEqual([12]);
+      yield* more.pipe(sayingYes(asked));
+      // The same press again, its answer lost: nothing more is issued, so nothing is asked.
+      yield* more.pipe(signedIn);
+      expect((yield* issued(woNo)).toSorted((a, b) => a - b)).toEqual([12, 900]);
+
+      // Three of the big sheets, the overage included, are the whole job's: twenty are 60 of its own.
+      const other = yield* job(16);
+      const bigOnes = (quantity: number) =>
+        client.issueMaterial({ woNo: other, partId: big.partId, quantity, substitute: true });
+      yield* bigOnes(2).pipe(signedIn);
+      expect(yield* question(bigOnes(18))).toBe(
+        `Job ${other} needs 9 sheets. This makes 60 issued, counted in its own sheets.`,
+      );
     }),
   );
 });

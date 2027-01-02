@@ -219,16 +219,8 @@ export const partitionSheetPlan = (
   };
 };
 
-/**
- * For a partition cut together, as `blanksOnSheet` answers for a blank; null for any other item,
- * whose blank says how many fit. A die cuts what the die cuts, whatever sheet it is on, as long as
- * the sheet takes the die.
- */
-export const partitionsOnSheet = (
-  p: SpecPartition | null | undefined,
-  widthIn: number,
-  lengthIn: number,
-): {
+/** As `blanksOnSheet` answers for a blank. */
+interface PartitionsOnSheet {
   readonly up: number;
   readonly across: number;
   readonly down: number;
@@ -236,16 +228,29 @@ export const partitionsOnSheet = (
   readonly usedPct: number;
   /** "3 rows of 2 long + 4 short"; "" when none fits. */
   readonly text: string;
-} | null => {
-  if (!p || !cutTogether(p)) return null;
+}
+
+/**
+ * Whole partitions (`key` "set"), or pieces of one kind, on a sheet. A die cuts what the die cuts,
+ * whatever sheet it is on, as long as the sheet takes the die.
+ */
+const onSheet = (
+  p: SpecPartition,
+  key: string,
+  widthIn: number,
+  lengthIn: number,
+): PartitionsOnSheet => {
   if (p.method === "diecut") {
-    const set = p.sheets.find((s) => s.key === "set");
-    const [dieW, dieL] = [set?.dieWidthIn ?? 0, set?.dieLengthIn ?? 0];
+    const on = p.sheets.find((s) => s.key === key);
+    const [dieW, dieL] = [on?.dieWidthIn ?? 0, on?.dieLengthIn ?? 0];
     const [needW, needL] =
-      dieW > 0 && dieL > 0 ? [dieW, dieL] : [set?.widthIn ?? 0, set?.lengthIn ?? 0];
+      dieW > 0 && dieL > 0 ? [dieW, dieL] : [on?.widthIn ?? 0, on?.lengthIn ?? 0];
     const takes = needW <= widthIn + 0.03125 && needL <= lengthIn + 0.03125;
-    const up = set && takes ? set.up : 0;
-    const area = p.pieces.reduce((a, x) => a + x.perUnit * x.heightIn * x.lengthIn, 0);
+    const up = on && takes ? on.up : 0;
+    const area = p.pieces.reduce(
+      (a, x) => a + (key === "set" ? x.perUnit : x.key === key ? 1 : 0) * x.heightIn * x.lengthIn,
+      0,
+    );
     return {
       up,
       across: 1,
@@ -255,7 +260,7 @@ export const partitionsOnSheet = (
       usedPct: up > 0 ? ((up * area) / (widthIn * lengthIn)) * 100 : 0,
     };
   }
-  const nest = partitionNest(p, "set", widthIn, lengthIn);
+  const nest = partitionNest(p, key, widthIn, lengthIn);
   return {
     up: nest.up,
     across: nest.strips ?? 1,
@@ -265,6 +270,26 @@ export const partitionsOnSheet = (
     text: nest.text,
   };
 };
+
+/**
+ * For a partition cut together; null for any other item, whose blank says how many fit. Its blank
+ * is one long piece, which says nothing about how many whole partitions a sheet carries.
+ */
+export const partitionsOnSheet = (
+  p: SpecPartition | null | undefined,
+  widthIn: number,
+  lengthIn: number,
+): PartitionsOnSheet | null => (p && cutTogether(p) ? onSheet(p, "set", widthIn, lengthIn) : null);
+
+/**
+ * Of what the item's number out counts: whole partitions when they are cut together, else its
+ * first kind of piece.
+ */
+export const partitionFirstOnSheet = (
+  p: SpecPartition,
+  widthIn: number,
+  lengthIn: number,
+): PartitionsOnSheet => onSheet(p, partitionSheetKeys(p)[0] ?? "set", widthIn, lengthIn);
 
 export interface PartitionItemSheet {
   readonly widthIn: number;

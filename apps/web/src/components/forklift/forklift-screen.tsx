@@ -22,12 +22,13 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { ItemFlags } from "@/components/item-flags";
 import { describeFailure } from "@/components/production/status";
-
+import { palletNumber } from "@/components/stock/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
+import { useTakesScans } from "@/lib/scans";
 import { useTouchScreen } from "@/lib/touch-screen";
 import { cn } from "@/lib/utils";
 import {
@@ -67,7 +68,14 @@ export function ForkliftScreen() {
       ? result.previousSuccess.value.value
       : null;
   const { can, canCall } = useAccess();
-  const [moving, setMoving] = useState(false);
+  /** Move a pallet is open: on the pallet whose tag was scanned, or asking for one. */
+  const [moving, setMoving] = useState<{ readonly palletId: number | null } | null>(null);
+  const canMove = canCall("movePallet");
+  // A load tag scanned here is a pallet to move, without opening the window first.
+  useTakesScans((code) => {
+    const palletId = canMove ? palletNumber(code) : null;
+    return palletId === null ? null : () => setMoving({ palletId });
+  });
   const [sound, setSound] = useSound();
   useChime(board, sound);
 
@@ -90,12 +98,12 @@ export function ForkliftScreen() {
               </Link>
             </Button>
           )}
-          {canCall("movePallet") && (
+          {canMove && (
             <Button
               variant="outline"
               size="lg"
               className="h-14 text-lg"
-              onClick={() => setMoving(true)}
+              onClick={() => setMoving({ palletId: null })}
             >
               <ForkliftIcon />
               Move a pallet
@@ -113,7 +121,12 @@ export function ForkliftScreen() {
           </Button>
         </div>
       </header>
-      <MovePalletDialog open={moving} onOpenChange={setMoving} touch />
+      <MovePalletDialog
+        open={moving !== null}
+        onOpenChange={(open) => !open && setMoving(null)}
+        startWith={moving?.palletId ?? null}
+        touch
+      />
       {board === null ? (
         AsyncResult.isFailure(result) ? (
           <p className="text-critical-ink">The Forklift screen could not be loaded. Try again.</p>

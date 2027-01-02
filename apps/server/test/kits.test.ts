@@ -7,6 +7,7 @@ import {
   ProductionRpcs,
   PurchasingRpcs,
   SalesOrderRpcs,
+  type SpecKit,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -163,6 +164,51 @@ layer(TestLive)("kit RPCs", (it) => {
         .setSpecComponents({ specNo: kit.specNo, components: [] })
         .pipe(Effect.flip);
       expect(frozen._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("costs a kit's own steps, and names a machine with no rate only for one of them", () =>
+    Effect.gen(function* () {
+      const { sql, kit, kits, machine } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      // A second step, done by a supplier, on a machine nobody has put a rate on.
+      const supplierStep = yield* fixtures.machine();
+      yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${supplierStep}`;
+      yield* sql`
+        INSERT INTO spec_route_ops
+          (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators, outside_process_code)
+        VALUES (${kit.specVersionId}, 20, ${supplierStep}, 30, 250, 4, 'PRINT')
+      `;
+      const labourOf = (spec: SpecKit) => spec.costs.find((c) => c.quantity === 500)?.labourEach;
+      const rated = yield* kits.getSpecKit({ specNo: kit.specNo });
+      expect(labourOf(rated)).toBe(1.6);
+      expect(rated.unratedMachines).toEqual([]);
+      // With a rate on its machine, the supplier's step is still no labour of ours.
+      yield* sql`UPDATE machines SET labour_rate = 80 WHERE code = ${supplierStep}`;
+      expect(labourOf(yield* kits.getSpecKit({ specNo: kit.specNo }))).toBe(1.6);
+      yield* sql`UPDATE machines SET labour_rate = 0 WHERE code = ${supplierStep}`;
+
+      // The kit's job says the same.
+      const created = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 500,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const woNo = created.line.worksOrderNo!;
+      expect(yield* kits.getKitProgress({ woNo })).toMatchObject({
+        labourEach: 1.6,
+        unratedMachines: [],
+      });
+      yield* sql`UPDATE machines SET labour_rate = 0, description = 'ZZ Labour' WHERE code = ${machine}`;
+      expect(yield* kits.getKitProgress({ woNo })).toMatchObject({
+        labourEach: 0,
+        unratedMachines: ["ZZ Labour"],
+      });
+      expect(yield* kits.getKitProgress({ woNo }).pipe(asRoles(["shopfloor"]))).toMatchObject({
+        labourEach: null,
+        unratedMachines: [],
+      });
     }),
   );
 

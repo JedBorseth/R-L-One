@@ -86,7 +86,7 @@ export function PrintTagButton({
         variant="outline"
         className={cn(
           bigButton,
-          "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2",
+          "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2 text-left whitespace-normal",
           className,
         )}
         onClick={() => setOpen(true)}

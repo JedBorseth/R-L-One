@@ -4,6 +4,7 @@ import type { SpecPartition } from "../src/PartitionPieces.ts";
 import {
   type PartitionItemSheet,
   partitionDocket,
+  partitionFirstOnSheet,
   partitionNumberOut,
   partitionsOnSheet,
   partitionWorking,
@@ -87,6 +88,33 @@ describe("partitionNumberOut", () => {
     // sets. Across the 70 would give 2 × 5 = 10.
     expect(outOf(six, sheet(70, 40)).first.up).toBe(9);
     expect(partitionsOnSheet(six, 70, 12)).toMatchObject({ up: 2, turned: true });
+  });
+
+  it("lays an item's sheet out with what its number out counts", () => {
+    // Twelve long pieces would come off it: six whole partitions do.
+    expect(partitionFirstOnSheet(six, 24, 70)).toMatchObject({ up: 6, across: 3, down: 2 });
+    expect(partitionFirstOnSheet(slotted(8, [1, 15], [2, 10], false), 24, 45).up).toBe(9);
+    // A die cuts what it cuts, on any sheet that takes it.
+    const die = (together: boolean, key: string): SpecPartition => ({
+      ...slotted(8, [1, 15], [2, 10], together),
+      method: "diecut",
+      sheets: [
+        {
+          key,
+          label: "ZZ",
+          widthIn: 24,
+          lengthIn: 40,
+          up: 2,
+          stock: false,
+          rollWidthIn: null,
+          dieWidthIn: 23,
+          dieLengthIn: 39,
+        },
+      ],
+    });
+    expect(partitionFirstOnSheet(die(true, "set"), 48, 80).up).toBe(2);
+    expect(partitionFirstOnSheet(die(false, "long"), 48, 80).up).toBe(2);
+    expect(partitionFirstOnSheet(die(false, "long"), 20, 80).up).toBe(0);
   });
 
   it("counts long and short pieces cut from different sheets apart", () => {

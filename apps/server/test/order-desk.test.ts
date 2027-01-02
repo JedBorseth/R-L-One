@@ -332,7 +332,7 @@ layer(
       yield* ship(customer, [second.line], 400);
       const refused = yield* orders.cancelSalesOrder({ orderNo }).pipe(Effect.flip);
       expect(refused).toMatchObject({ _tag: "InvalidState" });
-      expect((refused as { message: string }).message).toContain(`line ${second.line.lineNo}`);
+      expect((refused as { message: string }).message).toContain(`Line ${second.line.lineNo}`);
       const kept = yield* orders.getSalesOrder({ orderNo });
       expect(kept.lines.map((l) => l.status)).toEqual(["open", "open"]);
 
@@ -345,6 +345,13 @@ layer(
       const whole = yield* order(customer);
       const gone = yield* orders.cancelSalesOrder({ orderNo: whole.order.orderNo });
       expect(gone.status).toBe("cancelled");
+      // Cancelled again, it says that it is.
+      const again = yield* orders
+        .cancelSalesOrder({ orderNo: whole.order.orderNo })
+        .pipe(Effect.flip);
+      expect(again).toMatchObject({
+        message: `Order ${whole.order.orderNo} is already cancelled`,
+      });
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* sql<{ status: string }>`
         SELECT status FROM works_orders WHERE wo_no = ${whole.line.worksOrderNo}
@@ -430,7 +437,9 @@ layer(
         VALUES (${customer}, ${made.orderNo}, 'LATE', ${DUE})
       `.pipe(Effect.orDie);
       const complained = yield* orders.changeOrderCustomer(change).pipe(Effect.flip);
-      expect((complained as { message: string }).message).toMatch(/^complaint \d+ names it/);
+      expect((complained as { message: string }).message).toMatch(
+        new RegExp(`^Complaint \\d+ names order ${made.orderNo}, `),
+      );
 
       yield* ship(customer, [line], 400);
       const shipped = yield* orders.changeOrderCustomer(change).pipe(Effect.flip);
