@@ -1,6 +1,5 @@
 import {
   businessDate,
-  type IsoDate,
   QuoteRpcs,
   type QuoteTypeId,
   type UpsertPriceBookInput,
@@ -9,7 +8,10 @@ import { isRecord, mergeRates, quoteEngines } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { addDays, seedUserId } from "./catalogue.ts";
+import { addDays } from "../production/Calendar.ts";
+import { groupBy } from "../shared/groupBy.ts";
+import type { Payloads } from "../shared/payload.ts";
+import { seedUserId } from "./catalogue.ts";
 
 /**
  * Quoting for the seed (docs/quoting.md): two made-up board price books and a dozen quotes
@@ -108,73 +110,64 @@ const board = (bookCode: string, wall: "SW" | "DW" = "SW", flute = wall === "SW"
 });
 
 /**
- * The seed's machine for each rate row that runs on one, by rates key: rows of a keyed array
- * (`arrays`), entries of a keyed object (`objects`), and plain machine-code fields (`fields`).
+ * The seed's machine for each rate row that runs on one, by rates key: the rows of a list or an
+ * object by their key, or a plain machine-code field.
  */
 const RATE_MACHINES: Readonly<
-  Record<
-    string,
-    {
-      readonly arrays?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-      readonly objects?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-      readonly fields?: Readonly<Record<string, string>>;
-    }
-  >
+  Record<string, Readonly<Record<string, string | Readonly<Record<string, string>>>>>
 > = {
   boxes: {
-    arrays: {
-      machines: {
-        sheeter: "SLIT1",
-        guillotine: "SLIT1",
-        slitter: "SLIT1",
-        aopack: "ASSY1",
-        jumbo: "FFG66",
-        jumboprint: "FFG66",
-        rotary: "RDC66",
-        flatbed: "FDC1",
-        laminator: "ASSY1",
-        stapling: "STCH1",
-        gluing: "GLUE1",
-      },
+    machines: {
+      sheeter: "SLIT1",
+      guillotine: "SLIT1",
+      slitter: "SLIT1",
+      aopack: "ASSY1",
+      jumbo: "FFG66",
+      jumboprint: "FFG66",
+      rotary: "RDC66",
+      flatbed: "FDC1",
+      laminator: "ASSY1",
+      stapling: "STCH1",
+      gluing: "GLUE1",
     },
-    fields: { stripMachineCode: "ASSY1" },
+    stripMachineCode: "ASSY1",
   },
   partition: {
-    objects: {
-      machines: {
-        sheeter: "SLIT1",
-        guillotine: "SLIT1",
-        slotter: "SLOT1",
-        rotary: "RDC66",
-        flatbed: "FDC1",
-      },
+    machines: {
+      sheeter: "SLIT1",
+      guillotine: "SLIT1",
+      slotter: "SLOT1",
+      rotary: "RDC66",
+      flatbed: "FDC1",
     },
-    fields: { manualMachineCode: "ASSY1", stripMachineCode: "ASSY1" },
+    manualMachineCode: "ASSY1",
+    stripMachineCode: "ASSY1",
   },
-  sheeter: { fields: { sheeterMachineCode: "SLIT1", laminatorMachineCode: "ASSY1" } },
-  lamination: { fields: { machineCode: "ASSY1" } },
-  kitting: { fields: { machineCode: "ASSY1" } },
+  sheeter: { sheeterMachineCode: "SLIT1", laminatorMachineCode: "ASSY1" },
+  lamination: { machineCode: "ASSY1" },
+  kitting: { machineCode: "ASSY1" },
   custom: {
-    arrays: {
-      workcenters: {
-        wc_cnc: "FDC1",
-        wc_laser: "FDC1",
-        wc_flatbed: "FDC1",
-        wc_rotary: "RDC66",
-        wc_ffg: "FFG66",
-        wc_slitter: "SLIT1",
-        wc_stitch: "STCH1",
-        wc_partition: "ASSY1",
-        wc_glue: "GLUE1",
-        wc_assembly: "ASSY1",
-        wc_pack: "ASSY1",
-      },
+    workcenters: {
+      wc_cnc: "FDC1",
+      wc_laser: "FDC1",
+      wc_flatbed: "FDC1",
+      wc_rotary: "RDC66",
+      wc_ffg: "FFG66",
+      wc_slitter: "SLIT1",
+      wc_stitch: "STCH1",
+      wc_partition: "ASSY1",
+      wc_glue: "GLUE1",
+      wc_assembly: "ASSY1",
+      wc_pack: "ASSY1",
     },
   },
 };
 
-const codeOf = (v: unknown) =>
-  isRecord(v) && typeof v.machineCode === "string" ? v.machineCode : null;
+const rowsIn = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+  Array.isArray(value) ? value.filter(isRecord) : [];
+const recordOf = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+/** A row that is there and names no machine. */
+const free = (row: unknown) => isRecord(row) && typeof row.machineCode !== "string";
 
 /**
  * Links every rate row the seed knows a machine for, and that names none, to that machine.
@@ -182,49 +175,44 @@ const codeOf = (v: unknown) =>
  */
 const linkRateMachines = Effect.gen(function* () {
   const client = yield* RpcTest.makeClient(QuoteRpcs);
-  const setup = yield* client.getQuotingSetup();
+  const { rates } = yield* client.getQuotingSetup();
   let linked = 0;
   for (const [ratesKey, plan] of Object.entries(RATE_MACHINES)) {
     const engine = quoteEngines().find((e) => e.ratesKey === ratesKey);
     if (!engine) continue;
-    const saved: Record<string, unknown> = isRecord(setup.rates[ratesKey])
-      ? { ...(setup.rates[ratesKey] as Record<string, unknown>) }
-      : {};
+    const saved = { ...recordOf(rates[ratesKey]) };
     const now = mergeRates(engine.defaultRates(), saved) as Record<string, unknown>;
     let changed = 0;
-    for (const [field, byKey] of Object.entries(plan.arrays ?? {})) {
-      const rows = Array.isArray(now[field]) ? (now[field] as Array<unknown>) : [];
-      const out = Array.isArray(saved[field]) ? [...(saved[field] as Array<unknown>)] : [];
-      for (const [key, machineCode] of Object.entries(byKey)) {
-        const row = rows.find((r) => isRecord(r) && r.key === key);
-        if (!row || codeOf(row) !== null) continue;
-        const i = out.findIndex((r) => isRecord(r) && r.key === key);
-        const entry = { ...(i >= 0 ? (out[i] as object) : {}), key, machineCode };
-        if (i >= 0) out[i] = entry;
-        else out.push(entry);
+    for (const [field, machines] of Object.entries(plan)) {
+      const rows = now[field];
+      if (typeof machines === "string") {
+        if (!(field in now) || typeof rows === "string") continue;
+        saved[field] = machines;
         changed += 1;
+      } else if (Array.isArray(rows)) {
+        const links = Object.entries(machines).filter(([key]) =>
+          free(rowsIn(rows).find((row) => row.key === key)),
+        );
+        const out = [...rowsIn(saved[field])];
+        for (const [key, machineCode] of links) {
+          const i = out.findIndex((row) => row.key === key);
+          if (i >= 0) out[i] = { ...out[i], machineCode };
+          else out.push({ key, machineCode });
+        }
+        saved[field] = out;
+        changed += links.length;
+      } else {
+        const out = { ...recordOf(saved[field]) };
+        for (const [key, machineCode] of Object.entries(machines)) {
+          if (!free(recordOf(rows)[key])) continue;
+          out[key] = { ...recordOf(out[key]), machineCode };
+          changed += 1;
+        }
+        saved[field] = out;
       }
-      saved[field] = out;
     }
-    for (const [field, byKey] of Object.entries(plan.objects ?? {})) {
-      const rows = isRecord(now[field]) ? now[field] : {};
-      const out: Record<string, unknown> = isRecord(saved[field]) ? { ...saved[field] } : {};
-      for (const [key, machineCode] of Object.entries(byKey)) {
-        if (!(key in rows) || codeOf(rows[key]) !== null) continue;
-        out[key] = { ...(isRecord(out[key]) ? out[key] : {}), machineCode };
-        changed += 1;
-      }
-      saved[field] = out;
-    }
-    for (const [field, machineCode] of Object.entries(plan.fields ?? {})) {
-      if (!(field in now) || typeof now[field] === "string") continue;
-      saved[field] = machineCode;
-      changed += 1;
-    }
-    if (changed > 0) {
-      yield* client.setQuotingRates({ ratesKey, value: saved });
-      linked += changed;
-    }
+    if (changed > 0) yield* client.setQuotingRates({ ratesKey, value: saved });
+    linked += changed;
   }
   return linked;
 });
@@ -235,17 +223,22 @@ interface SeedQuote {
   readonly title: string;
   readonly daysAgo: number;
   readonly inputs: Record<string, unknown>;
-  readonly status: "draft" | "sent" | "won" | "lost";
-  readonly lostReason?: string;
   readonly customerNotes?: string;
-  readonly internalNotes?: string;
-  /** Quote the second break 2% under the engine's price. */
-  readonly override?: boolean;
-  /** Turn the won quote into a spec. */
-  readonly convert?: boolean;
 }
 
-const QUOTES: ReadonlyArray<SeedQuote> = [
+const qty = (...values: ReadonlyArray<number>) => ({ mode: "qty", values });
+
+const QUOTES: ReadonlyArray<
+  SeedQuote & {
+    readonly status: "draft" | "sent" | "won" | "lost";
+    readonly lostReason?: string;
+    readonly internalNotes?: string;
+    /** Quote the second break 2% under the engine's price. */
+    readonly override?: boolean;
+    /** Turn the won quote into a spec. */
+    readonly convert?: boolean;
+  }
+> = [
   {
     type: "slotted",
     customer: "ZZNORTHWD",
@@ -258,7 +251,7 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
       flaps: "RSC",
       board: board(CAD_BOOK),
       machines: { gluing: true, jumboprint: true },
-      columns: { mode: "qty", values: [1000, 2500, 5000, 10000] },
+      columns: qty(1000, 2500, 5000, 10000),
     },
     status: "draft",
     internalNotes: "Waiting on the customer's artwork before sending.",
@@ -275,7 +268,7 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
       flaps: "HSC",
       board: board(CAD_BOOK, "DW"),
       machines: { gluing: true, jumbo: true },
-      columns: { mode: "qty", values: [500, 1000, 2500] },
+      columns: qty(500, 1000, 2500),
     },
     status: "sent",
     customerNotes: "Price includes one colour print, customer supplies plates.",
@@ -402,7 +395,7 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
       ],
       extras: [{ desc: "Printed header card", cost: 0.5, per: "unit", markup: true }],
       tooling: [],
-      columns: { mode: "qty", values: [50, 100, 250] },
+      columns: qty(50, 100, 250),
     },
     status: "lost",
     lostReason: "LEADTIME",
@@ -457,19 +450,9 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
  * - `waiting`: submitted for approval and left waiting, where approval applies (a plain draft
  *   otherwise), to show a quote that can't go on the copy yet.
  */
-interface PrintTogetherQuote {
-  readonly type: QuoteTypeId;
-  readonly customer: string;
-  readonly title: string;
-  readonly daysAgo: number;
-  readonly inputs: Record<string, unknown>;
-  readonly state: "draft" | "approved" | "sent" | "waiting";
-  readonly customerNotes?: string;
-}
-
-const qty = (...values: ReadonlyArray<number>) => ({ mode: "qty", values });
-
-const PRINT_TOGETHER: ReadonlyArray<PrintTogetherQuote> = [
+const PRINT_TOGETHER: ReadonlyArray<
+  SeedQuote & { readonly state: "draft" | "approved" | "sent" | "waiting" }
+> = [
   {
     type: "slotted",
     customer: "ZZNORTHWD",
@@ -573,54 +556,24 @@ const PRINT_TOGETHER: ReadonlyArray<PrintTogetherQuote> = [
  * them), so it can't approve through `decideQuote`: it records the approval the way
  * `decideQuote` does, as the seed user, with a note saying so.
  */
-const approveForDemo = (quoteNo: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`
-      UPDATE quotes SET approval_status = 'approved', updated_by = ${seedUserId}, updated_at = now()
-      WHERE quote_no = ${quoteNo}
-    `;
-    yield* sql`
-      INSERT INTO quote_events (quote_id, action, note, created_by)
-      SELECT id, 'approved', 'Seed: approved for the demo data', ${seedUserId}
-      FROM quotes WHERE quote_no = ${quoteNo}
-    `;
-  }).pipe(Effect.orDie);
+const approveForDemo = Effect.fn("seed.approveForDemo")(function* (quoteNo: number) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE quotes SET approval_status = 'approved', updated_by = ${seedUserId}, updated_at = now()
+    WHERE quote_no = ${quoteNo}
+  `;
+  yield* sql`
+    INSERT INTO quote_events (quote_id, action, note, created_by)
+    SELECT id, 'approved', 'Seed: approved for the demo data', ${seedUserId}
+    FROM quotes WHERE quote_no = ${quoteNo}
+  `;
+});
 
-/** Loads `PRINT_TOGETHER`; returns the count of each state as it ended up. */
-const loadPrintTogether = (today: IsoDate) =>
-  Effect.gen(function* () {
-    const client = yield* RpcTest.makeClient(QuoteRpcs);
-    const counts = new Map<string, number>();
-    for (const q of PRINT_TOGETHER) {
-      const created = yield* client.createQuote({
-        quoteType: q.type,
-        customerCode: q.customer,
-        title: q.title,
-        inputs: q.inputs,
-      });
-      const saved = yield* client.saveQuote({
-        quoteNo: created.quoteNo,
-        quoteDate: addDays(today, -q.daysAgo) as IsoDate,
-        ...(q.customerNotes ? { customerNotes: q.customerNotes } : {}),
-      });
-      let state: string = "draft";
-      if (saved.needsApproval) {
-        yield* client.submitQuote({ quoteNo: saved.quoteNo, note: "Seed: ready for the customer" });
-        state = "waiting for approval";
-        if (q.state !== "waiting") {
-          yield* approveForDemo(saved.quoteNo);
-          state = "approved";
-        }
-      }
-      if (q.state === "sent" && state !== "waiting for approval") {
-        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "sent" });
-        state = "sent";
-      }
-      counts.set(state, (counts.get(state) ?? 0) + 1);
-    }
-    return counts;
-  });
+/** "draft 3, sent 2" */
+const tally = (states: ReadonlyArray<string>) =>
+  [...groupBy(states, (state) => state)]
+    .map(([state, { length }]) => `${state} ${length}`)
+    .join(", ");
 
 const NOTES_DOC = [
   { id: "n1", type: "h2" as const, text: "What the customer asked for" },
@@ -642,80 +595,93 @@ export const loadQuotingSeed = Effect.gen(function* () {
   yield* client.upsertPriceBook(book(CAD_BOOK, "ZZ Seed Board (CAD)", "ZZPINEMIL", "CAD", 10));
   yield* client.upsertPriceBook(book(USD_BOOK, "ZZ Seed Board (USD)", "ZZNORGATE", "USD", 5));
 
-  const counts = new Map<string, number>();
-  let submitted = 0;
-  for (const q of QUOTES) {
-    const created = yield* client.createQuote({
+  const create = (q: SeedQuote) =>
+    client.createQuote({
       quoteType: q.type,
       customerCode: q.customer,
       title: q.title,
       inputs: q.inputs,
     });
+  const save = (
+    quoteNo: number,
+    { daysAgo, customerNotes }: SeedQuote,
+    more: Partial<Payloads<typeof QuoteRpcs>["saveQuote"]> = {},
+  ) =>
+    client.saveQuote({
+      quoteNo,
+      quoteDate: addDays(today, -daysAgo),
+      ...(customerNotes && { customerNotes }),
+      ...more,
+    });
+
+  const statuses: Array<string> = [];
+  let submitted = false;
+  for (const q of QUOTES) {
+    const created = yield* create(q);
+    const { quoteNo } = created;
     const second = created.breaks[1];
-    const saved = yield* client.saveQuote({
-      quoteNo: created.quoteNo,
-      quoteDate: addDays(today, -q.daysAgo) as IsoDate,
-      ...(q.customerNotes ? { customerNotes: q.customerNotes } : {}),
-      ...(q.internalNotes ? { internalNotes: q.internalNotes } : {}),
-      ...(q.type === "slotted" ? { notesDoc: NOTES_DOC } : {}),
-      ...(q.override && second?.calcUnitPrice != null && second.calcUnitPrice > 0
-        ? {
-            priceOverrides: {
-              [String(second.quantity)]: Math.floor(second.calcUnitPrice * 0.98 * 1000) / 1000,
-            },
-          }
-        : {}),
+    const { needsApproval } = yield* save(quoteNo, q, {
+      ...(q.internalNotes && { internalNotes: q.internalNotes }),
+      ...(q.type === "slotted" && { notesDoc: NOTES_DOC }),
+      ...(q.override &&
+        second?.calcUnitPrice && {
+          priceOverrides: {
+            [String(second.quantity)]: Math.floor(second.calcUnitPrice * 0.98 * 1000) / 1000,
+          },
+        }),
     });
     let status: string = "draft";
-    if (q.status !== "draft" && q.status !== "lost" && saved.needsApproval) {
-      if (submitted === 0) {
-        yield* client.submitQuote({
-          quoteNo: saved.quoteNo,
-          note: "Seed: please check the margin",
-        });
-        submitted += 1;
-        status = "draft (submitted for approval)";
-      } else status = "draft (needs approval)";
+    if (q.status === "lost") {
+      if (!needsApproval) yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      yield* client.setQuoteStatus({
+        quoteNo,
+        status: "lost",
+        ...(q.lostReason && { lostReasonCode: q.lostReason }),
+        note: "Seed: the customer went elsewhere",
+      });
+      status = "lost";
+    } else if (q.status !== "draft" && needsApproval) {
+      status = submitted ? "draft (needs approval)" : "draft (submitted for approval)";
+      if (!submitted) {
+        yield* client.submitQuote({ quoteNo, note: "Seed: please check the margin" });
+      }
+      submitted = true;
     } else if (q.status !== "draft") {
-      if (!saved.needsApproval) {
-        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "sent" });
-        status = "sent";
-      }
-      if (q.status === "lost") {
-        yield* client.setQuoteStatus({
-          quoteNo: saved.quoteNo,
-          status: "lost",
-          ...(q.lostReason ? { lostReasonCode: q.lostReason } : {}),
-          note: "Seed: the customer went elsewhere",
-        });
-        status = "lost";
-      } else if (q.status === "won") {
-        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "won" });
-        status = "won";
-        if (q.convert) {
-          const converted = yield* client.convertQuote({ quoteNo: saved.quoteNo });
-          status = `won (item ${converted.specNo})`;
-        }
-      }
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      if (q.status === "won") yield* client.setQuoteStatus({ quoteNo, status: "won" });
+      status = q.status;
+      if (q.convert) status = `won (item ${(yield* client.convertQuote({ quoteNo })).specNo})`;
     }
-    counts.set(status, (counts.get(status) ?? 0) + 1);
-    if (created.results && Array.isArray((created.results as { columns?: unknown }).columns)) {
-      const priced = (created.results as { columns: ReadonlyArray<unknown> }).columns.length;
-      if (priced === 0)
-        yield* Effect.logWarning(`Quote ${created.reference} (${q.type}) has no prices`);
+    statuses.push(status);
+    const { columns } = (created.results ?? {}) as { readonly columns?: unknown };
+    if (Array.isArray(columns) && columns.length === 0) {
+      yield* Effect.logWarning(`Quote ${created.reference} (${q.type}) has no prices`);
     }
   }
+  yield* Effect.log(`Quoting: 2 price books, ${QUOTES.length} quotes (${tally(statuses)})`);
+
+  const states: Array<string> = [];
+  for (const q of PRINT_TOGETHER) {
+    const { quoteNo } = yield* create(q);
+    const { needsApproval } = yield* save(quoteNo, q);
+    let state = "draft";
+    if (needsApproval) {
+      yield* client.submitQuote({ quoteNo, note: "Seed: ready for the customer" });
+      state = "waiting for approval";
+      if (q.state !== "waiting") {
+        yield* approveForDemo(quoteNo);
+        state = "approved";
+      }
+    }
+    if (q.state === "sent") {
+      yield* client.setQuoteStatus({ quoteNo, status: "sent" });
+      state = "sent";
+    }
+    states.push(state);
+  }
+  const buyers = new Set(PRINT_TOGETHER.map((q) => q.customer));
   yield* Effect.log(
-    `Quoting: 2 price books, ${QUOTES.length} quotes (${[...counts]
-      .map(([s, n]) => `${s} ${n}`)
-      .join(", ")})`,
-  );
-  const together = yield* loadPrintTogether(today);
-  yield* Effect.log(
-    `Quoting: ${PRINT_TOGETHER.length} more open quotes for ${new Set(PRINT_TOGETHER.map((q) => q.customer)).size} customers to print together (${[
-      ...together,
-    ]
-      .map(([s, n]) => `${s} ${n}`)
-      .join(", ")})`,
+    `Quoting: ${PRINT_TOGETHER.length} more open quotes for ${buyers.size} customers ` +
+      `to print together (${tally(states)})`,
   );
 });

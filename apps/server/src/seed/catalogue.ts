@@ -5,16 +5,21 @@
  * 10-character random codes the tests use. Prices are illustrative only.
  */
 
-import type { SaveFreightZonePayload } from "@rl-one/domain";
+import type {
+  CustomerCode,
+  IsoDate,
+  MachineCapability,
+  ReferenceCodeKind,
+  SaveFreightZonePayload,
+  UpdateCustomerInput,
+} from "@rl-one/domain";
+import { addDays, weekday } from "../production/Calendar.ts";
 
-// ---- deterministic randomness and dates -------------------------------------------------
-
-/** mulberry32: a small seeded PRNG, so every run produces the same data. */
 /** The seed's sign-in (`created_by` on what it makes, and how `--reset` finds it). */
 export const seedUserId = "dev-seed";
-/** Its work email. */
 export const seedUserEmail = "dev-seed@rlpackaging.ca";
 
+/** mulberry32: a small seeded PRNG, so every run produces the same data. */
 export const makeRandom = (seed: number) => {
   let state = seed >>> 0;
   const next = () => {
@@ -40,92 +45,40 @@ export const makeRandom = (seed: number) => {
 };
 export type Random = ReturnType<typeof makeRandom>;
 
-export const addDays = (day: string, days: number): string => {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
-export const daysBetween = (from: string, to: string): number =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-export const isWeekend = (day: string) => {
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-  return weekday === 0 || weekday === 6;
-};
+const isWeekend = (day: IsoDate) => weekday(day) % 6 === 0;
 /** The day itself if it is a weekday, else the following Monday. */
-export const weekdayOnOrAfter = (day: string): string => {
-  let result = day;
-  while (isWeekend(result)) result = addDays(result, 1);
-  return result;
-};
+export const weekdayOnOrAfter = (day: IsoDate): IsoDate =>
+  isWeekend(day) ? weekdayOnOrAfter(addDays(day, 1)) : day;
 /** The day itself if it is a weekday, else the Friday before. */
-export const weekdayOnOrBefore = (day: string): string => {
+export const weekdayOnOrBefore = (day: IsoDate): IsoDate =>
+  isWeekend(day) ? weekdayOnOrBefore(addDays(day, -1)) : day;
+export const addWorkingDays = (day: IsoDate, days: number): IsoDate => {
   let result = day;
-  while (isWeekend(result)) result = addDays(result, -1);
-  return result;
-};
-export const addWorkingDays = (day: string, days: number): string => {
-  let result = day;
-  let left = days;
-  const step = days >= 0 ? 1 : -1;
-  while (left !== 0) {
+  const step = Math.sign(days);
+  for (let left = days; left !== 0; ) {
     result = addDays(result, step);
     if (!isWeekend(result)) left -= step;
   }
   return result;
 };
-/** The earlier of two ISO days. */
-export const earlierDay = (a: string, b: string): string => [a, b].sort()[0]!;
-/** The later of two ISO days. */
-export const laterDay = (a: string, b: string): string => [a, b].sort()[1]!;
+export const earlierDay = (a: IsoDate, b: IsoDate): IsoDate => (a < b ? a : b);
 
-/** A timestamp on `day` at `hour` (UTC, fractional hours allowed). */
+/** `hour` is UTC, and may be a fraction. */
 export const at = (day: string, hour: number): Date =>
   new Date(Date.parse(`${day}T00:00:00Z`) + Math.round(hour * 3_600_000));
 
 /** Inches to integer sixteenths. */
 export const sixteenths = (inches: number) => Math.round(inches * 16);
 
-// ---- reference codes ---------------------------------------------------------------------
-
-export interface SeedReferenceCode {
-  readonly kind:
-    | "rep"
-    | "area"
-    | "classification"
-    | "market"
-    | "sector"
-    | "enquiry_source"
-    | "lapsed_reason"
-    | "lost_reason"
-    | "outcome"
-    | "delivery_code"
-    | "zone"
-    | "crm_task_type"
-    | "pallet_type"
-    | "tax_code"
-    | "operation_code"
-    | "cost_centre"
-    | "reason"
-    | "operator"
-    | "location"
-    | "charge_type"
-    | "buyer"
-    | "income_account"
-    | "supplier_charge";
-  readonly code: string;
-  readonly description: string;
-  readonly attributes?: Record<string, unknown>;
-}
-
 const codes = (
-  kind: SeedReferenceCode["kind"],
+  kind: ReferenceCodeKind,
   rows: ReadonlyArray<readonly [string, string, Record<string, unknown>?]>,
-): ReadonlyArray<SeedReferenceCode> =>
+) =>
   rows.map(([code, description, attributes]) => ({
     kind,
     code,
     description,
-    ...(attributes ? { attributes } : {}),
+    ...(attributes && { attributes }),
   }));
 
 export const REPS = [
@@ -134,9 +87,11 @@ export const REPS = [
   ["R03", "Priya Nandakumar"],
 ] as const;
 
+export const repName = (repCode: string | undefined) =>
+  REPS.find(([code]) => code === repCode)?.[1] ?? "House";
+
 /** A made-up staff email for a seed rep (CRM tasks are assigned by staff email). */
-export const repEmail = (repCode: string | undefined) =>
-  `zz-${(repCode ?? "house").toLowerCase()}@rlpackaging.ca`;
+export const repEmail = (repCode = "house") => `zz-${repCode.toLowerCase()}@rlpackaging.ca`;
 
 /** "Thunder Ridge, ON" as the city, region and country of an address. */
 export const place = (cityAndRegion: string) => {
@@ -146,7 +101,7 @@ export const place = (cityAndRegion: string) => {
 
 export const OPERATORS = ["OP01", "OP02", "OP03", "OP04", "OP05", "OP06", "OP07", "OP08"];
 
-export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
+export const referenceCodes = [
   ...codes("rep", [...REPS, ["HOUSE", "House account"]]),
   ...codes("area", [
     ["GTA", "Greater Toronto"],
@@ -295,8 +250,6 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
   ]),
 ];
 
-// ---- estimating master data --------------------------------------------------------------
-
 export const flutes = [
   {
     code: "B",
@@ -342,35 +295,6 @@ export const flutes = [
   },
 ] as const;
 
-type Capability =
-  | "die_cutter"
-  | "slotter"
-  | "slitter"
-  | "gluer"
-  | "stitcher"
-  | "printer"
-  | "case_maker"
-  | "assembler";
-
-export interface SeedMachine {
-  readonly code: string;
-  readonly description: string;
-  readonly operationCode: string;
-  readonly costCentreCode: string;
-  readonly operators: number;
-  readonly runSpeed: number;
-  readonly setupMinutes: number;
-  readonly hoursPerDay: number;
-  readonly labourRate: number;
-  readonly variableRate: number;
-  readonly fixedRate: number;
-  readonly boardWastePct: number;
-  readonly capabilities: ReadonlyArray<Capability>;
-  /** Every seed machine is a row on the planning board, in shop-floor order. */
-  readonly isPlanningResource: boolean;
-  readonly planningSeq: number;
-}
-
 const machine = (
   code: string,
   description: string,
@@ -380,8 +304,8 @@ const machine = (
   runSpeed: number,
   setupMinutes: number,
   hoursPerDay: number,
-  capabilities: ReadonlyArray<Capability>,
-): Omit<SeedMachine, "isPlanningResource" | "planningSeq"> => ({
+  capabilities: ReadonlyArray<MachineCapability>,
+) => ({
   code,
   description,
   operationCode,
@@ -401,7 +325,7 @@ const machine = (
  * A sheet plant: no corrugator, board bought in as sheets. Listed in the order the board shows
  * them, which follows the floor: slitting, printing and converting, die cutting, finishing.
  */
-export const machines: ReadonlyArray<SeedMachine> = [
+export const machines = [
   machine("SLIT1", "Slitter-scorer", "SLIT", "CONV", 1, 3000, 20, 8, ["slitter"]),
   machine("FFG66", "66in 2-colour flexo folder-gluer", "PRINT", "CONV", 3, 6000, 45, 16, [
     "printer",
@@ -437,26 +361,7 @@ export const machineCrews: ReadonlyArray<readonly [string, ReadonlyArray<string>
   ["ASSY1", ["OP08"]],
 ];
 
-export type StyleKey =
-  | "RSC_B"
-  | "RSC_C"
-  | "RSC_E"
-  | "RSC_BC"
-  | "HSC_C"
-  | "CSSC_B"
-  | "FOL_C"
-  | "MAIL_E"
-  | "TRAY_B"
-  | "SRP_E"
-  | "WRAP_B"
-  | "FPF_B"
-  | "CRASH_B"
-  | "PAD_C"
-  | "PART_C"
-  | "BIN_BC";
-
 export interface SeedStyle {
-  readonly key: StyleKey;
   readonly styleNo: string;
   readonly fluteCode: string;
   readonly description: string;
@@ -475,225 +380,187 @@ export interface SeedStyle {
   readonly minJobValue: number;
 }
 
-/** 0201-type blank: four panels and a glue flap, flaps of half the width top and bottom. */
-const rscBlank = (l: number, w: number, d: number) => [2 * l + 2 * w + 1.25, w + d + 0.25] as const;
+/** The four panels round a box and its glue flap. */
+const around = (l: number, w: number) => 2 * l + 2 * w + 1.25;
 
-export const styles: ReadonlyArray<SeedStyle> = [
-  {
-    key: "RSC_B",
-    styleNo: "0201",
+const gluedBox = { dieCut: false, flapRequired: true, closure: "glue" } as const;
+const rsc = {
+  ...gluedBox,
+  styleNo: "0201",
+  description: "Regular slotted container",
+  blank: (l: number, w: number, d: number) => [around(l, w), w + d + 0.25] as const,
+  slotted: true,
+};
+const dieCut = { dieCut: true, closure: "none" } as const;
+const flat = {
+  dieCut: false,
+  twoDimensional: true,
+  closure: "none",
+  printChance: 0,
+  maxColours: 0,
+} as const;
+
+const stylesByKey = {
+  RSC_B: {
+    ...rsc,
     fluteCode: "B",
-    description: "Regular slotted container",
     route: ["FFG50"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: rscBlank,
     printChance: 0.6,
     maxColours: 3,
-    slotted: true,
     minJobValue: 250,
   },
-  {
-    key: "RSC_C",
-    styleNo: "0201",
+  RSC_C: {
+    ...rsc,
     fluteCode: "C",
-    description: "Regular slotted container",
     route: ["FFG66"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: rscBlank,
     printChance: 0.6,
     maxColours: 2,
-    slotted: true,
     minJobValue: 250,
   },
-  {
-    key: "RSC_E",
-    styleNo: "0201",
+  RSC_E: {
+    ...rsc,
     fluteCode: "E",
     description: "Regular slotted container, retail E flute",
     route: ["FFG50"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: rscBlank,
     printChance: 0.9,
     maxColours: 3,
-    slotted: true,
     minJobValue: 300,
   },
-  {
-    key: "RSC_BC",
-    styleNo: "0201",
+  RSC_BC: {
+    ...rsc,
     fluteCode: "BC",
     description: "Regular slotted container, double wall",
     route: ["SLOT1", "STCH1"],
-    dieCut: false,
-    flapRequired: true,
     closure: "stitch",
-    blank: rscBlank,
     printChance: 0.4,
     maxColours: 1,
-    slotted: true,
     minJobValue: 350,
   },
-  {
-    key: "HSC_C",
+  HSC_C: {
+    ...gluedBox,
     styleNo: "0200",
     fluteCode: "C",
     description: "Half slotted container (open top)",
     route: ["FFG66"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + w / 2 + 0.25],
+    blank: (l, w, d) => [around(l, w), d + w / 2 + 0.25],
     printChance: 0.4,
     maxColours: 2,
     minJobValue: 250,
   },
-  {
-    key: "CSSC_B",
+  CSSC_B: {
+    ...gluedBox,
     styleNo: "0204",
     fluteCode: "B",
     description: "Centre special slotted container",
     route: ["FFG50"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + l + 0.25],
+    blank: (l, w, d) => [around(l, w), d + l + 0.25],
     printChance: 0.6,
     maxColours: 3,
     minJobValue: 300,
   },
-  {
-    key: "FOL_C",
+  FOL_C: {
+    ...gluedBox,
     styleNo: "0203",
     fluteCode: "C",
     description: "Full overlap container",
     route: ["FFG66"],
-    dieCut: false,
-    flapRequired: true,
-    closure: "glue",
-    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + 2 * w],
+    blank: (l, w, d) => [around(l, w), d + 2 * w],
     printChance: 0.6,
     maxColours: 2,
     minJobValue: 300,
   },
-  {
-    key: "MAIL_E",
+  MAIL_E: {
+    ...dieCut,
     styleNo: "0427",
     fluteCode: "E",
     description: "Die-cut roll-end mailer",
     route: ["FDC1"],
-    dieCut: true,
-    closure: "none",
     blank: (l, w, d) => [l + 4 * d + 1, 2 * w + 3 * d],
     printChance: 0.7,
     maxColours: 2,
     minJobValue: 300,
   },
-  {
-    key: "TRAY_B",
+  TRAY_B: {
+    ...dieCut,
     styleNo: "0422",
     fluteCode: "B",
     description: "Die-cut produce tray",
     route: ["RDC66"],
-    dieCut: true,
-    closure: "none",
     blank: (l, w, d) => [l + 2 * d + 1, w + 2 * d + 1],
     printChance: 0.6,
     maxColours: 2,
     minJobValue: 300,
   },
-  {
-    key: "SRP_E",
+  SRP_E: {
+    ...dieCut,
     styleNo: "SRP",
     fluteCode: "E",
     description: "Shelf-ready display tray with tear-off front",
     route: ["RDC66", "GLUE1"],
-    dieCut: true,
     closure: "glue",
     blank: (l, w, d) => [l + 2 * d + 1.5, w + 2 * d + 1],
     printChance: 1,
     maxColours: 2,
     minJobValue: 400,
   },
-  {
-    key: "WRAP_B",
+  WRAP_B: {
+    ...dieCut,
     styleNo: "WRAP",
     fluteCode: "B",
     description: "Wrap-around case blank for bottles and cans",
     route: ["RDC66"],
-    dieCut: true,
-    closure: "none",
     blank: (l, w, d) => [2 * l + 2 * d + 1.5, 2 * w + 0.5],
     printChance: 1,
     maxColours: 2,
     minJobValue: 350,
   },
-  {
-    key: "FPF_B",
+  FPF_B: {
+    ...dieCut,
     styleNo: "FPF",
     fluteCode: "B",
     description: "Five-panel folder for long, flat goods",
     route: ["RDC66"],
-    dieCut: true,
-    closure: "none",
     blank: (l, w, d) => [2 * w + 2 * d + 1.5, l + 2 * d],
     printChance: 0.3,
     maxColours: 1,
     minJobValue: 300,
   },
-  {
-    key: "CRASH_B",
+  CRASH_B: {
+    ...dieCut,
     styleNo: "0711",
     fluteCode: "B",
     description: "Crash-lock bottom carton",
     route: ["RDC66", "GLUE1"],
-    dieCut: true,
     closure: "glue",
-    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + 1.5 * w],
+    blank: (l, w, d) => [around(l, w), d + 1.5 * w],
     printChance: 0.9,
     maxColours: 2,
     minJobValue: 400,
   },
-  {
-    key: "PAD_C",
+  PAD_C: {
+    ...flat,
     styleNo: "PAD",
     fluteCode: "C",
     description: "Pad / layer sheet",
     route: ["SLIT1"],
-    dieCut: false,
-    twoDimensional: true,
-    closure: "none",
     blank: (l, w) => [l, w],
-    printChance: 0,
-    maxColours: 0,
     minJobValue: 150,
   },
-  {
-    key: "PART_C",
+  PART_C: {
+    ...flat,
     styleNo: "PART",
     fluteCode: "C",
     description: "Slotted partition set (cell dividers)",
     route: ["SLIT1", "ASSY1"],
-    dieCut: false,
-    twoDimensional: true,
-    closure: "none",
     blank: (l, _w, d) => [l, d],
-    printChance: 0,
-    maxColours: 0,
     minJobValue: 250,
   },
-  {
-    key: "BIN_BC",
+  BIN_BC: {
+    ...dieCut,
     styleNo: "BIN",
     fluteCode: "BC",
     description: "Heavy-duty bulk bin, double wall",
     route: ["FDC1", "STCH1"],
-    dieCut: true,
     flapRequired: true,
     closure: "stitch",
     blank: (l, w, d) => [2 * l + 2 * w + 1.75, d + w],
@@ -701,19 +568,12 @@ export const styles: ReadonlyArray<SeedStyle> = [
     maxColours: 1,
     minJobValue: 600,
   },
-];
+} satisfies Record<string, SeedStyle>;
+export type StyleKey = keyof typeof stylesByKey;
+export const styles: Readonly<Record<StyleKey, SeedStyle>> = stylesByKey;
 
-export interface SeedMaterial {
-  readonly grade: string;
-  readonly fluteCode: string;
-  readonly description: string;
-  readonly lbsPerMsf: number;
-  /** Illustrative base price per 1000 ft². */
-  readonly pricePerMsf: number;
-  readonly suppliers: ReadonlyArray<string>;
-}
-
-export const materials: ReadonlyArray<SeedMaterial> = [
+/** `pricePerMsf`: an illustrative base price per 1000 ft². */
+export const materials = [
   {
     grade: "ECT29 B",
     fluteCode: "B",
@@ -803,16 +663,16 @@ export const materials: ReadonlyArray<SeedMaterial> = [
  * so the specs' random draws stay the same).
  */
 export const stockBoards = [
-  { grade: "ECT32 C", deckle: 48, chop: 96, location: "BOARD" },
-  { grade: "ECT32 B", deckle: 42, chop: 84, location: "BOARD" },
-  { grade: "ECT44 C", deckle: 60, chop: 96, location: "BOARD" },
-  { grade: "ECT48 BC", deckle: 54, chop: 96, location: "BOARD" },
-  { grade: "ECT32 E", deckle: 36, chop: 60, location: "BOARD" },
-  { grade: "ECT32 C", deckle: 42.25, chop: 51.5, location: "BOARD" },
-  { grade: "ECT32 C", deckle: 38.5, chop: 60.25, location: "BOARD" },
-  { grade: "ECT32 C", deckle: 40, chop: 60, location: "BOARD" },
-  { grade: "ECT32 B", deckle: 36, chop: 48, location: "BOARD" },
-  { grade: "ECT48 BC", deckle: 45, chop: 67, location: "BOARD" },
+  { grade: "ECT32 C", deckle: 48, chop: 96 },
+  { grade: "ECT32 B", deckle: 42, chop: 84 },
+  { grade: "ECT44 C", deckle: 60, chop: 96 },
+  { grade: "ECT48 BC", deckle: 54, chop: 96 },
+  { grade: "ECT32 E", deckle: 36, chop: 60 },
+  { grade: "ECT32 C", deckle: 42.25, chop: 51.5 },
+  { grade: "ECT32 C", deckle: 38.5, chop: 60.25 },
+  { grade: "ECT32 C", deckle: 40, chop: 60 },
+  { grade: "ECT32 B", deckle: 36, chop: 48 },
+  { grade: "ECT48 BC", deckle: 45, chop: 67 },
 ] as const;
 
 /** Consumables kept in stores: usage per month (units), price each, the supplier. */
@@ -867,20 +727,7 @@ export const sundries = [
   },
 ] as const;
 
-// ---- accounts ----------------------------------------------------------------------------
-
-export interface SeedSupplier {
-  readonly code: string;
-  readonly name: string;
-  readonly city: string;
-  readonly postcode: string;
-  readonly phone: string;
-  readonly isOutworker?: boolean;
-  readonly notes: string;
-  readonly contact: readonly [string, string, string];
-}
-
-export const suppliers: ReadonlyArray<SeedSupplier> = [
+export const suppliers = [
   {
     code: "ZZPINEMIL",
     name: "Pinecrest Containerboard Mills",
@@ -888,7 +735,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "P7A 0Z1",
     phone: "807-555-0141",
     notes: "Sheet supplier: C and BC grades",
-    contact: ["Marchetti", "Lou", "Customer service"],
+    contact: { surname: "Marchetti", forename: "Lou", jobTitle: "Customer service" },
   },
   {
     code: "ZZLAKEBRD",
@@ -897,7 +744,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "L0K 0Z2",
     phone: "705-555-0178",
     notes: "Sheet supplier: B and E grades",
-    contact: ["Osei", "Grace", "Inside sales"],
+    contact: { surname: "Osei", forename: "Grace", jobTitle: "Inside sales" },
   },
   {
     code: "ZZNORGATE",
@@ -906,7 +753,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "J0B 0Z3",
     phone: "819-555-0122",
     notes: "Double wall and white top",
-    contact: ["Pelletier", "Marc", "Account manager"],
+    contact: { surname: "Pelletier", forename: "Marc", jobTitle: "Account manager" },
   },
   {
     code: "ZZWRAPCO",
@@ -915,7 +762,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "N0B 0Z4",
     phone: "519-555-0190",
     notes: "Stretch film, tape, strapping",
-    contact: ["Fraser", "Elaine", "Order desk"],
+    contact: { surname: "Fraser", forename: "Elaine", jobTitle: "Order desk" },
   },
   {
     code: "ZZCEDARPL",
@@ -924,7 +771,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "N0M 0Z5",
     phone: "519-555-0133",
     notes: "Heat-treated pallets, weekly delivery",
-    contact: ["Byrne", "Tom", "Owner"],
+    contact: { surname: "Byrne", forename: "Tom", jobTitle: "Owner" },
   },
   {
     code: "ZZBONDFST",
@@ -933,7 +780,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "L0L 0Z6",
     phone: "705-555-0164",
     notes: "Case and carton glues",
-    contact: ["Varga", "Ilona", "Technical sales"],
+    contact: { surname: "Varga", forename: "Ilona", jobTitle: "Technical sales" },
   },
   {
     code: "ZZINKWRX",
@@ -942,7 +789,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "N0E 0Z7",
     phone: "519-555-0117",
     notes: "Water-based flexo inks",
-    contact: ["Achebe", "Kofi", "Colour lab"],
+    contact: { surname: "Achebe", forename: "Kofi", jobTitle: "Colour lab" },
   },
   {
     code: "ZZSHARPDI",
@@ -951,7 +798,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "L0R 0Z8",
     phone: "905-555-0152",
     notes: "Rotary and flatbed cutting dies",
-    contact: ["Novak", "Petra", "Estimator"],
+    contact: { surname: "Novak", forename: "Petra", jobTitle: "Estimator" },
   },
   {
     code: "ZZCLEARPL",
@@ -960,7 +807,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     postcode: "L0R 0Z9",
     phone: "905-555-0186",
     notes: "Flexo print plates",
-    contact: ["Iqbal", "Sana", "Prepress"],
+    contact: { surname: "Iqbal", forename: "Sana", jobTitle: "Prepress" },
   },
   {
     code: "ZZHILLFIN",
@@ -970,7 +817,7 @@ export const suppliers: ReadonlyArray<SeedSupplier> = [
     phone: "519-555-0109",
     isOutworker: true,
     notes: "Outworker: hand assembly and kitting",
-    contact: ["Gallagher", "Rosa", "Supervisor"],
+    contact: { surname: "Gallagher", forename: "Rosa", jobTitle: "Supervisor" },
   },
 ];
 
@@ -987,54 +834,56 @@ export interface SeedProduct {
   readonly quote?: "pending" | "unapproved" | "dead";
 }
 
+/** The account's own fields go by the contract's names. */
 export interface SeedCustomer {
-  readonly code: string;
+  readonly code: CustomerCode;
   readonly name: string;
-  readonly city: string;
   readonly postcode: string;
   readonly phone: string;
-  readonly market: string;
-  readonly sector: "IND" | "CONS";
-  readonly area: string;
-  readonly rep: string;
-  readonly classification: "A" | "B" | "C";
-  readonly tax: "HST13" | "GST5" | "EXEMPT";
-  readonly zone: "Z1" | "Z2" | "Z3";
-  readonly delivery: "OWN" | "CARRIER" | "PICKUP";
+  readonly marketCode: string;
+  readonly sectorCode: string;
+  readonly areaCode: string;
+  readonly repCode: string;
+  readonly taxCode: string;
+  readonly zoneCode: string;
   readonly creditLimit: number;
+  readonly city: string;
+  readonly classificationCode: "A" | "B" | "C";
+  readonly deliveryCode: "OWN" | "CARRIER" | "PICKUP";
   /** Relative order volume. 0 = never orders (prospects). */
   readonly volume: number;
   /** First and last day (offset into the 12-month window) the customer orders. */
   readonly startDay?: number;
   readonly endDay?: number;
-  /** Applied after the order history is loaded. */
-  readonly finalCreditStatus?:
-    | "refer"
-    | "limit_exceeded"
-    | "pro_forma"
-    | "new_or_closed"
-    | "on_stop";
-  readonly inactive?: boolean;
+  /** What changed on the account after the order history. */
+  readonly since?: Omit<UpdateCustomerInput, "code">;
   readonly prospect?: boolean;
   readonly secondAddress?: string;
   readonly products: ReadonlyArray<SeedProduct>;
 }
 
-export const customers: ReadonlyArray<SeedCustomer> = [
+/** Most are taxed as Ontario. */
+const asCustomers = (
+  rows: ReadonlyArray<
+    Omit<SeedCustomer, "code" | "taxCode"> & { readonly code: string; readonly taxCode?: string }
+  >,
+): ReadonlyArray<SeedCustomer> =>
+  rows.map((row) => ({ taxCode: "HST13", ...row, code: row.code as CustomerCode }));
+
+export const customers = asCustomers([
   {
     code: "ZZNORTHWD",
     name: "Northwind Produce Co",
     city: "Leamington Flats, ON",
     postcode: "N8H 0A1",
     phone: "519-555-0201",
-    market: "AGRI",
-    sector: "IND",
-    area: "SWO",
-    rep: "R01",
-    classification: "A",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "AGRI",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "A",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 120000,
     volume: 10,
     secondAddress: "Greenhouse 4 loading dock",
@@ -1052,14 +901,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Hollow Creek, ON",
     postcode: "N2A 0A2",
     phone: "519-555-0202",
-    market: "FOOD",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R01",
-    classification: "A",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "A",
+    zoneCode: "Z1",
+    deliveryCode: "OWN",
     creditLimit: 80000,
     volume: 8,
     products: [
@@ -1081,14 +929,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Applewood, ON",
     postcode: "L0R 0A3",
     phone: "905-555-0203",
-    market: "AGRI",
-    sector: "IND",
-    area: "SWO",
-    rep: "R02",
-    classification: "A",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "CARRIER",
+    marketCode: "AGRI",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "A",
+    zoneCode: "Z2",
+    deliveryCode: "CARRIER",
     creditLimit: 90000,
     volume: 7,
     products: [
@@ -1109,14 +956,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Stoney Point, ON",
     postcode: "L9T 0A4",
     phone: "905-555-0204",
-    market: "MFG",
-    sector: "IND",
-    area: "GTA",
-    rep: "R02",
-    classification: "A",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "OWN",
+    marketCode: "MFG",
+    sectorCode: "IND",
+    areaCode: "GTA",
+    repCode: "R02",
+    classificationCode: "A",
+    zoneCode: "Z1",
+    deliveryCode: "OWN",
     creditLimit: 75000,
     volume: 6,
     secondAddress: "Distribution centre",
@@ -1133,14 +979,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Forge Valley, ON",
     postcode: "N3H 0A5",
     phone: "519-555-0205",
-    market: "MFG",
-    sector: "IND",
-    area: "SWO",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "CARRIER",
+    marketCode: "MFG",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "CARRIER",
     creditLimit: 50000,
     volume: 5,
     products: [
@@ -1156,14 +1001,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Birchwood, ON",
     postcode: "K0K 0A6",
     phone: "613-555-0206",
-    market: "MFG",
-    sector: "CONS",
-    area: "EON",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "MFG",
+    sectorCode: "CONS",
+    areaCode: "EON",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 45000,
     volume: 4,
     products: [
@@ -1179,14 +1023,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Gull Harbour, ON",
     postcode: "N0P 0A7",
     phone: "519-555-0207",
-    market: "FOOD",
-    sector: "IND",
-    area: "SWO",
-    rep: "R01",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 40000,
     volume: 4,
     products: [
@@ -1201,14 +1044,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Hollow Creek, ON",
     postcode: "N2A 0A8",
     phone: "519-555-0208",
-    market: "FOOD",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R02",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "B",
+    zoneCode: "Z1",
+    deliveryCode: "OWN",
     creditLimit: 30000,
     volume: 4,
     products: [
@@ -1224,14 +1066,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Lantern Hill, ON",
     postcode: "M9W 0A9",
     phone: "416-555-0209",
-    market: "ECOM",
-    sector: "CONS",
-    area: "GTA",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "CARRIER",
+    marketCode: "ECOM",
+    sectorCode: "CONS",
+    areaCode: "GTA",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z1",
+    deliveryCode: "CARRIER",
     creditLimit: 25000,
     volume: 3,
     products: [
@@ -1246,14 +1087,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Meadowvale Heights, ON",
     postcode: "L5N 0B1",
     phone: "905-555-0210",
-    market: "RETAIL",
-    sector: "CONS",
-    area: "GTA",
-    rep: "R01",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "CARRIER",
+    marketCode: "RETAIL",
+    sectorCode: "CONS",
+    areaCode: "GTA",
+    repCode: "R01",
+    classificationCode: "B",
+    zoneCode: "Z1",
+    deliveryCode: "CARRIER",
     creditLimit: 20000,
     volume: 3,
     products: [
@@ -1269,14 +1109,14 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Wheatland, MB",
     postcode: "R0G 0B2",
     phone: "204-555-0211",
-    market: "FOOD",
-    sector: "CONS",
-    area: "NOR",
-    rep: "HOUSE",
-    classification: "C",
-    tax: "GST5",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "NOR",
+    repCode: "HOUSE",
+    classificationCode: "C",
+    taxCode: "GST5",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 15000,
     volume: 2,
     products: [
@@ -1291,14 +1131,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Applewood, ON",
     postcode: "L0R 0B3",
     phone: "905-555-0212",
-    market: "FOOD",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R02",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "PICKUP",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "C",
+    zoneCode: "Z2",
+    deliveryCode: "PICKUP",
     creditLimit: 15000,
     volume: 2,
     products: [
@@ -1313,14 +1152,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Clearbrook, ON",
     postcode: "N0B 0B4",
     phone: "519-555-0213",
-    market: "FOOD",
-    sector: "IND",
-    area: "SWO",
-    rep: "R01",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 35000,
     volume: 4,
     startDay: 250,
@@ -1336,14 +1174,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Lantern Hill, ON",
     postcode: "M9W 0B5",
     phone: "416-555-0214",
-    market: "MFG",
-    sector: "IND",
-    area: "GTA",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "CARRIER",
+    marketCode: "MFG",
+    sectorCode: "IND",
+    areaCode: "GTA",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z1",
+    deliveryCode: "CARRIER",
     creditLimit: 30000,
     volume: 3,
     startDay: 210,
@@ -1359,18 +1196,17 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Brookfield, ON",
     postcode: "N0G 0B6",
     phone: "519-555-0215",
-    market: "ECOM",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R02",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "CARRIER",
+    marketCode: "ECOM",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "C",
+    zoneCode: "Z2",
+    deliveryCode: "CARRIER",
     creditLimit: 12000,
     volume: 3,
     startDay: 160,
-    finalCreditStatus: "refer",
+    since: { creditStatus: "refer" },
     products: [
       { name: "Pet food bag shipper", style: "RSC_C", size: [20, 14, 6] },
       { name: "Treat box mailer", style: "MAIL_E", size: [8, 6, 3] },
@@ -1383,18 +1219,17 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Pinecrest Falls, ON",
     postcode: "P1H 0B7",
     phone: "705-555-0216",
-    market: "ECOM",
-    sector: "CONS",
-    area: "NOR",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "ECOM",
+    sectorCode: "CONS",
+    areaCode: "NOR",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 25000,
     volume: 4,
     startDay: 120,
-    finalCreditStatus: "limit_exceeded",
+    since: { creditStatus: "limit_exceeded" },
     products: [
       { name: "Tent shipper", style: "RSC_C", size: [26, 10, 10] },
       { name: "Sleeping bag box", style: "RSC_B", size: [16, 12, 12] },
@@ -1408,17 +1243,16 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Kilnsby, ON",
     postcode: "K0L 0B8",
     phone: "705-555-0217",
-    market: "RETAIL",
-    sector: "CONS",
-    area: "EON",
-    rep: "R01",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "RETAIL",
+    sectorCode: "CONS",
+    areaCode: "EON",
+    repCode: "R01",
+    classificationCode: "C",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 8000,
     volume: 2,
-    finalCreditStatus: "pro_forma",
+    since: { creditStatus: "pro_forma" },
     products: [
       { name: "Mug 4-pack carton", style: "RSC_BC", size: [9, 9, 5] },
       { name: "Vase shipper", style: "RSC_BC", size: [10, 10, 16] },
@@ -1431,14 +1265,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Clover Corners, ON",
     postcode: "N0K 0B9",
     phone: "519-555-0218",
-    market: "FOOD",
-    sector: "IND",
-    area: "SWO",
-    rep: "R02",
-    classification: "A",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "A",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 60000,
     volume: 5,
     products: [
@@ -1454,17 +1287,16 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Forge Valley, ON",
     postcode: "N3H 0C1",
     phone: "519-555-0219",
-    market: "MFG",
-    sector: "IND",
-    area: "SWO",
-    rep: "R03",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "CARRIER",
+    marketCode: "MFG",
+    sectorCode: "IND",
+    areaCode: "SWO",
+    repCode: "R03",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "CARRIER",
     creditLimit: 30000,
     volume: 3,
-    finalCreditStatus: "on_stop",
+    since: { creditStatus: "on_stop" },
     endDay: 330,
     products: [
       { name: "Brake rotor box", style: "RSC_BC", size: [14, 14, 4] },
@@ -1478,14 +1310,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Frostburg, ON",
     postcode: "P0A 0C2",
     phone: "705-555-0220",
-    market: "FOOD",
-    sector: "CONS",
-    area: "NOR",
-    rep: "HOUSE",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "NOR",
+    repCode: "HOUSE",
+    classificationCode: "C",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 10000,
     volume: 2,
     products: [
@@ -1499,18 +1330,18 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Ranchview, AB",
     postcode: "T0L 0C3",
     phone: "403-555-0221",
-    market: "RETAIL",
-    sector: "CONS",
-    area: "NOR",
-    rep: "HOUSE",
-    classification: "C",
-    tax: "GST5",
-    zone: "Z3",
-    delivery: "CARRIER",
+    marketCode: "RETAIL",
+    sectorCode: "CONS",
+    areaCode: "NOR",
+    repCode: "HOUSE",
+    classificationCode: "C",
+    taxCode: "GST5",
+    zoneCode: "Z3",
+    deliveryCode: "CARRIER",
     creditLimit: 5000,
     volume: 2,
     endDay: 120,
-    inactive: true,
+    since: { inactive: true, lapsedReasonCode: "MOVED" },
     products: [
       { name: "Saddle pad carton", style: "RSC_C", size: [30, 24, 6] },
       { name: "Tack accessory box", style: "RSC_B", size: [12, 10, 4] },
@@ -1522,19 +1353,17 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Gull Harbour, ON",
     postcode: "N0P 0C4",
     phone: "519-555-0222",
-    market: "RETAIL",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R01",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "PICKUP",
+    marketCode: "RETAIL",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "C",
+    zoneCode: "Z2",
+    deliveryCode: "PICKUP",
     creditLimit: 5000,
     volume: 2,
     endDay: 190,
-    finalCreditStatus: "new_or_closed",
-    inactive: true,
+    since: { creditStatus: "new_or_closed", inactive: true, lapsedReasonCode: "CLOSED" },
     products: [
       { name: "Gift box assortment", style: "MAIL_E", size: [10, 10, 4] },
       { name: "Ornament shipper", style: "RSC_B", size: [16, 12, 10] },
@@ -1547,14 +1376,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Clearbrook, ON",
     postcode: "N0B 0C5",
     phone: "519-555-0223",
-    market: "FOOD",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R02",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R02",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 0,
     volume: 0,
     prospect: true,
@@ -1569,14 +1397,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Vinemount Ridge, ON",
     postcode: "L0R 0C6",
     phone: "905-555-0224",
-    market: "FOOD",
-    sector: "CONS",
-    area: "SWO",
-    rep: "R01",
-    classification: "B",
-    tax: "HST13",
-    zone: "Z2",
-    delivery: "OWN",
+    marketCode: "FOOD",
+    sectorCode: "CONS",
+    areaCode: "SWO",
+    repCode: "R01",
+    classificationCode: "B",
+    zoneCode: "Z2",
+    deliveryCode: "OWN",
     creditLimit: 0,
     volume: 0,
     prospect: true,
@@ -1590,14 +1417,13 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     city: "Lantern Hill, ON",
     postcode: "M9W 0C7",
     phone: "416-555-0225",
-    market: "ECOM",
-    sector: "CONS",
-    area: "GTA",
-    rep: "R03",
-    classification: "C",
-    tax: "HST13",
-    zone: "Z1",
-    delivery: "CARRIER",
+    marketCode: "ECOM",
+    sectorCode: "CONS",
+    areaCode: "GTA",
+    repCode: "R03",
+    classificationCode: "C",
+    zoneCode: "Z1",
+    deliveryCode: "CARRIER",
     creditLimit: 0,
     volume: 0,
     prospect: true,
@@ -1605,14 +1431,14 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Drone retail mailer", style: "MAIL_E", size: [14, 10, 4], quote: "pending" },
     ],
   },
-];
+]);
 
 /**
  * The house account: it owns RL's own generic boxes (stock items), which any customer orders
  * (`features.ts` loads it). Not in `customers`, so it takes no part in the year's trading.
  */
 export const houseAccount = {
-  code: "ZZSTOCK",
+  code: "ZZSTOCK" as CustomerCode,
   name: "ZZ Stock Items",
   products: [
     { name: "Plain RSC shipper 12 x 10 x 8", size: [12, 10, 8] },
