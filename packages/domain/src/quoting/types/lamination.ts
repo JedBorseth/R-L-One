@@ -1,5 +1,5 @@
 import { innerSleeveOf } from "../../Lamination.ts";
-import type { BoardSpec } from "../../Quote.ts";
+import { type BoardSpec, QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import { CUSTOMER_BOARD_TEXT, INSERT_CHARGE_TEXT, normalizeBoardSpec } from "../board.ts";
 import {
   breakGp,
@@ -1065,7 +1065,7 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
 
 export const laminationEngine: QuoteEngine<LaminationInputs> = {
   id: "lamination",
-  title: "Laminated",
+  title: QUOTE_TYPE_TITLES.lamination,
   sub: "An outer and an inner piece laminated together",
   group: "Laminated & kitted",
   order: 90,

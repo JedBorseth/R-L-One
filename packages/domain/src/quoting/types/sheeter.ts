@@ -1,3 +1,4 @@
+import { QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import { bestRollFit, LB_PER_TON } from "../../Roll.ts";
 import {
   ceilInt,
@@ -538,7 +539,7 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
 
 export const sheeterEngine: QuoteEngine<SheeterInputs> = {
   id: "sheeter",
-  title: "Sheeter & laminating",
+  title: QUOTE_TYPE_TITLES.sheeter,
   sub: "Linerboard and chipboard sheets from roll stock, laminated pieces, roll calculators",
   group: "Partitions & sheets",
   order: 80,
