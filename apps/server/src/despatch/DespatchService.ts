@@ -1121,7 +1121,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
             deliveryAddressId: input.deliveryAddressId,
             despatchNo: input.despatchNo,
             salesOrderNo: orderNos.length === 1 ? orderNos[0]! : null,
-            creditedInvoiceId: null,
             invoiceDate: input.invoiceDate,
             customerPo: headerPo,
             narrative: input.narrative,
