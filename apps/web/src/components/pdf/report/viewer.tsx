@@ -1,6 +1,12 @@
 import { PrinterIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { DownloadPdf, type MadePdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
+import {
+  DownloadPdf,
+  type MadePdf,
+  PdfFrame,
+  usePdf,
+  usePdfFrame,
+} from "@/components/pdf/pdf-view";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

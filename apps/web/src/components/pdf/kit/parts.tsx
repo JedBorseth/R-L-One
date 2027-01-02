@@ -149,13 +149,15 @@ export function PdfLetterhead({
 export type Fact = readonly [
   label: string,
   value: string,
-  look?: {
-    readonly mono?: boolean;
-    readonly weight?: FontWeight;
-    /** Inter 500 only (`registerPdfItalic`). */
-    readonly italic?: boolean;
-    readonly color?: string;
-  },
+  look?:
+    | undefined
+    | {
+        readonly mono?: boolean;
+        readonly weight?: FontWeight;
+        /** Inter 500 only (`registerPdfItalic`). */
+        readonly italic?: boolean;
+        readonly color?: string;
+      },
 ];
 
 const factStyle = ([, , look = {}]: Fact): PdfStyle => ({
@@ -166,8 +168,11 @@ const factStyle = ([, , look = {}]: Fact): PdfStyle => ({
 });
 
 /** A new fact, when there is a value for it: spread it into a list of facts. */
-export const fact = (label: string, value: string | null | undefined): ReadonlyArray<Fact> =>
-  value ? [[label, value]] : [];
+export const fact = (
+  label: string,
+  value: string | null | undefined,
+  look?: Fact[2],
+): ReadonlyArray<Fact> => (value ? [[label, value, look]] : []);
 
 /**
  * Label/value pairs in two columns under a title, as wide as their text. The 14 px list keeps its
@@ -177,12 +182,13 @@ export function PdfFacts({
   facts,
   size = 12,
   gap = 2,
-  labels = "right",
+  labels = "flex-end",
 }: {
   readonly facts: ReadonlyArray<Fact>;
   readonly size?: 12 | 14;
   readonly gap?: number;
-  readonly labels?: "left" | "right";
+  /** Which side of their column the labels sit. */
+  readonly labels?: "flex-start" | "flex-end";
 }) {
   const line = (i: number): PdfStyle => ({
     ...textSize(u(size), size === 14 ? 20 / 14 : LEADING.normal),
@@ -190,9 +196,9 @@ export function PdfFacts({
   });
   return (
     <View style={{ marginTop: u(4), flexDirection: "row" }}>
-      <View style={{ marginRight: u(12) }}>
+      <View style={{ marginRight: u(12), alignItems: labels }}>
         {facts.map(([label], i) => (
-          <Text key={label} style={{ ...line(i), ...MUTED, textAlign: labels }}>
+          <Text key={label} style={{ ...line(i), ...MUTED }}>
             {label}
           </Text>
         ))}
@@ -287,7 +293,7 @@ export function PdfSectionHeading({
   above = 0,
   children,
 }: {
-  readonly leading?: number;
+  readonly leading?: number | undefined;
   /** The space over it; with some, it never stands alone at the foot of a page. */
   readonly above?: number | string;
   readonly children: string;
@@ -312,16 +318,18 @@ export function PdfSectionHeading({
 /** A heading with its words under it; nothing when there are none. */
 export function PdfSection({
   heading,
+  leading,
   above = 0,
   children,
 }: {
   readonly heading: string;
+  readonly leading?: number;
   readonly above?: number | string;
   readonly children: ReactNode;
 }) {
   return children ? (
     <View style={{ marginTop: above }}>
-      <PdfSectionHeading>{heading}</PdfSectionHeading>
+      <PdfSectionHeading leading={leading}>{heading}</PdfSectionHeading>
       {children}
     </View>
   ) : null;
@@ -400,12 +408,12 @@ export const SignOff = ({
 }) => (
   <SideBySide {...row}>
     {labels.map((label) => (
-      <Text
+      <View
         key={label}
         style={{ borderTopWidth: u(1), borderTopColor: COLORS.foreground, paddingTop: u(4) }}
       >
-        {label}
-      </Text>
+        <Text>{label}</Text>
+      </View>
     ))}
   </SideBySide>
 );

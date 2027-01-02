@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DespatchDetail } from "@rl-one/domain";
 import { bolPdfFile, draftBolPdfFile } from "../../src/components/despatch/pdf/bol-pdf-file.tsx";
-import type { BolFit } from "../../src/components/despatch/pdf/bol-pdf-fit.tsx";
+import type { Fitted } from "../../src/components/pdf/kit/fit.ts";
+import type { TableFit } from "../../src/components/pdf/kit/fit-table.ts";
 import * as fx from "./bol-fixtures.ts";
 import { registerNodePdfFonts } from "./node-fonts.ts";
 
@@ -32,9 +33,9 @@ const bols: ReadonlyArray<readonly [string, ReadonlyArray<DespatchDetail>]> = [
   ["bol-batch", fx.batch],
 ];
 
-const how = (f: BolFit) =>
+const how = (f: Fitted<TableFit>) =>
   `${f.fills.length}p @ ${f.scale}${f.tight ? " tight" : ""}${
-    f.paged ? `, keep ${f.keep}; fills ${f.fills.join("/")}` : ""
+    f.paged ? `, keep ${f.carry}; fills ${f.fills.join("/")}` : ""
   }`;
 
 const write = async (name: string, blob: Blob, pageCount: number, detail: string, at: number) => {

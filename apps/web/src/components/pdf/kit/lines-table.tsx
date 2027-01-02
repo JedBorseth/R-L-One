@@ -185,8 +185,21 @@ export interface SumRow {
   readonly from: number;
   /** What column `c` prints. */
   readonly cell: (c: number) => Piece | undefined;
+  readonly above?: string;
   readonly style: PdfStyle;
 }
+
+/** The columns' totals, bold under a 2px rule. */
+export const totalRow = (
+  columns: ReadonlyArray<{ readonly total?: Piece | undefined }>,
+  label = "Total",
+  from = columns.findIndex((c) => c.total !== undefined),
+): SumRow => ({
+  label,
+  from,
+  cell: (c) => columns[c]?.total,
+  style: { borderTopWidth: u(2), borderTopColor: COLORS.foreground, fontWeight: 600 },
+});
 
 /**
  * The lines, then `children` (the totals, notes, signatures and footer). The headings repeat on
@@ -296,7 +309,11 @@ export function LinesTable<L>({
       <View wrap={fit.loose}>
         {lines.slice(split).map((line, n) => row(line, split + n))}
         {sums.map((sum, n) => (
-          <View key={n} wrap={false} style={{ flexDirection: "row", ...TNUM, ...sum.style }}>
+          <View
+            key={n}
+            wrap={false}
+            style={{ flexDirection: "row", marginTop: sum.above ?? 0, ...TNUM, ...sum.style }}
+          >
             <Text
               style={{
                 width: u(widths.slice(0, sum.from).reduce((a, b) => a + b, 0) / px(1)),
