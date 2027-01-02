@@ -8,7 +8,7 @@ import {
   useRef,
 } from "react";
 import { cn } from "@/lib/utils";
-import { useFitText } from "./fit";
+import { ONE_LINE, useFitText } from "./fit";
 
 /**
  * The frozen part of a staff list: the view tabs, search box and filters (`ListHead`), and the
@@ -157,6 +157,7 @@ export function TableFrame({
   frameRef,
   scrollerRef,
   scrollX,
+  oneLine = false,
   footer,
 }: {
   readonly children: ReactNode;
@@ -169,6 +170,8 @@ export function TableFrame({
    * tables in apps/e2e/tests/sideways.ts. Its first column stays in view.
    */
   readonly scrollX?: string | undefined;
+  /** Every row stays one line: what there is no room for is cut, not wrapped (`fit.ts`). */
+  readonly oneLine?: boolean | undefined;
   /** Under the table, outside the part that scrolls. */
   readonly footer?: ReactNode;
 }) {
@@ -191,6 +194,7 @@ export function TableFrame({
         ref={scroller}
         data-slot="table-container"
         data-scroll-x={scrollX}
+        {...(oneLine ? { [ONE_LINE]: "" } : {})}
         className="relative w-full overflow-x-auto print:overflow-visible"
       >
         {children}

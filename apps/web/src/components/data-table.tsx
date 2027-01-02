@@ -148,6 +148,7 @@ export function DataTable<T>({
   drawAll = false,
   exportAs,
   exportColumns = all,
+  oneLine,
 }: {
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
@@ -205,6 +206,8 @@ export function DataTable<T>({
   exportAs?: string | undefined;
   /** The file's columns, where the table shows its rows another way (one cell on a phone). */
   exportColumns?: ReadonlyArray<Column<T>>;
+  /** Every row stays one line, in a long list: see the other `DataTable`. */
+  oneLine?: boolean;
 }) {
   const sorts = useSorting();
   const { sorting } = sorts;
@@ -288,6 +291,7 @@ export function DataTable<T>({
       )}
       <TableFrame
         scrollerRef={scroller}
+        oneLine={oneLine}
         footer={
           leftOut.length > 0 && (
             <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">

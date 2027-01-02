@@ -404,6 +404,7 @@ function SpecCatalogue() {
             <>
               <DataTable
                 table={table}
+                oneLine
                 getRowLink={(row) => ({
                   to: "/specs",
                   search: { ...search, spec: row.specNo },

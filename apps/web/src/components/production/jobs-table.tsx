@@ -344,6 +344,7 @@ export function JobsTable({
   return (
     <DataTable
       table={table}
+      oneLine
       rowProps={(job) => starredRowProps(starred(starRow(job)))}
       linkColumn="woNo"
       getRowLink={(job) => ({ to: "/production/$woNo", params: { woNo: String(job.woNo) } })}

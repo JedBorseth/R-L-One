@@ -378,6 +378,7 @@ function Bols({ search }: Pick<BolsViewProps, "search">) {
           <MoreRowsToCome value={list.hasMore}>
             <DataTable
               rows={rows}
+              oneLine
               exportAs="bols"
               columns={[
                 pickColumn(rows, picked, pick),

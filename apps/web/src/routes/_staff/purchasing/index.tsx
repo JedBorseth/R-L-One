@@ -371,6 +371,7 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
             <>
               <DataTable
                 table={table}
+                oneLine
                 getRowLink={(row) => ({
                   to: "/purchasing/$poNo",
                   params: { poNo: String(row.poNo) },

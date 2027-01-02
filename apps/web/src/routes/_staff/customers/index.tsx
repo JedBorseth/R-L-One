@@ -579,6 +579,7 @@ function CustomerTable() {
           </DataTableToolbar>
           <DataTable
             table={table}
+            oneLine
             getRowLink={(row) => ({ to: "/customers/$code", params: { code: row.code } })}
             emptyState={
               <EmptyMessage title="No matching customers" description="Try a different search." />

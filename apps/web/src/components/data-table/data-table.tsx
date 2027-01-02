@@ -394,6 +394,7 @@ export function DataTable<TData extends RowData>({
   compactEmpty,
   className,
   dense,
+  oneLine,
   subRows,
 }: {
   readonly table: DataTableInstance<TData>;
@@ -416,6 +417,11 @@ export function DataTable<TData extends RowData>({
   readonly compactEmpty?: boolean;
   readonly className?: string;
   readonly dense?: boolean;
+  /**
+   * For a long list people look something up in (Sales orders, Items): every row stays one line,
+   * and a name or a description there is no room for is cut. In any other list it gets more lines.
+   */
+  readonly oneLine?: boolean;
   /**
    * Lines to show under a row, in the same columns (an open quote's other prices): what each
    * holds by column id. A row with any is marked open; return none for a closed one.
@@ -479,6 +485,7 @@ export function DataTable<TData extends RowData>({
     <TableFrame
       frameRef={frame}
       scrollerRef={scroller}
+      oneLine={oneLine}
       className={className}
       footer={
         <>

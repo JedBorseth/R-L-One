@@ -762,6 +762,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
           <>
             <DataTable
               table={table}
+              oneLine
               linkColumn="orderNo"
               rowProps={(row) => starredRowProps(starred({ orderNo: row.orderNo }))}
               getRowLink={(row) => ({

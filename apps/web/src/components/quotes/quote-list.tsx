@@ -697,6 +697,7 @@ export function QuoteList({
               <OpenPricesContext.Provider value={openPrices}>
                 <DataTable
                   table={table}
+                  oneLine
                   subRows={otherPrices}
                   getRowLink={
                     rowLink ??
