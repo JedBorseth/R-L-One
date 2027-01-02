@@ -22,8 +22,8 @@ test("plans jobs from the drawer by drag and drop, orders the day and unschedule
   // Two jobs, five drags and a reload on a dev server.
   test.setTimeout(90_000);
   const machineCode = await newMachine(rpc);
-  const { woNo: first } = await jobOn(rpc, machineCode, "ZZ Planning");
-  const { woNo: second } = await jobOn(rpc, machineCode, "ZZ Planning");
+  const { woNo: first } = await jobOn(rpc, machineCode, "ZZ Planning", { dueIn: 14 });
+  const { woNo: second } = await jobOn(rpc, machineCode, "ZZ Planning", { dueIn: 14 });
 
   await openPage(page, `/planning?layout=calendar&week=${nextMonday()}`, "Planning");
   const row = rowOf(page, machineCode);

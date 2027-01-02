@@ -42,8 +42,21 @@ A browser test (`apps/e2e/tests/fixtures.ts`) starts signed in as staff, and ask
 through the server: `await rpc.createCustomer({ … })` knows the payload and the answer. `rpcOf(request)`
 calls as whoever that request is signed in as, and `test.use({ storageState: SIGNED_OUT })` starts
 signed out. An `expect` on the page waits up to 30 seconds.
-What most of them need on file first is in `records.ts` (`customerNamed`, `priceAndApprove`, `orderItem`,
-`addCode`), with `closeWith(dialog, "Save")`, the press that ends a dialog.
+It reads as what is special here, what is done and what is expected. The rest is already written, so
+look here before writing a set-up or a locator of your own:
+
+| In `apps/e2e/tests` | For |
+| --- | --- |
+| `fixtures.ts` | `rpc`; `pageAs(["sales"])`, a page signed in with those roles; `newTruck`, `newTruckAndDriver` |
+| `records.ts` | Customers, approved items, orders (`orderedItem`), stock, board and mills; `closeWith(dialog, "Save")`, the press that ends a dialog |
+| `jobs.ts`, `print-helpers.ts` | Jobs to run, plan, book and print; machines and operators |
+| `shipping-helpers.ts`, `transport-helpers.ts`, `invoice-helpers.ts` | Shipments, trips, invoices and credit notes |
+| `screen.ts` | What every screen has: `press`, `choose`, `fillIn`, `openDialog`, `pickAction`, `says`, `rowWith`, `panelNamed`, `savedFile` |
+| `plan-board.ts`, `tablet.ts`, `customer-helpers.ts`, `pickers.ts`, `drag.ts` | The planning board, the shop floor's tablet, a customer's page, pickers, dragging |
+| `dates.ts`, `pdf-text.ts`, `lost-answer.ts` | The plant's dates, what a PDF prints, answers that never arrive |
+
+A builder makes records of its own each time, and takes only what its callers vary. A value a check
+depends on stays in the test, even when it is the builder's own.
 
 ## Browser tests that don't flake
 
