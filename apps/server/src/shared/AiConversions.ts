@@ -1,5 +1,6 @@
 import { AiConfidence, AiConversion, type AiConversionInput } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 /**
  * The `ai_*` columns `specs` and `quotes` share: where an AI-converted record came from and
@@ -17,14 +18,7 @@ export const AiRowFields = {
   aiReviewedByName: Schema.NullOr(Schema.String),
 };
 
-export interface AiRow {
-  readonly aiSourceFile: string | null;
-  readonly aiConvertedAt: Date | null;
-  readonly aiConfidence: AiConfidence | null;
-  readonly aiNotes: string;
-  readonly aiReviewedAt: Date | null;
-  readonly aiReviewedByName: string | null;
-}
+export type AiRow = Schema.Struct.Type<typeof AiRowFields>;
 
 /** SQL selecting `AiRowFields` from table alias `t`. Both come from code, never from input. */
 export const aiSelect = (t: string) => `
@@ -52,18 +46,8 @@ export const aiConversionOf = (row: AiRow): AiConversion | null =>
       });
 
 /** The row without its `ai*` columns. */
-export const withoutAiColumns = <A extends AiRow>(row: A): Omit<A, keyof typeof AiRowFields> => {
-  const {
-    aiSourceFile: _f,
-    aiConvertedAt: _c,
-    aiConfidence: _k,
-    aiNotes: _n,
-    aiReviewedAt: _r,
-    aiReviewedByName: _b,
-    ...rest
-  } = row;
-  return rest;
-};
+export const withoutAiColumns = <A extends AiRow>(row: A): Omit<A, keyof typeof AiRowFields> =>
+  Struct.omit(row, Struct.keys(AiRowFields));
 
 /** The columns a new record converted by AI is inserted with; none for one a person made. */
 export const aiInsertColumns = (input: AiConversionInput | undefined) =>

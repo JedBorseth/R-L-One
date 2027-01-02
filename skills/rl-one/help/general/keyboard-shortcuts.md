@@ -17,6 +17,7 @@ On Windows, use Ctrl wherever this page says ⌘.
 | Tab, then Enter | lists | Move to a row's link and open it |
 | Enter or Space | lists that open a side panel | Open the focused row |
 | ↑ ↓, Enter | pickers (staff, codes, customers) | Move through suggestions, pick one |
+| A letter or digit | pickers you search in (customer, item, supplier, board) | Open the list and search for what you type. On **New order** you can type the customer's name as soon as the page opens, then press Enter |
 | ⌘S | quote editor | Save the quote |
 | ⌘Enter | forms and dialogs | Save, from any box or drop-down. While a price is still being worked out it waits up to 5 seconds for it: the save button shows a spinner, and any other key or a click stops the wait. If something is missing it goes there instead. If the price still isn't there, it says **Not saved** |
 | Enter | short forms | Save, once the boxes after it are filled in. Until then it goes on to the next empty box, passing over the optional ones |
@@ -37,6 +38,8 @@ On Windows, use Ctrl wherever this page says ⌘.
 - A list you can leave empty starts with a line for that, such as **No order** or **None**, so pressing
   Enter your way through a form picks nothing by accident. A list that adds to what is there, such as
   **Add an upgrade…**, is passed by: open it with an arrow, Space or a click.
+- Enter picks the highlighted line of a list. If the customers or suppliers are still loading, it picks
+  nothing: press it again once the one you want shows.
 - If you leave a page while it is still saving and the save is then refused, a message says what was
   not saved and why ("Order … was not cancelled"). It stays until you close it.
 - **Something is still missing: show me** takes the cursor to the box that needs something.
@@ -44,8 +47,10 @@ On Windows, use Ctrl wherever this page says ⌘.
 - **Barcode scanners** that type like a keyboard work on the shop-floor tablet, the Forklift screen,
   stocktake counts, batch bookings, and where stock is moved, transferred or received. Scan without
   tapping a box first, one code after another: RL One knows a scan from typing and takes it for what it
-  is. Scanned into a box for a number it says **That was a scan, not a count** and leaves the box as it
-  was.
+  is. Scanned into a box for a number, it leaves the box as it was and says what it did instead
+  ("Going to A1"), or **That was a scan, not a count** when the screen has no use for it.
+- On those touch screens, tap a box with a number in it and type: the new number replaces the old one.
+  Tap it again to put the cursor between the digits. Messages come up at the top.
 - On those touch screens a key presses no button unless you went to it with Tab or the arrows: tap
   what you want.
 - On the shop-floor tablet, the Forklift screen, the driver's phone and the stocktake count, a window

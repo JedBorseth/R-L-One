@@ -1,19 +1,11 @@
-/**
- * Kit costing, kept simple on the owner's word (go-live questionnaire S6): a kit costs its
- * components plus its assembly labour. Pure functions shared by the spec's kit costing, the
- * component jobs raised with an order, and the kits booked into stock.
- */
+/** A kit costs its components plus its assembly labour (go-live questionnaire S6). */
 
-/** A costed quantity break of a spec version. */
 export interface CostedBreak {
   readonly quantity: number;
   readonly costPer1000: number;
 }
 
-/**
- * Cost per each at `quantity` from a version's costed breaks: the nearest break at or below
- * the quantity, else the lowest break above it. Null when no break is costed.
- */
+/** The nearest break at or below `quantity`, else the lowest above it. Null when none is costed. */
 export const costEachAt = (breaks: ReadonlyArray<CostedBreak>, quantity: number) => {
   const sorted = [...breaks].sort((a, b) => a.quantity - b.quantity);
   const below = sorted.filter((b) => b.quantity <= quantity).at(-1);
@@ -21,21 +13,18 @@ export const costEachAt = (breaks: ReadonlyArray<CostedBreak>, quantity: number)
   return chosen === undefined ? null : chosen.costPer1000 / 1000;
 };
 
-/** An assembly step as costed: a route operation and its work centre's labour rate. */
 export interface LabourStep {
   readonly setupMinutes: number;
   /** Kits per hour, the whole crew. */
   readonly runSpeed: number;
-  /** People on the crew. */
   readonly operators: number;
   /** Per person per hour. */
   readonly labourRate: number;
 }
 
 /**
- * Standard labour per kit for `quantity` kits: each step's set-up and run time (quantity ÷
- * kits per hour), times the crew, times the labour rate, spread over the quantity. Hand
- * assembly is not timed per operator (P10), so this is what a kit carries.
+ * Each step's set-up and run time, times the crew and the labour rate, spread over `quantity`. Hand
+ * assembly is not timed (P10), so this is what a kit carries.
  */
 export const labourEach = (steps: ReadonlyArray<LabourStep>, quantity: number) => {
   if (quantity <= 0) return 0;
@@ -46,22 +35,21 @@ export const labourEach = (steps: ReadonlyArray<LabourStep>, quantity: number) =
   return total / quantity;
 };
 
-/** A kit's bought-in part as costed: rl-erp's kit template terms. */
+/** rl-erp's kit template terms. */
 export interface BoughtInTerms {
   readonly unitCost: number;
   readonly qtyPerKit: number;
-  /** The fewest the supplier sells; 0 for no minimum. */
+  /** The fewest the supplier sells; 0 for none. */
   readonly moq: number;
   /** Overs bought on top of what the kits need, %. */
   readonly oversPct: number;
-  /** One-time set-up per order. */
+  /** Once per order. */
   readonly setupCost: number;
 }
 
 /**
- * What one kit carries for a bought-in part at `kits` kits (rl-erp
- * `legacy/js/templates/kit.js`): max(moq, ⌈need × (1 + overs)⌉) parts at the unit cost plus
- * the set-up, spread over the kits. So a small run pays more each for its minimum and set-up.
+ * As rl-erp's `legacy/js/templates/kit.js`: max(moq, ⌈need × (1 + overs)⌉) parts at the unit cost
+ * plus the set-up, spread over the kits.
  */
 export const boughtInEach = (terms: BoughtInTerms, kits: number) => {
   if (kits <= 0) return 0;
@@ -73,9 +61,9 @@ export const boughtInEach = (terms: BoughtInTerms, kits: number) => {
   return (bought * terms.unitCost + terms.setupCost) / kits;
 };
 
-/** Rounds a cost per each to 4 decimals, as costs are stored. */
+/** As costs are stored. */
 export const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 
-/** Whole units of a component for `kits` kits (a part-used component is still one). */
+/** A part-used component is still one. */
 export const componentsFor = (kits: number, qtyPerKit: number) =>
   Math.ceil(kits * qtyPerKit - 1e-9);

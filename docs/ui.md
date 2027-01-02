@@ -220,7 +220,8 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
     leaves them out on a phone only: anywhere else words are cut shorter, and then the list
     scrolls. `apps/e2e/tests/kept-columns.json` lists the columns each screen always shows on a
     desktop, and the sweep fails when one is left out. A column left out is only hidden, by the
-    table's own style sheet (`useFitToWidth`), so paper has every column and a sort draws none
+    table's own style sheet (`useFitToWidth`), so paper has every column (sideways, and scaled to
+    the page where they are too wide for it: `fitPaper`) and a sort draws none
     again: give each cell of a hand-written table its `data-col`, and a cell over several columns
     the ids of those it is over (`data-over`). A name (`customerColumn`, `CustomerCell`, `SupplierCell`, `NameAndCode`) is cut
     after every other column of text. `data-aside="note"` is for words beside a value that can go
@@ -490,6 +491,16 @@ A box that adds what is picked to a list and is empty again ("Add an upgrade") h
 Mark it `data-adds` (`adds` on `SupplierSelect`): Enter passes it by while it is closed, and the
 arrows, Space and a click open it.
 
+**Typing on a closed search-and-pick.** The cursor is on its button, which takes no typing, and a page
+can start there (New order). A letter or digit opens the list with that in its search, and what follows
+goes on behind it (`onLetter`, `lib/long-form.ts`). Every `role="combobox"` button that opens a
+`PopoverContent` with a `CommandInput` has this by itself. A drop-down (`Select`) has its own typing
+ahead, and on a touch screen letters do nothing outside a box.
+
+People type a whole name and Enter without looking, so Enter must never pick from a list that isn't yet
+the one for what is typed: one the server searches shows no rows until they are for the words in the
+box, and one that is fetched whole passes `loading` to `Command` while rows are still coming.
+
 **A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
 keep the name in the button's first child.
 
@@ -518,13 +529,22 @@ the stocktake count call `useTouchScreen` (`lib/touch-screen.ts`), and the two r
   do nothing outside a box: no shortcut, no typing ahead in a list.
 - Enter in a scan target, on any screen, is the scan's own (look it up), never "on to the next box",
   and a save under way doesn't hold that box.
+- The first tap into a box for a number marks what is in it, whoever put it there, so typing replaces
+  it: 12 tapped and typed over 9 is 12, not 912. A second tap puts the cursor where it lands. The
+  shared number box does it (`components/ui/input.tsx`), so a screen has nothing to add. The shop
+  floor's own `Keypad` types into the box as real keys do: over what is marked, else at the cursor
+  (`lib/keypad-keys.ts`). A button that fills in a number leaves it marked too (`putIn`).
+- Messages come up at the top, beside the back arrow (`components/ui/sonner.tsx`), clear of the
+  buttons along the bottom and at the right.
 
 **Scans.** A scan is taken for what it is, not for where the cursor is. `lib/scans.ts` tells one from
 typing by its timing (a burst of keys a few milliseconds apart, ended by Enter), puts the box it was
-typed in back as it was, and offers it to the screen:
+typed in back as it was, and offers it to the screen. In a box for a number, one or two digits are
+always a count, however fast they came, and a code with a letter in it never is:
 
 - `useTakesScans((code, into) => …)` says what a screen does with a code, or null when it is nothing it
-  knows. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
+  knows. What it gives back does the work and returns a few words for what it did ("Going to A1"),
+  which are shown when the code was scanned into a box for a number. The dialog on top is asked, and nothing under it. Scanned into a box for words (`into` is
   `"words"`), take only what can't have been meant for it: a location's label, not any number.
 - Scans come faster than saves. `useScanQueue({ take, busy })` does one after another, each once the
   last is done, and drops none (the shop floor, a batch's jobs). Move a pallet has a queue of its own
@@ -532,6 +552,9 @@ typed in back as it was, and offers it to the screen:
   each code has a count.
 - A scan nobody takes is said, and never typed into a box for a number or a date: "That was a scan,
   not a count". That covers every such box on a touch screen, and on any screen that takes scans.
+- A load tag's barcode is the pallet number with a P in front (`P700`, `palletBarcode`), so it can't
+  pass for a count or a job. Whatever reads a pallet takes `P700`, `#700` and `700`: tags printed
+  before have no P. A job sheet's barcode is the job number alone.
 
 In a browser test, send scans with `scan` (`apps/e2e/tests/scanner.ts`) and a count somebody types
 with `fill` or `typeByHand`: Playwright's own typing is as fast as a scanner.
@@ -589,7 +612,9 @@ A figure or a price that can be in US dollars always shows Canadian dollars too
 - **Its queries, on the way there.** `pageQueries` in `lib/prefetch-routes.ts` lists what each page
   reads first. Hovering a link starts them (`prefetchOn`, as in `components/links.tsx`), and so
   does going to the page, however that is done. Build the query there exactly as the page does, or
-  it is asked for twice.
+  it is asked for twice. `panelQueries` beside it lists what a record's panels read, for those that
+  need only its number: going to the page starts them with the record, so they come in one trip to the
+  server and not two. A panel that needs something off the record still waits for it.
 - **The contract without the quoting engine.** Every page loads all of `RlOneRpcs`. A rule that
   needs `packages/domain/src/quoting` goes in a file the contract does not import
   (`apps/web/test/entry-chunk.test.ts` checks).

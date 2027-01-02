@@ -100,6 +100,10 @@ export class Intuit extends Context.Service<Intuit>()("rl-one/quickbooks/Intuit"
       HttpClient.mapRequest(HttpClientRequest.acceptJson),
     );
 
+    /** What to fail with when `what` went wrong; connecting again wouldn't help. */
+    const failed = (what: string) => (error: { readonly message: string }) =>
+      new IntuitError({ message: `${what}: ${error.message}`, revoked: false });
+
     /** Sends `request`; a non-2xx answer becomes an `IntuitError` with Intuit's reason. */
     const send = <A, I>(
       what: string,
@@ -107,35 +111,24 @@ export class Intuit extends Context.Service<Intuit>()("rl-one/quickbooks/Intuit"
       schema: Schema.Codec<A, I>,
     ) =>
       Effect.gen(function* () {
-        const response = yield* client.execute(request).pipe(
-          Effect.timeout("20 seconds"),
-          Effect.mapError(
-            (error) =>
-              new IntuitError({
-                message: `Couldn't reach QuickBooks to ${what}: ${error.message}`,
-                revoked: false,
-              }),
-          ),
-        );
+        const response = yield* client
+          .execute(request)
+          .pipe(
+            Effect.timeout("20 seconds"),
+            Effect.mapError(failed(`Couldn't reach QuickBooks to ${what}`)),
+          );
         if (response.status < 200 || response.status >= 300) {
           const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
           const reason = body.match(
             /"(?:error_description|error|Message|Detail)"\s*:\s*"([^"]+)"/,
           )?.[1];
-          const revoked = body.includes("invalid_grant") || response.status === 401;
           return yield* new IntuitError({
             message: `QuickBooks refused to ${what} (${response.status}${reason ? `: ${reason}` : ""})`,
-            revoked,
+            revoked: body.includes("invalid_grant") || response.status === 401,
           });
         }
         return yield* HttpClientResponse.schemaBodyJson(schema)(response).pipe(
-          Effect.mapError(
-            (error) =>
-              new IntuitError({
-                message: `QuickBooks's answer to ${what} wasn't what RL One expected: ${error.message}`,
-                revoked: false,
-              }),
-          ),
+          Effect.mapError(failed(`QuickBooks's answer to ${what} wasn't what RL One expected`)),
         );
       });
 
@@ -167,8 +160,12 @@ export class Intuit extends Context.Service<Intuit>()("rl-one/quickbooks/Intuit"
         HttpClientRequest.setUrlParams({ ...params, minorversion: MINOR_VERSION }),
       );
 
-    const query = (session: IntuitSession, statement: string) =>
-      api(session, "/query", { query: statement });
+    const query = <A, I>(
+      what: string,
+      session: IntuitSession,
+      statement: string,
+      schema: Schema.Codec<A, I>,
+    ) => send(what, api(session, "/query", { query: statement }), schema);
 
     return {
       /** Trades the code Intuit sent back to the callback for tokens. */
@@ -217,15 +214,14 @@ export class Intuit extends Context.Service<Intuit>()("rl-one/quickbooks/Intuit"
           ),
         ),
       customerCount: (session: IntuitSession) =>
-        send(
-          "count customers",
-          query(session, "select count(*) from Customer"),
-          CountResponse,
-        ).pipe(Effect.map((r) => r.QueryResponse.totalCount ?? 0)),
+        query("count customers", session, "select count(*) from Customer", CountResponse).pipe(
+          Effect.map((r) => r.QueryResponse.totalCount ?? 0),
+        ),
       taxCodes: (session: IntuitSession) =>
-        send(
+        query(
           "read tax codes",
-          query(session, "select * from TaxCode maxresults 1000"),
+          session,
+          "select * from TaxCode maxresults 1000",
           TaxCodeResponse,
         ).pipe(
           Effect.map((r) =>

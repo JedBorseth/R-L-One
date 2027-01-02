@@ -29,6 +29,12 @@ export const withCosts =
       return user.can("costs.view") ? value : blank(value);
     });
 
+/** `withCosts` for prices, which are for staff with `prices.view`. */
+export const withPrices =
+  <A>(blank: (value: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | CurrentUser> =>
+    CurrentUser.use((user) => (user.can("prices.view") ? effect : Effect.map(effect, blank)));
+
 /** Blanks every item of a list with `blank`. */
 export const eachOf =
   <A>(blank: (value: A) => A) =>

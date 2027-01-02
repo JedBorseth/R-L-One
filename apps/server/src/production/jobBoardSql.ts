@@ -12,34 +12,26 @@ import {
   BOARD_OVERAGE_PCT,
   DECIDED_REST_SHEETS,
   innerBoard,
+  NAMES_BOARD,
   NEEDS_BOARD,
   ORDER_SHEET_LENGTH,
   ORDER_SHEET_WIDTH,
-  PRESS_PER_ORDER_SHEET,
+  orderSheetsFor,
 } from "./rows.ts";
 
 /**
- * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
- * its part `p` and spec version `v` (`WORKS_ORDER_JOINS`). Null when the spec names no board.
- * A board decision's stock sheet counts as the job's stock sheet. Free stock counts for the job
- * only past what jobs promised the same sheet before it still need (`boardPromises.ts`).
- * Shared by the Production Plan, the machine schedule and the machines' tablets, so all three
- * agree with each other and with the board status (`boardSql.ts`).
+ * Domain `JobBoard` as one JSON column, for job `w` with `WORKS_ORDER_JOINS`. Null when the spec
+ * names no board. A board decision's stock sheet counts as the job's. Free stock counts only past
+ * what jobs promised the sheet earlier still need (`boardPromises.ts`). The plan, the schedule and
+ * the tablets share it, so they agree with the board status (`boardSql.ts`).
  */
 
 /**
- * Sheets job `w`'s main blank needs, as they are bought, held and issued (order sheets):
- * quantity x pieces per box / (number up x press sheets on an order sheet), rounded up, no overs.
- * 0 for a partition with no pieces on file, whose sheets are not known.
+ * As they are bought, held and issued: quantity x pieces per box / (number up x press sheets on an
+ * order sheet), rounded up, no overs. 0 for a partition with no pieces on file.
  */
 export const FIRST_SHEETS = `(CASE WHEN ${PARTITION_WITHOUT_PIECES} THEN 0 ELSE
-  ceil(w.quantity * ${PIECES_PER_BOX}
-    / (greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
-       * ${PRESS_PER_ORDER_SHEET})) END)`;
-
-/** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
-const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
-  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL))`;
+  ${orderSheetsFor(`w.quantity * ${PIECES_PER_BOX}`)} END)`;
 
 export const JOB_BOARD_JSON = `(
   SELECT json_build_object(
@@ -116,7 +108,7 @@ export const JOB_BOARD_JSON = `(
   ) jhl
   WHERE ${NAMES_BOARD})`;
 
-/** Job `w`'s machines in route order, e.g. "JLP GL1"; a supplier's step is "outwork". */
+/** In route order, e.g. "JLP GL1"; a supplier's step is "outwork". */
 export const ROUTE_TEXT = `coalesce((
   SELECT string_agg(${placeOf("ro")}, ' ' ORDER BY ro.seq) FROM job_operations ro
   WHERE ro.wo_no = w.wo_no), '')`;

@@ -1,19 +1,16 @@
 import {
-  CustomerSales,
   DASHBOARD_LATE_LISTED,
   DASHBOARD_LOAD_DAYS,
-  type DashboardSummary,
+  DashboardSummary,
   type DashboardSummaryInput,
-  InvoiceMonth,
-  InvoiceQueue,
+  type InvoiceMonth,
+  InvoiceRegisterSummary,
   type InvoiceSummaryInput,
-  InvoiceTypeMonth,
   type IsoDate,
   LateJob,
-  LateOrder,
   LateOrderLine,
   OrderBookSummary,
-  OrderMonth,
+  type OrderMonth,
   OrdersTaken,
   type SummaryInput,
 } from "@rl-one/domain";
@@ -33,7 +30,7 @@ import { shippedOut } from "../production/shippedOut.ts";
 import { JOB_NEEDED_BY, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 import { orderTaken } from "../sales/orderTaken.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowAs, rowsAs } from "../shared/rows.ts";
 import { sameDaysLastMonth } from "../shared/sameDays.ts";
 
 /**
@@ -54,11 +51,8 @@ const LATE_ORDERS_LISTED = 5;
 
 /** "YYYY-MM" of the month `offset` months from the month of `date`. */
 export const monthOf = (date: string, offset = 0): string => {
-  const year = Number(date.slice(0, 4));
-  const month = Number(date.slice(5, 7)) - 1 + offset;
-  const y = year + Math.floor(month / 12);
-  const m = ((month % 12) + 12) % 12;
-  return `${String(y).padStart(4, "0")}-${String(m + 1).padStart(2, "0")}`;
+  const months = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + offset;
+  return `${String(Math.floor(months / 12)).padStart(4, "0")}-${String((months % 12) + 1).padStart(2, "0")}`;
 };
 
 /** The months a summary covers, oldest first, ending with the month of `asOf`. */
@@ -67,33 +61,21 @@ const monthsTo = (asOf: string, months: number) =>
 
 const firstDay = (month: string) => `${month}-01` as IsoDate;
 
-const decodeOrderBook = Schema.decodeUnknownEffect(
+const { late: _late, ...orderBookFields } = OrderBookSummary.fields;
+const readOrderBook = rowAs(
   Schema.Struct({
-    months: Schema.Array(OrderMonth),
+    ...orderBookFields,
     lastMonthToDate: Schema.Int,
-    open: OrderBookSummary.fields.open,
     lateCount: Schema.Int,
-    lateOldest: Schema.Array(LateOrder),
-    dueThisWeek: Schema.Int,
-    overdueLines: OrderBookSummary.fields.overdueLines,
+    lateOldest: OrderBookSummary.fields.late.fields.oldest,
   }),
 );
-
-const decodeInvoiceSummary = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    months: Schema.Array(InvoiceMonth),
-    lastMonthToDate: Schema.Number,
-    toIssue: InvoiceQueue,
-    awaitingPosting: InvoiceQueue,
-    thisMonthByType: Schema.Array(InvoiceTypeMonth),
-    topCustomers: Schema.Array(CustomerSales),
-  }),
-);
+const readInvoiceSummary = rowAs(InvoiceRegisterSummary);
 
 const readInvoices = rowsAs(StoredSummary);
 
 const Taken = Schema.Struct({ count: Schema.Int, value: Schema.Number });
-const decodeDashboard = Schema.decodeUnknownEffect(
+const readDashboard = rowAs(
   Schema.Struct({
     lateJobCount: Schema.Int,
     lateJobs: Schema.Array(LateJob),
@@ -103,7 +85,7 @@ const decodeDashboard = Schema.decodeUnknownEffect(
     today: Taken,
     week: Taken,
     month: Taken,
-    openBook: Schema.Struct({ orders: Schema.Int, lines: Schema.Int, value: Schema.Number }),
+    openBook: DashboardSummary.fields.openBook,
     inProgress: Schema.Int,
     open: Schema.Int,
     load: Schema.Array(Schema.Struct({ day: Schema.String, jobs: Schema.Int })),
@@ -144,8 +126,11 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
       const month = firstDay(monthOf(asOf));
       // Orders from the earlier of the two (a week can start in the previous month).
       const since = [week, month].sort()[0] ?? month;
+      const takenFrom = (from: IsoDate) => sql`
+        (SELECT json_build_object('count', count(*)::int, 'value', coalesce(sum(value), 0)::float8)
+         FROM taken WHERE order_date >= ${from}::date)`;
       const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
-      const rows = yield* sql`
+      const row = yield* sql`
           WITH outstanding_jobs AS (
             SELECT w.wo_no, w.status, w.part_id,
                    job_line_id(w.sales_order_line_id, w.split_from_wo_no) AS sales_order_line_id,
@@ -217,15 +202,7 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
                FROM open_lines WHERE due_on < ${asOf}::date
                ORDER BY due_on, order_no, line_no LIMIT ${DASHBOARD_LATE_LISTED}
              ) x) AS "lateLines",
-            (SELECT json_build_object('count', count(*)::int,
-                                      'value', coalesce(sum(value), 0)::float8)
-             FROM taken WHERE order_date = ${asOf}::date) AS today,
-            (SELECT json_build_object('count', count(*)::int,
-                                      'value', coalesce(sum(value), 0)::float8)
-             FROM taken WHERE order_date >= ${week}::date) AS week,
-            (SELECT json_build_object('count', count(*)::int,
-                                      'value', coalesce(sum(value), 0)::float8)
-             FROM taken WHERE order_date >= ${month}::date) AS month,
+            ${takenFrom(asOf)} AS today, ${takenFrom(week)} AS week, ${takenFrom(month)} AS month,
             (SELECT json_build_object('orders', count(DISTINCT order_no)::int,
                                       'lines', count(*)::int,
                                       'value', coalesce(sum(outstanding_value), 0)::float8)
@@ -239,8 +216,7 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
                WHERE load_on >= ${asOf}::date AND load_on <= ${loadEnd}::date
                GROUP BY load_on
              ) x) AS load
-        `.pipe(Effect.orDie);
-      const row = yield* decodeDashboard(rows[0]).pipe(Effect.orDie);
+        `.pipe(readDashboard);
       const loadByDay = new Map(row.load.map((d) => [d.day, d.jobs]));
       return {
         lateJobs: { count: row.lateJobCount, oldest: row.lateJobs },
@@ -266,7 +242,7 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
       const keys = monthsTo(input.asOf, input.months);
       const start = firstDay(keys[0] ?? monthOf(input.asOf));
       const asOf = input.asOf;
-      const rows = yield* sql`
+      const row = yield* sql`
           WITH orders AS (
             SELECT so.order_no, so.customer_po, so.customer_code, c.name AS customer_name, so.order_date,
                    so.status,
@@ -328,19 +304,16 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
                WHERE due_on < ${asOf}::date
              ) d
              WHERE l.status = 'open' AND d.late_qty > 0) AS "overdueLines"
-        `.pipe(Effect.orDie);
-      const row = yield* decodeOrderBook(rows[0]).pipe(Effect.orDie);
+        `.pipe(readOrderBook);
+      const { lateCount, lateOldest, ...rest } = row;
       return {
+        ...rest,
         months: everyMonth(
           keys,
           row.months,
           (month): OrderMonth => ({ month, orders: 0, intakeValue: 0 }),
         ),
-        lastMonthToDate: row.lastMonthToDate,
-        open: row.open,
-        late: { count: row.lateCount, oldest: row.lateOldest },
-        dueThisWeek: row.dueThisWeek,
-        overdueLines: row.overdueLines,
+        late: { count: lateCount, oldest: lateOldest },
       };
     });
 
@@ -349,7 +322,13 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
       const asOf = input.asOf;
       const start = firstDay(keys[0] ?? monthOf(asOf));
       const thisMonth = firstDay(monthOf(asOf));
-      const rows = yield* sql`
+      const waiting = (status: "pending" | "issued") => sql`
+        (SELECT json_build_object(
+                  'count', count(*)::int,
+                  'total', coalesce(sum(sign * total), 0)::float8,
+                  'oldestDays', max(${asOf}::date - invoice_date))
+         FROM docs WHERE status = ${status})`;
+      const row = yield* sql`
           WITH docs AS (
             SELECT i.type, i.status, i.customer_code, c.name AS customer_name, i.invoice_date,
                    (i.goods_total * ${toCad("i")})::float8 AS goods,
@@ -378,16 +357,8 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
             (SELECT coalesce(sum(sign * goods), 0)::float8 FROM docs
              WHERE status <> 'pending' AND ${sameDaysLastMonth(sql, "invoice_date", asOf)})
               AS "lastMonthToDate",
-            (SELECT json_build_object(
-                      'count', count(*)::int,
-                      'total', coalesce(sum(sign * total), 0)::float8,
-                      'oldestDays', max(${asOf}::date - invoice_date))
-             FROM docs WHERE status = 'pending') AS "toIssue",
-            (SELECT json_build_object(
-                      'count', count(*)::int,
-                      'total', coalesce(sum(sign * total), 0)::float8,
-                      'oldestDays', max(${asOf}::date - invoice_date))
-             FROM docs WHERE status = 'issued') AS "awaitingPosting",
+            ${waiting("pending")} AS "toIssue",
+            ${waiting("issued")} AS "awaitingPosting",
             (SELECT coalesce(json_agg(t ORDER BY t.type), '[]'::json) FROM (
                SELECT type, count(*)::int AS count, sum(goods)::float8 AS goods,
                       sum(tax)::float8 AS tax
@@ -405,8 +376,7 @@ export class SummaryRepo extends Context.Service<SummaryRepo>()("rl-one/SummaryR
                ORDER BY sum(sign * goods) DESC, customer_code
                LIMIT ${input.topCustomers}
              ) x) AS "topCustomers"
-        `.pipe(Effect.orDie);
-      const row = yield* decodeInvoiceSummary(rows[0]).pipe(Effect.orDie);
+        `.pipe(readInvoiceSummary);
       return {
         ...row,
         months: everyMonth(

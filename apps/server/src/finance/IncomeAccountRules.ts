@@ -11,8 +11,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
-import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { invalid } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { requireRecord } from "../shared/sqlParts.ts";
 
 const readSaved = rowsOf({
   incomeAccount: Schema.NullOr(Schema.String),
@@ -64,55 +65,52 @@ export class IncomeAccountRules extends Context.Service<IncomeAccountRules>()(
         ORDER BY x.seq, x.style_no
       `.pipe(readRules, Effect.withSpan("IncomeAccountRules.list"));
 
-      const set = Effect.fn("IncomeAccountRules.set")(
-        function* (input: SetIncomeAccountRulePayload) {
-          const styleNo = input.styleNo?.trim().toUpperCase() ?? "";
-          if ((input.appliesTo === "style") !== (styleNo !== "")) {
-            return yield* invalid(
-              styleNo === "" ? "Say which style" : "Only a style's account names a style number",
-            );
-          }
-          if (input.appliesTo === "style") {
-            const found =
-              yield* sql`SELECT 1 AS ok FROM styles WHERE style_no = ${styleNo} LIMIT 1`.pipe(
-                Effect.orDie,
-              );
-            if (found.length === 0) return yield* notFound("Style", styleNo);
-          }
-          if (input.incomeAccount && !earnsIncome(input.appliesTo)) {
-            return yield* invalid("Stock that is no item has no income account");
-          }
-          const assetAccount = input.assetAccount?.trim();
-          const costAccount = input.costAccount?.trim();
-          if ((assetAccount || costAccount) && !keepsStock(input.appliesTo)) {
-            return yield* invalid("A line that is not an item has no stock or cost account");
-          }
-          const [saved] = yield* sql`
+      const set = Effect.fn("IncomeAccountRules.set")(function* (
+        input: SetIncomeAccountRulePayload,
+      ) {
+        const styleNo = input.styleNo?.trim().toUpperCase() ?? "";
+        if ((input.appliesTo === "style") !== (styleNo !== "")) {
+          return yield* invalid(
+            styleNo === "" ? "Say which style" : "Only a style's account names a style number",
+          );
+        }
+        if (input.appliesTo === "style") {
+          yield* requireRecord(sql, "Style", ["styles", "style_no"], styleNo);
+        }
+        if (input.incomeAccount && !earnsIncome(input.appliesTo)) {
+          return yield* invalid("Stock that is no item has no income account");
+        }
+        const assetAccount = input.assetAccount?.trim();
+        const costAccount = input.costAccount?.trim();
+        if ((assetAccount || costAccount) && !keepsStock(input.appliesTo)) {
+          return yield* invalid("A line that is not an item has no stock or cost account");
+        }
+        const [saved] = yield* sql`
           SELECT income_account AS "incomeAccount", asset_account AS "assetAccount",
                  cost_account AS "costAccount"
           FROM income_account_rules
           WHERE applies_to = ${input.appliesTo} AND style_no = ${styleNo}
           FOR UPDATE
         `.pipe(readSaved);
-          const next = {
-            incomeAccount:
-              input.incomeAccount === undefined
-                ? (saved?.incomeAccount ?? null)
-                : input.incomeAccount,
-            assetAccount: assetAccount ?? saved?.assetAccount ?? "",
-            costAccount: costAccount ?? saved?.costAccount ?? "",
-          };
-          // The one it has may have been retired since.
-          if (next.incomeAccount !== (saved?.incomeAccount ?? null)) {
-            yield* references.check("incomeAccount", "income_account", next.incomeAccount);
-          }
-          if (next.incomeAccount === null && next.assetAccount === "" && next.costAccount === "") {
-            yield* sql`
+        const next = {
+          incomeAccount:
+            input.incomeAccount === undefined
+              ? (saved?.incomeAccount ?? null)
+              : input.incomeAccount,
+          assetAccount: assetAccount ?? saved?.assetAccount ?? "",
+          costAccount: costAccount ?? saved?.costAccount ?? "",
+        };
+        // The one it has may have been retired since.
+        if (next.incomeAccount !== (saved?.incomeAccount ?? null)) {
+          yield* references.check("incomeAccount", "income_account", next.incomeAccount);
+        }
+        if (next.incomeAccount === null && next.assetAccount === "" && next.costAccount === "") {
+          yield* sql`
             DELETE FROM income_account_rules
             WHERE applies_to = ${input.appliesTo} AND style_no = ${styleNo}
-          `.pipe(Effect.orDie);
-          } else {
-            yield* sql`
+          `;
+        } else {
+          yield* sql`
             INSERT INTO income_account_rules (applies_to, style_no, income_account, asset_account,
                                               cost_account, updated_by)
             VALUES (${input.appliesTo}, ${styleNo}, ${next.incomeAccount}, ${next.assetAccount},
@@ -121,13 +119,10 @@ export class IncomeAccountRules extends Context.Service<IncomeAccountRules>()(
             SET income_account = excluded.income_account, asset_account = excluded.asset_account,
                 cost_account = excluded.cost_account, updated_by = excluded.updated_by,
                 updated_at = now()
-          `.pipe(Effect.orDie);
-          }
-          return yield* list;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        }
+        return yield* list;
+      }, atomic(sql));
 
       return { list, set };
     }),

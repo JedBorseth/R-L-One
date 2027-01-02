@@ -31,8 +31,7 @@ export const afterCommit = (job: Job): Effect.Effect<void> =>
 /** Runs `effect`, which saves in a transaction of its own, then the jobs it left `afterCommit`. */
 export const runAfterCommit = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   Effect.gen(function* () {
-    const jobs: Array<Job> = [];
-    const result = yield* Effect.provideService(effect, PendingJobs, jobs);
+    const [result, jobs] = yield* holdAfterCommit(effect);
     if (jobs.length > 0) {
       const background = yield* Background;
       yield* background(

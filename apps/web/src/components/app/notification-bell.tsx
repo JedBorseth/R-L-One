@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { describeExit } from "@/lib/errors";
 import { dateTime, initials, timeAgo } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   currentSubscription,
   isInstalledApp,
@@ -42,7 +43,14 @@ import {
   subscribePushMutation,
   unsubscribePushMutation,
 } from "@/rpc/notifications";
-import { showNotificationSettings } from "./notification-settings-store";
+import {
+  showNotificationSettings,
+  useNotificationSettingsTab,
+} from "./notification-settings-store";
+
+const NotificationSettingsDialog = openedLater(() =>
+  import("./notification-settings").then((m) => m.NotificationSettingsDialog),
+);
 
 /** "Angela Smith mentioned you on Quote 1234 · ZZ Boxes". */
 const headline = (n: Notification) => {
@@ -97,6 +105,16 @@ const headline = (n: Notification) => {
  * it read, and its toast stays until it is closed.
  */
 export function NotificationBell() {
+  const settings = useNotificationSettingsTab();
+  return (
+    <>
+      <Bell />
+      <NotificationSettingsDialog mode={settings} />
+    </>
+  );
+}
+
+function Bell() {
   const result = useAtomValue(notificationsQuery);
   const page = AsyncResult.getOrElse(result, () => undefined);
   const unread = page?.unread ?? 0;

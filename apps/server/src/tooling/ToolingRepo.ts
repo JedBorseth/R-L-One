@@ -19,11 +19,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
-import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
+import { toColumns } from "../estimating/sqlSupport.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { lockToolingNumber } from "./toolingLines.ts";
 import {
+  CURRENT_ITEMS,
   NEED_LIVE,
   NEED_STATE,
   TOOL_ON_ORDER,
@@ -31,20 +34,11 @@ import {
   VERSION_NAMES_TOOL,
 } from "./toolingSql.ts";
 
-/**
- * Decodes query rows with `schema`'s JSON codec: its repair flags come as JSON, with their
- * timestamps as ISO strings, so every timestamp column is selected as text too.
- */
-const decodeJsonRows =
-  <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
-  <E, R>(self: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
-    self.pipe(
-      Effect.orDie,
-      Effect.flatMap(Schema.decodeUnknownEffect(Schema.toCodecJson(Schema.Array(schema)))),
-      Effect.orDie,
-    );
+// Repair flags come as JSON with ISO timestamps, so every timestamp is selected as text too.
+const readTooling = rowsAs(Schema.toCodecJson(Tooling));
+const readRepairNeeds = rowsAs(Schema.toCodecJson(ToolingRepairNeed));
+const readNeeds = rowsAs(ToolingNeed);
 
-/** A repair flag `r` as `ToolingRepair` JSON. */
 const REPAIR_JSON = `json_build_object(
   'id', r.id, 'note', r.note, 'flaggedAt', r.flagged_at,
   'flaggedBy', (SELECT u.name FROM auth_user u WHERE u.id = r.flagged_by),
@@ -53,10 +47,7 @@ const REPAIR_JSON = `json_build_object(
   'repairedNote', r.repaired_note,
   'poNo', (SELECT rl.po_no FROM purchase_order_lines rl WHERE rl.id = r.po_line_id))`;
 
-/**
- * A tooling PO line `tl` (on PO `tpo`): its home-currency value, and what customers are charged
- * for what it buys (the proposals it fills).
- */
+/** In the home currency; and what customers are charged for what the line buys. */
 export const TOOLING_LINE_COST = `round(priced_value(tl.quantity, tl.price, tl.unit_code)
   * (1 - tl.discount_pct / 100) * coalesce(tpo.exchange_rate, 1), 2)`;
 export const TOOLING_LINE_CHARGE = `(SELECT sum(cn.charge) FROM tooling_needs cn
@@ -76,26 +67,14 @@ const toolingColumns = {
   conditionNote: "condition_note",
 };
 
-/** How staff call a kind of tool, in errors. */
 const entityOf = (kind: ToolingKind) => (kind === "die" ? "Die" : "Printing plate");
 
-/**
- * The tooling register: cutting dies and printing plates, where they are and their condition.
- */
 export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/ToolingRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const decodeTooling = decodeJsonRows(Tooling);
-    const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
-
-    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
-
-    // Whether spec version `v` names tool `t`: its die or plate reference, trimmed and
-    // matched case-insensitively.
     const names = sql.literal(VERSION_NAMES_TOOL);
+    const items = sql.literal(CURRENT_ITEMS);
 
-    // The specs whose current version names the tool, and when a job last ran with it.
     const toolingSelect = sql`
         SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType",
                (SELECT d.name FROM die_types d WHERE d.code = t.die_type) AS "dieTypeName",
@@ -124,8 +103,7 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
                    'customerName', c.name, 'styleNo', st.style_no,
                    'grade', coalesce(m.grade, bm.grade)
                  ) ORDER BY s.id DESC) AS specs
-          FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          FROM ${items}
           JOIN customers c ON c.code = s.customer_code
           LEFT JOIN styles st ON st.id = v.style_id
           LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
@@ -176,7 +154,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
         ) pu ON true
       `;
 
-    /** `column` within the size tolerance of `size`. */
     const near = (column: string, size: number) =>
       sql`${sql.literal(column)} BETWEEN ${size - SPEC_SIZE_TOLERANCE_16THS}::int
                                        AND ${size + SPEC_SIZE_TOLERANCE_16THS}::int`;
@@ -188,8 +165,7 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const ofSize = ([a = 0, b = 0, depth]: ReadonlyArray<number>) => sql`(
         ${depth === undefined ? eitherWay("t.width_16ths", "t.length_16ths", a, b) : sql`false`}
         OR EXISTS (
-          SELECT 1 FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          SELECT 1 FROM ${items}
           WHERE NOT s.archived AND ${names}
             AND ${eitherWay("v.length_16ths", "v.width_16ths", a, b)}
             AND ${depth === undefined ? sql`true` : near("v.depth_16ths", depth)}
@@ -198,79 +174,87 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
       const search = query.search?.trim();
       const like = containsPattern(search ?? "");
-      const where = sql.and([
-        query.kind === undefined ? sql`true` : sql`t.kind = ${query.kind}`,
-        query.condition === undefined ? sql`true` : sql`t.condition = ${query.condition}`,
-        query.includeRetired || query.condition === "retired"
-          ? sql`true`
-          : sql`t.condition <> 'retired'`,
-        !search
-          ? sql`true`
-          : sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
+      const where = sql.and(
+        given(
+          query.kind && sql`t.kind = ${query.kind}`,
+          query.condition && sql`t.condition = ${query.condition}`,
+          query.includeRetired || query.condition === "retired"
+            ? sql`true`
+            : sql`t.condition <> 'retired'`,
+          search &&
+            sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
                    OR t.location ILIKE ${like} OR t.maker ILIKE ${like}
                    OR t.condition_note ILIKE ${like}
                    -- Or the items made with it: by item number, or whose they are.
                    OR EXISTS (
-                     SELECT 1 FROM specs s
-                     JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                     SELECT 1 FROM ${items}
                      JOIN customers c ON c.code = s.customer_code
                      WHERE NOT s.archived AND ${names}
                        AND (s.item_no ILIKE ${like} OR c.code ILIKE ${like} OR c.name ILIKE ${like})
                    ))`,
-        query.specNo === undefined
-          ? sql`true`
-          : sql`EXISTS (
-                SELECT 1 FROM specs s
-                JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-                WHERE s.item_no = upper(${query.specNo}) AND ${names}
-              )`,
-        query.needsRepair === undefined
-          ? sql`true`
-          : sql`${query.needsRepair ? sql`` : sql`NOT`} EXISTS (
+          query.specNo &&
+            sql`EXISTS (
+                SELECT 1 FROM ${items} WHERE s.item_no = upper(${query.specNo}) AND ${names})`,
+          query.needsRepair !== undefined &&
+            sql`${query.needsRepair ? sql`` : sql`NOT`} EXISTS (
                 SELECT 1 FROM tooling_repairs r
-                WHERE r.tooling_id = t.id AND r.repaired_at IS NULL
-              )`,
-        query.size16ths === undefined ? sql`true` : ofSize(query.size16ths),
-        query.unusedMonths === undefined
-          ? sql`true`
-          : sql`(coalesce(j.last_used, t.created_at::date)
+                WHERE r.tooling_id = t.id AND r.repaired_at IS NULL)`,
+          query.size16ths && ofSize(query.size16ths),
+          query.unusedMonths &&
+            sql`(coalesce(j.last_used, t.created_at::date)
                      < (now() - make_interval(months => ${query.unusedMonths}::int))::date
                    AND NOT EXISTS (SELECT 1 FROM ${sql.literal(TOOL_USES)} needed))`,
-      ]);
-      return yield* decodeTooling(
-        sql`${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC`,
+        ),
       );
+      return yield* sql`
+          ${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC
+        `.pipe(readTooling);
     });
 
     const get = Effect.fn("ToolingRepo.get")(function* (id: number) {
-      const [tool] = yield* decodeTooling(sql`${toolingSelect} WHERE t.id = ${id}`);
-      if (!tool) return yield* notFound("Tooling", id);
+      const tool = yield* sql`${toolingSelect} WHERE t.id = ${id}`.pipe(
+        readTooling,
+        oneOr(notFound("Tooling", id)),
+      );
       return tool;
     });
 
-    /** Dies have a type and no colours; plates the other way round. */
     const checkKindFields = (
       kind: ToolingKind,
       fields: { readonly dieType?: string | null; readonly colours?: ReadonlyArray<string> },
-    ) => {
-      if (kind === "plate" && fields.dieType) {
-        return Effect.fail(invalid("A printing plate has no die type."));
-      }
-      if (kind === "die" && fields.colours && fields.colours.length > 0) {
-        return Effect.fail(invalid("A die has no colours."));
-      }
-      return Effect.void;
-    };
+    ) =>
+      kind === "plate" && fields.dieType
+        ? Effect.fail(invalid("A printing plate has no die type."))
+        : kind === "die" && fields.colours?.length
+          ? Effect.fail(invalid("A die has no colours."))
+          : Effect.void;
 
-    const numberInUse = (kind: ToolingKind, number: string, exceptId: number) =>
-      sql`
+    const takeNumber = Effect.fnUntraced(function* (
+      kind: ToolingKind,
+      number: string,
+      exceptId: number,
+    ) {
+      yield* lockToolingNumber(sql, kind, number);
+      const others = yield* sql`
           SELECT 1 FROM tooling
           WHERE kind = ${kind} AND upper(number) = upper(${number})
             AND condition <> 'retired' AND id <> ${exceptId}
-        `.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
-      );
+        `;
+      if (others.length > 0) {
+        return yield* new AlreadyExists({ entity: entityOf(kind), key: number });
+      }
+    });
+
+    const checkInUse = (tool: Tooling, doing: string) =>
+      tool.condition === "retired"
+        ? Effect.fail(
+            invalidState(
+              "Tooling",
+              tool.number,
+              `${tool.number} is retired: put it back in use before ${doing}`,
+            ),
+          )
+        : Effect.void;
 
     const row = (input: Partial<Record<keyof typeof toolingColumns, unknown>>) => {
       const out = toColumns(input, toolingColumns);
@@ -286,60 +270,50 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     const create = Effect.fn("ToolingRepo.create")(function* (input: CreateToolingInput) {
       yield* checkKindFields(input.kind, input);
       yield* checkDieType(sql, input.dieType);
-      return yield* transaction(
-        Effect.gen(function* () {
-          yield* lockToolingNumber(sql, input.kind, input.number);
-          if (yield* numberInUse(input.kind, input.number, 0)) {
-            return yield* new AlreadyExists({ entity: entityOf(input.kind), key: input.number });
-          }
-          const [created] = yield* decodeIds(sql`
-              INSERT INTO tooling ${sql.insert({ kind: input.kind, ...row(input) })} RETURNING id
-            `);
-          return created!.id;
-        }),
-      ).pipe(Effect.flatMap((id) => get(id).pipe(Effect.orDie)));
+      const id = yield* Effect.gen(function* () {
+        yield* takeNumber(input.kind, input.number, 0);
+        const [created] = yield* sql<{ id: number }>`
+            INSERT INTO tooling ${sql.insert({ kind: input.kind, ...row(input) })} RETURNING id
+          `;
+        return created!.id;
+      }).pipe(atomic(sql));
+      return yield* get(id).pipe(Effect.orDie);
     });
 
     const update = Effect.fn("ToolingRepo.update")(function* (input: UpdateToolingInput) {
       const before = yield* get(input.id);
       yield* checkKindFields(before.kind, input);
       yield* checkDieType(sql, input.dieType, before.dieType);
-      yield* transaction(
-        Effect.gen(function* () {
-          // Read again once locked: a colleague's change may have landed meanwhile.
-          yield* sql`SELECT id FROM tooling WHERE id = ${input.id} FOR UPDATE`.pipe(Effect.orDie);
-          const current = yield* get(input.id);
-          if (
-            input.seenUpdatedAt !== undefined &&
-            input.seenUpdatedAt.getTime() !== current.updatedAt.getTime()
-          ) {
-            return yield* invalidState(
-              entityOf(current.kind),
-              current.number,
-              current.condition === "retired"
-                ? "Someone retired it after you opened this, so your change was not saved"
-                : "Someone changed it after you opened this, so yours was not saved; note what you typed, close this and make your change again",
-            );
-          }
-          const reinstating = current.condition === "retired" && input.condition !== undefined;
-          const renaming = input.number !== undefined && input.number !== current.number;
-          const inUse = current.condition !== "retired" || reinstating;
-          if (inUse && (renaming || reinstating)) {
-            const number = input.number ?? current.number;
-            yield* lockToolingNumber(sql, current.kind, number);
-            if (yield* numberInUse(current.kind, number, current.id)) {
-              return yield* new AlreadyExists({ entity: entityOf(current.kind), key: number });
-            }
-          }
-          const patch: Record<string, unknown> = row(input);
-          if (reinstating) patch.retired_on = null;
-          if (Object.keys(patch).length === 0) return;
-          yield* sql`
+      yield* Effect.gen(function* () {
+        // Read again once locked: a colleague's change may have landed meanwhile.
+        yield* sql`SELECT id FROM tooling WHERE id = ${input.id} FOR UPDATE`;
+        const current = yield* get(input.id);
+        if (
+          input.seenUpdatedAt !== undefined &&
+          input.seenUpdatedAt.getTime() !== current.updatedAt.getTime()
+        ) {
+          return yield* invalidState(
+            entityOf(current.kind),
+            current.number,
+            current.condition === "retired"
+              ? "Someone retired it after you opened this, so your change was not saved"
+              : "Someone changed it after you opened this, so yours was not saved; note what you typed, close this and make your change again",
+          );
+        }
+        const reinstating = current.condition === "retired" && input.condition !== undefined;
+        const renaming = input.number !== undefined && input.number !== current.number;
+        const inUse = current.condition !== "retired" || reinstating;
+        if (inUse && (renaming || reinstating)) {
+          yield* takeNumber(current.kind, input.number ?? current.number, current.id);
+        }
+        const patch: Record<string, unknown> = row(input);
+        if (reinstating) patch.retired_on = null;
+        if (Object.keys(patch).length === 0) return;
+        yield* sql`
               UPDATE tooling SET ${sql.update({ ...patch, updated_at: new Date() })}
               WHERE id = ${input.id}
-            `.pipe(Effect.orDie);
-        }),
-      );
+            `;
+      }).pipe(atomic(sql));
       return yield* get(input.id);
     });
 
@@ -372,10 +346,6 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       return yield* get(input.id);
     });
 
-    const decodeSpecIds = decodeRows(
-      Schema.Struct({ id: Schema.Int, ref: Schema.String, versionNo: Schema.Int }),
-    );
-
     const linkSpec = Effect.fn("ToolingRepo.linkSpec")(function* (input: {
       readonly id: number;
       readonly specNo: string;
@@ -383,37 +353,35 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     }) {
       const tool = yield* get(input.id);
       const ref = sql.literal(tool.kind === "die" ? "die_ref" : "print_ref");
-      const [spec] = yield* decodeSpecIds(sql`
-          SELECT v.id, coalesce(v.${ref}, '') AS ref, v.version_no AS "versionNo"
-          FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-          WHERE s.item_no = upper(${input.specNo.trim()})
-        `);
-      if (!spec) return yield* notFound("Item", input.specNo);
+      const spec = yield* sql`
+          SELECT v.id, coalesce(v.${ref}, '') AS ref
+          FROM ${items} WHERE s.item_no = upper(${input.specNo.trim()})
+        `.pipe(
+        rowsOf({ id: Schema.Int, ref: Schema.String }),
+        oneOr(notFound("Item", input.specNo)),
+      );
       const alreadyNamed = spec.ref.trim().toUpperCase() === tool.number.toUpperCase();
-      if (input.linked) {
-        if (tool.condition === "retired") {
-          return yield* invalidState(
-            "Tooling",
-            tool.number,
-            `${tool.number} is retired: put it back in use before naming it on an item`,
-          );
-        }
-        if (!alreadyNamed) {
-          yield* sql`
-              UPDATE spec_versions SET ${ref} = ${tool.number}, updated_at = now()
-              WHERE id = ${spec.id}
-            `.pipe(Effect.orDie);
-        }
-      } else if (alreadyNamed) {
+      if (input.linked) yield* checkInUse(tool, "naming it on an item");
+      if (input.linked !== alreadyNamed) {
         yield* sql`
-            UPDATE spec_versions SET ${ref} = '', updated_at = now() WHERE id = ${spec.id}
+            UPDATE spec_versions SET ${ref} = ${input.linked ? tool.number : ""}, updated_at = now()
+            WHERE id = ${spec.id}
           `.pipe(Effect.orDie);
       }
       return yield* get(input.id).pipe(Effect.orDie);
     });
 
-    const decodeNeeds = decodeRows(ToolingNeed);
+    const lastSupplier = (which: string, first = "") =>
+      sql.literal(`LEFT JOIN LATERAL (
+          SELECT su.code, su.name
+          FROM purchase_order_lines tl
+          JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
+          JOIN suppliers su ON su.code = tpo.supplier_code AND NOT su.inactive
+          WHERE ${which} AND tl.status <> 'cancelled'
+          ORDER BY ${first} tpo.order_date DESC, tl.id DESC
+          LIMIT 1
+        ) sug ON true`);
+
     const needSelect = sql`
         SELECT n.id, n.kind, ${sql.literal(NEED_STATE)} AS state, s.item_no AS "specNo",
                v.description AS "itemDescription", s.customer_code AS "customerCode",
@@ -421,8 +389,7 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
                q.quote_no AS "quoteNo", q.reference AS "quoteReference", n.colours,
                CASE WHEN n.kind = 'die' THEN v.die_ref ELSE '' END AS "dieNumber",
                n.charge::float8 AS charge,
-               sug.supplier_code AS "suggestedSupplierCode",
-               sug.supplier_name AS "suggestedSupplierName",
+               sug.code AS "suggestedSupplierCode", sug.name AS "suggestedSupplierName",
                nl.po_no AS "poNo", nl.id AS "poLineId",
                nl.due_on::text AS "poDueOn",
                coalesce(npo.printed_at,
@@ -438,36 +405,29 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
         LEFT JOIN quotes q ON q.id = n.quote_id
         LEFT JOIN purchase_order_lines nl ON nl.id = n.po_line_id AND nl.status <> 'cancelled'
         LEFT JOIN purchase_orders npo ON npo.po_no = nl.po_no
-        LEFT JOIN LATERAL (
-          SELECT su.code AS supplier_code, su.name AS supplier_name
-          FROM purchase_order_lines tl
-          JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
-          JOIN suppliers su ON su.code = tpo.supplier_code AND NOT su.inactive
-          WHERE tl.tooling_kind = n.kind AND tl.status <> 'cancelled'
-          ORDER BY (n.spec_id = ANY (tl.tooling_spec_ids)) DESC, tpo.order_date DESC,
-                   tl.id DESC
-          LIMIT 1
-        ) sug ON true
+        ${lastSupplier("tl.tooling_kind = n.kind", "(n.spec_id = ANY (tl.tooling_spec_ids)) DESC,")}
       `;
 
     const getNeed = Effect.fn("ToolingRepo.getNeed")(function* (id: number) {
-      const [need] = yield* decodeNeeds(sql`${needSelect} WHERE n.id = ${id}`);
-      if (!need) return yield* notFound("ToolingNeed", id);
+      const need = yield* sql`${needSelect} WHERE n.id = ${id}`.pipe(
+        readNeeds,
+        oneOr(notFound("ToolingNeed", id)),
+      );
       return need;
     });
 
     const listNeeds = Effect.fn("ToolingRepo.listNeeds")(function* (query: ListToolingNeedsQuery) {
-      const where = sql.and([
-        sql`${sql.literal(NEED_STATE)} = ${query.state ?? "to_order"}`,
-        sql.literal(NEED_LIVE),
-        query.specNo === undefined ? sql`true` : sql`s.item_no = ${query.specNo}`,
-        query.salesOrderNo === undefined
-          ? sql`true`
-          : sql`n.sales_order_no = ${query.salesOrderNo}`,
-      ]);
-      return yield* decodeNeeds(
-        sql`${needSelect} WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT 500`,
+      const where = sql.and(
+        given(
+          sql`${sql.literal(NEED_STATE)} = ${query.state ?? "to_order"}`,
+          sql.literal(NEED_LIVE),
+          query.specNo && sql`s.item_no = ${query.specNo}`,
+          query.salesOrderNo !== undefined && sql`n.sales_order_no = ${query.salesOrderNo}`,
+        ),
       );
+      return yield* sql`
+          ${needSelect} WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT 500
+        `.pipe(readNeeds);
     });
 
     const dismissNeed = Effect.fn("ToolingRepo.dismissNeed")(function* (input: {
@@ -509,13 +469,7 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     }) {
       const user = yield* CurrentUser;
       const tool = yield* get(input.id);
-      if (tool.condition === "retired") {
-        return yield* invalidState(
-          "Tooling",
-          tool.number,
-          `${tool.number} is retired: put it back in use before flagging it for repair`,
-        );
-      }
+      yield* checkInUse(tool, "flagging it for repair");
       const note = input.note.trim().slice(0, 500);
       yield* tool.repair === null
         ? sql`
@@ -556,34 +510,30 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       return yield* get(input.id).pipe(Effect.orDie);
     });
 
-    const decodeRepairNeeds = decodeJsonRows(ToolingRepairNeed);
-
-    const decodeGaps = decodeRows(ToolingGap);
     const listGaps = Effect.fn("ToolingRepo.listGaps")(function* (kind: ToolingKind) {
       const ref = sql.literal(kind === "die" ? "btrim(v.die_ref)" : "btrim(v.print_ref)");
       return yield* sql`
           SELECT min(${ref}) AS number, array_agg(s.item_no ORDER BY s.item_no) AS "specNos"
-          FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          FROM ${items}
           WHERE NOT s.archived AND ${ref} <> ''
             AND NOT EXISTS (SELECT 1 FROM tooling t
                             WHERE (t.kind = 'die') = ${kind === "die"}
                               AND upper(t.number) = upper(${ref}))
           GROUP BY upper(${ref})
           ORDER BY count(*) DESC, upper(${ref})
-        `.pipe(decodeGaps);
+        `.pipe(rowsAs(ToolingGap));
     });
 
     const listRepairs = Effect.fn("ToolingRepo.listRepairs")(function* (
       query: ListToolingRepairsQuery,
     ) {
-      const useWhere = sql.and([
-        query.salesOrderNo === undefined
-          ? sql`true`
-          : sql`u.sales_order_no = ${query.salesOrderNo}`,
-        query.woNo === undefined ? sql`true` : sql`u.wo_no = ${query.woNo}`,
-      ]);
-      return yield* decodeRepairNeeds(sql`
+      const useWhere = sql.and(
+        given(
+          query.salesOrderNo !== undefined && sql`u.sales_order_no = ${query.salesOrderNo}`,
+          query.woNo !== undefined && sql`u.wo_no = ${query.woNo}`,
+        ),
+      );
+      return yield* sql`
           SELECT t.id AS "toolingId", t.kind, t.number, t.description,
                  ${sql.literal(REPAIR_JSON)} AS repair,
                  us.uses, po.po_no AS "poNo", po.due_on AS "poDueOn",
@@ -612,18 +562,10 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
             ORDER BY rl.id DESC
             LIMIT 1
           ) po ON true
-          LEFT JOIN LATERAL (
-            SELECT su.code, su.name
-            FROM purchase_order_lines tl
-            JOIN purchase_orders tpo ON tpo.po_no = tl.po_no
-            JOIN suppliers su ON su.code = tpo.supplier_code AND NOT su.inactive
-            WHERE tl.tooling_id = t.id AND tl.status <> 'cancelled'
-            ORDER BY tpo.order_date DESC, tl.id DESC
-            LIMIT 1
-          ) sug ON true
+          ${lastSupplier("tl.tooling_id = t.id")}
           WHERE us.uses IS NOT NULL
           ORDER BY ${sql.literal(TOOL_ON_ORDER)}, us.first_due NULLS LAST, upper(t.number)
-        `);
+        `.pipe(readRepairNeeds);
     });
 
     return {

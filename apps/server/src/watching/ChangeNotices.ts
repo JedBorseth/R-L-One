@@ -5,11 +5,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  actorOf,
   excerptOf,
   type NewNotification,
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
-import { canOpen, type StaffRow, staffWhere } from "../notifications/recipients.ts";
+import { canOpen, openersAmong, type StaffRow } from "../notifications/recipients.ts";
+import { groupBy } from "../shared/groupBy.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
 import { rowsOf } from "../shared/rows.ts";
 import { changedJobNotices, newJobNotices } from "./newJobs.ts";
@@ -21,7 +23,9 @@ import { WatchRepo } from "./WatchRepo.ts";
  * order completed by its last despatch, a job by its last booking. docs/notifications.md lists
  * them; the kinds with none here tell their watchers of comments only.
  */
-const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, string>> } = {
+const RECORD_CHANGES: {
+  readonly [Kind in CommentKind]?: Readonly<Record<string, string>>;
+} = {
   quote: {
     sent: "Sent to the customer",
     submitted: "Submitted for approval",
@@ -66,46 +70,30 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   invoice: { issued: "Issued", void: "Voided" },
   trip: { dispatched: "On the road", done: "Done" },
   customer: { on_stop: "Put on stop", off_stop: "Taken off stop" },
-  supplier: {},
-  complaint: {},
-  supplierInvoice: {},
-  goodsReceipt: {},
-  supplierReturn: {},
-  customerReturn: {},
-  crmTask: {},
-  quoteRequest: {},
-  // Its own notices say when it moves (DesignRequestNotices).
-  designRequest: {},
+  // A design request's own notices say when it moves (DesignRequestNotices).
 };
 
 /**
  * What happens in the plant to an order someone watches, told of the order itself: one of its
  * jobs or BOLs changed (`note_order_change`, migration `20270116400000`), or goods bought for it
  * arrived (`note_goods_received`). An item's sample made reads the same way (`sample_made_noted`).
+ * `#` is the number of the job, BOL or PO.
  */
-const ORDER_CHANGES: Readonly<
-  Record<string, { readonly by: CommentKind; readonly say: (key: string) => string }>
-> = {
-  job_started: { by: "job", say: (key) => `Job ${key} started` },
-  job_complete: { by: "job", say: (key) => `Job ${key} completed` },
-  shipped: { by: "despatch", say: (key) => `Shipped on BOL ${key}` },
-  delivered: { by: "despatch", say: (key) => `Delivered: BOL ${key}` },
-  short: { by: "despatch", say: (key) => `Delivered short: BOL ${key}` },
-  damaged: { by: "despatch", say: (key) => `Delivered damaged: BOL ${key}` },
-  refused: { by: "despatch", say: (key) => `Refused at the door: BOL ${key}` },
-  not_delivered: { by: "despatch", say: (key) => `Came back, not delivered: BOL ${key}` },
-  despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
-  goods_received: { by: "purchaseOrder", say: (key) => `Goods arrived on PO ${key}` },
-  goods_direct: {
-    by: "purchaseOrder",
-    say: (key) => `The supplier delivered PO ${key} to the customer`,
-  },
-  goods_late: {
-    by: "purchaseOrder",
-    say: (key) => `Goods on PO ${key} are now expected after the order is due`,
-  },
-  receipt_cancelled: { by: "purchaseOrder", say: (key) => `Goods receipt cancelled on PO ${key}` },
-  sample_made: { by: "spec", say: (key) => `Sample made on job ${key}` },
+const ORDER_CHANGES: Readonly<Record<string, readonly [by: CommentKind, said: string]>> = {
+  job_started: ["job", "Job # started"],
+  job_complete: ["job", "Job # completed"],
+  shipped: ["despatch", "Shipped on BOL #"],
+  delivered: ["despatch", "Delivered: BOL #"],
+  short: ["despatch", "Delivered short: BOL #"],
+  damaged: ["despatch", "Delivered damaged: BOL #"],
+  refused: ["despatch", "Refused at the door: BOL #"],
+  not_delivered: ["despatch", "Came back, not delivered: BOL #"],
+  despatch_cancelled: ["despatch", "BOL # cancelled: it did not ship"],
+  goods_received: ["purchaseOrder", "Goods arrived on PO #"],
+  goods_direct: ["purchaseOrder", "The supplier delivered PO # to the customer"],
+  goods_late: ["purchaseOrder", "Goods on PO # are now expected after the order is due"],
+  receipt_cancelled: ["purchaseOrder", "Goods receipt cancelled on PO #"],
+  sample_made: ["spec", "Sample made on job #"],
 };
 
 /** A receipt that finishes its PO: one change instead of the two noted. */
@@ -142,7 +130,7 @@ interface Change {
   /** "Won", "Cancelled", "Job 1001 started". */
   readonly what: string;
   /** An order's change that is about one of its jobs or BOLs: "job:1001". */
-  readonly about?: string;
+  readonly about: string | undefined;
 }
 
 const readNoted = rowsOf({
@@ -162,12 +150,7 @@ const decodeChange = Schema.decodeUnknownEffect(
     ]),
   ),
 );
-const decodeRequesters = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ job: Schema.String, userId: Schema.String })),
-);
-const decodeUsers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ userId: Schema.String })),
-);
+const readRequesters = rowsOf({ job: Schema.String, userId: Schema.String });
 
 /** "Quote 1001, Quote 1002 and 6 more". */
 const named = (changes: ReadonlyArray<Change>) => {
@@ -187,35 +170,34 @@ const named = (changes: ReadonlyArray<Change>) => {
 const describeChanges = (
   changes: ReadonlyArray<Change>,
 ): Pick<NewNotification, "recordKind" | "recordKey" | "recordLabel" | "path" | "excerpt"> => {
-  const sorted = [...changes].sort((a, b) => LEADS.indexOf(a.kind) - LEADS.indexOf(b.kind));
-  const first = sorted[0]!;
-  const leading = new Set(sorted.filter((c) => c.kind === first.kind).map((c) => c.record.key))
-    .size;
+  const sorted = changes.toSorted((a, b) => LEADS.indexOf(a.kind) - LEADS.indexOf(b.kind));
+  const { kind, record } = sorted[0]!;
+  const own = sorted.filter((c) => c.kind === kind);
+  const rest = sorted.filter((c) => c.kind !== kind);
+  const leading = new Set(own.map((c) => c.record.key)).size;
   const byWhat = (list: ReadonlyArray<Change>) =>
-    [...new Set(list.map((c) => c.what))]
-      .map((what) => `${named(list.filter((c) => c.what === what))}: ${what}`)
+    [...groupBy(list, (c) => c.what)]
+      .map(([what, several]) => `${named(several)}: ${what}`)
       .join("; ");
   if (leading > 1) {
-    const { plural, path } = RECORD_PAGES[first.kind];
+    const { plural, path } = RECORD_PAGES[kind];
     return {
-      recordKind: first.kind,
-      recordKey: first.record.key,
+      recordKind: kind,
+      recordKey: record.key,
       recordLabel: `${leading} ${plural}`,
       path,
       excerpt: excerptOf(byWhat(sorted)),
     };
   }
-  const own = sorted.filter((c) => c.kind === first.kind);
-  const rest = sorted.filter((c) => c.kind !== first.kind);
   // What happened to the order's jobs and BOLs, then what that made of the order.
   const said = [...own.filter((c) => c.about), ...own.filter((c) => !c.about)]
     .map((c) => c.what)
     .join(". ");
   return {
-    recordKind: first.kind,
-    recordKey: first.record.key,
-    recordLabel: first.record.label,
-    path: first.record.path,
+    recordKind: kind,
+    recordKey: record.key,
+    recordLabel: record.label,
+    path: record.path,
     excerpt: excerptOf(rest.length === 0 ? said : `${said}. Also ${byWhat(rest)}`),
   };
 };
@@ -238,23 +220,24 @@ export class ChangeNotices extends Context.Service<ChangeNotices>()(
       const requestersOf = Effect.fn("ChangeNotices.requestersOf")(function* (
         jobs: ReadonlyArray<string>,
       ) {
-        const found = new Map<string, StaffRow>();
-        if (jobs.length === 0) return found;
+        if (jobs.length === 0) return new Map<string, StaffRow>();
         const rows = yield* sql`
           SELECT w.wo_no::text AS job, sa.requester_id AS "userId"
           FROM works_orders w JOIN spec_samples sa ON sa.id = w.spec_sample_id
           WHERE w.wo_no IN ${sql.in(jobs.map(Number))} AND sa.requester_id IS NOT NULL
-        `.pipe(Effect.flatMap(decodeRequesters));
-        if (rows.length === 0) return found;
-        const staff = yield* staffWhere(
+        `.pipe(readRequesters);
+        if (rows.length === 0) return new Map<string, StaffRow>();
+        const openers = yield* openersAmong(
           sql,
-          sql`u.id IN ${sql.in([...new Set(rows.map((row) => row.userId))])}`,
+          "spec",
+          rows.map((row) => row.userId),
         );
-        for (const { job, userId } of rows) {
-          const person = staff.find((s) => s.id === userId);
-          if (person && canOpen("spec", person)) found.set(job, person);
-        }
-        return found;
+        return new Map(
+          rows.flatMap(({ job, userId }) => {
+            const person = openers.get(userId);
+            return person ? [[job, person] as const] : [];
+          }),
+        );
       });
 
       const tell = Effect.fn("ChangeNotices.tell")(function* (user: StaffUser, noted: string) {
@@ -270,24 +253,19 @@ export class ChangeNotices extends Context.Service<ChangeNotices>()(
             readonly kind: CommentKind;
             readonly key: string;
             readonly code: string;
-            readonly about?: string;
-            readonly aboutKey?: string | undefined;
+            readonly about: string | undefined;
+            readonly aboutKey: string | undefined;
           }
         >();
-        for (const [kind, key, noted, by, byKey] of lines) {
-          const about = by === undefined ? undefined : `${by}:${byKey}`;
+        for (const [kind, key, noted, by, aboutKey] of lines) {
+          const about = by && `${by}:${aboutKey}`;
           const id = `${kind}:${key} ${about ?? ""}`;
           // The receipt that finishes a PO says both.
           const code =
             kind === "purchaseOrder" && noted === "complete"
               ? (COMPLETED_BY[last.get(id)?.code ?? ""] ?? noted)
               : noted;
-          last.set(id, {
-            kind,
-            key,
-            code,
-            ...(about === undefined ? {} : { about, aboutKey: byKey }),
-          });
+          last.set(id, { kind, key, code, about, aboutKey });
         }
         const byUser = new Map<string, Array<Change>>();
         for (const kind of COMMENT_KINDS) {
@@ -303,18 +281,18 @@ export class ChangeNotices extends Context.Service<ChangeNotices>()(
           const records = yield* findRecords(sql, kind, keys);
           for (const { key, code, about, aboutKey } of mine) {
             const record = records.get(key);
-            const inPlant = about === undefined ? undefined : ORDER_CHANGES[code];
-            const what = inPlant ? inPlant.say(aboutKey ?? "") : RECORD_CHANGES[kind][code];
+            const [by, said] = (about && ORDER_CHANGES[code]) || [];
+            const what = said?.replace("#", aboutKey ?? "") ?? RECORD_CHANGES[kind]?.[code];
             if (record === undefined || what === undefined) continue;
             const watching = watchers.get(key) ?? [];
             const asked = code === "sample_made" ? requesters.get(aboutKey ?? "") : undefined;
             for (const person of asked && !watching.some((w) => w.id === asked.id)
               ? [...watching, asked]
               : watching) {
-              if (person.id === user.id || (inPlant && !canOpen(inPlant.by, person))) continue;
+              if (person.id === user.id || (by && !canOpen(by, person))) continue;
               byUser.set(person.id, [
                 ...(byUser.get(person.id) ?? []),
-                { kind, record, what, ...(about === undefined ? {} : { about }) },
+                { kind, record, what, about },
               ]);
             }
           }
@@ -328,22 +306,28 @@ export class ChangeNotices extends Context.Service<ChangeNotices>()(
           // Sending a quote someone else wrote gives them its follow-up, which tells them
           // already. Everything one transaction writes has its time.
           const already = yield* sql`
-            SELECT user_id AS "userId" FROM notifications
+            SELECT 1 FROM notifications
             WHERE user_id = ${userId} AND record_kind = ${notice.recordKind}
               AND record_key = ${notice.recordKey} AND created_at = now()
-          `.pipe(Effect.flatMap(decodeUsers));
+          `;
           if (already.length > 0) continue;
           out.push({
             ...notice,
             userId,
             kind: "change",
-            actorId: user.id,
-            actorName: user.name || user.email,
+            ...actorOf(user),
             commentId: null,
           });
         }
         yield* notifications.notify(out);
       });
+
+      /** In a savepoint, so a problem here leaves the save itself standing. */
+      const apart = <E, R>(what: string, work: Effect.Effect<void, E, R>) =>
+        work.pipe(
+          sql.withTransaction,
+          Effect.catchCause((cause) => Effect.logError(what, cause)),
+        );
 
       /**
        * Tells the watchers, other than `user`, of what this transaction changed, and Production
@@ -357,28 +341,23 @@ export class ChangeNotices extends Context.Service<ChangeNotices>()(
                  current_setting('rlone.new_jobs', true) AS jobs,
                  current_setting('rlone.changed_jobs', true) AS "changedJobs"
         `.pipe(readNoted);
-        // Each in a savepoint, so a problem here leaves the save itself standing. Changed jobs
-        // go first: they say more than a watcher's "Cancelled", which `tell` then leaves out.
+        // Changed jobs go first: they say more than a watcher's "Cancelled", which `tell` then
+        // leaves out.
         if (row?.changedJobs) {
-          yield* changedJobNotices(sql, user, row.changedJobs).pipe(
-            Effect.flatMap(notifications.notify),
-            sql.withTransaction,
-            Effect.catchCause((cause) =>
-              Effect.logError("Production not told of a changed job", cause),
+          yield* apart(
+            "Production not told of a changed job",
+            changedJobNotices(sql, user, row.changedJobs).pipe(
+              Effect.flatMap(notifications.notify),
             ),
           );
         }
-        if (row?.noted) {
-          yield* tell(user, row.noted).pipe(
-            sql.withTransaction,
-            Effect.catchCause((cause) => Effect.logError("Watchers not told of a change", cause)),
-          );
-        }
+        if (row?.noted) yield* apart("Watchers not told of a change", tell(user, row.noted));
         if (row?.jobs) {
-          yield* newJobNotices(sql, user, row.jobs.split(",").map(Number)).pipe(
-            Effect.flatMap(notifications.notify),
-            sql.withTransaction,
-            Effect.catchCause((cause) => Effect.logError("Production not told of a job", cause)),
+          yield* apart(
+            "Production not told of a job",
+            newJobNotices(sql, user, row.jobs.split(",").map(Number)).pipe(
+              Effect.flatMap(notifications.notify),
+            ),
           );
         }
       });

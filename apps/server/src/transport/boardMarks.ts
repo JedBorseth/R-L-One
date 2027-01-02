@@ -15,9 +15,8 @@ import { invalid } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * SQL for `BoardMarks`: what the delivery board says of order line `line`'s instalment `seq` (0
- * for a line without one, or the quantity none calls off). `deliveryPlanOf` makes the window,
- * appointment, tags and blind of it (docs/transport.md, "From the board to the driver").
+ * `BoardMarks` of order line `line`'s instalment `seq` (0 for a line without one, or the quantity
+ * none calls off): docs/transport.md, "From the board to the driver".
  */
 export const BOARD_MARKS = (line: string, seq: string) => `
   json_build_object(
@@ -39,13 +38,11 @@ export const OWED_BOARD_MARKS = (l: string) => `
                             ORDER BY od.due_on, od.seq), '[]'::json)
    FROM (${outstandingDeliveries(l)}) od)`;
 
-/** An appointment as `despatch_notes.appointment` keeps it. */
 export const appointmentJson = (a: DeliveryAppointment | null) =>
   a === null ? null : JSON.stringify(a);
 
 const readMarks = rowsOf({ marks: BoardMarks });
 
-/** The plan for the order lines (and their instalments) going on one BOL. */
 export const boardPlan = (
   sql: SqlClient.SqlClient,
   usual: DeliveryWindow,
@@ -70,9 +67,8 @@ export const BLIND_NEEDS_ADDRESS =
   "A blind BOL needs a delivery address with a name: it never shows the customer's own name or address";
 
 /**
- * Whether a new BOL is blind: as whoever makes it says, else `startsBlind`. A blind one names
- * only the consignee, so without a named delivery address it would print the customer's own name
- * and address.
+ * A blind BOL names only the consignee: without a named delivery address it would print the
+ * customer's.
  */
 export const blindOf = (
   asked: boolean | undefined,
@@ -89,6 +85,5 @@ export const blindOf = (
       : Effect.succeed(blind);
 };
 
-/** The plan's appointment, unless whoever makes the BOL gave another window. */
 export const appointmentFor = (plan: DeliveryPlan, window: string | undefined) =>
   window === undefined || window === plan.deliveryWindow ? plan.appointment : null;

@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { base64url } from "../shared/base64.ts";
 
 /**
  * Order-status link tokens: 32 bytes from the platform's CSPRNG, written as 43 base64url
@@ -11,12 +12,6 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /** How many leading characters staff see, to tell links apart. */
 export const TOKEN_HINT_LENGTH = 6;
-
-const base64url = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
 
 /** A fresh random token. */
 export const newToken = (): string =>

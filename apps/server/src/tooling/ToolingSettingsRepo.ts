@@ -7,7 +7,6 @@ import { rowsAs } from "../shared/rows.ts";
 
 const readRows = rowsAs(ToolingSettings);
 
-/** How long a die or plate is kept unused (`system_parameters`): what the disposal list lists. */
 export class ToolingSettingsRepo extends Context.Service<ToolingSettingsRepo>()(
   "rl-one/tooling/ToolingSettingsRepo",
   {

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
+import { loseFirstAnswer } from "./lost-answer.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import {
@@ -50,6 +51,33 @@ async function slottedQuote(
   });
   return quote;
 }
+
+test("a quote converted again after a lost connection is one order", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const quote = await slottedQuote(request, customer.code, book, grade);
+  const calls = await loseFirstAnswer(page, "convertQuote");
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  const create = dialog.getByRole("button", { name: "Create order" });
+  await create.click({ timeout: 15_000 });
+  // It may have gone through (here it did), so nobody is told that it wasn't converted.
+  await expect(dialog.getByRole("alert")).toContainText(/may have gone through/, {
+    timeout: 15_000,
+  });
+  await expect(dialog.getByText(/was not converted/)).toHaveCount(0);
+  await create.click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  expect(calls()).toBe(2);
+  const orders = await rpc<ReadonlyArray<unknown>>(request, "listSalesOrders", {
+    customerCode: customer.code,
+  });
+  expect(orders).toHaveLength(1);
+});
 
 test("a converted slotted quote's job shows on Board to order, with its board, style and pallet on the item", async ({
   page,

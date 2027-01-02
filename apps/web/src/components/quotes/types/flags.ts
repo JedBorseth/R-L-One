@@ -7,6 +7,12 @@ export const withOptional = <T extends object>(inputs: T, key: string, value: un
   return (value === undefined ? rest : { ...rest, [key]: value }) as T;
 };
 
-/** A tick: `true`, or left out. */
-export const withFlag = <T extends object>(inputs: T, key: keyof T & string, on: boolean): T =>
-  withOptional(inputs, key, on ? true : undefined);
+/** The tick box of a field that is `true`, or left out. */
+export const flagTick = <T extends object>(
+  inputs: T,
+  onChange: (next: T) => void,
+  key: keyof T & string,
+) => ({
+  checked: inputs[key] === true,
+  onChange: (on: boolean) => onChange(withOptional(inputs, key, on ? true : undefined)),
+});

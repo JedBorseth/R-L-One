@@ -2,6 +2,7 @@ import type { LinePallet } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { loadsOf, palletsToSend } from "@/components/despatch/loaded-pallets";
 import { pickLines } from "@/components/despatch/pdf/draft-bol-pdf";
+import { palletBarcode } from "@/components/stock/load-tags";
 import { palletNumber } from "@/components/stock/pallet-columns";
 
 const pallet = (palletId: number, quantity: number): LinePallet => ({
@@ -71,6 +72,8 @@ describe("the pick list", () => {
 describe("a pallet's number", () => {
   it("is read as the tag and the app write it", () => {
     expect(["274", "#274", " # 274 ", "P274"].map(palletNumber)).toEqual([274, 274, 274, 274]);
+    // What its tag's barcode says now, and what it said before.
+    expect([palletBarcode(274), palletNumber(palletBarcode(274))]).toEqual(["P274", 274]);
     expect(["", "0", "ZZ-A", "27.4"].map(palletNumber)).toEqual([null, null, null, null]);
   });
 });

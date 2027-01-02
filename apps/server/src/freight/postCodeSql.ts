@@ -1,9 +1,6 @@
 /**
- * The delivery post code (PCKm020) that covers a post code, for SQL that reads many rows at
- * once: join it with `LEFT JOIN LATERAL (${postCodeEntry("c.postcode")}) pc ON true` and read
- * `pc.zone_code` and `pc.colour`. The entry for exactly that post code wins, else the longest
- * that covers every code starting with it; matching ignores case, spaces and dashes, as
- * `FreightService` does for freight.
+ * The delivery post code (PCKm020) that covers a post code, for SQL that reads many rows at once:
+ * join it with `LEFT JOIN LATERAL`. The same rule as `FreightService`'s.
  */
 export const postCodeEntry = (postcode: string) => {
   const code = `upper(regexp_replace(coalesce(${postcode}, ''), '[^A-Za-z0-9]', '', 'g'))`;

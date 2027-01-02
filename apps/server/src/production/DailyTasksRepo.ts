@@ -13,39 +13,39 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { ROUTE_TEXT } from "./jobBoardSql.ts";
+import { PLANNED_ON } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
 const decodeDailyTasks = Schema.decodeUnknownEffect(DailyTasks);
 const readUpcoming = rowsAs(UpcomingJob);
 
-/** How far back a new day's sheet looks for the one to start from. */
+/** How far back to look for the sheet a new day's starts from. */
 const LOOK_BACK_DAYS = 14;
 
-/**
- * The daily tasks sheet, one per day, kept as the planner last left it. It is the planner's
- * own paper: nothing on it changes the plan or the crew.
- */
+/** The planner's own paper: nothing on it changes the plan or the crew. */
 export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
   "rl-one/production/DailyTasksRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      /** The day's sheet if one was kept, and the latest kept in the two weeks before it. */
-      const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
-        const [kept] = yield* sql<{
-          sheet: unknown;
-          updatedAt: Date;
-          updatedBy: string | null;
-        }>`
+      const keptOn = (day: IsoDate) =>
+        sql<{ sheet: unknown; updatedAt: Date; updatedBy: string | null }>`
           SELECT s.sheet, s.updated_at AS "updatedAt",
                  coalesce(nullif(u.name, ''), u.email) AS "updatedBy"
           FROM daily_task_sheets s
           LEFT JOIN auth_user u ON u.id = s.updated_by
           WHERE s.day = ${day}::date
-        `.pipe(Effect.orDie);
+        `.pipe(
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      /** And the latest kept in the two weeks before it. */
+      const get = Effect.fn("DailyTasksRepo.get")(function* (day: IsoDate) {
+        const kept = yield* keptOn(day);
         const [previous] = yield* sql<{ day: string; sheet: unknown }>`
           SELECT day::text AS day, sheet FROM daily_task_sheets
           WHERE day < ${day}::date AND day >= ${day}::date - ${LOOK_BACK_DAYS}::int
@@ -54,27 +54,19 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
         `.pipe(Effect.orDie);
         return yield* decodeDailyTasks({
           day,
-          sheet: kept?.sheet ?? null,
-          updatedAt: kept?.updatedAt ?? null,
-          updatedBy: kept?.updatedBy ?? null,
+          ...(kept ?? { sheet: null, updatedAt: null, updatedBy: null }),
           previous: previous ?? null,
         }).pipe(Effect.orDie);
       });
 
-      /** Keeps the day's sheet; refused when it was changed since `was`. Gives the new `updatedAt`. */
+      /** Refused when it was changed since `was`. Gives the new `updatedAt`. */
       const save = Effect.fn("DailyTasksRepo.save")(function* (input: SaveDailyTasksInput) {
         const by = yield* actorId;
         return yield* Effect.gen(function* () {
           // One save at a time for a day, so the check below sees the one before.
           yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`daily_tasks:${input.day}`}))`;
           if (input.was !== undefined) {
-            const [now] = yield* sql<{ updatedAt: Date; updatedBy: string | null }>`
-              SELECT s.updated_at AS "updatedAt",
-                     coalesce(nullif(u.name, ''), u.email) AS "updatedBy"
-              FROM daily_task_sheets s
-              LEFT JOIN auth_user u ON u.id = s.updated_by
-              WHERE s.day = ${input.day}::date
-            `;
+            const now = yield* keptOn(input.day);
             if ((now?.updatedAt.getTime() ?? null) !== (input.was?.getTime() ?? null)) {
               return yield* invalidState(
                 "DailyTasks",
@@ -94,14 +86,14 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
             RETURNING updated_at AS "updatedAt"
           `;
           return { updatedAt: saved!.updatedAt };
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
       });
 
       const clear = Effect.fn("DailyTasksRepo.clear")(function* (day: IsoDate) {
         yield* sql`DELETE FROM daily_task_sheets WHERE day = ${day}::date`.pipe(Effect.orDie);
       });
 
-      /** Outstanding jobs due from `from` (any time before, without it) to `through`. */
+      /** Without `from`, any time before. */
       const upcoming = Effect.fn("DailyTasksRepo.upcoming")(function* ({
         from,
         through,
@@ -113,8 +105,7 @@ export class DailyTasksRepo extends Context.Service<DailyTasksRepo>()(
           SELECT w.wo_no AS "woNo", p.part_no AS "partNo", w.due_on::text AS "dueOn",
                  ${sql.literal(ROUTE_TEXT)} AS route, w.quantity::float8 AS quantity,
                  ${sql.literal(NEXT_PLACE)} AS "nextMachineCode",
-                 (SELECT min(o.planned_on)::text FROM job_operations o
-                  WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn"
+                 ${sql.literal(PLANNED_ON)} AS "plannedOn"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           WHERE w.status IN ('open', 'in_progress') AND w.due_on <= ${through}::date

@@ -19,7 +19,6 @@ import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 import { EditingLabel } from "./editing-label";
 import { NotificationBell } from "./notification-bell";
-import { NotificationSettingsDialog } from "./notification-settings";
 
 /**
  * Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search, notifications.
@@ -75,7 +74,6 @@ export const AppHeader = memo(function AppHeader({ onSearch }: { readonly onSear
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
         <NotificationBell />
-        <NotificationSettingsDialog />
       </div>
     </header>
   );

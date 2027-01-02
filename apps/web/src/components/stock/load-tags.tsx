@@ -45,6 +45,13 @@ const placeNamed = (name: string) => ({
   phone: "",
 });
 
+/**
+ * What the barcode says: "P700". The letter tells a pallet from a count and from a job's number
+ * wherever it is scanned. Tags printed before it had one say "700", and are read as well
+ * (`palletNumber`).
+ */
+export const palletBarcode = (palletId: number) => `P${palletId}`;
+
 const sheetOf = (tag: LoadTag): LabelSheet => ({
   ...tag,
   sample: null,
@@ -68,7 +75,7 @@ const tagsOf = (rows: ReadonlyArray<LoadTag>, barcode: boolean): ReadonlyArray<T
         partNo: row.partNo,
         quantity: row.quantity,
         createdAt: row.createdAt,
-        barcode: barcode ? String(row.palletId) : undefined,
+        barcode: barcode ? palletBarcode(row.palletId) : undefined,
       },
       index: row.jobPallet?.no ?? together.indexOf(row) + 1,
       count: row.jobPallet?.of ?? together.length,

@@ -14,6 +14,7 @@ import {
   type SpecComponentInput,
   SpecKit,
 } from "@rl-one/domain";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -43,8 +44,9 @@ import { useEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 
 interface SpecRef {
@@ -59,104 +61,85 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 /** Kit quantities costed on a spec with no quantity breaks. */
 const DEFAULT_KIT_QUANTITIES = [100, 500, 1000];
 
-const CostedBreak = Schema.Struct({ quantity: Schema.Number, costPer1000: Schema.Number });
-const LabourStepRow = Schema.Struct({
+const LabourStep = {
   setupMinutes: Schema.Number,
   runSpeed: Schema.Number,
   operators: Schema.Number,
   labourRate: Schema.Number,
-});
+};
 
-const VersionRow = Schema.Struct({
+/** A step our own people do, and the machine it is on. */
+const OwnStep = Schema.Struct({ ...LabourStep, machine: Schema.String });
+
+/** The machines whose labour counts as nothing, as Setup has no rate for them. */
+const unratedMachines = (steps: ReadonlyArray<typeof OwnStep.Type>) => [
+  ...new Set(steps.filter((s) => s.labourRate === 0).map((s) => s.machine)),
+];
+
+const readVersions = rowsOf({
   specId: Schema.Int,
   specNo: ItemNo,
   versionId: Schema.Int,
   versionNo: Schema.Int,
   breakQuantities: Schema.Array(Schema.Number),
-  route: Schema.Array(Schema.Struct({ ...LabourStepRow.fields, machine: Schema.String })),
+  route: Schema.Array(OwnStep),
 });
-const readVersions = rowsAs(VersionRow);
-
-const ComponentRow = Schema.Struct({
+const readComponents = rowsOf({
   ...SpecComponent.fields,
-  breaks: Schema.Array(CostedBreak),
+  breaks: Schema.Array(Schema.Struct({ quantity: Schema.Number, costPer1000: Schema.Number })),
 });
-const readComponents = rowsAs(ComponentRow);
-const readUses = rowsAs(KitUse);
-
-const CandidateRow = Schema.Struct({
+const readCandidates = rowsOf({
   specId: Schema.Int,
   specNo: ItemNo,
   archived: Schema.Boolean,
   status: Schema.String,
   isKit: Schema.Boolean,
 });
-const readCandidates = rowsAs(CandidateRow);
-const PartCandidateRow = Schema.Struct({
+const readPartCandidates = rowsOf({
   id: Schema.Int,
   partNo: Schema.String,
   kind: Schema.String,
   active: Schema.Boolean,
 });
-const readPartCandidates = rowsAs(PartCandidateRow);
 const readSuppliers = rowsOf({ code: Schema.String, inactive: Schema.Boolean });
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
-
-const JobRef = Schema.Struct({
-  woNo: Schema.Int,
-  kitWoNo: Schema.NullOr(Schema.Int),
-  isKit: Schema.Boolean,
-});
-const readJobRefs = rowsAs(JobRef);
-
-const KitRow = Schema.Struct({
+const readRefs = rowsOf({ specNo: ItemNo, versionNo: Schema.Int });
+const readJobRefs = rowsOf({ kitWoNo: Schema.NullOr(Schema.Int), isKit: Schema.Boolean });
+const readKitRows = rowsOf({
   ...KitProgress.fields,
   components: Schema.Unknown,
-  steps: Schema.Array(LabourStepRow),
+  steps: Schema.Array(OwnStep),
 });
-const readKitRows = rowsAs(KitRow);
-const ComponentProgressRow = Schema.Struct({
-  ...KitComponentProgress.fields,
-  jobs: Schema.Array(KitComponentJob),
-  purchases: Schema.Array(KitComponentPurchase),
-});
-const decodeJsonComponentProgress = decodeJsonRows(ComponentProgressRow);
-
-const LockedKit = Schema.Struct({
+const decodeComponentProgress = decodeJsonRows(
+  Schema.Struct({
+    ...KitComponentProgress.fields,
+    jobs: Schema.Array(KitComponentJob),
+    purchases: Schema.Array(KitComponentPurchase),
+  }),
+);
+const readLockedKits = rowsOf({
   woNo: Schema.Int,
   partId: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
   isKit: Schema.Boolean,
 });
-const decodeLockedKits = Schema.decodeUnknownEffect(Schema.Array(LockedKit));
-const NeedRow = Schema.Struct({
+const readNeeds = rowsOf({
   partId: Schema.Int,
   partNo: Schema.String,
   qtyPerKit: Schema.Number,
 });
-const decodeNeeds = Schema.decodeUnknownEffect(Schema.Array(NeedRow));
-const decodePallets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
-);
-const OperationRow = Schema.Struct({
-  id: Schema.Int,
-  complete: Schema.Boolean,
-  ...LabourStepRow.fields,
-});
-const decodeOperations = Schema.decodeUnknownEffect(Schema.Array(OperationRow));
-const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const readPallets = rowsOf({ id: Schema.Int, quantity: Schema.Number });
+const readOperations = rowsOf({ id: Schema.Int, complete: Schema.Boolean, ...LabourStep });
 const readWoNos = rowsOf({ woNo: Schema.Int });
 
-/** Assembly steps of job `w` with their work centres' labour rates, as JSON. */
 const JOB_STEPS = `
   coalesce((SELECT json_agg(json_build_object(
               'setupMinutes', o.setup_minutes, 'runSpeed', o.run_speed::float8,
-              'operators', o.operators, 'labourRate', m.labour_rate::float8) ORDER BY o.seq)
+              'operators', o.operators, 'labourRate', m.labour_rate::float8,
+              'machine', coalesce(nullif(m.description, ''), m.code)) ORDER BY o.seq)
             FROM job_operations o JOIN machines m ON m.code = o.machine_code
             WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL), '[]'::json)`;
 
-/** A kit job `w`'s components with their progress, as JSON. */
 const COMPONENT_PROGRESS = jsonRows(
   `SELECT k.seq, k.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
           coalesce(nullif(p.description, ''), v.description, '') AS description,
@@ -187,11 +170,7 @@ const COMPONENT_PROGRESS = jsonRows(
   "x.seq",
 );
 
-/**
- * Kits: the components entered on a spec, their costing, and the progress and assembly of
- * kit jobs. Raising a kit's jobs with its order is `KitJobs` (docs/departures.md,
- * "Kits").
- */
+/** Kits (docs/departures.md, "Kits"). Raising a kit's jobs with its order is `KitJobs`. */
 export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -199,10 +178,12 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
     const references = yield* References;
     const ledger = yield* StockLedger;
 
-    // -- The kit on its spec ----------------------------------------------------------
+    /** The rows that `keys` name, without asking when there are none. */
+    const whenAny = <A>(keys: ReadonlyArray<unknown>, rows: Effect.Effect<ReadonlyArray<A>>) =>
+      keys.length === 0 ? Effect.succeed<ReadonlyArray<A>>([]) : rows;
 
     const specKit = Effect.fn("KitRepo.specKit")(function* (ref: SpecRef) {
-      const [version] = yield* sql`
+      const version = yield* sql`
           SELECT s.id AS "specId", s.item_no AS "specNo", v.id AS "versionId",
                  v.version_no AS "versionNo",
                  ARRAY(SELECT b.quantity::float8 FROM spec_qty_breaks b
@@ -213,16 +194,13 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                              'machine', coalesce(nullif(m.description, ''), m.code))
                              ORDER BY r.seq)
                            FROM spec_route_ops r JOIN machines m ON m.code = r.machine_code
-                           WHERE r.spec_version_id = v.id), '[]'::json) AS route
+                           WHERE r.spec_version_id = v.id AND r.outside_process_code IS NULL),
+                          '[]'::json) AS route
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
           WHERE s.item_no = ${ref.specNo}
-        `.pipe(readVersions);
-      if (!version) {
-        const key = itemNumber(ref.specNo, ref.versionNo);
-        return yield* notFound("Spec", key);
-      }
+        `.pipe(readVersions, oneOr(notFound("Spec", itemNumber(ref.specNo, ref.versionNo))));
 
       const rows = yield* sql`
           SELECT c.seq, cs.item_no AS "specNo", cv.version_no AS "versionNo", cv.status,
@@ -259,7 +237,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           JOIN specs ks ON ks.id = kv.spec_id AND kv.version_no = ks.latest_version
           WHERE c.component_spec_id = ${version.specId} AND NOT ks.archived
           ORDER BY ks.item_no
-        `.pipe(readUses);
+        `.pipe(rowsAs(KitUse));
 
       const quantities =
         rows.length === 0
@@ -309,10 +287,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         versionNo: version.versionNo,
         components: rows.map(({ breaks: _, ...row }) => new SpecComponent(row)),
         costs,
-        unratedMachines:
-          rows.length === 0
-            ? []
-            : [...new Set(version.route.filter((s) => s.labourRate === 0).map((s) => s.machine))],
+        unratedMachines: rows.length === 0 ? [] : unratedMachines(version.route),
         usedIn,
       });
     });
@@ -321,7 +296,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
       ref: SpecRef,
       components: ReadonlyArray<SpecComponentInput>,
     ) {
-      const versionNo = yield* Effect.gen(function* () {
+      const versionId = yield* Effect.gen(function* () {
         const found = yield* specs.findEditable(ref);
         const specNos = components.flatMap((c) =>
           "componentSpecNo" in c ? [c.componentSpecNo] : [],
@@ -337,125 +312,116 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         }
         if (components.length > 0) {
           const uses = yield* sql`
-              SELECT count(*)::float8 AS n FROM spec_components c
+              SELECT 1 FROM spec_components c
               JOIN spec_versions kv ON kv.id = c.spec_version_id
               JOIN specs ks ON ks.id = kv.spec_id AND kv.version_no = ks.latest_version
               WHERE c.component_spec_id = ${found.specId}
-            `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
-          if ((uses[0]?.n ?? 0) > 0) {
+              LIMIT 1
+            `;
+          if (uses.length > 0) {
             return yield* invalid("this item is a component of another kit; kits do not nest");
           }
         }
-        const candidates =
-          specNos.length === 0
-            ? []
-            : yield* sql`
+        const candidates = yield* whenAny(
+          specNos,
+          sql`
                   SELECT s.id AS "specId", s.item_no AS "specNo", s.archived, v.status,
                          EXISTS (SELECT 1 FROM spec_components c WHERE c.spec_version_id = v.id)
                            AS "isKit"
                   FROM specs s
                   JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
                   WHERE s.item_no IN ${sql.in(specNos)}
-                `.pipe(readCandidates);
-        const bySpecNo = new Map(candidates.map((c) => [c.specNo, c]));
-        const parts =
-          partIds.length === 0
-            ? []
-            : yield* sql`
+                `.pipe(readCandidates),
+        );
+        const parts = yield* whenAny(
+          partIds,
+          sql`
                   SELECT id, part_no AS "partNo", kind, active FROM parts
                   WHERE id IN ${sql.in(partIds)}
-                `.pipe(readPartCandidates);
-        const partById = new Map(parts.map((p) => [p.id, p]));
+                `.pipe(readPartCandidates),
+        );
         const supplierCodes = components.flatMap((c) =>
           "componentPartId" in c && c.supplierCode !== undefined ? [c.supplierCode] : [],
         );
-        const suppliers =
-          supplierCodes.length === 0
-            ? []
-            : yield* sql`
+        const suppliers = yield* whenAny(
+          supplierCodes,
+          sql`
                   SELECT code, inactive FROM suppliers WHERE code IN ${sql.in(supplierCodes)}
-                `.pipe(readSuppliers);
-        const refuse = (message: string) => Effect.fail(invalid(message));
+                `.pipe(readSuppliers),
+        );
 
-        const rows = [];
+        const rows: Array<Record<string, unknown>> = [];
         for (const [index, component] of components.entries()) {
           const row = {
             spec_version_id: found.versionId,
             seq: index + 1,
-            component_spec_id: null as number | null,
-            component_part_id: null as number | null,
-            supplier_code: null as string | null,
-            unit_cost: null as number | null,
+            component_spec_id: null,
+            component_part_id: null,
+            supplier_code: null,
+            unit_cost: null,
             moq: 0,
             overs_pct: 0,
             setup_cost: 0,
             qty_per_kit: component.qtyPerKit,
             notes: component.notes ?? "",
           };
-          rows.push(row);
           if ("componentPartId" in component) {
-            const part = partById.get(component.componentPartId);
-            if (!part) return yield* refuse(`part ${component.componentPartId} does not exist`);
+            const part = parts.find((p) => p.id === component.componentPartId);
+            if (!part) return yield* invalid(`part ${component.componentPartId} does not exist`);
             if (part.kind !== "other") {
-              return yield* refuse(
+              return yield* invalid(
                 part.kind === "finished"
                   ? `part ${part.partNo} is an item: list the item instead`
                   : `part ${part.partNo} is board, not a bought-in part`,
               );
             }
-            if (!part.active) return yield* refuse(`part ${part.partNo} is inactive`);
+            if (!part.active) return yield* invalid(`part ${part.partNo} is inactive`);
             if (component.supplierCode !== undefined) {
               const supplier = suppliers.find((s) => s.code === component.supplierCode);
               if (!supplier || supplier.inactive) {
-                return yield* refuse(
+                return yield* invalid(
                   `supplier ${component.supplierCode} ${supplier ? "is inactive" : "does not exist"}`,
                 );
               }
-              row.supplier_code = supplier.code;
             }
-            row.component_part_id = part.id;
-            row.unit_cost = component.unitCost ?? null;
-            row.moq = component.moq ?? 0;
-            row.overs_pct = component.oversPct ?? 0;
-            row.setup_cost = component.setupCost ?? 0;
+            rows.push({
+              ...row,
+              component_part_id: part.id,
+              supplier_code: component.supplierCode ?? null,
+              unit_cost: component.unitCost ?? null,
+              moq: component.moq ?? 0,
+              overs_pct: component.oversPct ?? 0,
+              setup_cost: component.setupCost ?? 0,
+            });
             continue;
           }
-          const candidate = bySpecNo.get(component.componentSpecNo);
+          const candidate = candidates.find((c) => c.specNo === component.componentSpecNo);
           if (!candidate) {
-            return yield* refuse(`item ${component.componentSpecNo} does not exist`);
+            return yield* invalid(`item ${component.componentSpecNo} does not exist`);
           }
           if (candidate.archived || candidate.status === "dead") {
-            return yield* refuse(
+            return yield* invalid(
               `item ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
             );
           }
           if (candidate.isKit) {
-            return yield* refuse(`item ${candidate.specNo} is itself a kit; kits do not nest`);
+            return yield* invalid(`item ${candidate.specNo} is itself a kit; kits do not nest`);
           }
-          row.component_spec_id = candidate.specId;
+          rows.push({ ...row, component_spec_id: candidate.specId });
         }
         yield* sql`DELETE FROM spec_components WHERE spec_version_id = ${found.versionId}`;
-        if (rows.length > 0) {
-          yield* sql`INSERT INTO spec_components ${sql.insert(rows as [(typeof rows)[0]])}`;
+        if (Arr.isReadonlyArrayNonEmpty(rows)) {
+          yield* sql`INSERT INTO spec_components ${sql.insert(rows)}`;
         }
         yield* sql`UPDATE spec_versions SET updated_at = now() WHERE id = ${found.versionId}`;
         return found.versionId;
-      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      }).pipe(atomic(sql));
       const [row] = yield* sql`
           SELECT s.item_no AS "specNo", v.version_no AS "versionNo"
-          FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${versionNo}
-        `.pipe(
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(
-            Schema.Array(Schema.Struct({ specNo: ItemNo, versionNo: Schema.Int })),
-          ),
-        ),
-        Effect.orDie,
-      );
+          FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${versionId}
+        `.pipe(readRefs);
       return yield* Effect.orDie(specKit(row!));
     });
-
-    // -- Kit jobs ---------------------------------------------------------------------
 
     const readKit = Effect.fn("KitRepo.readKit")(function* (kitWoNo: number) {
       const [row] = yield* sql`
@@ -474,7 +440,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                  (SELECT count(*) FROM job_operations o
                   WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL)::int
                    AS "assemblySteps",
-                 0::float8 AS "labourEach",
+                 0::float8 AS "labourEach", '{}'::text[] AS "unratedMachines",
                  coalesce((SELECT bool_and(k.use_stock) FROM kit_job_components k
                            WHERE k.kit_wo_no = w.wo_no), true) AS "useComponentStock",
                  ${sql.literal(JOB_STEPS)} AS steps,
@@ -489,7 +455,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         `.pipe(readKitRows);
       const kit = row!;
       const open = kit.status === "open" || kit.status === "in_progress";
-      const components = (yield* decodeJsonComponentProgress(kit.components)).map(
+      const components = (yield* decodeComponentProgress(kit.components)).map(
         (c) =>
           new KitComponentProgress({
             ...c,
@@ -517,18 +483,18 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         ...fields,
         readyQty: ready,
         labourEach: round4(labourEach(steps, kit.quantity)),
+        unratedMachines: unratedMachines(steps),
         components,
       });
     });
 
     const progress = Effect.fn("KitRepo.progress")(function* (woNo: number) {
-      const [job] = yield* sql`
-          SELECT w.wo_no AS "woNo", w.kit_wo_no AS "kitWoNo",
+      const job = yield* sql`
+          SELECT w.kit_wo_no AS "kitWoNo",
                  EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit"
           FROM works_orders w WHERE w.wo_no = ${woNo}
-        `.pipe(readJobRefs);
-      if (!job) return yield* notFound("WorksOrder", woNo);
-      const kitWoNo = job.isKit ? job.woNo : job.kitWoNo;
+        `.pipe(readJobRefs, oneOr(notFound("WorksOrder", woNo)));
+      const kitWoNo = job.isKit ? woNo : job.kitWoNo;
       return kitWoNo === null ? null : yield* readKit(kitWoNo);
     });
 
@@ -546,35 +512,33 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
     const assemble = Effect.fn("KitRepo.assemble")(function* (input: AssembleKitsInput) {
       yield* Effect.gen(function* () {
         if (input.idempotencyKey !== undefined) {
-          // Serialise retries of one request; a repeat does nothing more.
+          // Retries of one request take turns; a repeat does nothing more.
           yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`job_receipt:${input.idempotencyKey}`}))`;
           const existing = yield* sql`
               SELECT id FROM job_receipts WHERE idempotency_key = ${input.idempotencyKey}
-            `.pipe(Effect.flatMap(decodeIds));
-          if (existing[0]) return;
+            `;
+          if (existing.length > 0) return;
         }
-        const [kit] = yield* sql`
+        const kit = yield* sql`
             SELECT w.wo_no AS "woNo", w.part_id AS "partId", w.status,
                    w.quantity::float8 AS quantity,
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit"
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w
-          `.pipe(Effect.flatMap(decodeLockedKits));
-        if (!kit) return yield* notFound("WorksOrder", input.woNo);
+          `.pipe(readLockedKits, oneOr(notFound("WorksOrder", input.woNo)));
         const kitState = (message: string) => invalidState("WorksOrder", kit.woNo, message);
         if (!kit.isKit) return yield* kitState("not a kit job");
         // Kits assembled before this call, counted once the lock is held: counted in the
         // locking statement, a crew that assembled while this waited would be missed and the
         // kit job would never complete.
-        const [assembled] = yield* sql`
-            SELECT coalesce(sum(quantity), 0)::float8 AS n FROM job_receipts WHERE wo_no = ${kit.woNo}
-          `.pipe(Effect.flatMap(decodeCount));
-        const assembledQty = assembled?.n ?? 0;
+        const [assembled] = yield* sql<{ quantity: number }>`
+            SELECT coalesce(sum(quantity), 0)::float8 AS quantity FROM job_receipts
+            WHERE wo_no = ${kit.woNo}
+          `;
         if (kit.status === "complete" || kit.status === "cancelled") {
           return yield* kitState(`job is ${kit.status}`);
         }
-        // Every booking names its operator (P5): for a crew, the one leading it.
         yield* references.check("crewLeadCode", "operator", input.crewLeadCode);
         const pallets = input.pallets ?? [{ quantity: input.quantity }];
         for (const [index, pallet] of pallets.entries()) {
@@ -597,14 +561,13 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           key: String(kit.woNo),
         });
 
-        // Issue each component from the pallets held for the kit.
         const needs = yield* sql`
             SELECT k.part_id AS "partId", p.part_no AS "partNo",
                    k.qty_per_kit::float8 AS "qtyPerKit"
             FROM kit_job_components k JOIN parts p ON p.id = k.part_id
             WHERE k.kit_wo_no = ${kit.woNo}
             ORDER BY k.seq
-          `.pipe(Effect.flatMap(decodeNeeds));
+          `.pipe(readNeeds);
         let componentCost = 0;
         for (const need of needs) {
           const quantity = round2(input.quantity * need.qtyPerKit);
@@ -618,7 +581,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
                                                 AND cw.part_id = ${need.partId}))
               ORDER BY (pl.works_order_no = ${kit.woNo}) DESC, pl.created_at, pl.id
               FOR UPDATE OF pl
-            `.pipe(Effect.flatMap(decodePallets));
+            `.pipe(readPallets);
           const available = held.reduce((sum, pallet) => sum + pallet.quantity, 0);
           if (available + EPSILON < quantity) {
             return yield* new InsufficientStock({
@@ -653,8 +616,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
           }
         }
 
-        // The assembly steps, booked as a crew under its lead: kits done, not hours per
-        // operator (P10).
+        // Booked as a crew under its lead: kits done, not hours per operator (P10).
         const operations = yield* sql`
             SELECT o.id, o.completed_at IS NOT NULL AS complete,
                    o.setup_minutes::float8 AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
@@ -663,7 +625,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
             WHERE o.wo_no = ${kit.woNo} AND o.outside_process_code IS NULL
             ORDER BY o.seq
             FOR UPDATE OF o
-          `.pipe(Effect.flatMap(decodeOperations));
+          `.pipe(readOperations);
         const assembledAt = input.assembledAt ?? new Date();
         for (const operation of operations.filter((o) => !o.complete)) {
           yield* sql`
@@ -683,11 +645,10 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
             `;
         }
 
-        // The kits into stock, held for the kit line: components plus standard labour.
         const unitCost = round4(
           componentCost / input.quantity + labourEach(operations, kit.quantity),
         );
-        const [receipt] = yield* sql`
+        const [receipt] = yield* sql<{ id: number }>`
             INSERT INTO job_receipts ${sql.insert({
               wo_no: kit.woNo,
               quantity: input.quantity,
@@ -700,7 +661,7 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
               created_by: createdBy,
             })}
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
+          `;
         const reference = receiptReference(kit.woNo, receipt!.id);
         const palletIds = yield* ledger.receiveMany(
           pallets.map((pallet) => ({
@@ -717,21 +678,18 @@ export class KitRepo extends Context.Service<KitRepo>()("rl-one/kits/KitRepo", {
         );
         // The empty pallets the kits went on come off stock (docs/empty-pallets.md).
         yield* useEmptyPallets(sql, ledger, palletIds, { reference, movedOn });
-        if (assembledQty + input.quantity < kit.quantity - EPSILON) {
+        if (assembled!.quantity + input.quantity < kit.quantity - EPSILON) {
           yield* sql`
               UPDATE works_orders SET status = 'in_progress'
               WHERE wo_no = ${kit.woNo} AND status = 'open'
             `;
           return;
         }
-        // Every kit is assembled: the steps and the job are done (its order line is left to
-        // staff, as when any job's last operation is booked).
+        // The order line is left to staff, as when any job's last operation is booked.
         yield* completeJob(sql, kit.woNo);
         yield* freeHeldComponents(sql, ledger, kit.woNo);
       }).pipe(
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-        Effect.catchTag("SchemaError", Effect.die),
+        atomic(sql),
         Effect.catchTag("NotFound", (error) =>
           error.entity === "WorksOrder" ? Effect.fail(error) : Effect.die(error),
         ),

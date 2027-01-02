@@ -10,6 +10,10 @@ export const given = (
 ): ReadonlyArray<Statement.Fragment> =>
   conditions.filter((condition): condition is Statement.Fragment => Boolean(condition));
 
+/** The columns a save names, for `sql.update`: one left `undefined` stays as it is. */
+export const onlyGiven = (columns: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined));
+
 /** The row of a query for one record, or `refusal` when there is none. */
 export const oneOr =
   <X>(refusal: X) =>

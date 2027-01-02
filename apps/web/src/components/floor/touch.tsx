@@ -6,7 +6,9 @@ import type {
   PointerEvent,
   ReactNode,
   Ref,
+  RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +19,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { typeInto } from "@/components/ui/plain-input";
+import { afterKey, type KeypadKey } from "@/lib/keypad-keys";
 import { cn } from "@/lib/utils";
 
 /**
@@ -194,13 +198,6 @@ export function ChoiceButtons({
   );
 }
 
-/** At most this many digits in a number typed on the keypad: enough for a job number. */
-const MAX_DIGITS = 9;
-
-/** The number once a key is pressed, without leading zeros. It starts over what was no number. */
-const pressed = (value: string, digit: string) =>
-  `${/^\d*$/.test(value) ? value : ""}${digit}`.replace(/^0+(?=\d)/, "").slice(0, MAX_DIGITS);
-
 /**
  * A number typed on the screen's own `Keypad`. `inputMode="none"` keeps the tablet's keyboard,
  * which covers half the screen, from opening; a real keyboard or a scanner still types into it.
@@ -257,16 +254,47 @@ export function NumberField({
 /** Keeps the field focused while its keypad is pressed, so a scanner still types into it. */
 const keepFocus = (event: PointerEvent) => event.preventDefault();
 
-/** A phone-style keypad for the active `NumberField`. */
+/**
+ * Presses `key` in `box`: over what is marked there or at the cursor, as a keyboard would, and with
+ * the cursor elsewhere (on a scrap reason) at the end. The box is typed in, and not its screen told
+ * the number, so that whatever listens for typing hears it (`markSoon`).
+ */
+const typeKey = (box: HTMLInputElement | null, key: KeypadKey) => {
+  if (box === null) return;
+  const last = box.value.length;
+  const here = document.activeElement === box;
+  const { text, at } = afterKey(
+    {
+      text: box.value,
+      start: here ? (box.selectionStart ?? last) : last,
+      end: here ? (box.selectionEnd ?? last) : last,
+    },
+    key,
+  );
+  typeInto(box, text);
+  // Said each time: a 7 over a marked 7 changes nothing, and would leave it marked.
+  if (here) box.setSelectionRange(at, at);
+};
+
+/**
+ * Puts a number in by a button ("All 16 left"), and marks it: what is typed next, on the keypad or
+ * with real keys, replaces it.
+ */
+export const putIn = (box: RefObject<HTMLInputElement | null>, put: () => void) => {
+  flushSync(put);
+  box.current?.focus();
+  box.current?.select();
+};
+
+/** A phone-style keypad for the active `NumberField`, whose box is `into`. */
 export function Keypad({
-  value,
-  onChange,
+  into,
   className,
 }: {
-  readonly value: string;
-  readonly onChange: (value: string) => void;
+  readonly into: RefObject<HTMLInputElement | null>;
   readonly className?: string;
 }) {
+  const type = (pressed: KeypadKey) => typeKey(into.current, pressed);
   const key = cn(
     press,
     "h-16 rounded-xl text-3xl font-semibold tabular active:bg-primary active:text-primary-foreground",
@@ -280,27 +308,22 @@ export function Keypad({
       onPointerDown={keepFocus}
       onMouseDown={(e) => e.preventDefault()}
     >
-      {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-        <Button
-          key={d}
-          variant="outline"
-          className={key}
-          onClick={() => onChange(pressed(value, d))}
-        >
+      {(["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const).map((d) => (
+        <Button key={d} variant="outline" className={key} onClick={() => type(d)}>
           {d}
         </Button>
       ))}
-      <Button variant="ghost" className={cn(key, "text-lg")} onClick={() => onChange("")}>
+      <Button variant="ghost" className={cn(key, "text-lg")} onClick={() => type("clear")}>
         Clear
       </Button>
-      <Button variant="outline" className={key} onClick={() => onChange(pressed(value, "0"))}>
+      <Button variant="outline" className={key} onClick={() => type("0")}>
         0
       </Button>
       <Button
         variant="ghost"
         className={key}
         aria-label="Delete last digit"
-        onClick={() => onChange(value.slice(0, -1))}
+        onClick={() => type("delete")}
       >
         <DeleteIcon className="size-8" />
       </Button>
