@@ -3677,7 +3677,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0, secondFollowUpDays: 0 })),
   );
 
-  it.effect("opens with every version, send and the next follow-up, in one or two statements", () =>
+  it.effect("opens with every version, send and the next follow-up, in one statement", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const rpc = yield* quoteClient;

@@ -1,7 +1,5 @@
-import { useAtomSet } from "@effect/atom-react";
 import { DELIVERY_METHOD_LABELS, type DespatchDetail, type FreightTerms } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,14 +16,15 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps, submits } from "@/components/dialog-parts";
 import { useAppForm } from "@/components/form";
 import { FreightReason, needsFreightReason } from "@/components/freight/freight-reason";
 import { Refusal } from "@/components/refusal";
 import { useSharedEdit } from "@/components/shared-edit";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { endOn } from "@/lib/sentence";
+import { useSave } from "@/lib/use-save";
 import { despatchKey, setDespatchDeliveryAtom } from "@/rpc/despatch";
 
 const DeliveryForm = Schema.Struct({
@@ -34,16 +33,12 @@ const DeliveryForm = Schema.Struct({
   carrier: CarrierDraftSchema,
 });
 
-/** "Change delivery" on a confirmed despatch: its method, window, freight terms, carrier and
- * what the carrier's BOL asks for. */
 export function DespatchDeliveryDialog({
   despatch,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly despatch: DespatchDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -71,8 +66,7 @@ function DeliveryFields({
   readonly despatch: DespatchDetail;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setDespatchDeliveryAtom, { mode: "promiseExit" });
-  const [error, setError] = useState<string | null>(null);
+  const save = useSave(setDespatchDeliveryAtom, [despatchKey], stockErrors);
   const [freightReason, setFreightReason] = useState("");
   /** Freight is billed, and the new terms say somebody else pays the carrier. */
   const asksWhy = (terms: FreightTerms) =>
@@ -83,32 +77,22 @@ function DeliveryFields({
     defaultValues: valuesOf(despatch),
     validators: { onChange: Schema.toStandardSchemaV1(DeliveryForm) },
     onSubmit: async ({ value }) => {
-      setError(null);
       const asks = asksWhy(value.delivery.freightTerms);
-      if (asks && freightReason.trim() === "") {
-        setError("Say why this load bills freight, or remove its freight first.");
-        return;
-      }
-      const exit = await save({
-        payload: {
-          despatchNo: despatch.despatchNo,
-          // Only what was changed, so a colleague's change made meanwhile stays.
-          ...edit.changes((v) => ({
-            ...termsOf(v.delivery),
-            haulier: v.haulier.trim(),
-            ...(value.delivery.deliveryMethod === "carrier" ? carrierDetailsOf(v.carrier) : {}),
-          })),
-          ...(asks ? { freightReason: freightReason.trim() } : {}),
-        },
-        reactivityKeys: [despatchKey],
+      if (asks && freightReason.trim() === "")
+        return save.refuse("Say why this load bills freight, or remove its freight first.");
+      const saved = await save.run({
+        despatchNo: despatch.despatchNo,
+        // Only what was changed, so a colleague's change made meanwhile stays.
+        ...edit.changes((v) => ({
+          ...termsOf(v.delivery),
+          haulier: v.haulier.trim(),
+          ...(value.delivery.deliveryMethod === "carrier" ? carrierDetailsOf(v.carrier) : {}),
+        })),
+        ...(asks ? { freightReason: freightReason.trim() } : {}),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success("Delivery saved");
-        onDone();
-      } else {
-        edit.refused();
-        setError(mutationErrorMessage(exit.cause));
-      }
+      if (!saved) return edit.refused();
+      toast.success("Delivery saved");
+      onDone();
     },
   });
   const edit = useSharedEdit({
@@ -157,7 +141,7 @@ function DeliveryFields({
         }
       </form.Subscribe>
       {edit.notice}
-      <Refusal message={error} plain />
+      <Refusal message={save.error} plain />
       <DialogButtons onCancel={onDone}>
         <form.AppForm>
           <form.SubmitButton>Save</form.SubmitButton>

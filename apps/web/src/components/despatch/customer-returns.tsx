@@ -5,10 +5,10 @@ import {
   type CustomerReturn,
   returnToCredit,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { Fragment, type ReactNode } from "react";
 import { StatusBadge as Badge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import {
   CustomerLink,
   CustomerReturnLink,
@@ -27,7 +27,6 @@ import { customerReturnsKey, setCustomerReturnNoCreditAtom } from "@/rpc/custome
 import { despatchKey } from "@/rpc/despatch";
 import { invoicesKey } from "@/rpc/invoices";
 
-/** How a return left the goods, line by line: "Back to stock", "Scrapped" or both. */
 export const returnHandling = (r: CustomerReturn) =>
   [...new Set(r.lines.map((l) => l.disposition))]
     .map((d) => CUSTOMER_RETURN_DISPOSITION_LABELS[d])
@@ -41,7 +40,7 @@ export function useSaveNoCredit(ret: CustomerReturn) {
       payload: { returnNo: ret.returnNo, reason },
       reactivityKeys: [customerReturnsKey, despatchKey, invoicesKey],
     });
-    return Exit.isSuccess(exit) ? null : (describeExit(exit) ?? "Could not save it");
+    return describeExit(exit);
   };
 }
 
@@ -69,16 +68,31 @@ export function ReturnCredit({ ret }: { readonly ret: CustomerReturn }) {
   );
 }
 
-/** Several links on one line, cut short when there are more than fit; `title` has them all. */
-function Listed({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <span data-whole="" className="block max-w-44 truncate" title={title}>
-      {children}
-    </span>
-  );
-}
+const orderLine = (l: ReturnLine) => `${l.orderNo}/${l.lineNo}`;
 
-/** Returns as a table: on a BOL, an order or a credit note, or all of them. */
+type ReturnLine = CustomerReturn["lines"][number];
+
+/** Something of every line, on one cell line cut short when there is more than fits. */
+const listed = (
+  text: (line: ReturnLine) => string,
+  link: (line: ReturnLine) => ReactNode,
+): Pick<Column<CustomerReturn>, "csv" | "cell"> => {
+  const all = (r: CustomerReturn) => r.lines.map(text).join(", ");
+  return {
+    csv: all,
+    cell: (r) => (
+      <span data-whole="" className="block max-w-44 truncate" title={all(r)}>
+        {r.lines.map((l, i) => (
+          <Fragment key={l.id}>
+            {i > 0 && ", "}
+            {link(l)}
+          </Fragment>
+        ))}
+      </span>
+    ),
+  };
+};
+
 export function CustomerReturnList({
   returns,
   showDespatch = false,
@@ -92,7 +106,6 @@ export function CustomerReturnList({
   readonly showCustomer?: boolean;
   readonly showCosts: boolean;
   readonly empty: string;
-  /** Export CSV above the table, under this file name (`DataTable`). */
   readonly exportAs?: string | undefined;
 }) {
   const columns: ReadonlyArray<Column<CustomerReturn>> = [
@@ -102,68 +115,44 @@ export function CustomerReturnList({
       cell: (r) => <CustomerReturnLink returnNo={r.returnNo} />,
     },
     { header: "Returned on", sort: (r) => r.returnedOn, cell: (r) => date(r.returnedOn) },
-    ...(showCustomer
-      ? ([
-          {
-            header: "Code",
-            priority: 3,
-            sort: (r) => r.customerCode,
-            cell: (r) => <CustomerLink code={r.customerCode} />,
-          },
-          {
-            header: "Customer",
-            className: "w-1/5",
-            sort: (r) => r.customerName,
-            cell: (r) => (
-              <OneLine fill className="min-w-32">
-                {r.customerName}
-              </OneLine>
-            ),
-          },
-        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
-      : []),
-    ...(showDespatch
-      ? ([
-          {
-            header: "BOL",
-            priority: "phone",
-            sort: (r) => r.despatchNo,
-            cell: (r) => <DespatchLink despatchNo={r.despatchNo} />,
-          },
-        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
-      : []),
+    ...columnIf<CustomerReturn>(
+      showCustomer,
+      {
+        header: "Code",
+        priority: 3,
+        sort: (r) => r.customerCode,
+        cell: (r) => <CustomerLink code={r.customerCode} />,
+      },
+      {
+        header: "Customer",
+        className: "w-1/5",
+        sort: (r) => r.customerName,
+        cell: (r) => (
+          <OneLine fill className="min-w-32">
+            {r.customerName}
+          </OneLine>
+        ),
+      },
+    ),
+    ...columnIf<CustomerReturn>(showDespatch, {
+      header: "BOL",
+      priority: "phone",
+      sort: (r) => r.despatchNo,
+      cell: (r) => <DespatchLink despatchNo={r.despatchNo} />,
+    }),
     {
       header: "Items",
       sort: (r) => r.lines[0]?.partNo,
-      csv: (r) => r.lines.map((l) => l.partNo).join(", "),
-      cell: (r) => (
-        <Listed title={r.lines.map((l) => l.partNo).join(", ")}>
-          {r.lines.map((l, i) => (
-            <Fragment key={l.id}>
-              {i > 0 && ", "}
-              <PartLink partId={l.partId}>{l.partNo}</PartLink>
-            </Fragment>
-          ))}
-        </Listed>
+      ...listed(
+        (l) => l.partNo,
+        (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
       ),
     },
     {
       header: "Order / line",
       priority: 2,
       sort: (r) => r.lines[0]?.orderNo,
-      csv: (r) => r.lines.map((l) => `${l.orderNo}/${l.lineNo}`).join(", "),
-      cell: (r) => (
-        <Listed title={r.lines.map((l) => `${l.orderNo}/${l.lineNo}`).join(", ")}>
-          {r.lines.map((l, i) => (
-            <Fragment key={l.id}>
-              {i > 0 && ", "}
-              <OrderLink orderNo={l.orderNo}>
-                {l.orderNo}/{l.lineNo}
-              </OrderLink>
-            </Fragment>
-          ))}
-        </Listed>
-      ),
+      ...listed(orderLine, (l) => <OrderLink orderNo={l.orderNo}>{orderLine(l)}</OrderLink>),
     },
     {
       header: "Quantity",
@@ -182,18 +171,14 @@ export function CustomerReturnList({
           <span title={cancelledText(r) ?? undefined}>Return cancelled</span>
         ),
     },
-    ...(showCosts
-      ? ([
-          {
-            header: "Scrapped value",
-            priority: 2,
-            sort: (r) => r.scrappedValue,
-            csv: (r) => cents(r.scrappedValue),
-            cell: (r) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
-            numeric: true,
-          },
-        ] satisfies ReadonlyArray<Column<CustomerReturn>>)
-      : []),
+    ...columnIf<CustomerReturn>(showCosts, {
+      header: "Scrapped value",
+      priority: 2,
+      sort: (r) => r.scrappedValue,
+      csv: (r) => cents(r.scrappedValue),
+      cell: (r) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
+      numeric: true,
+    }),
     {
       header: "Reason",
       priority: 1,

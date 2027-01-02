@@ -1,8 +1,7 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrder } from "@rl-one/domain";
 import { HOME_PRICE_CURRENCY } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -22,16 +21,16 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
 import { cadTwin } from "@/lib/price-twin";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { purchasingKey, setPurchaseOrderChargesAtom } from "@/rpc/purchasing";
 import { landedCostsAtom, supplierChargesAtom } from "@/rpc/supplier-invoices";
 
 /**
- * What the supplier charges on the PO beside its lines (a tariff, freight, ink, a setup), and
- * what every charge on it comes to: duty and a broker's fee are billed by others.
+ * Duty and a broker's fee are billed by others, so they are listed apart from the supplier's own
+ * charges.
  */
 export function PoChargesPanel({ order }: { readonly order: PurchaseOrder }) {
   const { can, canCall } = useAccess();
@@ -188,7 +187,7 @@ function ChargesForm({
   readonly order: PurchaseOrder;
   readonly onDone: () => void;
 }) {
-  const save = useAtomSet(setPurchaseOrderChargesAtom, { mode: "promiseExit" });
+  const save = useSave(setPurchaseOrderChargesAtom, [purchasingKey]);
   const types = AsyncResult.getOrElse(useAtomValue(supplierChargesAtom), () => []);
   const blank = (): Row => ({
     key: rowKey(),
@@ -217,8 +216,6 @@ function ChargesForm({
     },
   });
   const currency = useCadRates().buying(order);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   useDirtyDialog(edit.dirty);
   const set = (key: number, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -235,7 +232,7 @@ function ChargesForm({
       const value = typedNumber(row.value);
       if (row.description.trim() === "" && value === null) continue;
       if (row.description.trim() === "" || value === null || !(value >= 0)) {
-        return setError("Give each charge a description and an amount.");
+        return save.refuse("Give each charge a description and an amount.");
       }
       charges.push({
         ...(row.id === undefined ? {} : { id: row.id }),
@@ -244,29 +241,20 @@ function ChargesForm({
         value: round2(value),
       });
     }
-    setBusy(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        poNo: order.poNo,
-        charges,
-        // Staff who don't see what a charge costs have no value of it to compare.
-        opened: {
-          charges: edit.opened.charges.map(({ id, chargeType, description, value }) => ({
-            id,
-            chargeType,
-            description,
-            ...(value === null ? {} : { value }),
-          })),
-        },
+    const saved = await save.run({
+      poNo: order.poNo,
+      charges,
+      // Staff who don't see what a charge costs have no value of it to compare.
+      opened: {
+        charges: edit.opened.charges.map(({ id, chargeType, description, value }) => ({
+          id,
+          chargeType,
+          description,
+          ...(value === null ? {} : { value }),
+        })),
       },
-      reactivityKeys: [purchasingKey],
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) {
-      edit.refused();
-      return setError(describeExit(exit));
-    }
+    if (!saved) return edit.refused();
     toast.success(`Charges on PO ${order.poNo} saved`);
     onDone();
   };
@@ -327,8 +315,8 @@ function ChargesForm({
         </div>
       </div>
       {edit.notice}
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={busy} save="Save charges" busy={busy} />
+      <Refusal message={save.error} />
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save charges" busy={save.busy} />
     </form>
   );
 }

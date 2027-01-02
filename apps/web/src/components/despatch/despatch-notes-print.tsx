@@ -3,10 +3,11 @@ import type { DespatchDetail } from "@rl-one/domain";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon, Loader2Icon, PrinterIcon } from "lucide-react";
+import { Loader2Icon, PrinterIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
+import { BackLink } from "@/components/print/back-link";
+import { NoDocument } from "@/components/print/no-document";
 import { Button } from "@/components/ui/button";
 import { rowsSoFar } from "@/lib/format";
 import type { FetchAll } from "@/lib/paged-list";
@@ -14,44 +15,20 @@ import { despatchAtom } from "@/rpc/despatch";
 import { bolsFileName, printableBols } from "./bol-copy";
 import { BolsPdfView, useBolsPdfInput } from "./pdf/bol-pdf-view";
 
-/**
- * Several BOLs in one print run, one PDF with each starting a new page
- * (`/despatches/print?nos=1001,1002`): the old system's Batch Reprint on its Despatch History
- * (`SOPe018`). Printing records nothing, and a BOL saved as blind prints blind here too.
- */
-
-/** At most this many BOLs in one print run. */
 export const MAX_BOLS = 100;
 
 /** "1001,1002" → [1001, 1002]: positive whole numbers, no repeats, in the order given. */
 export const parseDespatchNos = (raw: unknown): ReadonlyArray<number> => {
   const parts = Array.isArray(raw) ? raw.map(String) : String(raw ?? "").split(/[\s,]+/);
-  const out: Array<number> = [];
-  for (const p of parts) {
-    const n = Number(p);
-    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
-  }
-  return out;
+  return [...new Set(parts.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 };
 
 const bolCount = (n: number) => `${n} ${n === 1 ? "BOL" : "BOLs"}`;
 
-function BackToBols() {
-  return (
-    <Link
-      to="/despatches"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
-    >
-      <ArrowLeftIcon className="size-3.5" />
-      BOLs
-    </Link>
-  );
-}
-
 /**
- * Opens the print run for the BOLs a list shows, lowest number first, or as given with `asGiven`
- * (trips, stop by stop). Greyed out, with why, when the run would be refused: more than `MAX_BOLS`. A list with more to load passes
- * `fetchAll`, and a click fetches the rest first, so no BOL is missed.
+ * Opens the print run for the BOLs a list shows, lowest number first, or as given (`asGiven`:
+ * trips, stop by stop). A list with more to load passes `fetchAll`, and a click fetches the rest
+ * first.
  */
 export function PrintBolsButton({
   despatchNos,
@@ -137,62 +114,35 @@ export function DespatchNotesPrint({
   }, [results]);
   const printable = useMemo(() => (loaded === null ? null : printableBols(loaded)), [loaded]);
   const input = useBolsPdfInput(printable !== null && printable.length > 0 ? printable : null);
-  const back = <BackToBols />;
+  const back = <BackLink to="/despatches">BOLs</BackLink>;
+  const none = (title: string, heading?: string, why?: string) => (
+    <NoDocument title={title} back={back} {...(heading ? { heading } : {})} why={why} />
+  );
   const title = `${bolCount(despatchNos.length)} to print`;
 
-  if (despatchNos.length === 0) {
-    return (
-      <PrintShell title="Print BOLs" back={back}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={[
-            "No BOL numbers were given. Search the BOLs screen for them, then press Print BOLs.",
-          ]}
-        />
-      </PrintShell>
+  if (despatchNos.length === 0)
+    return none(
+      "Print BOLs",
+      "Nothing to print",
+      "No BOL numbers were given. Search the BOLs screen for them, then press Print BOLs.",
     );
-  }
-  if (tooMany) {
-    return (
-      <PrintShell title="Print BOLs" back={back}>
-        <PrintNotice
-          title="Too many to print at once"
-          reasons={[
-            `${despatchNos.length} BOLs were picked and one run prints ${MAX_BOLS} at most. Narrow the list down.`,
-          ]}
-        />
-      </PrintShell>
+  if (tooMany)
+    return none(
+      "Print BOLs",
+      "Too many to print at once",
+      `${despatchNos.length} BOLs were picked and one run prints ${MAX_BOLS} at most. Narrow the list down.`,
     );
-  }
   const failed = results.find((r) => AsyncResult.isFailure(r.result));
-  if (failed) {
-    return (
-      <PrintShell title={title} back={back}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`BOL ${failed.no} was not found, or couldn't be loaded.`]}
-        />
-      </PrintShell>
+  if (failed)
+    return none(title, "Can't print", `BOL ${failed.no} was not found, or couldn't be loaded.`);
+  if (loaded === null || printable === null) return none(title);
+  if (printable.length === 0)
+    return none(
+      "Print BOLs",
+      "Nothing to print",
+      "Every BOL picked is cancelled: nothing was shipped on them.",
     );
-  }
-  if (loaded === null || printable === null) {
-    return (
-      <PrintShell title={title} back={back}>
-        <DocumentSkeleton />
-      </PrintShell>
-    );
-  }
   const cancelled = loaded.filter((d) => d.status === "cancelled").map((d) => d.despatchNo);
-  if (printable.length === 0) {
-    return (
-      <PrintShell title="Print BOLs" back={back}>
-        <PrintNotice
-          title="Nothing to print"
-          reasons={["Every BOL picked is cancelled: nothing was shipped on them."]}
-        />
-      </PrintShell>
-    );
-  }
   return (
     <BolsPdfView
       input={input}

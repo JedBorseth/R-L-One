@@ -14,18 +14,11 @@ import { standardPoNotesAtom } from "@/rpc/purchasing";
 export const appendNote = (notes: string, text: string) =>
   notes.trim() === "" ? text : `${notes.trimEnd()}\n${text}`;
 
-/**
- * A standard note worth offering: one with text of its own. An empty block from the old system
- * comes across with its code as its text (`importReferenceCodes`), which is no note.
- */
+/** An empty block from the old system comes across with its code as its text, which is no note. */
 const hasText = (note: ReferenceCode) =>
   note.description.trim() !== "" && note.description.trim() !== note.code;
 
-/**
- * Copies a standard PO note (Setup, Code tables, Standard PO notes) into a PO's notes, as
- * OrderlineBOX's Std Narr button does. The PO keeps the text, not the note's code. Nothing
- * when there are no notes to offer.
- */
+/** The PO keeps the text, not the note's code. Nothing when there are no notes to offer. */
 export function StandardNotePicker({ onPick }: { readonly onPick: (text: string) => void }) {
   const notes = AsyncResult.getOrElse(
     useAtomValue(standardPoNotesAtom),

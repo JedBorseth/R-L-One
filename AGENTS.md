@@ -118,6 +118,8 @@ Nothing fails locally when one of these is missed; CI fails, one push at a time.
   list of their types beside it.
 - In the server, read rows with `rowsOf` / `rowsAs`, save together with `atomic` (`shared/rows.ts`), and
   refuse with `invalid`, `notFound` and `invalidState` (`shared/refusals.ts`).
+- Ask for reads that don't need each other's answers together, with `atOnce` (`shared/atOnce.ts`): in
+  production each trip to the database is a wait of its own ([docs/performance.md](docs/performance.md)).
 - Model every input and output with `Schema`; never parse by hand.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.

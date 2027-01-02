@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
   isShortBeyondTolerance,
@@ -20,17 +20,20 @@ import {
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
-import * as Cause from "effect/Cause";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { Choice, ChoiceField } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import {
+  DialogButtons,
+  DialogFor,
+  DialogHead,
+  type DialogProps,
+  submits,
+} from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
@@ -41,18 +44,18 @@ import { MsfInput, StockSheetLineReview } from "@/components/stock/stock-board-r
 import { useDieTypeOptions } from "@/components/tooling/die-types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
+import type { ErrorOverrides } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
 import { cadTwin } from "@/lib/price-twin";
 import { openedWith, sameValue } from "@/lib/shared-edit";
 import { boardSheetOf, describePart, pricedByTheCount, purchaseUnit } from "@/lib/units";
-import { cn } from "@/lib/utils";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import {
@@ -69,15 +72,13 @@ import { RlOneClient } from "@/rpc-client";
 import { FieldWarning } from "./field-warning";
 import { withMillScoresLabel } from "./mill-scores";
 import { afterRunText } from "./order-checks";
+import { SearchPicker } from "./search-picker";
 import { useBoardRunsOn } from "./use-board-runs-on";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
-/** What a line is, which decides the fields its form shows. */
-type LineKind = "sundry" | "product" | "board" | "roll" | "tooling";
-
-const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine): LineKind =>
+const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine) =>
   line?.priceBasis === "per_ton"
     ? "roll"
     : line?.priceBasis === "per_msf" || (!line && order.type === "board")
@@ -88,19 +89,7 @@ const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine): LineKind =>
           ? "sundry"
           : "product";
 
-/**
- * What a tooling line buys: a new die, new plates, a replacement or spare for one, or a repair
- * of one (Trello card 105).
- */
-type ToolChoice =
-  | "new_die"
-  | "new_plate"
-  | "replace_die"
-  | "replace_plate"
-  | "repair_die"
-  | "repair_plate";
-
-const toolChoiceLabels: Record<ToolChoice, string> = {
+const toolChoiceLabels = {
   new_die: "New cutting die",
   new_plate: "New print plates",
   replace_die: "Replacement or spare die",
@@ -108,9 +97,14 @@ const toolChoiceLabels: Record<ToolChoice, string> = {
   repair_die: "Repair of a die",
   repair_plate: "Repair of plates",
 };
+type ToolChoice = keyof typeof toolChoiceLabels;
 
-/** A choice that names a tool in the register: a replacement, spare or repair. */
-const namesTool = (c: ToolChoice) => c.startsWith("replace") || c.startsWith("repair");
+const readToolChoice = (choice: ToolChoice) => ({
+  kind: choice.endsWith("die") ? ("die" as const) : ("plate" as const),
+  /** It names a tool in the register: a replacement, spare or repair. */
+  registered: !choice.startsWith("new"),
+  repair: choice.startsWith("repair"),
+});
 
 /** Comma- or space-separated words, trimmed, blanks dropped. */
 const listOf = (text: string, split: RegExp) =>
@@ -119,40 +113,7 @@ const listOf = (text: string, split: RegExp) =>
     .map((s) => s.trim())
     .filter((s) => s !== "");
 
-/** What the line form edits; strings throughout so every input stays controlled. */
-interface Draft {
-  description: string;
-  quantity: string;
-  unitCode: string;
-  price: string;
-  discountPct: string;
-  dueOn: string;
-  expenseDepartment: string;
-  expenseCostCentre: string;
-  expenseNominal: string;
-  packSize: string;
-  supplierRef: string;
-  toolChoice: ToolChoice;
-  /** The register record a replacement or spare is for; "" for none picked. */
-  toolingId: string;
-  toolNumber: string;
-  dieType: string;
-  colours: string;
-  specNos: string;
-  /** What the maker needs to know (Trello card 114): number up, sizes in inches, board. */
-  numberUp: string;
-  width: string;
-  length: string;
-  sheetWidth: string;
-  sheetLength: string;
-  board: string;
-  /** Board lines: the job the sheets are for; "" for stock sheets. */
-  job: string;
-}
-
-/** Sixteenths as inches to edit; "" for none. */
-const inchesOf = (sixteenths: number | undefined) =>
-  sixteenths !== undefined && sixteenths > 0 ? inchesText(sixteenths / 16) : "";
+const inchesOf = (sixteenths = 0) => (sixteenths > 0 ? inchesText(sixteenths / 16) : "");
 
 /** Inches as typed ("48 1/2", "48.5") to whole sixteenths; blank is 0, unreadable undefined. */
 const toSixteenths = (value: string): number | undefined => {
@@ -161,54 +122,55 @@ const toSixteenths = (value: string): number | undefined => {
   return Number.isFinite(inches) && inches >= 0 ? Math.round(inches * 16) : undefined;
 };
 
-const draftOf = (line?: PurchaseOrderLine): Draft => ({
-  description: line?.description ?? "",
-  quantity: line ? String(line.quantity) : "",
-  unitCode: line?.unitCode ?? "EAC",
-  price: line?.price === null || line === undefined ? "" : String(line.price),
-  discountPct: line && line.discountPct > 0 ? String(line.discountPct) : "",
-  dueOn: line?.dueOn ?? "",
-  expenseDepartment: line?.expenseDepartment ?? "",
-  expenseCostCentre: line?.expenseCostCentre ?? "",
-  expenseNominal: line?.expenseNominal ?? "",
-  packSize: line?.packSize === null || line === undefined ? "" : String(line.packSize),
-  supplierRef: line?.supplierRef ?? "",
-  toolChoice: !line?.tooling
-    ? "new_die"
-    : `${line.tooling.repair ? "repair" : line.tooling.toolingId !== null ? "replace" : "new"}_${line.tooling.kind}`,
-  toolingId:
-    line?.tooling?.toolingId === null || !line?.tooling ? "" : String(line.tooling.toolingId),
-  toolNumber: line?.tooling?.number ?? "",
-  dieType: line?.tooling?.dieType ?? "",
-  colours: line?.tooling?.colours.join(", ") ?? "",
-  specNos: line?.tooling?.specNos.join(", ") ?? "",
-  numberUp: line?.tooling && line.tooling.numberUp > 0 ? String(line.tooling.numberUp) : "",
-  width: inchesOf(line?.tooling?.width16ths),
-  length: inchesOf(line?.tooling?.length16ths),
-  sheetWidth: inchesOf(line?.tooling?.sheetWidth16ths),
-  sheetLength: inchesOf(line?.tooling?.sheetLength16ths),
-  board: line?.tooling?.board ?? "",
-  job: line === undefined || line.worksOrderNo === null ? "" : String(line.worksOrderNo),
-});
-
-/** What a line still being added has none of. */
 const NO_LINE: Partial<PurchaseOrderLine> = {};
 
-/** The form's fields each saved field is worked out from. */
-const FROM_DRAFT = {
-  description: ["description"],
-  quantity: ["quantity"],
-  unitCode: ["unitCode"],
-  price: ["price"],
-  discountPct: ["discountPct"],
-  dueOn: ["dueOn"],
-  expenseDepartment: ["expenseDepartment"],
-  expenseCostCentre: ["expenseCostCentre"],
-  expenseNominal: ["expenseNominal"],
-  packSize: ["packSize"],
-  supplierRef: ["supplierRef"],
+/** What the line form edits: strings, so every input stays controlled. */
+const draftOf = (line: Partial<PurchaseOrderLine>) => {
+  const tool = line.tooling;
+  const toolChoice: ToolChoice = tool
+    ? `${tool.repair ? "repair" : tool.toolingId !== null ? "replace" : "new"}_${tool.kind}`
+    : "new_die";
+  return {
+    description: line.description ?? "",
+    quantity: String(line.quantity ?? ""),
+    unitCode: line.unitCode ?? "EAC",
+    price: String(line.price ?? ""),
+    discountPct: String(line.discountPct || ""),
+    dueOn: line.dueOn ?? "",
+    expenseDepartment: line.expenseDepartment ?? "",
+    expenseCostCentre: line.expenseCostCentre ?? "",
+    expenseNominal: line.expenseNominal ?? "",
+    packSize: String(line.packSize ?? ""),
+    supplierRef: line.supplierRef ?? "",
+    toolChoice,
+    /** The register record a replacement or spare is for. */
+    toolingId: String(tool?.toolingId ?? ""),
+    toolNumber: tool?.number ?? "",
+    dieType: tool?.dieType ?? "",
+    colours: tool?.colours.join(", ") ?? "",
+    specNos: tool?.specNos.join(", ") ?? "",
+    numberUp: String(tool?.numberUp || ""),
+    width: inchesOf(tool?.width16ths),
+    length: inchesOf(tool?.length16ths),
+    sheetWidth: inchesOf(tool?.sheetWidth16ths),
+    sheetLength: inchesOf(tool?.sheetLength16ths),
+    board: tool?.board ?? "",
+    /** Board lines: the job the sheets are for; "" for stock sheets. */
+    job: String(line.worksOrderNo ?? ""),
+    withMillScores: line.withMillScores ?? true,
+  };
+};
+type Draft = ReturnType<typeof draftOf>;
+type SetDraft = (patch: Partial<Draft>) => void;
+type BoxOf = (field: Exclude<keyof Draft, "toolChoice" | "withMillScores">) => {
+  readonly autoComplete: "off";
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+};
+
+/** The form's fields a saved field is worked out from, where they aren't the one of its name. */
+const FROM_DRAFT: { readonly [field: string]: ReadonlyArray<keyof Draft> } = {
   worksOrderNo: ["job"],
-  withMillScores: ["withMillScores"],
   tooling: [
     "toolChoice",
     "toolingId",
@@ -223,7 +185,7 @@ const FROM_DRAFT = {
     "sheetLength",
     "board",
   ],
-} as const satisfies Record<string, ReadonlyArray<keyof Draft | "withMillScores">>;
+};
 
 const asTyped = (name: string) => ({ name, show: (text: string) => text });
 /** The form's fields as the notice about a colleague's change names them. */
@@ -255,23 +217,17 @@ const DRAFT_FIELDS = {
   withMillScores: { name: "Mill scores" },
 };
 
-/** A tagged error's fields from a failed exit. */
-const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
-  Exit.isFailure(exit)
-    ? (Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | ({ readonly _tag: string } & Record<string, unknown>)
-        | undefined)
-    : undefined;
+const lineErrors: ErrorOverrides = {
+  NotLatestSpecVersion: (e) =>
+    `${e.message}. Order the latest version, or tick to order this one anyway.`,
+};
 
-/** "Add line" on a sundry, stocked-product or board PO. */
 export function AddPoLineDialog({
   order,
   open,
   onOpenChange,
-}: {
+}: DialogProps & {
   readonly order: PurchaseOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -291,7 +247,6 @@ export function AddPoLineDialog({
   );
 }
 
-/** What a line's menu opens; null while nothing is. */
 export function PoLineDialog({
   order,
   line,
@@ -303,10 +258,9 @@ export function PoLineDialog({
   readonly dialog: "edit" | "job" | "complete" | "cancel" | null;
   readonly onClose: () => void;
 }) {
-  const close = (open: boolean) => !open && onClose();
   return (
     <>
-      <Dialog open={dialog === "edit"} onOpenChange={close}>
+      <Dialog open={dialog === "edit"} onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="sm:max-w-xl">
           <DialogHead title={<>Edit line {line.lineNo}</>}>
             {line.partNo ?? line.description}
@@ -314,23 +268,20 @@ export function PoLineDialog({
           {dialog === "edit" && <LineForm order={order} line={line} onDone={onClose} />}
         </DialogContent>
       </Dialog>
-      <Dialog open={dialog === "job"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-sm">
-          {dialog === "job" && <JobOfLine line={line} onDone={onClose} />}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={dialog === "complete" || dialog === "cancel"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-sm">
-          {(dialog === "complete" || dialog === "cancel") && (
+      <DialogFor on={dialog === "edit" ? null : dialog} onClose={onClose} className="sm:max-w-sm">
+        {(asked) =>
+          asked === "job" ? (
+            <JobOfLine line={line} onDone={onClose} />
+          ) : (
             <CloseLine
               line={line}
               toCustomer={order.deliverTo === "customer"}
-              action={dialog}
+              action={asked}
               onDone={onClose}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          )
+        }
+      </DialogFor>
     </>
   );
 }
@@ -343,53 +294,38 @@ function JobOfLine({
   readonly line: PurchaseOrderLine;
   readonly onDone: () => void;
 }) {
-  const id = useId();
-  const update = useAtomSet(updatePurchaseOrderLineAtom, { mode: "promiseExit" });
   /** The job the form opened with; undefined once a save was refused: then the line's as it is. */
   const [opened, setOpened] = useState<number | null | undefined>(line.worksOrderNo);
   const was = opened === undefined ? line.worksOrderNo : opened;
-  const [job, setJob] = useState(was === null ? "" : String(was));
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
-  const changed = job.trim() !== (was === null ? "" : String(was));
+  const [job, setJob] = useState(String(was ?? ""));
+  const save = useSave(updatePurchaseOrderLineAtom, [purchasingKey, productionKey]);
+  useSavingDialog(save.busy);
+  const typed = job.trim();
+  const changed = typed !== String(was ?? "");
   useDirtyDialog(changed);
+  const submit = async () => {
+    if (typed !== "" && !/^\d+$/.test(typed)) {
+      return save.refuse("Enter the job number, or leave it blank for none.");
+    }
+    const saved = await save.run({
+      id: line.id,
+      worksOrderNo: typed === "" ? null : Number(typed),
+      opened: { worksOrderNo: was },
+    });
+    if (!saved) {
+      // Fetched again, so saving a second time is a choice made knowing what it says now.
+      noteLiveChange();
+      return setOpened(undefined);
+    }
+    toast.success(`Line ${line.lineNo} saved`);
+    onDone();
+  };
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const typed = job.trim();
-        if (typed !== "" && !/^\d+$/.test(typed)) {
-          return setError("Enter the job number, or leave it blank for none.");
-        }
-        setBusy(true);
-        const exit = await update({
-          payload: {
-            id: line.id,
-            worksOrderNo: typed === "" ? null : Number(typed),
-            opened: { worksOrderNo: was },
-          },
-          reactivityKeys: [purchasingKey, productionKey],
-        });
-        setBusy(false);
-        const message = describeExit(exit);
-        if (message) {
-          // Fetched again, so saving a second time is a choice made knowing what it says now.
-          noteLiveChange();
-          setOpened(undefined);
-          return setError(message);
-        }
-        toast.success(`Line ${line.lineNo} saved`);
-        onDone();
-      }}
-    >
+    <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <DialogHead title={<>Job for line {line.lineNo}</>}>
         The supplier doesn't see this, so the PO stays locked and needn't be sent again.
       </DialogHead>
       <InputField
-        id={id}
         label="Job"
         hint="What is received on the line adds to this job's cost. Blank takes it off the job."
         reads="text"
@@ -399,8 +335,14 @@ function JobOfLine({
         value={job}
         onValue={setJob}
       />
-      <Refusal message={error} plain />
-      <DialogButtons onCancel={onDone} cancel="Back" save="Save" busy={busy} disabled={!changed} />
+      <Refusal message={save.error} plain />
+      <DialogButtons
+        onCancel={onDone}
+        cancel="Back"
+        save="Save"
+        busy={save.busy}
+        disabled={!changed}
+      />
     </form>
   );
 }
@@ -417,41 +359,28 @@ function CloseLine({
   readonly action: "complete" | "cancel";
   readonly onDone: () => void;
 }) {
-  const complete = useAtomSet(completePurchaseOrderLineAtom, { mode: "promiseExit" });
-  const cancel = useAtomSet(cancelPurchaseOrderLineAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const completing = action === "complete";
+  const complete = useSave(completePurchaseOrderLineAtom, [purchasingKey]);
+  const cancel = useSave(cancelPurchaseOrderLineAtom, [purchasingKey]);
+  const { busy, error } = completing ? complete : cancel;
   // More than the usual tolerance short: the supplier may still owe the rest, or not.
   const missing = Math.max(line.quantity - line.receivedQty, 0);
   const isShort =
-    action === "complete" &&
-    line.receivedQty > 0 &&
-    isShortBeyondTolerance(line.quantity, line.receivedQty);
+    completing && line.receivedQty > 0 && isShortBeyondTolerance(line.quantity, line.receivedQty);
   const [askForRest, setAskForRest] = useState(false);
   const askId = useId();
   const run = async () => {
-    setBusy(true);
-    const reactivityKeys = [purchasingKey];
-    const exit =
-      action === "complete"
-        ? await complete({ payload: { id: line.id, askForRest }, reactivityKeys })
-        : await cancel({ payload: { id: line.id }, reactivityKeys });
-    setBusy(false);
-    const message = describeExit(exit);
-    if (message) return setError(message);
-    toast.success(`Line ${line.lineNo} ${action === "complete" ? "completed" : "cancelled"}`);
+    const closed = completing
+      ? await complete.run({ id: line.id, askForRest })
+      : await cancel.run({ id: line.id });
+    if (!closed) return;
+    toast.success(`Line ${line.lineNo} ${completing ? "completed" : "cancelled"}`);
     onDone();
   };
   return (
     <>
-      <DialogHead
-        title={
-          <>
-            {action === "complete" ? "Complete" : "Cancel"} line {line.lineNo}?
-          </>
-        }
-      >
-        {action === "complete"
+      <DialogHead title={`${completing ? "Complete" : "Cancel"} line ${line.lineNo}?`}>
+        {completing
           ? `Nothing more is expected on it; what is still outstanding is closed.${
               toCustomer
                 ? " If the supplier delivered it straight to the customer, use Receive goods instead: that closes the line and leaves a receipt for the supplier's invoice."
@@ -485,8 +414,8 @@ function CloseLine({
       <DialogButtons
         onCancel={onDone}
         cancel="Back"
-        save={action === "complete" ? "Complete line" : "Cancel line"}
-        destructive={action === "cancel"}
+        save={completing ? "Complete line" : "Cancel line"}
+        destructive={!completing}
         disabled={busy}
         onSave={run}
       />
@@ -503,38 +432,12 @@ function LineForm({
   readonly line?: PurchaseOrderLine;
   readonly onDone: () => void;
 }) {
-  const ids = {
-    description: useId(),
-    quantity: useId(),
-    msf: useId(),
-    unit: useId(),
-    price: useId(),
-    discount: useId(),
-    due: useId(),
-    dept: useId(),
-    cc: useId(),
-    nominal: useId(),
-    pack: useId(),
-    ref: useId(),
-    older: useId(),
-    millScores: useId(),
-    tool: useId(),
-    toolRecord: useId(),
-    toolNumber: useId(),
-    dieType: useId(),
-    colours: useId(),
-    items: useId(),
-    numberUp: useId(),
-    width: useId(),
-    length: useId(),
-    sheetWidth: useId(),
-    sheetLength: useId(),
-    board: useId(),
-    job: useId(),
-  };
+  const id = useId();
   const showCosts = useAccess().can("costs.view");
-  const add = useAtomSet(addPurchaseOrderLineAtom, { mode: "promiseExit" });
-  const update = useAtomSet(updatePurchaseOrderLineAtom, { mode: "promiseExit" });
+  const add = useSave(addPurchaseOrderLineAtom, [purchasingKey], lineErrors);
+  const update = useSave(updatePurchaseOrderLineAtom, [purchasingKey], lineErrors);
+  const { busy, error, refuse } = line ? update : add;
+  useSavingDialog(busy);
   const units = AsyncResult.getOrElse(
     useAtomValue(unitCodesAtom),
     () => [] as ReadonlyArray<ReferenceCode>,
@@ -543,6 +446,7 @@ function LineForm({
   const sundry = kind === "sundry";
   const product = kind === "product";
   const tooling = kind === "tooling";
+  const newBoard = !line && kind === "board";
   /** Sundry and tooling lines carry a description, a discount and expense coding. */
   const coded = sundry || tooling;
   /** A die or plates that came in already stay as they are: their record is in the register. */
@@ -551,39 +455,34 @@ function LineForm({
   const fixedUnit = kind === "board" || kind === "roll";
   /** Board sheets, and a sundry that isn't stocked, can name the job they are for. */
   const forJob = kind === "board" || (sundry && (line === undefined || line.partId === null));
-  const [draft, setDraft] = useState<Draft>(() => draftOf(line));
+  const [draft, setDraft] = useState(() => draftOf(line ?? NO_LINE));
+  const set: SetDraft = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  const box: BoxOf = (field) => ({
+    autoComplete: "off",
+    value: draft[field],
+    onValue: (value) => set({ [field]: value }),
+  });
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
-  /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
   const [orderPrice, setOrderPrice] = useState<number | null>(null);
   const currency = useCadRates().buying(order);
-  const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
   const [acceptOlder, setAcceptOlder] = useState(false);
   /** A board line for a job whose item has mill scores: order with them, or plain. */
   const millScores = line?.millScores16ths ?? [];
-  const [withMillScores, setWithMillScores] = useState(line?.withMillScores ?? true);
-  const values = { ...draft, withMillScores };
-  const edit = useSharedEdit<Partial<PurchaseOrderLine>, typeof values>({
+  const edit = useSharedEdit({
     record: line ?? NO_LINE,
-    valuesOf: (l) => ({
-      ...draftOf(l === NO_LINE ? undefined : (l as PurchaseOrderLine)),
-      withMillScores: l.withMillScores ?? true,
-    }),
-    values,
-    onValues: ({ withMillScores: scores, ...theirs }) => {
-      if (scores !== undefined) setWithMillScores(scores);
-      setDraft((d) => ({ ...d, ...theirs }));
-    },
+    valuesOf: draftOf,
+    values: draft,
+    onValues: set,
     fields: DRAFT_FIELDS,
   });
   useDirtyDialog(part !== null || board !== null || edit.dirty);
-  const [busy, setBusy] = useState(false);
-  useSavingDialog(busy);
-  const [error, setError] = useState<string | null>(null);
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const older = part?.specNo != null && (part.versionNo ?? 0) < (part.latestVersionNo ?? 0);
+  const quantity = Number(draft.quantity);
+  const readable = NUMBER.test(draft.quantity);
+  const job = draft.job.trim();
   /** Board for a job: when it runs, as the PO's page has it, or for the job typed now. */
-  const typedJob = /^\d{1,9}$/.test(draft.job.trim()) ? Number(draft.job.trim()) : null;
+  const typedJob = /^\d{1,9}$/.test(job) ? Number(job) : null;
   const sameJob = line !== undefined && typedJob === line.worksOrderNo;
   const typedJobRuns = useBoardRunsOn(kind === "board" && !sameJob ? typedJob : null);
   /** Expected on a day of its own, whatever the due date says: the PO's page warns of that day. */
@@ -596,178 +495,159 @@ function LineForm({
     setAcceptOlder(false);
     set({
       unitCode: p.supplierUnitCode ?? p.unitCode,
-      price: p.supplierPrice === null ? "" : String(p.supplierPrice),
-      packSize: p.packSize === null ? "" : String(p.packSize),
+      price: String(p.supplierPrice ?? ""),
+      packSize: String(p.packSize ?? ""),
       supplierRef: p.supplierRef,
     });
   };
 
   const submit = async () => {
-    setError(null);
-    if (!line && product && !part) return setError("Choose the product.");
-    if (!line && kind === "board" && !board) return setError("Choose the board.");
-    if (sundry && draft.description.trim() === "") return setError("Describe the item.");
-    const toolKind = draft.toolChoice.endsWith("die") ? "die" : "plate";
-    const replacing = namesTool(draft.toolChoice);
-    const repairing = draft.toolChoice.startsWith("repair");
+    refuse(null);
+    if (!line && product && !part) return refuse("Choose the product.");
+    if (newBoard && !board) return refuse("Choose the board.");
+    const description = draft.description.trim();
+    if (sundry && description === "") return refuse("Describe the item.");
+    const { kind: toolKind, registered, repair } = readToolChoice(draft.toolChoice);
+    const isDie = toolKind === "die";
     const colours = listOf(draft.colours, /[,;]/);
+    const numberUp = draft.numberUp.trim();
+    const [width = 0, length = 0, sheetWidth = 0, sheetLength = 0] = [
+      draft.width,
+      draft.length,
+      draft.sheetWidth,
+      draft.sheetLength,
+    ].map((typed) => toSixteenths(typed) ?? Number.NaN);
     if (tooling && !toolFixed) {
-      if (replacing && draft.toolingId === "") {
-        return setError(
-          `Choose the ${toolKind === "die" ? "die" : "plates"} it ${repairing ? "repairs" : "replaces"}.`,
+      if (registered && draft.toolingId === "") {
+        return refuse(
+          `Choose the ${isDie ? "die" : "plates"} it ${repair ? "repairs" : "replaces"}.`,
         );
       }
-      if (colours.length > 6) return setError("A plate set has at most six colours.");
-      if (draft.numberUp.trim() !== "" && !/^\d{1,4}$/.test(draft.numberUp.trim())) {
-        return setError("Enter the number up as a whole number, or leave it blank.");
+      if (colours.length > 6) return refuse("A plate set has at most six colours.");
+      if (numberUp !== "" && !/^\d{1,4}$/.test(numberUp)) {
+        return refuse("Enter the number up as a whole number, or leave it blank.");
       }
-      const sizes = [draft.width, draft.length, draft.sheetWidth, draft.sheetLength];
-      if (sizes.some((v) => toSixteenths(v) === undefined)) {
-        return setError("Enter sizes in inches, e.g. 48.5 or 48 1/2, or leave them blank.");
+      if ([width, length, sheetWidth, sheetLength].some(Number.isNaN)) {
+        return refuse("Enter sizes in inches, e.g. 48.5 or 48 1/2, or leave them blank.");
       }
     }
     const toolingInput: ToolingLineInput | undefined =
       tooling && !toolFixed
         ? {
             kind: toolKind,
-            toolingId: replacing ? Number(draft.toolingId) : null,
-            repair: repairing,
-            ...(replacing ? {} : { number: draft.toolNumber.trim() }),
-            ...(toolKind === "die"
-              ? { dieType: draft.dieType === "" ? null : draft.dieType }
-              : { colours }),
+            toolingId: registered ? Number(draft.toolingId) : null,
+            repair,
+            ...(registered ? {} : { number: draft.toolNumber.trim() }),
+            ...(isDie ? { dieType: draft.dieType === "" ? null : draft.dieType } : { colours }),
             specNos: listOf(draft.specNos, /[\s,;]+/).map((s) => s.toUpperCase()),
             needIds: line?.tooling?.needIds ?? [],
             // A repair is the tool as it is: nothing new to tell the maker.
-            ...(repairing
+            ...(repair
               ? {}
               : {
-                  numberUp: toolKind === "die" ? Number(draft.numberUp.trim() || "0") : 0,
-                  width16ths: toSixteenths(draft.width) ?? 0,
-                  length16ths: toSixteenths(draft.length) ?? 0,
-                  sheetWidth16ths: toolKind === "die" ? (toSixteenths(draft.sheetWidth) ?? 0) : 0,
-                  sheetLength16ths: toolKind === "die" ? (toSixteenths(draft.sheetLength) ?? 0) : 0,
-                  board: toolKind === "die" ? draft.board.trim() : "",
+                  numberUp: isDie ? Number(numberUp) : 0,
+                  width16ths: width,
+                  length16ths: length,
+                  sheetWidth16ths: isDie ? sheetWidth : 0,
+                  sheetLength16ths: isDie ? sheetLength : 0,
+                  board: isDie ? draft.board.trim() : "",
                 }),
           }
         : undefined;
-    if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
-      return setError("Enter the quantity to order.");
+    if (!readable || !(quantity > 0)) return refuse("Enter the quantity to order.");
+    if (kind === "board" && !Number.isInteger(quantity)) {
+      return refuse("Enter a whole number of sheets.");
     }
-    if (kind === "board" && !Number.isInteger(Number(draft.quantity))) {
-      return setError("Enter a whole number of sheets.");
-    }
-    if (showCosts && line && line.price !== null && draft.price.trim() === "") {
-      return setError("Enter the price, or 0 for none.");
+    const price = draft.price.trim();
+    const discountPct = draft.discountPct.trim();
+    const packSize = draft.packSize.trim();
+    if (showCosts && line && line.price !== null && price === "") {
+      return refuse("Enter the price, or 0 for none.");
     }
     for (const [label, value] of [
-      ["price", draft.price],
-      ["discount", draft.discountPct],
-      ["pack size", draft.packSize],
+      ["price", price],
+      ["discount", discountPct],
+      ["pack size", packSize],
     ] as const) {
-      if (value.trim() !== "" && !NUMBER.test(value))
-        return setError(`Enter the ${label} as a number.`);
+      if (value !== "" && !NUMBER.test(value)) return refuse(`Enter the ${label} as a number.`);
     }
-    const job = draft.job.trim();
     if (forJob && job !== "" && !/^\d+$/.test(job)) {
-      return setError(
+      return refuse(
         `Enter the job number, or leave it blank for ${sundry ? "none" : "stock sheets"}.`,
       );
     }
     const worksOrderNo = job === "" ? null : Number(job);
     if (older && !acceptOlder) {
-      return setError("Order the latest version, or tick to order this one anyway.");
+      return refuse("Order the latest version, or tick to order this one anyway.");
     }
-    const quantity = Number(draft.quantity);
+    const expenseNominal = draft.expenseNominal.trim();
     const common = {
       // A complete line keeps its quantity unless it changes (which needs a reopen).
       ...(!line || quantity !== line.quantity ? { quantity } : {}),
       ...(fixedUnit ? {} : { unitCode: draft.unitCode }),
-      ...(showCosts && draft.price.trim() !== ""
-        ? { price: Number(draft.price) }
+      ...(showCosts && price !== ""
+        ? { price: Number(price) }
         : showCosts && !line && orderPrice !== null
           ? { price: orderPrice }
           : {}),
       ...(draft.dueOn ? { dueOn: toIsoDate(draft.dueOn) } : {}),
-    };
-    const coding = coded
-      ? {
-          // A tooling line left blank takes a description from what it buys.
-          ...(sundry || draft.description.trim() !== ""
-            ? { description: draft.description.trim() }
+      ...(coded && {
+        // A tooling line left blank takes a description from what it buys.
+        ...(description !== "" ? { description } : {}),
+        ...(toolingInput ? { tooling: toolingInput } : {}),
+        ...(discountPct
+          ? { discountPct: Number(discountPct) }
+          : line && line.discountPct > 0
+            ? { discountPct: 0 }
             : {}),
-          ...(toolingInput ? { tooling: toolingInput } : {}),
-          ...(draft.discountPct.trim()
-            ? { discountPct: Number(draft.discountPct) }
-            : line && line.discountPct > 0
-              ? { discountPct: 0 }
-              : {}),
-          expenseDepartment: draft.expenseDepartment.trim(),
-          expenseCostCentre: draft.expenseCostCentre.trim(),
-          // Blank on a new line takes the supplier's default nominal code.
-          ...(draft.expenseNominal.trim() || line
-            ? { expenseNominal: draft.expenseNominal.trim() }
-            : {}),
-        }
-      : product
-        ? {
-            supplierRef: draft.supplierRef.trim(),
-            ...(draft.packSize.trim() ? { packSize: Number(draft.packSize) } : {}),
-          }
-        : {};
-    setBusy(true);
-    // Only what was changed, so a colleague's change made meanwhile stays.
-    const all = {
-      ...common,
-      ...coding,
-      ...(line?.dueOn && !draft.dueOn ? { dueOn: null } : {}),
-      ...(product && !draft.packSize.trim() && line?.packSize !== null ? { packSize: null } : {}),
-      ...(millScores.length > 0 ? { withMillScores } : {}),
-      ...(forJob ? { worksOrderNo } : {}),
+        expenseDepartment: draft.expenseDepartment.trim(),
+        expenseCostCentre: draft.expenseCostCentre.trim(),
+        // Blank on a new line takes the supplier's default nominal code.
+        ...(expenseNominal || line ? { expenseNominal } : {}),
+      }),
+      ...(product && {
+        supplierRef: draft.supplierRef.trim(),
+        ...(packSize ? { packSize: Number(packSize) } : {}),
+      }),
     };
-    const saved = (Object.keys(all) as Array<keyof typeof FROM_DRAFT>).filter((key) =>
-      FROM_DRAFT[key].some((field) => !sameValue(values[field], edit.base[field])),
-    );
-    const exit = line
-      ? await update({
-          payload: {
-            id: line.id,
-            ...Object.fromEntries(
-              Object.entries(all).filter(([key]) => (saved as ReadonlyArray<string>).includes(key)),
-            ),
-            ...(line.status === "complete" && quantity !== line.quantity ? { reopen: true } : {}),
-            opened: openedWith(edit.opened, saved),
-          },
-          reactivityKeys: [purchasingKey],
-        })
-      : await add({
-          payload: {
-            poNo: order.poNo,
-            line: {
-              ...common,
-              quantity,
-              ...coding,
-              ...(part ? { partId: part.partId } : {}),
-              ...(board ? { partId: board.id } : {}),
-              ...(forJob && worksOrderNo !== null ? { worksOrderNo } : {}),
-              ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
-            },
-          },
-          reactivityKeys: [purchasingKey],
-        });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(line ? `Line ${line.lineNo} saved` : `Line ${exit.value.lineNo} added`);
-      onDone();
-      return;
+    if (line) {
+      const all = {
+        ...common,
+        ...(line.dueOn && !draft.dueOn ? { dueOn: null } : {}),
+        ...(product && !packSize && line.packSize !== null ? { packSize: null } : {}),
+        ...(millScores.length > 0 ? { withMillScores: draft.withMillScores } : {}),
+        ...(forJob ? { worksOrderNo } : {}),
+      };
+      // Only what was changed, so a colleague's change made meanwhile stays.
+      const changed = (Object.keys(all) as Array<keyof typeof all>).filter((key) =>
+        (FROM_DRAFT[key] ?? [key as keyof Draft]).some(
+          (field) => !sameValue(draft[field], edit.base[field]),
+        ),
+      );
+      const saved = await update.run({
+        id: line.id,
+        ...Object.fromEntries(changed.map((key) => [key, all[key]])),
+        ...(line.status === "complete" && quantity !== line.quantity ? { reopen: true } : {}),
+        opened: openedWith(edit.opened, changed),
+      });
+      if (!saved) return edit.refused();
+      toast.success(`Line ${line.lineNo} saved`);
+    } else {
+      const added = await add.run({
+        poNo: order.poNo,
+        line: {
+          ...common,
+          quantity,
+          ...(part ? { partId: part.partId } : {}),
+          ...(board ? { partId: board.id } : {}),
+          ...(forJob && worksOrderNo !== null ? { worksOrderNo } : {}),
+          ...(older ? { acceptOlderVersion: true } : {}),
+        },
+      });
+      if (!added) return;
+      toast.success(`Line ${added.value.lineNo} added`);
     }
-    if (line) edit.refused();
-    const failure = failureOf(exit);
-    setError(
-      failure?._tag === "NotLatestSpecVersion"
-        ? `${String(failure.message)}. Order the latest version, or tick to order this one anyway.`
-        : describeExit(exit),
-    );
+    onDone();
   };
 
   // A unit the list no longer has still shows, by its code alone.
@@ -777,13 +657,9 @@ function LineForm({
     ? unitsOnce(units, draft.unitCode)
     : [...unitsOnce(units), { code: draft.unitCode, description: "" }];
 
-  const priceLabel = kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price";
-  const quantityLabel =
-    kind === "board" ? "Sheets" : kind === "roll" ? "Quantity (lb)" : "Quantity";
-
   return (
     <div className="grid min-w-0 gap-5">
-      {tooling && <ToolingFields ids={ids} draft={draft} set={set} fixed={toolFixed} line={line} />}
+      {tooling && <ToolingFields draft={draft} set={set} box={box} fixed={toolFixed} line={line} />}
       {!coded &&
         (line ? (
           <div className="text-sm">
@@ -808,11 +684,11 @@ function LineForm({
         <div className="grid gap-1 text-sm">
           <div className="flex items-center gap-2">
             <Checkbox
-              id={ids.millScores}
-              checked={withMillScores}
-              onCheckedChange={(c) => setWithMillScores(c === true)}
+              id={`${id}-scores`}
+              checked={draft.withMillScores}
+              onCheckedChange={(c) => set({ withMillScores: c === true })}
             />
-            <label htmlFor={ids.millScores}>{withMillScoresLabel(millScores)}</label>
+            <label htmlFor={`${id}-scores`}>{withMillScoresLabel(millScores)}</label>
           </div>
           <p className="text-muted-foreground pl-6 text-xs">
             The item's mill scores, printed on the PO. Untick to order plain sheets: the PO then
@@ -831,11 +707,11 @@ function LineForm({
           </div>
           <div className="flex items-center gap-2 pl-6">
             <Checkbox
-              id={ids.older}
+              id={`${id}-older`}
               checked={acceptOlder}
               onCheckedChange={(c) => setAcceptOlder(c === true)}
             />
-            <label htmlFor={ids.older}>
+            <label htmlFor={`${id}-older`}>
               Order {itemNumber(part.specNo, part.versionNo)} anyway
             </label>
           </div>
@@ -844,79 +720,55 @@ function LineForm({
       <div className="grid gap-4 sm:grid-cols-6">
         {coded && (
           <InputField
-            id={ids.description}
             label="Description"
             fieldClass="sm:col-span-6"
-            autoComplete="off"
             autoFocus={sundry}
             placeholder={tooling ? "Blank: from what it buys" : undefined}
-            value={draft.description}
-            onValue={(value) => set({ description: value })}
+            {...box("description")}
           />
         )}
-        <FieldBox id={ids.quantity} label={quantityLabel} className="sm:col-span-2">
-          <Input
-            id={ids.quantity}
-            inputMode="decimal"
-            autoComplete="off"
-            value={draft.quantity}
-            onChange={(e) => set({ quantity: e.target.value })}
-          />
-          {!fixedUnit && pricedByTheCount(draft.unitCode) && (
-            <FieldDescription>In pieces.</FieldDescription>
-          )}
-        </FieldBox>
-        {!line &&
-          kind === "board" &&
-          board &&
-          board.deckle16ths !== null &&
-          board.chop16ths !== null &&
-          board.deckle16ths > 0 &&
-          board.chop16ths > 0 && (
-            <FieldBox
-              id={ids.msf}
+        <InputField
+          label={kind === "board" ? "Sheets" : kind === "roll" ? "Quantity (lb)" : "Quantity"}
+          hint={!fixedUnit && pricedByTheCount(draft.unitCode) ? "In pieces." : undefined}
+          fieldClass="sm:col-span-2"
+          inputMode="decimal"
+          {...box("quantity")}
+        />
+        {newBoard && board?.deckle16ths && board.chop16ths ? (
+          <FieldBox
+            id={`${id}-msf`}
+            label="MSF"
+            hint="Rounds up to whole sheets."
+            className="sm:col-span-2"
+          >
+            <MsfInput
+              id={`${id}-msf`}
+              sheets={readable && quantity > 0 ? quantity : undefined}
+              sheetFt2={sheetFt2Of(board.deckle16ths, board.chop16ths)}
+              orderMultiple={null}
+              onSheets={(sheets) => set({ quantity: String(sheets ?? "") })}
               label="MSF"
-              hint="Rounds up to whole sheets."
-              className="sm:col-span-2"
-            >
-              <MsfInput
-                id={ids.msf}
-                sheets={
-                  NUMBER.test(draft.quantity) && Number(draft.quantity) > 0
-                    ? Number(draft.quantity)
-                    : undefined
-                }
-                sheetFt2={sheetFt2Of(board.deckle16ths, board.chop16ths)}
-                orderMultiple={null}
-                onSheets={(sheets) => set({ quantity: sheets === undefined ? "" : String(sheets) })}
-                label="MSF"
-              />
-            </FieldBox>
-          )}
-        {!fixedUnit && (
-          <FieldBox id={ids.unit} label="Unit" className="sm:col-span-2">
-            <Choice
-              value={draft.unitCode}
-              onChange={(v) => set({ unitCode: v })}
-              options={unitOptions.map((u) => [u.code, unitChoice(u)])}
-              id={ids.unit}
-              className="w-full"
             />
           </FieldBox>
+        ) : null}
+        {!fixedUnit && (
+          <ChoiceField
+            label="Unit"
+            fieldClass="sm:col-span-2"
+            value={draft.unitCode}
+            onChange={(unitCode) => set({ unitCode })}
+            options={unitOptions.map((u) => [u.code, unitChoice(u)])}
+          />
         )}
         {showCosts && (
           <FieldBox
-            id={ids.price}
-            label={
-              <>
-                {priceLabel} ({order.currencyCode})
-              </>
-            }
+            id={`${id}-price`}
+            label={`${kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price"} (${order.currencyCode})`}
             className="sm:col-span-2"
           >
             <PriceInput
               twin={cadTwin(currency)}
-              id={ids.price}
+              id={`${id}-price`}
               inputMode="decimal"
               autoComplete="off"
               placeholder={orderPrice === null ? undefined : String(orderPrice)}
@@ -927,18 +779,15 @@ function LineForm({
         )}
         {coded && (
           <InputField
-            id={ids.discount}
             label="Discount %"
             fieldClass="sm:col-span-2"
             inputMode="decimal"
-            autoComplete="off"
-            value={draft.discountPct}
-            onValue={(value) => set({ discountPct: value })}
+            {...box("discountPct")}
           />
         )}
-        <FieldBox id={ids.due} label="Due" className="sm:col-span-2">
+        <FieldBox id={`${id}-due`} label="Due" className="sm:col-span-2">
           <Input
-            id={ids.due}
+            id={`${id}-due`}
             type="date"
             value={draft.dueOn}
             onChange={(e) => set({ dueOn: e.target.value })}
@@ -947,7 +796,6 @@ function LineForm({
         </FieldBox>
         {forJob && (
           <InputField
-            id={ids.job}
             label="Job"
             hint={
               sundry
@@ -957,75 +805,50 @@ function LineForm({
             fieldClass="sm:col-span-2"
             reads="text"
             inputMode="numeric"
-            autoComplete="off"
             placeholder={sundry ? "None" : "Stock sheets"}
-            value={draft.job}
-            onValue={(value) => set({ job: value })}
+            {...box("job")}
           />
         )}
         {product && (
           <>
             <InputField
-              id={ids.pack}
               label="Pack size"
               fieldClass="sm:col-span-2"
               inputMode="decimal"
-              autoComplete="off"
-              value={draft.packSize}
-              onValue={(value) => set({ packSize: value })}
+              {...box("packSize")}
             />
-            <InputField
-              id={ids.ref}
-              label="Supplier ref"
-              fieldClass="sm:col-span-4"
-              autoComplete="off"
-              value={draft.supplierRef}
-              onValue={(value) => set({ supplierRef: value })}
-            />
+            <InputField label="Supplier ref" fieldClass="sm:col-span-4" {...box("supplierRef")} />
           </>
         )}
         {coded && (
           <>
             <InputField
-              id={ids.dept}
               label="Department"
               fieldClass="sm:col-span-2"
-              autoComplete="off"
-              value={draft.expenseDepartment}
-              onValue={(value) => set({ expenseDepartment: value })}
+              {...box("expenseDepartment")}
             />
             <InputField
-              id={ids.cc}
               label="Cost centre"
               fieldClass="sm:col-span-2"
-              autoComplete="off"
-              value={draft.expenseCostCentre}
-              onValue={(value) => set({ expenseCostCentre: value })}
+              {...box("expenseCostCentre")}
             />
-            <FieldBox id={ids.nominal} label="Nominal" className="sm:col-span-2">
-              <Input
-                id={ids.nominal}
-                autoComplete="off"
-                value={draft.expenseNominal}
-                onChange={(e) => set({ expenseNominal: e.target.value })}
-              />
-              {!line && <FieldDescription>Blank: the supplier's default.</FieldDescription>}
-            </FieldBox>
+            <InputField
+              label="Nominal"
+              hint={line ? undefined : "Blank: the supplier's default."}
+              fieldClass="sm:col-span-2"
+              {...box("expenseNominal")}
+            />
           </>
         )}
       </div>
-      {!line && kind === "board" && board?.isStockBoard && (
+      {newBoard && board?.isStockBoard && (
         <StockSheetLineReview
           partId={board.id}
           supplierCode={order.supplierCode}
           poNo={order.poNo}
-          sheets={
-            NUMBER.test(draft.quantity) && Number.isInteger(Number(draft.quantity))
-              ? Number(draft.quantity)
-              : 0
-          }
+          sheets={readable && Number.isInteger(quantity) ? quantity : 0}
           onSheets={(sheets) => set({ quantity: String(sheets) })}
-          onOrderPrice={onOrderPrice}
+          onOrderPrice={setOrderPrice}
         />
       )}
       {edit.notice}
@@ -1040,39 +863,22 @@ function LineForm({
   );
 }
 
-/**
- * What a tooling line buys: a new die or plates (its number when known, die type or colours),
- * or a replacement or spare for one in the register; and the items it is for.
- */
+/** Printed on the PO (Trello card 114). A line raised for an item starts with what the item has. */
 function ToolingFields({
-  ids,
   draft,
   set,
+  box,
   fixed,
   line,
 }: {
-  readonly ids: Record<
-    | "tool"
-    | "toolRecord"
-    | "toolNumber"
-    | "dieType"
-    | "colours"
-    | "items"
-    | "numberUp"
-    | "width"
-    | "length"
-    | "sheetWidth"
-    | "sheetLength"
-    | "board",
-    string
-  >;
   readonly draft: Draft;
-  readonly set: (patch: Partial<Draft>) => void;
+  readonly set: SetDraft;
+  readonly box: BoxOf;
   readonly fixed: boolean;
   readonly line: PurchaseOrderLine | undefined;
 }) {
-  const kind = draft.toolChoice.endsWith("die") ? "die" : "plate";
-  const replacing = namesTool(draft.toolChoice);
+  const id = useId();
+  const { kind, registered, repair } = readToolChoice(draft.toolChoice);
   const tools = AsyncResult.getOrElse(
     useAtomValue(toolingListAtom({ kind })),
     () => [] as ReadonlyArray<Tooling>,
@@ -1093,177 +899,107 @@ function ToolingFields({
       </div>
     );
   }
+  const inches = (label: string, field: "width" | "length" | "sheetWidth" | "sheetLength") => (
+    <InputField
+      label={label}
+      fieldClass="sm:col-span-1"
+      reads="size"
+      inputMode="decimal"
+      placeholder="in"
+      {...box(field)}
+    />
+  );
   return (
     <div className="grid gap-4 sm:grid-cols-6">
-      <FieldBox id={ids.tool} label="What it buys" className="sm:col-span-3">
-        <Choice
-          value={draft.toolChoice}
-          onChange={(v) => set({ toolChoice: v as ToolChoice, toolingId: "" })}
-          options={(Object.keys(toolChoiceLabels) as Array<ToolChoice>).map((c) => [
-            c,
-            toolChoiceLabels[c],
-          ])}
-          id={ids.tool}
-          className="w-full"
-        />
-      </FieldBox>
-      {replacing ? (
+      <ChoiceField
+        label="What it buys"
+        fieldClass="sm:col-span-3"
+        value={draft.toolChoice}
+        onChange={(toolChoice) => set({ toolChoice, toolingId: "" })}
+        options={Object.entries(toolChoiceLabels) as Array<[ToolChoice, string]>}
+      />
+      {registered ? (
         <FieldBox
-          id={ids.toolRecord}
+          id={`${id}-tool`}
           label={kind === "die" ? "Die" : "Plates"}
           className="sm:col-span-3"
         >
           <Choice
             value={draft.toolingId}
-            onChange={(v) => set({ toolingId: v })}
+            onChange={(toolingId) => set({ toolingId })}
             options={tools.map((t) => [
               String(t.id),
-              <>
-                {t.number}
-                {t.description ? ` · ${t.description}` : ""}
-              </>,
+              `${t.number}${t.description ? ` · ${t.description}` : ""}`,
             ])}
             placeholder="Choose from the register"
-            id={ids.toolRecord}
+            id={`${id}-tool`}
             className="w-full"
           />
         </FieldBox>
       ) : (
         <InputField
-          id={ids.toolNumber}
           label="Number"
           hint="As it will be marked. Needed before it is received."
           fieldClass="sm:col-span-3"
-          autoComplete="off"
           maxLength={30}
-          value={draft.toolNumber}
-          onValue={(value) => set({ toolNumber: value })}
+          {...box("toolNumber")}
         />
       )}
       {kind === "die" ? (
-        <FieldBox id={ids.dieType} label="Die type" className="sm:col-span-3">
-          <Choice
-            value={draft.dieType === "" ? "none" : draft.dieType}
-            onChange={(v) => set({ dieType: v === "none" ? "" : v })}
-            options={[["none", "Not set"], ...dieTypes.map((t) => [t.value, t.label] as const)]}
-            id={ids.dieType}
-            className="w-full"
-          />
-        </FieldBox>
+        <ChoiceField
+          label="Die type"
+          fieldClass="sm:col-span-3"
+          value={draft.dieType === "" ? "none" : draft.dieType}
+          onChange={(v) => set({ dieType: v === "none" ? "" : v })}
+          options={[["none", "Not set"], ...dieTypes.map((t) => [t.value, t.label] as const)]}
+        />
       ) : (
         <InputField
-          id={ids.colours}
           label="Colours"
           hint="Up to six, separated by commas."
           fieldClass="sm:col-span-3"
-          autoComplete="off"
           placeholder="e.g. Black, PMS 186"
-          value={draft.colours}
-          onValue={(value) => set({ colours: value })}
+          {...box("colours")}
         />
       )}
       <InputField
-        id={ids.items}
         label="For items"
         hint="Item numbers. Receiving names the tool on each."
         fieldClass="sm:col-span-3"
-        autoComplete="off"
         placeholder="e.g. ZZ0001"
-        value={draft.specNos}
-        onValue={(value) => set({ specNos: value })}
+        {...box("specNos")}
       />
-      {!draft.toolChoice.startsWith("repair") && (
-        <MakerFields ids={ids} draft={draft} set={set} kind={kind} />
+      {repair ? null : kind === "die" ? (
+        <>
+          <InputField
+            label="Number up"
+            fieldClass="sm:col-span-2"
+            inputMode="numeric"
+            {...box("numberUp")}
+          />
+          {inches("Die size width", "width")}
+          {inches("Die size length", "length")}
+          {inches("Press sheet width", "sheetWidth")}
+          {inches("Press sheet length", "sheetLength")}
+          <InputField
+            label="Board grade and flute"
+            hint="Printed on the PO for the die maker."
+            fieldClass="sm:col-span-6"
+            maxLength={60}
+            placeholder="e.g. 32ECT C"
+            {...box("board")}
+          />
+        </>
+      ) : (
+        <>
+          {inches("Print size width", "width")}
+          {inches("Print size length", "length")}
+        </>
       )}
     </div>
   );
 }
 
-/**
- * What the maker needs to know, printed on the PO (Trello card 114): a die's number up, die
- * size, press sheet and board; plates' print size. A line raised for an item starts with what
- * the item has.
- */
-function MakerFields({
-  ids,
-  draft,
-  set,
-  kind,
-}: {
-  readonly ids: Record<
-    "numberUp" | "width" | "length" | "sheetWidth" | "sheetLength" | "board",
-    string
-  >;
-  readonly draft: Draft;
-  readonly set: (patch: Partial<Draft>) => void;
-  readonly kind: "die" | "plate";
-}) {
-  const inches = (
-    id: string,
-    label: string,
-    key: "width" | "length" | "sheetWidth" | "sheetLength",
-  ) => (
-    <InputField
-      id={id}
-      label={label}
-      fieldClass="sm:col-span-1"
-      reads="size"
-      autoComplete="off"
-      inputMode="decimal"
-      placeholder="in"
-      value={draft[key]}
-      onValue={(value) => set({ [key]: value } as Partial<Draft>)}
-    />
-  );
-  return kind === "die" ? (
-    <>
-      <InputField
-        id={ids.numberUp}
-        label="Number up"
-        fieldClass="sm:col-span-2"
-        autoComplete="off"
-        inputMode="numeric"
-        value={draft.numberUp}
-        onValue={(value) => set({ numberUp: value })}
-      />
-      {inches(ids.width, "Die size width", "width")}
-      {inches(ids.length, "Die size length", "length")}
-      {inches(ids.sheetWidth, "Press sheet width", "sheetWidth")}
-      {inches(ids.sheetLength, "Press sheet length", "sheetLength")}
-      <InputField
-        id={ids.board}
-        label="Board grade and flute"
-        hint="Printed on the PO for the die maker."
-        fieldClass="sm:col-span-6"
-        autoComplete="off"
-        maxLength={60}
-        placeholder="e.g. 32ECT C"
-        value={draft.board}
-        onValue={(value) => set({ board: value })}
-      />
-    </>
-  ) : (
-    <>
-      {inches(ids.width, "Print size width", "width")}
-      {inches(ids.length, "Print size length", "length")}
-    </>
-  );
-}
-
-/** Enter in a search takes the only match, and goes on to the next box as it does in any form. */
-const takeOnly = <Part,>(
-  event: KeyboardEvent,
-  search: string,
-  matches: ReadonlyArray<Part>,
-  onPick: (part: Part) => void,
-) => {
-  const [only, another] = matches;
-  if (event.key !== "Enter" || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
-    return;
-  if (search.trim() !== "" && only !== undefined && another === undefined) onPick(only);
-};
-
-/** Board parts by size, grade or part number, stock sheets first. */
 function BoardPicker({
   selected,
   onPick,
@@ -1271,7 +1007,6 @@ function BoardPicker({
   readonly selected: StockPart | null;
   readonly onPick: (part: StockPart) => void;
 }) {
-  const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
   // What open jobs need of each sheet, so the buyer orders for them and not only for the shelf.
@@ -1280,7 +1015,6 @@ function BoardPicker({
     () => null,
   );
   const figuresOf = new Map(figures?.map((f) => [f.partId, f]) ?? []);
-  // A size typed as a fraction, or with any x, finds the size shown.
   const found = sizedFinder(search);
   const size = sizeSearch(search);
   // "48 x 96", with or without the grade.
@@ -1293,71 +1027,41 @@ function BoardPicker({
       sheet.grade.toLowerCase().includes(size.rest.toLowerCase())
     );
   };
-  const matches = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<StockPart>)
-    .filter(
-      (p) =>
-        p.active &&
-        (ofSize(p) ||
-          found(p.partNo) ||
-          found(describePart(p)) ||
-          found(p.grade ?? "") ||
-          found(p.description)),
-    )
-    .toSorted(
-      (a, b) => Number(b.isStockBoard) - Number(a.isStockBoard) || a.partNo.localeCompare(b.partNo),
-    )
-    .slice(0, 30);
   return (
-    <FieldBox id={id} label="Board">
-      <Input
-        id={id}
-        autoComplete="off"
-        autoFocus
-        placeholder="Search size, part number or grade"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        onKeyDown={(e) => takeOnly(e, search, AsyncResult.isWaiting(result) ? [] : matches, onPick)}
-      />
-      <div className="max-h-48 overflow-y-auto rounded-md border">
-        {AsyncResult.builder(result)
-          .onInitial(() => <p className="text-muted-foreground px-3 py-2 text-sm">Loading…</p>)
-          .onFailure(() => (
-            <p className="text-destructive px-3 py-2 text-sm">Couldn't load the board.</p>
-          ))
-          .onSuccess(() =>
-            matches.length === 0 ? (
-              <p className="text-muted-foreground px-3 py-2 text-sm">
-                No board matches. Add the sheet on the Inventory screen first.
-              </p>
-            ) : (
-              <ul>
-                {matches.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(p)}
-                      aria-pressed={selected?.id === p.id}
-                      className={cn(
-                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
-                        selected?.id === p.id && "bg-muted",
-                      )}
-                    >
-                      <span className="min-w-0 flex-1 truncate font-medium tabular">
-                        {describePart(p)}
-                      </span>
-                      <BoardFigures figures={figuresOf.get(p.id)} />
-                      {p.isStockBoard && (
-                        <span className="text-muted-foreground text-xs">stock sheet</span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ),
+    <SearchPicker
+      label="Board"
+      settled={!AsyncResult.isWaiting(result)}
+      placeholder="Search size, part number or grade"
+      search={search}
+      onSearch={setSearch}
+      result={AsyncResult.map(result, (parts) =>
+        parts
+          .filter(
+            (p) =>
+              p.active &&
+              (ofSize(p) || [p.partNo, describePart(p), p.grade ?? "", p.description].some(found)),
           )
-          .render()}
-      </div>
-    </FieldBox>
+          .toSorted(
+            (a, b) =>
+              Number(b.isStockBoard) - Number(a.isStockBoard) || a.partNo.localeCompare(b.partNo),
+          )
+          .slice(0, 30),
+      )}
+      loading="Loading…"
+      failed="Couldn't load the board."
+      none="No board matches. Add the sheet on the Inventory screen first."
+      keyOf={(p) => p.id}
+      selected={selected?.id}
+      onPick={onPick}
+    >
+      {(p) => (
+        <>
+          <span className="min-w-0 flex-1 truncate font-medium tabular">{describePart(p)}</span>
+          <BoardFigures figures={figuresOf.get(p.id)} />
+          {p.isStockBoard && <span className="text-muted-foreground text-xs">stock sheet</span>}
+        </>
+      )}
+    </SearchPicker>
   );
 }
 
@@ -1367,7 +1071,6 @@ const boardFiguresAtom = RlOneClient.query(
   { reactivityKeys: [purchasingKey, stockKey] },
 );
 
-/** "72 in stock · 2,151 needed · 2,079 short" for a sheet, beside it in the picker. */
 function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undefined }) {
   if (!figures) return null;
   const short = Math.ceil(-figures.available);
@@ -1385,7 +1088,7 @@ function BoardFigures({ figures }: { readonly figures: MaterialStockLine | undef
   );
 }
 
-/** Search what is bought into stock (bought-in products, tape, wrap) by part number, description or supplier ref. */
+/** What is bought into stock (bought-in products, tape, wrap) by part number, description or supplier ref. */
 export function PartPicker({
   supplierCode,
   selected,
@@ -1395,70 +1098,35 @@ export function PartPicker({
   readonly selected: PurchasablePart | null;
   readonly onPick: (part: PurchasablePart) => void;
 }) {
-  const id = useId();
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(search), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const query = useSettled(search, 250);
   const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
-  const found = AsyncResult.getOrElse(result, () => [] as ReadonlyArray<PurchasablePart>);
   return (
-    <FieldBox id={id} label="Product">
-      <Input
-        id={id}
-        autoComplete="off"
-        autoFocus
-        placeholder="Search part number or description"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        // Not from the answer to fewer letters.
-        onKeyDown={(e) => takeOnly(e, search, query === search ? found : [], onPick)}
-      />
-      <div className="max-h-48 overflow-y-auto rounded-md border">
-        {AsyncResult.builder(result)
-          .onInitial(() => <p className="text-muted-foreground px-3 py-2 text-sm">Searching…</p>)
-          .onFailure(() => (
-            <p className="text-destructive px-3 py-2 text-sm">Couldn't search the products.</p>
-          ))
-          .onSuccess((parts) =>
-            parts.length === 0 ? (
-              <p className="text-muted-foreground px-3 py-2 text-sm">
-                Nothing stocked matches. A box must be an item bought in to receive to stock; tape,
-                wrap and the like must be a part of the kind Other.
-              </p>
-            ) : (
-              <ul>
-                {parts.map((p) => (
-                  <li key={p.partId}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(p)}
-                      aria-pressed={selected?.partId === p.partId}
-                      className={cn(
-                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
-                        selected?.partId === p.partId && "bg-muted",
-                      )}
-                    >
-                      <span className="font-mono">{p.partNo}</span>
-                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                        {p.description}
-                      </span>
-                      {p.hasSupplierPrice && (
-                        <span className="text-muted-foreground text-xs">price on file</span>
-                      )}
-                      {(p.versionNo ?? 0) < (p.latestVersionNo ?? 0) && (
-                        <span className="text-warning-ink text-xs">older version</span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ),
-          )
-          .render()}
-      </div>
-    </FieldBox>
+    <SearchPicker
+      label="Product"
+      settled={query === search}
+      placeholder="Search part number or description"
+      search={search}
+      onSearch={setSearch}
+      result={result}
+      failed="Couldn't search the products."
+      none="Nothing stocked matches. A box must be an item bought in to receive to stock; tape, wrap and the like must be a part of the kind Other."
+      keyOf={(p) => p.partId}
+      selected={selected?.partId}
+      onPick={onPick}
+    >
+      {(p) => (
+        <>
+          <span className="font-mono">{p.partNo}</span>
+          <span className="text-muted-foreground min-w-0 flex-1 truncate">{p.description}</span>
+          {p.hasSupplierPrice && (
+            <span className="text-muted-foreground text-xs">price on file</span>
+          )}
+          {(p.versionNo ?? 0) < (p.latestVersionNo ?? 0) && (
+            <span className="text-warning-ink text-xs">older version</span>
+          )}
+        </>
+      )}
+    </SearchPicker>
   );
 }
