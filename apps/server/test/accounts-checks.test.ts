@@ -1,19 +1,8 @@
 import { expect } from "@effect/vitest";
 import { businessDate, type CustomerCode, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import {
-  asRoles,
-  fixtures,
-  inSnapshot,
-  insert,
-  refusedAs,
-  rpc,
-  sql,
-  suite,
-  update,
-  zz,
-} from "./support.ts";
+import { intoStock, issuedInvoice, newItem, newOrder, salesOrder, shipLines } from "./records.ts";
+import { asRoles, fixtures, inSnapshot, refusedAs, rpc, suite, update, zz } from "./support.ts";
 
 /**
  * What accounts are asked to act on before and after goods ship: orders paid for first
@@ -24,38 +13,18 @@ const today = businessDate();
 
 /** A customer with stock to ship, and a way to enter orders of 10 at $2 for it. */
 const customerWithStock = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
-  const customerCode = (yield* fixtures.customer(zz("C"), { taxCode })) as CustomerCode;
-  const { specVersionId } = yield* fixtures.spec(customerCode);
-  const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-  yield* (yield* StockLedger).receive({
-    type: "production_receipt",
-    partId,
-    quantity: 1000,
-    unitCost: 1,
-    reference: "ZZ test stock",
-  });
-  const order = Effect.gen(function* () {
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* insert("sales_orders", { orderNo, customerCode });
-    const [line] = yield* sql<{ id: number }>`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     pallet_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 10, 2, 12, '2026-12-01') RETURNING id
-    `;
-    return { orderNo, lineId: line!.id };
-  });
-  return { customerCode, order };
-}).pipe(Effect.orDie);
+  const { customerCode, partId } = yield* newItem({ taxPct: 0 });
+  yield* intoStock(partId, 1000);
+  const order = salesOrder(customerCode, [
+    { partId, orderType: "sales_only", quantity: 10, price: 2, palletPrice: 12 },
+  ]);
+  return { customerCode: customerCode as CustomerCode, order };
+});
 
 suite("orders paid for before they ship", (it) => {
   it("holds a new customer's first orders until a payment is recorded", function* () {
     const { customerCode, order } = yield* customerWithStock;
-    const ship = (lineId: number) =>
-      rpc.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: lineId, quantity: 5 }],
-      });
+    const ship = (lineId: number) => shipLines(customerCode, [[lineId, 5]]);
     const first = yield* order;
     yield* ship(first.lineId);
 
@@ -92,8 +61,7 @@ suite("orders paid for before they ship", (it) => {
     // The whole order is asked for (10 at 2.00) while no deposit is billed: part of it won't do.
     const part = yield* pay({ amount: 5 });
     expect(part.prepayment).toMatchObject({ due: true, asked: 20, paid: 5 });
-    const held = yield* ship(second.lineId).pipe(refusedAs("InvalidState"));
-    expect((held as { message: string }).message).toContain("part paid");
+    yield* ship(second.lineId).pipe(refusedAs("InvalidState", "part paid"));
     const listed = yield* rpc.listDespatchableLines({ customerCode });
     expect(listed.find((l) => l.orderNo === second.orderNo)).toMatchObject({
       prepaymentDue: true,
@@ -140,14 +108,8 @@ suite("orders paid for before they ship", (it) => {
       paymentTerms: "Net 30",
     });
     const { orderNo, lineId } = yield* order;
-    const ship = rpc.createDespatch({
-      customerCode,
-      lines: [{ salesOrderLineId: lineId, quantity: 5 }],
-    });
-    const deposit = yield* rpc.createDeposit({
-      salesOrderNo: orderNo,
-      of: { percent: 50 },
-    });
+    const ship = shipLines(customerCode, [[lineId, 5]]);
+    const deposit = yield* rpc.createDeposit({ salesOrderNo: orderNo, of: { percent: 50 } });
     // Paid for before it ships, so due at once whatever the account's own terms.
     expect(deposit).toMatchObject({ paymentTerms: "Due on receipt" });
     yield* rpc.issueInvoices({ invoiceNos: [deposit.invoiceNo] });
@@ -173,24 +135,15 @@ suite("orders paid for before they ship", (it) => {
   });
 
   it("tells the job page and the planner of a customer on stop, where they may know", function* () {
-    const customerCode = (yield* fixtures.customer(zz("C"))) as CustomerCode;
-    const { specNo } = yield* fixtures.spec(customerCode, {
-      machines: [yield* fixtures.machine()],
-    });
-    const { line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 100,
-      price: 2,
-      dueOn: "2034-03-01" as IsoDate,
-    });
-    const woNo = line.worksOrderNo!;
+    const { customerCode, woNo } = yield* newOrder({ quantity: 100, price: 2 }, { machines: 1 });
+    const code = customerCode as CustomerCode;
     yield* update("job_operations", { woNo }, { plannedOn: null });
     const planned = rpc
       .unplannedOperations()
       .pipe(Effect.map((ops) => ops.find((op) => op.woNo === woNo)?.customerOnStop));
     expect((yield* rpc.getWorksOrder({ woNo })).customerOnStop).toBe(false);
     expect(yield* planned).toBe(false);
-    yield* rpc.updateCustomer({ code: customerCode, creditStatus: "on_stop" });
+    yield* rpc.updateCustomer({ code, creditStatus: "on_stop" });
     expect((yield* rpc.getWorksOrder({ woNo })).customerOnStop).toBe(true);
     expect(yield* planned).toBe(true);
     expect(yield* planned.pipe(asRoles(["shopfloor"]))).toBe(false);
@@ -207,9 +160,7 @@ suite("orders paid for before they ship", (it) => {
             ...(prepayOrders === undefined ? {} : { prepayOrders }),
           })
           .pipe(Effect.map((c) => c.prepayOrders));
-      const account = Effect.suspend(() => fixtures.customer(zz("C"))).pipe(
-        Effect.map((code) => code as CustomerCode),
-      );
+      const account = Effect.suspend(() => fixtures.customer());
       expect((yield* rpc.getCompanySettings()).prepayOrdersDefault).toBe(2);
       const code = yield* account;
       expect(yield* put(code)).toBe(2);
@@ -230,15 +181,31 @@ suite("orders paid for before they ship", (it) => {
   );
 });
 
+type OffTrip = Parameters<typeof rpc.recordDeliveryWithoutTrip>[0];
+
+/** What is recorded of a BOL that is delivered, with so many empty pallets brought back. */
+const delivered = (
+  despatchNo: number,
+  emptyPallets: NonNullable<OffTrip["emptyPallets"]>,
+  capturedAt = new Date(),
+) =>
+  rpc.recordDeliveryWithoutTrip({
+    despatchNo,
+    outcome: "delivered",
+    receiverName: "ZZ",
+    note: "",
+    capturedAt,
+    idempotencyKey: `zz-pallets-${despatchNo}`,
+    emptyPallets,
+  });
+
 suite("empty pallets collected", (it) => {
   it("wait for a credit note or a reason, and count in the customer's balance", function* () {
     const { customerCode, order } = yield* customerWithStock;
     const { lineId } = yield* order;
-    const bol = yield* rpc.createDespatch({
-      customerCode,
+    const bol = yield* shipLines(customerCode, [[lineId, 10]], {
       deliveryMethod: "carrier",
       palletCount: 5,
-      lines: [{ salesOrderLineId: lineId, quantity: 10 }],
     });
     const { despatchNo } = bol;
     const invoiceNo = bol.invoiceNo!;
@@ -252,15 +219,7 @@ suite("empty pallets collected", (it) => {
         emptyPallets: [{ code: size, quantity }],
       });
     const queue = rpc.workQueues({ asOf: today }).pipe(Effect.map((q) => q.palletsToCredit!));
-    const record = rpc.recordDeliveryWithoutTrip({
-      despatchNo,
-      outcome: "delivered",
-      receiverName: "ZZ",
-      note: "",
-      capturedAt: new Date(),
-      idempotencyKey: `zz-pallets-${despatchNo}`,
-      emptyPallets: [{ code: size, quantity: 3 }],
-    });
+    const record = delivered(despatchNo, [{ code: size, quantity: 3 }]);
     const more = yield* inSnapshot(
       Effect.gen(function* () {
         const start = yield* queue;
@@ -283,12 +242,11 @@ suite("empty pallets collected", (it) => {
     const settle = (creditNoteNo: number | null, reason: string | null) =>
       rpc.settlePalletCollection({ despatchNo, creditNoteNo, reason });
     yield* settle(invoiceNo, null).pipe(refusedAs("ValidationFailed"));
+    const pallets = invoice.lines.find((l) => l.description === "Pallets")!;
     const credit = yield* rpc.createCreditNote({
       invoiceNo,
       narrative: "ZZ pallets returned",
-      lines: [
-        { invoiceLineId: invoice.lines.find((l) => l.description === "Pallets")!.id, quantity: 3 },
-      ],
+      lines: [{ invoiceLineId: pallets.id, quantity: 3 }],
     });
     // Credited straight away, whether or not anybody links it.
     expect(yield* balance).toMatchObject({ credited: 3, toCredit: 3 });
@@ -309,21 +267,11 @@ suite("empty pallets collected", (it) => {
     const { customerCode, order } = yield* customerWithStock;
     const { lineId } = yield* order;
     const size = yield* fixtures.referenceCode("pallet_type", zz("PT"), {});
-    const { despatchNo } = yield* rpc.createDespatch({
-      customerCode,
+    const { despatchNo } = yield* shipLines(customerCode, [[lineId, 10]], {
       deliveryMethod: "carrier",
       palletCount: 2,
-      lines: [{ salesOrderLineId: lineId, quantity: 10 }],
     });
-    yield* rpc.recordDeliveryWithoutTrip({
-      despatchNo,
-      outcome: "delivered",
-      receiverName: "ZZ",
-      note: "",
-      capturedAt: new Date(),
-      idempotencyKey: `zz-cancelled-pallets-${despatchNo}`,
-      emptyPallets: [{ code: size, quantity: 3 }],
-    });
+    yield* delivered(despatchNo, [{ code: size, quantity: 3 }]);
     const waiting = rpc
       .pagePalletCollections({ customerCode, waiting: true })
       .pipe(Effect.map((page) => page.rows.length));
@@ -338,35 +286,17 @@ suite("empty pallets collected", (it) => {
     const { customerCode, order } = yield* customerWithStock;
     const { lineId } = yield* order;
     const size = yield* fixtures.referenceCode("pallet_type", zz("PT"), {});
-    /** A manual invoice for pallets, issued. */
     const bill = (quantity: number, price: number) =>
-      Effect.gen(function* () {
-        const { invoiceNo } = yield* rpc.createManualInvoice({
-          customerCode,
-          narrative: "ZZ pallets",
-          lines: [{ description: "Pallets", quantity, price }],
-        });
-        yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-        return yield* rpc.getInvoice({ invoiceNo });
-      });
+      issuedInvoice(customerCode, [{ description: "Pallets", quantity, price }]);
     /** A BOL on which `quantity` came back, `hoursAgo`. */
     const collect = (quantity: number, hoursAgo: number) =>
       Effect.gen(function* () {
-        const { despatchNo } = yield* rpc.createDespatch({
-          customerCode,
+        const { despatchNo } = yield* shipLines(customerCode, [[lineId, 1]], {
           deliveryMethod: "carrier",
           palletCount: 0,
-          lines: [{ salesOrderLineId: lineId, quantity: 1 }],
         });
-        yield* rpc.recordDeliveryWithoutTrip({
-          despatchNo,
-          outcome: "delivered",
-          receiverName: "ZZ",
-          note: "",
-          capturedAt: new Date(Date.now() - hoursAgo * 3_600_000),
-          idempotencyKey: `zz-pallets-${despatchNo}`,
-          emptyPallets: [{ code: size, quantity }],
-        });
+        const at = new Date(Date.now() - hoursAgo * 3_600_000);
+        yield* delivered(despatchNo, [{ code: size, quantity }], at);
         return despatchNo;
       });
     const due = rpc

@@ -1,7 +1,18 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { asRoles, decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { draftInvoice, shipped, taxedCustomer } from "./office-records.ts";
+import { creditLines, intoStock, newItem, salesOrder, shipLines } from "./records.ts";
+import {
+  asRoles,
+  type Columns,
+  fixtures,
+  insert,
+  refusedAs,
+  rpc,
+  sql,
+  suite,
+  zz,
+} from "./support.ts";
 
 /**
  * Income accounts and charge items (docs/finance.md, "Income accounts and charge items"):
@@ -9,13 +20,6 @@ import { asRoles, decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, zz } 
  * to staff and in the export. The default account is company-wide, so every test that sets
  * one runs rolled back.
  */
-
-const customer = () =>
-  Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    return { customerCode, taxCode };
-  });
 
 /** A new income account, made the default when `isDefault`. */
 const account = (isDefault = false) =>
@@ -30,38 +34,13 @@ const account = (isDefault = false) =>
     return code;
   });
 
-/** A despatch invoice for 100 boxes at 2.00, plus an order charge. */
-const despatchInvoice = (customerCode: string, styleNo?: string) =>
-  Effect.gen(function* () {
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    if (styleNo !== undefined) {
-      yield* sql`
-        UPDATE spec_versions SET style_id = (SELECT min(id) FROM styles WHERE style_no = ${styleNo})
-        WHERE id = ${specVersionId}
-      `;
-    }
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* insert("sales_orders", { orderNo, customerCode });
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    yield* insert("sales_order_charges", { orderNo, description: "ZZ plates", value: 40 });
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 100,
-      unitCost: 1,
-      reference: "test stock",
-    });
-    const despatch = yield* rpc.createDespatch({
-      customerCode,
-      lines: [{ salesOrderLineId: line!.id, quantity: 100 }],
-    });
-    return despatch.invoiceNo!;
-  }).pipe(Effect.orDie);
+/** A despatch invoice for 100 boxes at 2.00, plus an order charge; gives its number. */
+const despatchInvoice = (customerCode: string, version: Columns = {}) =>
+  shipped(
+    customerCode,
+    { quantity: 100, price: 2 },
+    { version, order: { charges: [{ description: "ZZ plates", value: 40 }] } },
+  ).pipe(Effect.map(({ invoiceNo }) => invoiceNo));
 
 suite("charge items and income accounts", (it) => {
   it.rolledBack("keeps one default income account and checks a charge item's codes", function* () {
@@ -76,30 +55,25 @@ suite("charge items and income accounts", (it) => {
       .upsertReferenceCode({ kind: "income_account", code: second, attributes: {} })
       .pipe(refusedAs("ValidationFailed"));
 
-    const charge = zz("CH");
-    const saved = yield* rpc.upsertReferenceCode({
-      kind: "charge_type",
-      code: charge,
-      description: "ZZ admin fee",
-      attributes: { incomeAccount: first, price: 25, priceUnit: "EAC" },
-    });
-    expect(saved.attributes).toEqual({ incomeAccount: first, price: 25, priceUnit: "EAC" });
-    const unknownAccount = yield* rpc
-      .upsertReferenceCode({
+    const code = zz("CH");
+    const save = (attributes: Record<string, unknown>) =>
+      rpc.upsertReferenceCode({
         kind: "charge_type",
-        code: charge,
-        attributes: { incomeAccount: zz("NOPE") },
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    expect(unknownAccount.message).toMatch(/not an active income account/);
-    yield* rpc
-      .upsertReferenceCode({ kind: "charge_type", code: charge, attributes: { prcie: 1 } })
-      .pipe(refusedAs("ValidationFailed"));
+        code,
+        description: "ZZ admin fee",
+        attributes,
+      });
+    const saved = yield* save({ incomeAccount: first, price: 25, priceUnit: "EAC" });
+    expect(saved.attributes).toEqual({ incomeAccount: first, price: 25, priceUnit: "EAC" });
+    yield* save({ incomeAccount: zz("NOPE") }).pipe(
+      refusedAs("ValidationFailed", "not an active income account"),
+    );
+    yield* save({ prcie: 1 }).pipe(refusedAs("ValidationFailed"));
 
     // Staff without prices.view don't see a charge item's price.
     const [blind] = (yield* rpc
       .listReferenceCodes({ kind: "charge_type", limit: 500 })
-      .pipe(asRoles(["production"]))).filter((c) => c.code === charge);
+      .pipe(asRoles(["production"]))).filter((c) => c.code === code);
     expect(blind!.attributes).toEqual({ incomeAccount: first, priceUnit: "EAC" });
   });
 
@@ -124,34 +98,28 @@ suite("charge items and income accounts", (it) => {
   });
 
   it.rolledBack("lets accounting keep accounts and charge items, and no other codes", function* () {
-    const asAccounts = asRoles(["accounts"]);
     const code = zz("IA");
-    yield* rpc
-      .upsertReferenceCode({ kind: "income_account", code, description: "ZZ sales" })
-      .pipe(asAccounts);
-    yield* rpc
-      .upsertReferenceCode({ kind: "charge_type", code: zz("CH"), description: "ZZ fee" })
-      .pipe(asAccounts);
+    const save = (kind: "income_account" | "charge_type" | "rep", itsCode = zz("X")) =>
+      rpc.upsertReferenceCode({ kind, code: itsCode, description: "ZZ" });
+    const asAccounts = asRoles(["accounts"]);
+    yield* save("income_account", code).pipe(asAccounts);
+    yield* save("charge_type").pipe(asAccounts);
     const retired = yield* rpc
       .setReferenceCodeActive({ kind: "income_account", code, active: false })
       .pipe(asAccounts);
     expect(retired.active).toBe(false);
 
-    yield* rpc
-      .upsertReferenceCode({ kind: "rep", code: zz("R"), description: "ZZ rep" })
-      .pipe(asAccounts, refusedAs("Forbidden", { permission: "setup.edit" }));
+    yield* save("rep").pipe(asAccounts, refusedAs("Forbidden", { permission: "setup.edit" }));
     yield* rpc
       .setReferenceCodeActive({ kind: "unit", code: "EAC", active: false })
       .pipe(asAccounts, refusedAs("Forbidden"));
-    yield* rpc
-      .upsertReferenceCode({ kind: "income_account", code: zz("IA") })
-      .pipe(asRoles(["readonly"]), refusedAs("Forbidden"));
+    yield* save("income_account").pipe(asRoles(["readonly"]), refusedAs("Forbidden"));
   });
 
   it.rolledBack(
     "fills a manual invoice line from a charge item and charges it to its account",
     function* () {
-      const { customerCode, taxCode } = yield* customer();
+      const { customerCode, taxCode } = yield* taxedCustomer(5);
       const goodsAccount = yield* account(true);
       const feeAccount = yield* account();
       const otherAccount = yield* account();
@@ -170,37 +138,32 @@ suite("charge items and income accounts", (it) => {
         description: "ZZ tariff charge",
       });
 
-      const invoice = yield* rpc.createManualInvoice({
-        customerCode,
-        lines: [
-          // Everything from the charge item.
-          { description: "", quantity: 2, chargeType: fee },
-          // The line's own values win.
-          {
-            description: "ZZ admin fee, rush",
-            quantity: 1,
-            price: 40,
-            taxCode,
-            chargeType: fee,
-            incomeAccount: otherAccount,
-          },
-          // A charge item with no account of its own: the default.
-          { description: "", quantity: 1, price: 12.5, chargeType: plain },
-          // A typed line.
-          { description: "ZZ sundries", quantity: 1, price: 5 },
-        ],
-      });
-      expect(invoice.lines.map((l) => [l.description, l.price, l.taxCode])).toEqual([
-        ["ZZ admin fee", 25, feeTax],
-        ["ZZ admin fee, rush", 40, taxCode],
-        ["ZZ tariff charge", 12.5, taxCode],
-        ["ZZ sundries", 5, taxCode],
+      const invoice = yield* draftInvoice(customerCode, [
+        // Everything from the charge item.
+        { description: "", quantity: 2, chargeType: fee },
+        // The line's own values win.
+        {
+          description: "ZZ admin fee, rush",
+          quantity: 1,
+          price: 40,
+          taxCode,
+          chargeType: fee,
+          incomeAccount: otherAccount,
+        },
+        // A charge item with no account of its own: the default.
+        { description: "", quantity: 1, price: 12.5, chargeType: plain },
+        // A typed line.
+        { description: "ZZ sundries", quantity: 1, price: 5 },
       ]);
-      expect(invoice.lines.map((l) => l.incomeAccount)).toEqual([
-        feeAccount,
-        otherAccount,
-        goodsAccount,
-        goodsAccount,
+      const { invoiceNo } = invoice;
+      const typed = invoice.lines[3]!.id;
+      expect(
+        invoice.lines.map((l) => [l.description, l.price, l.taxCode, l.incomeAccount]),
+      ).toEqual([
+        ["ZZ admin fee", 25, feeTax, feeAccount],
+        ["ZZ admin fee, rush", 40, taxCode, otherAccount],
+        ["ZZ tariff charge", 12.5, taxCode, goodsAccount],
+        ["ZZ sundries", 5, taxCode, goodsAccount],
       ]);
       expect(invoice.lines[0]!).toMatchObject({
         goodsValue: 50,
@@ -210,65 +173,50 @@ suite("charge items and income accounts", (it) => {
 
       // Still pending: the account can be changed, and only to an active account.
       const changed = yield* rpc.updatePendingInvoice({
-        invoiceNo: invoice.invoiceNo,
-        lines: [{ invoiceLineId: invoice.lines[3]!.id, incomeAccount: feeAccount }],
+        invoiceNo,
+        lines: [{ invoiceLineId: typed, incomeAccount: feeAccount }],
       });
       expect(changed.lines[3]).toMatchObject({ incomeAccount: feeAccount, goodsValue: 5 });
       yield* rpc
         .updatePendingInvoice({
-          invoiceNo: invoice.invoiceNo,
-          lines: [{ invoiceLineId: invoice.lines[3]!.id, incomeAccount: zz("NOPE") }],
+          invoiceNo,
+          lines: [{ invoiceLineId: typed, incomeAccount: zz("NOPE") }],
         })
         .pipe(refusedAs("UnknownReference", { field: "lines[0].incomeAccount" }));
     },
   );
 
   it("refuses a line that names a part and a charge item, or an unknown one", function* () {
-    const { customerCode } = yield* customer();
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const charge = yield* fixtures.referenceCode("charge_type", zz("CH"), {});
-    yield* rpc
-      .createManualInvoice({
-        customerCode,
-        lines: [{ description: "x", quantity: 1, price: 1, partId, chargeType: charge }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createManualInvoice({
-        customerCode,
-        lines: [{ description: "x", quantity: 1, price: 1, chargeType: zz("NOPE") }],
-      })
-      .pipe(refusedAs("UnknownReference", { field: "lines[0].chargeType" }));
-    yield* rpc
-      .createManualInvoice({
-        customerCode,
-        lines: [{ description: "", quantity: 1, chargeType: charge }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createManualInvoice({
-        customerCode,
-        lines: [{ description: "x", quantity: 1, price: 1, incomeAccount: zz("NOPE") }],
-      })
-      .pipe(refusedAs("UnknownReference", { field: "lines[0].incomeAccount" }));
+    const { customerCode, partId } = yield* newItem();
+    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {});
+    const bill = (line: Partial<Parameters<typeof draftInvoice>[1][number]>) =>
+      draftInvoice(customerCode, [{ description: "x", quantity: 1, price: 1, ...line }]);
+    yield* bill({ partId, chargeType }).pipe(refusedAs("ValidationFailed"));
+    yield* bill({ chargeType: zz("NOPE") }).pipe(
+      refusedAs("UnknownReference", { field: "lines[0].chargeType" }),
+    );
+    yield* draftInvoice(customerCode, [{ description: "", quantity: 1, chargeType }]).pipe(
+      refusedAs("ValidationFailed"),
+    );
+    yield* bill({ incomeAccount: zz("NOPE") }).pipe(
+      refusedAs("UnknownReference", { field: "lines[0].incomeAccount" }),
+    );
   });
 
   it.rolledBack(
     "charges a line to the account of its item's style, or of what it is",
     function* () {
-      const { customerCode } = yield* customer();
-      const [byDefault, boxes, charges, boughtIn] = [
-        yield* account(true),
-        yield* account(),
-        yield* account(),
-        yield* account(),
-      ];
+      const { customerCode } = yield* taxedCustomer(5);
+      const byDefault = yield* account(true);
+      const boxes = yield* account();
+      const charges = yield* account();
+      const boughtIn = yield* account();
       const styleNo = zz("ST").slice(0, 10);
       yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
-      yield* insert("styles", { styleNo, fluteCode: "ZZF", description: "ZZ tray" });
+      const style = { styleNo, fluteCode: "ZZF", description: "ZZ tray" };
+      const styleId = yield* insert("styles", style);
       const invoiceLines = Effect.gen(function* () {
-        const invoiceNo = yield* despatchInvoice(customerCode, styleNo);
+        const invoiceNo = yield* despatchInvoice(customerCode, { styleId });
         return (yield* rpc.getInvoice({ invoiceNo })).lines.map((l) => l.incomeAccount);
       });
 
@@ -288,17 +236,12 @@ suite("charge items and income accounts", (it) => {
 
       // A bought-in item has no style.
       yield* rpc.setIncomeAccountRule({ appliesTo: "noStyle", incomeAccount: boughtIn });
-      const [part] = yield* sql`
-        INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'ZZ tape')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
-      const manual = yield* rpc.createManualInvoice({
-        customerCode,
-        lines: [
-          { description: "ZZ tape", quantity: 1, price: 5, costPrice: 1, partId: part!.id },
-          { description: "ZZ sundries", quantity: 1, price: 5 },
-        ],
-      });
+      const tape = { kind: "other", partNo: zz("O"), description: "ZZ tape" };
+      const partId = yield* insert("parts", tape);
+      const manual = yield* draftInvoice(customerCode, [
+        { description: "ZZ tape", quantity: 1, price: 5, costPrice: 1, partId },
+        { description: "ZZ sundries", quantity: 1, price: 5 },
+      ]);
       expect(manual.lines.map((l) => l.incomeAccount)).toEqual([boughtIn, byDefault]);
 
       // A retired account is passed over, and so is a rule taken off.
@@ -337,7 +280,7 @@ suite("charge items and income accounts", (it) => {
         description: "ZZ tooling",
         attributes: { incomeAccount: tooling },
       });
-      const { customerCode } = yield* customer();
+      const { customerCode } = yield* taxedCustomer(5);
       const invoiceNo = yield* despatchInvoice(customerCode);
       const lineAccounts = (no: number) =>
         rpc
@@ -345,51 +288,34 @@ suite("charge items and income accounts", (it) => {
           .pipe(Effect.map((i) => i.lines.map((l) => l.incomeAccount)));
       expect(yield* lineAccounts(invoiceNo)).toEqual([standard, standard]);
 
-      const [line] = (yield* rpc.getInvoice({ invoiceNo })).lines;
+      const partId = (yield* rpc.getInvoice({ invoiceNo })).lines[0]!.partId!;
       yield* rpc.setItemAccounts({
-        partId: line!.partId!,
+        partId,
         incomeAccount: own,
         assetAccount: "",
         costAccount: "ZZ-5010",
       });
-      const [order] = yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code)
-        VALUES (${yield* (yield* Sequences).next("sales_order")}, ${customerCode})
-        RETURNING order_no AS id
-      `.pipe(Effect.flatMap(decodeIds));
-      const [orderLine] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       due_on)
-        VALUES (${order!.id}, 1, ${line!.partId!}, 'sales_only', 10, 2, '2026-12-01')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
+      const { orderNo, lineId } = yield* salesOrder(customerCode, [
+        { partId, orderType: "sales_only", quantity: 10, price: 2 },
+      ]);
       yield* rpc
         .setOrderCharges({
-          orderNo: order!.id,
+          orderNo,
           charges: [{ description: "ZZ", value: 1, chargeType: zz("NO") }],
         })
         .pipe(refusedAs("UnknownReference"));
       const saved = yield* rpc.setOrderCharges({
-        orderNo: order!.id,
+        orderNo,
         charges: [{ description: "ZZ cutting die, 2 up", value: 90, chargeType }],
       });
       expect(saved).toMatchObject([{ description: "ZZ cutting die, 2 up", chargeType }]);
-      yield* (yield* StockLedger).receive({
-        type: "production_receipt",
-        partId: line!.partId!,
-        quantity: 10,
-        unitCost: 1,
-        reference: "test stock",
-      });
-      const despatch = yield* rpc.createDespatch({
-        customerCode,
-        lines: [{ salesOrderLineId: orderLine!.id, quantity: 10 }],
-      });
+      yield* intoStock(partId, 10);
+      const despatch = yield* shipLines(customerCode, [[lineId, 10]]);
       expect(yield* lineAccounts(despatch.invoiceNo!)).toEqual([own, tooling]);
 
       // The file names what the goods cost is charged to; the totals agree with the file.
-      yield* rpc.issueInvoices({ invoiceNos: [despatch.invoiceNo!] });
       const input = { invoiceNos: [despatch.invoiceNo!] };
+      yield* rpc.issueInvoices(input);
       const rows = yield* rpc.exportInvoiceLines(input);
       expect(rows.map((r) => r.costAccount)).toEqual(["ZZ-5010", ""]);
       const totals = yield* rpc.getPostingTotals(input);
@@ -407,7 +333,7 @@ suite("charge items and income accounts", (it) => {
   it.rolledBack(
     "charges despatch lines to the default and a credit to the line it credits",
     function* () {
-      const { customerCode } = yield* customer();
+      const { customerCode } = yield* taxedCustomer(5);
       const goodsAccount = yield* account(true);
       const otherAccount = yield* account();
       const invoiceNo = yield* despatchInvoice(customerCode);
@@ -425,12 +351,7 @@ suite("charge items and income accounts", (it) => {
         ["incomeAccount", goodsAccount, otherAccount],
       ]);
 
-      const credit = yield* rpc.createCreditNote({
-        invoiceNo,
-        narrative: "ZZ plates not needed",
-        goodsBack: "not_returned",
-        lines: [{ invoiceLineId: invoice.lines[1]!.id, quantity: 1 }],
-      });
+      const credit = yield* creditLines(invoiceNo, [[invoice.lines[1]!.id, 1]]);
       expect(credit.lines[0]!.incomeAccount).toBe(otherAccount);
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
 

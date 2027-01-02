@@ -1,74 +1,48 @@
 import { expect } from "@effect/vitest";
-import { depositsOff, IsoDate } from "@rl-one/domain";
+import { depositsOff } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { decodeIds, fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { draftInvoice, taxedCustomer } from "./office-records.ts";
+import { issuedInvoice, readyToShip, shipLines } from "./records.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * What was billed before the goods shipped: deposits, which an order's invoices take off
  * (docs/departures.md, "Deposits"), and goods billed ahead that never ship.
  */
 
-/** A ZZ customer charged 5%: an invoice is issued only with a tax code. */
-const taxed = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-  return yield* fixtures.customer(zz("C"), { taxCode });
-});
-
-const day = Schema.decodeUnknownSync(IsoDate);
-
 /** An order for 1,000 boxes at 2.00, taxed 5%, with the stock to ship them. */
 const order = (of: { readonly customerCode?: string } = {}) =>
-  Effect.gen(function* () {
-    const customerCode = of.customerCode ?? (yield* taxed);
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* insert("sales_orders", { orderNo, customerCode, customerPo: "ZZ-PO-1" });
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     cost_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 1000, 2, 1, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 1000,
-      unitCost: 1,
-      reference: "test stock",
-    });
-    return { customerCode, orderNo, lineId: line!.id };
-  }).pipe(Effect.orDie);
+  readyToShip([{ orderType: "sales_only", quantity: 1000, price: 2, costPrice: 1 }], {
+    unitCost: 1,
+    ...of,
+  });
 
 type Order = Effect.Success<ReturnType<typeof order>>;
 
 /** Ships `quantity` of the order's line and gives the invoice it raised. */
 const ship = (o: Order, quantity: number, completeLine = false) =>
   Effect.gen(function* () {
-    const { despatchNo, invoiceNo } = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity, completeLine }],
-    });
+    const lines = [[o.lineId, quantity, { completeLine }]] as const;
+    const { despatchNo, invoiceNo } = yield* shipLines(o.customerCode, lines);
     return { despatchNo, invoice: yield* rpc.getInvoice({ invoiceNo: invoiceNo! }) };
   });
 
 /** Ships goods all billed ahead, so the shipment has no invoice. */
 const shipBilledAhead = (o: Order, quantity: number, completeLine = false) =>
   Effect.gen(function* () {
-    const { invoiceNo } = yield* rpc.createDespatch({
-      customerCode: o.customerCode,
-      lines: [{ salesOrderLineId: o.lineId, quantity, completeLine }],
-    });
+    const lines = [[o.lineId, quantity, { completeLine }]] as const;
+    const { invoiceNo } = yield* shipLines(o.customerCode, lines);
     expect(invoiceNo).toBeNull();
   });
 
 /** What the list of goods and deposits billed for nothing says of one order. */
 const notShipped = (orderNo: number) =>
-  Effect.gen(function* () {
-    return (yield* rpc.listBilledNotShipped()).filter((row) => row.orderNo === orderNo);
-  });
+  rpc
+    .listBilledNotShipped()
+    .pipe(Effect.map((rows) => rows.filter((row) => row.orderNo === orderNo)));
+
+const credit = (invoiceNo: number, invoiceLineId: number, quantity = 1, narrative = "ZZ") =>
+  rpc.createCreditNote({ invoiceNo, narrative, lines: [{ invoiceLineId, quantity }] });
 
 suite("deposits", (it) => {
   it("takes a deposit off the invoices of its order until it is used up", function* () {
@@ -134,20 +108,10 @@ suite("deposits", (it) => {
     expect(
       (yield* rpc.getInvoice({ invoiceNo: first.invoice.invoiceNo })).depositsNotIssued,
     ).toEqual([]);
-    yield* rpc
-      .createCreditNote({
-        invoiceNo: deposit.invoiceNo,
-        narrative: "ZZ",
-        lines: [{ invoiceLineId: deposit.lines[0]!.id, quantity: 1 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createCreditNote({
-        invoiceNo: second.invoice.invoiceNo,
-        narrative: "ZZ",
-        lines: [{ invoiceLineId: second.invoice.lines[1]!.id, quantity: 1 }],
-      })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* credit(deposit.invoiceNo, deposit.lines[0]!.id).pipe(refusedAs("ValidationFailed"));
+    yield* credit(second.invoice.invoiceNo, second.invoice.lines[1]!.id).pipe(
+      refusedAs("ValidationFailed"),
+    );
 
     // A cancelled shipment gives its share back, for the next one.
     yield* rpc.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ test" });
@@ -218,24 +182,21 @@ suite("deposits", (it) => {
       { kind: "deposit", invoiceNo: deposit.invoiceNo, goodsValue: 600 },
     ]);
 
+    const { invoiceNo } = deposit;
     yield* rpc
-      .moveDeposit({ invoiceNo: deposit.invoiceNo, salesOrderNo: theirs.orderNo })
+      .moveDeposit({ invoiceNo, salesOrderNo: theirs.orderNo })
       .pipe(refusedAs("ValidationFailed"));
-    yield* rpc.moveDeposit({
-      invoiceNo: deposit.invoiceNo,
-      salesOrderNo: next.orderNo,
-    });
+    yield* rpc.moveDeposit({ invoiceNo, salesOrderNo: next.orderNo });
     expect(yield* notShipped(o.orderNo)).toEqual([]);
     // 100.00 of the 200.00 billed, and the rest of the deposit once that order closes too.
     expect((yield* ship(next, 100, true)).invoice.goodsTotal).toBe(0);
     expect(yield* notShipped(next.orderNo)).toMatchObject([{ goodsValue: 400 }]);
 
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: deposit.invoiceNo,
-      narrative: "ZZ deposit left over",
-      lines: [{ invoiceLineId: deposit.lines[0]!.id, quantity: 1 }],
+    expect(yield* credit(invoiceNo, deposit.lines[0]!.id)).toMatchObject({
+      goodsTotal: 400,
+      taxTotal: 20,
+      goodsBack: null,
     });
-    expect(credit).toMatchObject({ goodsTotal: 400, taxTotal: 20, goodsBack: null });
     expect(yield* notShipped(next.orderNo)).toEqual([]);
   });
 });
@@ -244,10 +205,8 @@ suite("goods billed ahead and shipped short", (it) => {
   it("lists what will not ship against the latest invoice, until it is credited", function* () {
     const o = yield* order();
     const bill = (quantity: number) =>
-      rpc.createManualInvoice({
-        customerCode: o.customerCode,
+      draftInvoice(o.customerCode, [{ description: "", quantity, salesOrderLineId: o.lineId }], {
         salesOrderNo: o.orderNo,
-        lines: [{ description: "", quantity, salesOrderLineId: o.lineId }],
       });
     const early = yield* bill(300);
     const late = yield* bill(200);
@@ -265,13 +224,7 @@ suite("goods billed ahead and shipped short", (it) => {
     ]);
 
     yield* rpc.issueInvoices({ invoiceNos: [early.invoiceNo, late.invoiceNo] });
-    for (const row of rows) {
-      yield* rpc.createCreditNote({
-        invoiceNo: row.invoiceNo,
-        narrative: "ZZ not shipped",
-        lines: [{ invoiceLineId: row.invoiceLineId, quantity: row.quantity! }],
-      });
-    }
+    for (const row of rows) yield* credit(row.invoiceNo, row.invoiceLineId, row.quantity!);
     expect(yield* notShipped(o.orderNo)).toEqual([]);
   });
 });
@@ -280,29 +233,26 @@ suite("crediting and sending invoices", (it) => {
   it("asks what became of goods credited, and scraps them without moving stock", function* () {
     const { invoice } = yield* ship(yield* order(), 100);
     yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-    const credit = {
-      invoiceNo: invoice.invoiceNo,
+    const { invoiceNo } = invoice;
+    const crushed = {
+      invoiceNo,
       narrative: "ZZ crushed",
       lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
     };
     yield* rpc
-      .createCreditNote(credit)
+      .createCreditNote(crushed)
       .pipe(refusedAs("ValidationFailed", "what became of the goods"));
-    const scrapped = yield* rpc.createCreditNote({ ...credit, goodsBack: "scrapped" });
+    const scrapped = yield* rpc.createCreditNote({ ...crushed, goodsBack: "scrapped" });
     expect(scrapped).toMatchObject({ goodsBack: "scrapped", goodsTotal: 20 });
     expect(scrapped.lines[0]!.pallets).toEqual([]);
   });
 
   it("credits a percentage to the cent, up to what is left, and keeps the quantity", function* () {
-    const customerCode = yield* taxed;
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [
-        { description: "ZZ trays", quantity: 3, price: 3.33 },
-        { description: "ZZ plates", quantity: 1, price: 50 },
-      ],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+    const { customerCode } = yield* taxedCustomer(5);
+    const invoice = yield* issuedInvoice(customerCode, [
+      { description: "ZZ trays", quantity: 3, price: 3.33 },
+      { description: "ZZ plates", quantity: 1, price: 50 },
+    ]);
     const [trays, plates] = invoice.lines;
     const by = (percent: number) =>
       rpc.createCreditNote({
@@ -314,12 +264,12 @@ suite("crediting and sending invoices", (it) => {
         ],
       });
     // 12.5% of 9.99 and of 50.00; 5% of the 7.50 is 0.38.
-    const credit = yield* by(12.5);
-    expect(credit.lines).toMatchObject([
+    const allowance = yield* by(12.5);
+    expect(allowance.lines).toMatchObject([
       { goodsValue: 1.25, taxValue: 0.06, priceCredit: true },
       { goodsValue: 6.25, taxValue: 0.32, priceCredit: true },
     ]);
-    expect(credit.goodsBack).toBeNull();
+    expect(allowance.goodsBack).toBeNull();
     // The whole of both lines' quantity is still there to credit, for the value left.
     const rest = yield* rpc.createCreditNote({
       invoiceNo: invoice.invoiceNo,
@@ -329,72 +279,62 @@ suite("crediting and sending invoices", (it) => {
         { invoiceLineId: plates!.id, quantity: 1 },
       ],
     });
-    expect(credit.total! + rest.total!).toBeCloseTo(invoice.total!, 2);
+    expect(allowance.total! + rest.total!).toBeCloseTo(invoice.total!, 2);
     yield* by(1).pipe(refusedAs("ValidationFailed"));
   });
 
   it("dates no credit before the invoice it credits", function* () {
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode: yield* taxed,
-      invoiceDate: day("2026-11-10"),
-      lines: [{ description: "ZZ tooling", quantity: 2, price: 50 }],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
-    const credit = (creditDate: string) =>
+    const { customerCode } = yield* taxedCustomer(5);
+    const { invoiceNo, lines } = yield* issuedInvoice(
+      customerCode,
+      [{ description: "ZZ tooling", quantity: 2, price: 50 }],
+      { invoiceDate: day("2026-11-10") },
+    );
+    const creditOn = (creditDate: string) =>
       rpc.createCreditNote({
-        invoiceNo: invoice.invoiceNo,
+        invoiceNo,
         narrative: "ZZ allowance",
         creditDate: day(creditDate),
-        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
+        lines: [{ invoiceLineId: lines[0]!.id, quantity: 1 }],
       });
-    yield* credit("2026-11-09").pipe(refusedAs("ValidationFailed", "11/10/26"));
-    expect((yield* credit("2026-11-10")).invoiceDate).toBe("2026-11-10");
+    yield* creditOn("2026-11-09").pipe(refusedAs("ValidationFailed", "11/10/26"));
+    expect((yield* creditOn("2026-11-10")).invoiceDate).toBe("2026-11-10");
     // Nor can the invoice move past a credit it already has.
     yield* rpc
-      .amendIssuedInvoice({
-        invoiceNo: invoice.invoiceNo,
-        reason: "ZZ later",
-        invoiceDate: day("2026-11-20"),
-      })
+      .amendIssuedInvoice({ invoiceNo, reason: "ZZ later", invoiceDate: day("2026-11-20") })
       .pipe(refusedAs("ValidationFailed"));
   });
 
   it("keeps the tax an invoice was issued with until an amendment changes its money", function* () {
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode: yield* taxed,
-      lines: [
-        { description: "ZZ boxes", quantity: 1, price: 10.3 },
-        { description: "ZZ trays", quantity: 1, price: 10.3 },
-      ],
-    });
+    const { customerCode } = yield* taxedCustomer(5);
+    const invoice = yield* issuedInvoice(customerCode, [
+      { description: "ZZ boxes", quantity: 1, price: 10.3 },
+      { description: "ZZ trays", quantity: 1, price: 10.3 },
+    ]);
     // 5% of 20.60, where each line alone would round to 0.52.
     expect(invoice.taxTotal).toBe(1.03);
-    yield* rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+    const { invoiceNo } = invoice;
     // As one was issued when each line's tax was rounded by itself.
     yield* sql`
       UPDATE invoice_lines SET tax_value = 0.52
-      WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoice.invoiceNo})
+      WHERE invoice_id = (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
     `;
-    yield* update("invoices", { invoiceNo: invoice.invoiceNo }, { taxTotal: 1.04, total: 21.64 });
-    const amend = (change: { customerPo: string } | { price: number }) =>
-      rpc.amendIssuedInvoice({
-        invoiceNo: invoice.invoiceNo,
-        reason: "ZZ correction",
-        ...("price" in change
-          ? { lines: [{ invoiceLineId: invoice.lines[0]!.id, price: change.price }] }
-          : change),
-      });
+    yield* update("invoices", { invoiceNo }, { taxTotal: 1.04, total: 21.64 });
+    type Amendment = Omit<Parameters<typeof rpc.amendIssuedInvoice>[0], "invoiceNo" | "reason">;
+    const amend = (change: Amendment) =>
+      rpc.amendIssuedInvoice({ invoiceNo, reason: "ZZ correction", ...change });
+    const priced = (price: number) =>
+      amend({ lines: [{ invoiceLineId: invoice.lines[0]!.id, price }] });
     expect(yield* amend({ customerPo: "ZZ-PO-9" })).toMatchObject({ taxTotal: 1.04, total: 21.64 });
-    expect(yield* amend({ price: 10.5 })).toMatchObject({ taxTotal: 1.04, total: 21.84 });
-    expect(yield* amend({ price: 10.3 })).toMatchObject({ taxTotal: 1.03, total: 21.63 });
+    expect(yield* priced(10.5)).toMatchObject({ taxTotal: 1.04, total: 21.84 });
+    expect(yield* priced(10.3)).toMatchObject({ taxTotal: 1.03, total: 21.63 });
   });
 
   it("records each time an issued invoice was sent, and lists those never sent", function* () {
-    const customerCode = yield* taxed;
-    const { invoiceNo } = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [{ description: "ZZ tooling", quantity: 1, price: 50 }],
-    });
+    const { customerCode } = yield* taxedCustomer(5);
+    const { invoiceNo } = yield* draftInvoice(customerCode, [
+      { description: "ZZ tooling", quantity: 1, price: 50 },
+    ]);
     yield* rpc
       .markInvoicesSent({ invoiceNos: [invoiceNo], method: "email" })
       .pipe(refusedAs("InvalidState"));
@@ -421,43 +361,32 @@ suite("crediting and sending invoices", (it) => {
   });
 
   it("links a credit note to the invoice raised in place of the one it credits", function* () {
-    const customerCode = yield* taxed;
-    const bill = (code: string) =>
-      rpc.createManualInvoice({
-        customerCode: code,
-        lines: [{ description: "ZZ tooling", quantity: 1, price: 50 }],
-      });
-    const wrong = yield* bill(customerCode);
-    yield* rpc.issueInvoices({ invoiceNos: [wrong.invoiceNo] });
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo: wrong.invoiceNo,
-      narrative: "ZZ wrong address",
-      lines: [{ invoiceLineId: wrong.lines[0]!.id, quantity: 1 }],
-    });
+    const { customerCode } = yield* taxedCustomer(5);
+    const other = yield* taxedCustomer(5);
+    const tooling = [{ description: "ZZ tooling", quantity: 1, price: 50 }];
+    const wrong = yield* issuedInvoice(customerCode, tooling);
+    const { invoiceNo: creditNoteNo } = yield* credit(wrong.invoiceNo, wrong.lines[0]!.id);
     const link = (replacementInvoiceNo: number | null) =>
-      rpc.setCreditReplacement({
-        creditNoteNo: credit.invoiceNo,
-        replacementInvoiceNo,
-      });
-    const other = yield* bill(yield* taxed);
-    for (const no of [wrong.invoiceNo, other.invoiceNo, credit.invoiceNo]) {
+      rpc.setCreditReplacement({ creditNoteNo, replacementInvoiceNo });
+    const theirs = yield* draftInvoice(other.customerCode, tooling);
+    for (const no of [wrong.invoiceNo, theirs.invoiceNo, creditNoteNo]) {
       yield* link(no).pipe(refusedAs("ValidationFailed"));
     }
 
     // The wrong customer was billed: said so, the other customer's invoice is the right one.
     const elsewhere = yield* rpc.setCreditReplacement({
-      creditNoteNo: credit.invoiceNo,
-      replacementInvoiceNo: other.invoiceNo,
+      creditNoteNo,
+      replacementInvoiceNo: theirs.invoiceNo,
       otherCustomer: true,
     });
-    expect(elsewhere.replacementInvoiceNo).toBe(other.invoiceNo);
+    expect(elsewhere.replacementInvoiceNo).toBe(theirs.invoiceNo);
 
-    const right = yield* bill(customerCode);
+    const right = yield* draftInvoice(customerCode, tooling);
     expect((yield* link(right.invoiceNo)).replacementInvoiceNo).toBe(right.invoiceNo);
     const replaces = rpc
       .getInvoice({ invoiceNo: right.invoiceNo })
       .pipe(Effect.map((i) => i.replacesCreditNos));
-    expect(yield* replaces).toEqual([credit.invoiceNo]);
+    expect(yield* replaces).toEqual([creditNoteNo]);
     yield* link(null);
     expect(yield* replaces).toEqual([]);
   });

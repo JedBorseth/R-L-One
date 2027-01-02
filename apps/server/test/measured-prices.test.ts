@@ -1,57 +1,55 @@
 import { expect } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { draftInvoice, taxedCustomer } from "./office-records.ts";
+import { creditLines, issuedInvoice, newItem, orderItem } from "./records.ts";
+import { day, fixtures, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
 
 /**
  * A price typed per area, weight or pallet is billed by the piece's size, weight or pallet
  * quantity, never as if it were per piece (docs/sales.md, "How a line is priced").
  */
 
-const DUE = "2034-07-15" as IsoDate;
-
 /**
  * A customer with two parts of 32 ft²: a 48" x 96" stock sheet, and an item cut from board of
  * 125 lb per 1,000 ft² (4 lb each), 500 to a pallet.
  */
 const setup = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
-  const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+  const { customerCode } = yield* taxedCustomer(0);
   const sheet = yield* fixtures.boardPart(zz("G"), 768, 1536);
   yield* update("materials", { id: sheet.materialId }, { lbsPerMsf: 125 });
-  const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
-  yield* sql`
-    UPDATE spec_versions
-    SET blank_width_16ths = 768, blank_length_16ths = 1536, pallet_qty = 500,
-        stock_board_part_id = ${sheet.partId}
-    WHERE id = ${specVersionId}
-  `;
-  const itemId = yield* fixtures.finishedPart(specVersionId, customerCode);
-  return { customerCode, sheetId: sheet.partId, itemId, specVersionId, specNo };
-}).pipe(Effect.orDie);
+  const item = yield* newItem({
+    customerCode,
+    version: {
+      blankWidth16ths: 768,
+      blankLength16ths: 1536,
+      palletQty: 500,
+      stockBoardPartId: sheet.partId,
+    },
+  });
+  return { ...item, sheetId: sheet.partId, itemId: item.partId };
+});
+
+/** An invoice line for 1,000 of a part, at a price by some unit. */
+const line = (partId: number, price: number, priceUnitCode: string) => ({
+  description: "ZZ",
+  partId,
+  quantity: 1000,
+  price,
+  priceUnitCode,
+  costPrice: 1,
+});
 
 suite("prices per area, weight and pallet", (it) => {
   it("bills a manual invoice line by what one piece comes to", function* () {
     const { customerCode, sheetId, itemId } = yield* setup;
-    const line = (partId: number, price: number, priceUnitCode: string) => ({
-      description: "ZZ",
-      partId,
-      quantity: 1000,
-      price,
-      priceUnitCode,
-      costPrice: 1,
-    });
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [
-        line(sheetId, 50, "MSF"),
-        line(itemId, 50, "MSF"),
-        line(itemId, 0.05, "FT2"),
-        line(itemId, 800, "PAL"),
-        line(itemId, 0.5, "LB"),
-        line(itemId, 1.6, "EAC"),
-      ],
-    });
+    const invoice = yield* draftInvoice(customerCode, [
+      line(sheetId, 50, "MSF"),
+      line(itemId, 50, "MSF"),
+      line(itemId, 0.05, "FT2"),
+      line(itemId, 800, "PAL"),
+      line(itemId, 0.5, "LB"),
+      line(itemId, 1.6, "EAC"),
+    ]);
     // 32 ft² at $50 per 1,000 ft² is $1.60 each; $800 for 500 too; 4 lb at $0.50 is $2.00.
     expect(invoice.lines.map((l) => [l.price, l.priceUnitCode, l.goodsValue])).toEqual([
       [1600, "THO", 1600],
@@ -66,35 +64,21 @@ suite("prices per area, weight and pallet", (it) => {
   it("refuses a unit when what one piece comes to is not on file", function* () {
     const { customerCode, itemId, specVersionId } = yield* setup;
     yield* update("spec_versions", { id: specVersionId }, { blankWidth16ths: 0, palletQty: 0 });
-    const refused = (priceUnitCode: string, partId?: number) =>
-      rpc
-        .createManualInvoice({
-          customerCode,
-          lines: [
-            {
-              description: "ZZ",
-              quantity: 1000,
-              price: 50,
-              priceUnitCode,
-              costPrice: 1,
-              ...(partId === undefined ? {} : { partId }),
-            },
-          ],
-        })
-        .pipe(Effect.flip);
     for (const [unit, missing] of [
       ["MSF", "blank size"],
       ["LB", "weight"],
       ["PAL", "quantity per pallet"],
     ] as const) {
-      const error = yield* refused(unit, itemId);
-      expect(error._tag).toBe("ValidationFailed");
-      expect(error).toMatchObject({ message: expect.stringContaining(missing) });
+      const sized = line(itemId, 50, unit);
+      yield* draftInvoice(customerCode, [sized]).pipe(refusedAs("ValidationFailed", missing));
       // A line with no part has no size either.
-      expect((yield* refused(unit))._tag).toBe("ValidationFailed");
+      const { partId: _, ...typed } = sized;
+      yield* draftInvoice(customerCode, [typed]).pipe(refusedAs("ValidationFailed"));
     }
     // Nothing about a piece says how many litres it is.
-    expect((yield* refused("LTR", itemId))._tag).toBe("ValidationFailed");
+    yield* draftInvoice(customerCode, [line(itemId, 50, "LTR")]).pipe(
+      refusedAs("ValidationFailed"),
+    );
   });
 
   /** As the old system's table has them: three square metres, two of them called a quantity. */
@@ -117,32 +101,21 @@ suite("prices per area, weight and pallet", (it) => {
         ON CONFLICT (kind, code) DO NOTHING
       `;
     }
-  }).pipe(Effect.orDie);
+  });
 
   it("bills each of the old system's units by what it says, or refuses it", function* () {
     const { customerCode, itemId } = yield* setup;
     yield* importedUnits;
-    const line = (price: number, priceUnitCode: string) => ({
-      description: "ZZ",
-      partId: itemId,
-      quantity: 1000,
-      price,
-      priceUnitCode,
-      costPrice: 1,
-    });
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [
-        line(50, "M2"),
-        line(50, "SQM"),
-        line(50, "SM"),
-        line(0.5, "LBS"),
-        line(500, "TNE"),
-        line(1.6, "EA"),
-        line(1600, "TH"),
-        line(16_000, "TTH"),
-      ],
-    });
+    const invoice = yield* draftInvoice(customerCode, [
+      line(itemId, 50, "M2"),
+      line(itemId, 50, "SQM"),
+      line(itemId, 50, "SM"),
+      line(itemId, 0.5, "LBS"),
+      line(itemId, 500, "TNE"),
+      line(itemId, 1.6, "EA"),
+      line(itemId, 1600, "TH"),
+      line(itemId, 16_000, "TTH"),
+    ]);
     // 32 ft² is 2.973 m², at $50 $148.645 each; 4 lb is 1.814 kg, at $500 a tonne $907.185 per 1,000.
     expect(invoice.lines.map((l) => l.goodsValue)).toEqual([
       148_644.86, 148_644.86, 148_644.86, 2000, 907.19, 1600, 1600, 1600,
@@ -155,7 +128,7 @@ suite("prices per area, weight and pallet", (it) => {
       ["LTR", "litre"],
       ["MTR", "metre"],
     ] as const) {
-      yield* rpc.createManualInvoice({ customerCode, lines: [line(50, unit)] }).pipe(
+      yield* draftInvoice(customerCode, [line(itemId, 50, unit)]).pipe(
         refusedAs("ValidationFailed", {
           message: `Line 1: a price per ${per} can't be worked out for pieces: price it each, per 1,000 or as a lot`,
         }),
@@ -167,48 +140,36 @@ suite("prices per area, weight and pallet", (it) => {
   });
 
   it("bills a charge item set up per pallet by its count of pallets", function* () {
-    const { customerCode } = yield* setup;
-    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
-      price: 45,
-      priceUnit: "PAL",
-    });
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [{ description: "", chargeType, quantity: 3 }],
-    });
+    const { customerCode } = yield* taxedCustomer(0);
+    const perPallet = { price: 45, priceUnit: "PAL" };
+    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), perPallet);
+    const invoice = yield* draftInvoice(customerCode, [
+      { description: "", chargeType, quantity: 3 },
+    ]);
     expect(invoice.lines[0]).toMatchObject({ price: 45, goodsValue: 135 });
   });
 
   it("bills a charge item set up per tonne by its count of tonnes", function* () {
-    const { customerCode } = yield* setup;
+    const { customerCode } = yield* taxedCustomer(0);
     // The old system's table has a tonne as 1,000 (kg); 2 tonnes at $100 came to $0.20.
     const tonne = zz("TNE");
-    yield* sql`
-      INSERT INTO reference_codes (kind, code, description, attributes)
-      VALUES ('unit', ${tonne}, 'ZZ tonne', '{"unitType":"weight","perValue":1000}')
-    `;
-    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), {
-      price: 100,
-      priceUnit: tonne,
-    });
-    const invoice = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [{ description: "", chargeType, quantity: 2 }],
-    });
+    const unit = { unitType: "weight", perValue: 1000 };
+    yield* fixtures.referenceCode("unit", tonne, unit);
+    const perTonne = { price: 100, priceUnit: tonne };
+    const chargeType = yield* fixtures.referenceCode("charge_type", zz("CH"), perTonne);
+    const invoice = yield* draftInvoice(customerCode, [
+      { description: "", chargeType, quantity: 2 },
+    ]);
     expect(invoice.lines[0]).toMatchObject({ price: 100, goodsValue: 200 });
   });
 
   it("amends an issued line to a price per 1,000 ft², and rounds prices to 3 decimals", function* () {
     const { customerCode, sheetId } = yield* setup;
-    const { invoiceNo } = yield* rpc.createManualInvoice({
-      customerCode,
-      lines: [
-        { description: "ZZ sheet", partId: sheetId, quantity: 1000, price: 1 },
-        { description: "ZZ typed", quantity: 100_000, price: 1 },
-      ],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-    const [sheet, typed] = (yield* rpc.getInvoice({ invoiceNo })).lines;
+    const { invoiceNo, lines } = yield* issuedInvoice(customerCode, [
+      { description: "ZZ sheet", partId: sheetId, quantity: 1000, price: 1 },
+      { description: "ZZ typed", quantity: 100_000, price: 1 },
+    ]);
+    const [sheet, typed] = lines;
 
     const amended = yield* rpc.amendIssuedInvoice({
       invoiceNo,
@@ -232,32 +193,17 @@ suite("prices per area, weight and pallet", (it) => {
       .pipe(refusedAs("ValidationFailed"));
 
     // A price credit is to 3 decimals too: 100,000 at 0.012, not 0.0123.
-    const credit = yield* rpc.createCreditNote({
-      invoiceNo,
-      narrative: "ZZ overcharge",
-      goodsBack: "not_returned",
-      lines: [{ invoiceLineId: typed!.id, quantity: 100_000, price: 0.0123 }],
-    });
+    const credit = yield* creditLines(invoiceNo, [[typed!.id, 100_000, 0.0123]]);
     expect(credit.lines[0]).toMatchObject({ price: 0.012, goodsValue: 1200 });
   });
 
   it("orders at a price per 1,000 ft², and prices an item only by the piece", function* () {
     const { customerCode, specNo } = yield* setup;
-    const typed = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      price: 50,
-      priceUnitCode: "MSF",
-      dueOn: DUE,
-    });
+    const perArea = { quantity: 1000, priceUnitCode: "MSF", dueOn: day("2034-07-15") };
+    const typed = yield* orderItem(specNo, { ...perArea, price: 50 });
     expect(typed.line).toMatchObject({ price: 1600, priceUnitCode: "THO", lineValue: 1600 });
     // Without a price the item's own break prices it: 1,000 at 1.50 each.
-    const quoted = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 1000,
-      priceUnitCode: "MSF",
-      dueOn: DUE,
-    });
+    const quoted = yield* orderItem(specNo, perArea);
     expect(quoted.line).toMatchObject({ price: 1500, priceUnitCode: "THO", lineValue: 1500 });
 
     const draft = yield* rpc.createSpec({ customerCode });

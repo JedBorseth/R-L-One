@@ -1,9 +1,20 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type CustomerCode, type IsoDate } from "@rl-one/domain";
+import { businessDate, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { StockLedger } from "../src/shared/index.ts";
+import { addDays } from "../src/production/Calendar.ts";
 import { holdNumbers, SEQUENCE_NAMES } from "../src/shared/Sequences.ts";
+import { draftInvoice, sundryPo, taxedCustomer } from "./office-records.ts";
+import {
+  intoStock,
+  issuedInvoice,
+  newItem,
+  newOperator,
+  newSpec,
+  orderItem,
+  salesOrder,
+  shipLines,
+} from "./records.ts";
 import {
   asRoles,
   fixtures,
@@ -27,11 +38,7 @@ const monthStart = (back: number) => {
   const [year, month] = today.split("-").map(Number) as [number, number];
   return new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 10) as IsoDate;
 };
-const plusDays = (iso: string, days: number) => {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10) as IsoDate;
-};
+const plusDays = (iso: string, days: number) => addDays(iso, days) as IsoDate;
 /** Three months ago to nine on; this month is the first open one once `close` has run. */
 const YEAR = 5051;
 const OPEN = monthStart(0);
@@ -51,14 +58,12 @@ const alone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 /** Makes the calendar with the three months before this one closed. */
-const close = Effect.gen(function* () {
-  return yield* rpc.createAccountingYear({
-    yearNo: YEAR,
-    structure: "months",
-    beginsOn: monthStart(3),
-    firstOpenPeriodNo: 4,
-    closes: 3,
-  });
+const close = rpc.createAccountingYear({
+  yearNo: YEAR,
+  structure: "months",
+  beginsOn: monthStart(3),
+  firstOpenPeriodNo: 4,
+  closes: 3,
 });
 
 /**
@@ -98,32 +103,18 @@ const refusedAsClosed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     expect(yield* figures).toEqual(before);
   });
 
-const newCustomer = Effect.gen(function* () {
-  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-  return (yield* fixtures.customer(zz("C"), { taxCode })) as CustomerCode;
-});
+const newCustomer = taxedCustomer(5).pipe(Effect.map(({ customerCode }) => customerCode));
 
-/** An order line for 100 boxes at 2.00, with 100 in stock at 1.00. */
-const readyLine = (customerCode: CustomerCode) =>
+/** An order line for 100 boxes at 2.00, with 100 in stock at 1.00 since before the month closed. */
+const readyLine = (customerCode: string) =>
   Effect.gen(function* () {
-    const { specNo, specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const { order, line } = yield* rpc.createOrderFromSpec({
-      specNo,
-      quantity: 100,
-      price: 2,
-      dueOn: plusDays(today, 30),
-    });
-    yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 100,
-      unitCost: 1,
-      reference: "test stock",
-      movedOn: SHUT,
-    });
-    return { partId, orderNo: order.orderNo, lineId: line.id };
+    const { partId } = yield* newItem({ customerCode });
+    yield* intoStock(partId, 100, { unitCost: 1, movedOn: SHUT });
+    const { orderNo, lineId } = yield* salesOrder(customerCode, [{ partId, price: 2 }]);
+    return { partId, orderNo, lineId };
   });
+
+const BOXES = [{ description: "ZZ boxes", quantity: 10, price: 2 }];
 
 suite("a closed accounting period", (it) => {
   it.within(alone)(
@@ -183,10 +174,9 @@ suite("a closed accounting period", (it) => {
     "takes no invoice: one dated in it is issued today, and none can be typed there",
     function* () {
       const customerCode = yield* newCustomer;
-      const lines = [{ description: "ZZ boxes", quantity: 10, price: 2 }];
-      const waiting = yield* rpc.createManualInvoice({ customerCode, invoiceDate: SHUT, lines });
-      const counted = yield* rpc.createManualInvoice({ customerCode, invoiceDate: SHUT, lines });
-      yield* rpc.issueInvoices({ invoiceNos: [counted.invoiceNo] });
+      const dated = { invoiceDate: SHUT };
+      const waiting = yield* draftInvoice(customerCode, BOXES, dated);
+      yield* issuedInvoice(customerCode, BOXES, dated);
       const calendar = yield* close;
       // One pending and one issued, both dated before the open month ends.
       expect(calendar).toMatchObject({ pendingInCurrent: expect.any(Number) });
@@ -201,7 +191,7 @@ suite("a closed accounting period", (it) => {
       expect(issued).toMatchObject({ status: "issued", invoiceDate: today, periodNo: 4 });
       expect(yield* figures).toEqual(before);
 
-      yield* refusedAsClosed(rpc.createManualInvoice({ customerCode, invoiceDate: SHUT, lines }));
+      yield* refusedAsClosed(draftInvoice(customerCode, BOXES, dated));
       const { orderNo } = yield* readyLine(customerCode);
       yield* refusedAsClosed(
         rpc.createDeposit({ salesOrderNo: orderNo, of: { percent: 50 }, invoiceDate: SHUT }),
@@ -213,26 +203,14 @@ suite("a closed accounting period", (it) => {
     "keeps an issued invoice's figures and date, though not its words",
     function* () {
       const customerCode = yield* newCustomer;
-      const raise = (invoiceDate: IsoDate) =>
-        Effect.gen(function* () {
-          const { invoiceNo } = yield* rpc.createManualInvoice({
-            customerCode,
-            invoiceDate,
-            lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
-          });
-          yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-          return yield* rpc.getInvoice({ invoiceNo });
-        });
-      const shut = yield* raise(SHUT);
-      const open = yield* raise(today);
+      const shut = yield* issuedInvoice(customerCode, BOXES, { invoiceDate: SHUT });
+      const open = yield* issuedInvoice(customerCode, BOXES, { invoiceDate: today });
       yield* close;
       const amend = (invoiceNo: number, change: object) =>
         rpc.amendIssuedInvoice({ invoiceNo, reason: "ZZ agreed since", ...change });
-      const line = shut.lines[0]!.id;
-      yield* refusedAsClosed(amend(shut.invoiceNo, { lines: [{ invoiceLineId: line, price: 3 }] }));
-      yield* refusedAsClosed(
-        amend(shut.invoiceNo, { lines: [{ invoiceLineId: line, quantity: 9 }] }),
-      );
+      const invoiceLineId = shut.lines[0]!.id;
+      yield* refusedAsClosed(amend(shut.invoiceNo, { lines: [{ invoiceLineId, price: 3 }] }));
+      yield* refusedAsClosed(amend(shut.invoiceNo, { lines: [{ invoiceLineId, quantity: 9 }] }));
       yield* refusedAsClosed(amend(shut.invoiceNo, { invoiceDate: today }));
       yield* refusedAsClosed(amend(open.invoiceNo, { invoiceDate: SHUT }));
       const before = yield* figures;
@@ -241,7 +219,7 @@ suite("a closed accounting period", (it) => {
       const credit = yield* rpc.createCreditNote({
         invoiceNo: shut.invoiceNo,
         narrative: "ZZ price agreed since",
-        lines: [{ invoiceLineId: line, percent: 10 }],
+        lines: [{ invoiceLineId, percent: 10 }],
       });
       yield* rpc.issueInvoices({ invoiceNos: [credit.invoiceNo] });
       expect(yield* figures).toEqual(before);
@@ -250,16 +228,10 @@ suite("a closed accounting period", (it) => {
 
   it.within(alone)("takes no credit note, and keeps the ones it has", function* () {
     const customerCode = yield* newCustomer;
-    const { invoiceNo } = yield* rpc.createManualInvoice({
-      customerCode,
-      invoiceDate: SHUT,
-      lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
-    });
-    yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
-    const invoice = yield* rpc.getInvoice({ invoiceNo });
+    const invoice = yield* issuedInvoice(customerCode, BOXES, { invoiceDate: SHUT });
     const credit = (creditDate: IsoDate) =>
       rpc.createCreditNote({
-        invoiceNo,
+        invoiceNo: invoice.invoiceNo,
         narrative: "ZZ short",
         creditDate,
         lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 1 }],
@@ -294,11 +266,7 @@ suite("a closed accounting period", (it) => {
     const customerCode = yield* newCustomer;
     const { lineId } = yield* readyLine(customerCode);
     const ship = (despatchDate: IsoDate) =>
-      rpc.createDespatch({
-        customerCode,
-        despatchDate,
-        lines: [{ salesOrderLineId: lineId, quantity: 20 }],
-      });
+      shipLines(customerCode, [[lineId, 20]], { despatchDate });
     const gone = yield* ship(SHUT);
     yield* close;
     yield* refusedAsClosed(ship(SHUT));
@@ -339,17 +307,11 @@ suite("a closed accounting period", (it) => {
       });
       yield* close;
       const why = { reasonText: "ZZ found" };
-      yield* refusedAsClosed(rpc.adjustStock({ partId, quantityDelta: 5, movedOn: SHUT, ...why }));
-      yield* refusedAsClosed(
-        rpc.adjustPalletStock({
-          partId,
-          pallets: [],
-          add: { pallets: 1, quantity: 5 },
-          movedOn: SHUT,
-          ...why,
-        }),
-      );
-      yield* refusedAsClosed(rpc.recordWarehouseUse({ partId, quantity: 1, movedOn: SHUT }));
+      const late = { partId, movedOn: SHUT };
+      yield* refusedAsClosed(rpc.adjustStock({ ...late, quantityDelta: 5, ...why }));
+      const add = { pallets: 1, quantity: 5 };
+      yield* refusedAsClosed(rpc.adjustPalletStock({ ...late, pallets: [], add, ...why }));
+      yield* refusedAsClosed(rpc.recordWarehouseUse({ ...late, quantity: 1 }));
 
       const take = yield* rpc.createStocktake({ scope: "material", locationCode });
       const line = take.lines[0]!.id;
@@ -372,13 +334,9 @@ suite("a closed accounting period", (it) => {
     "takes no work keyed late: board issued, boxes booked to stock, kits assembled",
     function* () {
       const customerCode = yield* newCustomer;
-      const { specNo } = yield* fixtures.spec(customerCode);
-      const { line } = yield* rpc.createOrderFromSpec({
-        specNo,
-        quantity: 100,
-        price: 2,
-        dueOn: plusDays(today, 30),
-      });
+      const dueOn = plusDays(today, 30);
+      const { specNo } = yield* newSpec({ customerCode });
+      const { woNo } = yield* orderItem(specNo, { quantity: 100, price: 2, dueOn });
       const board = yield* rpc.createPart({ kind: "other", partNo: zz("B"), sheetCost: 1 });
       const pallet = yield* rpc.adjustStock({
         partId: board.id,
@@ -387,52 +345,26 @@ suite("a closed accounting period", (it) => {
         confirmSharedStock: true,
       });
 
-      const part = yield* fixtures.spec(customerCode);
-      const kit = yield* fixtures.spec(customerCode, { status: "pending" });
+      const part = yield* newItem({ customerCode });
+      const kit = yield* newSpec({ customerCode, status: "pending" });
       yield* rpc.setSpecComponents({
         specNo: kit.specNo,
         components: [{ componentSpecNo: part.specNo, qtyPerKit: 1 }],
       });
       yield* update("spec_versions", { id: kit.specVersionId }, { status: "approved" });
-      yield* (yield* StockLedger).receive({
-        type: "production_receipt",
-        partId: yield* fixtures.finishedPart(part.specVersionId, customerCode),
-        quantity: 10,
-        unitCost: 1,
-        reference: "test stock",
-      });
-      const kits = yield* rpc.createOrderFromSpec({
-        specNo: kit.specNo,
-        quantity: 10,
-        price: 9,
-        dueOn: plusDays(today, 30),
-      });
-      const crewLeadCode = yield* fixtures.referenceCode("operator", zz("O"));
+      yield* intoStock(part.partId, 10);
+      const kits = yield* orderItem(kit.specNo, { quantity: 10, price: 9, dueOn });
+      const crewLeadCode = yield* newOperator;
       yield* close;
 
-      const woNo = line.worksOrderNo!;
       const at = new Date(`${SHUT}T20:00:00Z`);
-      yield* refusedAsClosed(
-        rpc.issueMaterial({
-          woNo,
-          palletId: pallet.id,
-          quantity: 10,
-          substitute: true,
-          issuedAt: at,
-        }),
-      );
+      const issue = { woNo, palletId: pallet.id, quantity: 10, substitute: true, issuedAt: at };
+      yield* refusedAsClosed(rpc.issueMaterial(issue));
       yield* refusedAsClosed(
         rpc.bookToStock({ woNo, quantity: 10, receivedAt: at, reason: "ZZ found" }),
       );
-      yield* refusedAsClosed(
-        rpc.assembleKits({
-          woNo: kits.line.worksOrderNo!,
-          quantity: 10,
-          crewLeadCode,
-          crewSize: 1,
-          assembledAt: at,
-        }),
-      );
+      const kitted = { woNo: kits.woNo, quantity: 10, crewLeadCode, crewSize: 1, assembledAt: at };
+      yield* refusedAsClosed(rpc.assembleKits(kitted));
     },
   );
 
@@ -442,11 +374,9 @@ suite("a closed accounting period", (it) => {
       const supplierCode = yield* fixtures.supplier();
       yield* rpc.updateSupplier({ code: supplierCode, paymentTerms: "Net 30" } as never);
       const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
-      const po = yield* rpc.createPurchaseOrder({
-        type: "sundry",
-        supplierCode,
-        lines: [{ description: "ZZ glue", quantity: 100, unitCode: "EAC", price: 2 }],
-      });
+      const po = yield* sundryPo(supplierCode, [
+        { description: "ZZ glue", quantity: 100, unitCode: "EAC", price: 2 },
+      ]);
       const receive = (receivedOn: IsoDate) =>
         rpc.receiveGoods({
           poNo: po.poNo,
@@ -517,8 +447,8 @@ suite("a closed accounting period", (it) => {
       yield* refusedAsClosed(bill("ZZ-1"));
 
       // What a US$ invoice came to in C$ stays: its PO's rate does.
-      yield* sql`UPDATE purchase_orders SET currency_code = 'USD', exchange_rate = 1.3
-                   WHERE po_no = ${po.poNo}`;
+      const usd = { currencyCode: "USD", exchangeRate: 1.3 };
+      yield* update("purchase_orders", { poNo: po.poNo }, usd);
       yield* refusedAsClosed(rpc.updatePurchaseOrder({ poNo: po.poNo, exchangeRate: 1.4 }));
     },
   );
