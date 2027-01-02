@@ -71,7 +71,7 @@ const ReturnRow = Schema.Struct({
   creditNoteStatus: Schema.NullOr(Schema.String),
   cancelled: Schema.Boolean,
   reopenLines: Schema.Boolean,
-  /** The invoice its goods came off before issue: a credit would give the money back twice. */
+  /** The invoice its goods came off before issue. */
   takenOffInvoiceNo: Schema.NullOr(Schema.Int),
 });
 const readReturnRows = rowsAs(ReturnRow);
@@ -103,7 +103,6 @@ const readCreditLines = rowsOf({
   invoiceLineId: Schema.NullOr(Schema.Int),
 });
 const readIds = rowsOf({ id: Schema.Int });
-/** A line of a return being cancelled, with its order line as it stands now. */
 const readCancelLines = rowsOf({
   salesOrderLineId: Schema.Int,
   orderNo: Schema.Int,
@@ -129,9 +128,9 @@ const REPLACEMENT_WO_NO = `(SELECT max(rw.wo_no) FROM works_orders rw
   WHERE rw.customer_return_line_id = l.id AND rw.status <> 'cancelled')`;
 
 /**
- * How many of what return line `l` (of return `r`, for order line `sol`) scrapped a job could
- * make again: up to what the line still has to ship, less what other returns' jobs are making for
- * it. None once a job does, nor for a kit or an item bought in.
+ * How many of what return line `l` (of return `r`, for order line `sol`) scrapped a job could make
+ * again: up to what the line still has to ship, less what other returns' jobs are making. None once
+ * a job does, nor for a kit or an item bought in.
  */
 const TO_REPLACE = `(CASE
   WHEN l.disposition = 'scrap' AND r.reopen_lines AND r.cancelled_at IS NULL
@@ -147,16 +146,14 @@ const TO_REPLACE = `(CASE
     0)
   ELSE 0 END)::float8`;
 
-/** A quantity to 2 decimals, as stored. */
+/** To 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Goods a customer sends back against a despatch (docs/quote-to-invoice-gaps.md 5.10). In one
- * transaction the return is recorded, each line goes back into stock on a new pallet at what it
- * cost when despatched or is scrapped, and with `reopenLines` the order lines' despatched
- * quantity drops so it can ship again. A credit note is raised from the return
- * (`creditCustomerReturn`) or an existing one linked to it. One recorded by mistake is cancelled,
- * which reverses all of that, until it is credited.
+ * Goods a customer sends back against a despatch (docs/quote-to-invoice-gaps.md 5.10). Each line
+ * goes back into stock on a new pallet, at what it cost when despatched, or is scrapped; with
+ * `reopenLines` it can ship again. One recorded by mistake is cancelled, which reverses all of
+ * that, until it is credited.
  */
 export class CustomerReturns extends Context.Service<CustomerReturns>()(
   "rl-one/despatch/CustomerReturns",
@@ -172,8 +169,8 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
       const sequences = yield* Sequences;
 
       /**
-       * Tells accounts a return waits for its credit note (docs/notifications.md): whoever holds
-       * the Accounts role, or with nobody in it, everyone who may raise credit notes.
+       * A return waits for its credit note (docs/notifications.md): tells whoever holds the
+       * Accounts role, or with nobody in it, everyone who may raise one.
        */
       const tellAccounts = Effect.fn("CustomerReturns.tellAccounts")(function* (
         ret: CustomerReturn,
@@ -233,7 +230,6 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
         LEFT JOIN invoices cn ON cn.id = r.credit_note_id
       `;
 
-      /** The returns' lines, put together with their heads. */
       const withLines = Effect.fnUntraced(function* (heads: ReadonlyArray<typeof HeadRow.Type>) {
         if (heads.length === 0) return [];
         const lines = yield* sql`
@@ -300,7 +296,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
         return found;
       });
 
-      /** A return known to exist. */
+      /** One known to exist. */
       const read = (returnNo: number) => get(returnNo).pipe(Effect.orDie);
 
       const record = Effect.fn("CustomerReturns.record")(function* (
@@ -342,8 +338,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
             return yield* invalid("The return date can't be in the future");
           }
         }
-        // Each line with what has come back of it, on returns and on credit notes that took
-        // goods back themselves, and what it cost when it went out.
+        // What has come back counts returns, and credit notes that took goods back themselves.
         const rows = yield* sql`
           SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
                  sol.order_no AS "orderNo", sol.line_no AS "lineNo", dl.part_id AS "partId",
@@ -425,8 +420,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
         }
 
         if (reopen) {
-          // What came back no longer counts as despatched: the line reopens while less than
-          // its quantity is despatched, and so does its order.
+          // What came back no longer counts as despatched, so the line may reopen.
           const back = new Map<number, number>();
           for (const line of input.lines) {
             const { salesOrderLineId } = byId.get(line.despatchLineId)!;
@@ -452,7 +446,6 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
         return recorded;
       }, atomic(sql));
 
-      /** The return, locked, with the credit note it has now. */
       const lockReturn = (returnNo: number) =>
         sql`
           SELECT r.id, r.despatch_no AS "despatchNo", r.customer_code AS "customerCode",
@@ -465,7 +458,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
           WHERE r.id = ${returnNo}
           FOR UPDATE OF r
         `.pipe(readReturnRows, oneOr(notFound("CustomerReturn", returnNo)));
-      /** Its order lines, locked, so nothing ships, amends or cancels them meanwhile. */
+      /** So nothing ships, amends or cancels them meanwhile. */
       const lockOrderLines = (returnNo: number) => sql`
         SELECT id FROM sales_order_lines WHERE id IN (
           SELECT sales_order_line_id FROM customer_return_lines WHERE return_id = ${returnNo})
@@ -476,7 +469,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
                goods_back IS NOT DISTINCT FROM 'restocked' AS restocked
         FROM invoices`;
 
-      /** Raises a job for each scrapped line still wanted, due `dueOn`. */
+      /** A job for each scrapped line still wanted. */
       const replace = Effect.fn("CustomerReturns.replace")(function* (
         returnNo: number,
         dueOn: IsoDate,
@@ -502,8 +495,8 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
           `.pipe(readToReplace);
           if (!line || line.quantity <= 0) continue;
           const woNo = yield* sequences.next("job");
-          // An order line keeps one job of its own; another for it is split from that one, so
-          // what it makes is held for the line and shipped with it.
+          // An order line has one job of its own; another is split from that, so what it makes is
+          // held for the line.
           yield* jobs.create({
             woNo,
             salesOrderLineId: line.ownWoNo === null ? line.salesOrderLineId : null,
@@ -593,7 +586,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
                 ...charges,
               ],
             },
-            // The return took the goods back already, and says where they went.
+            // The return took the goods back already.
             { onReturn: true },
           )
           .pipe(Effect.catchTag("UnknownReference", Effect.die));
@@ -643,7 +636,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
         return yield* read(returnNo);
       }, atomic(sql));
 
-      /** It needs no credit, and why; null puts it back on the list of returns to credit. */
+      /** `reason` null puts it back on the list of returns to credit. */
       const setNoCredit = Effect.fn("CustomerReturns.setNoCredit")(function* (
         returnNo: number,
         reason: string | null,
@@ -670,7 +663,7 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
       ) {
         const why = reason.trim();
         if (why === "") return yield* invalid("Say why the return is cancelled");
-        // The BOL first, as recording a return on it locks it.
+        // The BOL first, as recording a return locks it.
         yield* sql`
           SELECT despatch_no FROM despatch_notes
           WHERE despatch_no = (SELECT despatch_no FROM customer_returns WHERE id = ${returnNo})
@@ -718,8 +711,8 @@ export class CustomerReturns extends Context.Service<CustomerReturns>()(
           ORDER BY rl.id
         `.pipe(readCancelLines);
         if (ret.reopenLines) {
-          // The goods count as shipped again. Once the line has shipped in their place they
-          // did come back, or it would now have gone out twice.
+          // The goods count as shipped again. Once the line has shipped in their place, they would
+          // have gone out twice.
           const back = new Map<number, number>();
           for (const line of lines) {
             const quantity = qty((back.get(line.salesOrderLineId) ?? 0) + line.quantity);

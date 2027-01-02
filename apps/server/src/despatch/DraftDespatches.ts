@@ -50,13 +50,13 @@ import {
   lockOrderLines,
   notDropShip,
   overUnderPct,
+  requirePlannedTrip,
   SHIP_TO_JSON,
   shippingCustomer,
   shipToAddress,
   withoutUndefined,
 } from "./shipping.ts";
 
-/** A draft's summary columns over `dd` (draft_despatches) and `c` (its customer). */
 const SUMMARY_COLUMNS = `
   dd.draft_no AS "draftNo", dd.status, dd.customer_code AS "customerCode",
   c.name AS "customerName", dd.delivery_address_id AS "deliveryAddressId",
@@ -90,13 +90,13 @@ const PrintedPick = Schema.Struct({
 const readPrintedPicks = rowsAs(PrintedPick);
 
 const readLines = rowsOf(Struct.omit(DraftDespatchLine.fields, ["picks"]));
-/** An instalment was picked for the line, or its quantity that none calls off. */
+/** An instalment was picked, or the quantity none calls off. */
 const callOffNamed = (line: Pick<DraftDespatchLine, "callOffId" | "unscheduled">) =>
   line.callOffId !== null || line.unscheduled;
 /**
- * The pallets to pick each line from (`takePallets`), line by line as a BOL takes them: what one
- * line takes is not offered to the next. `inStock` is what the lines above leave it. The pallets
- * its pick list was printed with come first (`printed`). In walking order.
+ * Line by line as a BOL takes them (`takePallets`), so what one line takes is not offered to the
+ * next, and `inStock` is what the lines above leave. Pallets the pick list was `printed` with come
+ * first. In walking order.
  */
 const picksFor = (
   lines: ReadonlyArray<{ readonly salesOrderLineId: number; readonly quantity: number }>,
@@ -141,12 +141,9 @@ const readTaken = rowsOf({
 });
 const readSeqs = rowsOf({ salesOrderLineId: Schema.Int, seq: Schema.Int });
 const readCallOffs = rowsOf({ id: Schema.Int, lineId: Schema.Int });
-const readTrips = rowsOf({ status: Schema.String });
 /**
- * Draft despatch notes (OrderlineBOX PCKt027 Draft Despatch, PCKt028 Confirm Draft Despatch):
- * a despatch prepared for the warehouse to pick and load, printed, then confirmed as the real
- * despatch, which takes the stock and raises the invoice with every check `createDespatch`
- * makes. A draft moves no stock and bills nothing; one not wanted is cancelled.
+ * Shipments prepared for the warehouse to pick and load, then confirmed as the real despatch
+ * (OrderlineBOX PCKt027, PCKt028). A draft moves no stock and bills nothing.
  */
 export class DraftDespatches extends Context.Service<DraftDespatches>()(
   "rl-one/despatch/DraftDespatches",
@@ -156,7 +153,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
       const sequences = yield* Sequences;
       const despatches = yield* DespatchService;
 
-      /** The board's plan for a draft's lines: with no instalment named, the earliest still owed. */
+      /** With no instalment named, the earliest still owed. */
       const draftPlan = (
         usual: DeliveryWindow,
         lines: ReadonlyArray<{
@@ -194,7 +191,6 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
         `.pipe(readSummaries, Effect.withSpan("DraftDespatches.list"));
       };
 
-      /** The pallets its pick list was last printed with, in the order it named them. */
       const printedPicks = (draftNo: number) =>
         sql`
           SELECT sales_order_line_id AS "salesOrderLineId", pallet_id AS "palletId",
@@ -279,7 +275,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           WHERE ddl.draft_no = ${draftNo}
           ORDER BY ddl.seq
         `.pipe(readLines);
-        // As confirming it would give it: what was keyed on it, else what the board says now.
+        // As confirming it would: what was keyed on it, else what the board says now.
         const { usualWindow, ...draft } = head;
         const plan = yield* draftPlan(
           usualWindow,
@@ -303,7 +299,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           ...draft,
           lines: lines.map((line, i) => ({
             ...line,
-            // A closed draft or line has nothing to pick: it keeps what is there now.
+            // A closed draft or line has nothing to pick.
             inStock: !open || line.closed || line.dropShip ? line.inStock : picks[i]!.inStock,
             picks: picks[i]!.picks,
           })),
@@ -311,7 +307,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           appointment: appointmentFor(plan, keyed),
         } satisfies DraftDespatch;
       });
-      /** A draft known to exist. */
+      /** One known to exist. */
       const read = (draftNo: number) => get(draftNo).pipe(Effect.orDie);
 
       const create = Effect.fn("DraftDespatches.create")(
@@ -342,7 +338,6 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           );
           const shipTo = yield* shipToAddress(sql, deliveryAddressId, customer.code);
 
-          // A call-off named must be the line's own.
           const named = input.lines.filter(
             (l) => l.callOffId !== undefined && l.callOffId !== null,
           );
@@ -375,8 +370,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             shipTo?.name.trim() ?? "",
           );
 
-          // What is already on an open draft is not drafted twice: the same line, unless
-          // both name different call-off instalments.
+          // A line is on one open draft, unless both name different call-off instalments.
           const taken = yield* sql`
             SELECT ddl.draft_no AS "draftNo", ddl.sales_order_line_id AS "salesOrderLineId",
                    ddl.call_off_id AS "callOffId", ddl.call_off_named AS "callOffNamed"
@@ -398,16 +392,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           }
 
           if (input.tripNo !== undefined) {
-            const trip = yield* sql`
-              SELECT status FROM trips WHERE trip_no = ${input.tripNo}
-            `.pipe(readTrips, oneOr(notFound("Trip", input.tripNo)));
-            if (trip.status !== "planned") {
-              return yield* invalidState(
-                "Trip",
-                input.tripNo,
-                "The trip has left: draft without it",
-              );
-            }
+            yield* requirePlannedTrip(sql, input.tripNo, "The trip has left: draft without it");
           }
 
           const groups = input.palletGroups ?? [];
@@ -418,7 +403,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             deliveryAddressId,
             input.deliveryMethod,
           );
-          // What nobody said stays unsaid (JSON leaves it out), for the confirm to fill in.
+          // What nobody said is left out of the JSON, for the confirm to fill in.
           const terms = {
             deliveryMethod: last === null ? input.deliveryMethod : "carrier",
             deliveryWindow: input.deliveryWindow,
@@ -426,8 +411,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             callAhead: input.callAhead,
             callAheadNote: input.callAheadNote,
           };
-          // Kept with the draft, not left for the confirm: the draft shows what the BOL will
-          // say, and a blank typed here stays blank.
+          // Kept now, so the draft shows what the BOL will say, and a blank typed here stays blank.
           const usual =
             (terms.deliveryMethod ?? customer.deliveryMethod) === "carrier"
               ? (last ?? carrierDefaultsFor(customer, shipTo))
@@ -438,8 +422,8 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             freightClass: input.freightClass ?? usual?.freightClass,
             declaredValue: input.declaredValue,
           };
-          // A line left blank goes on pallets nobody has counted yet, so the lines only add
-          // up to the note's count when every one has its own.
+          // A line left blank goes on pallets nobody has counted yet, so the lines make the note's
+          // count only when every one has its own.
           const linePallets = input.lines.map(typedPallets);
           const counted = linePallets.filter((n) => n !== null);
           const palletCount =
@@ -488,7 +472,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
         input: ConfirmDraftDespatchPayload,
       ) {
         const { draftNo } = input;
-        // The despatch's key is the draft's own, so a key can't fetch another despatch.
+        // The draft's own, so a key can't fetch another despatch.
         const idempotencyKey =
           input.idempotencyKey === undefined
             ? undefined
@@ -501,7 +485,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
           WHERE dd.draft_no = ${draftNo}
           FOR UPDATE OF dd
         `.pipe(readStatus, oneOr(notFound("Draft despatch", draftNo)));
-        // A retry of the confirmation that went through returns its despatch.
+        // A retry of the confirmation that went through.
         if (
           state.status === "confirmed" &&
           state.despatchNo !== null &&
@@ -538,7 +522,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             );
           }
         }
-        // Nobody said which pallets were loaded: the ones on the pick list, as many as went.
+        // Where nobody said which were loaded: those on the pick list, as many as went.
         const unsaid = picked.filter((l) => l.pallets === undefined);
         const pickList = picksFor(
           unsaid,
@@ -571,7 +555,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
                   (k) => k.palletId === p.palletId && cents(k.quantity) === cents(p.quantity),
                 ),
               ));
-          // The draft's count is of what was drafted: loaded otherwise, the BOL counts it.
+          // The draft's count is of what was drafted.
           const palletCount =
             line.palletCount ?? (sameQuantity && samePallets ? drafted.palletCount : null);
           return withoutUndefined({
@@ -581,15 +565,13 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
             customerPo: line.customerPo,
             callOffId: callOffNamed(drafted) ? drafted.callOffId : undefined,
             palletCount: palletCount ?? undefined,
-            // As drafted only while the quantity and pallets loaded are.
             palletGroups:
               sameQuantity && palletCount === drafted.palletCount ? drafted.palletGroups : [],
             dropShip: drafted.dropShip,
             pallets: drafted.dropShip ? undefined : palletsLoaded(line),
           });
         });
-        // The pallet breakdown holds what was drafted: it stands only if that is what was
-        // loaded (closing a line short does not change it).
+        // The pallet breakdown stands only if what was drafted was loaded.
         const unchanged =
           input.palletCount === undefined &&
           picked.length === draft.lines.length &&
@@ -658,7 +640,6 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
         return yield* get(draftNo).pipe(Effect.orDie);
       });
 
-      /** Record that an open draft note was printed, now, by the current user. */
       const markPrinted = Effect.fn("DraftDespatches.markPrinted")(function* (draftNo: number) {
         const updated = yield* sql`
           UPDATE draft_despatches SET printed_at = now(), printed_by = ${yield* actorId}
@@ -675,7 +656,7 @@ export class DraftDespatches extends Context.Service<DraftDespatches>()(
               : "The draft is cancelled",
           );
         }
-        // The pallets it names are now the ones somebody is sent to fetch.
+        // The ones somebody is now sent to fetch.
         const picks = draft.lines.flatMap((l) =>
           l.picks.map((p) => ({
             line_id: l.salesOrderLineId,

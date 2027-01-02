@@ -4,7 +4,6 @@ import {
   type CreateDespatchPayload,
   CustomsLine,
   carrierDefaultsFor,
-  DeliveryProblem,
   type DeliveryTerms,
   DespatchableLine,
   DespatchDetail,
@@ -28,7 +27,6 @@ import {
   othersPayFreightText,
   type PageDespatchesPayload,
   PalletGroup,
-  ProofContentType,
   palletsToBill,
   palletTotal,
   type SetDespatchDeliveryPayload,
@@ -129,13 +127,14 @@ import {
   type OrderLineRow,
   overUnderPct,
   reopenOrders,
+  requirePlannedTrip,
   SHIP_TO_JSON,
   shippingCustomer,
   shipToAddress,
   withoutUndefined,
 } from "./shipping.ts";
 
-/** The country BOL `d` ships to: the address it went to, its delivery address's or its customer's. */
+/** Of BOL `d`: the address it went to, else its delivery address, else its customer's. */
 const SHIPS_TO_COUNTRY = `
   coalesce((SELECT ${ADDRESS_COUNTRY("ska")}
             FROM jsonb_to_record(d.kept_address) AS ska(country text, region text)
@@ -144,8 +143,8 @@ const SHIPS_TO_COUNTRY = `
             WHERE sda.id = d.delivery_address_id), ${ADDRESS_COUNTRY("c")})`;
 
 /**
- * SQL: what one of invoice line `l` is billed at, its surcharge and discount included, with the
- * decimals a commercial invoice has room for. Null for a lot, which has no price each.
+ * SQL: one of invoice line `l`, its surcharge and discount included, to the decimals a commercial
+ * invoice has room for. Null for a lot, which has no price each.
  */
 const BILLED_EACH = (l: string) => `
   CASE WHEN NOT ${IS_LOT_UNIT(`${l}.price_unit_code`)}
@@ -153,11 +152,10 @@ const BILLED_EACH = (l: string) => `
                   * (1 + ${l}.plussage_pct / 100) * (1 - ${l}.discount_pct / 100), 7) END`;
 
 /**
- * The goods of BOL `d` for its commercial invoice (`DespatchCustoms`), at what the customer is
- * billed for them, a line's surcharge and discount included: what its invoice `i` comes to for the
- * line, and for goods billed ahead what that invoice charged for one. Goods no invoice bills (made
- * without invoicing) are at the order's price: they are worth that to customs too. A lot, which is
- * billed whole on the first shipment, counts by the share of it shipped.
+ * The goods of BOL `d` for its commercial invoice, at what the customer is billed: what its invoice
+ * `i` comes to for the line, or for goods billed ahead what that invoice charged for one. Goods no
+ * invoice bills are at the order's price, worth that to customs too. A lot, billed whole on the
+ * first shipment, counts by the share of it shipped.
  */
 const CUSTOMS_LINES = `
   SELECT dl.id AS "despatchLineId",
@@ -217,7 +215,6 @@ const CUSTOMS_LINES = `
            END AS each) price
   WHERE dl.despatch_no = d.despatch_no`;
 
-/** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
   d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
   c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
@@ -257,7 +254,6 @@ const SUMMARY_FROM = `
     FROM despatch_lines WHERE despatch_no = d.despatch_no
   ) t ON true`;
 
-/** How `pageDespatches` orders each sort; the despatch number makes every note unique. */
 const despatchNoKey: SortKey<DespatchSummary> = {
   sql: "d.despatch_no",
   type: "int",
@@ -276,14 +272,13 @@ const despatchSortKeys: Record<
 };
 
 /**
- * How many deliveries Shipping's "Ready to ship" counts: open order lines, or each call-off of
- * them, with stock left for them by those due first, or that a supplier delivers direct.
+ * What Shipping's "Ready to ship" counts: open order lines, or each call-off of them, with stock
+ * left for them by those due first, or that a supplier delivers direct.
  */
 export const READY_TO_SHIP_COUNT = `(
   WITH ${FREE_STOCK_CLAIMS()}
   SELECT count(*)::int FROM claims WHERE claims.ready > 0)`;
 
-/** A despatch line with its order line, part and pallets (`dl`). */
 const LINE_SELECT = `
   SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
          sol.line_no AS "lineNo", wo.wo_no AS "woNo",
@@ -349,38 +344,26 @@ const LINE_SELECT = `
 const readDespatchable = rowsAs(
   DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest),
 );
-const deliveryProblem = Schema.NullOr(Schema.toCodecJson(DeliveryProblem));
+const deliveryProblem = Schema.toCodecJson(DespatchDetail.fields.deliveryProblem);
 const readSummaries = rowsOf({ ...DespatchSummary.fields, deliveryProblem });
 const decodeDetail = Schema.decodeUnknownEffect(
   Schema.Struct({
     ...Struct.omit(DespatchDetail.fields, [
       "customs",
       "delivery",
-      "freight",
       "pastDeliveries",
       "proofEmailing",
-      "proofOfDelivery",
-      "proofOnFile",
     ]),
     deliveryProblem,
+    proofOfDelivery: Schema.toCodecJson(DespatchDetail.fields.proofOfDelivery),
+    proofOnFile: Schema.toCodecJson(DespatchDetail.fields.proofOnFile),
     lines: Schema.toCodecJson(Schema.Array(DespatchLine)),
   }),
 );
-/** The columns that the rest of a `DespatchDetail` is put together from. */
 const decodeDetailParts = Schema.decodeUnknownEffect(
   Schema.Struct({
-    proofFileName: Schema.NullOr(Schema.String),
-    proofContentType: Schema.NullOr(ProofContentType),
-    proofSizeBytes: Schema.NullOr(Schema.Int),
-    proofUploadedBy: Schema.NullOr(Schema.String),
-    proofCustomerMaySee: Schema.NullOr(Schema.Boolean),
-    proofOnFileAt: Schema.NullOr(Schema.Date),
-    proofOnFileBy: Schema.NullOr(Schema.String),
     destinationCountry: Schema.String,
     importerTaxNo: Schema.String,
-    freightMethod: Schema.NullOr(FreightLineMethod),
-    freightDescription: Schema.NullOr(Schema.String),
-    freightAmount: Schema.NullOr(Schema.Number),
     ...DeliveryFields,
   }),
 );
@@ -401,17 +384,16 @@ const NO_PREVIEW: DespatchInvoicePreview = {
   currencyCode: "CAD",
   exchangeRate: null,
 };
-/** Carries a preview out of the transaction it was worked out in, which it undoes. */
+/** Undoes the transaction a preview was worked out in, and carries it out. */
 class PreviewUndone extends Data.TaggedError("PreviewUndone")<{
   readonly preview: DespatchInvoicePreview;
 }> {}
 
 const readNos = rowsOf({ despatchNo: Schema.Int });
 
-/** The description of the invoice line that bills a despatch's pallets. */
 const PALLETS_LINE = "Pallets";
 
-/** Invoice line `il` bills a despatch's pallets (`palletCharges`), not goods or a charge. */
+/** Of invoice line `il`. */
 const IS_PALLETS_LINE = `(il.is_charge AND il.description = '${PALLETS_LINE}'
   AND il.sales_order_charge_id IS NULL AND il.despatch_line_id IS NULL)`;
 
@@ -448,19 +430,18 @@ const OpenCallOff = Schema.Struct({
 });
 const readOpenCallOffs = rowsAs(OpenCallOff);
 
-/** A despatch line just written, with its order line and the call-off it delivers. */
 interface ShippedLine {
   readonly despatchLineId: number;
   readonly line: OrderLineRow;
   readonly quantity: number;
-  /** Of `quantity`, what a manual invoice billed ahead: the despatch invoice leaves it off. */
+  /** Of `quantity`, what a manual invoice billed already. */
   readonly billedAhead: number;
   readonly callOff: typeof OpenCallOff.Type | null;
-  /** Pallets typed for the line; null when nobody typed any. */
+  /** Null when nobody typed any. */
   readonly palletCount: number | null;
 }
 
-/** What an order line could ship from: its job's pallets, and its item's free ones. */
+/** `own`: on its job's pallets. */
 const readLineStock = rowsOf({ id: Schema.Int, own: Schema.Number, free: Schema.Number });
 const readCandidates = rowsOf({ id: Schema.Int, quantity: Schema.Number });
 const readLinePallets = rowsOf({ salesOrderLineId: Schema.Int, ...LinePallet.fields });
@@ -473,27 +454,24 @@ const readCharges = rowsOf({
 });
 const readHeads = rowsOf({ status: Schema.String, despatchDate: IsoDate });
 const readCancelLines = rowsOf({
-  id: Schema.Int,
   salesOrderLineId: Schema.Int,
   orderNo: Schema.Int,
 });
 const readUnpaidOrders = rowsOf({ orderNo: Schema.Int, partPaid: Schema.Boolean });
 const readCancelPallets = rowsOf({ palletId: Schema.Int, quantity: Schema.Number });
 
-/** Ends an invoice line whose lot price an earlier despatch of the order line billed. */
 const LOT_BILLED_NOTE = " (lot price already invoiced)";
 
 const readIds = rowsOf({ id: Schema.Int });
 const readBilledAhead = rowsOf({ id: Schema.Int, left: Schema.Number });
 
 const readDropShip = rowsOf({ id: Schema.Int, supply: Schema.NullOr(DropShipSupply) });
-const readTrips = rowsOf({ status: Schema.String });
 
 /**
- * The order a BOL takes pallets `pa` in for order line `sol` when nobody says which were loaded:
- * the line's job pallets first, then free pallets of the part, oldest first. Of the free ones,
- * those bought for this line go first and those bought for another line last. Pallets named on
- * another open draft's printed pick list (`draftPick`) come after all of these.
+ * The order pallets `pa` are taken in for order line `sol` when nobody says which were loaded: the
+ * line's job pallets, then free ones, oldest first; of those, bought for this line first and for
+ * another line last. Pallets on another open draft's printed pick list (`draftPick`) come after all
+ * of these.
  */
 const PICK_JOINS = `
   LEFT JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
@@ -505,7 +483,7 @@ const PICK_ORDER = `
         WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
   pa.created_at, pa.id`;
 
-/** The other open draft whose printed pick list names pallet `pa`, if one does. */
+/** The open draft, other than `own`, whose printed pick list names pallet `pa`. */
 const draftPick = (own: number | null) => `
   LEFT JOIN LATERAL (
     SELECT min(k.draft_no) AS draft_no FROM draft_despatch_picks k
@@ -516,7 +494,6 @@ const draftPick = (own: number | null) => `
 /** On the movement that frees what a job made over, once BOL `despatchNo` closes its line. */
 const oversFreedBy = (despatchNo: number) => `BOL ${despatchNo}: made over the order`;
 
-/** Despatch notes: stock off pallets, order lines closed, the invoice raised. */
 export class DespatchService extends Context.Service<DespatchService>()(
   "rl-one/despatch/DespatchService",
   {
@@ -657,7 +634,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
       };
 
       const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
-      /** The filters both lists of BOLs take. */
       const listFilters = (input: ListDespatchesPayload | PageDespatchesPayload) =>
         given(
           input.customerCode !== undefined && sql`d.customer_code = ${input.customerCode}`,
@@ -722,7 +698,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
         `.pipe(readSummaries, Effect.map(paging.page), Effect.withSpan("DespatchService.page"));
       };
 
-      /** The despatch with its lines and both addresses, in one statement. */
       const get = Effect.fn("DespatchService.get")(function* (despatchNo: number) {
         const [row] = yield* sql`
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
@@ -741,12 +716,15 @@ export class DespatchService extends Context.Service<DespatchService>()(
                    AS "orderInstructions",
                  d.pro_number AS "proNumber", d.freight_bill_to AS "freightBillTo",
                  d.freight_class AS "freightClass", d.declared_value::float8 AS "declaredValue",
-                 pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
-                 pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
-                 CASE WHEN ${sql.literal(IS_DRIVERS_RECEIPT("pr"))} THEN NULL
-                      ELSE pr.customer_may_see END AS "proofCustomerMaySee",
-                 rfp.name AS "readyForPickupBy", d.proof_on_file_at AS "proofOnFileAt",
-                 pof.name AS "proofOnFileBy", d.driver_note AS "driverNote",
+                 CASE WHEN pr.despatch_no IS NOT NULL THEN json_build_object(
+                   'fileName', pr.file_name, 'contentType', pr.content_type,
+                   'sizeBytes', pr.size_bytes, 'uploadedBy', pu.name, 'uploadedAt', pr.uploaded_at,
+                   'customerMaySee', CASE WHEN ${sql.literal(IS_DRIVERS_RECEIPT("pr"))} THEN NULL
+                                          ELSE pr.customer_may_see END) END AS "proofOfDelivery",
+                 CASE WHEN d.proof_on_file_at IS NOT NULL
+                      THEN json_build_object('at', d.proof_on_file_at, 'by', pof.name)
+                 END AS "proofOnFile",
+                 rfp.name AS "readyForPickupBy", d.driver_note AS "driverNote",
                  d.appointment, d.board_tags AS "boardTags",
                  d.customer_notified AS "customerNotified",
                  d.invoice_sent_first AS "invoiceSentFirst",
@@ -761,9 +739,10 @@ export class DespatchService extends Context.Service<DespatchService>()(
                  ${sql.literal(SHIPS_TO_COUNTRY)} AS "destinationCountry",
                  c.tax_number AS "importerTaxNo",
                  ${sql.literal(jsonRows(CUSTOMS_LINES, 'x."despatchLineId"'))} AS "customsLines",
-                 d.freight_method AS "freightMethod",
-                 d.freight_description AS "freightDescription",
-                 d.freight_amount::float8 AS "freightAmount",
+                 CASE WHEN d.freight_method IS NOT NULL AND d.freight_amount IS NOT NULL
+                      THEN json_build_object('method', d.freight_method,
+                                             'description', coalesce(d.freight_description, ''),
+                                             'amount', d.freight_amount::float8) END AS freight,
                  ${sql.literal(DELIVERY_COLUMNS)},
                  ${sql.literal(PAST_DELIVERIES_COLUMN)},
                  ${sql.literal(PROOF_EMAILING_COLUMNS)},
@@ -783,30 +762,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
         const customsLines = detail.crossBorder ? yield* decodeCustomsLines(row.customsLines) : [];
         return {
           ...detail,
-          proofOfDelivery:
-            detail.proofUploadedAt !== null &&
-            parts.proofFileName !== null &&
-            parts.proofContentType !== null &&
-            parts.proofSizeBytes !== null
-              ? {
-                  fileName: parts.proofFileName,
-                  contentType: parts.proofContentType,
-                  sizeBytes: parts.proofSizeBytes,
-                  uploadedBy: parts.proofUploadedBy,
-                  uploadedAt: detail.proofUploadedAt,
-                  customerMaySee: parts.proofCustomerMaySee,
-                }
-              : null,
           delivery: deliveryOf(parts),
           pastDeliveries: yield* decodePastDeliveries(row.pastDeliveries),
-          freight:
-            parts.freightMethod === null || parts.freightAmount === null
-              ? null
-              : {
-                  method: parts.freightMethod,
-                  description: parts.freightDescription ?? "",
-                  amount: parts.freightAmount,
-                },
           customs: detail.crossBorder
             ? {
                 destinationCountry: parts.destinationCountry,
@@ -822,13 +779,9 @@ export class DespatchService extends Context.Service<DespatchService>()(
               }
             : null,
           proofEmailing: yield* proofEmailingOf(row),
-          proofOnFile:
-            parts.proofOnFileAt === null
-              ? null
-              : { at: parts.proofOnFileAt, by: parts.proofOnFileBy },
         } satisfies DespatchDetail;
       });
-      /** A BOL known to exist. */
+      /** One known to exist. */
       const read = (despatchNo: number) => get(despatchNo).pipe(Effect.orDie);
       const lockHead = (despatchNo: number) =>
         sql`
@@ -837,9 +790,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
         `.pipe(readHeads, oneOr(notFound("Despatch", despatchNo)));
 
       /**
-       * Refuses lines that together want more of an item than there is, saying how much they want
-       * and how much they could have. Taken line by line, the first would get it all and the next
-       * be told there is none. Lines with their pallets named are checked against those.
+       * Refuses lines that together want more of an item than there is: taken line by line, the
+       * first would get it all and the next be told there is none.
        */
       const checkStock = Effect.fn("DespatchService.checkStock")(function* (
         lines: ReadonlyArray<{ readonly line: OrderLineRow; readonly quantity: number }>,
@@ -885,9 +837,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
       });
 
       /**
-       * The pallets each of these order lines can ship from, in the order they are taken when
-       * nobody says which were loaded. `forDraft`: the draft asking, whose own pick list is not
-       * another's.
+       * In the order they are taken when nobody says which were loaded. `forDraft`: the draft
+       * asking, whose own pick list is not another's.
        */
       const linePallets = Effect.fn("DespatchService.linePallets")(function* (
         salesOrderLineIds: ReadonlyArray<number>,
@@ -918,7 +869,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
         }));
       });
 
-      /** Take `line`'s quantity from pallets and record them on the despatch line. */
       const takeStock = Effect.fn("DespatchService.takeStock")(function* (
         despatchNo: number,
         despatchDate: IsoDate,
@@ -926,7 +876,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
         line: OrderLineRow,
         request: CreateDespatchPayload["lines"][number],
       ) {
-        // The stock leaves on the BOL's date, whenever it is keyed.
+        // On the BOL's date, whenever it is keyed.
         const note = { reference: `BOL ${despatchNo}`, movedOn: despatchDate };
         const record = (pallets: ReadonlyArray<{ palletId: number; quantity: number }>) => sql`
           INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
@@ -1006,10 +956,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
       });
 
       /**
-       * What a despatch's pallets cost the customer (docs/quoting.md, "The pallet charge"): the
-       * pallets each line really went on (`palletsToBill`) at its order line's price, one row per
-       * order and price. Free lines, lines with no pallet charge and "make only" lines, which
-       * are not invoiced, bill none.
+       * The pallets each line really went on (`palletsToBill`) at its order line's price, one row
+       * per order and price (docs/quoting.md, "The pallet charge"). "Make only" lines bill none.
        */
       const palletCharges = Effect.fn("DespatchService.palletCharges")(function* (
         lines: Effect.Success<ReturnType<typeof billingLines>>,
@@ -1047,13 +995,10 @@ export class DespatchService extends Context.Service<DespatchService>()(
         `.pipe(readBillingLines);
 
       /**
-       * The despatch's invoice, with the same number: one line per despatch line, each with
-       * its order and PO, then the pallets each order's lines went on (`palletCharges`), then the
-       * charges of the orders billed. "Make only" lines
-       * (`works_only`) are made without invoicing: they ship with no invoice line, and a
-       * despatch with nothing to bill raises no invoice. What a manual invoice billed ahead is
-       * left off: a line billed ahead in full has no invoice line, though its pallets are billed (docs/departures.md,
-       * "Manual invoices from an open order").
+       * One line per despatch line, then the pallets each order's lines went on, then the charges
+       * of the orders billed. "Make only" lines (`works_only`) have no invoice line, and a despatch
+       * with nothing to bill no invoice. Goods a manual invoice billed ahead are left off, though
+       * their pallets are billed (docs/departures.md, "Manual invoices from an open order").
        */
       const raiseInvoice = Effect.fn("DespatchService.raiseInvoice")(function* (input: {
         readonly despatchNo: number;
@@ -1065,13 +1010,13 @@ export class DespatchService extends Context.Service<DespatchService>()(
         readonly invoiceDate: string;
         readonly narrative: string;
         readonly shipped: ReadonlyArray<ShippedLine>;
-        /** The consignment's pallets, as the BOL totals them; null when not recorded. */
+        /** Null when not recorded. */
         readonly palletCount: number | null;
         readonly lotBilled: ReadonlySet<number>;
       }) {
         const sold = input.shipped.filter((s) => s.line.orderType !== "works_only");
         // An order with no PO of its own goes by its lines' when they share one, as when it was
-        // keyed on them while shipping (`fillCustomerPo`).
+        // keyed while shipping (`fillCustomerPo`).
         const orderPo = new Map(
           sold.map(({ line }) => {
             const pos = new Set(
@@ -1090,8 +1035,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
           ORDER BY order_no, id
           FOR UPDATE
         `.pipe(readCharges);
-        // The pallets go on the despatch's invoice even when a manual invoice billed the goods
-        // ahead: it billed what was ordered, not what this load went on.
+        // Billed even when a manual invoice billed the goods ahead: it billed what was ordered, not
+        // what this load went on.
         const pallets = yield* palletCharges(
           input.shipped.map(({ line, despatchLineId, palletCount }) => ({
             ...line,
@@ -1102,8 +1047,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
         );
         if (billed.length === 0 && charges.length === 0 && pallets.length === 0) return;
 
-        // The header names the order and its PO when there is only one order, else the PO
-        // every line shares, if any; each line names its own order and PO either way.
+        // The header's: the order's when there is only one, else the PO every line shares, if any.
         const pos = new Set(sold.map((s) => s.line.customerPo));
         const headerPo =
           orderNos.length === 1
@@ -1186,26 +1130,18 @@ export class DespatchService extends Context.Service<DespatchService>()(
         yield* invoices.applyDeposits(taxed.invoiceId);
       });
 
-      /**
-       * Put a new BOL on the trip whose drops it despatches, as its last stop: only a trip
-       * still planned, and only a despatch going on our own truck.
-       */
+      /** As its last stop. */
       const joinTrip = Effect.fn("DespatchService.joinTrip")(function* (
         tripNo: number,
         despatchNo: number,
         deliveryMethod: string,
       ) {
-        const [trip] = yield* sql`
-          SELECT status FROM trips WHERE trip_no = ${tripNo} FOR UPDATE
-        `.pipe(readTrips);
-        if (!trip) return yield* notFound("Trip", tripNo);
-        if (trip.status !== "planned") {
-          return yield* invalidState(
-            "Trip",
-            tripNo,
-            "The trip has left: ship without it and put the BOL on another trip",
-          );
-        }
+        yield* requirePlannedTrip(
+          sql,
+          tripNo,
+          "The trip has left: ship without it and put the BOL on another trip",
+          { lock: true },
+        );
         if (deliveryMethod !== "own_truck") {
           return yield* invalid("Only a shipment going on our own truck can go on a trip");
         }
@@ -1215,10 +1151,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
           FROM trip_stops WHERE trip_no = ${tripNo}
         `;
       });
-      /**
-       * A BOL number keyed by hand: unused, and below the next number the series gives, so the
-       * series never runs into it.
-       */
+      /** Unused, and below the next number of the series, so the series never runs into it. */
       const manualNumber = Effect.fn("DespatchService.manualNumber")(function* (no: number) {
         const [taken] = yield* sql`
           SELECT despatch_no AS "despatchNo" FROM despatch_notes WHERE despatch_no = ${no}
@@ -1241,7 +1174,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
         function* (input: CreateDespatchPayload) {
           yield* holdNumbers(sql, "bol", "invoice");
           if (input.idempotencyKey !== undefined) {
-            // Serialise retries of one request, then return the despatch already made.
+            // A retry waits for the first, then gets the despatch it made.
             yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`despatch:${input.idempotencyKey}`}))`;
             const [existing] = yield* sql`
               SELECT despatch_no AS "despatchNo" FROM despatch_notes
@@ -1255,7 +1188,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             key: input.customerCode,
           });
           const customer = yield* shippingCustomer(sql, input.customerCode);
-          // On stop: only with a credit override (PCKs017), used up by this despatch.
+          // Only with a credit override (PCKs017), used up by this despatch.
           if (
             customer.creditStatus === "on_stop" &&
             !(yield* claimCreditOverride(sql, customer.code, "despatch"))
@@ -1292,9 +1225,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
               `Order lines ${a.orderNo}/${a.lineNo} and ${b.orderNo}/${b.lineNo} go to different delivery addresses: ship them separately`,
           );
 
-          // One invoice is in one currency: its orders'. Their prices were fixed in it when
-          // each line was entered and are billed as they are, never converted again
-          // (docs/sales.md, "Orders in US dollars").
+          // One invoice is in one currency. Prices were fixed in the order's when it was entered
+          // and are billed as they are (docs/sales.md, "Orders in US dollars").
           const [first] = orderLines;
           const other = orderLines.find((l) => l.currencyCode !== first!.currencyCode);
           if (first && other) {
@@ -1312,11 +1244,10 @@ export class DespatchService extends Context.Service<DespatchService>()(
           const rules = shippingRulesFor(customer, shipTo);
           const stop = shippingStop(rules, input);
           if (stop !== null) return yield* invalid(stop);
-          // Lines whose lot price (one sum for the line) an invoice not void has billed.
-          // Read once the lines are locked, so two first despatches can't both bill it.
-          // A lot whose goods all came back on credit notes (price credits bring none
-          // back) is billed again: the goods that ship next replace the ones returned,
-          // and would otherwise go out for nothing.
+          // Lines whose lot price an invoice has billed, read once they are locked, so two first
+          // despatches can't both bill it. A lot whose goods all came back on credit notes is
+          // billed again: the goods that ship next replace them, and would otherwise go out for
+          // nothing.
           const billed = yield* sql`
             SELECT il.sales_order_line_id AS id
             FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
@@ -1328,17 +1259,15 @@ export class DespatchService extends Context.Service<DespatchService>()(
             HAVING sum(${sql.literal(KEPT_QTY("il"))}) > 0
           `.pipe(readIds);
           const lotBilled = new Set(billed.map((line) => line.id));
-          // What manual invoices billed ahead on each line and no despatch has shipped yet:
-          // this despatch uses it up first and bills only the rest. Read, like the lots, once
-          // the lines are locked.
+          // Billed ahead on manual invoices and not shipped yet: used up first, so only the rest is
+          // billed.
           const ahead = yield* sql`
             SELECT l.id, ${sql.literal(BILLED_AHEAD_LEFT("l.id"))}::float8 AS left
             FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
           `.pipe(readBilledAhead);
           const aheadLeft = new Map(ahead.map((row) => [row.id, Math.max(cents(row.left), 0)]));
 
-          // Call-off instalments still to deliver, earliest first, for the lines with a
-          // schedule (go-live questionnaire S6, 2026-12-14).
+          // Earliest first (go-live questionnaire S6, 2026-12-14).
           const openCallOffs = yield* sql`
             SELECT co.id, co.sales_order_line_id AS "lineId", co.seq, co.reference,
                    (co.quantity - ${sql.literal(CALL_OFF_DESPATCHED)})::float8 AS outstanding
@@ -1354,7 +1283,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               callOffId === undefined ? c.outstanding > 0 : c.id === callOffId,
             );
             if (callOffId === null) {
-              // The quantity no instalment calls off: there must be some.
+              // Meant for the quantity no instalment calls off: there must be some.
               const line = byId.get(salesOrderLineId);
               const owed = ofLine.reduce((sum, c) => sum + Math.max(cents(c.outstanding), 0), 0);
               if (
@@ -1394,7 +1323,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
           for (const request of input.lines) {
             yield* checkLine(byId.get(request.salesOrderLineId), request, customer.code, pct);
           }
-          /** The order line a request ships, once all of them are known to be there. */
+          /** Once all of them are known to be there. */
           const lineOf = (request: (typeof input.lines)[number]) =>
             byId.get(request.salesOrderLineId)!;
           yield* checkStock(
@@ -1403,7 +1332,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               .map((l) => ({ line: lineOf(l), quantity: l.quantity })),
           );
 
-          // Closing a line short ends it, so not while other call-offs are still to deliver.
+          // Closing a line short ends it, so not while other call-offs are to deliver.
           for (const request of input.lines) {
             if (request.completeLine !== true) continue;
             const line = lineOf(request);
@@ -1425,8 +1354,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
             byId.set(line.id, line);
           }
 
-          // A drop-ship goes from the supplier straight to the customer: only a line bought on
-          // a back-to-back PO delivered to the customer, and no pallets of ours.
+          // From the supplier straight to the customer: only a line bought on a back-to-back PO
+          // delivered there, and no pallets of ours.
           const dropShips = input.lines.filter((l) => l.dropShip === true);
           if (dropShips.length > 0) {
             const pos = yield* sql`
@@ -1448,7 +1377,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
                   `${supplierNotSentText(supply)}. Send the PO first, or say that the supplier has the order`,
                 );
               }
-              // The BOL and the invoice say what went: no more than the supplier delivered.
+              // The BOL and the invoice say what went.
               if (
                 supply.delivered !== null &&
                 supply.delivered > 0 &&
@@ -1476,8 +1405,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
               `The pallet groups make ${grouped} pallets, not ${input.palletCount}`,
             );
           }
-          // The consignment's own count, given for all of it. The lines' counts are not one:
-          // a line left blank counts the stock pallets it is taken from, known below.
+          // Given for all of it. The lines' counts are not one: a line left blank counts the stock
+          // pallets it is taken from, known below.
           const palletCount = input.palletCount ?? grouped;
           yield* checkTotalPallets(palletCount, input.lines.map(typedPallets));
 
@@ -1486,7 +1415,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               ? yield* sequences.next("bol")
               : yield* manualNumber(input.despatchNo);
           if (moving) {
-            // A line with a ship-to of its own moves by itself; its order's others stay.
+            // A line with a ship-to of its own moves by itself, and its order's others stay.
             const own = orderLines.filter((l) => l.ownShipTo).map((l) => l.id);
             const following = orderLines.filter((l) => !l.ownShipTo).map((l) => l.orderNo);
             if (own.length > 0) {
@@ -1518,8 +1447,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
             callAhead: input.callAhead ?? customer.callAhead,
             callAheadNote: input.callAheadNote ?? customer.callAheadNote,
           };
-          // A carrier BOL starts with the carrier the order's last one went by, else the
-          // ship-to's usual carrier details, else the customer's.
+          // The carrier the order's last BOL went by, else the ship-to's usual details, else the
+          // customer's.
           const usual =
             terms.deliveryMethod === "carrier"
               ? (last ?? carrierDefaultsFor(customer, shipTo))
@@ -1555,9 +1484,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
           const { despatchDate } = head!;
           yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
 
-          // A price is the one of the day the goods ship: an order entered before a customer
-          // increase bills it from its date (docs/departures.md, "Price increases apply by
-          // ship date"). A lot already billed has no price left to raise.
+          // An order entered before a customer increase bills it from its date (docs/departures.md,
+          // "Price increases apply by ship date"). A lot already billed has no price left to raise.
           const increased = yield* openOrders.ship(
             ids.filter((id) => !lotBilled.has(id)),
             despatchDate,
@@ -1571,12 +1499,12 @@ export class DespatchService extends Context.Service<DespatchService>()(
               request.completeLine === true ||
               cents(line.despatchedQty) + cents(request.quantity) >= cents(line.quantity);
             const callOff = callOffFor.get(line.id) ?? null;
-            // Made without invoicing: nothing to bill, so nothing billed ahead to use.
+            // Made without invoicing: nothing to bill.
             const billedAhead =
               line.orderType === "works_only"
                 ? 0
                 : Math.min(cents(request.quantity), aheadLeft.get(line.id) ?? 0) / 100;
-            // What the order line was at before this BOL raised it, for the BOL to put back.
+            // For a cancelled BOL to put back.
             const raisedFrom = increased.get(line.id)?.raisedFrom ?? null;
             const [despatchLine] = yield* sql`
               INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
@@ -1609,8 +1537,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
               palletCount: typedPallets(request),
             });
           }
-          // With no count of its own, the BOL goes on its lines' pallets: those typed, and
-          // the stock pallets of the lines left blank. With none typed, none is recorded.
+          // Its lines' pallets: those typed, and the stock pallets of the lines left blank. With
+          // none typed, none is recorded.
           if (palletCount === null && shipped.some((s) => s.palletCount !== null)) {
             yield* sql`
               UPDATE despatch_notes
@@ -1624,7 +1552,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             `;
           }
 
-          // What a finished job made over an order line now done with is anyone's to use.
+          // What a finished job made over a line now done with is anyone's to use.
           yield* freeOvers(sql, ledger, {
             of: { lineIds: ids },
             reference: oversFreedBy(despatchNo),
@@ -1645,8 +1573,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             currencyCode: first?.currencyCode ?? customer.currencyCode,
             exchangeRate,
             deliveryAddressId,
-            // Tax follows where the goods go: the delivery address's code or its province's,
-            // else the customer's (docs/departures.md, "Tax codes come from a table by
+            // Tax follows where the goods go (docs/departures.md, "Tax codes come from a table by
             // province").
             taxCode: (shipTo ?? customer).taxCode,
             invoiceDate: despatchDate,
@@ -1655,7 +1582,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             palletCount,
             lotBilled,
           });
-          // Freight as given, or what the freight settings give (docs/transport.md).
+          // Omitted: what the freight settings give (docs/transport.md).
           yield* freight.applyToDespatch(despatchNo, input.freight, {
             creating: true,
             ...withoutUndefined({ reason: input.freightReason }),
@@ -1667,8 +1594,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
       );
 
       /**
-       * What the invoice of `create(input)` would come to, worked out by making the shipment and
-       * undoing it, so it is the figure the invoice will show. Null when it could not be made.
+       * Worked out by making the shipment and undoing it, so it is the figure the invoice will
+       * show. Null when it can't be made.
        */
       const previewInvoice = Effect.fn("DespatchService.previewInvoice")(
         function* (input: CreateDespatchPayload) {
@@ -1691,14 +1618,13 @@ export class DespatchService extends Context.Service<DespatchService>()(
                      AS "palletTotal"
             FROM invoices i WHERE i.despatch_no = ${made.despatchNo} AND i.type = 'invoice'
           `.pipe(readPreviews);
-          // Undoes it all: nothing shipped, no number used, no one told.
           return yield* new PreviewUndone({ preview: invoice ?? NO_PREVIEW });
         },
         sql.withTransaction,
         holdAfterCommit,
         Effect.as(NO_PREVIEW),
         Effect.catchTag("PreviewUndone", ({ preview }) => Effect.succeed(preview)),
-        // The lines can't ship as entered: the dialog says why when it is asked to ship them.
+        // They can't ship as entered: the dialog says why when it is asked to ship them.
         Effect.catchCause((cause) =>
           Cause.hasDies(cause)
             ? Effect.logWarning("Invoice not previewed", cause).pipe(Effect.as(NO_PREVIEW))
@@ -1707,16 +1633,15 @@ export class DespatchService extends Context.Service<DespatchService>()(
       );
 
       /**
-       * Lot prices billed on invoice `voidedId`, now void, move to the earliest invoice of the
-       * same order line still pending, so cancelling a first delivery does not lose them. With
-       * none pending, the line's next despatch bills them.
+       * Lot prices on invoice `voidedId`, now void, move to the earliest pending invoice of the
+       * same order line, so cancelling a first delivery does not lose them. With none pending, the
+       * line's next despatch bills them.
        */
       const moveLotPrices = Effect.fn("DespatchService.moveLotPrices")(function* (
         voidedId: number,
       ) {
-        // Lock the pending invoices first (in number order, as issuing does), so the update
-        // below, a fresh statement, sees one an issue committed meanwhile as issued and
-        // leaves it alone.
+        // Locked first, in number order as issuing does, so the update below sees one issued
+        // meanwhile as issued and leaves it alone.
         yield* sql`
           SELECT i.id FROM invoices i
           WHERE i.status = 'pending'
@@ -1777,33 +1702,31 @@ export class DespatchService extends Context.Service<DespatchService>()(
 
           const reference = `Cancel BOL ${despatchNo}`;
           const lines = yield* sql`
-            SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo"
+            SELECT dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo"
             FROM despatch_lines dl JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
             WHERE dl.despatch_no = ${despatchNo}
             ORDER BY sol.id, dl.id
             FOR UPDATE OF sol
           `.pipe(readCancelLines);
-          for (const line of lines) {
-            const pallets = yield* sql`
-              SELECT pallet_id AS "palletId", quantity::float8 AS quantity
-              FROM despatch_pallets WHERE despatch_line_id = ${line.id}
-              ORDER BY pallet_id
-            `.pipe(readCancelPallets);
-            for (const pallet of pallets) {
-              yield* ledger.addToPallet({
-                ...pallet,
-                type: "adjustment",
-                reference,
-                reasonText: reason,
-                // Back today, but not before the day the BOL took them.
-                movedOn: laterDate(businessDate(), head.despatchDate),
-              });
-            }
+          const pallets = yield* sql`
+            SELECT dp.pallet_id AS "palletId", dp.quantity::float8 AS quantity
+            FROM despatch_pallets dp JOIN despatch_lines dl ON dl.id = dp.despatch_line_id
+            WHERE dl.despatch_no = ${despatchNo}
+            ORDER BY dl.sales_order_line_id, dl.id, dp.pallet_id
+          `.pipe(readCancelPallets);
+          for (const pallet of pallets) {
+            yield* ledger.addToPallet({
+              ...pallet,
+              type: "adjustment",
+              reference,
+              reasonText: reason,
+              // Back today, but not before the day the BOL took them.
+              movedOn: laterDate(businessDate(), head.despatchDate),
+            });
           }
-          // Each order line's despatched quantity is what its other live despatches
-          // shipped, less what came back from them on returns that reopened it; it reopens
-          // whenever anything is left to ship, whichever despatch closed it. A cancelled
-          // order line stays cancelled.
+          // What the line's other live despatches shipped, less what came back from them on returns
+          // that reopened it. It reopens whenever anything is left to ship, whichever despatch
+          // closed it, unless it was cancelled.
           const lineIds = [...new Set(lines.map((line) => line.salesOrderLineId))];
           if (lineIds.length > 0) {
             yield* sql`
@@ -1860,8 +1783,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             `;
             yield* moveLotPrices(locked.id);
           }
-          // A cancelled despatch goes nowhere: it comes off its trip. Trips it came back
-          // from keep their stop.
+          // Off its trip. Trips it came back from keep their stop.
           yield* sql`
             DELETE FROM trip_stops
             WHERE despatch_no = ${despatchNo} AND not_delivered_id IS NULL
@@ -1873,7 +1795,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             WHERE despatch_no = ${despatchNo}
           `;
           yield* openOrders.unship(despatchNo);
-          // What the supplier delivered goes to the order lines' other BOLs now.
+          // Now for the order lines' other BOLs.
           const direct = yield* sql`
             SELECT DISTINCT sales_order_line_id AS id FROM despatch_lines
             WHERE despatch_no = ${despatchNo} AND drop_ship
@@ -1889,7 +1811,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
         Effect.flatMap(read),
       );
 
-      /** Print the note blind or not; only a confirmed despatch has a note to print. */
       const setBlind = Effect.fn("DespatchService.setBlind")(function* (
         despatchNo: number,
         blind: boolean,
@@ -1918,9 +1839,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
       });
 
       /**
-       * Bill the pallets a pending invoice's BOL now goes on: each "Pallets" line keeps its
-       * place, tax and PO and takes the new count, at the price it has. An order that had no
-       * such line gets one; one that needs none loses it.
+       * Each "Pallets" line keeps its place, tax and PO and takes the new count, at the price it
+       * has. An order with no such line gets one, and one that needs none loses it.
        */
       const rebillPallets = Effect.fn("DespatchService.rebillPallets")(function* (input: {
         readonly despatchNo: number;
@@ -1998,7 +1918,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
         });
       });
 
-      /** Fix a confirmed despatch's ship date, pallets, weights, volume or notes. */
       const correct = Effect.fn("DespatchService.correct")(
         function* (input: CorrectDespatchPayload) {
           const { despatchNo } = input;
@@ -2031,7 +1950,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             );
           }
           if (redated) {
-            // Either way stock would leave, or no longer leave, in a period since closed.
+            // Stock would leave, or no longer leave, in a period since closed.
             yield* requireOpenDay(sql, input.despatchDate, "The new ship date", {
               entity: "Despatch",
               key: String(despatchNo),
@@ -2043,7 +1962,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               );
             }
           }
-          // The goods bill at the price of the day they ship, which only shipping them works out.
+          // Goods bill at the price of the day they ship, which only shipping them works out.
           if (redated && pending !== null) {
             const increase = yield* openOrders.between(despatchNo, [
               head.despatchDate,
@@ -2071,7 +1990,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               : input.linePallets !== undefined && counts.length === typed.size
                 ? counts.reduce((sum, n) => sum + n, 0)
                 : head.palletCount;
-          // One line is all of the BOL: its own count, if it had one, is the BOL's.
+          // A single line's own count, if it had one, is the BOL's.
           const [only, another] = lines;
           if (only && !another && only.palletCount !== null && input.linePallets === undefined) {
             typed.set(only.despatchLineId, palletCount);
@@ -2108,8 +2027,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
             UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
           `;
           if (redated) {
-            // Stock is valued by the day it moved: the goods left on the new day, though never
-            // before their pallet was in stock, and came back no earlier than they left.
+            // Stock is valued by the day it moved. Goods never leave before their pallet was in
+            // stock, nor come back before they left.
             yield* sql`
               UPDATE stock_movements m
               SET moved_on = CASE
@@ -2128,7 +2047,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
                 AND m.quantity_delta > 0
             `;
           }
-          // The breakdown by pallet no longer adds up to the count: it would print wrong.
+          // A breakdown that no longer adds up to the count would print wrong.
           const { palletGroups } = head;
           if (palletGroups.length > 0 && typedPallets({ palletGroups }) !== palletCount) {
             yield* sql`
@@ -2166,7 +2085,6 @@ export class DespatchService extends Context.Service<DespatchService>()(
         Effect.flatMap(read),
       );
 
-      /** Change a confirmed despatch's delivery terms and carrier. */
       const setDelivery = Effect.fn("DespatchService.setDelivery")(function* (
         input: SetDespatchDeliveryPayload,
       ) {
@@ -2197,7 +2115,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             ? { ready_for_pickup_at: null, ready_for_pickup_by: null }
             : {}),
           delivery_window: deliveryWindow,
-          // Another window given here replaces the appointment the board had.
+          // Another window replaces the appointment the board had.
           appointment:
             deliveryWindow &&
             sql`CASE WHEN delivery_window = ${deliveryWindow} THEN appointment END`,
@@ -2215,8 +2133,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
               UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
             `;
         }
-        // Only our own trucks run trips: a despatch moved to a carrier or a pickup comes off a
-        // trip that has not left yet.
+        // Only our own trucks run trips. One that has left keeps its stop.
         if (deliveryMethod !== undefined && deliveryMethod !== "own_truck") {
           yield* sql`
               DELETE FROM trip_stops ts USING trips t
@@ -2228,8 +2145,8 @@ export class DespatchService extends Context.Service<DespatchService>()(
       }, atomic(sql));
 
       /**
-       * Change or remove the freight line on a despatch's pending invoice; undefined works it
-       * out again from the freight settings.
+       * `line` null removes the freight on the pending invoice; undefined works it out again from
+       * the settings.
        */
       const setFreight = Effect.fn("DespatchService.setFreight")(
         function* (

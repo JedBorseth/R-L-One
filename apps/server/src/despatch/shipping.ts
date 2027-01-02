@@ -18,9 +18,7 @@ import { rowsAs, rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 import { cents } from "./palletGroups.ts";
 
-/** What shipping goods, drafting a shipment and taking goods back read and check alike. */
-
-/** What a customer and a delivery address both say of how goods ship. */
+/** Of a customer and of a delivery address alike. */
 const SHIPPING_COLUMNS = `
   carrier_name AS "carrierName", freight_bill_to AS "freightBillTo",
   freight_class AS "freightClass", notify_before_shipping AS "notifyBeforeShipping",
@@ -63,7 +61,7 @@ const OrderLineRow = Schema.Struct({
   lineNo: Schema.Int,
   customerCode: Schema.String,
   orderCustomerPo: Schema.String,
-  /** The line's own PO, else its order's. */
+  /** Else its order's. */
   customerPo: Schema.String,
   orderType: Schema.String,
   partId: Schema.Int,
@@ -74,16 +72,16 @@ const OrderLineRow = Schema.Struct({
   price: Schema.Number,
   priceUnitCode: Schema.String,
   costPrice: Schema.Number,
-  /** What each pallet costs the customer; null for no pallet charge. */
+  /** Null for no pallet charge. */
   palletPrice: Schema.NullOr(Schema.Number),
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
-  /** The address is the line's own, not its order's. */
+  /** Not its order's. */
   ownShipTo: Schema.Boolean,
   /** Exact Qty?: no over/under allowance. */
   exactQty: Schema.Boolean,
-  /** The order's currency and rate: the line's price is in it. */
+  /** The order's: the line's price is in it. */
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
   /** The PO whose supplier delivers it straight to the customer. */
@@ -92,6 +90,7 @@ const OrderLineRow = Schema.Struct({
 export type OrderLineRow = typeof OrderLineRow.Type;
 const readOrderLines = rowsAs(OrderLineRow);
 const readSettings = rowsOf({ value: Schema.Unknown });
+const readTrips = rowsOf({ status: Schema.String });
 
 /** An order line as refusals name it. */
 export const lineName = (line: { readonly orderNo: number; readonly lineNo: number }) =>
@@ -110,7 +109,7 @@ export const shippingCustomer = (sql: SqlClient.SqlClient, code: string) =>
 export const accountOnStop = (code: string) =>
   invalidState("Customer", code, "The account is on stop: nothing can be shipped to it");
 
-/** The order lines asked for, locked, in the order of their ids. */
+/** In the order of their ids, as all who lock them do. */
 export const lockOrderLines = Effect.fn("lockOrderLines")(function* (
   sql: SqlClient.SqlClient,
   ids: ReadonlyArray<number>,
@@ -143,9 +142,8 @@ export const lockOrderLines = Effect.fn("lockOrderLines")(function* (
 });
 
 /**
- * Where the lines go: the address named, else the one they all deliver to (null for the account's
- * own). `mixed` refuses two lines that go to different ones, unless their orders are `moving` to
- * the address named, whatever they delivered to before.
+ * The address named, else the one the lines all deliver to (null for the account's own). `mixed`
+ * refuses two that go to different ones, unless their orders are `moving` to the address named.
  */
 export const destinationOf = Effect.fn("destinationOf")(function* (
   input: Pick<CreateDespatchPayload, "deliveryAddressId" | "moveOrdersToAddress">,
@@ -167,7 +165,7 @@ export const destinationOf = Effect.fn("destinationOf")(function* (
   return { moving, deliveryAddressId: named ?? usual };
 });
 
-/** Delivery address `id`, which must be the customer's; null for none. */
+/** Which must be the customer's. */
 export const shipToAddress = Effect.fn("shipToAddress")(function* (
   sql: SqlClient.SqlClient,
   id: number | null,
@@ -185,7 +183,20 @@ export const shipToAddress = Effect.fn("shipToAddress")(function* (
   return address;
 });
 
-/** The over/under % from the quoting settings (10 unless changed). */
+/** Refuses a trip that has left, or isn't there. `lock` holds it, to put a BOL on it. */
+export const requirePlannedTrip = Effect.fn("requirePlannedTrip")(function* (
+  sql: SqlClient.SqlClient,
+  tripNo: number,
+  hasLeft: string,
+  { lock }: { readonly lock: boolean } = { lock: false },
+) {
+  const trip = yield* sql`
+    SELECT status FROM trips WHERE trip_no = ${tripNo} ${lock ? sql`FOR UPDATE` : sql``}
+  `.pipe(readTrips, oneOr(notFound("Trip", tripNo)));
+  if (trip.status !== "planned") return yield* invalidState("Trip", tripNo, hasLeft);
+});
+
+/** 10 unless changed. */
 export const overUnderPct = (sql: SqlClient.SqlClient) =>
   sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(
     readSettings,
@@ -193,9 +204,9 @@ export const overUnderPct = (sql: SqlClient.SqlClient) =>
   );
 
 /**
- * What may still ship against a line, never below 0: its quantity plus the over/under allowance
- * (go-live questionnaire D4: "up to the over/under %"), rounded down (to a whole box when whole
- * boxes were ordered), less what has shipped.
+ * What may still ship: the quantity plus the over/under allowance (go-live questionnaire D4),
+ * rounded down (to a whole box when whole boxes were ordered), less what has shipped. Never below
+ * 0.
  */
 export const maxQuantityFor = (quantity: number, despatchedQty: number, pct: number) => {
   const step = cents(quantity) % 100 === 0 ? 100 : 1;
@@ -204,9 +215,8 @@ export const maxQuantityFor = (quantity: number, despatchedQty: number, pct: num
 };
 
 /**
- * The line, refused when it isn't the customer's to ship, or not that many of it. Usually someone
- * else has just shipped it, so it goes by its order number, as staff know it; only a line that
- * isn't there at all is named by the id that was sent.
+ * Usually someone else has just shipped it, so a refusal gives its order number, as staff know it;
+ * only a line that isn't there is named by the id sent.
  */
 export const checkLine = Effect.fn("checkLine")(function* (
   line: OrderLineRow | undefined,
@@ -244,13 +254,12 @@ export const checkLine = Effect.fn("checkLine")(function* (
   return line;
 });
 
-/** Why a line on no back-to-back PO delivered to the customer can't ship direct. */
 export const notDropShip = (line: OrderLineRow) =>
   invalid(
     `${lineName(line)} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
   );
 
-/** Completes each of the open orders with no line left open. */
+/** Those with no line left open. */
 export const completeOrders = (sql: SqlClient.SqlClient, orderNos: ReadonlyArray<number>) =>
   sql`
     UPDATE sales_orders so SET status = 'complete', updated_at = now()
@@ -259,7 +268,7 @@ export const completeOrders = (sql: SqlClient.SqlClient, orderNos: ReadonlyArray
                       WHERE sol.order_no = so.order_no AND sol.status = 'open')
   `.pipe(Effect.orDie);
 
-/** Opens again each of the complete orders with a line open again. */
+/** Those with a line open again. */
 export const reopenOrders = (sql: SqlClient.SqlClient, orderNos: ReadonlyArray<number>) =>
   sql`
     UPDATE sales_orders so SET status = 'open', updated_at = now()
@@ -271,7 +280,7 @@ export const reopenOrders = (sql: SqlClient.SqlClient, orderNos: ReadonlyArray<n
 type GivenOnly<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & {
   [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
 };
-/** `fields` without those that are undefined: a setting nobody gave stays as it is. */
+/** A setting nobody gave stays as it is. */
 export const withoutUndefined = <T extends object>(fields: T) =>
   Object.fromEntries(
     Object.entries(fields).filter(([, value]) => value !== undefined),

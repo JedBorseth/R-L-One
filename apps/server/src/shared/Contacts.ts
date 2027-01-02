@@ -1,10 +1,21 @@
 import {
+  CurrentUser,
   type DeliveryAppointment,
   type OrderInstructions,
   PrintedAddress,
   type StaffUser,
   type StopDelivery,
 } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+
+/** An answer as the person asking may see it, `blank` taking out what they may not (docs/auth.md). */
+export const shownBy =
+  <A>(blank: (user: StaffUser, answer: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const answer = yield* effect;
+      return blank(yield* CurrentUser, answer);
+    });
 
 /**
  * Customer contact details as `user` may see them. Staff without `contacts.view` (the shop

@@ -107,7 +107,7 @@ const PartRow = Schema.Struct({
   specVersionId: Schema.NullOr(Schema.Int),
   sheetCost: Schema.Number,
   priceUnitCode: Schema.String,
-  /** Owned by the house account: a stock item any customer may buy. */
+  /** The house account's: a stock item any customer may buy. */
   house: Schema.Boolean,
 });
 const readPartRows = rowsAs(PartRow);
@@ -116,7 +116,7 @@ const readOrders = rowsOf({
   currencyCode: Schema.String,
   exchangeRate: Schema.NullOr(Schema.Number),
 });
-/** A charge item (`charge_type` code); attributes it does not know are ignored. */
+/** Attributes a `charge_type` code has that this does not know are ignored. */
 const readChargeItems = rowsOf({ description: Schema.String, attributes: ChargeTypeAttributes });
 const readEditableLines = rowsOf({
   id: Schema.Int,
@@ -125,7 +125,7 @@ const readEditableLines = rowsOf({
   /** Goods shipped on a BOL, whose quantity can be lowered to what arrived. */
   shipped: Schema.Boolean,
   quantity: Schema.Number,
-  /** How many the line billed when the invoice was raised, before anyone changed it. */
+  /** Before anyone changed the quantity. */
   raisedFor: Schema.Number,
   taxCode: Schema.NullOr(Schema.String),
   addedByHand: Schema.Boolean,
@@ -133,7 +133,6 @@ const readEditableLines = rowsOf({
 });
 const readLastLine = rowsOf({ lineNo: Schema.Int });
 
-/** An order line a manual invoice line names, with what it defaults to. */
 const LinkedOrderLine = Schema.Struct({
   id: Schema.Int,
   orderNo: Schema.Int,
@@ -158,11 +157,9 @@ const readOrderCharges = rowsOf({
   recurring: Schema.Boolean,
   invoiced: Schema.Boolean,
 });
-/** An order line's room to bill, read once it is locked. */
 const readRoom = rowsOf({
   id: Schema.Int,
   left: Schema.Number,
-  aheadLeft: Schema.Number,
   lot: Schema.Boolean,
   lotBilled: Schema.Boolean,
 });
@@ -185,20 +182,18 @@ const readInvoicePeriods = rowsOf({
   periodNo: Schema.NullOr(Schema.Int),
 });
 
-/** A price typed on an invoice, to the 3 decimals prices are entered at; null when none was. */
+/** To the 3 decimals prices are entered at; null when none was typed. */
 const newPrice = (price: number | undefined) =>
   price === undefined ? null : roundLinePrice(price);
 
-/** A line without a part, to `typedLinePrice`. */
 const NO_PART = { partId: null, partNo: null };
 const refuse = (invoiceNo: number, message: string) => invalidState("Invoice", invoiceNo, message);
 
-/** One free pallet, and how much of it to take. */
 interface PalletPick {
   readonly palletId: number;
   readonly quantity: number;
 }
-/** What a manual invoice that also ships takes out of stock for its line at `index`. */
+/** What a manual invoice that also ships takes out of stock, for its line at `index`. */
 interface StockToIssue {
   readonly index: number;
   readonly part: typeof PartRow.Type;
@@ -207,9 +202,8 @@ interface StockToIssue {
   readonly pallets: ReadonlyArray<PalletPick> | undefined;
 }
 type NewLine = Omit<InvoiceLineInput, "invoiceId" | "lineNo">;
-/** A new line before its tax, and what the line sent says itself, are put with it. */
+/** Before its tax, and what the line sent says itself. */
 type Billed = Omit<NewLine, "taxCode" | "taxRatePct" | "deliveryRef" | "incomeAccount">;
-/** A credit note's line, and whether it credits goods billed ahead (`releaseFor`). */
 interface CreditLine extends NewLine {
   readonly creditedLineId: number;
   readonly salesOrderLineId: number | null;
@@ -217,7 +211,8 @@ interface CreditLine extends NewLine {
   readonly priceCredit: boolean;
   readonly ofAhead: boolean;
 }
-/** Refuses a line whose quantity and price each pass, but together can't be meant. */
+
+/** A quantity and a price that each pass can together be one nobody means. */
 const refuseHuge = (
   lines: ReadonlyArray<{ readonly quantity: number; readonly price?: number | undefined }>,
   what: string,
@@ -232,10 +227,9 @@ const refuseHuge = (
   );
 
 /**
- * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is
- * `pending` until accounting issues it (sends or prints it, however they do that), then
- * `posted` once it is in the ledger (docs/departures.md, "Invoices are issued,
- * not printed").
+ * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is `pending`
+ * until accounting issues it, then `posted` once it is in the ledger (docs/departures.md, "Invoices
+ * are issued, not printed").
  */
 export class InvoiceService extends Context.Service<InvoiceService>()(
   "rl-one/invoicing/InvoiceService",
@@ -255,14 +249,13 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           FROM customers WHERE code = ${code}
         `.pipe(readCustomers, oneOr(notFound("Customer", code)));
 
-      const saved = (invoiceNo: number) => store.get(invoiceNo).pipe(Effect.orDie);
       const recordPallet = (invoiceLineId: number, palletId: number, quantity: number) =>
         sql`
           INSERT INTO invoice_line_pallets (invoice_line_id, pallet_id, quantity)
           VALUES (${invoiceLineId}, ${palletId}, ${quantity})
         `.pipe(Effect.asVoid, Effect.orDie);
 
-      /** Issues a line's stock from the pallets named, else the free ones, and records them. */
+      /** Takes a line's stock off the pallets named, else the free ones, oldest first. */
       const issueStock = Effect.fn("InvoiceService.issueStock")(function* (
         invoiceNo: number,
         invoiceLineId: number,
@@ -332,7 +325,6 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         }
       });
 
-      /** The pallets an invoice's lines moved stock on, with the line and part, for a void. */
       const linePallets = (invoiceId: number) =>
         sql`
           SELECT ilp.pallet_id AS "palletId", ilp.quantity::float8 AS quantity,
@@ -344,7 +336,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           ORDER BY ilp.id
         `.pipe(readLinePallets);
 
-      /** The invoices not void that take a deposit off. None for an invoice that is not one. */
+      /** The invoices that take a deposit off. */
       const depositUses = (invoiceId: number) =>
         sql`
           SELECT DISTINCT ui.invoice_no AS "invoiceNo"
@@ -353,14 +345,13 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           ORDER BY ui.invoice_no
         `.pipe(readInvoiceNos);
 
-      /** An active charge item, for the line whose `field` names it. */
+      /** `field`: the line's, to name when there is no such active item. */
       const chargeItem = (field: string, code: string) =>
         sql`
           SELECT description, attributes FROM reference_codes
           WHERE kind = 'charge_type' AND code = ${code} AND active
         `.pipe(readChargeItems, oneOr(new UnknownReference({ field, value: code })));
 
-      /** One-off and recurring charges of orders; `lock` holds them to bill. */
       const orderCharges = (ids: ReadonlyArray<number>, { lock }: { readonly lock: boolean }) =>
         ids.length === 0
           ? Effect.succeed([])
@@ -372,15 +363,15 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             `.pipe(readOrderCharges);
 
       /**
-       * Order lines are locked in id order, as a despatch does, and what each has left is read in
-       * a statement of its own, which sees a despatch committed meanwhile.
+       * In id order, as a despatch does. What each has left is read in a statement of its own,
+       * which sees a despatch committed meanwhile.
        */
       const lockOrderLines = (ids: ReadonlyArray<number>) =>
         sql`
           SELECT id FROM sales_order_lines WHERE id IN ${sql.in(ids)} ORDER BY id FOR UPDATE
         `.pipe(Effect.orDie);
 
-      /** The quantity order lines have billed ahead of despatch, in cents, the lines locked. */
+      /** What order lines have billed ahead of despatch, in cents, the lines locked. */
       const lockAheadLeft = Effect.fn("InvoiceService.lockAheadLeft")(function* (
         ids: ReadonlyArray<number>,
       ) {
@@ -392,6 +383,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         `.pipe(readAheadLeft);
         return new Map(rows.map((row) => [row.id, cents(row.left)]));
       });
+
       const findPart = Effect.fn("InvoiceService.findPart")(function* (
         partId: number,
         customerCode: string,
@@ -405,8 +397,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           FROM parts p LEFT JOIN spec_versions sv ON sv.id = p.spec_version_id
           WHERE p.id = ${partId}
         `.pipe(readPartRows, oneOr(notFound("Part", partId)));
-        // Board and other stocked parts belong to nobody; a finished part to its customer,
-        // except a stock item (the house account's), which any customer may buy.
+        // Board and other stocked parts belong to nobody, and any customer may buy a stock item.
         if (part.customerCode !== null && part.customerCode !== customerCode && !part.house) {
           return yield* invalid(`Part ${part.partNo} belongs to another customer`);
         }
@@ -414,8 +405,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
       });
 
       /**
-       * A part's cost per each: a finished part's from its spec's break at or below the
-       * quantity (as sales order lines cost it), a board part's sheet cost. Null = none.
+       * Per each: from the spec's break at or below the quantity (as order lines cost it), else the
+       * board's sheet cost. Null for none.
        */
       const partCost = Effect.fn("InvoiceService.partCost")(function* (
         part: typeof PartRow.Type,
@@ -437,9 +428,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         currency: SaleCurrency,
         priceUnitCode: string = part.priceUnitCode,
       ) {
-        // As a sales order line for the same quantity, date, address and currency would be
-        // priced, per the line's price unit; but only a price quoted for the quantity, as the
-        // form doesn't say when a price is another quantity's.
+        // Priced as an order line would be, but only from a price quoted for the quantity: the form
+        // doesn't say when a price is another quantity's.
         const priced = yield* pricing.price({
           specVersionId: part.specVersionId,
           customerCode,
@@ -465,7 +455,6 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         return defaults;
       });
 
-      /** What a manual invoice line for a part starts from: description, price, unit, cost. */
       const lineDefaults = Effect.fn("InvoiceService.lineDefaults")(function* (
         input: ManualInvoiceLineDefaultsPayload,
       ) {
@@ -483,7 +472,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         );
       });
 
-      /** Those with something a manual invoice can still bill, newest first. Nothing blanked. */
+      /** Those with something left to bill, newest first. */
       const invoiceableOrders = Effect.fn("InvoiceService.invoiceableOrders")(function* (
         input: InvoiceableOrdersPayload,
       ) {
@@ -530,8 +519,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
       });
 
       /**
-       * What a manual invoice bills, line by line, checked before anything is locked: the lines to
-       * insert, and which of them bill an order line ahead of despatch or take goods from stock.
+       * The lines to insert, checked before anything is locked, and which of them bill an order
+       * line ahead of despatch (`ahead`) or take goods from stock.
        */
       const manualLines = Effect.fn("InvoiceService.manualLines")(function* (
         input: CreateManualInvoicePayload,
@@ -598,8 +587,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             if (partId !== undefined) {
               return yield* invalid(`${where} bills a part or a charge item, not both`);
             }
-            // It fills what the line leaves out (QuickBooks' service items). Its price is set up
-            // in Canadian dollars.
+            // It fills what the line leaves out. Its price is set up in Canadian dollars.
             const charge = yield* chargeItem(`${field}.chargeType`, chargeType);
             const { attributes } = charge;
             description ||= charge.description;
@@ -621,7 +609,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           if (salesOrderLineId !== undefined && salesOrderChargeId !== undefined) {
             return yield* invalid(`${where} bills an order line or an order charge, not both`);
           }
-          /** The line's own price, kept per a number of pieces; null when it has none. */
+          /** Null when the line has no price of its own. */
           const typed = (code: string, part: { readonly id: number; readonly partNo: string }) =>
             line.price === undefined
               ? Effect.succeed(null)
@@ -792,7 +780,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         return { invoiceOnly, lines, ahead, stock, chargeIds };
       });
 
-      /** Refuses more of an order line than it has left to invoice, the lines locked. */
+      /** Refuses more of an order line than it has left to invoice. */
       const checkAhead = Effect.fn("InvoiceService.checkAhead")(function* ({
         ahead,
         lines,
@@ -812,8 +800,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           if (cents(quantity) > cents(left)) {
             return yield* new OverInvoiced({ orderNo, lineNo, requested: quantity, left });
           }
-          // A lot price is billed once; whoever billed it first, a despatch or another manual
-          // invoice, billed it all.
+          // Whoever billed a lot price first, a despatch or another manual invoice, billed it all.
           if (lot && lotBilled && lines[index]!.price > 0) {
             return yield* invalid(
               `Line ${index + 1}: order line ${orderNo}/${lineNo} has a lot price that is already invoiced`,
@@ -822,7 +809,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         }
       });
 
-      /** `onOrder` takes charges that no despatch then bills again, until a void hands them back. */
+      /** No despatch bills them again, until a void hands them back. */
       const billCharges = Effect.fn("InvoiceService.billCharges")(function* (
         ids: ReadonlyArray<number>,
       ) {
@@ -846,10 +833,10 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         const { salesOrderNo } = input;
         const customer = yield* customerOf(input.customerCode);
         const { code } = customer;
-        // Tax follows where the goods go: a line's own code, else the delivery address's or its
-        // province's, else the customer's.
+        // Tax follows where the goods go: the delivery address's code or its province's, else the
+        // customer's.
         const address = yield* shipToAddress(sql, input.deliveryAddressId ?? null, code);
-        // In the currency of the order it is for ('Our order no'), at its rate, else the account's.
+        // In the currency and at the rate of the order it is for, else the account's.
         let currency: SaleCurrency;
         if (salesOrderNo === undefined) {
           currency = yield* accountCurrency(sql, customer.currencyCode);
@@ -874,8 +861,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           yield* holdNumbers(sql, "manual_invoice");
           yield* checkAhead(bills);
           if (bills.chargeIds.length > 0) yield* billCharges(bills.chargeIds);
-          // Goods leaving on a manual invoice are a despatch: an account on stop needs a
-          // despatch credit override (PCKs017), used up by this invoice, as a BOL does.
+          // Goods leaving are a despatch: an account on stop needs a credit override (PCKs017),
+          // used up by this invoice, as a BOL does.
           const shipsStock = bills.stock.length > 0;
           if (
             shipsStock &&
@@ -919,9 +906,10 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           yield* store.applyDeposits(invoiceId);
           return invoiceNo;
         }).pipe(atomic(sql));
-        return yield* saved(invoiceNo);
+        return yield* store.saved(invoiceNo);
       });
-      /** The date of a credit against `invoice`: the one given, else today; never before the invoice's. */
+
+      /** The date given, else today; never before the invoice's. */
       const creditDateFor = Effect.fn("InvoiceService.creditDateFor")(function* (
         invoice: LockedInvoice,
         given: IsoDate | undefined,
@@ -942,7 +930,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         return given ?? usual;
       });
 
-      /** The lines of a credit note against `invoice`, each up to what is left of the one it credits. */
+      /** Each up to what is left of the line it credits. */
       const creditLinesFor = Effect.fn("InvoiceService.creditLinesFor")(function* (
         invoice: LockedInvoice,
         requests: CreateCreditNotePayload["lines"],
@@ -997,7 +985,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
               ...(yield* percentCredit(line, request.percent)),
             });
           } else if ("taxValue" in request) {
-            // Tax alone: the goods stay billed, and so does the quantity.
+            // The goods stay billed, and so does the quantity.
             credits.push({
               ...base,
               quantity: 0,
@@ -1008,7 +996,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           } else if (cents(request.quantity) === 0) {
             return yield* invalid(`Line ${line.lineNo}: the smallest quantity to credit is 0.01`);
           } else if (request.price !== undefined) {
-            // To 3 decimals like any typed price; the line's own price stays as billed.
+            // The line's own price stays as billed; any other is to 3 decimals.
             const price = request.price === line.price ? line.price : roundLinePrice(request.price);
             credits.push({
               ...base,
@@ -1062,9 +1050,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           const creditDate = yield* creditDateFor(invoice, input.creditDate);
           const { creditable, credits } = yield* creditLinesFor(invoice, input.lines);
 
-          // Crediting quantity billed ahead of despatch gives back what has not shipped yet, so
-          // the despatch that ships it bills it; what has shipped stays shipped
-          // (docs/departures.md, "Manual invoices from an open order").
+          // What was billed ahead and has not shipped is given back, for the despatch that ships it
+          // to bill (docs/departures.md, "Manual invoices from an open order").
           const aheadLeft = yield* lockAheadLeft(
             credits.flatMap((l) => (l.ofAhead ? (l.salesOrderLineId ?? []) : [])),
           );
@@ -1075,7 +1062,6 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             aheadLeft.set(line.salesOrderLineId, room - take);
             return take / 100;
           };
-          // Quantity credited of goods that went out: did they come back?
           const goods = credits.filter((l) => !l.priceCredit && !l.isCharge && !l.ofAhead);
           const parts = goods.filter((l) => l.partId !== null);
           if (!onReturn && parts.length > 0 && input.goodsBack === undefined) {
@@ -1135,8 +1121,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
               lineNo: index + 1,
               prebillReleasedQty: releaseFor(line),
             });
-            // Restocked goods come back on a new pallet, at what they cost when they left, as on
-            // a return. Price credits and charges return nothing.
+            // On a new pallet, at what they cost when they left, as on a return.
             if (!restock || line.priceCredit || line.isCharge || line.partId === null) continue;
             const palletId = yield* ledger.receive({
               type: "adjustment",
@@ -1153,12 +1138,12 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           return creditNoteNo;
         },
         atomic(sql),
-        Effect.flatMap(saved),
+        Effect.flatMap(store.saved),
       );
+
       /**
-       * A credit note on account: typed lines for a customer, in the customer's currency,
-       * against no invoice in RL One, so nothing limits it (docs/departures.md, "Credit notes on
-       * account"). It is issued, posted, exported and voided as any other credit note is.
+       * Typed lines against no invoice in RL One, in the customer's currency, so nothing limits it
+       * (docs/departures.md, "Credit notes on account").
        */
       const createCreditOnAccount = Effect.fn("InvoiceService.createCreditOnAccount")(function* (
         input: CreateCreditOnAccountPayload,
@@ -1173,7 +1158,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             ],
           ),
         );
-        // An invoice RL One has is credited from the invoice, where what is left is checked.
+        // An invoice RL One has is credited from it, where what is left is checked.
         const oldInvoiceNo = input.oldInvoiceNo?.trim() ?? "";
         const [known] = yield* sql`
             SELECT invoice_no AS "invoiceNo" FROM invoices
@@ -1242,26 +1227,22 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           yield* store.refreshTotals(creditId);
           return creditNoteNo;
         }).pipe(atomic(sql));
-        return yield* saved(creditNoteNo);
+        return yield* store.saved(creditNoteNo);
       });
 
-      /** All-or-nothing status move: every invoice must exist and be in `from`. */
       const advance = <R>(
         invoiceNos: ReadonlyArray<number>,
         from: InvoiceStatus,
         apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void, InvalidState, R>,
-      ) => {
-        const unique = [...new Set(invoiceNos)];
-        return store
-          .lockAll(
-            unique,
-            ({ invoiceNo, status }) =>
-              status !== from && `Invoice ${invoiceNo} is ${status}, not ${from}`,
-          )
-          .pipe(Effect.flatMap(apply), atomic(sql), Effect.andThen(store.summaries(unique)));
-      };
+      ) =>
+        store.changeAll(
+          invoiceNos,
+          ({ invoiceNo, status }) =>
+            status !== from && `Invoice ${invoiceNo} is ${status}, not ${from}`,
+          apply,
+        );
 
-      /** Keeps a change of status accounting or the customer already has, and why. */
+      /** Accounting or the customer already has them as they were. */
       const keepStatusChange = (
         ids: ReadonlyArray<number>,
         [from, to]: readonly [from: InvoiceStatus, to: InvoiceStatus],
@@ -1277,13 +1258,11 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           `,
         ).pipe(Effect.orDie);
       /**
-       * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own, unless
-       * that is in a closed accounting period, whose figures it would change: then it is dated
-       * today (or the first open day, when later), as the Issue box says first. Lines
-       * with no tax code take the customer's first, and none issue while it has none. Nor
-       * while one is on a price hold, or misses a PO its customer requires, unless
-       * `withoutPoReason` says why it goes without, or waits for the signed BOL its customer
-       * wants with it.
+       * `invoiceDate` omitted: each keeps its own, unless that is in a closed period: then today,
+       * or the first open day when later, as the Issue box says first. Lines with no tax code take
+       * the customer's. None issue while one still has none, is on a price hold, waits for the
+       * signed BOL its customer wants with it, or misses a PO its customer requires, unless
+       * `withoutPoReason` says why it goes without.
        */
       const issue = (
         invoiceNos: ReadonlyArray<number>,
@@ -1364,8 +1343,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         ).pipe(Effect.withSpan("InvoiceService.issue"));
 
       /**
-       * `currentPeriodOnly`: every invoice must have been issued in the current accounting
-       * period (OrderlineBOX 'Only Update Where Period Matches').
+       * `currentPeriodOnly`: refuses any not issued in the current accounting period (OrderlineBOX
+       * 'Only Update Where Period Matches').
        */
       const markPosted = (
         invoiceNos: ReadonlyArray<number>,
@@ -1421,7 +1400,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           }),
         ).pipe(Effect.withSpan("InvoiceService.markPosted"));
 
-      /** Posted ones wait for posting again; why is kept with their amendments. */
+      /** They wait for posting again; why is kept with their amendments. */
       const undoPosted = (invoiceNos: ReadonlyArray<number>, reason: string) =>
         advance(invoiceNos, "posted", (locked) =>
           Effect.gen(function* () {
@@ -1435,39 +1414,34 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
         ).pipe(Effect.withSpan("InvoiceService.undoPosted"));
 
       /** Accounting has them as they are now: in a file, or corrected in QuickBooks. */
-      const markExported = (invoiceNos: ReadonlyArray<number>, corrected: boolean) => {
-        const unique = [...new Set(invoiceNos)];
-        return Effect.gen(function* () {
-          const locked = yield* store.lockAll(
-            unique,
+      const markExported = (invoiceNos: ReadonlyArray<number>, corrected: boolean) =>
+        store
+          .changeAll(
+            invoiceNos,
             ({ invoiceNo, status }) =>
               status === "pending" &&
               `Invoice ${invoiceNo} is not issued yet, so accounting doesn't get it`,
-          );
-          const ids = locked.map((row) => row.id);
-          // A void one accounting never had stays that way. Another file keeps the time of the
-          // first, so what changed since is still to be corrected in QuickBooks.
-          yield* sql`
-            UPDATE invoices SET exported_at = now()
-            WHERE id IN ${sql.in(ids)}
-              AND ${corrected ? sql`(status <> 'void' OR exported_at IS NOT NULL)` : sql`(status <> 'void' AND exported_at IS NULL)`}
-          `.pipe(Effect.orDie);
-          if (!corrected) {
-            yield* recordAccountingExport(sql, { kind: "invoices", reason: "file" }, ids);
-          }
-        }).pipe(
-          atomic(sql),
-          Effect.andThen(store.summaries(unique)),
-          Effect.withSpan("InvoiceService.markExported"),
-        );
-      };
+            Effect.fnUntraced(function* (locked) {
+              const ids = locked.map((row) => row.id);
+              // A void one accounting never had stays that way. A second export keeps the time of
+              // the first, so what changed since is still to be corrected in QuickBooks.
+              yield* sql`
+                UPDATE invoices SET exported_at = now()
+                WHERE id IN ${sql.in(ids)}
+                  AND ${corrected ? sql`(status <> 'void' OR exported_at IS NOT NULL)` : sql`(status <> 'void' AND exported_at IS NULL)`}
+              `.pipe(Effect.orDie);
+              if (!corrected) {
+                yield* recordAccountingExport(sql, { kind: "invoices", reason: "file" }, ids);
+              }
+            }),
+          )
+          .pipe(Effect.withSpan("InvoiceService.markExported"));
 
       /**
-       * What voiding `invoice` undoes on its orders. A manual invoice's billed-ahead quantity
-       * stops counting, and its one-off charges are billed by the next despatch again; a credit
-       * note's given-back quantity counts as billed ahead again. Either is refused when a
-       * despatch has since shipped against that quantity: the goods would then be unbilled, or
-       * billed twice.
+       * A manual invoice's billed-ahead quantity stops counting and its one-off charges can be
+       * billed again; what a credit note gave back counts as billed ahead again. Refused when a
+       * despatch has since shipped against that quantity: the goods would be unbilled, or billed
+       * twice.
        */
       const releaseOnVoid = Effect.fn("InvoiceService.releaseOnVoid")(function* (
         invoice: LockedInvoice,
@@ -1513,8 +1487,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
               "A shipment invoice is voided by cancelling its shipment",
             );
           }
-          // A credit note can still be voided once issued, until accounting has posted it: the
-          // same window an issued invoice is amended in (docs/finance.md).
+          // A credit note can be voided until it is posted, as long as an issued invoice can be
+          // amended (docs/finance.md).
           const credit = invoice.type === "credit_note";
           const issued = invoice.status === "issued";
           if (invoice.status !== "pending" && !(credit && issued)) {
@@ -1553,8 +1527,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
               `Order line ${rebilled.orderNo}/${rebilled.lineNo} has a lot price, billed again on invoice ${rebilled.invoiceNo} since this credit, so voiding it would bill the lot twice`,
             );
           }
-          // Stock the invoice moved goes back: a manual invoice's issued stock returns to
-          // its pallets; a credit note's returned goods come off theirs again.
+          // Issued stock returns to its pallets; a credit note's returned goods come off theirs.
           const moved = yield* linePallets(invoice.id);
           for (const row of moved) {
             const move = {
@@ -1587,15 +1560,14 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
                 narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Void: ${reason}`}::text)
             WHERE id = ${invoice.id}
           `.pipe(Effect.orDie);
-          // The customer has an issued one, so who voided it, when and why is kept.
           if (issued) yield* keepStatusChange([invoice.id], ["issued", "void"], reason);
           return invoiceNo;
         },
         atomic(sql),
-        Effect.flatMap(saved),
+        Effect.flatMap(store.saved),
       );
 
-      /** Goods bill whatever the hold: it only stops the invoice going out (`issue`). */
+      /** A hold only stops the invoice going out (`issue`). */
       const setPriceHold = Effect.fn("InvoiceService.setPriceHold")(
         function* (invoiceNo: number, reason: string | null) {
           const { id, type, status } = yield* store.lock(invoiceNo);
@@ -1618,12 +1590,12 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           return invoiceNo;
         },
         atomic(sql),
-        Effect.flatMap(saved),
+        Effect.flatMap(store.saved),
       );
 
       /**
-       * After its last line. Each bills its quantity times its price, as a shipment's own charges
-       * do, so Edit and Amend work the same on it.
+       * Each bills its quantity times its price, as a shipment's own charges do, so Edit and Amend
+       * work the same on it.
        */
       const addPendingLines = Effect.fn("InvoiceService.addPendingLines")(function* (
         invoice: LockedInvoice,
@@ -1677,20 +1649,22 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
       });
 
       /**
-       * What fewer goods than shipped bill is theirs alone: the BOL, the order and stock keep
-       * theirs. A credit note is voided and raised again instead: its values are capped by what
-       * is left to credit.
+       * Before it is issued. Billing fewer goods than were shipped changes the bill alone: the BOL,
+       * the order and stock keep theirs. A credit note is voided and raised again instead: its
+       * values are capped by what is left to credit.
        */
       const updatePending = Effect.fn("InvoiceService.updatePending")(
         function* (input: UpdatePendingInvoicePayload) {
           yield* refuseHuge(input.addLines ?? [], "New line");
           const changes = input.lines ?? [];
-          for (const [index, change] of changes.entries()) {
-            yield* references.checkAll([
-              [`lines[${index}].taxCode`, "tax_code", change.taxCode],
-              [`lines[${index}].incomeAccount`, "income_account", change.incomeAccount],
-            ]);
-          }
+          yield* references.checkAll(
+            changes.flatMap(
+              (change, index): ReadonlyArray<ReferenceCheck> => [
+                [`lines[${index}].taxCode`, "tax_code", change.taxCode],
+                [`lines[${index}].incomeAccount`, "income_account", change.incomeAccount],
+              ],
+            ),
+          );
           const invoice = yield* store.lock(input.invoiceNo);
           const { invoiceNo } = invoice;
           if (invoice.type === "credit_note") {
@@ -1773,10 +1747,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             }
             const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;
             const rate = newCode ? yield* store.requireTaxRate(change.taxCode!) : null;
-            // Goods are worked out again only when the price or quantity changed, as when the line
-            // was raised, and tax only when the goods or the tax code did: a PO or a gap alone
-            // leaves the line's values as raised (an imported line's goods may not come from its
-            // price and unit).
+            // Goods only when the price or quantity changed, and tax only when the goods or the tax
+            // code did: an imported line's goods may not come from its price and unit.
             yield* sql`
               UPDATE invoice_lines l
               SET quantity = v.quantity, price = v.price,
@@ -1826,7 +1798,8 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
             yield* sql`DELETE FROM invoice_lines WHERE id IN ${sql.in(removed)}`.pipe(Effect.orDie);
           }
           const newLines = input.addLines ?? [];
-          // All of a deposit's invoice comes off the order's later ones: a charge would too.
+          // All of a deposit's invoice comes off the order's later ones, so a charge on it would
+          // too.
           if (newLines.length > 0 && invoice.depositOrderNo !== null) {
             return yield* refuse(
               invoiceNo,
@@ -1844,7 +1817,7 @@ export class InvoiceService extends Context.Service<InvoiceService>()(
           return invoiceNo;
         },
         atomic(sql),
-        Effect.flatMap(saved),
+        Effect.flatMap(store.saved),
       );
 
       return {

@@ -8,7 +8,8 @@ import { promisedAfter, recordMove } from "../sales/dateMoves.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { requireRecord } from "../shared/sqlParts.ts";
 
 const readNotes = rowsAs(OrderNote);
 const readLines = rowsOf({ id: Schema.Int, orderNo: Schema.Int, status: Schema.String });
@@ -20,10 +21,7 @@ const NOTE_SELECT = `
   FROM sales_order_notes n
   LEFT JOIN auth_user u ON u.id = n.created_by`;
 
-/**
- * What staff do from the delivery requirements (SOPe017) besides despatching: move several
- * rows to a new due date at once (`Update` with "RescheduleDate") and note an order (`Note`).
- */
+/** What staff do from the delivery requirements (SOPe017) besides shipping. */
 export class DeliveryRequirements extends Context.Service<DeliveryRequirements>()(
   "rl-one/despatch/DeliveryRequirements",
   {
@@ -32,108 +30,106 @@ export class DeliveryRequirements extends Context.Service<DeliveryRequirements>(
       const amendments = yield* OrderLineAmendments;
 
       /**
-       * An order line moves as when it is amended (its job follows when it can, and the move is
-       * recorded on the line); a call-off instalment moves alone, and the line's instalments
-       * are renumbered in date order, as saving the schedule does.
+       * An order line moves as when it is amended (its job follows when it can). A call-off
+       * instalment moves alone, and the line's are renumbered in date order, as saving the schedule
+       * does.
        */
       const reschedule = Effect.fn("DeliveryRequirements.reschedule")(
         function* (input: RescheduleDeliveriesPayload) {
-          return yield* Effect.gen(function* () {
-            const lineIds = [...new Set(input.targets.map((t) => t.salesOrderLineId))];
-            const lines = yield* sql`
-              SELECT id, order_no AS "orderNo", status FROM sales_order_lines
-              WHERE id IN ${sql.in(lineIds)}
-              ORDER BY id
-              FOR UPDATE
-            `.pipe(readLines);
-            for (const id of lineIds) {
-              const line = lines.find((l) => l.id === id);
-              if (!line) return yield* notFound("SalesOrderLine", id);
-              if (line.status !== "open") {
-                return yield* invalidState(
-                  "SalesOrderLine",
-                  id,
-                  `Order line ${line.orderNo} is ${line.status}: only open lines can be rescheduled`,
+          const lineIds = [...new Set(input.targets.map((t) => t.salesOrderLineId))];
+          const lines = yield* sql`
+            SELECT id, order_no AS "orderNo", status FROM sales_order_lines
+            WHERE id IN ${sql.in(lineIds)}
+            ORDER BY id
+            FOR UPDATE
+          `.pipe(readLines);
+          for (const id of lineIds) {
+            const line = lines.find((l) => l.id === id);
+            if (!line) return yield* notFound("SalesOrderLine", id);
+            if (line.status !== "open") {
+              return yield* invalidState(
+                "SalesOrderLine",
+                id,
+                `Order line ${line.orderNo} is ${line.status}: only open lines can be rescheduled`,
+              );
+            }
+          }
+          const callOffIds = input.targets.flatMap((t) =>
+            t.callOffId == null ? [] : [t.callOffId],
+          );
+          const callOffs =
+            callOffIds.length === 0
+              ? []
+              : yield* sql`
+                  SELECT id, sales_order_line_id AS "lineId", due_on::text AS "dueOn"
+                  FROM sales_order_call_offs
+                  WHERE id IN ${sql.in(callOffIds)}
+                  FOR UPDATE
+                `.pipe(readCallOffs);
+
+          let moved = 0;
+          const movedLines = new Set<number>();
+          const renumber = new Set<number>();
+          for (const target of input.targets) {
+            if (target.callOffId == null) {
+              if (movedLines.has(target.salesOrderLineId)) continue;
+              movedLines.add(target.salesOrderLineId);
+              yield* amendments
+                .apply(target.salesOrderLineId, {
+                  dueOn: input.dueOn,
+                  lenient: true,
+                  dueReason: input.reason,
+                  customerTold: input.customerTold,
+                  note:
+                    input.note?.trim() ||
+                    (input.reason === undefined ? "Rescheduled from delivery requirements" : ""),
+                })
+                // Only changing PO lines needs a permission, and only closing the job asks
+                // about its board: a new date does neither.
+                .pipe(Effect.catchTags({ Forbidden: Effect.die, BoardOnOrder: Effect.die }));
+            } else {
+              const callOff = callOffs.find((c) => c.id === target.callOffId);
+              if (callOff?.lineId !== target.salesOrderLineId) {
+                return yield* invalid(
+                  `Call-off ${target.callOffId} is not on order line ${target.salesOrderLineId}`,
                 );
               }
-            }
-            const callOffIds = input.targets.flatMap((t) =>
-              t.callOffId === undefined || t.callOffId === null ? [] : [t.callOffId],
-            );
-            const callOffs =
-              callOffIds.length === 0
-                ? []
-                : yield* sql`
-                    SELECT id, sales_order_line_id AS "lineId", due_on::text AS "dueOn"
-                    FROM sales_order_call_offs
-                    WHERE id IN ${sql.in(callOffIds)}
-                    FOR UPDATE
-                  `.pipe(readCallOffs);
-
-            let moved = 0;
-            const movedLines = new Set<number>();
-            const renumber = new Set<number>();
-            for (const target of input.targets) {
-              if (target.callOffId === undefined || target.callOffId === null) {
-                if (movedLines.has(target.salesOrderLineId)) continue;
-                movedLines.add(target.salesOrderLineId);
-                yield* amendments
-                  .apply(target.salesOrderLineId, {
-                    dueOn: input.dueOn,
-                    lenient: true,
-                    dueReason: input.reason,
-                    customerTold: input.customerTold,
-                    note:
-                      input.note?.trim() ||
-                      (input.reason === undefined ? "Rescheduled from delivery requirements" : ""),
-                  })
-                  // Only changing PO lines needs a permission, and only closing the job asks
-                  // about its board: a new date does neither.
-                  .pipe(Effect.catchTags({ Forbidden: Effect.die, BoardOnOrder: Effect.die }));
-              } else {
-                const callOff = callOffs.find((c) => c.id === target.callOffId);
-                if (callOff?.lineId !== target.salesOrderLineId) {
-                  return yield* invalid(
-                    `Call-off ${target.callOffId} is not on order line ${target.salesOrderLineId}`,
-                  );
-                }
-                if (callOff.dueOn !== input.dueOn) {
-                  yield* sql`
-                    UPDATE sales_order_call_offs
-                    SET due_on = ${input.dueOn}::date,
-                        promised_on = ${promisedAfter(sql, input.dueOn, input.reason)}
-                    WHERE id = ${callOff.id}
-                  `.pipe(Effect.orDie);
-                  yield* recordMove(sql, {
-                    lineId: callOff.lineId,
-                    callOffId: callOff.id,
-                    from: callOff.dueOn,
-                    to: input.dueOn,
-                    reason: input.reason,
-                    note: input.note,
-                    customerTold: input.customerTold,
-                  });
-                }
-                renumber.add(callOff.lineId);
+              if (callOff.dueOn !== input.dueOn) {
+                yield* sql`
+                  UPDATE sales_order_call_offs
+                  SET due_on = ${input.dueOn}::date,
+                      promised_on = ${promisedAfter(sql, input.dueOn, input.reason)}
+                  WHERE id = ${callOff.id}
+                `.pipe(Effect.orDie);
+                yield* recordMove(sql, {
+                  lineId: callOff.lineId,
+                  callOffId: callOff.id,
+                  from: callOff.dueOn,
+                  to: input.dueOn,
+                  reason: input.reason,
+                  note: input.note,
+                  customerTold: input.customerTold,
+                });
               }
-              moved += 1;
+              renumber.add(callOff.lineId);
             }
-            if (renumber.size > 0) {
-              yield* sql`
-                UPDATE sales_order_call_offs co SET seq = r.seq
-                FROM (
-                  SELECT id, row_number() OVER (PARTITION BY sales_order_line_id
-                                                ORDER BY due_on, seq, id)::int AS seq
-                  FROM sales_order_call_offs
-                  WHERE sales_order_line_id IN ${sql.in([...renumber])}
-                ) r
-                WHERE co.id = r.id AND co.seq <> r.seq
-              `.pipe(Effect.orDie);
-            }
-            return moved;
-          }).pipe(sql.withTransaction);
+            moved += 1;
+          }
+          if (renumber.size > 0) {
+            yield* sql`
+              UPDATE sales_order_call_offs co SET seq = r.seq
+              FROM (
+                SELECT id, row_number() OVER (PARTITION BY sales_order_line_id
+                                              ORDER BY due_on, seq, id)::int AS seq
+                FROM sales_order_call_offs
+                WHERE sales_order_line_id IN ${sql.in([...renumber])}
+              ) r
+              WHERE co.id = r.id AND co.seq <> r.seq
+            `.pipe(Effect.orDie);
+          }
+          return moved;
         },
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
         Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.fail(invalid(e.message))),
       );
 
@@ -149,20 +145,16 @@ export class DeliveryRequirements extends Context.Service<DeliveryRequirements>(
       ) {
         const text = note.trim();
         if (text === "") return yield* invalid("Write the note");
-        const [order] = yield* sql`
-          SELECT order_no AS id FROM sales_orders WHERE order_no = ${orderNo}
-        `.pipe(readIds);
-        if (!order) return yield* notFound("SalesOrder", orderNo);
+        yield* requireRecord(sql, "SalesOrder", ["sales_orders", "order_no"], orderNo);
         const createdBy = yield* actorId;
         const [row] = yield* sql`
           INSERT INTO sales_order_notes (order_no, note, created_by)
           VALUES (${orderNo}, ${text}, ${createdBy})
           RETURNING id
         `.pipe(readIds);
-        const [saved] = yield* sql`${sql.literal(NOTE_SELECT)} WHERE n.id = ${row!.id}`.pipe(
+        return (yield* sql`${sql.literal(NOTE_SELECT)} WHERE n.id = ${row!.id}`.pipe(
           readNotes,
-        );
-        return saved!;
+        ))[0]!;
       });
 
       return { reschedule, listNotes, addNote };

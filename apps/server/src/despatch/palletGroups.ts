@@ -2,10 +2,9 @@ import type { PalletGroup } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { invalid } from "../shared/refusals.ts";
 
-/** Money and quantities are compared in hundredths, as the columns hold them. */
+/** In hundredths, as the columns hold them, to compare. */
 export const cents = (value: number) => Math.round(value * 100);
 
-/** The pallets of a breakdown. */
 const groupedPallets = (groups: ReadonlyArray<PalletGroup>) =>
   groups.reduce((sum, g) => sum + g.pallets, 0);
 
@@ -18,11 +17,10 @@ interface Counted {
   readonly palletGroups?: ReadonlyArray<PalletGroup> | undefined;
 }
 
-/** The pallets typed: the count, else the breakdown's; null when nobody typed any. */
+/** The count, else the breakdown's; null when nobody typed any. */
 export const typedPallets = ({ palletCount, palletGroups = [] }: Counted) =>
   palletCount ?? (palletGroups.length > 0 ? groupedPallets(palletGroups) : null);
 
-/** Refuses a line's pallet breakdown that doesn't add up, naming the line. */
 export const checkLinePallets = Effect.fn("checkLinePallets")(function* (
   name: string,
   { quantity, palletCount, palletGroups = [] }: Counted & { readonly quantity: number },
@@ -38,7 +36,6 @@ export const checkLinePallets = Effect.fn("checkLinePallets")(function* (
   }
 });
 
-/** Refuses a shipment's pallet breakdown that doesn't hold what its lines do. */
 export const checkPalletGroups = Effect.fn("checkPalletGroups")(function* (
   groups: ReadonlyArray<PalletGroup>,
   lines: ReadonlyArray<{ readonly quantity: number }>,
@@ -53,9 +50,8 @@ export const checkPalletGroups = Effect.fn("checkPalletGroups")(function* (
 });
 
 /**
- * Refuses a BOL's pallets that don't agree with its lines'. Lines may make more than the BOL (two
- * share a pallet), but when every line is counted and they make fewer, one of the counts is wrong
- * and the BOL's column would not add up to its total.
+ * Lines may make more than the BOL (two share a pallet), but when every line is counted and they
+ * make fewer, one of the counts is wrong and the BOL's column would not add up.
  */
 export const checkTotalPallets = Effect.fn("checkTotalPallets")(function* (
   total: number | null,
@@ -71,7 +67,6 @@ export const checkTotalPallets = Effect.fn("checkTotalPallets")(function* (
   }
 });
 
-/** The stock pallets BOL line `dl` was taken from. */
 const STOCK_PALLETS = (dl: string) =>
   `(SELECT count(*) FROM despatch_pallets gp WHERE gp.despatch_line_id = ${dl}.id)`;
 
