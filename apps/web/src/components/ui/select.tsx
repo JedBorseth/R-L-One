@@ -1,17 +1,17 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import * as React from "react";
+import { NOTHING, pickedValue } from "@/lib/nothing-picked";
 import { keepWhereItWent, useSettledFocus } from "@/lib/settle-focus";
 import { cn } from "@/lib/utils";
 
-/** Radix keeps "" for nothing picked, so the empty choice goes by this. */
-const NONE = "__none";
 const NoneContext = React.createContext<string | undefined>(undefined);
 
 /**
  * A list to pick one thing from. One that can stay empty says what that means with `none` ("None",
  * "Main warehouse"): the first row, and the highlighted one while nothing is picked, so somebody
- * pressing Enter through the form picks nothing. Picking it gives "".
+ * pressing Enter through the form picks nothing. Picking it gives "". Not for a list that adds what is
+ * picked and is empty again: that one has `data-adds` on its `SelectTrigger` (`lib/long-form.ts`).
  */
 function Select({
   none,
@@ -24,8 +24,8 @@ function Select({
         data-slot="select"
         {...props}
         onValueChange={(value) => {
-          if (value !== NONE) return onValueChange?.(value);
-          if (props.value !== "") onValueChange?.("");
+          const picked = pickedValue(value, none);
+          if (picked !== "" || props.value !== "") onValueChange?.(picked);
         }}
       />
     </NoneContext>
@@ -55,7 +55,9 @@ function SelectTrigger({
       data-optional={none === undefined ? undefined : ""}
       data-size={size}
       className={cn(
-        "flex w-fit min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-(--control-px) py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-(--control-h) data-[size=sm]:h-(--control-h-sm) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+        "flex w-fit items-center justify-between gap-2 rounded-md border border-input bg-transparent px-(--control-px) py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-(--control-h) data-[size=sm]:h-(--control-h-sm) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+        // As wide as its place in the form, whatever is picked. One as wide as its text keeps that.
+        "[:where(&.w-full)]:min-w-0",
         className,
       )}
       {...props}
@@ -109,7 +111,7 @@ function SelectContent({
           )}
         >
           {none !== undefined && (
-            <SelectItem value={NONE}>
+            <SelectItem value={NOTHING}>
               <span className="text-muted-foreground">{none}</span>
             </SelectItem>
           )}

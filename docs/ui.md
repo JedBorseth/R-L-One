@@ -373,6 +373,14 @@ cancelled", with the reason. Every save has this by itself, through the RPC clie
 from the RPC and what was sent (`lib/save-names.ts`). A test fails when a new RPC's message would use a
 word staff don't (despatch, spec): give it its own words in `SAID`.
 
+A save its screen keeps on the device and sends again by itself (the driver's deliveries, a stocktake's
+counts) is left out of that: wrap what it sends in `sendsAgain` (`lib/sends-again.ts`).
+
+**A save that could not be made.** A form's own code can throw before anything is sent, when a value is
+not one the contract takes and the form didn't check it. Nothing waits for a form's submit, so that was
+silent, with the button looking dead. It now says "Not saved" and which box to check, in every form
+(`lib/thrown-save.ts`).
+
 **No answer, or not as shown.** After a save that got no answer, and after a refusal because the record
 has changed (`InvalidState`, `NotFound`), what is on screen is fetched again (`rpc-client.ts`), so the
 page shows what is true. Cancelling what is cancelled already is no error: say so in a plain message
@@ -462,7 +470,12 @@ asks before it is left with `LeaveGuard`.
 going through a form with Enter picks whatever is first. An optional picker therefore starts with a row
 for nothing ("No order", "None"), highlighted while nothing is picked: `none` on `Select` and
 `SelectField`, `noneLabel` on the search-and-picks. One that has a pick opens on it (`picked` on
-`Command`), so Enter twice never changes it.
+`Command`), so Enter twice never changes it. A list may have a "None" row of its own instead, with a
+value of its own: `Select` passes that on as it is.
+
+A box that adds what is picked to a list and is empty again ("Add an upgrade") has no row for nothing.
+Mark it `data-adds` (`adds` on `SupplierSelect`): Enter passes it by while it is closed, and the
+arrows, Space and a click open it.
 
 **A long name in a picker** is cut short in its box: `Button` does it for every `role="combobox"`, so
 keep the name in the button's first child.

@@ -35,7 +35,8 @@ On Windows, use Ctrl wherever this page says ⌘.
 - When a window closes, the cursor is back on the button that opened it, or on the **…** button of the
   menu it came from.
 - A list you can leave empty starts with a line for that, such as **No order** or **None**, so pressing
-  Enter your way through a form picks nothing by accident.
+  Enter your way through a form picks nothing by accident. A list that adds to what is there, such as
+  **Add an upgrade…**, is passed by: open it with an arrow, Space or a click.
 - If you leave a page while it is still saving and the save is then refused, a message says what was
   not saved and why ("Order … was not cancelled"). It stays until you close it.
 - **Something is still missing: show me** takes the cursor to the box that needs something.

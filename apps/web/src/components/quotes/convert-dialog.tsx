@@ -1681,7 +1681,7 @@ function OrderPicker({
   const [typed, setTyped] = useState("");
   const search = useSettled(typed.trim());
   const pick = (order: SalesOrderSummary | null) => {
-    onChange(order);
+    if (order?.orderNo !== value?.orderNo) onChange(order);
     setOpen(false);
   };
   return (

@@ -58,6 +58,7 @@ const fieldNames: Record<string, string> = {
   priceUnitCode: "price unit",
   currencyCode: "currency",
   buyerCode: "buyer",
+  deliveryCode: "delivery code",
   // Boxes whose label isn't the contract's name in plain letters.
   boardLeadDays: "board lead time",
   boardMinMsf: "board minimum",

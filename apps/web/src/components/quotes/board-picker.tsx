@@ -727,7 +727,6 @@ function UpgradeSelect({
         Upgrades
       </label>
       <Select
-        none="No upgrade"
         value=""
         disabled={!options.length}
         onValueChange={(v) => {
@@ -735,7 +734,7 @@ function UpgradeSelect({
           if (o) onPick(o);
         }}
       >
-        <SelectTrigger id={id} className="h-9 w-full min-w-0 px-2">
+        <SelectTrigger id={id} data-adds="" className="h-9 w-full min-w-0 px-2">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent position="popper" align="start" className="max-w-[min(36rem,90vw)]">

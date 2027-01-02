@@ -37,11 +37,11 @@ const buttonVariants = cva(
 );
 
 /**
- * The box of a search-and-pick: it stays as wide as its place in the form, and a long name picked in
- * it is cut short rather than run over the box beside it.
+ * The box of a search-and-pick. One that fills its place in the form stays that wide, and a long name
+ * picked in it is cut short rather than run over the box beside it.
  */
 const PICKED =
-  "min-w-0 shrink *:first:min-w-0 *:first:overflow-hidden *:first:text-ellipsis *:first:text-left";
+  "[:where(&.w-full)]:min-w-0 [&.w-full]:shrink *:first:min-w-0 *:first:overflow-hidden *:first:text-ellipsis *:first:text-left";
 
 function Button({
   className,

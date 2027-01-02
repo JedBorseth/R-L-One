@@ -193,7 +193,7 @@ export function BoardPicker({
       value={searchText(b)}
       keywords={sizeKeywords(b)}
       onSelect={() => {
-        onChange(boardKey(b));
+        if (boardKey(b) !== value) onChange(boardKey(b));
         setOpen(false);
       }}
     >
@@ -320,7 +320,7 @@ export function StylePicker({
                   key={st.id}
                   value={`${st.id} ${text(st)}`}
                   onSelect={() => {
-                    onChange(st.id);
+                    if (st.id !== value) onChange(st.id);
                     setOpen(false);
                   }}
                 >

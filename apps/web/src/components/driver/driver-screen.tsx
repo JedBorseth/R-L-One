@@ -84,6 +84,7 @@ import { keepDriverPage } from "@/lib/driver-page";
 import { describeCause, describeExit, wasAnswered } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, formatPlace } from "@/lib/format";
 import { useLongForm } from "@/lib/long-form";
+import { sendsAgain } from "@/lib/sends-again";
 import { useToday } from "@/lib/today";
 import { useTouchScreen } from "@/lib/touch-screen";
 import { countWord } from "@/lib/units";
@@ -1757,9 +1758,9 @@ function useDeliveryQueue(account: string): DeliveryQueue {
       const reactivityKeys = [driverKey, tripsKey];
       const sending =
         item.outcome === "not_delivered"
-          ? recordFailed({ payload: { ...what, reason: note }, reactivityKeys })
+          ? recordFailed({ payload: sendsAgain({ ...what, reason: note }), reactivityKeys })
           : record({
-              payload: {
+              payload: sendsAgain({
                 ...what,
                 outcome: item.outcome,
                 receiverName: item.receiverName.slice(0, RECEIVER_NAME_MAX),
@@ -1769,7 +1770,7 @@ function useDeliveryQueue(account: string): DeliveryQueue {
                 receipt: fromBase64(item.receipt),
                 // One queued by an older version has none, and is never emailed to the customer.
                 ...(item.customerCopy ? { customerCopy: fromBase64(item.customerCopy) } : {}),
-              },
+              }),
               reactivityKeys,
             });
       // Weak signal can leave a request hanging: give up after a while and keep it queued.

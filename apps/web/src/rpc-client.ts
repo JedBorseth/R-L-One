@@ -28,11 +28,13 @@ import {
   watchPresses,
 } from "@/lib/pressed-button";
 import { saveAnswered, saveKeyFor } from "@/lib/save-keys";
+import { isSentAgain } from "@/lib/sends-again";
 import {
   clearCachedSessionUser,
   handleForbidden,
   handleUnauthorizedSession,
 } from "@/lib/session-cache";
+import { watchThrownSaves } from "@/lib/thrown-save";
 import { watchSave } from "@/lib/unheard-refusal";
 
 /**
@@ -147,19 +149,24 @@ const showTheTruth = (cause: Cause.Cause<unknown>) => {
  * notes its end as the last write.
  *
  * The save goes on when its screen is left, or the same button sends another: the server finishes
- * it all the same, and a refusal nobody waits for any more is said in a message (`watchSave`).
+ * it all the same, and a refusal nobody waits for any more is said in a message (`watchSave`). Not
+ * one its screen keeps and sends again itself (`sendsAgain`), which says all that and drops the last.
  */
 const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>, sent?: unknown) =>
   mutationTags.has(tag)
     ? Effect.suspend(() => {
         const answered = holdForSave(tag);
         const letLeave = holdPageForSave(tag);
+        const done = () => {
+          lastWriteAt = Date.now();
+          answered();
+          letLeave();
+        };
+        if (isSentAgain(sent)) return Effect.ensuring(call, Effect.sync(done));
         const heard = watchSave(tag, sent, saysNothing);
         const save = Effect.onExit(call, (exit) =>
           Effect.sync(() => {
-            lastWriteAt = Date.now();
-            answered();
-            letLeave();
+            done();
             if (Exit.isFailure(exit)) showTheTruth(exit.cause);
             heard.answered(exit);
           }),
@@ -203,6 +210,7 @@ const answering = (
 if (typeof document !== "undefined") {
   watchPresses(document);
   watchEnter(window);
+  watchThrownSaves(window);
 }
 
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(

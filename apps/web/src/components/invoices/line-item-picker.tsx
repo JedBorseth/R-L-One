@@ -48,7 +48,8 @@ export function LineItemPicker({
   const part = value?.kind === "part" ? parts.find((p) => p.id === value.id) : undefined;
   const charge = value?.kind === "charge" ? charges.find((c) => c.code === value.code) : undefined;
   const pick = (item: LineItem) => {
-    onChange(item);
+    // Neither, as it was: what is typed on the line stays as it is.
+    if (item !== null || value !== null) onChange(item);
     setOpen(false);
   };
 

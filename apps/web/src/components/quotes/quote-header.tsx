@@ -485,7 +485,7 @@ export function CustomerPicker({
                 <CommandItem
                   value={`__none ${noneLabel}`}
                   onSelect={() => {
-                    onChange(null);
+                    if (value !== null) onChange(null);
                     setOpen(false);
                   }}
                 >

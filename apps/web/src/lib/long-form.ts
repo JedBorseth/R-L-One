@@ -99,9 +99,16 @@ const isEmpty = (box: HTMLElement) => {
   return box.hasAttribute("data-placeholder") || UNPICKED.test(box.textContent?.trim() ?? "");
 };
 
+/**
+ * A drop-down that adds what is picked to a list beside it and is empty again ("Add an upgrade").
+ * Its first choice is a real one, so somebody going through the form with Enter would add it: Enter
+ * passes it by while it is closed. The arrows, Space and a click open it.
+ */
+const ADDS = "[data-adds]";
+
 /** Whether `box` says it can be left empty: `data-optional`, or the word in its label or itself. */
 const isOptional = (box: HTMLElement) =>
-  box.closest("[data-optional]") !== null ||
+  box.closest(`[data-optional], ${ADDS}`) !== null ||
   /\boptional\b/i.test(
     [
       box.getAttribute("placeholder"),
@@ -145,6 +152,10 @@ const moveOn = (root: HTMLElement, box: HTMLElement) => {
   if (after !== null) return goTo(after);
   goToMissing(root, box);
 };
+
+/** Whether Enter has somewhere to go on to from `box`. */
+const leadsOn = (root: HTMLElement, box: HTMLElement) =>
+  boxesIn(root).at(-1) !== box || saveIn(root)?.disabled === false;
 
 /** The calls sent to the server and not answered yet (`rpc-client.ts`). */
 let asked = 0;
@@ -326,9 +337,15 @@ const watchPicks = (page: Window) => {
         if (!event.repeat) pressSave(root, at);
         return;
       }
-      if (event.key === "Enter" && at === picked && !event.ctrlKey && !event.metaKey) {
+      const passes = at.matches(ADDS) && at.getAttribute("aria-expanded") !== "true";
+      if (
+        event.key === "Enter" &&
+        (at === picked || (passes && !isTouchScreen())) &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
         const root = formOf(at);
-        if (root === null) return;
+        if (root === null || (at !== picked && !leadsOn(root, at))) return;
         event.preventDefault();
         event.stopPropagation();
         picking = false;
