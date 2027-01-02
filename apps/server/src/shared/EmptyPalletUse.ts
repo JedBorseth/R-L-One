@@ -2,7 +2,7 @@ import { type CollectedPallets, type CurrentUser, InsufficientStock } from "@rl-
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { rowsAs } from "./rows.ts";
+import { rowsOf } from "./rows.ts";
 import type { MovementNote, OutboundType, StockLedger } from "./StockLedger.ts";
 
 /**
@@ -13,23 +13,14 @@ import type { MovementNote, OutboundType, StockLedger } from "./StockLedger.ts";
 
 type Ledger = typeof StockLedger.Service;
 
-const LotRow = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
-const readLots = rowsAs(LotRow);
-const UseRow = Schema.Struct({ partId: Schema.Int, partNo: Schema.String, pallets: Schema.Number });
-const readUses = rowsAs(UseRow);
-const BackRow = Schema.Struct({
+const readLots = rowsOf({ id: Schema.Int, quantity: Schema.Number });
+const readUses = rowsOf({ partId: Schema.Int, partNo: Schema.String, pallets: Schema.Number });
+const readBacks = rowsOf({
   partId: Schema.Int,
   quantity: Schema.Number,
   unitCost: Schema.Number,
 });
-const readBacks = rowsAs(BackRow);
-
-const SizeRow = Schema.Struct({
-  code: Schema.String,
-  partId: Schema.Int,
-  partNo: Schema.String,
-});
-const readSizes = rowsAs(SizeRow);
+const readSizes = rowsOf({ code: Schema.String, partId: Schema.Int, partNo: Schema.String });
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -71,21 +62,21 @@ export const takeOldestFirst = (
       if (left <= 0) break;
       const quantity = Math.min(left, lot.quantity);
       // The lots are locked and were read just now: each holds what is taken.
-      yield* ledger
-        .take({
-          type: input.type,
-          palletId: lot.id,
-          quantity,
-          reference: input.reference,
-          reasonCode: input.reasonCode ?? null,
-          reasonText: input.reasonText ?? "",
-          movedOn: input.movedOn,
-        })
-        .pipe(Effect.orDie);
+      yield* ledger.take({ ...input, palletId: lot.id, quantity }).pipe(Effect.orDie);
       left = round2(left - quantity);
     }
     return taken;
   });
+
+/** `takeOldestFirst` of what there is, when that is less. */
+const takeUpTo = (
+  sql: SqlClient.SqlClient,
+  ledger: Ledger,
+  input: Omit<Parameters<typeof takeOldestFirst>[2], "short">,
+) =>
+  takeOldestFirst(sql, ledger, { ...input, short: "cap" }).pipe(
+    Effect.catchTag("InsufficientStock", Effect.die),
+  );
 
 /**
  * Finished goods were booked onto pallets `palletIds`: take one empty pallet of each one's size
@@ -113,15 +104,8 @@ export const useEmptyPallets = (
       GROUP BY e.part_id, ep.part_no
       ORDER BY e.part_id
     `.pipe(readUses);
-    for (const use of uses) {
-      yield* takeOldestFirst(sql, ledger, {
-        type: "pallet_use",
-        partId: use.partId,
-        partNo: use.partNo,
-        quantity: use.pallets,
-        short: "cap",
-        ...note,
-      }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
+    for (const { pallets, ...part } of uses) {
+      yield* takeUpTo(sql, ledger, { type: "pallet_use", ...part, quantity: pallets, ...note });
     }
   });
 
@@ -133,7 +117,7 @@ export const returnEmptyPallets = (
   sql: SqlClient.SqlClient,
   ledger: Ledger,
   bookedAs: string,
-  note: MovementNote,
+  note: Omit<MovementNote, "movedOn">,
 ): Effect.Effect<void, never, CurrentUser> =>
   Effect.gen(function* () {
     const backs = yield* sql`
@@ -148,13 +132,10 @@ export const returnEmptyPallets = (
     `.pipe(readBacks);
     for (const back of backs) {
       yield* ledger.receive({
+        ...note,
+        ...back,
         type: "pallet_use",
-        partId: back.partId,
-        quantity: back.quantity,
         unitCost: Math.round(back.unitCost * 10000) / 10000,
-        reference: note.reference,
-        reasonCode: note.reasonCode ?? null,
-        reasonText: note.reasonText ?? "",
       });
     }
   });
@@ -195,15 +176,14 @@ export const collectEmptyPallets = (
           reference,
         });
       } else {
-        yield* takeOldestFirst(sql, ledger, {
+        yield* takeUpTo(sql, ledger, {
           type: "adjustment",
           partId,
           partNo,
           quantity: -by,
-          short: "cap",
           reference,
           reasonText: "Delivery record changed",
-        }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
+        });
       }
     }
   });

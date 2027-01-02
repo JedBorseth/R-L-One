@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
 import { notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { chosenTaxCodeProblem } from "./chosenTaxCode.ts";
 
 const readRows = rowsAs(ProvinceTaxCode);
@@ -34,25 +34,21 @@ export class ProvinceTaxRepo extends Context.Service<ProvinceTaxRepo>()(
         ),
       );
 
-      const save = Effect.fn("ProvinceTaxRepo.save")(
-        function* (
-          codes: ReadonlyArray<{ readonly place: TaxPlaceKey; readonly taxCode: string | null }>,
-          by: string,
-        ) {
-          for (const { place, taxCode } of codes) {
-            yield* references.check(place, "tax_code", taxCode);
-            yield* sql`
+      const save = Effect.fn("ProvinceTaxRepo.save")(function* (
+        codes: ReadonlyArray<{ readonly place: TaxPlaceKey; readonly taxCode: string | null }>,
+        by: string,
+      ) {
+        for (const { place, taxCode } of codes) {
+          yield* references.check(place, "tax_code", taxCode);
+          yield* sql`
               UPDATE province_tax_codes
               SET tax_code = ${taxCode}, updated_at = now(),
                   updated_by = (SELECT id FROM auth_user WHERE id = ${by})
               WHERE place = ${place}
             `;
-          }
-          return yield* list;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        return yield* list;
+      }, atomic(sql));
 
       const forShipTo = Effect.fn("ProvinceTaxRepo.forShipTo")(function* (input: {
         readonly customerCode: string;

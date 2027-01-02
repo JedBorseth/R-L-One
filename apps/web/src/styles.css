@@ -542,10 +542,14 @@
 }
 
 /*
- * Ctrl-P on an ordinary screen prints the screen: its menu and bar stay out, and a table too wide
- * for the paper wraps in smaller type instead of being cut off. Unlayered, so it wins over the
+ * Ctrl-P on an ordinary screen prints the screen: its menu and bar stay out, and a list has every
+ * column, sideways on the paper, in small type that wraps between words. One still too wide is
+ * scaled to the page (`fitPaper`, components/data-table/fit.ts). Unlayered, so it wins over the
  * utilities.
  */
+@page list {
+  size: landscape;
+}
 @media print {
   [data-slot="sidebar"],
   [data-app-header],
@@ -564,7 +568,27 @@
   }
   [data-slot="sidebar-inset"] table:not(.print-document *) :is(th, td) {
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  [data-slot="sidebar-inset"]:has([data-fit]):not(:has(.print-document)) {
+    page: list;
+  }
+  [data-slot="sidebar-inset"] [data-fit] {
+    zoom: var(--paper-zoom, 1);
+  }
+  [data-slot="sidebar-inset"]
+    [data-fit]
+    > table:not(.print-document *, [class*="print:"])
+    :is(th, td) {
+    padding-inline: 3px;
+    font-size: 9px;
+  }
+  [data-slot="sidebar-inset"]
+    [data-fit]
+    > table:not(.print-document *, [class*="print:"])
+    :is(th, td)
+    * {
+    font-size: inherit;
   }
 }
 

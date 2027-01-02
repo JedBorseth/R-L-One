@@ -14,8 +14,9 @@ import {
 import type { ReportColumn, ReportGrouping } from "@/components/report/report";
 import { purchaseOrderNotes } from "@/components/report/report-notes";
 import { useAccess } from "@/lib/access";
-import { todayIso } from "@/lib/format";
+import { formatNumber, todayIso } from "@/lib/format";
 import { boolean, day, searchParams, string } from "@/lib/search-params";
+import { countWord } from "@/lib/units";
 import { purchaseOrderReportQuery } from "@/rpc/order-reports";
 
 const bySupplierSearch = searchParams({
@@ -68,21 +69,32 @@ function PurchaseOrdersBySupplierPage() {
     ...(search.outstanding ? { outstandingOnly: true } : {}),
   });
 
-  // How much was bought, in what and for how much: the order date, what came in and the status
-  // go first where there isn't room.
+  // The unit is beside the quantity on screen, where a column of its own took the room of what was
+  // ordered when and what came in. Where there isn't room the price goes before those do, and on
+  // the narrowest screens the unit is in the tooltip.
   const columns: ReadonlyArray<ReportColumn<PurchaseOrderBookLine>> = [
     c.ordered,
     c.po,
     c.due,
     c.part,
     c.description,
-    { ...c.quantity, priority: "phone" },
+    {
+      ...c.quantity,
+      priority: "phone",
+      cell: (l) => (
+        <span title={`${formatNumber(l.quantity)} ${countWord(l.unitCode, l.quantity)}`}>
+          {formatNumber(l.quantity)}
+          <span className="text-muted-foreground max-[1340px]:hidden">
+            {" "}
+            {countWord(l.unitCode, l.quantity)}
+          </span>
+        </span>
+      ),
+    },
     c.received,
     c.outstanding,
-    { ...c.unit, priority: "phone" },
-    ...(showCosts
-      ? [{ ...c.price, priority: "phone" as const }, c.pricePer, c.discount, c.value, c.currency]
-      : []),
+    { ...c.unit, offScreen: true },
+    ...(showCosts ? [c.price, c.pricePer, c.discount, c.value, c.currency] : []),
     c.status,
   ];
 

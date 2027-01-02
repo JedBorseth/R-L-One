@@ -4,8 +4,6 @@ import {
   type SendStaffAlertInput,
   STAFF_ALERT_IMAGES_MAX_BYTES,
   StaffAlert,
-  type StaffAlertImageType,
-  type StaffUser,
   SYSTEM_SENDER,
   staffAlertRecipients,
 } from "@rl-one/domain";
@@ -19,7 +17,7 @@ import { forgetOnError, keepBytes, readBytes } from "../files/FileStorage.ts";
 import { looksLike } from "../files/fileTypes.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { NotificationRepo } from "./NotificationRepo.ts";
+import { actorOf, NotificationRepo } from "./NotificationRepo.ts";
 import { staffWhere } from "./recipients.ts";
 
 const readAlerts = rowsAs(StaffAlert);
@@ -32,13 +30,6 @@ const readImages = rowsOf({
 
 /** How many alerts the list shows. */
 const LISTED = 100;
-
-/** A picture of an alert, read whole: they are small (`STAFF_ALERT_IMAGES_MAX_BYTES`). */
-export interface StaffAlertImage {
-  readonly fileName: string;
-  readonly contentType: StaffAlertImageType;
-  readonly data: Uint8Array;
-}
 
 /** Alerts an admin sends to everyone, or to some of them (docs/notifications.md, "Alerts"). */
 export class StaffAlerts extends Context.Service<StaffAlerts>()(
@@ -75,9 +66,6 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
           ORDER BY a.id DESC
           LIMIT ${LISTED}
         `.pipe(readAlerts);
-
-      const senderName = (user: StaffUser, from: SendStaffAlertInput["from"]) =>
-        from === "system" ? SYSTEM_SENDER : user.name || user.email;
 
       /** Refuses pictures that are empty, not what they say they are, or too big together. */
       const checkImages = Effect.fn("StaffAlerts.checkImages")(function* (
@@ -130,7 +118,7 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
                   ${to === undefined}, ${toRoles}::text[], ${toPeople})
           RETURNING id
         `.pipe(Effect.orDie);
-        const id = row!.id;
+        const { id } = row!;
         yield* sql`
           INSERT INTO staff_alert_recipients (alert_id, user_id)
           SELECT ${id}::int, unnest(${recipients.map((person) => person.id)}::text[])
@@ -145,16 +133,16 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
                     ${kept.storage_key})
           `.pipe(Effect.orDie, forgetOnError(kept));
         }
-        const name = senderName(user, from);
+        const sender =
+          from === "system" ? { actorId: null, actorName: SYSTEM_SENDER } : actorOf(user);
         yield* notifications.notify(
           recipients.map((person) => ({
             userId: person.id,
             kind: "alert",
-            actorId: from === "system" ? null : user.id,
-            actorName: name,
+            ...sender,
             recordKind: "alert",
             recordKey: String(id),
-            recordLabel: name,
+            recordLabel: sender.actorName,
             // It has no page: the bell shows all of it.
             path: "",
             commentId: null,
@@ -165,8 +153,8 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
       });
 
       /**
-       * Picture `id` of an alert, for someone the alert was sent to or an admin
-       * (`users.manage`); for anyone else it isn't there.
+       * Picture `id` of an alert, read whole (they are small), for someone the alert was sent to or
+       * an admin (`users.manage`); for anyone else it isn't there.
        */
       const openImage = Effect.fn("StaffAlerts.openImage")(function* (id: number) {
         const user = yield* CurrentUser;
@@ -183,11 +171,7 @@ export class StaffAlerts extends Context.Service<StaffAlerts>()(
         if (!image || !data) {
           return yield* notFound("AlertPicture", id);
         }
-        return {
-          fileName: image.fileName,
-          contentType: image.contentType as StaffAlertImageType,
-          data,
-        } satisfies StaffAlertImage;
+        return { fileName: image.fileName, contentType: image.contentType, data };
       });
 
       return {

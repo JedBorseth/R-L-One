@@ -9,8 +9,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 
 const QueriedInvoice = Schema.Struct({
   ...RepInvoice.fields,
@@ -18,7 +19,7 @@ const QueriedInvoice = Schema.Struct({
   commissionPct: Schema.NullOr(Schema.Number),
 });
 const readInvoices = rowsAs(QueriedInvoice);
-const readSettings = rowsAs(CommissionSettings);
+const readSettings = rowAs(CommissionSettings);
 
 const readCodes = rowsOf({ code: Schema.String });
 
@@ -33,14 +34,8 @@ const wordPattern = (words: ReadonlyArray<string>): string | null =>
     ? null
     : `(?i)\\m(${words.map((word) => word.replace(/[^\p{L}\p{N} ]/gu, "\\$&")).join("|")})(?:s|es)?\\M`;
 
-const byRep = (invoices: ReadonlyArray<typeof QueriedInvoice.Type>): ReadonlyArray<RepSales> => {
-  const groups = new Map<string | null, Array<typeof QueriedInvoice.Type>>();
-  for (const invoice of invoices) {
-    const group = groups.get(invoice.repCode);
-    if (group) group.push(invoice);
-    else groups.set(invoice.repCode, [invoice]);
-  }
-  return [...groups].map(([repCode, rows]) => {
+const byRep = (invoices: ReadonlyArray<typeof QueriedInvoice.Type>): ReadonlyArray<RepSales> =>
+  [...groupBy(invoices, (invoice) => invoice.repCode)].map(([repCode, rows]) => {
     const { repName, commissionPct } = rows[0]!;
     const sum = (key: "goods" | "leftOut" | "base") =>
       rows.reduce((total, row) => total + cents(row[key]), 0);
@@ -58,7 +53,6 @@ const byRep = (invoices: ReadonlyArray<typeof QueriedInvoice.Type>): ReadonlyArr
         commissionPct === null ? null : Math.round((sum("base") * commissionPct) / 100) / 100,
     };
   });
-};
 
 /** Sales by rep, from the rep kept on each invoice at issue (docs/finance.md). */
 export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
@@ -68,23 +62,19 @@ export class SalesByRepRepo extends Context.Service<SalesByRepRepo>()(
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`commission_excluded_words AS "excludedWords"`;
 
-      const settings = sql`SELECT ${columns} FROM system_parameters`.pipe(
-        readSettings,
-        Effect.map((rows) => rows[0]!),
-      );
+      const settings = sql`SELECT ${columns} FROM system_parameters`.pipe(readSettings);
 
       const updateSettings = Effect.fn("SalesByRepRepo.updateSettings")(function* (
         input: CommissionSettings,
       ) {
         const words = [...new Set(input.excludedWords.map((word) => word.toLowerCase()))];
-        const [row] = yield* sql`
+        return yield* sql`
           INSERT INTO system_parameters (id, commission_excluded_words, updated_at)
           VALUES (true, ${words}, now())
           ON CONFLICT (id) DO UPDATE
           SET commission_excluded_words = excluded.commission_excluded_words, updated_at = now()
           RETURNING ${columns}
         `.pipe(readSettings);
-        return row!;
       });
 
       const report = Effect.fn("SalesByRepRepo.report")(function* ({

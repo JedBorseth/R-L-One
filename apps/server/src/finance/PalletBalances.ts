@@ -1,6 +1,7 @@
 import {
   type ListPalletCollectionsInput,
   PalletBalance,
+  type PalletBalanceRpcs,
   PalletCollection,
   PalletCreditDue,
   PalletSettlement,
@@ -13,8 +14,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 
 const readCollections = rowsAs(
   PalletCollection.mapFields(({ creditDue: _, ...fields }) => ({
@@ -179,14 +182,11 @@ export class PalletBalances extends Context.Service<PalletBalances>()(
       const collections = Effect.fn("PalletBalances.collections")(
         (input: ListPalletCollectionsInput & PageBounds) =>
           select(
-            [
-              ...(input.customerCode === undefined
-                ? []
-                : [sql`col.customer_code = ${input.customerCode}`]),
-              ...(input.waiting === undefined
-                ? []
-                : [input.waiting ? sql`pc.despatch_no IS NULL` : sql`pc.despatch_no IS NOT NULL`]),
-            ],
+            given(
+              input.customerCode !== undefined && sql`col.customer_code = ${input.customerCode}`,
+              input.waiting === true && sql`pc.despatch_no IS NULL`,
+              input.waiting === false && sql`pc.despatch_no IS NOT NULL`,
+            ),
             input.limit,
             input.offset,
           ),
@@ -221,78 +221,63 @@ export class PalletBalances extends Context.Service<PalletBalances>()(
         `.pipe(readBalances),
       );
 
-      const settle = Effect.fn("PalletBalances.settle")(
-        function* (input: {
-          readonly despatchNo: number;
-          readonly creditNoteNo: number | null;
-          readonly reason: string | null;
-        }) {
-          const { despatchNo, creditNoteNo } = input;
-          const key = String(despatchNo);
-          const fail = (message: string) => Effect.fail(invalid(message));
-          const why = input.reason?.trim() ?? "";
-          const locked = yield* sql`
+      const settle = Effect.fn("PalletBalances.settle")(function* (
+        input: Payloads<typeof PalletBalanceRpcs>["settlePalletCollection"],
+      ) {
+        const { despatchNo, creditNoteNo } = input;
+        const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
+        const why = input.reason?.trim() ?? "";
+        const locked = yield* sql`
             SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-          `.pipe(readStatuses);
-          if (locked.length === 0) return yield* notFound("Despatch", key);
-          const find = select([sql`col.despatch_no = ${despatchNo}`]);
-          const [collection] = yield* find;
-          if (!collection) {
-            return yield* invalidState(
-              "Despatch",
-              key,
-              `No empty pallets were collected on BOL ${despatchNo}`,
+          `.pipe(readStatuses, oneOr(notFound("Despatch", despatchNo)));
+        const find = select([sql`col.despatch_no = ${despatchNo}`]);
+        const [collection] = yield* find;
+        if (!collection) {
+          return yield* refuse(`No empty pallets were collected on BOL ${despatchNo}`);
+        }
+        if (creditNoteNo === null && input.reason === null) {
+          if (locked.status === "cancelled") {
+            return yield* refuse(
+              `BOL ${despatchNo} is cancelled, so its pallets can't wait for a credit again`,
             );
           }
-          if (creditNoteNo === null && input.reason === null) {
-            if (locked[0]!.status === "cancelled") {
-              return yield* invalidState(
-                "Despatch",
-                key,
-                `BOL ${despatchNo} is cancelled, so its pallets can't wait for a credit again`,
-              );
-            }
-            yield* sql`DELETE FROM pallet_credits WHERE despatch_no = ${despatchNo}`.pipe(
-              Effect.orDie,
-            );
-            return (yield* find)[0]!;
-          }
-          if (creditNoteNo !== null && why !== "") {
-            return yield* fail("Give the credit note or a reason, not both");
-          }
-          if (creditNoteNo === null && why === "") {
-            return yield* fail("Say why no credit is due");
-          }
-          let creditId: number | null = null;
-          if (creditNoteNo !== null) {
-            const [note] = yield* sql`
+          yield* sql`DELETE FROM pallet_credits WHERE despatch_no = ${despatchNo}`.pipe(
+            Effect.orDie,
+          );
+          return (yield* find)[0]!;
+        }
+        if (creditNoteNo !== null && why !== "") {
+          return yield* invalid("Give the credit note or a reason, not both");
+        }
+        if (creditNoteNo === null && why === "") {
+          return yield* invalid("Say why no credit is due");
+        }
+        let creditId: number | null = null;
+        if (creditNoteNo !== null) {
+          const note = yield* sql`
               SELECT id, type, status, customer_code AS "customerCode"
               FROM invoices WHERE invoice_no = ${creditNoteNo}
-            `.pipe(readNotes);
-            if (!note) return yield* notFound("Invoice", creditNoteNo);
-            if (note.type !== "credit_note") {
-              return yield* fail(`${creditNoteNo} is an invoice, not a credit note`);
-            }
-            if (note.customerCode !== collection.customerCode) {
-              return yield* fail(`Credit note ${creditNoteNo} is for another customer`);
-            }
-            if (note.status === "void") {
-              return yield* fail(`Credit note ${creditNoteNo} is void`);
-            }
-            creditId = note.id;
+            `.pipe(readNotes, oneOr(notFound("Invoice", creditNoteNo)));
+          if (note.type !== "credit_note") {
+            return yield* invalid(`${creditNoteNo} is an invoice, not a credit note`);
           }
-          yield* sql`
+          if (note.customerCode !== collection.customerCode) {
+            return yield* invalid(`Credit note ${creditNoteNo} is for another customer`);
+          }
+          if (note.status === "void") {
+            return yield* invalid(`Credit note ${creditNoteNo} is void`);
+          }
+          creditId = note.id;
+        }
+        yield* sql`
             INSERT INTO pallet_credits (despatch_no, quantity, credit_note_id, reason, settled_by)
             VALUES (${despatchNo}, ${collection.quantity}, ${creditId}, ${why}, ${yield* actorId})
             ON CONFLICT (despatch_no) DO UPDATE SET
               quantity = excluded.quantity, credit_note_id = excluded.credit_note_id,
               reason = excluded.reason, settled_by = excluded.settled_by, settled_at = now()
           `.pipe(Effect.orDie);
-          return (yield* find)[0]!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        return (yield* find)[0]!;
+      }, atomic(sql));
 
       return { collections, balances, settle };
     }),

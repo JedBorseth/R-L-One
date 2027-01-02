@@ -7,7 +7,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readRows = rowsAs(ItemAccounts);
 const readParts = rowsOf({
@@ -50,28 +51,26 @@ export class ItemAccountsRepo extends Context.Service<ItemAccountsRepo>()(
         LIMIT 5000
       `.pipe(readRows, Effect.withSpan("ItemAccountsRepo.list"));
 
-      const set = Effect.fn("ItemAccountsRepo.set")(
-        function* (input: SetItemAccountsPayload) {
-          const [part] = yield* sql`
+      const set = Effect.fn("ItemAccountsRepo.set")(function* (input: SetItemAccountsPayload) {
+        const part = yield* sql`
             SELECT v.spec_id AS "specId", pa.own_income AS "incomeAccount"
             FROM parts p
             JOIN part_accounts pa ON pa.part_id = p.id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             WHERE p.id = ${input.partId}
-          `.pipe(readParts);
-          if (!part) return yield* notFound("Part", input.partId);
-          // The one it has may have been retired since.
-          if (input.incomeAccount !== part.incomeAccount) {
-            yield* references.check("incomeAccount", "income_account", input.incomeAccount);
-          }
-          const assetAccount = input.assetAccount.trim();
-          const costAccount = input.costAccount.trim();
-          const column = sql.literal(part.specId === null ? "part_id" : "spec_id");
-          const owner = part.specId ?? input.partId;
-          if (input.incomeAccount === null && assetAccount === "" && costAccount === "") {
-            yield* sql`DELETE FROM item_accounts WHERE ${column} = ${owner}`.pipe(Effect.orDie);
-          } else {
-            yield* sql`
+          `.pipe(readParts, oneOr(notFound("Part", input.partId)));
+        // The one it has may have been retired since.
+        if (input.incomeAccount !== part.incomeAccount) {
+          yield* references.check("incomeAccount", "income_account", input.incomeAccount);
+        }
+        const assetAccount = input.assetAccount.trim();
+        const costAccount = input.costAccount.trim();
+        const column = sql.literal(part.specId === null ? "part_id" : "spec_id");
+        const owner = part.specId ?? input.partId;
+        if (input.incomeAccount === null && assetAccount === "" && costAccount === "") {
+          yield* sql`DELETE FROM item_accounts WHERE ${column} = ${owner}`;
+        } else {
+          yield* sql`
               INSERT INTO item_accounts (${column}, income_account, asset_account, cost_account,
                                          updated_by)
               VALUES (${owner}, ${input.incomeAccount}, ${assetAccount}, ${costAccount},
@@ -80,13 +79,10 @@ export class ItemAccountsRepo extends Context.Service<ItemAccountsRepo>()(
               SET income_account = excluded.income_account,
                   asset_account = excluded.asset_account, cost_account = excluded.cost_account,
                   updated_by = excluded.updated_by, updated_at = now()
-            `.pipe(Effect.orDie);
-          }
-          return yield* list;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+        }
+        return yield* list;
+      }, atomic(sql));
 
       return { list, set };
     }),

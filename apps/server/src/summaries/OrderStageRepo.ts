@@ -2,11 +2,11 @@ import { ORDER_STAGES, OrdersByStage, type OrdersByStageInput } from "@rl-one/do
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { rowAs } from "../shared/rows.ts";
 import { ORDER_STAGE } from "./orderStageSql.ts";
 
-const decodeRow = Schema.decodeUnknownEffect(OrdersByStage);
+const readRow = rowAs(OrdersByStage);
 
 /**
  * Open sales orders by stage (`OrdersByStage` in the domain says which is which), each order
@@ -21,7 +21,7 @@ export class OrderStageRepo extends Context.Service<OrderStageRepo>()(
       const get = Effect.fn("OrderStageRepo.get")(function* ({ customerCode }: OrdersByStageInput) {
         const ofCustomer =
           customerCode === undefined ? sql`true` : sql`so.customer_code = ${customerCode}`;
-        const rows = yield* sql`
+        return yield* sql`
           WITH stages AS (
             SELECT stage, place FROM unnest(${sql.literal(`ARRAY['${ORDER_STAGES.join("', '")}']`)})
               WITH ORDINALITY AS s (stage, place)
@@ -35,8 +35,7 @@ export class OrderStageRepo extends Context.Service<OrderStageRepo>()(
                            (SELECT count(*)::int FROM placed WHERE placed.stage = s.stage))
                          ORDER BY s.place)
                   FROM stages s) AS stages
-        `.pipe(Effect.orDie);
-        return yield* decodeRow(rows[0]).pipe(Effect.orDie);
+        `.pipe(readRow);
       });
 
       return { get };

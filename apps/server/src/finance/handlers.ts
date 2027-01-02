@@ -16,8 +16,6 @@ import { SalesByRepRepo } from "./SalesByRepRepo.ts";
 import { SalesTaxRepo } from "./SalesTaxRepo.ts";
 import { VoidInvoices } from "./VoidInvoices.ts";
 
-const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
-
 export const FinanceHandlers = FinanceRpcs.toLayer(
   Effect.gen(function* () {
     const calendar = yield* AccountingCalendarRepo;
@@ -39,33 +37,33 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       reopenAccountingPeriod: ({ yearNo, periodNo, reason }) =>
         calendar.reopen(yearNo, periodNo, reason),
       exportInvoiceLines: (input) =>
-        Effect.gen(function* () {
-          const rows = yield* exports.rows(input);
-          const user = yield* CurrentUser;
-          const prices = user.can("prices.view");
-          const costs = user.can("costs.view");
+        Effect.zipWith(exports.rows(input), CurrentUser, (rows, user) => {
+          const seesPrices = user.can("prices.view");
+          const noPrices = seesPrices
+            ? {}
+            : {
+                price: null,
+                goodsValue: null,
+                taxValue: null,
+                invoiceGoods: null,
+                invoiceTax: null,
+                invoiceTotal: null,
+              };
           return rows.map((row) => ({
             ...row,
-            price: prices ? row.price : null,
-            goodsValue: prices ? row.goodsValue : null,
-            taxValue: prices ? row.taxValue : null,
-            invoiceGoods: prices ? row.invoiceGoods : null,
-            invoiceTax: prices ? row.invoiceTax : null,
-            invoiceTaxes: prices
+            ...noPrices,
+            invoiceTaxes: seesPrices
               ? row.invoiceTaxes
               : row.invoiceTaxes.map((t) => ({ ...t, taxValue: null })),
-            invoiceTotal: prices ? row.invoiceTotal : null,
-            costPrice: costs ? row.costPrice : null,
+            costPrice: user.can("costs.view") ? row.costPrice : null,
           }));
         }),
       getPostingTotals: (input) => exports.totals(input),
       listAccountingExports: (input) => given.list(input),
       getSalesTaxSummary: (input) =>
-        Effect.gen(function* () {
-          const summary = yield* salesTax.summary(input);
-          const user = yield* CurrentUser;
-          return user.can("costs.view") ? summary : { ...summary, paid: null };
-        }),
+        Effect.zipWith(salesTax.summary(input), CurrentUser, (summary, user) =>
+          user.can("costs.view") ? summary : { ...summary, paid: null },
+        ),
       listIncomeAccountRules: () => accountRules.list,
       setIncomeAccountRule: (input) => accountRules.set(input),
       listItemAccounts: () => itemAccounts.list,
@@ -74,22 +72,17 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       getCommissionSettings: () => salesByRep.settings,
       setCommissionSettings: (input) => salesByRep.updateSettings(input),
       listVoidInvoices: (input) =>
-        Effect.gen(function* () {
-          const rows = yield* voids.list(input);
-          const user = yield* CurrentUser;
-          return user.can("prices.view") ? rows : rows.map((row) => ({ ...row, total: null }));
-        }),
+        Effect.zipWith(voids.list(input), CurrentUser, (rows, user) =>
+          user.can("prices.view") ? rows : rows.map((row) => ({ ...row, total: null })),
+        ),
       amendIssuedInvoice: (input) =>
-        Effect.gen(function* () {
-          const invoice = yield* amendments.amend(input);
-          return redactInvoice(yield* CurrentUser, invoice);
-        }),
+        Effect.zipWith(amendments.amend(input), CurrentUser, (invoice, user) =>
+          redactInvoice(user, invoice),
+        ),
       listInvoiceAmendments: ({ invoiceNo }) =>
-        Effect.gen(function* () {
-          const rows = yield* amendments.list(invoiceNo);
-          const user = yield* CurrentUser;
+        Effect.zipWith(amendments.list(invoiceNo), CurrentUser, (rows, user) => {
           const hidden = (field: InvoiceAmendment["field"]) =>
-            (PRICE_FIELDS.has(field) && !user.can("prices.view")) ||
+            (field === "price" && !user.can("prices.view")) ||
             (field === "costPrice" && !user.can("costs.view"));
           return rows.map((row) =>
             hidden(row.field) ? { ...row, oldValue: "", newValue: "" } : row,

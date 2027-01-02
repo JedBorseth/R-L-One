@@ -1,7 +1,9 @@
-import { businessDate, dateText, InvalidState, IsoDate } from "@rl-one/domain";
+import { businessDate, dateText, IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalidState } from "../shared/refusals.ts";
+import { rowsOf } from "../shared/rows.ts";
 
 /**
  * Give invoices the accounting period they are issued in: the open period (current or later)
@@ -34,9 +36,7 @@ export const assignPeriods = (sql: SqlClient.SqlClient, invoiceIds: ReadonlyArra
         `;
       }).pipe(Effect.orDie, Effect.withSpan("finance.assignPeriods"));
 
-const decodeStarts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ startsOn: Schema.NullOr(IsoDate) })),
-);
+const readStarts = rowsOf({ startsOn: Schema.NullOr(IsoDate) });
 
 /**
  * The first day of the open period, every day before it being closed; null with no calendar.
@@ -46,9 +46,7 @@ const decodeStarts = Schema.decodeUnknownEffect(
 export const openPeriodStart = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* sql`SELECT 1 FROM accounting_current_period FOR SHARE`;
-    const [row] = yield* sql`SELECT open_period_start()::text AS "startsOn"`.pipe(
-      Effect.flatMap(decodeStarts),
-    );
+    const [row] = yield* sql`SELECT open_period_start()::text AS "startsOn"`.pipe(readStarts);
     return row?.startsOn ?? null;
   }).pipe(Effect.orDie, Effect.withSpan("finance.openPeriodStart"));
 
@@ -60,9 +58,9 @@ export const closedDay = (sql: SqlClient.SqlClient, id: number) =>
     const [row] = yield* sql`
       SELECT invoice_date::text AS "startsOn" FROM invoices
       WHERE id = ${id} AND invoice_date < ${start}::date
-    `.pipe(Effect.flatMap(decodeStarts));
+    `.pipe(readStarts);
     return row?.startsOn ?? null;
-  }).pipe(Effect.orDie);
+  });
 
 /** The message of a refusal for `what` dated `on`, with `instead` the way round it. */
 export const closedMessage = (what: string, on: string, instead: string) =>
@@ -84,10 +82,11 @@ export const requireOpenDay = Effect.fn("finance.requireOpenDay")(function* (
   if (start === null || on >= start) return;
   const today = businessDate();
   const first = start < today ? start : today;
-  return yield* new InvalidState({
-    ...record,
-    message: closedMessage(what, on, `use ${dateText(first)} or later`),
-  });
+  return yield* invalidState(
+    record.entity,
+    record.key,
+    closedMessage(what, on, `use ${dateText(first)} or later`),
+  );
 });
 
 /** "04/2627", as OrderlineBOX writes a period. */
