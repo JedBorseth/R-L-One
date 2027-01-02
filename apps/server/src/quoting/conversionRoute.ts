@@ -23,17 +23,17 @@ import type { QuoteEngines } from "./QuoteEngines.ts";
 
 const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-/** What a machine picked for a step is sent under: its rate, or its own words without one. */
+type StepOp = Omit<SpecRouteOpInput, "seq">;
+
+/** Its rate, or its own words without one. */
 const stepOf = (r: SpecRouteDraft) => r.machineKey || r.label;
 
-/** The machines a step can go on. */
 export const activeMachines = (sql: SqlClient.SqlClient) =>
   sql<{ code: string }>`SELECT code FROM machines WHERE active`.pipe(
     Effect.map((rows): ReadonlySet<string> => new Set(rows.map((m) => m.code))),
     Effect.orDie,
   );
 
-/** The machines picked, by step; refused when one is not a machine RL One has. */
 export const pickedMachines = Effect.fn("pickedMachines")(function* (
   choices: ReadonlyArray<StepMachineChoice> | undefined,
   known: ReadonlySet<string>,
@@ -47,8 +47,8 @@ export const pickedMachines = Effect.fn("pickedMachines")(function* (
 });
 
 /**
- * The draft with every step's machine: the one picked for it, else its rate's. `routed` says a
- * step is on the route already, so a machine picked for another step on the same rate is not for it.
+ * `routed` says a step is on the route already, so a machine picked for another step on the same
+ * rate is not for it.
  */
 export const withMachines = (
   draft: SpecDraft,
@@ -67,25 +67,25 @@ export const withMachines = (
   return {
     ...draft,
     route: route(draft.route),
-    ...(draft.kit
-      ? {
-          kit: {
-            ...draft.kit,
-            route: route(draft.kit.route),
-            pieces: draft.kit.pieces.map((p) => ({ ...p, route: route(p.route) })),
-          },
-        }
-      : {}),
+    ...(draft.kit && {
+      kit: {
+        ...draft.kit,
+        route: route(draft.kit.route),
+        pieces: draft.kit.pieces.map((p) => ({ ...p, route: route(p.route) })),
+      },
+    }),
   };
 };
 
-export const isRouted = (r: SpecRouteDraft, known: ReadonlySet<string>) =>
+export const isRouted = (
+  r: SpecRouteDraft,
+  known: ReadonlySet<string>,
+): r is SpecRouteDraft & { readonly machineCode: string } =>
   r.machineCode !== null && known.has(r.machineCode);
 
 /**
- * The shop's operation for stripping, when Codes has one. A quote strips waste by hand as a step of
- * its own, often on the machine that cut it: under that machine's usual operation the job would have
- * the same step twice, on paper and on the tablet.
+ * Stripping by hand is a step of its own, often on the machine that cut: under that machine's usual
+ * operation the job would have the same step twice, on paper and on the tablet.
  */
 export const strippingOperation = (sql: SqlClient.SqlClient) =>
   sql<{ code: string }>`
@@ -97,50 +97,43 @@ export const strippingOperation = (sql: SqlClient.SqlClient) =>
     Effect.orDie,
   );
 
-/** A step as the item's route keeps it, but for its number. */
 export const routeOpOf = (
   r: SpecRouteDraft & { readonly machineCode: string },
   numberUp: number,
   processes: ReadonlySet<string>,
   stripping?: string | undefined,
-): Omit<SpecRouteOpInput, "seq"> => ({
+): StepOp => ({
   machineCode: r.machineCode,
-  ...(stripping !== undefined && /^hand strip/i.test(r.label) ? { operationCode: stripping } : {}),
-  ...(r.piece ? { piece: r.piece } : {}),
-  // A supplier does it: the step is outwork, not time on our machine.
-  ...(r.outsideProcessCode && processes.has(r.outsideProcessCode)
-    ? { outsideProcessCode: r.outsideProcessCode }
-    : {}),
+  ...(stripping !== undefined && /^hand strip/i.test(r.label) && { operationCode: stripping }),
+  ...(r.piece && { piece: r.piece }),
+  ...(r.outsideProcessCode &&
+    processes.has(r.outsideProcessCode) && { outsideProcessCode: r.outsideProcessCode }),
   setupMinutes: Math.round(finiteNonNeg(r.setupMinutes)),
   // An item's run speed is blanks per hour; a sheet makes `numberUp` blanks.
   runSpeed: r2(finiteNonNeg(r.basis === "sheets" ? r.runPerHour * numberUp : r.runPerHour)),
   operators: Math.round(finiteNonNeg(r.operators)),
 });
 
-/** Work done on the sheet before anything of ours. */
 const FIRST: ReadonlyArray<string> = ["PRINT", "LAMINATE"];
 /**
- * What a cut blank goes on to, and what a finished box does: a step of either comes after. Whole
- * words: the AOpack makes the box, it does not pack it.
+ * A step on a cut blank or a finished box comes after. Whole words: the AOpack makes the box, it
+ * does not pack it.
  */
 const AFTER_CUTTING = /glu|stitch|tap(e|ing)|assembl|strip|insert|fold/i;
 const PACKING =
   /\b(?<!\bAO[- ])((hand|re)?pack(s|ed|ing)?|band(s|ed|ing)?|bundl(e|es|ed|ing)|pallet\w*|(stretch|shrink)[- ]?wrap\w*|wrap(ped|ping)|ship(s|ped|ping)?)\b/i;
 
 /**
- * A quote's route with its outside work in it, as steps a supplier does (docs/quoting.md, "Outside
- * work and bought-in parts"): printing and laminating before ours, die cutting before the blanks
- * are glued or assembled, the rest before the boxes are packed. The planner can move them.
+ * docs/quoting.md, "Outside work and bought-in parts": printing and laminating before ours, die
+ * cutting before the blanks are glued or assembled, the rest before the boxes are packed.
  */
 export const withOutsideSteps = Effect.fn("conversionRoute.withOutsideSteps")(function* (
   sql: SqlClient.SqlClient,
-  steps: ReadonlyArray<{ readonly label: string; readonly op: Omit<SpecRouteOpInput, "seq"> }>,
+  steps: ReadonlyArray<{ readonly label: string; readonly op: StepOp }>,
   work: ReadonlyArray<QuotedOutsideWork>,
 ) {
-  const first: Array<Omit<SpecRouteOpInput, "seq">> = [];
-  const route: Array<{ readonly label: string; readonly op: Omit<SpecRouteOpInput, "seq"> }> = [
-    ...steps,
-  ];
+  const first: Array<StepOp> = [];
+  const route = [...steps];
   const ours = steps.map((s) => s.op.machineCode);
   for (const w of work) {
     const machine = yield* outsideMachine(
@@ -149,12 +142,11 @@ export const withOutsideSteps = Effect.fn("conversionRoute.withOutsideSteps")(fu
       ours.length === 0 ? sql`NULL::int` : sql`(CASE WHEN m.code IN ${sql.in(ours)} THEN 1 END)`,
     ).pipe(Effect.orDie);
     if (machine === null) continue;
-    // A machine only standing in for a supplier's work does not say what the work is.
     const op = {
       machineCode: machine.code,
       outsideProcessCode: w.process,
-      ...(machine.does ? {} : { operationCode: null }),
-    } as Omit<SpecRouteOpInput, "seq">;
+      ...(!machine.does && { operationCode: null }),
+    } as StepOp;
     if (FIRST.includes(w.process)) {
       first.push(op);
       continue;
@@ -189,10 +181,9 @@ export const conversionSteps = (
   );
 
 /**
- * Puts the machines picked for steps on their rates, so the next quote's steps go on the route
- * by themselves. Only a rate that names no machine RL One has is given one; one somebody chose is
- * never changed. A change to the rates waiting for its day gets it too, or it would take it off
- * again. Joins the caller's transaction.
+ * Puts the machines picked for steps on their rates, so the next quote's steps go on the route by
+ * themselves. A rate somebody chose a machine for is never changed. A change to the rates waiting
+ * for its day gets it too, or it would take it off again.
  */
 export const rememberMachines = Effect.fn("rememberMachines")(function* (
   sql: SqlClient.SqlClient,
@@ -232,7 +223,6 @@ export const rememberMachines = Effect.fn("rememberMachines")(function* (
       SELECT id, changes FROM quoting_rates_scheduled WHERE rates_key = ${key} FOR UPDATE
     `;
     for (const w of waiting) {
-      // Only the parts it changes: what it leaves out it does not touch.
       const changes = put(w.changes, (slot) => slot.at in w.changes);
       if (changes === w.changes) continue;
       yield* sql`

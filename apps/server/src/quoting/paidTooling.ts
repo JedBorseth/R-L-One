@@ -12,7 +12,6 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 
-/** An order of a quote's item, with its one-off charges (domain `ToolingOrder`). */
 const OrderOfItem = Schema.Struct({
   orderNo: Schema.Int,
   cancelled: Schema.Boolean,
@@ -39,9 +38,9 @@ const decodeOrdered = decodeJsonRows(
 );
 
 /**
- * The quotes `f` that match `where` and whose item has been ordered, with those orders. An order
- * counts from when a quote became its item. A cancelled one comes too: it pays only for a charge
- * that was invoiced first (`payerOf` in domain `paid-tooling.ts`).
+ * The quotes `f` that match `where` and whose item has been ordered, with those orders. A cancelled
+ * one comes too: it pays only for a charge that was invoiced first (`payerOf` in domain
+ * `paid-tooling.ts`).
  */
 const orderedQuotes = Effect.fn("orderedQuotes")(function* (
   sql: SqlClient.SqlClient,
@@ -89,7 +88,6 @@ const orderedQuotes = Effect.fn("orderedQuotes")(function* (
   return yield* decodeOrdered(found!.rows);
 });
 
-/** The item a quote is for, as far as its family and the item it rebuilds say. */
 interface QuotedItem {
   readonly familyId: number | null;
   readonly specId: number | null;
@@ -119,8 +117,8 @@ const kindsMade = (kinds: ReadonlySet<string> | undefined) => ({
 });
 
 /**
- * `inputs` for a quote of an item already ordered, its tooling charged for by what those orders
- * pay for (`settleTooling`), and whether the die and plates are paid for.
+ * `inputs` with its tooling charged for by what those orders pay for (`settleTooling`), and whether
+ * the die and plates are paid for.
  */
 export const paidToolingOf = Effect.fn("paidToolingOf")(function* <I>(
   sql: SqlClient.SqlClient,
@@ -131,7 +129,6 @@ export const paidToolingOf = Effect.fn("paidToolingOf")(function* <I>(
   return { inputs: settled?.inputs ?? inputs, ...kindsMade(settled?.paid?.kinds) };
 });
 
-/** What `toolingSettledNow` reads of a quote. */
 interface OpenQuote {
   readonly id: number;
   readonly familyId: number | null;
@@ -153,11 +150,7 @@ export const itemOfQuote = (quote: Pick<OpenQuote, "id" | "familyId" | "customer
   customerCode: quote.customerCode,
 });
 
-/**
- * What an order has started or stopped paying for since `quote` was last saved (`settleTooling`):
- * a requote started before the version the customer held was ordered, or whose order was
- * cancelled. Null when nothing.
- */
+/** What an order has started or stopped paying for since `quote` was last saved, if anything. */
 export const toolingSettledNow = Effect.fn("toolingSettledNow")(function* (
   sql: SqlClient.SqlClient,
   quote: OpenQuote,
@@ -169,8 +162,7 @@ export const toolingSettledNow = Effect.fn("toolingSettledNow")(function* (
 
 /**
  * The tooling cancelled order `orderNo` was to bill that no order bills now, though the item, or a
- * later version of its quote, is on order without it: a requote sold with its die already paid on
- * this order, or a repeat order. The order desk adds it to one of those.
+ * later version of its quote, is on order without it. The order desk adds it to one of those.
  */
 export const unbilledToolingOf = Effect.fn("unbilledToolingOf")(function* (
   sql: SqlClient.SqlClient,

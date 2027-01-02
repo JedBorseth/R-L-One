@@ -17,6 +17,10 @@ export const shownBy =
       return blank(yield* CurrentUser, answer);
     });
 
+/** `shownBy` for a list. */
+export const eachShownBy = <A>(blank: (user: StaffUser, answer: A) => A) =>
+  shownBy((user, answers: ReadonlyArray<A>) => answers.map((answer) => blank(user, answer)));
+
 /**
  * Customer contact details as `user` may see them. Staff without `contacts.view` (the shop
  * floor) see a customer's name and code but not its street addresses, phone numbers, emails,

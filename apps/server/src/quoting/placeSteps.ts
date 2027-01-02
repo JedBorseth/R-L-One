@@ -1,10 +1,8 @@
-/** A step a route has, and its number. */
 export interface PlacedStep {
   readonly seq: number;
   readonly machineCode: string;
 }
 
-/** A step of the quoted job, in order. */
 export interface WantedStep {
   readonly machineCode: string | null;
   /** The notes say it is not on the route. */
@@ -12,11 +10,10 @@ export interface WantedStep {
 }
 
 /**
- * Where the missing steps go on a route: each after the quoted step ahead of it, in the numbers
- * free between its neighbours, so the others keep theirs; with no number free, every step takes
- * a new one, in tens. A step somebody has added by hand since is found by its machine and not
- * added twice. `added` gives the number for each wanted step that goes on, by its place in
- * `wanted`; `renumber` the new number of each step already there, when they change.
+ * Each missing step goes after the quoted step ahead of it, in the numbers free between its
+ * neighbours; with none free, every step takes a new one, in tens. A step somebody has added by
+ * hand since is found by its machine and not added twice. `added` goes by a step's place in
+ * `wanted`.
  */
 export const placeSteps = (
   route: ReadonlyArray<PlacedStep>,
