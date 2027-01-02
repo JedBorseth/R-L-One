@@ -13,14 +13,25 @@ import { handOver, scan } from "./scanner.ts";
 test.use({ storageState: STAFF_STATE, viewport: { width: 1180, height: 820 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
-/** A purchase order of one line due today, and how much of it is received. */
+/**
+ * A purchase order of one line due today, and how much of it is received. Its supplier sells board
+ * of `gradeId`, when it is for board.
+ */
 async function dueToday(
   request: APIRequestContext,
   type: "sundry" | "board",
   line: Record<string, unknown>,
+  gradeId?: number,
 ) {
   const supplierCode = testCode("", 10);
   await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Mill ${supplierCode}` });
+  if (gradeId !== undefined) {
+    await rpc(request, "upsertSupplierMaterial", {
+      materialId: gradeId,
+      supplierCode,
+      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+    });
+  }
   const { poNo } = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
     type,
     supplierCode,
@@ -107,7 +118,12 @@ test("a tag scanned over a count of board says so, and leaves it", async ({ page
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const { poNo, received } = await dueToday(request, "board", { partId: board.id, quantity: 40 });
+  const { poNo, received } = await dueToday(
+    request,
+    "board",
+    { partId: board.id, quantity: 40 },
+    material.id,
+  );
   const receive = await openReceive(page, poNo);
   const count = receive.getByLabel("Quantity received for line 1");
   // Board goes to no location, so nothing in the window takes scans of its own.
