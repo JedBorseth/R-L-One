@@ -17,7 +17,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { TickRow } from "@/components/tick-row";
+import { TickBox } from "@/components/tick-box";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -201,8 +201,9 @@ export function ReverseScorePicker({
             at += parts[i] ?? 0;
             const where = Number.isFinite(at) && at > 0 ? ` at ${formatSixteenths(at)}` : "";
             return (
-              <TickRow
+              <TickBox
                 key={line}
+                label={`Line ${line}${where}`}
                 id={`${id}-${line}`}
                 checked={picked.has(line)}
                 onChange={(on) =>
@@ -212,10 +213,7 @@ export function ReverseScorePicker({
                     ),
                   )
                 }
-                className="items-center gap-2"
-              >
-                {`Line ${line}${where}`}
-              </TickRow>
+              />
             );
           })}
         </div>

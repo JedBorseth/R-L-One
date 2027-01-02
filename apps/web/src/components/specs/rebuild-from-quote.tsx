@@ -15,7 +15,7 @@ import { FormDialog } from "@/components/customers/record-dialogs";
 import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { TickRow } from "@/components/tick-row";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -196,15 +196,14 @@ function LaterVersions({
         ))}
       </RadioGroup>
       {from === start.versionNo && canCall("setSpecStatus") && (
-        <TickRow
+        <TickBox
           id={`${id}-discard`}
+          label={`Discard ${later}: mark ${start.newer.length === 1 ? "it" : "them"} dead`}
           checked={discard}
           onChange={onDiscard}
-          className="items-center gap-3"
-          labelClass="cursor-pointer font-normal"
-        >
-          Discard {later}: mark {start.newer.length === 1 ? "it" : "them"} dead
-        </TickRow>
+          className="gap-3"
+          labelClassName="cursor-pointer"
+        />
       )}
     </fieldset>
   );

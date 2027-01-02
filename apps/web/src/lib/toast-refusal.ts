@@ -10,14 +10,6 @@ export const toastRefusal = (exit: Exit.Exit<unknown, unknown>) => {
   return null;
 };
 
-/** `toastRefusal` under a `title` that says what wasn't done. */
-export const inToast =
-  (title: string, options?: { readonly duration: number }) =>
-  (exit: Exit.Exit<unknown, unknown>): null => {
-    toast.error(title, { description: describeExit(exit), ...options });
-    return null;
-  };
-
 interface Call<Payload> {
   readonly payload: Payload;
   readonly reactivityKeys?: ReadonlyArray<unknown> | undefined;

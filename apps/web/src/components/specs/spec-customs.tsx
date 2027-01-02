@@ -5,7 +5,7 @@ import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Input } from "@/components/ui/input";
 import { countryName } from "@/lib/customs";
-import { inToast } from "@/lib/toast-refusal";
+import { inToast } from "@/lib/in-toast";
 import { useSave } from "@/lib/use-save";
 import { despatchKey } from "@/rpc/despatch";
 import { setSpecCustomsMutation, specsKey } from "@/rpc/specs";

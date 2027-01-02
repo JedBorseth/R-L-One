@@ -5,7 +5,7 @@ import { Labelled } from "@/components/field-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { inToast } from "@/lib/toast-refusal";
+import { inToast } from "@/lib/in-toast";
 import { useSave } from "@/lib/use-save";
 import { markSpecCheckedMutation, specsKey } from "@/rpc/specs";
 import { isSpecEditable } from "./spec-readiness";

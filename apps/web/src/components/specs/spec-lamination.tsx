@@ -17,7 +17,7 @@ import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { TickRow } from "@/components/tick-row";
+import { TickBox } from "@/components/tick-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { noteLiveChange } from "@/lib/live-queries";
@@ -242,19 +242,31 @@ function LaminationForm({ spec, onDone }: SpecFormProps) {
         The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
         depth score, so it lines up with the outer, unless you give it a size of its own.
       </DialogHead>
-      <TickRow id="inner-sleeve" checked={on} onChange={setOn} className={TICK}>
-        Laminated: an inner sleeve glued to the back of the body
-      </TickRow>
+      <TickBox
+        id="inner-sleeve"
+        checked={on}
+        onChange={setOn}
+        className={TICK}
+        label="Laminated: an inner sleeve glued to the back of the body"
+      />
       {on && (
         <>
-          <TickRow id="inner-two" checked={two} onChange={setTwo} className={TICK}>
-            Two sleeves in one box: it is joined from two sheets
-          </TickRow>
+          <TickBox
+            id="inner-two"
+            checked={two}
+            onChange={setTwo}
+            className={TICK}
+            label="Two sleeves in one box: it is joined from two sheets"
+          />
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Sleeve size</legend>
-            <TickRow id="inner-own-size" checked={own} onChange={setOwn} className={TICK}>
-              Its own size, not the outer's
-            </TickRow>
+            <TickBox
+              id="inner-own-size"
+              checked={own}
+              onChange={setOwn}
+              className={TICK}
+              label="Its own size, not the outer's"
+            />
             {own && (
               <div className="grid grid-cols-2 gap-3">
                 {[
@@ -290,7 +302,7 @@ function LaminationForm({ spec, onDone }: SpecFormProps) {
               <p className="text-muted-foreground text-sm">This item has no route yet.</p>
             )}
             {spec.route.map((op) => (
-              <TickRow
+              <TickBox
                 key={op.seq}
                 id={`inner-step-${op.seq}`}
                 checked={inner.has(op.seq)}
@@ -303,12 +315,16 @@ function LaminationForm({ spec, onDone }: SpecFormProps) {
                       ),
                   )
                 }
-              >
-                <Code>{op.machineCode}</Code>
-                {op.operationCode && (
-                  <span className="text-muted-foreground text-xs">{op.operationCode}</span>
-                )}
-              </TickRow>
+                className="gap-2.5"
+                label={
+                  <>
+                    <Code>{op.machineCode}</Code>
+                    {op.operationCode && (
+                      <span className="text-muted-foreground text-xs">{op.operationCode}</span>
+                    )}
+                  </>
+                }
+              />
             ))}
           </fieldset>
         </>

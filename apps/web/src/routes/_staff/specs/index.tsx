@@ -14,7 +14,6 @@ import { useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
-import { titled } from "@/components/customers/record-table";
 import {
   DataTable,
   DataTableSkeleton,
@@ -23,9 +22,9 @@ import {
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
-
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";

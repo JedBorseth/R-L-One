@@ -31,7 +31,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { qty } from "@/lib/format";
-import { inToast } from "@/lib/toast-refusal";
+import { inToast } from "@/lib/in-toast";
 import { useSave } from "@/lib/use-save";
 import { lostReasonsAtom } from "@/rpc/quote-workflow";
 import { raiseSpecVersionMutation, setSpecStatusMutation, specsKey } from "@/rpc/specs";

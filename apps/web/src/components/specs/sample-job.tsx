@@ -8,8 +8,8 @@ import { FactoryIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
+import { describeExit } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
-import { inToast } from "@/lib/toast-refusal";
 import { useSave } from "@/lib/use-save";
 import { productionKey } from "@/rpc/production";
 import { makeSpecSampleMutation, specSamplesKey } from "@/rpc/specs";
@@ -44,12 +44,14 @@ export function SampleMakingBadge({ making }: { readonly making: SpecSampleMakin
 
 /** Raises the job that makes a pending sample. A second press finds the first one's job. */
 export function MakeSampleButton({ sample }: { readonly sample: SpecSample }) {
-  const { run, busy } = useSave(
-    makeSpecSampleMutation,
-    [specSamplesKey, productionKey],
-    // Often a list of what the item still needs, so it stays up long enough to read.
-    inToast("Couldn't make the sample", { duration: 12_000 }),
-  );
+  const { run, busy } = useSave(makeSpecSampleMutation, [specSamplesKey, productionKey], (exit) => {
+    toast.error("Couldn't make the sample", {
+      description: describeExit(exit),
+      // Often a list of what the item still needs, so it stays up long enough to read.
+      duration: 12_000,
+    });
+    return null;
+  });
   const onMake = async () => {
     const job = (await run({ id: sample.id }))?.value.job;
     if (!job) return;
