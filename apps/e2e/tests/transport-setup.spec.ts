@@ -1,4 +1,3 @@
-import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { pick } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
@@ -6,10 +5,6 @@ import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
-
-async function choose(page: Page, scope: Locator, label: string, option: string | RegExp) {
-  await pick(scope, label, option);
-}
 
 test("adds a driver and a truck that starts its trips with that driver", async ({ page }) => {
   const driverCode = testCode().slice(0, 8);
@@ -37,7 +32,7 @@ test("adds a driver and a truck that starts its trips with that driver", async (
     "Floor spots": "12",
     "Maximum weight (lb)": "10000",
   });
-  await choose(page, truck, "Usual driver", `ZZ Driver ${driverCode} (${driverCode})`);
+  await pick(truck, "Usual driver", `ZZ Driver ${driverCode} (${driverCode})`);
   await closeWith(truck, "Save");
   const row = rowWith(page, truckCode);
   await says(row, "12", "10,000", `ZZ Driver ${driverCode}`);

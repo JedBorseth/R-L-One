@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { newJob, testCode } from "./print-helpers.ts";
-import { newTaxCode, priceAndApprove, closeWith } from "./records.ts";
+import { supplierNamed } from "./office-helpers.ts";
+import { closeWith, customerNamed, priceAndApprove } from "./records.ts";
 import { isRefused, openDialog, press, says } from "./screen.ts";
+import { createShipment, readyToShip, zeroRate } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,10 +18,8 @@ const SEEN = { timeout: 30_000 };
 
 /** An order for 1,000 at 2.00 on a PO, not sent, whose supplier delivers to the customer. */
 async function dropShipOrder(rpc: Rpc) {
-  const code = testCode();
-  const supplierCode = testCode();
-  await rpc.createCustomer({ code, name: `ZZ Direct ${code}` });
-  await rpc.createSupplier({ code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const code = await customerNamed(rpc, "ZZ Direct");
+  const supplierCode = await supplierNamed(rpc, "ZZ Supplier");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ mailer",
@@ -44,23 +43,14 @@ async function dropShipOrder(rpc: Rpc) {
     ],
   });
   const { poNo } = order.purchaseOrder;
-  const po = await rpc.getPurchaseOrder({ poNo });
+  const { lines } = await rpc.getPurchaseOrder({ poNo });
   return {
     code,
     supplierName: `ZZ Supplier ${supplierCode}`,
     poNo,
-    poLineId: po.lines[0]!.id,
+    poLineId: lines[0]!.id,
     ref: `${order.salesOrderNo}/1`,
   };
-}
-
-/** The Create BOL dialog for the customer's one line ready to ship. */
-async function createBol(page: Page, code: string, ref: string) {
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check(SEEN);
-  await press(page, "Create shipment…");
-  return page.getByRole("dialog", { name: "Create BOL" });
 }
 
 const shipmentOf = async (rpc: Rpc, customerCode: string) => {
@@ -69,12 +59,18 @@ const shipmentOf = async (rpc: Rpc, customerCode: string) => {
   return bol;
 };
 
+/** The Issue window of an invoice, and what it says of goods not delivered yet. */
+async function issueWindow(page: Page) {
+  const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
+  return { issue, notDelivered: issue.getByRole("note", { name: "Not delivered yet" }) };
+}
+
 test("a drop-ship warns while its PO is not sent, and bills what the supplier delivered", async ({
   page,
   rpc,
 }) => {
   const { code, supplierName, poNo, poLineId, ref } = await dropShipOrder(rpc);
-  const dialog = await createBol(page, code, ref);
+  const dialog = await createShipment(page, code, ref);
 
   // No truck of ours goes, whatever the customer's usual terms say.
   await expect(dialog.getByText("Supplier delivers · Any time")).toBeVisible();
@@ -101,10 +97,8 @@ test("a drop-ship warns while its PO is not sent, and bills what the supplier de
   await page.reload();
   await expect(fromSupplier).toContainText("The supplier delivered some of these goods");
   await page.goto(`/invoices/${invoiceNo}`);
-  const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
-  await expect(issue.getByRole("note", { name: "Not delivered yet" })).toContainText(
-    `Only part delivered so far: PO ${poNo} is still open`,
-  );
+  const { issue, notDelivered } = await issueWindow(page);
+  await expect(notDelivered).toContainText(`Only part delivered so far: PO ${poNo} is still open`);
   await press(issue, "Cancel");
 
   // The rest never comes: the invoice bills the 800, and there is nothing left to warn of.
@@ -118,19 +112,11 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   page,
   rpc,
 }) => {
-  const { code, woNo } = await newJob(rpc);
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.updateCustomer({
-    code,
-    // An invoice can't be issued without one.
-    taxCode: tax.code,
-    deliveryMethod: "pickup",
-    freightTerms: "collect",
-  });
-  await rpc.bookToStock({ woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({ customerCode: code });
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const dialog = await createBol(page, code, `${line.orderNo}/${line.lineNo}`);
+  const { code, ref } = await readyToShip(rpc);
+  // An invoice can't be issued without a tax code.
+  await zeroRate(rpc, code);
+  await rpc.updateCustomer({ code, deliveryMethod: "pickup", freightTerms: "collect" });
+  const dialog = await createShipment(page, code, ref);
 
   // The customer pays the carrier, so freight of ours needs a reason.
   const freight = dialog.getByTestId("despatch-freight");
@@ -149,10 +135,9 @@ test("the Issue window says a pickup was not collected, and freight on a Collect
   await expect(page.getByText("ZZ they asked us to arrange it")).toBeVisible();
 
   await page.goto(`/invoices/${invoiceNo}`);
-  const issue = await openDialog(page, "Issue", undefined, { exact: true, ...SEEN });
-  const note = issue.getByRole("note", { name: "Not delivered yet" });
-  await expect(note).toContainText("Not collected yet");
-  await expect(note.getByRole("link", { name: `BOL ${despatchNo}` })).toBeVisible();
+  const { issue, notDelivered } = await issueWindow(page);
+  await expect(notDelivered).toContainText("Not collected yet");
+  await expect(notDelivered.getByRole("link", { name: `BOL ${despatchNo}` })).toBeVisible();
   const twice = issue.getByRole("note", { name: "Freight somebody else pays" });
   await says(
     twice,

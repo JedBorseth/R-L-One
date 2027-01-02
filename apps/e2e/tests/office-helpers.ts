@@ -1,7 +1,9 @@
-import { press } from "./screen.ts";
-import { expect, type Locator, type Page } from "@playwright/test";
-import type { Rpc } from "./fixtures.ts";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
+import { type Role, signIn } from "./auth.ts";
+import { type Rpc, SIGNED_OUT } from "./fixtures.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { addCode } from "./records.ts";
+import { press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /** What the office's, the stock's and the setup screens' tests share. Made-up ZZ data only. */
@@ -44,6 +46,12 @@ export async function holds(
     await expect(scope.getByLabel(label, { exact })).toHaveValue(value);
   }
 }
+
+/** A picture is drawn, not a broken image: whoever looks may read the file itself. */
+export const isDrawn = (picture: Locator) =>
+  expect
+    .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
 
 /** The tab called `name` is the one that is open. */
 export const tabIsOpen = (scope: Scope, name: string | RegExp, { exact = false } = {}) =>
@@ -119,12 +127,33 @@ export const sheetOf = (rpc: Rpc, materialId: number, size: Partial<Sent<"create
     ...size,
   });
 
-/** A file for a file box: a PDF with nothing on it. */
-export const pdfFile = (name: string) => ({
+/** A PDF for a file box, which says only `text`. */
+export const pdfFile = (name: string, text = "ZZ test drawing") => ({
   name,
   mimeType: "application/pdf",
-  buffer: Buffer.from("%PDF-1.4\n% ZZ test drawing\n"),
+  buffer: Buffer.from(`%PDF-1.4\n% ${text}\n`),
 });
+
+/**
+ * A page for somebody with this address, signed in with `roles`, for a test that has to know who
+ * they are: `pageAs` is enough for the rest. Close its context after.
+ */
+export async function signedInAs(browser: Browser, email: string, roles: ReadonlyArray<Role>) {
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
+  const page = await context.newPage();
+  await signIn(page.request, email, roles);
+  return page;
+}
+
+/** Opens a new manual invoice for a customer, from the invoices page. */
+export async function invoiceFor(page: Page, customerCode: string) {
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible();
+  await openManualInvoice(page);
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, customerCode);
+  return dialog;
+}
 
 /** Makes `count` records, ten at a time; `make` is told which one it makes, from 0. */
 export async function makeMany(count: number, make: (i: number) => Promise<unknown>) {

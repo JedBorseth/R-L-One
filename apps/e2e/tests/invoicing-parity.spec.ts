@@ -1,12 +1,9 @@
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import {
-  chooseInvoiceCustomer,
-  openManualInvoice,
-  pickInvoiceLineItem,
-} from "./invoice-helpers.ts";
+import { issue, pickInvoiceLineItem } from "./invoice-helpers.ts";
+import { invoiceFor } from "./office-helpers.ts";
 import { downloadPdf } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
-import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { addStock, approvedItem, closeWith, orderItem, taxedCustomer } from "./records.ts";
 import { contains, fillIn, isRefused, press, shows } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -16,21 +13,26 @@ test.describe.configure({ timeout: 120_000 });
  * the customer's finished part. The spec has no costs, so the part has no cost price.
  */
 async function customerWithPart(rpc: Rpc, blank = { blankWidth16ths: 293, blankLength16ths: 736 }) {
-  const code = testCode();
   // Zero-rated: an invoice cannot be issued without a tax code.
-  const tax = await newTaxCode(rpc, 0);
-  await rpc.createCustomer({ code, name: `ZZ Parity ${code}`, taxCode: tax.code });
-  const spec = await rpc.createSpec({
-    customerCode: code,
-    description: "ZZ parity carton",
+  const { code } = await taxedCustomer(rpc, "ZZ Parity", { ratePct: 0 });
+  const partNo = await approvedItem(rpc, code, "ZZ parity carton", {
+    breaks: [{ quantity: 500, priceEach: 2.25 }],
     length16ths: 192,
     width16ths: 160,
     depth16ths: 128,
     ...blank,
   });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 500, priceEach: 2.25 }]);
-  const created = await orderItem(rpc, spec.specNo, 1000, { price: 2.5, dueIn: 10 });
-  return { code, partNo: spec.specNo, partId: created.line.partId };
+  const { line } = await orderItem(rpc, partNo, 1000, { price: 2.5, dueIn: 10 });
+  return { code, partNo, partId: line.partId };
+}
+
+/** The invoice just made, open over the list, and its number. */
+async function invoiceMade(page: Page) {
+  const sheet = page.getByRole("dialog");
+  const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
+  await expect(heading).toBeVisible();
+  const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
+  return { sheet, invoiceNo };
 }
 
 test("raises a manual invoice from a part at its item price, then reprints it as a copy", async ({
@@ -38,18 +40,14 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   rpc,
 }) => {
   const { code, partNo } = await customerWithPart(rpc);
-
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
 
   // Pick the part, then the quantity: the price comes from the spec's 500 break.
   await pickInvoiceLineItem(page, dialog, partNo);
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ parity carton");
-  await dialog.getByLabel("Quantity, line 1").fill("500");
-  await dialog.getByLabel("Quantity, line 1").blur();
+  const quantity = dialog.getByLabel("Quantity, line 1");
+  await quantity.fill("500");
+  await quantity.blur();
   await expect(dialog.getByLabel("Price, line 1")).toHaveValue("2.25");
   await expect(dialog.getByTestId("price-source-0")).toHaveText("Item price");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("1,125.00");
@@ -61,13 +59,10 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freight");
   await closeWith(dialog, "Create invoice");
 
-  const sheet = page.getByRole("dialog");
-  const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
-  await expect(heading).toBeVisible();
+  const { sheet, invoiceNo } = await invoiceMade(page);
   await expect(sheet.getByText(partNo).first()).toBeVisible();
   await expect(sheet.getByText("ZZ Freight")).toBeVisible();
-  const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
 
   // Reprint by invoice number range, marked "Copy".
   await page.goto("/invoices/print");
@@ -96,11 +91,7 @@ test("a price per 1,000 ft² is billed by the item's size, not as pieces", async
     blankWidth16ths: 768,
     blankLength16ths: 1536,
   });
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   const per = dialog.getByRole("combobox", { name: "Price per, line 1" });
 
   // A line without an item has no size: only the units that count pieces are offered.
@@ -132,16 +123,13 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   rpc,
 }) => {
   const { code, partNo, partId } = await customerWithPart(rpc);
-  const pallet = await rpc.adjustStock({ partId, quantityDelta: 500, reasonText: "ZZ e2e stock" });
+  const pallet = await addStock(rpc, partId, 500);
 
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   await pickInvoiceLineItem(page, dialog, partNo);
-  await dialog.getByLabel("Quantity, line 1").fill("500");
-  await dialog.getByLabel("Quantity, line 1").blur();
+  const quantity = dialog.getByLabel("Quantity, line 1");
+  await quantity.fill("500");
+  await quantity.blur();
   await expect(dialog.getByLabel("Price, line 1")).toHaveValue("2.25");
   await dialog.getByLabel("Cost, line 1").fill("1.1");
 
@@ -150,11 +138,8 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   await dialog.getByLabel("Invoice only").uncheck();
   await closeWith(dialog, "Create invoice");
 
-  const sheet = page.getByRole("dialog");
-  const heading = sheet.getByRole("heading", { name: /^Manual invoice \d+/ });
-  await expect(heading).toBeVisible();
+  const { sheet, invoiceNo } = await invoiceMade(page);
   await expect(sheet.getByText(`Pallet ${pallet.id} (500)`)).toBeVisible();
-  const invoiceNo = Number(/(\d+)/.exec((await heading.textContent()) ?? "")?.[1]);
 
   await page.goto(`/invoices/${invoiceNo}`);
   await shows(page, "No: stock issued from pallets", `(Pallet ${pallet.id} (500))`);

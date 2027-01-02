@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { holds, pick } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
@@ -14,53 +13,43 @@ async function suppliersWithLimits(rpc: Rpc) {
   const code = testCode(6);
   const shortOk = { code: `ZZA${code}`.slice(0, 10), name: `ZZ Mill A ${code}` };
   const longOnly = { code: `ZZB${code}`.slice(0, 10), name: `ZZ Mill B ${code}` };
-  for (const supplier of [shortOk, longOnly]) await rpc.createSupplier(supplier);
-  await rpc.saveSupplierSheetLimit({
-    supplierCode: shortOk.code,
-    minWidth16ths: s(7),
-    minLength16ths: s(22.5),
-    maxWidth16ths: s(109),
-    maxLength16ths: s(200),
-  });
-  await rpc.saveSupplierSheetLimit({
-    supplierCode: longOnly.code,
-    minWidth16ths: s(13),
-    minLength16ths: s(30),
-    maxWidth16ths: s(96),
-    maxLength16ths: s(200),
-  });
+  for (const [supplier, minWidth, minLength, maxWidth] of [
+    [shortOk, 7, 22.5, 109],
+    [longOnly, 13, 30, 96],
+  ] as const) {
+    await rpc.createSupplier(supplier);
+    await rpc.saveSupplierSheetLimit({
+      supplierCode: supplier.code,
+      minWidth16ths: s(minWidth),
+      minLength16ths: s(minLength),
+      maxWidth16ths: s(maxWidth),
+      maxLength16ths: s(200),
+    });
+  }
   return { shortOk, longOnly };
 }
 
 /** A pending item on a grade bought from `supplierCode`, with one break of 10,000. */
 async function itemFrom(rpc: Rpc, supplierCode: string) {
-  const code = testCode(8);
-  const grade = await rpc.createMaterial({
+  const code = await customerNamed(rpc, "ZZ Die cut");
+  const { id: materialId } = await rpc.createMaterial({
     grade: `ZZ ${code} C`,
     description: "ZZ e2e die-cut board",
   });
   const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
+    materialId,
     supplierCode,
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  await rpc.createCustomer({ code, name: `ZZ Die cut ${code}` });
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ nested die ${code}`,
     blankWidth16ths: s(8),
     blankLength16ths: s(10),
     supplierMaterialId: price.id,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
-    breaks: [{ quantity: 10000, priceEach: 0.5 }],
-  });
-  return spec.specNo;
-}
-
-async function choose(page: Page, label: string, option: string | RegExp) {
-  await pick(page.getByRole("dialog"), label, option);
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 10000, priceEach: 0.5 }] });
+  return specNo;
 }
 
 test("works out the press sheet from the die, suggests an order sheet and checks it", async ({
@@ -74,7 +63,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
     const sheet = await openDialog(page, "Edit", undefined, { exact: true });
 
     // A full die cut starts with 1" trim each way; the die size plus trim is the press sheet.
-    await choose(page, "Die cut", "Full die cut");
+    await pick(sheet, "Die cut", "Full die cut");
     await holds(sheet, { "Width trim (in)": "1", "Length trim (in)": "1" });
     await fillIn(sheet, { "Number out across": "2", "Number out along": "2" }, { exact: true });
     await fillIn(sheet, { "Finished size width (in)": "18", "Finished size length (in)": "22.5" });
@@ -154,7 +143,7 @@ test("works out the press sheet from the die, suggests an order sheet and checks
 
 test("a box with die-cut hand holes runs on its blank, with no trim", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Hand holes");
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ hand-hole box ${code}`,
     blankWidth16ths: s(20),
@@ -162,13 +151,13 @@ test("a box with die-cut hand holes runs on its blank, with no trim", async ({ p
     trimDeckle16ths: 16,
     trimChop16ths: 16,
   });
-  await page.goto(`/specs/${spec.specNo}`);
+  await page.goto(`/specs/${specNo}`);
   const sheet = await openDialog(page, "Edit", undefined, { exact: true });
-  await choose(page, "Die cut", "Box with die-cut features");
+  await pick(sheet, "Die cut", "Box with die-cut features");
   await holds(sheet, { "Width trim (in)": "0", "Length trim (in)": "0" });
   await expect(sheet.getByLabel("Finished size width (in)")).toBeHidden();
   await closeWith(sheet, "Save");
-  expect(await rpc.getSpec({ specNo: spec.specNo })).toMatchObject({
+  expect(await rpc.getSpec({ specNo })).toMatchObject({
     dieCutType: "features",
     trimDeckle16ths: 0,
     trimChop16ths: 0,

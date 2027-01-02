@@ -1,49 +1,23 @@
-import type { Page } from "@playwright/test";
-import { expect, type Rpc, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { expect, test } from "./fixtures.ts";
+import { manualInvoice } from "./invoice-helpers.ts";
+import { holdCalls } from "./lost-answer.ts";
+import { invoiceFor } from "./office-helpers.ts";
 import { downloadPdf, textBeyond } from "./pdf-text.ts";
-import { testCode } from "./print-helpers.ts";
-import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, press, says } from "./screen.ts";
+import { addStock, approvedItem, closeWith, orderItem, taxedCustomer } from "./records.ts";
+import { choose, contains, fillIn, isRefused, openDialog, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 90_000 });
 
 /** Small things that go wrong on the invoicing screens. Every record is a made-up ZZ one. */
 
-async function newCustomer(
-  rpc: Rpc,
-  { ratePct = 0, currencyCode = "CAD" }: { ratePct?: number; currencyCode?: string } = {},
-) {
-  const code = testCode();
-  const tax = await newTaxCode(rpc, ratePct);
-  const name = `ZZ Forms ${code}`;
-  await rpc.createCustomer({ code, name, taxCode: tax.code, currencyCode });
-  return { code, name };
-}
-
-const newInvoice = (rpc: Rpc, customerCode: string) =>
-  rpc.createManualInvoice({
-    customerCode,
-    lines: [{ description: "ZZ boxes", quantity: 10, price: 2 }],
-  });
-
-async function newManualInvoice(page: Page, code: string) {
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
-  return dialog;
-}
-
 test("a print range reads a number with a comma, and says when it can't read one", async ({
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
-  const first = await newInvoice(rpc, code);
-  const second = await newInvoice(rpc, code);
-  await newInvoice(rpc, code);
+  const { code } = await taxedCustomer(rpc, "ZZ Forms");
+  const first = await manualInvoice(rpc, code);
+  const second = await manualInvoice(rpc, code);
+  await manualInvoice(rpc, code);
 
   // The customer's three invoices; the range takes the first two.
   await page.goto(`/invoices/print?customer=${code}`);
@@ -63,29 +37,22 @@ test("a print range keeps what is typed while its invoices are still loading", a
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
-  await newInvoice(rpc, code);
-  // Holds the list of matching invoices until something has been typed.
-  let release = () => {};
-  const typed = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
-    if (route.request().postData()?.includes('"listInvoices"')) await typed;
-    await route.continue();
-  });
+  const { code } = await taxedCustomer(rpc, "ZZ Forms");
+  await manualInvoice(rpc, code);
+  // The list of matching invoices waits until something has been typed.
+  const held = await holdCalls(page, "listInvoices");
   await page.goto(`/invoices/print?customer=${code}`);
   const to = page.getByLabel("To invoice no.");
   await to.fill("12x");
   await expect(page.getByRole("heading", { name: "Print invoices" })).toBeVisible();
-  release();
+  held.release();
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   await expect(to).toHaveValue("12x");
 });
 
 test("a manual invoice shows the total it will be saved with", async ({ page, rpc }) => {
-  const { code } = await newCustomer(rpc, { ratePct: 12 });
-  const dialog = await newManualInvoice(page, code);
+  const { code } = await taxedCustomer(rpc, "ZZ Forms", { ratePct: 12 });
+  const dialog = await invoiceFor(page, code);
   // Prices are entered to 3 decimals: 100,000 at 0.123, plus 12%.
   await fillIn(dialog, {
     "Description, line 1": "ZZ labels",
@@ -102,8 +69,8 @@ test("a manual invoice reads $1,234.50, and refuses a fraction instead of runnin
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc, { ratePct: 0 });
-  const dialog = await newManualInvoice(page, code);
+  const { code } = await taxedCustomer(rpc, "ZZ Forms");
+  const dialog = await invoiceFor(page, code);
   const quantity = dialog.getByLabel("Quantity, line 1");
   const total = dialog.getByTestId("manual-invoice-total");
   await fillIn(dialog, { "Description, line 1": "ZZ design work", "Price, line 1": "$1,234.50" });
@@ -121,48 +88,45 @@ test("a manual invoice for a US dollar order says US dollars, whatever the accou
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc, { currencyCode: "USD" });
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export carton" });
-  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 5 }]);
-  const { order } = await orderItem(rpc, specNo, 100, { price: 5, dueIn: 15 });
+  const { code } = await taxedCustomer(rpc, "ZZ Forms", { currencyCode: "USD" });
+  const specNo = await approvedItem(rpc, code, "ZZ export carton");
+  const { orderNo } = await orderItem(rpc, specNo, 100, { price: 5 });
   await rpc.updateCustomer({ code, currencyCode: "CAD" });
 
-  const dialog = await newManualInvoice(page, code);
+  const dialog = await invoiceFor(page, code);
   const total = dialog.getByTestId("manual-invoice-total");
   await expect(total).toContainText("CAD");
-  await choose(dialog, "Our order no.", new RegExp(`^${order.orderNo}`));
+  await choose(dialog, "Our order no.", new RegExp(`^${orderNo}`));
   await says(total, "$500.00", "USD");
   await press(dialog, "Create invoice");
   await expect(page.getByText(/\$500\.00 USD \(\$[\d.]+ CAD\) for ZZ Forms/)).toBeVisible();
 });
 
 test("a long PO, haulier and description stay on the printed invoice", async ({ page, rpc }) => {
-  const { code } = await newCustomer(rpc);
-  const dialog = await newManualInvoice(page, code);
+  const { code } = await taxedCustomer(rpc, "ZZ Forms");
+  const dialog = await invoiceFor(page, code);
   // Typed: a PO stops at the 60 characters an order or an amended invoice takes.
   const po = dialog.getByLabel("Customer PO");
   await po.pressSequentially("ZZPO".repeat(16));
   await expect(po).toHaveValue("ZZPO".repeat(15));
 
-  const long = await rpc.createManualInvoice({
-    customerCode: code,
+  const long = {
     customerPo: "ZZPO".repeat(15),
     haulier: "ZZHAULIER".repeat(20),
     narrative: "ZZNOTES".repeat(40),
-    lines: [{ description: "ZZDESCRIPTION".repeat(15), quantity: 10, price: 2 }],
-  });
-  await page.goto(`/invoices/${long.invoiceNo}/print`);
+  };
+  const description = "ZZDESCRIPTION".repeat(15);
+  const { invoiceNo } = await manualInvoice(
+    rpc,
+    code,
+    [{ description, quantity: 10, price: 2 }],
+    long,
+  );
+  await page.goto(`/invoices/${invoiceNo}/print`);
   const pdf = await downloadPdf(page);
   // Every character prints, wrapped inside the page.
   const unspaced = pdf.text.replace(/\s/g, "");
-  for (const text of [
-    "ZZPO".repeat(15),
-    "ZZHAULIER".repeat(20),
-    "ZZNOTES".repeat(40),
-    "ZZDESCRIPTION".repeat(15),
-  ]) {
-    expect(unspaced).toContain(text);
-  }
+  contains(unspaced, ...Object.values(long), description);
   expect(await textBeyond(pdf.bytes)).toEqual([]);
 });
 
@@ -170,11 +134,10 @@ test("a credit override asks before dropping a reason, and links to the invoice 
   page,
   rpc,
 }) => {
-  const { code, name } = await newCustomer(rpc);
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ stopped carton" });
-  await priceAndApprove(rpc, specNo, [{ quantity: 100, priceEach: 5 }]);
-  const { line } = await orderItem(rpc, specNo, 100, { price: 5, dueIn: 15 });
-  await rpc.adjustStock({ partId: line.partId, quantityDelta: 50, reasonText: "ZZ e2e stock" });
+  const { code, name } = await taxedCustomer(rpc, "ZZ Forms");
+  const specNo = await approvedItem(rpc, code, "ZZ stopped carton");
+  const { line } = await orderItem(rpc, specNo, 100, { price: 5 });
+  await addStock(rpc, line.partId!, 50);
   await rpc.updateCustomer({ code, creditStatus: "on_stop" });
 
   await page.goto(`/finance/credit-overrides?customer=${code}`);
@@ -184,16 +147,16 @@ test("a credit override asks before dropping a reason, and links to the invoice 
   await choose(dialog, "Lets through", "One shipment");
   await dialog.getByLabel("Reason").fill("ZZ cheque received");
   await page.keyboard.press("Escape");
-  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
-  await press(discard, "Keep editing");
+  await press(page.getByRole("alertdialog", { name: "Discard changes?" }), "Keep editing");
   await closeWith(dialog, "Add override");
 
   // A manual invoice that ships the goods uses it up.
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    invoiceOnly: false,
-    lines: [{ description: "", partId: line.partId, quantity: 10, price: 5, costPrice: 1 }],
-  });
+  const { invoiceNo } = await manualInvoice(
+    rpc,
+    code,
+    [{ description: "", partId: line.partId, quantity: 10, price: 5, costPrice: 1 }],
+    { invoiceOnly: false },
+  );
   await page.reload();
   await page.getByRole("link", { name: String(invoiceNo) }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${invoiceNo}$`));

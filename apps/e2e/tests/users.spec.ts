@@ -1,10 +1,17 @@
-import { STAFF_STATE, signIn } from "./auth.ts";
+import type { Page } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
 import { expect, SIGNED_OUT, test } from "./fixtures.ts";
-import { sidebar, pressUntil } from "./office-helpers.ts";
+import { pressUntil, sidebar, signedInAs } from "./office-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith } from "./screen.ts";
 
 test.use({ storageState: SIGNED_OUT });
+
+/** Their next page load lets them in. */
+async function seesCustomers(page: Page) {
+  await page.goto("/customers");
+  await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
+}
 
 test.describe("an admin", () => {
   test.use({ storageState: STAFF_STATE });
@@ -12,19 +19,18 @@ test.describe("an admin", () => {
   test("gives a waiting user a role, and the change is logged", async ({ page, browser }) => {
     // A fresh user signs in with no role: they wait for access.
     const email = `zz-e2e-new-${Date.now()}@rlpackaging.ca`;
-    const newcomer = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const newcomerPage = await newcomer.newPage();
-    await signIn(newcomerPage.request, email, []);
-    await newcomerPage.goto("/customers");
-    await expect(newcomerPage.getByTestId("no-access-title")).toHaveText("Waiting for access");
+    const newcomer = await signedInAs(browser, email, []);
+    await newcomer.goto("/customers");
+    await expect(newcomer.getByTestId("no-access-title")).toHaveText("Waiting for access");
 
     await page.goto("/setup/users");
     await expect(page.getByRole("heading", { name: "Users and roles" })).toBeVisible();
     await expect(page.getByText(/waiting for a role/)).toBeVisible();
     // The search finds them by part of their email, among everyone else.
+    const search = page.getByLabel("Search", { exact: true });
     await expect(async () => {
-      await page.getByLabel("Search", { exact: true }).fill("");
-      await page.getByLabel("Search", { exact: true }).fill(email.split("@")[0]!);
+      await search.fill("");
+      await search.fill(email.split("@")[0]!);
       await expect(page.getByRole("button", { name: /^Preferences for / })).toHaveCount(1, {
         timeout: 2_000,
       });
@@ -37,9 +43,8 @@ test.describe("an admin", () => {
     await expect(row.getByText("Read-only")).toBeVisible();
 
     // Their next page load lets them in, read-only.
-    await newcomerPage.goto("/customers");
-    await expect(newcomerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
-    await expect(newcomerPage.getByRole("button", { name: /New customer/ })).toHaveCount(0);
+    await seesCustomers(newcomer);
+    await expect(newcomer.getByRole("button", { name: /New customer/ })).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Activity" }).click();
     await expect(rowWith(page, email).filter({ hasText: "Given Read-only" })).toBeVisible();
@@ -49,11 +54,11 @@ test.describe("an admin", () => {
     await press(page, `Disable ${email}`);
     await press(page.getByRole("dialog"), "Disable");
     await expect(row.getByText("Disabled")).toBeVisible();
-    await newcomerPage.goto("/customers");
+    await newcomer.goto("/customers");
     await expect(
-      newcomerPage.getByText("Sign in to RL One").or(newcomerPage.getByTestId("no-access-title")),
+      newcomer.getByText("Sign in to RL One").or(newcomer.getByTestId("no-access-title")),
     ).toBeVisible();
-    await newcomer.close();
+    await newcomer.context().close();
   });
 
   test("gives someone a role before they first sign in", async ({ page, browser }) => {
@@ -69,12 +74,9 @@ test.describe("an admin", () => {
     await expect(row.getByText("Read-only")).toBeVisible();
 
     // Their first sign-in goes straight in.
-    const newcomer = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const newcomerPage = await newcomer.newPage();
-    await signIn(newcomerPage.request, email, []);
-    await newcomerPage.goto("/customers");
-    await expect(newcomerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
-    await newcomer.close();
+    const newcomer = await signedInAs(browser, email, []);
+    await seesCustomers(newcomer);
+    await newcomer.context().close();
 
     // They are now in the Users list, and only there.
     await page.reload();
@@ -84,11 +86,8 @@ test.describe("an admin", () => {
 
   test("restricts a user's hours and sets their preferences", async ({ page, browser }) => {
     const email = `zz-e2e-hours-${Date.now()}@rlpackaging.ca`;
-    const worker = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const workerPage = await worker.newPage();
-    await signIn(workerPage.request, email, ["sales"]);
-    await workerPage.goto("/customers");
-    await expect(workerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
+    const worker = await signedInAs(browser, email, ["sales"]);
+    await seesCustomers(worker);
 
     // A window two hours from now, in the plant's time zone, so now is outside it.
     const hour = Number(
@@ -109,10 +108,10 @@ test.describe("an admin", () => {
     await closeWith(dialog, "Save preferences");
 
     // Outside their hours they can't use RL One, and the backend refuses their calls.
-    await workerPage.goto("/customers");
-    await expect(workerPage.getByTestId("no-access-title")).toHaveText("Outside your access hours");
-    await expect(workerPage.getByText(`from ${from} to ${until}`)).toBeVisible();
-    const refused = await workerPage.request.post("/rpc", {
+    await worker.goto("/customers");
+    await expect(worker.getByTestId("no-access-title")).toHaveText("Outside your access hours");
+    await expect(worker.getByText(`from ${from} to ${until}`)).toBeVisible();
+    const refused = await worker.request.post("/rpc", {
       headers: { "content-type": "application/json" },
       data: { _tag: "Request", id: "1", tag: "listCustomers", payload: {}, headers: [] },
     });
@@ -124,9 +123,8 @@ test.describe("an admin", () => {
     await expect(dialog.getByLabel("From")).toHaveValue(from);
     await dialog.getByLabel("Restricted access hours").uncheck();
     await closeWith(dialog, "Save preferences");
-    await workerPage.goto("/customers");
-    await expect(workerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
-    await worker.close();
+    await seesCustomers(worker);
+    await worker.context().close();
   });
 
   test("lets Accounts change the company's tax numbers and nothing else there", async ({
@@ -143,7 +141,7 @@ test.describe("an admin", () => {
     await expect(page.getByLabel("Company name")).toBeDisabled();
   });
 
-  test("previews RL One as a role", async ({ browser, pageAs }) => {
+  test("previews RL One as a role", async ({ pageAs }) => {
     // Its own admin session: the preview cookie must not leak into other tests.
     const page = await pageAs(["admin"]);
     await page.goto("/setup/users");

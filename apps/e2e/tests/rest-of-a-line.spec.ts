@@ -1,7 +1,7 @@
-import { closeWith } from "./records.ts";
 import { addDays, businessDaysFromToday, nextMonday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { closeWith } from "./records.ts";
 import { press, says } from "./screen.ts";
 
 /** What the page reads again without a live connection, every 10 seconds. */

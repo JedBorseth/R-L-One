@@ -1,35 +1,33 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { issue, manualInvoice } from "./invoice-helpers.ts";
 import { holds, supplierNamed } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
-import { addCode, closeWith } from "./records.ts";
+import { addCode, closeWith, taxedCustomer } from "./records.ts";
 import { fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 
 /**
  * Emailing invoices and purchase orders from their pages and, several at once, from their lists,
- * and a supplier quote request (docs/email.md, "Documents staff email"). The browser tests run without the mail keys, so the whole path runs, nothing goes
- * out, and nothing is recorded as sent. The acknowledgement, the pickup notice, the signed BOL
+ * and a supplier quote request (docs/email.md, "Documents staff email"). The browser tests run
+ * without the mail keys, so the whole path runs, nothing goes out, and nothing is recorded as sent. The acknowledgement, the pickup notice, the signed BOL
  * and the price letter are in order-acknowledgement, delivery-problems, invoice-print and
  * price-increases. ZZ data only.
  */
+
+const NO_MAIL = "Not sent: email isn't set up here";
+
+/** What was emailed, or tried, from a record's page. */
+const emails = (page: Page) => page.getByRole("list", { name: "Emails" });
 
 test("emails an invoice to the contact marked for it, after a look at the PDF", async ({
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const taxCode = `ZZE${code.slice(-5)}`;
-  await addCode(rpc, "tax_code", taxCode, "ZZ no tax", { ratePct: 0 });
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Email ${code}`,
+  const { code } = await taxedCustomer(rpc, "ZZ Email", {
+    ratePct: 0,
     email: "zz.office@example.com",
-    taxCode,
   });
-  const { invoiceNo } = await rpc.createManualInvoice({
-    customerCode: code,
-    customerPo: `PO-${code}`,
-    lines: [{ description: "ZZ cartons", quantity: 10, price: 4 }],
-  });
+  const { invoiceNo } = await manualInvoice(rpc, code, undefined, { customerPo: `PO-${code}` });
 
   await page.goto(`/customers/${code}`);
   await page.getByRole("button", { name: "Add contact" }).first().click();
@@ -45,7 +43,7 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByRole("link", { name: "Print manual invoice" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Email invoice" })).toHaveCount(0);
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
   await page.reload();
   const email = await openDialog(page, "Email invoice", `Email invoice ${invoiceNo}`);
   await holds(email, { To: "zz.payable@example.com" }, { exact: true });
@@ -67,11 +65,9 @@ test("emails an invoice to the contact marked for it, after a look at the PDF", 
 
   await press(email, "Send email");
   const notSent = email.getByRole("alert");
-  await says(notSent, "Not sent: email isn't set up here", "Nothing was recorded as sent");
+  await says(notSent, NO_MAIL, "Nothing was recorded as sent");
   await closeWith(email, "Cancel");
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.payable@example.com",
-  );
+  await expect(emails(page)).toContainText("Email not sent: zz.payable@example.com");
 });
 
 test("emails a PO to its supplier with the files ticked", async ({ page, request, rpc }) => {
@@ -99,15 +95,13 @@ test("emails a PO to its supplier with the files ticked", async ({ page, request
   await file.check();
   await holds(email, { Message: /With it: zz-label\.pdf\./ });
   await expect(email.getByTitle(`Preview of PO ${poNo}`)).toBeVisible();
-  await isRefused(email, "Send email", "Not sent: email isn't set up here");
+  await isRefused(email, "Send email", NO_MAIL);
   await press(email, "Cancel");
 
   // It didn't go: still to send, not locked, and the attempt is kept.
   await expect(page.getByText("Not sent yet.")).toBeVisible();
   await expect(page.getByRole("status", { name: "Locked" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.pos@example.com",
-  );
+  await expect(emails(page)).toContainText("Email not sent: zz.pos@example.com");
 });
 
 test("emails the invoices picked in the register, one email for each customer", async ({
@@ -157,13 +151,13 @@ test("emails the invoices picked in the register, one email for each customer", 
   await holds(two, { Subject: `Invoice ${first}, PO PO-${code}` });
   await two.getByRole("checkbox", { name: `Invoice ${second}` }).check();
   await expect(two.locator("iframe")).toBeVisible();
-  await isRefused(two, "Send email", "Not sent: email isn't set up here");
+  await isRefused(two, "Send email", NO_MAIL);
   await closeWith(two, "Stop here");
   await expect(page.getByText("0 of 2 emails sent, 2 not sent")).toBeVisible();
 
   // The attempt is on each of the customer's invoices.
   await page.goto(`/invoices/${second}`);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent");
+  await expect(emails(page)).toContainText("Email not sent");
 });
 
 test("emails the POs picked in the list to their supplier in one email", async ({ page, rpc }) => {
@@ -193,11 +187,11 @@ test("emails the POs picked in the list to their supplier in one email", async (
   await holds(email, { To: "zz.pos@example.com" }, { exact: true });
   await holds(email, { Message: /Attached are our 2 purchase orders, in one PDF/ });
   await expect(email.locator("iframe")).toBeVisible();
-  await isRefused(email, "Send email", "Not sent: email isn't set up here");
+  await isRefused(email, "Send email", NO_MAIL);
   await press(email, "Cancel");
 
   await page.goto(`/purchasing/${poNos[0]}`);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText("Email not sent");
+  await expect(emails(page)).toContainText("Email not sent");
   await expect(page.getByText("Not sent yet.")).toBeVisible();
 });
 
@@ -217,7 +211,5 @@ test("emails a supplier a quote request, its text in the email", async ({ page, 
   await isRefused(email, "Send email", "Nothing was recorded as sent");
   await press(email, "Cancel");
   await expect(page.getByText("Not sent yet")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.mill@example.com",
-  );
+  await expect(emails(page)).toContainText("Email not sent: zz.mill@example.com");
 });

@@ -1,10 +1,11 @@
-import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
+import { jobToBook } from "./jobs.ts";
+import { sheetOf } from "./office-helpers.ts";
 import { brokenWords } from "./one-line.ts";
-import { newJob, testCode } from "./print-helpers.ts";
-import { addCode, CARTON, orderItem, priceAndApprove } from "./records.ts";
-import { rowWith, shows } from "./screen.ts";
+import { testCode } from "./print-helpers.ts";
+import { millGrade, orderedItem, TWO_OUT } from "./records.ts";
+import { rowWith, savedFile, shows } from "./screen.ts";
 
 /**
  * What a table too wide for the screen does with its columns (`data-table/fit.ts`): Board to order
@@ -17,14 +18,10 @@ const LONG_NAME = "Corrugated Packaging and Point of Sale Display Solutions Inco
 
 /** A customer with a long name and a job whose board nobody has ordered. */
 async function jobToBuyFor(rpc: Rpc) {
-  const mill = testCode();
-  await rpc.createSupplier({ code: mill, name: `ZZ Mill ${mill} Containerboard` });
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} C`,
-    description: "ZZ e2e board",
-  });
-  const price = await rpc.upsertSupplierMaterial({
-    materialId: grade.id,
+  const { mill, materialId, supplierMaterialId } = await millGrade(rpc);
+  await rpc.updateSupplier({ code: mill, name: `ZZ Mill ${mill} Containerboard` });
+  await rpc.upsertSupplierMaterial({
+    materialId,
     supplierCode: mill,
     // The job's 4,207 ft² is under the mill's 5 MSF minimum.
     bands: [
@@ -32,27 +29,16 @@ async function jobToBuyFor(rpc: Rpc) {
       { fromFt2: 5000, toFt2: 99999, pricePerMsf: 80 },
     ],
   });
-  const code = testCode();
-  const name = `ZZ ${code} ${LONG_NAME}`;
-  await rpc.createCustomer({ code, name });
-  const spec = await rpc.createSpec({
-    customerCode: code,
+  const name = `ZZ ${LONG_NAME}`;
+  const customerPo = `PO-${testCode()}`;
+  const job = await orderedItem(rpc, name, {
     description: "ZZ regular slotted carton, one colour both sides",
-    ...CARTON,
-    blankWidth16ths: 293,
-    blankLength16ths: 736,
-    numberOutDeckle: 2,
-    trimDeckle16ths: 16,
-    supplierMaterialId: price.id,
-  });
-  await priceAndApprove(rpc, spec.specNo, [{ quantity: 100, priceEach: 1.5 }]);
-  const customerPo = `PO-${code}`;
-  const { order, line } = await orderItem(rpc, spec.specNo, 700, {
-    price: 1.5,
+    quantity: 700,
     customerPo,
-    dueIn: 10,
+    ...TWO_OUT,
+    supplierMaterialId,
   });
-  return { code, name, mill, customerPo, orderNo: order.orderNo, woNo: line.worksOrderNo };
+  return { ...job, name: `${name} ${job.code}`, mill, customerPo };
 }
 
 /** The headings of the page's list that show now. */
@@ -167,34 +153,18 @@ test("the stock list's file has each board's size, and the bookings' has their n
   rpc,
 }) => {
   test.setTimeout(90_000);
-  const grade = await rpc.createMaterial({
-    grade: `ZZ ${testCode()} C`,
-    description: "ZZ e2e board",
-  });
-  const part = await rpc.createPart({
-    kind: "board",
-    materialId: grade.id,
-    deckle16ths: 480,
-    chop16ths: 968,
-    sheetCost: 1.25,
-  });
-  const csvFrom = async () => {
-    const saved = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export CSV" }).first().click();
-    return readFile((await (await saved).path()) ?? "", "utf8");
-  };
+  const { materialId } = await millGrade(rpc);
+  const part = await sheetOf(rpc, materialId, { chop16ths: 968 });
+  const exportCsv = page.getByRole("button", { name: "Export CSV" }).first();
   await page.goto(`/stock?q=${encodeURIComponent(part.partNo)}`);
   await expect(page.getByRole("main").getByText("30 × 60.5").first()).toBeVisible();
-  const stock = (await csvFrom()).split("\r\n");
+  const { lines: stock } = await savedFile(page, exportCsv);
   expect(stock[0]).toContain("Part,Size,");
   expect(stock.find((row) => row.includes(part.partNo))).toContain("30 × 60.5");
 
-  const { woNo } = await newJob(rpc);
-  const { operations } = await rpc.getWorksOrder({ woNo });
-  const operatorCode = `ZZOP${testCode().slice(-4)}`;
-  await addCode(rpc, "operator", operatorCode, "ZZ Operator");
+  const { woNo, operationId, operatorCode } = await jobToBook(rpc);
   await rpc.bookProduction({
-    operationId: operations[0]?.id,
+    operationId,
     goodQty: 500,
     operatorCode,
     notes: "ZZ glue ran low",
@@ -202,7 +172,7 @@ test("the stock list's file has each board's size, and the bookings' has their n
   });
   await page.goto(`/bookings?job=${woNo}`);
   await expect(rowWith(page, operatorCode)).toBeVisible();
-  const bookings = (await csvFrom()).split("\r\n");
+  const { lines: bookings } = await savedFile(page, exportCsv);
   expect(bookings[0]).toContain("Notes");
   expect(bookings[1]).toContain("ZZ glue ran low");
 });

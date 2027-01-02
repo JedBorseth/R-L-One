@@ -3,6 +3,7 @@ import { signIn } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
 import { expect, test } from "./fixtures.ts";
 import { customerNamed } from "./records.ts";
+import { press } from "./screen.ts";
 
 /** Types `text` into a freshly opened menu and presses Enter on the highlighted `option`. */
 async function runFromMenu(page: Page, text: string, option: string) {
@@ -30,7 +31,7 @@ test("starts an item for the customer whose page is open", async ({ page, rpc })
   await expect(form.locator(":focus")).toHaveCount(1);
 
   await form.getByLabel("Description").fill("ZZ menu shipper");
-  await form.getByRole("button", { name: "Create item" }).click();
+  await press(form, "Create item");
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(form).toBeHidden();
 });
@@ -139,37 +140,37 @@ test("“save” saves nothing, at length", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   const onPage = (title: string) =>
     expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
-  const press = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+  const click = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
 
   await onPage("Save");
-  await press("Save");
-  await press("Update");
-  await press("Save changes");
+  await click("Save");
+  await click("Update");
+  await click("Save changes");
 
   await onPage("Terms of save");
   // Leaving early asks first.
   await page.keyboard.press("Escape");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Keep editing" }).click();
+  await press(page.getByRole("alertdialog"), "Keep editing");
   await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await dialog.getByRole("checkbox").click();
-  await press("Save");
+  await click("Save");
 
   await onPage("Save as");
   await dialog.getByRole("radio", { name: "Very saved" }).click();
-  await press("Save");
-  await press("Update instead");
-  await press("Update");
-  await press("Keep my other save");
+  await click("Save");
+  await click("Update instead");
+  await click("Update");
+  await click("Keep my other save");
   await dialog.getByRole("textbox", { name: "Type SAVE" }).fill("save");
-  await press("Save");
-  await press("Save update");
-  await press("Update save");
-  await press("Approve my save");
-  for (const left of [3, 2, 1]) await press(`Save (${left})`);
+  await click("Save");
+  await click("Save update");
+  await click("Update save");
+  await click("Approve my save");
+  for (const left of [3, 2, 1]) await click(`Save (${left})`);
   await onPage("Last one");
-  await press("Save");
+  await click("Save");
   await onPage("Last one, really");
-  await press("Save");
+  await click("Save");
 
   await onPage("Saved");
   await expect(dialog).toContainText(

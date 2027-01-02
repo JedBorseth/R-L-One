@@ -1,10 +1,9 @@
 import type { Page } from "@playwright/test";
-import { signIn } from "./auth.ts";
 import { expect, test } from "./fixtures.ts";
-import { sidebar, pressUntil } from "./office-helpers.ts";
+import { isDrawn, pressUntil, sidebar, signedInAs } from "./office-helpers.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, isRefused, openDialog, press, rowWith, shows } from "./screen.ts";
+import { fillIn, isRefused, openDialog, photo, press, rowWith, shows } from "./screen.ts";
 
 /** Whatever on the page is wider than its box and scrolls sideways, by its classes. */
 const sidewaysScrollers = (page: Page) =>
@@ -18,12 +17,6 @@ const sidewaysScrollers = (page: Page) =>
       .map((el) => `${el.tagName} ${el.className}`),
   );
 
-/** A one-pixel PNG. */
-const PICTURE = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
-
 /**
  * Someone outside the company who draws for us (docs/auth.md, "People outside the company"): an
  * admin adds their own address, which can hold the Outside designer role and no other, and they
@@ -35,28 +28,23 @@ test("an admin adds an outside address with the outside role, and it signs in to
   browser,
 }) => {
   const email = `zz-e2e-designer-${Date.now()}@zz-outside.example`;
-  const outsider = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  try {
-    await page.goto("/setup/users");
-    await expect(page.getByText("Not signed in yet")).toBeVisible();
-    const dialog = page.getByRole("dialog");
-    await pressUntil(page, "Add someone", dialog);
-    await dialog.getByLabel("Email", { exact: true }).fill(email);
-    // An address that isn't the company's is offered the outside role alone.
-    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
-    await dialog.getByLabel("Outside designer").check();
-    await closeWith(dialog, "Save roles");
-    await shows(rowWith(page, email), "Outside designer");
+  await page.goto("/setup/users");
+  await expect(page.getByText("Not signed in yet")).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await pressUntil(page, "Add someone", dialog);
+  await dialog.getByLabel("Email", { exact: true }).fill(email);
+  // An address that isn't the company's is offered the outside role alone.
+  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+  await dialog.getByLabel("Outside designer").check();
+  await closeWith(dialog, "Save roles");
+  await shows(rowWith(page, email), "Outside designer");
 
-    // Now they sign in, and land on the design requests with their role.
-    const theirs = await outsider.newPage();
-    await signIn(theirs.request, email, []);
-    await theirs.goto("/");
-    await expect(theirs).toHaveURL(/\/design-requests(\?|$)/);
-    await expect(theirs.getByRole("heading", { name: "Design requests", level: 1 })).toBeVisible();
-  } finally {
-    await outsider.close();
-  }
+  // Now they sign in, and land on the design requests with their role.
+  const theirs = await signedInAs(browser, email, []);
+  await theirs.goto("/");
+  await expect(theirs).toHaveURL(/\/design-requests(\?|$)/);
+  await expect(theirs.getByRole("heading", { name: "Design requests", level: 1 })).toBeVisible();
+  await theirs.context().close();
 });
 
 test("a design request goes to the outside designer and back, and they open nothing else", async ({
@@ -74,9 +62,8 @@ test("a design request goes to the outside designer and back, and they open noth
     "Inside size (L × W × D)": "12 x 9 x 4",
   });
   // Pictures go along with it: one picked from the computer, one pasted.
-  await add
-    .getByLabel("Pictures and files to add")
-    .setInputFiles({ name: "ZZ jars.png", mimeType: "image/png", buffer: PICTURE });
+  const picture = photo("ZZ jars.png");
+  await add.getByLabel("Pictures and files to add").setInputFiles(picture);
   await add.getByLabel("Details").evaluate((field, png) => {
     const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
     const clipboardData = new DataTransfer();
@@ -84,7 +71,7 @@ test("a design request goes to the outside designer and back, and they open noth
     field.dispatchEvent(
       new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
     );
-  }, PICTURE.toString("base64"));
+  }, picture.buffer.toString("base64"));
   await expect(add.getByRole("img")).toHaveCount(2);
   await press(add, "Send request");
   await expect(ours).toHaveURL(/\/design-requests\/\d+$/);
@@ -116,11 +103,7 @@ test("a design request goes to the outside designer and back, and they open noth
     .click({ timeout: 30_000 });
   await expect(page.getByText("12 x 9 x 4")).toBeVisible();
   for (const name of ["ZZ jars.png", "Picture 2.png"]) {
-    const picture = pictures(page).getByRole("img", { name });
-    // Drawn, not a broken image: the designer may read the file itself.
-    await expect
-      .poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
-      .toBeGreaterThan(0);
+    await isDrawn(pictures(page).getByRole("img", { name }));
   }
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
 

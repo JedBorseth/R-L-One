@@ -1,9 +1,9 @@
-import { pressUntil } from "./office-helpers.ts";
 import type { Browser, Page } from "@playwright/test";
-import { signIn } from "./auth.ts";
 import { canSeedSql, sql } from "./db.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
-import { acquireQuotingSettingsLock, newCustomer, newQuote } from "./quotes-helpers.ts";
+import { pressUntil, signedInAs } from "./office-helpers.ts";
+import { acquireQuotingSettingsLock, newQuote } from "./quotes-helpers.ts";
+import { closeWith, customerNamed } from "./records.ts";
 import { press } from "./screen.ts";
 
 /**
@@ -13,15 +13,22 @@ import { press } from "./screen.ts";
  */
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-/** A sales rep of this test's own, so arranging their dashboard affects no other test. */
-async function salesRep(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const page = await context.newPage();
-  await signIn(page.request, "zz-e2e-custom-dashboard@rlpackaging.ca", ["sales"]);
+/** A sales rep of a test's own, so arranging their dashboard affects no other test. */
+async function salesRep(browser: Browser, name: string): Promise<Page> {
+  const page = await signedInAs(browser, `zz-e2e-${name}@rlpackaging.ca`, ["sales"]);
   // A retry starts from the default.
   await rpcOf(page.request).setMyDashboard({ dashboard: "sales", panels: null });
   return page;
 }
+
+const customizing = (page: Page, dashboard: string) =>
+  pressUntil(
+    page,
+    "Customize",
+    page.getByRole("dialog", { name: `Customize your ${dashboard} dashboard` }),
+  );
+
+const panel = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
 
 const panelHeadings = (page: Page) =>
   page.getByTestId("dashboard-panels").getByRole("heading", { level: 2 });
@@ -29,11 +36,11 @@ const panelHeadings = (page: Page) =>
 test("a sales rep hides, adds and moves panels, and goes back to the default", async ({
   browser,
 }) => {
-  const page = await salesRep(browser);
+  const page = await salesRep(browser, "custom-dashboard");
   await page.goto("/");
   // The sales default puts the rep's orders this week first, then the quotes to chase and to
   // send, and the lead times. (This rep has no rep code: "Orders this week" is everyone's.)
-  for (const panel of [
+  for (const name of [
     "Orders this week",
     "Orders I'm following",
     "Quote follow-ups",
@@ -41,38 +48,34 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     "Lead times",
     "Orders taken",
   ]) {
-    await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
+    await expect(panel(page, name)).toBeVisible();
   }
-  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
+  await expect(panel(page, "Production load")).toHaveCount(0);
 
-  const dialog = await pressUntil(page, "Customize", page.getByRole("dialog", { name: "Customize your Sales dashboard" }));
+  const dialog = await customizing(page, "Sales");
   // Nothing is set yet, so there is no default to go back to.
   await expect(dialog.getByRole("button", { name: "Reset to the Sales default" })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /^Orders taken/ }).click();
   await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
   // Lead times to just under Waiting on you (above Board decisions sent back, too).
-  for (let i = 0; i < 8; i++) {
-    await press(dialog, "Move Lead times up");
-  }
+  for (let i = 0; i < 8; i++) await press(dialog, "Move Lead times up");
   await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();
-  await press(dialog, "Save");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Save");
 
-  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
-  await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
-
+  const asArranged = async () => {
+    await expect(panel(page, "Production load")).toBeVisible();
+    await expect(panel(page, "Orders taken")).toHaveCount(0);
+    await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
+  };
+  await asArranged();
   // Kept in their preferences: still so after a reload.
   await page.reload();
-  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toHaveCount(0);
-  await expect(panelHeadings(page).nth(1)).toHaveText("Lead times");
+  await asArranged();
 
-  await pressUntil(page, "Customize", dialog);
-  await press(dialog, "Reset to the Sales default");
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
+  await customizing(page, "Sales");
+  await closeWith(dialog, "Reset to the Sales default");
+  await expect(panel(page, "Orders taken")).toBeVisible();
+  await expect(panel(page, "Production load")).toHaveCount(0);
   // Board decisions sent back comes first when another test has left one sent back.
   await expect(
     panelHeadings(page).filter({ hasNotText: "Board decisions sent back" }).nth(1),
@@ -82,82 +85,79 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
 test("Customize offers only the panels someone may see", async ({ pageAs }) => {
   const page = await pageAs(["shopfloor"]);
   await page.goto("/");
-  const dialog = await pressUntil(page, "Customize", page.getByRole("dialog", { name: "Customize your Shop floor dashboard" }));
+  const dialog = await customizing(page, "Shop floor");
   await expect(dialog.getByRole("checkbox", { name: /^Shortcuts/ })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /^Production load/ })).toBeChecked();
   // No selling prices, and they send no quotes: not offered.
   for (const panel of [/^Net sales/, /^Order intake/, /^Ready to send/, /^Quote follow-ups/]) {
     await expect(dialog.getByRole("checkbox", { name: panel })).toHaveCount(0);
   }
-  await press(dialog, "Cancel");
-  await expect(dialog).toHaveCount(0);
+  await closeWith(dialog, "Cancel");
 });
 
 test("Ready to send lists your own quotes, or everyone's, and remembers which", async ({
   browser,
   rpc,
 }) => {
-  const customer = await newCustomer(rpc);
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const page = await context.newPage();
-  await signIn(page.request, "zz-e2e-ready-to-send@rlpackaging.ca", ["sales"]);
-  await rpcOf(page.request).setMyDashboard({ dashboard: "sales", panels: null });
+  const customerCode = await customerNamed(rpc, "ZZ Quotes");
+  const page = await salesRep(browser, "ready-to-send");
   // Under the settings lock, so no other test turns approval on meanwhile.
   const release = await acquireQuotingSettingsLock();
   try {
     const mine = await newQuote(rpcOf(page.request), {
       quoteType: "partition",
-      customerCode: customer.code,
+      customerCode,
       title: "ZZ mine to send",
     });
     // Started by someone else (the staff user).
     const theirs = await newQuote(rpc, {
       quoteType: "partition",
-      customerCode: customer.code,
+      customerCode,
       title: "ZZ theirs to send",
     });
     await page.goto("/?dashboard=sales");
     const ready = page.getByRole("list", { name: "Quotes ready to send" });
+    const ours = ready.getByRole("link", { name: new RegExp(mine.reference) });
+    const others = ready.getByRole("link", { name: new RegExp(theirs.reference) });
     const whose = page.getByRole("radiogroup", { name: "Whose quotes" });
-    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
+    await expect(ours).toBeVisible();
     // Your own by default, like Quote follow-ups.
     await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
+    await expect(others).toHaveCount(0);
     await expect(page.getByText(/^\d+ quotes? of yours approved/)).toBeVisible();
 
     await whose.getByRole("radio", { name: "Everyone" }).click();
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible();
-    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
+    await expect(others).toBeVisible();
+    await expect(ours).toBeVisible();
 
     // Remembered for this person.
     await page.reload();
     await expect(whose.getByRole("radio", { name: "Everyone" })).toBeChecked();
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible();
+    await expect(others).toBeVisible();
 
     await whose.getByRole("radio", { name: "Mine" }).click();
-    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
-    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
+    await expect(others).toHaveCount(0);
+    await expect(ours).toBeVisible();
   } finally {
     release();
-    await context.close();
+    await page.context().close();
   }
 });
 
 test("a quote ready to send, then due its first and second follow-ups", async ({ page, rpc }) => {
   test.skip(!canSeedSql, "seeds with SQL: local stack only");
-  const customer = await newCustomer(rpc);
+  const customerCode = await customerNamed(rpc, "ZZ Quotes");
   // Under the settings lock, so no other test turns approval on meanwhile.
   const release = await acquireQuotingSettingsLock();
+  const ready = page.getByRole("list", { name: "Quotes ready to send" });
   let quote: Awaited<ReturnType<typeof newQuote>>;
   try {
     quote = await newQuote(rpc, {
       quoteType: "partition",
-      customerCode: customer.code,
+      customerCode,
       title: "ZZ ready",
     });
     await page.goto("/?dashboard=sales");
-    const ready = page.getByRole("list", { name: "Quotes ready to send" });
-    await expect(ready.getByRole("link", { name: new RegExp(quote.reference) })).toBeVisible();
     await ready.getByRole("link", { name: new RegExp(quote.reference) }).click();
     await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
     await rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
@@ -172,21 +172,14 @@ test("a quote ready to send, then due its first and second follow-ups", async ({
     [quote.quoteNo],
   );
   await page.goto("/?dashboard=sales");
-  await expect(
+  await expect(ready.or(page.getByText("No quote is waiting to go out."))).toBeVisible();
+  await expect(ready.getByText(quote.reference)).toHaveCount(0);
+  const due = (round: RegExp) =>
     page
-      .getByRole("list", { name: "Quotes ready to send" })
-      .or(page.getByText("No quote is waiting to go out.")),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("list", { name: "Quotes ready to send" }).getByText(quote.reference),
-  ).toHaveCount(0);
-  for (const round of [/^First follow-up/, /^Second follow-up/]) {
-    const group = page.getByRole("region", { name: round });
-    await expect(group.getByRole("link", { name: new RegExp(quote.reference) })).toBeVisible();
-  }
-  await page
-    .getByRole("region", { name: /^Second follow-up/ })
-    .getByRole("link", { name: new RegExp(quote.reference) })
-    .click();
+      .getByRole("region", { name: round })
+      .getByRole("link", { name: new RegExp(quote.reference) });
+  await expect(due(/^First follow-up/)).toBeVisible();
+  await expect(due(/^Second follow-up/)).toBeVisible();
+  await due(/^Second follow-up/).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
 });

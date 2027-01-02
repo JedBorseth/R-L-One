@@ -13,10 +13,7 @@ async function hideFigures(page: Page) {
   }).toPass();
 }
 
-test("figures hidden on one list page stay hidden there, and only there", async ({
-  browser,
-  pageAs,
-}) => {
+test("figures hidden on one list page stay hidden there, and only there", async ({ pageAs }) => {
   // Five page loads, each compiled on its first visit to a cold dev server.
   test.slow();
   // A fresh browser of its own, so the choice never reaches another test.

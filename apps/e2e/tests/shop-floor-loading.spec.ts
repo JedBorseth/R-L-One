@@ -96,7 +96,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   rpc,
 }) => {
   const sheet = await stockSheet(rpc);
-  const { code, woNo, operationId, operatorCode } = await jobToBook(rpc, {
+  const { woNo, operationId, operatorCode } = await jobToBook(rpc, {
     stockBoardPartId: sheet.partId,
     numberOutDeckle: 2,
   });

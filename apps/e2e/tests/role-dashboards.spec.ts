@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { queuesOf, tabIsOpen } from "./office-helpers.ts";
-import { newJob, testCode } from "./print-helpers.ts";
+import { newJob } from "./print-helpers.ts";
+import { customerNamed } from "./records.ts";
 
 /**
  * Each role's dashboard (docs/auth.md, "Dashboards"): the queues and panels that member of
@@ -10,44 +11,43 @@ import { newJob, testCode } from "./print-helpers.ts";
  */
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-const queues = (page: Page) => queuesOf(page);
+/** A count on the dashboard, named "Quotes out: 12". */
+const queue = (page: Page, name: string) =>
+  queuesOf(page).getByRole("link", { name: new RegExp(`^${name}: `) });
+
+async function hasPanels(page: Page, panels: ReadonlyArray<string>) {
+  for (const name of panels) {
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  }
+}
+
+async function hasNoPanels(page: Page, panels: ReadonlyArray<string>) {
+  for (const name of panels) await expect(page.getByRole("heading", { name })).toHaveCount(0);
+}
 
 test("accounts open on invoices to issue and post, the period and who's on stop", async ({
   pageAs,
 }) => {
   const page = await pageAs(["accounts"]);
   await page.goto("/");
-  await expect(queues(page).getByRole("link", { name: /^Invoices to issue: / })).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^Invoices to post: / })).toBeVisible();
-  await expect(
-    queues(page).getByRole("link", { name: /^Supplier invoices to post: / }),
-  ).toBeVisible();
-  for (const panel of ["Accounting period", "On stop", "Net sales", "Top customers"]) {
-    await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
-  }
+  await expect(queue(page, "Invoices to issue")).toBeVisible();
+  await expect(queue(page, "Invoices to post")).toBeVisible();
+  await expect(queue(page, "Supplier invoices to post")).toBeVisible();
+  await hasPanels(page, ["Accounting period", "On stop", "Net sales", "Top customers"]);
   await expect(page.getByText("Sales this month", { exact: true })).toBeVisible();
-  for (const panel of ["Production load", "Recent orders", "Morning numbers"]) {
-    await expect(page.getByRole("heading", { name: panel })).toHaveCount(0);
-  }
+  await hasNoPanels(page, ["Production load", "Recent orders", "Morning numbers"]);
   // One role, one dashboard: no tabs.
   await expect(page.getByRole("tablist", { name: "Dashboards" })).toHaveCount(0);
 
-  await queues(page)
-    .getByRole("link", { name: /^Invoices to issue: / })
-    .click();
+  await queue(page, "Invoices to issue").click();
   await expect(page).toHaveURL(/\/invoices\?view=issue$/);
 });
 
 test("the On stop panel lists active customers on stop, and no others", async ({ rpc, pageAs }) => {
-  const [active, inactive, clear] = [testCode(), testCode(), testCode()];
-  await rpc.createCustomer({
-    code: inactive,
-    name: `ZZ Inactive ${inactive}`,
-    creditStatus: "on_stop",
-  });
+  const inactive = await customerNamed(rpc, "ZZ Inactive", { creditStatus: "on_stop" });
   await rpc.updateCustomer({ code: inactive, inactive: true });
-  await rpc.createCustomer({ code: clear, name: `ZZ Clear ${clear}` });
-  await rpc.createCustomer({ code: active, name: `ZZ Active ${active}`, creditStatus: "on_stop" });
+  const clear = await customerNamed(rpc, "ZZ Clear");
+  const active = await customerNamed(rpc, "ZZ Active", { creditStatus: "on_stop" });
 
   const page = await pageAs(["accounts"]);
   await page.goto("/");
@@ -60,23 +60,19 @@ test("the On stop panel lists active customers on stop, and no others", async ({
 test("production open on the plan's arrears, late jobs, load and low stock", async ({ pageAs }) => {
   const page = await pageAs(["production"]);
   await page.goto("/");
-  await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^Jobs with no route: / })).toBeVisible();
+  await expect(queue(page, "Overdue steps")).toBeVisible();
+  await expect(queue(page, "Jobs with no route")).toBeVisible();
   // Raising board POs is purchasing's: not their queue.
-  await expect(queues(page).getByRole("link", { name: /^Jobs needing board: / })).toHaveCount(0);
-  for (const panel of [
+  await expect(queue(page, "Jobs needing board")).toHaveCount(0);
+  await hasPanels(page, [
     "Late",
     "At risk",
     "Production load",
     "Below minimum stock",
     "Needs attention",
-  ]) {
-    await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
-  }
+  ]);
   await expect(page.getByRole("region", { name: "Morning numbers" })).toBeVisible();
-  for (const panel of ["Net sales", "Recent orders", "Accounting period"]) {
-    await expect(page.getByRole("heading", { name: panel })).toHaveCount(0);
-  }
+  await hasNoPanels(page, ["Net sales", "Recent orders", "Accounting period"]);
 });
 
 test("the count of jobs with no route opens on their list, though the plan above loads later", async ({
@@ -132,9 +128,7 @@ test("the count of jobs with no route opens on their list, though the plan above
   await page.addStyleTag({
     content: '[aria-label="Planning board"] { min-height: 5000px }',
   });
-  await queues(page)
-    .getByRole("link", { name: /^Jobs with no route: / })
-    .click();
+  await queue(page, "Jobs with no route").click();
   const list = page.locator("#no-route");
   const board = page.getByRole("region", { name: "Planning board" });
   await expect(list).toBeInViewport();
@@ -147,10 +141,10 @@ test("the count of jobs with no route opens on their list, though the plan above
 test("purchasing sees the goods due in today and what to order", async ({ pageAs }) => {
   const page = await pageAs(["purchasing"]);
   await page.goto("/");
-  const due = queues(page).getByRole("link", { name: /^Goods due in today: / });
+  const due = queue(page, "Goods due in today");
   await expect(due).toBeVisible();
-  for (const queue of [/^Jobs needing board: /, /^Supplier follow-ups: /]) {
-    await expect(queues(page).getByRole("link", { name: queue })).toBeVisible();
+  for (const name of ["Jobs needing board", "Supplier follow-ups"]) {
+    await expect(queue(page, name)).toBeVisible();
   }
   await expect(page.getByRole("heading", { level: 2, name: "Below minimum stock" })).toBeVisible();
 
@@ -168,9 +162,9 @@ test("someone in sales and production switches between their two dashboards", as
   const tabs = page.getByRole("tablist", { name: "Dashboards" });
   await expect(tabs.getByRole("tab")).toHaveText(["Sales", "Production"]);
   await tabIsOpen(tabs, "Sales");
-  const followUps = queues(page).getByRole("link", { name: /^My follow-ups due: / });
+  const followUps = queue(page, "My follow-ups due");
   await expect(followUps).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^Quotes out: / })).toBeVisible();
+  await expect(queue(page, "Quotes out")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
 
   // The tabs work once the page has hydrated: retry the click until it lands.
@@ -178,8 +172,8 @@ test("someone in sales and production switches between their two dashboards", as
     await tabs.getByRole("tab", { name: "Production" }).click();
     await expect(page).toHaveURL(/\?dashboard=production$/, { timeout: 1000 });
   }).toPass();
-  await expect(queues(page).getByRole("link", { name: /^Overdue steps: / })).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^My follow-ups due: / })).toHaveCount(0);
+  await expect(queue(page, "Overdue steps")).toBeVisible();
+  await expect(queue(page, "My follow-ups due")).toHaveCount(0);
 
   // The tab they picked is the one RL One opens on next time.
   await page.goto("/");
@@ -212,5 +206,5 @@ test("an admin can open any role's dashboard", async ({ page }) => {
   await page.goto("/?dashboard=estimating");
   await tabIsOpen(tabs, "Quoting");
   await expect(page.getByText("Weighted pipeline", { exact: true })).toBeVisible();
-  await expect(queues(page).getByRole("link", { name: /^Samples to make: / })).toBeVisible();
+  await expect(queue(page, "Samples to make")).toBeVisible();
 });

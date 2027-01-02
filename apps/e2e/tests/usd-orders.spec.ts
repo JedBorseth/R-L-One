@@ -1,31 +1,33 @@
 import { businessDaysFromToday } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { issue } from "./invoice-helpers.ts";
+import { invoiceFor } from "./office-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
-import { closeWith, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
+import { approvedItem, closeWith, orderItem, priceAndApprove, taxedCustomer } from "./records.ts";
 import { fillIn, openDialog, panelNamed, press, says } from "./screen.ts";
 
 test.setTimeout(90_000);
 
-test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
-  page,
-  rpc,
-}) => {
-  const code = testCode();
-  const taxCode = await newTaxCode(rpc);
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Dollars ${code}`,
+/** A customer over the border who is billed in US dollars. */
+const usCustomer = (rpc: Rpc, name: string) =>
+  taxedCustomer(rpc, name, {
+    ratePct: 5,
     addressLines: ["9 ZZ Harbor Way"],
     city: "Zedton",
     region: "WA",
     postcode: "98000",
     country: "US",
-    taxCode: taxCode.code,
     currencyCode: "USD",
   });
-  const { specNo } = await rpc.createSpec({ customerCode: code, description: "ZZ export shipper" });
-  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
+
+test("a US$ customer's order is priced, shown and invoiced in US dollars", async ({
+  page,
+  rpc,
+}) => {
+  const { code } = await usCustomer(rpc, "ZZ Dollars");
+  const specNo = await approvedItem(rpc, code, "ZZ export shipper", {
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
 
   // The item page shows the break in both currencies.
   await page.goto(`/specs/${specNo}`);
@@ -38,8 +40,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   const usd = Number(((await priceIn("USD").textContent()) ?? "").replace("$", ""));
   expect(usd).toBeLessThan(1.5);
 
-  const created = await orderItem(rpc, specNo, 1000, { customerPo: `ZZPO-${code}`, dueIn: 15 });
-  const order = created.order;
+  const { order } = await orderItem(rpc, specNo, 1000, { customerPo: `ZZPO-${code}`, dueIn: 15 });
   // The US dollar price shown is the one the order got.
   expect(order.lines.map((line) => line.price)).toEqual([usd]);
 
@@ -48,11 +49,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
   await says(page.getByTestId("order-rate"), "USD at C$", "= US$1");
 
   // Invoiced ahead from the manual invoice dialog: the order is listed in US dollars.
-  await page.goto("/invoices");
-  await expect(page.getByRole("table")).toBeVisible();
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   await dialog.getByRole("combobox", { name: "Our order no." }).click();
   const option = page.getByRole("option", { name: new RegExp(`^${order.orderNo}`) });
   await expect(option).toContainText("USD");
@@ -66,7 +63,7 @@ test("a US$ customer's order is priced, shown and invoiced in US dollars", async
 
   // Crediting it, every amount says it is US dollars.
   const { invoiceNo } = invoices[0]!;
-  await rpc.issueInvoices({ invoiceNos: [invoiceNo] });
+  await issue(rpc, invoiceNo);
   await page.goto(`/invoices/${invoiceNo}`);
   const credit = await openDialog(page, "Raise credit note", "Raise credit note");
   await press(credit, "Credit everything left");
@@ -77,30 +74,15 @@ test("a US$ order's pallet price is seen and set in US dollars, at entry and onc
   page,
   rpc,
 }) => {
-  const code = testCode();
-  const taxCode = await newTaxCode(rpc);
-  await rpc.createCustomer({
-    code,
-    name: `ZZ Pallets ${code}`,
-    addressLines: ["9 ZZ Harbor Way"],
-    city: "Zedton",
-    region: "WA",
-    postcode: "98000",
-    country: "US",
-    taxCode: taxCode.code,
-    currencyCode: "USD",
-  });
+  const { code } = await usCustomer(rpc, "ZZ Pallets");
   const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ palletised shipper",
     palletQty: 300,
   });
-  await rpc.setSpecQtyBreaks({
-    specNo,
-    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
-  });
+  // Before its approval, which locks it.
   await rpc.setSpecPalletPrice({ specNo, versionNo: 1, palletPrice: 18 });
-  await rpc.setSpecStatus({ specNo, status: "approved" });
+  await priceAndApprove(rpc, specNo, [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }]);
 
   await page.goto(`/orders/new?customer=${code}`);
   await page.getByLabel("Customer PO").fill(`ZZPO-${code}`);
@@ -171,8 +153,9 @@ test("a US state on a new customer makes the country US", async ({ page }) => {
   );
   const country = dialog.getByRole("combobox", { name: "Country" });
   await expect(country).toContainText("Canada (CA)");
-  await dialog.getByLabel("Province / state", { exact: true }).fill("wa");
+  const state = dialog.getByLabel("Province / state", { exact: true });
+  await state.fill("wa");
   await expect(country).toContainText("United States (US)");
-  await dialog.getByLabel("Province / state", { exact: true }).fill("bc");
+  await state.fill("bc");
   await expect(country).toContainText("Canada (CA)");
 });

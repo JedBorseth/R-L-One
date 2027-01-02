@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { holdCalls, RPC } from "./lost-answer.ts";
+import { invoiceFor } from "./office-helpers.ts";
 import { approvedItem, closeWith, customerNamed, orderedItem } from "./records.ts";
 import { typeByHand } from "./scanner.ts";
 import { openDialog, pickAction, press, says } from "./screen.ts";
@@ -193,10 +193,7 @@ test("cancelling an order that is cancelled already is no error", async ({ page,
 
 test("Enter twice on a pick that can be left out picks nothing", async ({ page, rpc }) => {
   const { code } = await orderedItem(rpc, "ZZ Keys");
-  await page.goto("/invoices");
-  await openManualInvoice(page);
-  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
-  await chooseInvoiceCustomer(page, dialog, code);
+  const dialog = await invoiceFor(page, code);
   const order = dialog.getByRole("combobox", { name: "Our order no." });
   await order.press("Enter");
   await nextPicked(page, "No order");

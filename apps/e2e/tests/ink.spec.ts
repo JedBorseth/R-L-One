@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
-import { cellUnder } from "./long-table.ts";
 import { holds, loaded, pressUntil, supplierNamed } from "./office-helpers.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
@@ -111,7 +110,10 @@ test("stocks an ink, links it to a plate, orders it for a job and books it used"
   await page.goto("/stock/ink");
   const stocked = rowWith(page, colour);
   await expect(stocked).toContainText("60 litres");
-  await expect(await cellUnder(page, "Inks", stocked, "Pails")).toHaveText("3");
+  const columns = await page.getByRole("columnheader").allTextContents();
+  const pailsColumn = columns.findIndex((column) => column.trim() === "Pails");
+  expect(pailsColumn).toBeGreaterThan(-1);
+  await expect(stocked.getByRole("cell").nth(pailsColumn)).toHaveText("3");
   await page.goto(`/production/${woNo}`);
   await expect(row).toContainText("In stock");
   const book = await pressUntil(

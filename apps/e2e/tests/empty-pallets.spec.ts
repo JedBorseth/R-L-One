@@ -23,7 +23,9 @@ async function choose(page: Page, label: string | RegExp, option: string | RegEx
 
 /** Opens a dialog with a button, retrying while the page hydrates. */
 async function open(page: Page, button: string, dialogName: string) {
-  const dialog = await pressUntil(page, button, page.getByRole("dialog", { name: dialogName }), { exact: true });
+  const dialog = await pressUntil(page, button, page.getByRole("dialog", { name: dialogName }), {
+    exact: true,
+  });
   return dialog;
 }
 

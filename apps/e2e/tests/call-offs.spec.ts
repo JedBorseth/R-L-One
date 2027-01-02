@@ -1,16 +1,15 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
-import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, isRefused, openDialog, press, rowWith } from "./screen.ts";
+import { readyToShip } from "./shipping-helpers.ts";
 
 // The order and despatch screens load several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 test("schedules call-offs on an order line and ships one instalment", async ({ page, rpc }) => {
   // A made-up ZZ customer's order line of 1,000 with its job, all made up front.
-  const { code, orderNo, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 1000 });
+  const { code, orderNo } = await readyToShip(rpc);
 
   await page.goto(`/orders/${orderNo}`);
   const panel = page.getByRole("region", { name: "Call-offs for line 1" });
@@ -84,10 +83,7 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
   page,
   rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 990 });
-  const order = await rpc.getSalesOrder({ orderNo });
-  const lineId = order.lines[0]?.id;
+  const { code, orderNo, woNo, lineId } = await readyToShip(rpc, 990);
   await rpc.setCallOffs({
     lineId,
     callOffs: [
@@ -118,10 +114,7 @@ test("changes the releases still to come after one shipped over, and fills in th
   page,
   rpc,
 }) => {
-  const { code, orderNo, woNo } = await newJob(rpc);
-  await rpc.bookToStock({ woNo, quantity: 320 });
-  const order = await rpc.getSalesOrder({ orderNo });
-  const lineId = order.lines[0]!.id;
+  const { code, orderNo, lineId } = await readyToShip(rpc, 320);
   const schedule = await rpc.setCallOffs({
     lineId,
     callOffs: [

@@ -1,8 +1,8 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, millBoard } from "./print-helpers.ts";
-import { CARTON, customerNamed, closeWith } from "./records.ts";
-import { press, says } from "./screen.ts";
+import { CARTON, closeWith, customerNamed } from "./records.ts";
+import { says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });

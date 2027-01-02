@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
-import type { Download, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { supplierNamed } from "./office-helpers.ts";
 import { pickCustomer } from "./pickers.ts";
 import { testCode } from "./print-helpers.ts";
 import { customerNamed } from "./records.ts";
-import { choose, contains, openPage, press, rowWith } from "./screen.ts";
+import { choose, contains, openPage, press, rowWith, savedFile } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -15,46 +15,33 @@ async function openExports(page: Page) {
   await expect(page.getByRole("button", { name: "Download Items" })).toBeVisible();
 }
 
-/** Clicks `button`, waits for the file it saves, and returns its name and text. */
-async function download(page: Page, button: string) {
-  const saved: Promise<Download> = page.waitForEvent("download");
-  await press(page, button);
-  const file = await saved;
-  const csv = await readFile((await file.path()) ?? "", "utf8");
-  return { name: file.suggestedFilename(), csv };
-}
-
 /** A ZZ customer (or prospect) with one contact. */
 async function customerWithContact(
   rpc: Rpc,
   fields: { name: string; accountType?: "customer" | "prospect"; email?: string },
 ) {
-  const code = testCode();
+  const { name, accountType = "customer", email } = fields;
+  const code = await customerNamed(rpc, name, { accountType });
   const surname = `Zed${code.slice(-4)}`;
-  await rpc.createCustomer({
-    code,
-    name: `${fields.name} ${code}`,
-    ...(fields.accountType ? { accountType: fields.accountType } : {}),
-  });
   await rpc.createContact({
     customerCode: code,
     surname,
     forename: "Zoë",
-    ...(fields.email ? { email: fields.email } : {}),
+    ...(email && { email }),
   });
   return { code, surname };
 }
 
 test("PCKs011: exports items one row per quantity break", async ({ page, rpc }) => {
   const code = await customerNamed(rpc, "ZZ Export Items");
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: "ZZ export carton",
     blankWidth16ths: 192,
     blankLength16ths: 384,
   });
   await rpc.setSpecQtyBreaks({
-    specNo: spec.specNo,
+    specNo,
     breaks: [
       { quantity: 500, priceEach: 1.25 },
       { quantity: 1000, priceEach: 1 },
@@ -63,10 +50,10 @@ test("PCKs011: exports items one row per quantity break", async ({ page, rpc }) 
 
   await openExports(page);
   await pickCustomer(page, code);
-  const { name, csv } = await download(page, "Download Items");
+  const { name, text: csv, lines } = await savedFile(page, "Download Items");
   expect(name).toMatch(/^specifications-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv).toContain("Item,Version,Customer code,Customer,Customer ref");
-  const rows = csv.split("\r\n").filter((line) => line.startsWith(`${spec.specNo},`));
+  const rows = lines.filter((line) => line.startsWith(`${specNo},`));
   expect(rows).toHaveLength(2);
   contains(rows[0], "ZZ export carton", ",500,1.25,");
   // Blank width and length, in inches.
@@ -83,16 +70,19 @@ test("SOPs016: exports customer contacts and email addresses only, accents intac
   const { code, surname } = await customerWithContact(rpc, { name: "ZZ Société", email });
 
   await openExports(page);
-  const all = await download(page, "Download Customer contacts");
-  expect(all.name).toMatch(/^customer-contacts-\d{4}-\d{2}-\d{2}\.csv$/);
+  const saved = page.waitForEvent("download");
+  await press(page, "Download Customer contacts");
+  const all = await saved;
+  expect(all.suggestedFilename()).toMatch(/^customer-contacts-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await all.path(), "utf8");
   // A byte-order mark first, so Excel reads the file as UTF-8.
-  expect(all.csv.startsWith("﻿")).toBe(true);
-  contains(all.csv, `${code},ZZ Société ${code},Customer`, `${surname},Zoë`);
+  expect(csv.startsWith("\uFEFF")).toBe(true);
+  contains(csv, `${code},ZZ Société ${code},Customer`, `${surname},Zoë`);
 
   await page.getByRole("checkbox", { name: "Email addresses only" }).check();
-  const emails = await download(page, "Download Customer contacts");
+  const emails = await savedFile(page, "Download Customer contacts");
   expect(emails.name).toMatch(/^customer-emails-/);
-  expect(emails.csv).toContain(`${code},ZZ Société ${code},Zoë,${surname},${email}`);
+  expect(emails.text).toContain(`${code},ZZ Société ${code},Zoë,${surname},${email}`);
 });
 
 test("PCKs023: exports supplier contacts", async ({ page, rpc }) => {
@@ -100,9 +90,9 @@ test("PCKs023: exports supplier contacts", async ({ page, rpc }) => {
   await rpc.createSupplierContact({ supplierCode: code, surname: "Zedsupply", isMain: true });
 
   await openExports(page);
-  const { name, csv } = await download(page, "Download Supplier contacts");
+  const { name, lines } = await savedFile(page, "Download Supplier contacts");
   expect(name).toMatch(/^supplier-contacts-\d{4}-\d{2}-\d{2}\.csv$/);
-  const row = csv.split("\r\n").find((line) => line.startsWith(`${code},`));
+  const row = lines.find((line) => line.startsWith(`${code},`));
   expect(row).toContain("Zedsupply");
 });
 
@@ -118,7 +108,7 @@ test("PCKs027: exports marketing contacts by account type", async ({ page, rpc }
   await expect(page.getByRole("combobox", { name: "Account type" })).toContainText(
     "Prospects only",
   );
-  const { name, csv } = await download(page, "Download Marketing campaign");
+  const { name, text: csv } = await savedFile(page, "Download Marketing campaign");
   expect(name).toMatch(/^marketing-contacts-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv).toContain(`${prospect.code},ZZ Export Prospect ${prospect.code},Prospect`);
   expect(csv).not.toContain(`${customer.code},`);
@@ -129,12 +119,8 @@ test("a staff list downloads the rows it shows as CSV", async ({ page, rpc }) =>
   await page.goto(`/customers?q=${code}`);
   const row = rowWith(page, code);
   await expect(row).toBeVisible();
-  const saved = page.waitForEvent("download");
-  await press(page, "Export CSV");
-  const file = await saved;
-  expect(file.suggestedFilename()).toMatch(/^customers-\d{4}-\d{2}-\d{2}\.csv$/);
-  const csv = await readFile((await file.path()) ?? "", "utf8");
-  const lines = csv.replace(/^﻿/, "").trimEnd().split("\r\n");
+  const { name, lines } = await savedFile(page, "Export CSV");
+  expect(name).toMatch(/^customers-\d{4}-\d{2}-\d{2}\.csv$/);
   // Only the row the search left, with every column, the comma in its name quoted.
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
@@ -155,12 +141,8 @@ test("a list without its own toolbar exports what it shows, a cell with two fact
   });
   await page.goto(`/complaints?customer=${code}`);
   await expect(rowWith(page, code)).toBeVisible();
-  const { name, csv } = await download(page, "Export CSV");
+  const { name, lines } = await savedFile(page, "Export CSV");
   expect(name).toMatch(/^complaints-\d{4}-\d{2}-\d{2}\.csv$/);
-  const lines = csv
-    .replace(/^\uFEFF/, "")
-    .trimEnd()
-    .split("\r\n");
   expect(lines).toHaveLength(2);
   expect(lines[0]).toBe(
     "Complaint,Raised,Customer code,Customer,Order,BOL,Reason,Notes,Done about it,Status",
@@ -171,8 +153,7 @@ test("a list without its own toolbar exports what it shows, a cell with two fact
 test("the shop floor exports items but not customer contacts", async ({ pageAs }) => {
   const page = await pageAs(["shopfloor"]);
   await openExports(page);
-  await expect(page.getByRole("button", { name: "Download Customer contacts" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Download Marketing campaign" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Download Supplier contacts" })).toHaveCount(0);
-  await page.close();
+  for (const list of ["Customer contacts", "Marketing campaign", "Supplier contacts"]) {
+    await expect(page.getByRole("button", { name: `Download ${list}` })).toHaveCount(0);
+  }
 });

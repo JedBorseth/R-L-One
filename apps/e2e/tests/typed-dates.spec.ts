@@ -1,11 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
-import { expect, test } from "./fixtures.ts";
-import { supplierNamed } from "./office-helpers.ts";
-import { newJob } from "./print-helpers.ts";
+import { expect, type Rpc, test } from "./fixtures.ts";
+import { sundryPo } from "./office-helpers.ts";
 import { newCustomer } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
 import { fillIn, openDialog, press, rowWith } from "./screen.ts";
+import { createShipment, readyToShip } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -20,24 +20,34 @@ async function typeKeys(page: Page, box: Locator, text: string) {
   for (const key of text) await page.keyboard.press(key);
 }
 
+/** Types a date as staff do, and goes on to the next box. */
+async function typeDate(page: Page, box: Locator, text: string) {
+  await typeKeys(page, box, text);
+  await page.keyboard.press("Tab");
+}
+
+/** Create BOL for a job ready to ship, and its ship date. */
+async function shipDate(page: Page, rpc: Rpc) {
+  const { code, ref } = await readyToShip(rpc);
+  const dialog = await createShipment(page, code, ref);
+  return { dialog, shipped: dialog.getByLabel("Ship date") };
+}
+
 test("an order's date typed short is the date meant, and the year shows", async ({ page, rpc }) => {
   const { code } = await newCustomer(rpc);
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByTestId("account-facts")).toBeVisible();
   const required = page.getByLabel("Required by");
   // 15 January is where the browser's box went wrong; its year is the one nearest to today.
-  await typeKeys(page, required, "1/15/27");
-  await page.keyboard.press("Tab");
+  await typeDate(page, required, "1/15/27");
   await expect(required).toHaveValue("01/15/27");
   for (const day of [businessDaysFromToday(9), businessDaysFromToday(40)]) {
-    await typeKeys(page, required, short(day));
-    await page.keyboard.press("Tab");
+    await typeDate(page, required, short(day));
     await expect(required).toHaveValue(shownDate(day));
   }
   // Into an empty box too.
   await required.fill("");
-  await typeKeys(page, required, short(businessDaysFromToday(9)));
-  await page.keyboard.press("Tab");
+  await typeDate(page, required, short(businessDaysFromToday(9)));
   await expect(required).toHaveValue(shownDate(businessDaysFromToday(9)));
 });
 
@@ -45,9 +55,8 @@ test("a PO line's due date left half typed stops the save, and a past one is ask
   page,
   rpc,
 }) => {
-  const code = await supplierNamed(rpc, "ZZ Dates");
-  const po = await rpc.createPurchaseOrder({ type: "sundry", supplierCode: code });
-  await page.goto(`/purchasing/${po.poNo}`);
+  const { poNo } = await sundryPo(rpc, "ZZ Dates");
+  await page.goto(`/purchasing/${poNo}`);
   const dialog = await openDialog(page, "Add line", "Add line", { timeout: 30_000 });
   await fillIn(dialog, { Description: "ZZ gloves", Quantity: "10" });
   const due = dialog.getByLabel("Due", { exact: true });
@@ -72,22 +81,10 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
   page,
   rpc,
 }) => {
-  const job = await newJob(rpc);
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: job.code,
-    includeWithoutStock: true,
-  });
-  const ref = `${line!.orderNo}/${line!.lineNo}`;
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(job.code);
-  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
-  const shipped = dialog.getByLabel("Ship date");
+  const { dialog, shipped } = await shipDate(page, rpc);
 
   const yesterday = businessDaysFromToday(-1);
-  await typeKeys(page, shipped, short(yesterday));
-  await page.keyboard.press("Tab");
+  await typeDate(page, shipped, short(yesterday));
   await expect(shipped).toHaveValue(shownDate(yesterday));
 
   // The same day with next year typed.
@@ -103,19 +100,7 @@ test("a BOL's ship date typed short is right, and one in the wrong year is asked
 });
 
 test("Save as draft waits for a ship date left half typed", async ({ page, rpc }) => {
-  const job = await newJob(rpc);
-  await rpc.bookToStock({ woNo: job.woNo, quantity: 1000 });
-  const [line] = await rpc.listDespatchableLines({
-    customerCode: job.code,
-    includeWithoutStock: true,
-  });
-  await page.goto("/despatch");
-  await page.getByPlaceholder("Search lines…").fill(job.code);
-  await page
-    .getByRole("checkbox", { name: `Select line ${line!.orderNo}/${line!.lineNo}` })
-    .check({ timeout: 30_000 });
-  const dialog = await openDialog(page, "Create shipment…", "Create BOL");
-  const shipped = dialog.getByLabel("Ship date");
+  const { dialog, shipped } = await shipDate(page, rpc);
   const saveDraft = dialog.getByRole("button", { name: "Save as draft" });
   const message = page.getByText("Check Ship date first", { exact: true });
 
@@ -126,7 +111,6 @@ test("Save as draft waits for a ship date left half typed", async ({ page, rpc }
   await shipped.click({ position: { x: 14, y: 10 } });
   for (const key of short(day, true)) await page.keyboard.press(key);
   await expect(shipped).toHaveValue(short(day, true));
-  await page.keyboard.press("Tab");
   await expect(shipped).toHaveValue(shownDate(day));
 
   const [month, rest] = short(day, true).split(/(?<=^\d+\/)/);

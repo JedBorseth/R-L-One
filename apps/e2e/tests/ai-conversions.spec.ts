@@ -1,15 +1,26 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { newCustomer, sendButton } from "./quotes-helpers.ts";
+import { pdfFile } from "./office-helpers.ts";
+import { sendButton } from "./quotes-helpers.ts";
+import { customerNamed } from "./records.ts";
 import { linksTo, openDialog, panelNamed, press, rowWith, says } from "./screen.ts";
 
 const SOURCE = "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx";
+
+const conversionOn = (page: Page) => page.getByRole("region", { name: "AI conversion" });
+
+/** Opens an item list narrowed by `filter` and looks a customer's items up in it. */
+async function searchItems(page: Page, filter: string, code: string) {
+  await page.goto(`/specs?${filter}=true`);
+  await page.getByLabel("Search").fill(code);
+}
 
 test("an item converted by AI is approved only once someone has checked it", async ({
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
-  const spec = await rpc.createSpec({
+  const code = await customerNamed(rpc, "ZZ Quotes");
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ AI item ${code}`,
     aiConversion: {
@@ -18,16 +29,15 @@ test("an item converted by AI is approved only once someone has checked it", asy
       notes: "Board grade guessed from the 32C column.",
     },
   });
-  await rpc.setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
+  await rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
 
   // The catalogue marks it, and filters to the items waiting for a check.
-  await page.goto("/specs?ai=true");
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  const row = rowWith(page, spec.specNo);
+  await searchItems(page, "ai", code);
+  const row = rowWith(page, specNo);
   await expect(row).toContainText("AI, not checked");
 
-  await page.goto(`/specs/${spec.specNo}`);
-  const notice = page.getByRole("region", { name: "AI conversion" });
+  await page.goto(`/specs/${specNo}`);
+  const notice = conversionOn(page);
   await says(
     notice,
     "Converted by AI, not checked yet",
@@ -60,7 +70,7 @@ test("an item converted by AI is approved only once someone has checked it", asy
 });
 
 test("a quote converted by AI goes nowhere until someone has checked it", async ({ page, rpc }) => {
-  const { code } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Quotes");
   const quote = await rpc.createQuote({
     quoteType: "custom",
     customerCode: code,
@@ -82,7 +92,7 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
   await expect(row).toContainText("AI, not checked");
 
   await page.goto(`/quotes/${quote.quoteNo}`);
-  const notice = page.getByRole("region", { name: "AI conversion" });
+  const notice = conversionOn(page);
   await says(notice, "Converted by AI, not checked yet", "ZZ Quotes/ZZ2 Pads.pdf");
   await expect(sendButton(page)).toBeDisabled();
   await expect(page.getByRole("button", { name: "Convert to order" })).toBeDisabled();
@@ -97,7 +107,7 @@ test("an old quote keeps its original file beside it while it is checked", async
   page,
   rpc,
 }) => {
-  const { code } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Quotes");
   const quote = await rpc.createQuote({
     quoteType: "custom",
     customerCode: code,
@@ -108,14 +118,10 @@ test("an old quote keeps its original file beside it while it is checked", async
     },
   });
   await page.goto(`/quotes/${quote.quoteNo}`);
-  const notice = page.getByRole("region", { name: "AI conversion" });
+  const notice = conversionOn(page);
   await expect(notice).toContainText("Its original quote isn't attached yet");
   await page.getByRole("tab", { name: "Documents", exact: true }).click();
-  await page.getByLabel("Upload original quote").setInputFiles({
-    name: "ZZ3 Docket.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n% ZZ old docket\n"),
-  });
+  await page.getByLabel("Upload original quote").setInputFiles(pdfFile("ZZ3 Docket.pdf"));
   await expect(page.getByRole("list", { name: "Original quote" })).toContainText("ZZ3 Docket.pdf");
   await linksTo(notice, "Open original quote", /^\/files\/attachments\/\d+$/);
 });
@@ -126,30 +132,27 @@ test("an imported item opens its original quote, which the shop floor never sees
   rpc,
   pageAs,
 }) => {
-  const { code } = await newCustomer(rpc);
+  const code = await customerNamed(rpc, "ZZ Quotes");
   const source = `04 Quotes/Z/ZZ Quotes ${code} - 2026/Actualized/ZZ1 Box/ZZ1 NEW Docket.pdf`;
-  const spec = await rpc.createSpec({
+  const { specNo } = await rpc.createSpec({
     customerCode: code,
     description: `ZZ imported item ${code}`,
     aiConversion: { sourceFile: source, confidence: "medium" },
   });
 
   // None attached yet: the item is on the list to attach by hand.
-  await page.goto("/specs?noquote=true");
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
-  await expect(rowWith(page, spec.specNo)).toBeVisible();
-  await page.goto(`/specs/${spec.specNo}`);
-  const notice = page.getByRole("region", { name: "AI conversion" });
+  await searchItems(page, "noquote", code);
+  await expect(rowWith(page, specNo)).toBeVisible();
+  await page.goto(`/specs/${specNo}`);
+  const notice = conversionOn(page);
   await expect(notice).toContainText("Its original quote isn't attached yet");
 
   // Attached by hand under Original quote, it opens from the notice in one click.
   await page.getByRole("tab", { name: "Documents", exact: true }).click();
   const original = panelNamed(page, "Original quote", { exact: true });
-  await original.getByLabel("Upload original quote").setInputFiles({
-    name: "ZZ1 NEW Docket.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n% ZZ old docket\n"),
-  });
+  await original
+    .getByLabel("Upload original quote")
+    .setInputFiles(pdfFile("ZZ1 NEW Docket.pdf", "ZZ old docket"));
   await expect(original.getByRole("list", { name: "Original quote" })).toContainText(
     "ZZ1 NEW Docket.pdf",
   );
@@ -162,31 +165,20 @@ test("an imported item opens its original quote, which the shop floor never sees
   expect(opened.status()).toBe(200);
   expect((await opened.body()).toString()).toContain("ZZ old docket");
 
-  await page.goto("/specs?noquote=true");
-  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  await searchItems(page, "noquote", code);
   await expect(page.getByText("No items match")).toBeVisible();
 
   // The shop floor sees the item's other files, but not this one, and can't open it.
   const floor = await pageAs(["shopfloor"]);
-  try {
-    await floor.goto(`/specs/${spec.specNo}`);
-    await expect(floor.getByRole("region", { name: "AI conversion" })).toBeVisible();
-    await expect(floor.getByRole("link", { name: "Open original quote" })).toHaveCount(0);
-    await floor.getByRole("tab", { name: "Documents", exact: true }).click();
-    await expect(floor.getByRole("heading", { name: "Original quote", exact: true })).toHaveCount(
-      0,
-    );
-    // The AI notice still names the source path, as it always has; no file row lists it.
-    await expect(floor.getByRole("listitem").filter({ hasText: "ZZ1 NEW Docket.pdf" })).toHaveCount(
-      0,
-    );
-    const floorFiles = floor.locator("section").filter({
-      has: floor.getByRole("heading", { name: "Files", exact: true }),
-    });
-    await expect(floorFiles).toContainText("No files.");
-    const refused = await floor.request.get(href);
-    expect(refused.status()).toBe(404);
-  } finally {
-    await floor.close();
-  }
+  await floor.goto(`/specs/${specNo}`);
+  await expect(conversionOn(floor)).toBeVisible();
+  await expect(floor.getByRole("link", { name: "Open original quote" })).toHaveCount(0);
+  await floor.getByRole("tab", { name: "Documents", exact: true }).click();
+  await expect(floor.getByRole("heading", { name: "Original quote", exact: true })).toHaveCount(0);
+  // The AI notice still names the source path, as it always has; no file row lists it.
+  await expect(floor.getByRole("listitem").filter({ hasText: "ZZ1 NEW Docket.pdf" })).toHaveCount(
+    0,
+  );
+  await expect(panelNamed(floor, "Files", { exact: true })).toContainText("No files.");
+  expect((await floor.request.get(href)).status()).toBe(404);
 });
