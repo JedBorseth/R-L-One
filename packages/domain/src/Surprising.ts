@@ -1,5 +1,12 @@
 import * as Schema from "effect/Schema";
-import { dateText, LIMITS } from "./Common.ts";
+import {
+  dateText,
+  InvalidState,
+  LIMITS,
+  NotFound,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
 
 /**
  * Numbers and dates that could be right but are probably a slip: a digit or two too many, a price
@@ -253,3 +260,12 @@ export const decodeSaidYes = (header: string | undefined): ReadonlyArray<string>
     return [];
   }
 };
+
+/** What most saves that may ask first refuse. */
+export const SaveRefusals = Schema.Union([
+  NeedsConfirming,
+  NotFound,
+  InvalidState,
+  ValidationFailed,
+  UnknownReference,
+]);

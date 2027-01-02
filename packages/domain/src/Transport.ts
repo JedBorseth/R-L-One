@@ -14,17 +14,12 @@ import {
 } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
-/**
- * Transport setup: the drivers, the trucks and how trips are timed (docs/transport.md).
- * OrderlineBOX keeps drivers (code, name, mobile) and vehicles (capacities, default driver)
- * in PCKm025 and PCKm026; RL One's trucks carry what the trip planner needs: floor spots,
- * a maximum weight and the usual driver, as the reference app's trucks do.
- */
+/** Transport setup: the drivers, the trucks and how trips are timed (docs/transport.md). */
 
-/** A driver's or truck's code, e.g. "ZZ1", "TRUCK24". */
+/** "ZZ1", "TRUCK24". */
 export const TransportCode = Code;
 
-/** A time of day, `HH:MM` on the 24-hour clock. */
+/** `HH:MM` on the 24-hour clock. */
 export const TimeOfDay = Schema.String.check(
   Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "A time like 07:30" }),
 );
@@ -35,8 +30,7 @@ export const Driver = Schema.Struct({
   /** The number the office and customers call. */
   mobile: Schema.String,
   /**
-   * The driver's work email: signing in with it opens driver mode on their own trips. Null
-   * until the driver has an account.
+   * Signing in with it opens driver mode on their own trips. Null until the driver has an account.
    */
   email: Schema.NullOr(Schema.String),
   active: Schema.Boolean,
@@ -57,11 +51,10 @@ export type SaveDriverPayload = typeof SaveDriverPayload.Type;
 const WeightLb = Schema.Number.check(Schema.isGreaterThan(0), atMost("weight"));
 const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
 
-/** The pallets a truck takes: its floor spots times how many high they stack. */
 export const truckPallets = (truck: { floorSpots: number; stackHigh: number }) =>
   truck.floorSpots * truck.stackHigh;
 
-/** A truck's room, the same words everywhere: "24 pallet spaces (12 on the floor, 2 high)". */
+/** "24 pallet spaces (12 on the floor, 2 high)". */
 export const truckRoomText = (truck: { floorSpots: number; stackHigh: number }) => {
   const spaces = truckPallets(truck);
   return `${spaces} pallet ${spaces === 1 ? "space" : "spaces"}${
@@ -72,31 +65,30 @@ export const truckRoomText = (truck: { floorSpots: number; stackHigh: number }) 
 export const Truck = Schema.Struct({
   code: Schema.String,
   name: Schema.String,
-  /** Pallet floor spots: one pallet takes one, a 48×96 sheet pallet two. */
+  /** One pallet takes one, a 48×96 sheet pallet two. */
   floorSpots: Schema.Int,
-  /** The most it may carry, in lb. */
+  /** The most it may carry. */
   maxWeightLb: Schema.Number,
   /** New trips on this truck start with this driver. */
   usualDriverCode: Schema.NullOr(Schema.String),
   usualDriverName: Schema.NullOr(Schema.String),
   notes: Schema.String,
   active: Schema.Boolean,
-  /** The vehicle as OrderlineBOX's Maintain Vehicles (PCKm026) keeps it. */
   registration: Schema.String,
   vehicleType: Schema.String,
-  /** Vehicle height in feet; null when not recorded. */
+  /** Null when not recorded. */
   heightFt: Schema.NullOr(Schema.Number),
-  /** Maximum gross weight in lb; null when not recorded. */
+  /** Null when not recorded. */
   grossWeightLb: Schema.NullOr(Schema.Number),
   tailLift: Schema.Boolean,
   rearLoading: Schema.Boolean,
   /** Short enough for a site that asks for a short vehicle. */
   shortVehicle: Schema.Boolean,
-  /** The standard pallet, in inches; null when not recorded. */
+  /** The standard pallet; null when not recorded. */
   palletLengthIn: Schema.NullOr(Schema.Int),
   palletWidthIn: Schema.NullOr(Schema.Int),
   palletHeightIn: Schema.NullOr(Schema.Int),
-  /** How many pallets high it stacks: it takes `floorSpots` × `stackHigh` pallets. */
+  /** It takes `floorSpots` × `stackHigh` pallets. */
   stackHigh: Schema.Int,
 });
 export type Truck = typeof Truck.Type;
@@ -130,12 +122,11 @@ export const SaveTruckPayload = Schema.Struct({
 export type SaveTruckPayload = typeof SaveTruckPayload.Type;
 
 /**
- * How trips are timed and where they start. Drive times are straight-line distance times
- * `roadFactor` at `averageKmh`, plus `stopMinutes` at each stop, so every time shown is an
- * estimate; Google Maps gives the real one.
+ * Drive times are straight-line distance times `roadFactor` at `averageKmh`, plus `stopMinutes` at
+ * each stop, so every time shown is an estimate.
  */
 export const TransportSettings = Schema.Struct({
-  /** Where trucks leave from and come back to; null until set. */
+  /** Null until set. */
   plantLocation: Schema.NullOr(GeoPoint),
   /** When the first trip of the day leaves. */
   departAt: TimeOfDay,
@@ -145,12 +136,12 @@ export const TransportSettings = Schema.Struct({
   stopMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
   /** Back at the plant, loading the next trip. */
   reloadMinutes: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 240 })),
-  /** When trucks should be back: a trip that runs past it is warned of, not refused. */
+  /** A trip that runs past it is warned of, not refused. */
   dayEndsAt: TimeOfDay,
 });
 export type TransportSettings = typeof TransportSettings.Type;
 
-/** The settings to change: one left out keeps what is saved. */
+/** One left out keeps what is saved. */
 export const UpdateTransportSettingsPayload = TransportSettings.mapFields(
   Struct.map(Schema.optionalKey),
 );

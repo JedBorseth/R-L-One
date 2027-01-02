@@ -20,15 +20,11 @@ import {
 import { FREIGHT_SERVICES } from "./FreightRates.ts";
 
 /**
- * Freight on a despatch (docs/transport.md, "Freight"). OrderlineBOX adds a delivery charge
- * for accounts that tick Apply Delivery Charge, worked out from the delivery code (PCKm017),
- * the zone of the delivery post code (PCKm020, PCKm027) or the default delivery cost per
- * pallet (PCKm019). How RL Packaging charges freight is still the owner's decision (go-live
- * questionnaire A14, D3), so one setting picks the method and it starts at `none`: no
- * freight is added until someone picks another.
+ * Freight on a despatch (docs/transport.md, "Freight"). How RL Packaging charges it is still the
+ * owner's decision, so one setting picks the method and it starts at `none`: no freight is added
+ * until someone picks another.
  */
 
-/** How freight is worked out for a despatch. */
 export const FreightMethod = Schema.Literals([
   "none",
   "delivery_code",
@@ -46,7 +42,7 @@ export const FREIGHT_METHOD_LABELS: Record<FreightMethod, string> = {
   rate_card: "Zone rate card",
 };
 
-/** How a despatch's freight line came about: a method, or typed by staff (`manual`). */
+/** How a despatch's freight line came about; `manual`: typed by staff. */
 export const FreightLineMethod = Schema.Literals([
   "delivery_code",
   "zone",
@@ -58,14 +54,12 @@ export type FreightLineMethod = typeof FreightLineMethod.Type;
 
 const FreightDescription = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
-/** Freight typed by staff: what the invoice line says and its amount. */
 export const FreightLineInput = Schema.Struct({
   description: FreightDescription,
   amount: NonNegative.check(atMost("amount")),
 });
 export type FreightLineInput = typeof FreightLineInput.Type;
 
-/** The freight line on a despatch (and its invoice). */
 export const FreightLine = Schema.Struct({
   method: FreightLineMethod,
   description: Schema.String,
@@ -73,16 +67,15 @@ export const FreightLine = Schema.Struct({
   amount: Schema.NullOr(Schema.Number),
 });
 
-/** The freight the settings give for a despatch, with how it was worked out. */
 export const FreightProposal = Schema.Struct({
   ...FreightLine.fields,
-  /** How the amount was reached, e.g. "Zone ZZN from post code V5A: 3 pallets × 25.00". */
+  /** "Zone ZZN from post code V5A: 3 pallets × 25.00". */
   basis: Schema.String,
 });
 
 export const FreightProposalResult = Schema.Struct({
   method: FreightMethod,
-  /** Null when no freight applies; `reason` says why. */
+  /** Null when no freight applies. */
   proposal: Schema.NullOr(FreightProposal),
   /** Why there is no proposal ("" when there is one). */
   reason: Schema.String,
@@ -91,7 +84,7 @@ export type FreightProposalResult = typeof FreightProposalResult.Type;
 
 export const ProposeDespatchFreightPayload = Schema.Struct({
   customerCode: AccountCode,
-  /** Where the goods go; null or omitted for the account's own address. */
+  /** Null or omitted for the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   lines: Schema.Array(
     Schema.Struct({
@@ -102,7 +95,7 @@ export const ProposeDespatchFreightPayload = Schema.Struct({
       ),
     }),
   ).check(Schema.isMinLength(1)),
-  /** Pallets on the whole despatch; defaults to the lines' pallets. */
+  /** On the whole despatch; defaults to the lines' pallets. */
   palletCount: Schema.optionalKey(
     Schema.Int.check(within("pallets")).check(Schema.isGreaterThanOrEqualTo(0)),
   ),
@@ -116,8 +109,8 @@ const PalletCost = NonNegativeUpTo(9_999_999);
 const PalletInches = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 999 }));
 
 /**
- * The freight method and PCKm019's default delivery costs: the cost of a pallet of single
- * and double wall, how many sheets stack on one, and the standard pallet size.
+ * The method and the default delivery costs: of a pallet of single and double wall, how many sheets
+ * stack on one, and the standard pallet size.
  */
 export const FreightSettings = Schema.Struct({
   method: FreightMethod,
@@ -128,13 +121,13 @@ export const FreightSettings = Schema.Struct({
   doubleWallQty: Schema.Int,
   palletLengthIn: Schema.Number,
   palletWidthIn: Schema.Number,
-  /** Fuel on top of every zone rate, %. */
+  /** On top of every zone rate, %. */
   fuelPct: Schema.Number,
   updatedAt: Schema.Date,
 });
 export type FreightSettings = typeof FreightSettings.Type;
 
-/** The settings to change: one left out keeps what is saved. */
+/** One left out keeps what is saved. */
 export const UpdateFreightSettingsPayload = Schema.Struct({
   method: FreightMethod,
   singleWallCost: PalletCost,
@@ -147,7 +140,7 @@ export const UpdateFreightSettingsPayload = Schema.Struct({
 }).mapFields(Struct.map(Schema.optionalKey));
 export type UpdateFreightSettingsPayload = typeof UpdateFreightSettingsPayload.Type;
 
-/** The colours a post code can be highlighted in on the schedules (PCKm020). */
+/** What a post code can be highlighted in on the schedules. */
 export const PostCodeColour = Schema.Literals([
   "orange",
   "pink",
@@ -160,34 +153,32 @@ export const PostCodeColour = Schema.Literals([
 export type PostCodeColour = typeof PostCodeColour.Type;
 
 /**
- * A post code mapped to a zone (PCKm020). With `allCodes` it covers every post code that
- * starts with it ("V5A" covers V5A 1A1); without, only that post code. Stored upper case
- * without spaces.
+ * A post code mapped to a zone. With `allCodes` it covers every post code that starts with it
+ * ("V5A" covers V5A 1A1). Stored upper case without spaces.
  */
 export const DeliveryPostCode = Schema.Struct({
   postcode: Schema.String,
   allCodes: Schema.Boolean,
   zoneCode: Schema.String,
   zoneDescription: Schema.String,
-  /** The post code's own delivery price, used before the zone's; null when it has none. */
+  /** Used before the zone's; null when it has none. */
   price: Schema.NullOr(Schema.Number),
   priceUnit: Schema.NullOr(Schema.String),
   colour: Schema.NullOr(PostCodeColour),
 });
 export type DeliveryPostCode = typeof DeliveryPostCode.Type;
 
-/** A post code as typed: letters, digits and spaces; the spaces are dropped. */
 export const PostCodeInput = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$/),
 );
 
-/** Upper case without spaces or dashes: how post codes are stored and matched. */
+/** How post codes are stored and matched. */
 export const normalisePostCode = (postcode: string) =>
   postcode.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export const SaveDeliveryPostCodePayload = Schema.Struct({
   postcode: PostCodeInput,
-  /** Adding one: refused (`AlreadyExists`) when the post code is already listed. */
+  /** Adding one: refused (`AlreadyExists`) when already listed. */
   create: Schema.optionalKey(Schema.Boolean),
   allCodes: Schema.optionalKey(Schema.Boolean),
   /** Adding one needs it; left out of a change, it stays as it is. */
@@ -199,12 +190,12 @@ export const SaveDeliveryPostCodePayload = Schema.Struct({
 });
 export type SaveDeliveryPostCodePayload = typeof SaveDeliveryPostCodePayload.Type;
 
-/** What kind of delivery it is; each has its own rates on the rate card. */
+/** Each has its own rates on the rate card. */
 const ServiceLevel = Schema.Literals(FREIGHT_SERVICES);
 
 const ZoneRate = NonNegativeUpTo(9_999_999);
 
-/** A zone's rates from this many pallets up, CAD (`FreightBand`). */
+/** From this many pallets up, CAD (`FreightBand`). */
 export const FreightZoneBand = Schema.Struct({
   fromPallets: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999 })),
   standard: Schema.NullOr(ZoneRate),
@@ -216,9 +207,9 @@ export type FreightZoneBand = typeof FreightZoneBand.Type;
 const RatePer = Schema.Literals(["pallet", "trip"]);
 
 /**
- * A zone on the rate card (docs/transport.md, "The zone rate card"): what a delivery there
- * costs by its pallets and service, and the cities in it. Its post codes are the delivery post
- * codes mapped to the zone.
+ * What a delivery to the zone costs by its pallets and service, and the cities in it
+ * (docs/transport.md, "The zone rate card"). Its post codes are the delivery post codes mapped to
+ * it.
  */
 export const FreightZone = Schema.Struct({
   zoneCode: Schema.String,
@@ -252,8 +243,8 @@ export type SaveFreightZonePayload = typeof SaveFreightZonePayload.Type;
 export const ProposeFreightPayload = Schema.Struct({
   customerCode: AccountCode,
   /**
-   * Where the goods go: one of the customer's delivery addresses, or null for the account's own
-   * address. Left out: its default delivery address, else the account's own.
+   * Null for the account's own address. Left out: its default delivery address, else the account's
+   * own.
    */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   pallets: Schema.optionalKey(
@@ -263,9 +254,8 @@ export const ProposeFreightPayload = Schema.Struct({
 });
 export type ProposeFreightPayload = typeof ProposeFreightPayload.Type;
 
-/** What the rate card gives for a delivery; an amount only when the card can price it. */
 export const FreightEstimate = Schema.Struct({
-  /** The zone the address is in; null when it is in none. */
+  /** Null when the address is in none. */
   zoneCode: Schema.NullOr(Schema.String),
   /** What the charge line says: "Freight: Local". */
   description: Schema.String,
@@ -299,7 +289,6 @@ export class FreightRpcs extends RpcGroup.make(
     success: Schema.Void,
     error: NotFound,
   }),
-  /** The freight the settings give for a despatch about to be made. */
   Rpc.make("proposeDespatchFreight", {
     payload: ProposeDespatchFreightPayload,
     success: FreightProposalResult,
@@ -317,7 +306,6 @@ export class FreightRpcs extends RpcGroup.make(
     success: Schema.Void,
     error: NotFound,
   }),
-  /** The freight the rate card gives for a delivery to one of a customer's addresses. */
   Rpc.make("proposeFreight", {
     payload: ProposeFreightPayload,
     success: FreightEstimate,
