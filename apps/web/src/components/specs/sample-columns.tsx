@@ -13,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { date } from "@/lib/format";
-import { RecordReplyButton } from "./sample-dialogs";
 import {
   MakeSampleButton,
   SampleMakingBadge,
@@ -228,7 +227,17 @@ function SampleActions({
           </Link>
         </Button>
       )}
-      {pending && onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
+      {pending && onReply && (
+        <Button
+          variant="outline"
+          size="sm"
+          className={smallButton}
+          onClick={() => onReply(sample)}
+          aria-label={`Record reply to ${name}`}
+        >
+          Record reply
+        </Button>
+      )}
       {(mayChange || mayCorrect || (maySend && mayMake)) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

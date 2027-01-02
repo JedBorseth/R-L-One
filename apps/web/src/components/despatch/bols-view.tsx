@@ -35,11 +35,13 @@ import { cents } from "@/lib/csv";
 import { describeCause } from "@/lib/errors";
 import { date, dateTime, dateTimeForCsv, daysBetween, qty, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { despatchHistoryPaging, despatchKey, setProofOnFileAtom } from "@/rpc/despatch";
 import { type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { invoiceIn } from "./model";
-import { ProofsDialog } from "./proofs-dialog";
+
+const ProofsDialog = openedLater(() => import("./proofs-dialog").then((m) => m.ProofsDialog));
 
 /** Where a signed proof of delivery stands, when no file says when it came. */
 const PROOF_TEXT: Record<ProofStatus, string> = {
@@ -69,7 +71,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   {
     header: "Customer PO",
-    priority: 2,
+    priority: "phone",
     sort: (d) => d.customerPos[0],
     csv: (d) => d.customerPos.join(", "),
     cell: (d) => (
@@ -104,7 +106,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   {
     header: "Trip",
-    priority: 1,
+    priority: "phone",
     sort: (d) => d.tripNo,
     cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
   },

@@ -22,7 +22,6 @@ export const parseWoNos = (raw: unknown, max = MAX_JOB_SHEETS): ReadonlyArray<nu
   return out.slice(0, max);
 };
 
-/** `order=300146`: the sheets are all those of that order, printed from its page. */
 export const parseOrderNo = (raw: unknown): number | undefined => {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : undefined;

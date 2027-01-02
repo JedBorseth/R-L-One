@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrderItem, SalesOrder, SalesOrderLine } from "@rl-one/domain";
+import type { OrderItem, SalesOrderLine } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useMemo, useRef } from "react";
 import { useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { linesToRepeat } from "@/components/orders/repeat-order";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { orderItemsQuery } from "@/rpc/order-entry";
@@ -17,15 +18,6 @@ import type { LineDraft } from "./line-draft";
  * quantity, disposable pallets, V on flats); the price is today's, the
  * due date is proposed afresh, and the PO is the new order's own, so neither is copied.
  */
-
-/** The lines to repeat: those picked (`"1,3"`), else every line not cancelled. */
-export const linesToRepeat = (
-  order: Pick<SalesOrder, "lines">,
-  picked: string | undefined,
-): ReadonlyArray<SalesOrderLine> => {
-  const nos = new Set((picked ?? "").split(",").map(Number).filter(Boolean));
-  return order.lines.filter((l) => (nos.size > 0 ? nos.has(l.lineNo) : l.status !== "cancelled"));
-};
 
 /** What of `line` the new one starts with; its ship-to only while that address is in use. */
 export const repeatedDraft = (

@@ -16,12 +16,23 @@ interface Size {
   readonly l: number;
 }
 
-/** Whichever way round gives more, side by side with no trim. */
+/** In columns across the sheet: some one way round, the rest of its width the other way. */
+const mostInColumns = (piece: Size, sheet: Size): number => {
+  const inColumn = along(sheet.l, piece.l);
+  const inTurned = along(sheet.l, piece.w);
+  let most = 0;
+  for (let n = 0; n <= along(sheet.w, piece.w); n++) {
+    most = Math.max(most, n * inColumn + along(sheet.w - n * piece.w, piece.l) * inTurned);
+  }
+  return most;
+};
+
+/**
+ * Side by side with no trim: all one way round, or with one block of them turned, across the sheet
+ * or along it.
+ */
 export const mostInRows = (piece: Size, sheet: Size): number =>
-  Math.max(
-    along(sheet.w, piece.w) * along(sheet.l, piece.l),
-    along(sheet.w, piece.l) * along(sheet.l, piece.w),
-  );
+  Math.max(mostInColumns(piece, sheet), mostInColumns(piece, { w: sheet.l, l: sheet.w }));
 
 /**
  * None when it fits, or nobody can say. One a sheet is no typed number: a blank too big for its
@@ -38,6 +49,22 @@ export const overLayout = (
 /** null when a size is missing. */
 export const fitsInRows = (piece: Size, sheet: Size): number | null =>
   piece.w > 0 && piece.l > 0 && sheet.w > 0 && sheet.l > 0 ? mostInRows(piece, sheet) : null;
+
+/**
+ * For a die that goes on its sheet. Shaped pieces nest inside each other's outline, so it may cut
+ * more than rows hold: it is over only when their flat sizes come to more than twice the sheet,
+ * which no nesting does.
+ */
+export const overDie = (
+  key: string,
+  what: string,
+  typed: number,
+  piece: Size,
+  sheet: Size,
+): ReadonlyArray<OverLayout> =>
+  typed * piece.w * piece.l > 2 * sheet.w * sheet.l
+    ? overLayout(key, what, typed, fitsInRows(piece, sheet))
+    : [];
 
 export const withOverLayout = <I extends Parameters<QuoteEngine["calc"]>[0]>(
   engine: QuoteEngine<I>,

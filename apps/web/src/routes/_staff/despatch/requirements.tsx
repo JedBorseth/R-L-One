@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
@@ -24,10 +25,9 @@ import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -47,10 +47,15 @@ import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, qty, todayIso } from "@/lib/format";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 const requirementsSearch = searchParams({
   customer: string,

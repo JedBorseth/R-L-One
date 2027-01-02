@@ -1,29 +1,25 @@
 import type { SpecDesignPatch } from "./Spec.ts";
 
 /**
- * What a change to an item's design means (docs/departures.md, "An item is edited in place").
- * Any field can be changed on any version of an item that is not archived. The server and the
- * edit window both read from here which changes need a reason on an ordered version, which
- * leave the costing or the route out of date, and which void a printed job sheet.
+ * What a change to an item's design means (docs/departures.md, "An item is edited in place"): which
+ * changes need a reason on an ordered version, which leave the costing or the route out of date,
+ * and which void a printed job sheet.
  */
 
 type Field = keyof SpecDesignPatch;
 
 interface FieldGroup {
-  /** As staff read it in a sentence: "size and board changed". */
+  /** In a sentence: "size and board changed". */
   readonly label: string;
   readonly fields: ReadonlyArray<Field>;
   /** Changes what is made, or (`price unit`) what a price means: asks for a reason. */
   readonly asks?: true;
-  /** Changes what is made. */
   readonly made?: true;
   /** The costing was worked out from it. */
   readonly costing?: true;
   /** The route's steps depend on it. */
   readonly route?: true;
-  /** The CAD drawing shows it. */
   readonly cad?: true;
-  /** The job sheet prints it. */
   readonly sheet?: true;
   /** Board bought for a job depends on it. */
   readonly board?: true;
@@ -178,15 +174,14 @@ const GROUPS: ReadonlyArray<FieldGroup> = [
   { label: "", fields: ["blankManual", "scoresManual", "sheetManual"] },
 ];
 
-/** What changed between two designs, in the item page's words, each named once. */
+/** In the item page's words, each named once. */
 export interface SpecChanges {
-  /** Every change, in the order the item page lists them. */
+  /** In the order the item page lists them. */
   readonly all: ReadonlyArray<string>;
-  /** Changes that need a reason on a version that has been ordered. */
+  /** Need a reason on a version that has been ordered. */
   readonly asks: ReadonlyArray<string>;
-  /** Changes to what is made. */
   readonly made: ReadonlyArray<string>;
-  /** Changes the costing was worked out without. */
+  /** The costing was worked out without them. */
   readonly costing: ReadonlyArray<string>;
   readonly route: ReadonlyArray<string>;
   readonly cad: ReadonlyArray<string>;
@@ -194,7 +189,7 @@ export interface SpecChanges {
   readonly board: ReadonlyArray<string>;
 }
 
-/** Whether two values of a design field are the same: lists and structures by what they hold. */
+/** Lists and structures by what they hold. */
 const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (a == null || b == null) return a == null && b == null;
@@ -204,7 +199,7 @@ const same = (a: unknown, b: unknown): boolean => {
   return [...keys].every((key) => same(x[key], y[key]));
 };
 
-/** The fields of `after` that differ from `before`; one `after` leaves out is unchanged. */
+/** A field `after` leaves out is unchanged. */
 export const changedDesign = (before: SpecDesignPatch, after: SpecDesignPatch): SpecDesignPatch =>
   Object.fromEntries(
     Object.entries(after).filter(
@@ -236,5 +231,5 @@ export const listChanges = (labels: ReadonlyArray<string>): string =>
     ? (labels[0] ?? "")
     : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
 
-/** The design fields the groups cover, for the test that none is missed. */
+/** For the test that none is missed. */
 export const groupedDesignFields: ReadonlyArray<string> = GROUPS.flatMap((g) => g.fields);

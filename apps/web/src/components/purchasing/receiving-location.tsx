@@ -58,7 +58,7 @@ export function ReceivingLocationField({
           l.code,
           l.description && l.description !== l.code ? `${l.code}: ${l.description}` : l.code,
         ])}
-        placeholder="Main warehouse"
+        none="Main warehouse"
         id={id}
         className="w-full"
       />

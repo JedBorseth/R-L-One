@@ -1,6 +1,6 @@
 /**
- * What an order's deposits take off an invoice (docs/departures.md, "Deposits"), so the server
- * and the new invoice form's preview come to the same amount. Amounts are in cents.
+ * What an order's deposits take off an invoice (docs/departures.md, "Deposits"), so the server and
+ * the new invoice form's preview come to the same amount. In cents.
  */
 
 interface Money {
@@ -9,9 +9,8 @@ interface Money {
 }
 
 /**
- * How much of a deposit an order's lines on an invoice can take: what is left of it, up to the
- * goods, and never so much with its tax that they would come to less than nothing (a taxed
- * deposit on goods that are not).
+ * What is left of the deposit, up to the goods, and never so much with its tax that the lines would
+ * come to less than nothing (a taxed deposit on goods that are not).
  */
 export const depositShare = (
   left: Money,
@@ -29,7 +28,7 @@ export const depositShare = (
   return { goods, tax: Math.min(taxOn(goods), room.total - goods) };
 };
 
-/** What each deposit takes off an invoice of one order that comes to `billed`, oldest first. */
+/** Off an invoice of one order that comes to `billed`, oldest first. */
 export const depositsOff = <D extends Money>(
   deposits: ReadonlyArray<D>,
   billed: Money,

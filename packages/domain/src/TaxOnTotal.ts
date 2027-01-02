@@ -1,13 +1,13 @@
 import { roundCents } from "./Money.ts";
 import type { TaxCodeAttributes } from "./Reference.ts";
 
-/** One of the taxes charged on a line: "GST", 5. */
+/** "GST", 5. */
 export interface ChargedTax {
   readonly name: string;
   readonly ratePct: number;
 }
 
-/** The taxes a code charges at `ratePct`: a combined code's parts, else the code as one tax. */
+/** A combined code's parts, else the code as one tax. */
 export const chargedTaxes = (
   code: { readonly name: string; readonly attributes: Partial<TaxCodeAttributes> } | undefined,
   ratePct: number,
@@ -18,26 +18,25 @@ export const chargedTaxes = (
     : [{ name: code?.name ?? "", ratePct }];
 };
 
-/** A line of an invoice or credit note, in cents. */
+/** Of an invoice or credit note, in cents. */
 export interface TaxedLine {
   readonly taxCode: string | null;
   readonly ratePct: number;
-  /** What its code charges (`chargedTaxes`). */
+  /** `chargedTaxes`. */
   readonly taxes: ReadonlyArray<ChargedTax>;
   readonly goods: number;
-  /** Its tax is already settled: a deposit taken off, or the last of a credited line. */
+  /** Already settled: a deposit taken off, or the last of a credited line. */
   readonly fixedTax?: number | undefined;
-  /** The most tax it can take: on a credit note, what is left to credit. */
+  /** On a credit note, what is left to credit. */
   readonly mostTax?: number | undefined;
 }
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
 
 /**
- * The tax of each line, in cents, so that each tax comes to its rate on the total it is charged
- * on, as QuickBooks Online works it out: GST 5% on 1,630.82 is 81.54, whatever its lines would
- * round to one by one. A line has its own tax to the cent; the cents that leaves over go to the
- * largest lines, one each.
+ * The tax of each line, in cents, so that each tax comes to its rate on the total it is charged on,
+ * as QuickBooks Online works it out: GST 5% on 1,630.82 is 81.54, whatever its lines would round to
+ * one by one. The cents left over go to the largest lines, one each.
  */
 export const taxOnTotal = (lines: ReadonlyArray<TaxedLine>): ReadonlyArray<number> => {
   const groups = new Map<string, { taxes: ReadonlyArray<ChargedTax>; at: Array<number> }>();

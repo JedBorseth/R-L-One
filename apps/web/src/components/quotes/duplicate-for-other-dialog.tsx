@@ -1,10 +1,10 @@
 import type { CustomerCode, Quote } from "@rl-one/domain";
 import { useState } from "react";
 import { useSavingDialog } from "@/components/confirm";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { CustomerPicker } from "./quote-header";
 
 /** Asks which other customer a copy of the quote is for; `onPick` makes it. */
 export function DuplicateForOtherDialog({

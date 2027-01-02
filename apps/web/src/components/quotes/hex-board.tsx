@@ -11,9 +11,13 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { openedLater } from "@/lib/preloadable";
 import { materialsAtom } from "@/rpc/estimating";
 import { SelectInput } from "./fields.tsx";
-import { StockSheetDialog } from "./stock-sheets-card.tsx";
+
+const StockSheetDialog = openedLater(() =>
+  import("./stock-sheet-dialog.tsx").then((m) => m.StockSheetDialog),
+);
 
 /**
  * Hex (honeycomb) board on a quote (docs/quoting.md, "Hex board"). No supplier's price book

@@ -619,6 +619,7 @@ function SupplierInks({
                   value=""
                   onChange={(v) => setAdded((prev) => [...prev, Number(v)])}
                   options={addable.map((i) => [String(i.partId), i.colour])}
+                  data-adds=""
                   placeholder="Top up with another ink"
                   id={`${id}-add`}
                   className="h-8 w-56"

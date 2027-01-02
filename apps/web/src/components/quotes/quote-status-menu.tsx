@@ -18,7 +18,7 @@ import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { quoteWorkflowKeys, setQuoteStatusAtom } from "@/rpc/quote-workflow";
 import { quoteQuery } from "@/rpc/quotes";
-import { waitsForApprover } from "./approval-bar";
+import { waitsForApprover } from "./approval";
 import { QuoteStandingBadge, quoteStanding } from "./editor/badges";
 
 /** What can be done to a quote from its status. */

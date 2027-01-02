@@ -13,50 +13,36 @@ import {
 import { SalesOrderType } from "./SalesOrder.ts";
 
 /**
- * The order book reports: every row the report covers, without paging, for a screen that
- * prints and downloads them as CSV.
- *
- * - `outstandingOrdersReport` serves Outstanding Orders (OrderlineBOX `PCKp050`) and
- *   Outstanding Orders by Customer (`SOPp022`): open sales order lines with quantity left to
- *   despatch, with the customer's name, the part's free finished stock and, when asked, each
- *   job's routing.
- * - `purchaseOrderReport` serves Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier
- *   (`PCKp040`): PO lines over an order or due date range, as the PO order book returns them.
- * - `ordersDueAnalysis` serves Orders Due Analysis (`SOPe016`): every delivery still owed,
- *   placed in a due-date column (late, this week, the next four weeks, later), for a chart and
- *   table of quantity or value due by customer, part or machine.
+ * The order book reports: every row the report covers, without paging, for screens that print and
+ * download them.
  */
 
-/** The most rows a report returns; a report this long needs narrower filters. */
+/** A report this long needs narrower filters. */
 export const ORDER_REPORT_LIMIT = 5000;
 
-/** The longest date range a purchase order report covers when it is not outstanding only. */
+/** When it is not outstanding only. */
 export const PURCHASE_ORDER_REPORT_MAX_DAYS = 366;
 
-/** How outstanding order lines sort: by due date or by order date. */
 export const OutstandingOrderSort = Schema.Literals(["due", "ordered"]);
-export type OutstandingOrderSort = typeof OutstandingOrderSort.Type;
 
 export const OutstandingOrdersInput = Schema.Struct({
-  /** Due date range, inclusive. */
+  /** Inclusive. */
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
-  /** Order date range, inclusive. */
+  /** Inclusive. */
   orderedFrom: Schema.optionalKey(IsoDate),
   orderedTo: Schema.optionalKey(IsoDate),
-  /** Customer account code range, inclusive (OrderlineBOX `customer` to `customer_to`). */
+  /** Inclusive. */
   customerFrom: Schema.optionalKey(AccountCode),
   customerTo: Schema.optionalKey(AccountCode),
-  /** Only lines that have had some despatched (`part_despatched_only`). */
+  /** Only lines that have had some despatched. */
   partDespatchedOnly: Schema.optionalKey(Schema.Boolean),
-  /** Return each line's job routing (`print_routing`). */
   includeRouting: Schema.optionalKey(Schema.Boolean),
   /** Default `due`; ties sort by customer, order and line. */
   sortBy: Schema.optionalKey(OutstandingOrderSort),
 });
 export type OutstandingOrdersInput = typeof OutstandingOrdersInput.Type;
 
-/** One step of a job's routing, as the outstanding orders report prints it. */
 export const OutstandingRoutingStep = Schema.Struct({
   seq: Schema.Int,
   machineCode: Schema.String,
@@ -65,9 +51,8 @@ export const OutstandingRoutingStep = Schema.Struct({
   bookedQty: Schema.Number,
   complete: Schema.Boolean,
 });
-export type OutstandingRoutingStep = typeof OutstandingRoutingStep.Type;
 
-/** An open sales order line with quantity still to despatch. */
+/** An open line with quantity still to despatch. */
 export const OutstandingOrderLine = Schema.Struct({
   lineId: RowId,
   orderNo: Schema.Int,
@@ -76,7 +61,7 @@ export const OutstandingOrderLine = Schema.Struct({
   dueOn: IsoDate,
   customerCode: AccountCode,
   customerName: Schema.String,
-  /** The line's customer PO, else the order's. */
+  /** The line's, else the order's. */
   customerPo: Schema.String,
   orderType: SalesOrderType,
   partId: RowId,
@@ -87,30 +72,26 @@ export const OutstandingOrderLine = Schema.Struct({
   quantity: Schema.Number,
   despatchedQty: Schema.Number,
   outstandingQty: Schema.Number,
-  /** Selling price per `priceUnitCode`, in the order's currency; `null` for staff without `prices.view`. */
+  /** Per `priceUnitCode`, in the order's currency; null without `prices.view`. */
   price: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
-  /**
-   * The outstanding quantity's share of the line value, in Canadian dollars at the order's rate;
-   * `null` without `prices.view`.
-   */
+  /** In Canadian dollars at the order's rate; null without `prices.view`. */
   outstandingValue: Schema.NullOr(Schema.Number),
-  /** The part's finished stock not held for a job or kit (stock − allocated), now. */
+  /** The part's finished stock not held for a job or kit, now. */
   freeStock: Schema.Number,
   worksOrderNo: Schema.NullOr(Schema.Int),
   worksOrderStatus: Schema.NullOr(Schema.String),
-  /** The job's operations in sequence; empty unless `includeRouting` was asked. */
+  /** In sequence; empty unless `includeRouting` was asked. */
   routing: Schema.Array(OutstandingRoutingStep),
 });
 export type OutstandingOrderLine = typeof OutstandingOrderLine.Type;
 
-/** Which date a purchase order report's range and sort apply to. */
 export const PurchaseOrderReportInput = Schema.Struct({
-  /** `ordered`: the PO's order date (P/Orders by Supplier); `due`: the line's due date. */
+  /** `ordered`: the PO's order date; `due`: the line's due date. */
   dateBasis: PurchaseOrderLineSort,
   /**
-   * Inclusive range on `dateBasis`. Both are required unless `outstandingOnly`, and then at
-   * most `PURCHASE_ORDER_REPORT_MAX_DAYS` apart.
+   * Inclusive, on `dateBasis`. Both are required unless `outstandingOnly`, and then at most
+   * `PURCHASE_ORDER_REPORT_MAX_DAYS` apart.
    */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
@@ -125,11 +106,10 @@ export type PurchaseOrderReportInput = typeof PurchaseOrderReportInput.Type;
 // ---------------------------------------------------------------------------------------
 // Orders Due Analysis (SOPe016)
 
-/** What the analysis adds up per row: customer, part, or the machine the job is at. */
+/** `machine`: the one the job is at. */
 export const OrdersDueGroupBy = Schema.Literals(["customer", "part", "machine"]);
 export type OrdersDueGroupBy = typeof OrdersDueGroupBy.Type;
 
-/** What the analysis measures: quantity or value due (OrderlineBOX `gtype` Q / V). */
 export const OrdersDueMeasure = Schema.Literals(["quantity", "value"]);
 export type OrdersDueMeasure = typeof OrdersDueMeasure.Type;
 
@@ -140,7 +120,7 @@ export const OrdersDueInput = Schema.Struct({
 });
 export type OrdersDueInput = typeof OrdersDueInput.Type;
 
-/** A due-date column. `from` is null for the late column, `to` for the last. */
+/** `from` is null for the late column, `to` for the last. */
 export const OrdersDueBucket = Schema.Struct({
   label: Schema.String,
   from: Schema.NullOr(IsoDate),
@@ -149,8 +129,8 @@ export const OrdersDueBucket = Schema.Struct({
 export type OrdersDueBucket = typeof OrdersDueBucket.Type;
 
 /**
- * A delivery still owed: an open line's outstanding quantity on its due date, or, for a line
- * called off in instalments, one instalment (as the despatch due list and the dashboard count).
+ * A delivery still owed: an open line's outstanding quantity on its due date, or one instalment of
+ * a line called off in instalments.
  */
 export const OrderDueRow = Schema.Struct({
   lineId: RowId,
@@ -158,20 +138,17 @@ export const OrderDueRow = Schema.Struct({
   lineNo: Schema.Int,
   customerCode: AccountCode,
   customerName: Schema.String,
-  /** The line's customer PO, else the order's; empty with neither. */
+  /** The line's, else the order's; empty with neither. */
   customerPo: Schema.String,
   partId: RowId,
   partNo: Schema.String,
   description: Schema.String,
-  /** The instalment's number and reference; null for a line's own outstanding quantity. */
+  /** Null for a line's own outstanding quantity. */
   callOffSeq: Schema.NullOr(Schema.Int),
   callOffReference: Schema.NullOr(Schema.String),
   dueOn: IsoDate,
   quantity: Schema.Number,
-  /**
-   * What the quantity is worth at the line's price, in Canadian dollars at the order's rate;
-   * `null` without `prices.view`.
-   */
+  /** At the line's price, in Canadian dollars at the order's rate; null without `prices.view`. */
   value: Schema.NullOr(Schema.Number),
   worksOrderNo: Schema.NullOr(Schema.Int),
   /** The machine of the job's next step not complete; null with no job or none left. */
@@ -197,8 +174,8 @@ const shiftDays = (day: string, days: number) =>
 export const ORDERS_DUE_WEEKS = 4;
 
 /**
- * The analysis's due-date columns from `asOf`: late (before it), the rest of this week (to
- * Sunday), each of the next four weeks (Monday to Sunday), and later.
+ * Late (before `asOf`), the rest of this week (to Sunday), each of the next four weeks (Monday to
+ * Sunday), and later.
  */
 export const ordersDueBuckets = (asOf: IsoDate): ReadonlyArray<OrdersDueBucket> => {
   const sunday = shiftDays(asOf, (7 - new Date(`${asOf}T00:00:00Z`).getUTCDay()) % 7);
@@ -214,7 +191,6 @@ export const ordersDueBuckets = (asOf: IsoDate): ReadonlyArray<OrdersDueBucket> 
   ];
 };
 
-/** The column of `buckets` a delivery due on `dueOn` falls in. */
 export const ordersDueBucketOf = (buckets: ReadonlyArray<OrdersDueBucket>, dueOn: string) => {
   const index = buckets.findIndex(
     (b) => (b.to === null || dueOn <= b.to) && (b.from === null || dueOn >= b.from),
@@ -222,7 +198,6 @@ export const ordersDueBucketOf = (buckets: ReadonlyArray<OrdersDueBucket>, dueOn
   return index < 0 ? buckets.length - 1 : index;
 };
 
-/** One row of the summary: a customer, part or machine and what is due in each column. */
 export interface OrdersDueGroup {
   readonly key: string;
   readonly label: string;
@@ -232,10 +207,8 @@ export interface OrdersDueGroup {
 }
 
 /**
- * The analysis's summary (OrderlineBOX's "Sales Orders Due Analysis - Summary"): quantity or
- * value due per column for each customer, part or machine, the largest total first. Rows
- * with no value (staff without `prices.view`) count as 0. Deliveries with no machine group
- * under "No machine".
+ * Quantity or value due per column for each customer, part or machine, the largest total first.
+ * Rows with no value (staff without `prices.view`) count as 0.
  */
 export const summariseOrdersDue = (
   analysis: Pick<OrdersDueAnalysis, "buckets" | "rows">,

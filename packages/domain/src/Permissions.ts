@@ -1,12 +1,9 @@
 import * as Schema from "effect/Schema";
 
 /**
- * What a member of staff may do. Permissions are fixed here; admins don't make new ones.
- * Each area has `view` (open its screens and read its records) and `edit` (create and
- * change them). The others are actions sensitive enough to hand out separately.
- *
- * `RpcPermissions.ts` names the permission every RPC needs, and the web app hides what a
- * user can't do. docs/auth.md describes the model.
+ * What a member of staff may do; admins don't make new ones. Each area has `view` and `edit`; the
+ * others are actions sensitive enough to hand out separately. `RpcPermissions.ts` names the
+ * permission every RPC needs. See docs/auth.md.
  */
 export const PERMISSIONS = [
   "sales.view",
@@ -60,7 +57,7 @@ export const PERMISSIONS = [
 export const Permission = Schema.Literals(PERMISSIONS);
 export type Permission = typeof Permission.Type;
 
-/** Plain-English labels for the Users screen. */
+/** For the Users screen. */
 export const PERMISSION_LABELS: Record<Permission, string> = {
   "sales.view": "View customers and CRM",
   "sales.edit": "Edit customers and CRM",
@@ -114,9 +111,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 };
 
 /**
- * The fixed roles an admin can give. A user can hold several; their permissions add up.
- * OrderlineBOX ticks 12 security groups per user and per program instead
- * (docs/departures.md, "Fixed roles, not security groups").
+ * A user can hold several; their permissions add up. OrderlineBOX ticks 12 security groups per user
+ * and per program instead (docs/departures.md, "Fixed roles, not security groups").
  */
 export const ROLES = [
   "admin",
@@ -138,9 +134,8 @@ export const Role = Schema.Literals(ROLES);
 export type Role = typeof Role.Type;
 
 /**
- * Every area's `view`, and `contacts.view`. That one is the plant owner's rule that machine
- * operators never see a customer's contact details: they see its name and code (they label
- * skids) but not its addresses, phone numbers, emails, contact people, payment terms or
+ * Every area's `view`, and `contacts.view`: the plant owner's rule is that machine operators see a
+ * customer's name and code (they label skids) but never its contact details, payment terms or
  * credit standing. Every role but Shop floor holds it.
  */
 const views: ReadonlyArray<Permission> = PERMISSIONS.filter((p) => p.endsWith(".view")).filter(
@@ -323,18 +318,17 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
 };
 
 /**
- * The roles someone outside the company may hold: the only ones an address that is not a
- * company address can be given (docs/auth.md, "People outside the company").
+ * The only roles an address outside the company can be given (docs/auth.md, "People outside the
+ * company").
  */
 export const OUTSIDE_ROLES: ReadonlyArray<Role> = ["designer"];
 
-/** True when every one of `roles` may be held by someone outside the company. */
 export const areOutsideRoles = (roles: ReadonlyArray<Role>): boolean =>
   roles.every((role) => OUTSIDE_ROLES.includes(role));
 
 /**
- * True when `permissions` are an outside role's and no more: someone who sees one page of RL One
- * and none of what every member of staff may read (docs/auth.md, "People outside the company").
+ * An outside role's and no more: someone who sees one page of RL One and none of what every member
+ * of staff may read.
  */
 export const isOutsideOnly = (permissions: ReadonlyArray<Permission>): boolean => {
   const outside = permissionsFor(OUTSIDE_ROLES);
@@ -342,8 +336,8 @@ export const isOutsideOnly = (permissions: ReadonlyArray<Permission>): boolean =
 };
 
 /**
- * The roles that grant any of the permissions, by label, for telling someone who can do what they
- * can't: the narrower roles first, then Manager and Admin.
+ * By label, for telling someone who can do what they can't: the narrower roles first, then Manager
+ * and Admin.
  */
 export const roleLabelsWith = (...anyOf: ReadonlyArray<Permission>): ReadonlyArray<string> => {
   const holders = ROLES.filter((role) =>
@@ -355,7 +349,6 @@ export const roleLabelsWith = (...anyOf: ReadonlyArray<Permission>): ReadonlyArr
   );
 };
 
-/** Every permission the given roles grant, in catalogue order. */
 export const permissionsFor = (roles: Iterable<Role>): ReadonlyArray<Permission> => {
   const granted = new Set<Permission>();
   for (const role of roles) for (const p of ROLE_DEFINITIONS[role].permissions) granted.add(p);
@@ -363,29 +356,27 @@ export const permissionsFor = (roles: Iterable<Role>): ReadonlyArray<Permission>
 };
 
 /**
- * Whether a member of staff can use RL One: `active` with at least one role, `pending`
- * when they have signed in but no admin has given them a role yet, `disabled` when an
- * admin has turned their account off.
+ * `pending`: signed in, but no admin has given them a role yet. `disabled`: an admin has turned
+ * their account off.
  */
-/** `restricted`: outside the hours an admin allows them (Setup › Users and roles). */
+/** `restricted`: outside the hours an admin allows them. */
 export const AccessStatus = Schema.Literals(["active", "pending", "disabled", "restricted"]);
 export type AccessStatus = typeof AccessStatus.Type;
 
-/** Splits a comma- or whitespace-separated list of emails, lowercased. */
+/** Comma- or whitespace-separated; lowercased. */
 export const parseEmailList = (value: string | undefined): ReadonlyArray<string> =>
   (value ?? "")
     .split(/[\s,;]+/)
     .map((e) => e.trim().toLowerCase())
     .filter((e) => e.length > 0);
 
-/** What a member of staff may do right now, worked out from their stored roles. */
 export interface ResolvedAccess {
   readonly status: AccessStatus;
   readonly roles: ReadonlyArray<Role>;
   readonly permissions: ReadonlyArray<Permission>;
-  /** Set while an admin previews RL One as this role. */
+  /** While an admin previews RL One as this role. */
   readonly previewRole?: Role;
-  /** The hours a `restricted` user may use RL One, "07:00"–"17:00". */
+  /** Of a `restricted` user, "07:00"–"17:00". */
   readonly accessHours?: { readonly from: string; readonly until: string };
 }
 
@@ -393,9 +384,8 @@ const isRole = (value: unknown): value is Role =>
   typeof value === "string" && (ROLES as ReadonlyArray<string>).includes(value);
 
 /**
- * A user's access from their stored roles and disabled flag. A disabled or pending user,
- * or one outside their access hours (`outsideHours`), has no permissions. An admin (`users.manage`) asking to preview a role gets that role's
- * permissions instead of their own; anyone else's preview request is ignored.
+ * A disabled, pending or restricted user has no permissions. An admin (`users.manage`) previewing a
+ * role gets that role's permissions instead of their own; anyone else's preview request is ignored.
  */
 export const resolveAccess = (input: {
   readonly roles: ReadonlyArray<string>;

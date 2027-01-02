@@ -19,28 +19,7 @@ import { changedFields } from "@/lib/changed-fields";
 import { describeExit } from "@/lib/errors";
 import { createStyleAtom, estimatingKey, flutesAtom, updateStyleAtom } from "@/rpc/estimating";
 import { fluteOptions, NONE } from "./dialog-parts";
-
-/** How a style's sizes are worked out (OrderlineBOX's three dimensions modes). */
-export const DIMS_MODES: ReadonlyArray<{ value: StyleDimsMode; label: string }> = [
-  { value: "calculated", label: "Calculated blank and scores" },
-  { value: "manual_scores", label: "Calculated blank, manual scores" },
-  { value: "manual", label: "Manual blank and scores" },
-];
-
-/** The FEFCO families the quoting engine lays out (docs/departures.md). */
-export const BLANK_LAYOUTS: ReadonlyArray<{ value: StyleBlankLayout; label: string }> = [
-  { value: "rsc", label: "0201 Regular slotted (RSC)" },
-  { value: "hsc", label: "0200 Half slotted (HSC)" },
-  { value: "fol", label: "0203 Full overlap (FOL)" },
-  { value: "sleeve", label: "Sleeve (no flaps)" },
-  { value: "tray", label: "Tray" },
-  { value: "wrap", label: "5-panel wrap" },
-  { value: "pad", label: "Pad" },
-  { value: "die_cut", label: "Die cut (blank from the CAD)" },
-];
-
-export const blankLayoutLabel = (layout: StyleBlankLayout | null) =>
-  BLANK_LAYOUTS.find((l) => l.value === layout)?.label ?? "Keyed by hand";
+import { BLANK_LAYOUTS, DIMS_MODES } from "./style-labels";
 
 const FLAGS = [
   ["flapRequired", "Flap required"],

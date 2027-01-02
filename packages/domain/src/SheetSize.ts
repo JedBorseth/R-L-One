@@ -6,23 +6,18 @@ import { AccountCode, NotFound, UnknownReference, ValidationFailed } from "./Com
 import { dieCutTypes } from "./literals.ts";
 
 /**
- * Die-cut sheet sizes (Trello card 101; docs/sheet-sizes.md). Four sizes, named the same on the
- * item, the die, the job sheet and the board PO:
- *
- * - **Blank**: one flat piece, for weight and packing.
- * - **Die size**: the die's overall cut size, all pieces included, with its number up. Typed
- *   in (or taken from the die record), never worked out from the blank: a nested die is not a
- *   multiple of the blank.
- * - **Press sheet**: die size plus trim, the sheet the machine runs.
- * - **Order sheet**: what is bought, holding one or more press sheets across and along.
- *
- * Sizes are sixteenths of an inch. Width runs across the flutes' way (the blank's width) and
- * length along; the two never swap to make a sheet fit.
+ * Die-cut sheet sizes (Trello card 101; docs/sheet-sizes.md), named the same on the item, the die,
+ * the job sheet and the board PO. **Blank**: one flat piece, for weight and packing. **Die size**:
+ * the die's overall cut size, all pieces included; typed in (or taken from the die record), never
+ * worked out from the blank, as a nested die is not a multiple of it. **Press sheet**: die size
+ * plus trim, the sheet the machine runs. **Order sheet**: what is bought, holding one or more press
+ * sheets. Width runs across the flutes' way (the blank's width) and length along; the two never
+ * swap to make a sheet fit.
  */
 
 /**
- * How an item is die cut: `full` trims both ways; `partial` trims none, one or both sides;
- * `features` is a box with die-cut hand holes or vents, which runs on its blank with no trim.
+ * `full` trims both ways; `partial` trims none, one or both sides; `features` is a box with die-cut
+ * hand holes or vents, which runs on its blank with no trim.
  */
 export const DieCutType = Schema.Literals(dieCutTypes);
 export type DieCutType = typeof DieCutType.Type;
@@ -33,7 +28,6 @@ export const dieCutTypeLabel: Record<DieCutType, string> = {
   features: "Box with die-cut features",
 };
 
-/** Which sides of the press sheet carry trim. */
 export type TrimSides = "both" | "width" | "length" | "none";
 
 export const trimSidesLabel: Record<TrimSides, string> = {
@@ -43,17 +37,15 @@ export const trimSidesLabel: Record<TrimSides, string> = {
   none: "No trim",
 };
 
-/** A width × length, sixteenths. */
 export interface SheetDims {
   readonly width16ths: number;
   readonly length16ths: number;
 }
 
-/** The trim a die-cut type starts with: a full die cut trims both ways, the others none. */
+/** A full die cut trims both ways, the others none. */
 export const startingTrimSides = (type: DieCutType): TrimSides =>
   type === "full" ? "both" : "none";
 
-/** The sides `trim` covers. */
 export const trimSidesOf = (trim: SheetDims): TrimSides =>
   trim.width16ths > 0
     ? trim.length16ths > 0
@@ -64,8 +56,8 @@ export const trimSidesOf = (trim: SheetDims): TrimSides =>
       : "none";
 
 /**
- * The trim for `sides`: a side kept on keeps its amount (or takes `amount16ths` when it had
- * none), a side turned off is 0.
+ * A side kept on keeps its amount (or takes `amount16ths` when it had none), a side turned off is
+ * 0.
  */
 export const trimFor = (sides: TrimSides, current: SheetDims, amount16ths: number): SheetDims => {
   const on = (side: "width" | "length") => sides === "both" || sides === side;
@@ -75,20 +67,19 @@ export const trimFor = (sides: TrimSides, current: SheetDims, amount16ths: numbe
   };
 };
 
-/** Die size plus trim, each way: the press sheet. */
 export const pressSheetFromDie = (die: SheetDims, trim: SheetDims): SheetDims => ({
   width16ths: die.width16ths + trim.width16ths,
   length16ths: die.length16ths + trim.length16ths,
 });
 
-/** The press sheet less trim, each way: the die size. Null when the trim is larger. */
+/** Null when the trim is larger. */
 export const dieFromPressSheet = (press: SheetDims, trim: SheetDims): SheetDims | null => {
   const width16ths = press.width16ths - trim.width16ths;
   const length16ths = press.length16ths - trim.length16ths;
   return width16ths > 0 && length16ths > 0 ? { width16ths, length16ths } : null;
 };
 
-/** How press sheets sit on an order sheet: so many across and along, plus extra trim. */
+/** How press sheets sit on an order sheet, with its extra trim. */
 export interface OrderLayout {
   readonly across: number;
   readonly along: number;
@@ -103,20 +94,18 @@ export const ONE_PRESS_SHEET: OrderLayout = {
   trimLength16ths: 0,
 };
 
-/** Press sheets on one order sheet. */
 export const pressSheetsPerOrderSheet = (layout: OrderLayout): number =>
   Math.max(1, layout.across) * Math.max(1, layout.along);
 
-/** The order sheet: the press sheet times the layout, width to width, plus its extra trim. */
+/** Width to width. */
 export const orderSheetOf = (press: SheetDims, layout: OrderLayout): SheetDims => ({
   width16ths: press.width16ths * Math.max(1, layout.across) + layout.trimWidth16ths,
   length16ths: press.length16ths * Math.max(1, layout.along) + layout.trimLength16ths,
 });
 
 /**
- * Order sheets a quantity of blanks needs: blanks over the number up (blanks per press sheet)
- * over the press sheets per order sheet, rounded up. No overs or spoilage allowance: 10,000
- * blanks on a 4-up die, 4 press sheets an order sheet, is 625.
+ * `numberUp` is blanks per press sheet. No overs or spoilage allowance: 10,000 blanks on a 4-up
+ * die, 4 press sheets an order sheet, is 625.
  */
 export const orderSheetsNeeded = (
   blanks: number,
@@ -125,7 +114,7 @@ export const orderSheetsNeeded = (
 ): number =>
   blanks > 0 ? Math.ceil(blanks / (Math.max(1, numberUp) * Math.max(1, perOrderSheet))) : 0;
 
-/** A board supplier's smallest and largest sheet (Setup > Supplier sheet limits). */
+/** Setup > Supplier sheet limits. */
 export class SupplierSheetLimit extends Schema.Class<SupplierSheetLimit>("SupplierSheetLimit")({
   supplierCode: AccountCode,
   supplierName: Schema.String,
@@ -133,12 +122,11 @@ export class SupplierSheetLimit extends Schema.Class<SupplierSheetLimit>("Suppli
   minLength16ths: Schema.Int,
   maxWidth16ths: Schema.Int,
   maxLength16ths: Schema.Int,
-  /** Who last changed it, and when (ISO timestamp); null when nobody is recorded. */
+  /** ISO timestamp; who is null when nobody is recorded. */
   updatedBy: Schema.NullOr(Schema.String),
   updatedAt: Schema.String,
 }) {}
 
-/** One limit a sheet misses. */
 export interface SheetLimitMiss {
   readonly side: "width" | "length";
   readonly bound: "min" | "max";
@@ -150,43 +138,36 @@ type Limits = Pick<
   "minWidth16ths" | "minLength16ths" | "maxWidth16ths" | "maxLength16ths"
 >;
 
-/** The limits `sheet` misses, width to width and length to length (never turned round). */
+/** Width to width and length to length, never turned round. */
 export const sheetLimitMisses = (
   sheet: SheetDims,
   limit: Limits,
 ): ReadonlyArray<SheetLimitMiss> => {
   const misses: Array<SheetLimitMiss> = [];
-  if (sheet.width16ths < limit.minWidth16ths) {
-    misses.push({ side: "width", bound: "min", limit16ths: limit.minWidth16ths });
-  }
-  if (sheet.width16ths > limit.maxWidth16ths) {
-    misses.push({ side: "width", bound: "max", limit16ths: limit.maxWidth16ths });
-  }
-  if (sheet.length16ths < limit.minLength16ths) {
-    misses.push({ side: "length", bound: "min", limit16ths: limit.minLength16ths });
-  }
-  if (sheet.length16ths > limit.maxLength16ths) {
-    misses.push({ side: "length", bound: "max", limit16ths: limit.maxLength16ths });
+  const sides = [
+    ["width", sheet.width16ths, limit.minWidth16ths, limit.maxWidth16ths],
+    ["length", sheet.length16ths, limit.minLength16ths, limit.maxLength16ths],
+  ] as const;
+  for (const [side, size, min, max] of sides) {
+    if (size < min) misses.push({ side, bound: "min", limit16ths: min });
+    if (size > max) misses.push({ side, bound: "max", limit16ths: max });
   }
   return misses;
 };
 
+interface SupplierCheck {
+  readonly supplierCode: string;
+  readonly supplierName: string;
+  readonly misses: ReadonlyArray<SheetLimitMiss>;
+}
+
 /** A sheet checked against every supplier with limits. */
 export interface SheetCheck {
-  /** The chosen supplier's misses; null when it has no limits recorded (or none is chosen). */
-  readonly chosen: {
-    readonly supplierCode: string;
-    readonly supplierName: string;
-    readonly misses: ReadonlyArray<SheetLimitMiss>;
-  } | null;
-  /** Suppliers whose limits the sheet meets, in the order given. */
-  readonly canMake: ReadonlyArray<{ readonly supplierCode: string; readonly supplierName: string }>;
-  /** Suppliers it misses, with what it misses. */
-  readonly cannotMake: ReadonlyArray<{
-    readonly supplierCode: string;
-    readonly supplierName: string;
-    readonly misses: ReadonlyArray<SheetLimitMiss>;
-  }>;
+  /** Null when the chosen supplier has no limits recorded (or none is chosen). */
+  readonly chosen: SupplierCheck | null;
+  /** In the order given. */
+  readonly canMake: ReadonlyArray<Omit<SupplierCheck, "misses">>;
+  readonly cannotMake: ReadonlyArray<SupplierCheck>;
 }
 
 export const checkSheet = (
@@ -208,28 +189,25 @@ export const checkSheet = (
   };
 };
 
-/** "too short: B's minimum length is 30"" in words, sizes in decimal inches. */
+/** Like `too short (minimum length 30")`, in decimal inches. */
 export const sheetLimitMissText = (miss: SheetLimitMiss): string =>
   `${miss.bound === "min" ? (miss.side === "width" ? "too narrow" : "too short") : miss.side === "width" ? "too wide" : "too long"} (${miss.bound === "min" ? "minimum" : "maximum"} ${miss.side} ${miss.limit16ths / 16}")`;
 
-/** A way to lay press sheets out on an order sheet, as `suggestOrderLayouts` offers it. */
 export interface OrderLayoutSuggestion {
   readonly across: number;
   readonly along: number;
   readonly sheet: SheetDims;
   readonly perOrderSheet: number;
-  /** How far it is from the nearer target (40 × 48 or 48 × 40), sixteenths, width plus length. */
+  /** From the nearer target (40 × 48 or 48 × 40), width plus length. */
   readonly distance16ths: number;
-  /** Suppliers with limits that can make it; empty when no limits are recorded. */
+  /** Suppliers with limits; empty when no limits are recorded. */
   readonly canMake: ReadonlyArray<string>;
 }
 
 /**
- * Ways to put press sheets on one order sheet, nearest the target first: so many across and
- * along (width to width, never turned round), aiming at the target (40 × 48) or its other
- * way round (48 × 40), because that ships easily. Leaves out layouts no supplier with limits
- * can make, and any wider or longer than twice the larger target side. One press sheet per
- * order sheet is always offered, last when it is not the nearest. At most `max`.
+ * Nearest the target first, either way round (40 × 48 ships easily). Leaves out layouts no supplier
+ * with limits can make, and any wider or longer than twice the larger target side. One press sheet
+ * per order sheet is always offered, last when it is not the nearest. At most `max`.
  */
 export const suggestOrderLayouts = (
   press: SheetDims,
@@ -283,22 +261,19 @@ export const suggestOrderLayouts = (
   return top;
 };
 
-/**
- * Setup > Supplier sheet limits: each board supplier's limits, the order sheet size to aim for
- * and the trim a full die cut starts with.
- */
+/** Setup > Supplier sheet limits. */
 export class SheetSizeSetup extends Schema.Class<SheetSizeSetup>("SheetSizeSetup")({
   limits: Schema.Array(SupplierSheetLimit),
   /** The order sheet to aim for (40 × 48; 48 × 40 is the same target turned). */
   targetWidth16ths: Schema.Int,
   targetLength16ths: Schema.Int,
-  /** The trim each way a full die cut starts with (1"). */
+  /** Each way, for a full die cut to start with (1"). */
   dieTrim16ths: Schema.Int,
   updatedBy: Schema.NullOr(Schema.String),
   updatedAt: Schema.String,
 }) {}
 
-/** Sixteenths of an inch, at most 300". */
+/** At most 300". */
 const Size16ths = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0),
   Schema.isLessThanOrEqualTo(4800),
@@ -321,21 +296,18 @@ export const SaveSheetSizeSettingsPayload = Schema.Struct({
 export type SaveSheetSizeSettingsPayload = typeof SaveSheetSizeSettingsPayload.Type;
 
 export class SheetSizeRpcs extends RpcGroup.make(
-  /** The supplier sheet limits, the target order sheet and the starting die trim. */
   Rpc.make("getSheetSizeSetup", { success: SheetSizeSetup }),
-  /** Adds a supplier's limits, or changes them. Records who changed them and when. */
+  /** Records who changed them and when. */
   Rpc.make("saveSupplierSheetLimit", {
     payload: SaveSupplierSheetLimitPayload,
     success: SheetSizeSetup,
     error: Schema.Union([UnknownReference, ValidationFailed]),
   }),
-  /** Takes a supplier off the limits. */
   Rpc.make("removeSupplierSheetLimit", {
     payload: { supplierCode: AccountCode },
     success: SheetSizeSetup,
     error: NotFound,
   }),
-  /** Changes the target order sheet or the starting die trim. */
   Rpc.make("saveSheetSizeSettings", {
     payload: SaveSheetSizeSettingsPayload,
     success: SheetSizeSetup,

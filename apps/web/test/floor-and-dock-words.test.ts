@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sheetsText, sinceText } from "@/components/forklift/model";
 import { floorAlertGaps } from "@/components/setup/floor-alerts-notice";
-import { palletNumber } from "@/components/stock/move-pallet-dialog";
+import { palletNumber } from "@/components/stock/pallet-columns";
 import { tripWeightText, unweighedText } from "@/components/trips/trip-rows";
 import { stockReference } from "@/lib/format";
 import { countWord } from "@/lib/units";

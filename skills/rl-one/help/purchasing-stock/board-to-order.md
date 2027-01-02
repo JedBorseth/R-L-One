@@ -21,22 +21,22 @@ board** needs `purchasing.decide`.
 
 A table with a row per job, which sorts by a click on a heading. The arrow at the start of a row
 opens its details: the hints in full and the mill scores tick box, and on a laptop the price and
-due date, which a wide screen shows on the row. Each job is one line: on a laptop **Check** shows
-the most urgent hint and how many more there are ("+2"), all in the details. Columns that don't fit are named under the
-table, with **Show them**.
+due date, which a wide screen shows on the row. There is more to a job here than fits on one line,
+so its row has two: the order is under the job, the customer's PO under their name and the sheet
+size under the board. Columns that don't fit are named under the table, with **Show them**.
 
-- **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
-  item's sleeve, **Top-up** when part of the
-  board is already covered, the sales order, customer and item.
-- The quantity, **Board needed by** and **Customer due**, the grade (**Board**), **Sheet size**
-  (width × length) and number **Up**. **Board needed by** is the board required date typed on
+- **Job** (linked) with its sales order under it, "Component 2" for an item's second blank, "Inner
+  sleeve" for a laminated item's sleeve, **Top-up** when part of the board is already covered.
+- **Customer** with their PO under it, and on a wider screen the item and its description.
+- The quantity, **Board needed by** and **Customer due**, the grade (**Board**) with its sheet
+  size (width × length) under it, and number **Up**. **Board needed by** is the board required date typed on
   the order, else the day of the job's first step not done yet (for a supplier's step, the board lead
-  days before its work is due back), else an **estimate**: the
+  days before its work is due back), else an estimate, marked **est.**: the
   board lead days (Setup → [Production calendar](../production/production-calendar.md), 3 to
   start with) of the plant's working days before the customer's due date. It is the PO's due
   date unless you change it, and Board decisions shows the same date for the same job.
-- **Needs**, in sheets, and **Already covered**: what is on order, held or issued, and how many
-  that leaves short. The sheet is the item's
+- **Needs**, in sheets, and under it what is already covered: on order, held or issued, and how
+  many that leaves short. The sheet is the item's
   **order sheet**: for an item that puts several press sheets on one order sheet, the order
   sheet's size, and quantity ÷ number up ÷ press sheets per order sheet. Its mill scores are
   left off when more than one press sheet sits across it

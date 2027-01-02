@@ -12,10 +12,7 @@ import { ListPlusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { combinationLine } from "@/components/estimating/board-combination";
-import { BoardSupplierRuleDialog } from "@/components/estimating/board-supplier-rule-dialog";
-import { MaterialDialog } from "@/components/estimating/material-dialog";
-import { StandardGradesDialog } from "@/components/estimating/standard-grades-dialog";
-import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
+
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
@@ -27,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { type RateFor, useCadRates } from "@/lib/cad-rates";
 import { formatDate, formatMoneyIn, inchRange, money, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import {
   boardSupplierRulesAtom,
@@ -34,6 +32,21 @@ import {
   materialsAtom,
   supplierMaterialsAtom,
 } from "@/rpc/estimating";
+
+const BoardSupplierRuleDialog = openedLater(() =>
+  import("@/components/estimating/board-supplier-rule-dialog").then(
+    (m) => m.BoardSupplierRuleDialog,
+  ),
+);
+const MaterialDialog = openedLater(() =>
+  import("@/components/estimating/material-dialog").then((m) => m.MaterialDialog),
+);
+const StandardGradesDialog = openedLater(() =>
+  import("@/components/estimating/standard-grades-dialog").then((m) => m.StandardGradesDialog),
+);
+const SupplierPriceDialog = openedLater(() =>
+  import("@/components/estimating/supplier-price-dialog").then((m) => m.SupplierPriceDialog),
+);
 
 const materialsSearch = searchParams({
   q: string,

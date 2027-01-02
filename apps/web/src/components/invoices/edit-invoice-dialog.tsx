@@ -53,17 +53,6 @@ import { deliveryCount, fewestBilled } from "./billed-quantity";
 import { DepositRow } from "./deposit-row";
 import { billedGoods, documentTotals, known } from "./document-totals";
 
-/**
- * A pending despatch or manual invoice can be corrected before accounting issues it: the
- * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
- * pallets), how many of a BOL's goods are billed when fewer arrived or some came back, and the
- * blank gap printed above a line (layout only, it changes no value). A charge that was forgotten
- * can be added, and one added here taken off again. An issued invoice is amended
- * (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
- */
-export const canEditInvoice = (invoice: InvoiceDetail) =>
-  invoice.type !== "credit_note" && invoice.status === "pending";
-
 interface LineDraft {
   quantity: string;
   price: string;

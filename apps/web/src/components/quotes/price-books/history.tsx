@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { priceBookHistoryAtom, priceBookKeys, restorePriceBookAtom } from "@/rpc/price-books";
-import { SaveDialog } from "./dialogs";
+
+const SaveDialog = openedLater(() => import("./dialogs").then((m) => m.SaveDialog));
 
 /** Earlier versions of a book, newest first, each restorable by staff who may change the book. */
 export function HistoryPanel({

@@ -2,14 +2,14 @@ import { type BoardPriceBand, sheetFt2Of } from "./BoardOrder.ts";
 import { roundPrice } from "./Purchasing.ts";
 
 /**
- * What a supplier's answer to a quote request comes to on a purchase order, and in the prices
- * kept for the supplier (docs/api-phase-1.md, "Supplier quote requests"). Pure.
+ * What a supplier's answer to a quote request comes to on a purchase order, and in the prices kept
+ * for the supplier (docs/api-phase-1.md, "Supplier quote requests").
  */
 
-/** How many a unit's price is for; none for a unit that isn't a count. */
+/** None for a unit that isn't a count. */
 const PIECES: Readonly<Record<string, number>> = { EAC: 1, HUN: 100, THO: 1000 };
 
-/** The last band of a price that is the same for every order size, ft². */
+/** The last band of a price that is the same for every order size. */
 export const ANY_ORDER_FT2 = 9_999_999;
 
 interface AnsweredPrice {
@@ -19,7 +19,7 @@ interface AnsweredPrice {
   readonly price: number;
 }
 
-/** A price for sheets of a size, per MSF; null when its unit says nothing about sheets or area. */
+/** Null when its unit says nothing about sheets or area. */
 export const boardPerMsf = (
   b: AnsweredPrice,
   sheet: { readonly width16ths: number; readonly length16ths: number },
@@ -32,9 +32,9 @@ export const boardPerMsf = (
 };
 
 /**
- * The order line for anything but board: counted in the unit it is priced in, so 5,000 pieces at
- * a price per 1,000 are 5 thousands. A price for the lot is one lot, or with `perPiece` each
- * piece's share of it, for goods counted into stock.
+ * For anything but board: counted in the unit it is priced in, so 5,000 pieces at a price per 1,000
+ * are 5 thousands. A price for the lot is one lot, or with `perPiece` each piece's share of it, for
+ * goods counted into stock.
  */
 export const answeredLine = (
   b: AnsweredPrice,
@@ -57,7 +57,7 @@ export const answeredLine = (
     : { quantity: pieces / priced, unitCode: b.priceUnitCode, price: b.price };
 };
 
-/** The band an order of `ft2` is priced in (`bandPrice`'s reading of gaps); -1 with no bands. */
+/** `bandPrice`'s reading of gaps; -1 with no bands. */
 export const bandOf = (bands: ReadonlyArray<BoardPriceBand>, ft2: number): number =>
   Math.max(
     bands.findLastIndex((b) => b.fromFt2 <= ft2 + 1e-6),
@@ -65,9 +65,8 @@ export const bandOf = (bands: ReadonlyArray<BoardPriceBand>, ft2: number): numbe
   );
 
 /**
- * The bands with the price for orders of `ft2` changed. Only the band such an order falls in:
- * what the supplier charges for other sizes of order wasn't asked. One price for every order
- * when there were none.
+ * Changes only the band an order of `ft2` falls in: what the supplier charges for other sizes of
+ * order wasn't asked. One price for every order when there were none.
  */
 export const withBandPrice = (
   bands: ReadonlyArray<BoardPriceBand>,

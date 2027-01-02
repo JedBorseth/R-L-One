@@ -7,6 +7,7 @@ import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { specSamplesQuery } from "@/rpc/specs";
 import { useSampleActions } from "./sample-actions";
 import {
@@ -15,7 +16,10 @@ import {
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "./sample-columns";
-import { NewSampleDialog } from "./sample-dialogs";
+
+const NewSampleDialog = openedLater(() =>
+  import("./sample-dialogs").then((m) => m.NewSampleDialog),
+);
 
 const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true, sort: (s) => s.sampleNo },

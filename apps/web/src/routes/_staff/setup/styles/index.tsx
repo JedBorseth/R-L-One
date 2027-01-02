@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
-import { StyleDialog } from "@/components/estimating/style-dialog";
+
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { StyleLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -14,8 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { money } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, stylesAtom } from "@/rpc/estimating";
+
+const StyleDialog = openedLater(() =>
+  import("@/components/estimating/style-dialog").then((m) => m.StyleDialog),
+);
 
 const stylesSearch = searchParams({
   flute: string,

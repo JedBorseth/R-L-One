@@ -24,6 +24,7 @@ import { MadeStockChoice } from "@/components/orders/cancel-line-dialog";
 import { savedPriceText } from "@/components/orders/entry/line-draft";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { MoveReasonFields, NO_ANSWER, WhyNotSaved } from "@/components/orders/new-date";
+import { kitChangeText } from "@/components/orders/order-figures";
 import { OtherLines, repricedText } from "@/components/orders/other-lines";
 import { ClosedDayHint, PastDueWarning } from "@/components/orders/po-warnings";
 import { PriceCutReason } from "@/components/orders/price-cut-reason";
@@ -51,29 +52,6 @@ import { stockKey } from "@/rpc/stock";
 import { tripsKey } from "@/rpc/trips";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** One thing an amendment does, or did, to a kit's component. */
-export function kitChangeText(c: KitComponentChange): string {
-  const qty = `${formatInteger(c.quantityFrom)} → ${formatInteger(c.quantityTo)}`;
-  switch (c.kind) {
-    case "job": {
-      if (c.quantityTo === 0) return `${c.partNo}: job ${c.worksOrderNo} cancelled`;
-      const changes = [
-        c.quantityFrom !== c.quantityTo ? `qty ${qty}` : null,
-        c.dueFrom !== null && c.dueTo !== null
-          ? `due ${formatDate(c.dueFrom)} → ${formatDate(c.dueTo)}`
-          : null,
-      ].filter((text) => text !== null);
-      return `${c.partNo}: job ${c.worksOrderNo} ${changes.join(", ")}`;
-    }
-    case "new_job":
-      return `${c.partNo}: new job${c.worksOrderNo === null ? "" : ` ${c.worksOrderNo}`} for ${formatInteger(c.quantityTo)}`;
-    case "stock":
-      return `${c.partNo}: held from stock ${qty}`;
-    case "to_order":
-      return `${c.partNo}: to order ${qty}`;
-  }
-}
 
 /** The part of a change that applies with the job's quantity or date left alone. */
 function appliedChange(

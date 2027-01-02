@@ -55,25 +55,20 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { JobFloorProblems } from "@/components/floor-problems/job-problems";
 import { ItemFlags } from "@/components/item-flags";
-import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
+
+import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
 import { lateFinishText } from "@/components/orders/line-jobs";
-import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
+import { DateMoveNote } from "@/components/orders/new-date";
+
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
-import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+
 import { noSpeedWork } from "@/components/planning/model";
 import { AskForBoard, JobBoardBadge } from "@/components/production/board-status";
-import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
-import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
 import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
-import {
-  CompleteJobDialog,
-  needsCloseOut,
-  shippedInFull,
-} from "@/components/production/complete-job-dialog";
 import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
-import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
+
 import { JobBoardPanel } from "@/components/production/job-board-panel";
 import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
 import {
@@ -85,43 +80,27 @@ import {
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
 import { JobGapsNote } from "@/components/production/job-gaps-note";
-import { HoldJobDialog, JobHoldNotice } from "@/components/production/job-hold";
+import { JobHoldNotice } from "@/components/production/job-hold";
 import { JobInksPanel } from "@/components/production/job-inks";
-import {
-  EditBookingDialog,
-  EditJobDialog,
-  ReopenJobDialog,
-  ReturnIssueDialog,
-} from "@/components/production/job-lifecycle-dialogs";
-import {
-  CancelJobDialog,
-  canCancel,
-  canReplan,
-  ReplanJobDialog,
-} from "@/components/production/job-plan-dialogs";
 import { JobRollPanel } from "@/components/production/job-roll";
-import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import {
+  canCancel,
   canChangeShape,
-  JobSplitNotice,
-  MergeJobsDialog,
-  SplitJobDialog,
-} from "@/components/production/job-split-dialogs";
+  canReplan,
+  isBookable,
+  isRouteEditable,
+  needsCloseOut,
+  shippedInFull,
+} from "@/components/production/job-rules";
+import { SampleBadge, sampleText } from "@/components/production/job-sample";
+import { JobSplitNotice } from "@/components/production/job-split-notice";
 import { JobStatusTable } from "@/components/production/job-status-table";
-import { JobStepsDialog, StepsToItem } from "@/components/production/job-steps-dialog";
 import { JobTrimPanel } from "@/components/production/job-trim-panel";
 import { nextJobStep } from "@/components/production/next-job-step";
 import { NoSpeedNotice } from "@/components/production/no-speed";
 import { OrderQuantityNotice } from "@/components/production/order-quantity-notice";
-import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
+import { ReconciliationsPanel } from "@/components/production/reconciliations-panel";
 import { RedoBadge, RedoNotice } from "@/components/production/redo";
-import {
-  AddOperationDialog,
-  ChangeMachineDialog,
-  EditStepDialog,
-  isRouteEditable,
-  RemoveOperationDialog,
-} from "@/components/production/route-editor";
 import { RunningTimers } from "@/components/production/running-timers";
 import { JobSheetGaps } from "@/components/production/sheet-gaps-notice";
 import {
@@ -131,16 +110,18 @@ import {
   Meter,
   WorksOrderStatusBadge,
 } from "@/components/production/status";
+import { StepsToItem } from "@/components/production/steps-to-item";
+import { ToBookToStock } from "@/components/production/to-book-to-stock";
 import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
-import { whoIssuesBoard } from "@/components/purchasing/process-decision";
 import { SetAsideBoardNotice } from "@/components/purchasing/set-aside-board";
+import { whoIssuesBoard } from "@/components/purchasing/use-process-decision";
 import { RushBadge } from "@/components/rush";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
-import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
+import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { ToolingRepairNotices } from "@/components/tooling/tooling-repair";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,6 +135,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { jobCostGap } from "@/lib/job-cost-gap";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { inchText } from "@/lib/units";
@@ -175,6 +157,77 @@ import {
 } from "@/rpc/production";
 import { jobRollsAtom } from "@/rpc/roll-stock";
 import { tripsKey } from "@/rpc/trips";
+
+const AssembleKitsDialog = openedLater(() =>
+  import("@/components/kits/assemble-kits-dialog").then((m) => m.AssembleKitsDialog),
+);
+const NewDateDialog = openedLater(() =>
+  import("@/components/orders/new-date-dialog").then((m) => m.NewDateDialog),
+);
+const HoldJobDialog = openedLater(() =>
+  import("@/components/production/hold-job-dialog").then((m) => m.HoldJobDialog),
+);
+
+const RaiseOutworkDialog = openedLater(() =>
+  import("@/components/outwork/raise-outwork-dialog").then((m) => m.RaiseOutworkDialog),
+);
+const BookProductionDialog = openedLater(() =>
+  import("@/components/production/book-production-dialog").then((m) => m.BookProductionDialog),
+);
+const BookToStockDialog = openedLater(() =>
+  import("@/components/production/book-to-stock-dialog").then((m) => m.BookToStockDialog),
+);
+const CompleteJobDialog = openedLater(() =>
+  import("@/components/production/complete-job-dialog").then((m) => m.CompleteJobDialog),
+);
+const IssueMaterialDialog = openedLater(() =>
+  import("@/components/production/issue-material-dialog").then((m) => m.IssueMaterialDialog),
+);
+const ReturnIssueDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.ReturnIssueDialog),
+);
+const ReopenJobDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.ReopenJobDialog),
+);
+const EditJobDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.EditJobDialog),
+);
+const EditBookingDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.EditBookingDialog),
+);
+const ReplanJobDialog = openedLater(() =>
+  import("@/components/production/job-plan-dialogs").then((m) => m.ReplanJobDialog),
+);
+const CancelJobDialog = openedLater(() =>
+  import("@/components/production/job-plan-dialogs").then((m) => m.CancelJobDialog),
+);
+const SplitJobDialog = openedLater(() =>
+  import("@/components/production/job-split-dialogs").then((m) => m.SplitJobDialog),
+);
+const MergeJobsDialog = openedLater(() =>
+  import("@/components/production/job-split-dialogs").then((m) => m.MergeJobsDialog),
+);
+const JobStepsDialog = openedLater(() =>
+  import("@/components/production/job-steps-dialog").then((m) => m.JobStepsDialog),
+);
+const ReconcileJobDialog = openedLater(() =>
+  import("@/components/production/reconcile-job").then((m) => m.ReconcileJobDialog),
+);
+const RemoveOperationDialog = openedLater(() =>
+  import("@/components/production/route-editor").then((m) => m.RemoveOperationDialog),
+);
+const EditStepDialog = openedLater(() =>
+  import("@/components/production/route-editor").then((m) => m.EditStepDialog),
+);
+const ChangeMachineDialog = openedLater(() =>
+  import("@/components/production/route-editor").then((m) => m.ChangeMachineDialog),
+);
+const AddOperationDialog = openedLater(() =>
+  import("@/components/production/route-editor").then((m) => m.AddOperationDialog),
+);
+const SplitPalletDialog = openedLater(() =>
+  import("@/components/stock/split-pallet-dialog").then((m) => m.SplitPalletDialog),
+);
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
   validateSearch: searchParams(recordTab),

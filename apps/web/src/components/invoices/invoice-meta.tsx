@@ -1,5 +1,6 @@
 import type {
   GoodsBack,
+  InvoiceDetail,
   InvoiceLine,
   InvoiceSendMethod,
   InvoiceStatus,
@@ -126,3 +127,27 @@ export const linePallets = (line: InvoiceLine): string | null =>
     : `${line.pallets.length === 1 ? "Pallet" : "Pallets"} ${line.pallets
         .map((p) => `${p.palletId} (${formatNumber(p.quantity)})`)
         .join(", ")}`;
+
+/** An issued or posted document is one the customer can have been sent. */
+export const canMarkSent = (invoice: Pick<InvoiceSummary, "status">) =>
+  invoice.status === "issued" || invoice.status === "posted";
+
+/**
+ * A pending despatch or manual invoice can be corrected before accounting issues it: the
+ * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
+ * pallets), how many of a BOL's goods are billed when fewer arrived or some came back, and the
+ * blank gap printed above a line (layout only, it changes no value). A charge that was forgotten
+ * can be added, and one added here taken off again. An issued invoice is amended
+ * (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
+ */
+export const canEditInvoice = (invoice: InvoiceDetail) =>
+  invoice.type !== "credit_note" && invoice.status === "pending";
+
+/**
+ * An issued invoice or credit note that accounting has not posted yet can be amended in place
+ * (PCKs025): customer PO, notes, date, and each line's quantity, price, per, tax code, cost and
+ * PO. Each change is kept with the reason. A credit note's line keeps the unit and tax code it was
+ * invoiced in, and its price unless it is a price credit. A posted invoice is corrected by a
+ * credit note.
+ */
+export const canAmendInvoice = (invoice: InvoiceDetail) => invoice.status === "issued";

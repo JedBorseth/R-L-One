@@ -15,15 +15,16 @@ import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { AddTrimDialog } from "@/components/stock/add-trim-dialog";
-import { MoveToTrimDialog, type TrimFrom } from "@/components/stock/move-to-trim-dialog";
+import type { TrimFrom } from "@/components/stock/move-to-trim-dialog";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
-import { WarehouseUseDialog, type WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
+import type { WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatMoney, formatNumber, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { describePartNo, describeSheets, inchText } from "@/lib/units";
 import {
   boardLotsAtom,
@@ -33,6 +34,13 @@ import {
   trimMovesAtom,
   trimSettingsAtom,
 } from "@/rpc/stock";
+
+const MoveToTrimDialog = openedLater(() =>
+  import("@/components/stock/move-to-trim-dialog").then((m) => m.MoveToTrimDialog),
+);
+const WarehouseUseDialog = openedLater(() =>
+  import("@/components/stock/warehouse-use-dialog").then((m) => m.WarehouseUseDialog),
+);
 
 /**
  * Board inventory › Trim (Trello #100; docs/departures.md, "Trim is reused at $0"): trim kept
@@ -106,7 +114,7 @@ function TrimPage() {
       header: "In trim since",
       cell: (l) => formatDate(l.receivedAt),
       sort: (l) => l.receivedAt,
-      priority: 2,
+      priority: "phone",
     },
     ...(canRack || canUse
       ? [
@@ -159,7 +167,7 @@ function TrimPage() {
       cell: (m) => (m.source === "stock" ? qty(m.fromQuantity) : "—"),
       numeric: true,
       sort: (m) => (m.source === "stock" ? m.fromQuantity : null),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Trim",

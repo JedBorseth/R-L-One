@@ -2,7 +2,7 @@ import type { BoardSpec } from "@rl-one/domain";
 import { inchesText, type PieceStockSheet, stockSheetFit } from "@rl-one/domain/quoting";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
 import { LiveLine } from "./boxes/shared.tsx";
 
 /**

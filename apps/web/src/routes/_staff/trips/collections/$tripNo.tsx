@@ -12,15 +12,16 @@ import { QueryView } from "@/components/query-view";
 import {
   areaText,
   CollectionList,
-  CollectionTripDialog,
   CollectionTripStatus,
   type CollectionTripTarget,
 } from "@/components/trips/collection-trip";
+
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,10 @@ import {
   deleteCollectionTripMutation,
   setCollectionTripStatusMutation,
 } from "@/rpc/collection-trips";
+
+const CollectionTripDialog = openedLater(() =>
+  import("@/components/trips/collection-trip-dialog").then((m) => m.CollectionTripDialog),
+);
 
 /** One collection trip: what it fetches from whom, in order (OrderlineBOX PCKm031a). */
 export const Route = createFileRoute("/_staff/trips/collections/$tripNo")({

@@ -11,7 +11,7 @@ import { CircleSlashIcon, PackageCheckIcon, PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
-import { ConfirmDraftDialog } from "@/components/despatch/confirm-draft-dialog";
+
 import { draftLabel } from "@/components/despatch/model";
 import { ShippingStopBadges } from "@/components/despatch/shipping-stops";
 import { draftedRest } from "@/components/despatch/short-choice";
@@ -31,8 +31,13 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { cancelDraftDespatchAtom, despatchKey, draftDespatchAtom } from "@/rpc/despatch";
+
+const ConfirmDraftDialog = openedLater(() =>
+  import("@/components/despatch/confirm-draft-dialog").then((m) => m.ConfirmDraftDialog),
+);
 
 /**
  * A draft despatch note (OrderlineBOX PCKt027): print it for the warehouse to pick and load,

@@ -6,8 +6,8 @@ import type * as Statement from "effect/sql/Statement";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * SQL for a PO line's value, over `purchase_order_lines l`: per MSF of sheet area for board, per ton of
- * 2,000 lb for rolls, else per its unit (`priced_value`), less the line's discount.
+ * SQL for a PO line's value, over `purchase_order_lines l`: per MSF of sheet area for board, per
+ * ton of 2,000 lb for rolls, else per its unit (`priced_value`), less the line's discount.
  */
 export const purchaseValueSql = (sql: SqlClient.SqlClient) => {
   const lineValue = sql`round(

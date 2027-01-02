@@ -11,10 +11,14 @@ import { InvoiceLink, OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoneyIn, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { queryIf } from "@/rpc/allowed";
 import { billedNotShippedAtom, invoiceAtom } from "@/rpc/invoices";
-import { CreditNoteDialog } from "./credit-note-dialog";
 import { InvoiceStatusBadge } from "./invoice-meta";
+
+const CreditNoteDialog = openedLater(() =>
+  import("./credit-note-dialog").then((m) => m.CreditNoteDialog),
+);
 
 /** The reason a credit for it starts with: what the customer reads on the credit note. */
 const reasonFor = (row: BilledNotShipped) =>

@@ -8,19 +8,17 @@ import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { emailText } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import {
-  DriverDialog,
-  type SetupTarget,
-  TransportSettingsForm,
-  TruckDialog,
-} from "@/components/setup/transport-dialogs";
+import type { SetupTarget } from "@/components/setup/transport-dialogs";
+import { TransportSettingsForm } from "@/components/setup/transport-settings-form";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, searchParams } from "@/lib/search-params";
 import {
   driversAtom,
@@ -30,6 +28,13 @@ import {
   transportSettingsAtom,
   trucksAtom,
 } from "@/rpc/transport";
+
+const TruckDialog = openedLater(() =>
+  import("@/components/setup/transport-dialogs").then((m) => m.TruckDialog),
+);
+const DriverDialog = openedLater(() =>
+  import("@/components/setup/transport-dialogs").then((m) => m.DriverDialog),
+);
 
 const transportSearch = searchParams({ inactive: boolean });
 
@@ -106,7 +111,11 @@ const driverColumns: ReadonlyArray<Column<Driver>> = [
       ),
     sort: (d) => d.mobile,
   },
-  { header: "Signs in as", cell: (d) => text(d.email), sort: (d) => d.email },
+  {
+    header: "Signs in as",
+    cell: (d) => (d.email ? emailText(d.email) : "—"),
+    sort: (d) => d.email,
+  },
   {
     header: "Status",
     cell: (d) => <StatusBadge status={d.active ? "live" : "inactive"} />,

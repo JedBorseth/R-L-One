@@ -11,15 +11,24 @@ import { NeedsRole } from "@/components/app/needs-role";
 import { KeepOpen } from "@/components/keep-open";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { AmendInvoiceDialog, canAmendInvoice } from "./amend-invoice-dialog";
-import { CreditNoteDialog } from "./credit-note-dialog";
+import { openedLater } from "@/lib/preloadable";
 import { CreditReplacementButton } from "./credit-replacement";
-import { canEditInvoice, EditInvoiceDialog } from "./edit-invoice-dialog";
 import { canHold, InvoiceHoldDialog } from "./invoice-checks";
+import { canAmendInvoice, canEditInvoice } from "./invoice-meta";
 import { MarkSentButton } from "./mark-sent";
 import { RebillButton } from "./rebill-button";
 import { UndoInvoicePosted } from "./undo-posted";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
+
+const AmendInvoiceDialog = openedLater(() =>
+  import("./amend-invoice-dialog").then((m) => m.AmendInvoiceDialog),
+);
+const CreditNoteDialog = openedLater(() =>
+  import("./credit-note-dialog").then((m) => m.CreditNoteDialog),
+);
+const EditInvoiceDialog = openedLater(() =>
+  import("./edit-invoice-dialog").then((m) => m.EditInvoiceDialog),
+);
 
 /** An issued or posted invoice (despatch or manual) can be credited. */
 export const canCredit = (invoice: InvoiceSummary) =>

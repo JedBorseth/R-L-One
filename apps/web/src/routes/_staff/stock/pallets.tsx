@@ -15,12 +15,8 @@ import { PagedView } from "@/components/paged-view";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
-import {
-  MovePalletDialog,
-  type MovePalletTarget,
-  palletMoveColumn,
-  palletNumber,
-} from "@/components/stock/move-pallet-dialog";
+import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
+import { palletMoveColumn, palletNumber } from "@/components/stock/pallet-columns";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
@@ -38,7 +34,12 @@ import {
   text,
 } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
+
+const MovePalletDialog = openedLater(() =>
+  import("@/components/stock/move-pallet-dialog").then((m) => m.MovePalletDialog),
+);
 
 /** Which stock the list shows: finished boxes, material (board, rolls, bought-in parts), or all. */
 const stockViews = ["finished", "material", "all"] as const;

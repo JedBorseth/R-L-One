@@ -1,12 +1,12 @@
 import { num } from "../../common.ts";
-import { fitsInRows, overLayout } from "../../over-layout.ts";
+import { fitsInRows, overDie, overLayout } from "../../over-layout.ts";
 import type { OverLayout, QuotingContext } from "../../types.ts";
 import { boxGeometry } from "./calc.ts";
 import { dieGoesOn } from "./die-sheet.ts";
 import { blankInUse } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
-import { padRollWidths, rollPadLayout } from "./roll-pad.ts";
+import { mostRollPads } from "./roll-pad.ts";
 
 /** The number out typed on the die, against the most any roll width gives. */
 const onRoll = (
@@ -17,12 +17,7 @@ const onRoll = (
   const stock = inputs.rollStock;
   if (stock?.cut !== "die" || stock.numberOut === null) return [];
   if (!(num(inputs.W) > 0 && num(inputs.L) > 0)) return [];
-  const most = padRollWidths(stock, ctx).map(
-    (rollW) =>
-      rollPadLayout({ ...inputs, rollStock: { ...stock, rollW, numberOut: null } }, R, ctx)?.out ??
-      0,
-  );
-  return overLayout("roll", "pads", stock.numberOut, Math.max(0, ...most));
+  return overLayout("roll", "pads", stock.numberOut, mostRollPads(inputs, stock, R, ctx));
 };
 
 /**
@@ -38,17 +33,11 @@ export const boxOverLayout = (
   const { orderLine, smallLine, layout } = boxGeometry(inputs, R, ctx.settings, "");
   const what = inputs.style === "pad" ? "pads" : "blanks";
   const die = layout?.die;
-  // A die that goes on its sheet cuts what it says: its pieces may nest.
-  const nests = die !== undefined && dieGoesOn(die, orderLine.sheetW, orderLine.sheetL);
+  const sheet = { w: orderLine.sheetW, l: orderLine.sheetL };
   return [
-    ...(nests
-      ? []
-      : overLayout(
-          die ? "die" : "sheet",
-          what,
-          orderLine.up,
-          fitsInRows(blank, { w: orderLine.sheetW, l: orderLine.sheetL }),
-        )),
+    ...(die && dieGoesOn(die, sheet.w, sheet.l)
+      ? overDie("die", what, orderLine.up, blank, sheet)
+      : overLayout(die ? "die" : "sheet", what, orderLine.up, fitsInRows(blank, sheet))),
     ...(smallLine
       ? overLayout(
           "small",

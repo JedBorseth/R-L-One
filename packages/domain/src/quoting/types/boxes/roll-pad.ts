@@ -48,7 +48,13 @@ import {
 import { applyStyle, type BoxesInputs } from "./inputs.ts";
 import { materialPartRows } from "./material-parts.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
-import { type PadRollLayout, type PadRollStock, padRollLayout } from "./roll-stock.ts";
+import {
+  mostPadsOnRoll,
+  type PadRollLayout,
+  type PadRollRoom,
+  type PadRollStock,
+  padRollLayout,
+} from "./roll-stock.ts";
 import { boxPallet, palletText } from "./shipping.ts";
 import { describeBoxes, dieNote, routeStep, stripStep } from "./spec.ts";
 
@@ -58,38 +64,50 @@ import { describeBoxes, dieNote, routeStep, stripStep } from "./spec.ts";
  * `calcBoxes` prices a pad, on the sheeter, and the die cutter when it is die cut.
  */
 
-/** The one typed, else the partition rates'. */
-export const padRollWidths = (stock: PadRollStock, ctx: QuotingContext): ReadonlyArray<number> =>
-  stock.rollW === null ? partitionRates(ctx).rollWidths : [stock.rollW];
+const padOf = (inputs: BoxesInputs) => ({ w: num(inputs.W), l: num(inputs.L) });
+
+const rollRoom = (stock: PadRollStock, R: BoxesRates, ctx: QuotingContext): PadRollRoom => {
+  const P = partitionRates(ctx);
+  return {
+    widths: stock.rollW === null ? P.rollWidths : [stock.rollW],
+    maxL: num(P.maxSheetL),
+    dieCut: stock.cut === "die",
+    numberOut: stock.numberOut,
+    trim: rollPadTrim(stock, R),
+    gutter: num(R.dcGutter),
+  };
+};
 
 export const rollPadLayout = (
   inputs: BoxesInputs,
   R: BoxesRates,
   ctx: QuotingContext,
-): PadRollLayout | null => {
-  const stock = inputs.rollStock;
-  if (!stock) return null;
-  return padRollLayout(
-    { w: num(inputs.W), l: num(inputs.L) },
-    {
-      widths: padRollWidths(stock, ctx),
-      maxL: num(partitionRates(ctx).maxSheetL),
-      dieCut: stock.cut === "die",
-      numberOut: stock.numberOut,
-      trim: rollPadTrim(stock, R),
-      gutter: num(R.dcGutter),
-    },
-  );
-};
+): PadRollLayout | null =>
+  inputs.rollStock ? padRollLayout(padOf(inputs), rollRoom(inputs.rollStock, R, ctx)) : null;
+
+/** What a die can cut from one sheet of the roll, whatever number out is typed. */
+export const mostRollPads = (
+  inputs: BoxesInputs,
+  stock: PadRollStock,
+  R: BoxesRates,
+  ctx: QuotingContext,
+): number => mostPadsOnRoll(padOf(inputs), rollRoom(stock, R, ctx));
 
 /** Inches, both sides together: the quote's, else the boxes rates'. */
 export const rollPadTrim = (stock: PadRollStock, R: BoxesRates): number =>
   stock.trim ?? num(R.dcTrim);
 
-const unpricedReason = (stock: PadRollStock, lay: PadRollLayout | null): string | undefined => {
+const unpricedReason = (
+  stock: PadRollStock,
+  lay: PadRollLayout | null,
+  lowerTo: string | null,
+): string | undefined => {
   if (!(stock.costPerTon > 0)) return "no cost per ton for the roll stock";
   if (!(stock.weightPerMSF > 0)) return "no weight per MSF for the roll stock";
-  return lay === null ? "the pad doesn't fit the roll" : undefined;
+  if (lay !== null) return undefined;
+  return lowerTo === null
+    ? "the pad doesn't fit the roll"
+    : `${intText(num(stock.numberOut))} out don't fit the roll: lower the number out to ${lowerTo} or less`;
 };
 
 /** `4 across a 48" roll, 11" a cut`. */
@@ -169,6 +187,9 @@ export const calcRollPad = (
   const padSqft = Math.max(0, (blank.w * blank.l) / 144);
   const sqftPc = lay ? (lay.rollW * lay.cutL) / 144 / lay.out : padSqft;
   const perMSF = perTonToPerMsf(stock.costPerTon, stock.weightPerMSF);
+  const most = lay === null && dieCut ? mostRollPads(inp, stock, R, ctx) : 0;
+  /** Fewer would fit than the die is to cut. */
+  const lowerTo = most > 0 && num(stock.numberOut) > most ? intText(most) : null;
   const { sheeter, cutter } = rollMachines(inp, stock, R, ctx);
   // The sheeter's run is a pad, or a sheet of `out` pads for the die cutter.
   const upN = dieCut ? (lay?.out ?? 1) : 1;
@@ -197,11 +218,10 @@ export const calcRollPad = (
     warnings.push("Enter the roll stock's cost per ton and weight per MSF.");
   }
   if (lay === null && missing === null) {
-    const widths = padRollWidths(stock, ctx).map(inchesText).join(", ");
-    const maxL = inchesText(num(partitionRates(ctx).maxSheetL));
+    const room = rollRoom(stock, R, ctx);
     const many = dieCut && stock.numberOut !== null ? `${intText(stock.numberOut)} out of ` : "";
     warnings.push(
-      `The pad doesn't fit: ${many}${sizeText(blank.w, blank.l)} on a ${widths}" roll, up to ${maxL}" a cut${dieCut ? ` with ${inchesText(rollPadTrim(stock, R))}" trim` : ""}. ${dieCut ? "Type another number out or roll width" : "Type another roll width"}.`,
+      `The pad doesn't fit: ${many}${sizeText(blank.w, blank.l)} on a ${room.widths.map(inchesText).join(", ")}" roll, up to ${inchesText(room.maxL)}" a cut${dieCut ? ` with ${inchesText(room.trim)}" trim` : ""}. ${lowerTo ? `Lower the number out to ${lowerTo} or less, or type another roll width` : dieCut ? "Type another number out or roll width" : "Type another roll width"}.`,
     );
   }
   if (!sheeter || !hasRate(sheeter)) {
@@ -224,7 +244,7 @@ export const calcRollPad = (
         tier: "roll stock",
       },
       orderSheets: [],
-      unpriced: unpricedReason(stock, lay),
+      unpriced: unpricedReason(stock, lay, lowerTo),
     });
   });
   const rows = [

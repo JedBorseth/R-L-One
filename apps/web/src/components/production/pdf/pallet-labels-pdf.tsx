@@ -1,4 +1,4 @@
-import { Page, Text, View } from "@react-pdf/renderer";
+import { Text, View } from "@react-pdf/renderer";
 import type { JobSheetSupplierOrder } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { PdfBarcode } from "@/components/pdf/kit/barcode";
@@ -13,65 +13,37 @@ import type {
 } from "@/components/production/pallet-label-run";
 import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches, sizeMm } from "@/lib/units";
-import { LABEL, LabelFold } from "./label-fold";
-import { measure, timesSign, truncateTo } from "./metrics";
-import {
-  FOREGROUND,
-  LABEL_MARGIN,
-  LABEL_PRINT_SCALE,
-  MONO,
-  PAPER,
-  SANS,
-  type Scale,
-  scaleOf,
-} from "./theme";
+import { Caption, FoldedLabel, frame, heavy, LABEL, LabelPage } from "./label-fold";
+import { timesSign, truncateTo } from "./metrics";
+import { FOREGROUND, LABEL_PRINT_SCALE, MONO, type Scale, scaleOf } from "./theme";
 
 /**
- * Pallet labels (load tags) as a PDF, one label a letter page: one label for each pallet of
- * finished stock, with RL Packaging's logo, the customer and its PO, the job and order, the
- * product and its size, the quantity on the pallet and the date it was made. The label is
- * drawn at 4 × 6 inches and enlarged 1.7 times (`LABEL_PRINT_SCALE`) to fill the page, its top
- * left blank to fold into the stack, so the printed part hangs down the side of the pallet. A
- * pallet in stock has its number in large figures, to type into Move a pallet; one printed ahead
- * of production has no number yet. A job's labels carry no barcode: nothing on the floor scans
- * pallets yet. A load tag prints one when it is ticked (docs/departures.md).
+ * Pallet labels (load tags) as a PDF, one a letter page. A job's labels carry no barcode: nothing
+ * on the floor scans pallets yet. A load tag prints one when it is ticked (docs/departures.md).
  *
- * Read from across the floor and through shrink wrap: the quantity is never smaller than the
- * old label's (`text-6xl`, 60 px), and the customer's PO sits in the centred box at that same
- * size, on up to four lines broken at a dash, slash or space (docs/departures.md).
- *
- * A blind label leaves off RL Packaging's logo and its own references (part, job and order
- * numbers). `address` prints RL Packaging's address under the logo (never on a blind label) or
- * the customer's under its name; `blankAddress` (OrderlineBOX's `blankadd`) leaves a ruled line
- * to write the delivery address in by hand; a supplier label (`supplierlabel`) names the
- * supplier and RL Packaging's purchase order, so goods in can match it.
- *
- * Every label is one page and never runs over its 4 × 6: a label whose words would is fitted
- * (fit.ts, `fitPalletLabel`). The smaller writing (logo row, customer, the job and order rows,
- * the size) is scaled down first; only when that is not enough does the PO come down in size.
- * The quantity never does.
+ * Read from across the floor and through shrink wrap: the quantity is always 60 px, and the
+ * customer's PO as big. A label whose words would run over its 4 × 6 is fitted (fit.tsx,
+ * `fitPalletLabel`).
  */
 
 const PAD_X = 0.18 * 96;
 
 export interface PalletLabelOptions {
+  /** Without RL Packaging's logo and its own references (part, job and order numbers). */
   readonly blind?: boolean;
   readonly address?: LabelAddress | null;
   readonly companyAddress?: AddressLike | null;
   readonly blankAddress?: boolean;
+  /** The supplier's label, with RL Packaging's purchase order for goods in to match. */
   readonly supplier?: Pick<JobSheetSupplierOrder, "poNo" | "supplierName"> | null;
 }
 
-/**
- * How a label is fitted to its page: the most the PO may be (CSS px, never over the quantity's
- * 60), and the scale of the smaller writing. The quantity is not part of it: it stays 60 px.
- */
+/** How a label is fitted: the most the PO may be (CSS px) and the smaller writing's scale. */
 export interface LabelFit {
   readonly po?: number;
   readonly zoom?: number;
 }
 
-/** One label to print and its place among the job's pallets. */
 export interface LabelPrint {
   readonly pallet: LabelPallet;
   readonly index: number;
@@ -79,7 +51,6 @@ export interface LabelPrint {
   readonly fit?: LabelFit | undefined;
 }
 
-/** The labels a run prints: `copies` of each of `pallets`, numbered among `all`. */
 export const labelRun = (
   pallets: ReadonlyArray<LabelPallet>,
   all: ReadonlyArray<LabelPallet>,
@@ -93,13 +64,11 @@ export const labelRun = (
     })),
   );
 
-/** The labels of one job, or of one line of goods received. */
 export interface LabelGroup {
   readonly sheet: LabelSheet;
   readonly labels: ReadonlyArray<LabelPrint>;
 }
 
-/** One label a page, as given (fitted or not). */
 export function PalletLabelsPdf({
   title,
   groups,
@@ -114,14 +83,9 @@ export function PalletLabelsPdf({
     <PdfDocument title={title} onLayout={onLayout}>
       {groups.flatMap(({ sheet, labels }, group) =>
         labels.map((label, i) => (
-          <Page
-            key={`${group}-${label.pallet.palletId ?? "ahead"}-${i}`}
-            size="LETTER"
-            // One label a page, always: never spill onto another.
-            style={{ padding: LABEL_MARGIN, alignItems: "center", backgroundColor: PAPER }}
-          >
+          <LabelPage key={`${group}-${i}`}>
             <PalletLabelPdf sheet={sheet} label={label} {...options} />
-          </Page>
+          </LabelPage>
         )),
       )}
     </PdfDocument>
@@ -140,87 +104,40 @@ const oneLine = (address: AddressLike) =>
 
 /** The big box's inside width, CSS pixels: the label less its padding, border and `px-1`. */
 const BIG_WIDTH = LABEL.width - 2 * PAD_X - 2 * 3 - 2 * 4;
-/** The quantity's size on the web label (`text-6xl`): the quantity always, the PO at most. */
-export const QUANTITY_SIZE = 60;
-/** The most lines the PO takes. */
+/** The quantity's size, CSS pixels (`text-6xl`): the quantity always, the PO at most. */
+const QUANTITY_SIZE = 60;
 const PO_LINES = 4;
 
-const heavy = (text: string) => Math.max(measure(text, 1, 800), 0.1);
+/** Broken after a dash or slash, or at a space: react-pdf breaks only at spaces. */
+const poPieces = (po: string): ReadonlyArray<string> =>
+  po.replace(/ +/g, " ").match(/(?:[^ /-]*[/-]|[^ /-]+) ?/g) ?? [];
 
-/**
- * The PO's pieces: broken after a dash or slash, or at a space (react-pdf breaks only at
- * spaces, so the lines are laid out here).
- */
-const poPieces = (po: string): ReadonlyArray<string> => {
-  const out: Array<string> = [];
-  let cur = "";
-  for (const ch of po) {
-    if (ch === " ") {
-      if (cur) out.push(cur);
-      cur = "";
-      continue;
-    }
-    cur += ch;
-    if (ch === "-" || ch === "/") {
-      out.push(cur);
-      cur = "";
-    }
-  }
-  if (cur) out.push(cur);
-  return out;
+const splits = (pieces: ReadonlyArray<string>, n: number): ReadonlyArray<ReadonlyArray<string>> => {
+  const line = (upTo: number) => pieces.slice(0, upTo).join("").replace(/ $/, "");
+  if (n === 1) return [[line(pieces.length)]];
+  return pieces
+    .slice(0, pieces.length - n + 1)
+    .flatMap((_, i) => splits(pieces.slice(i + 1), n - 1).map((rest) => [line(i + 1), ...rest]));
 };
 
-const joinPieces = (pieces: ReadonlyArray<string>, words: ReadonlyArray<boolean>) =>
-  pieces.map((p, i) => (i > 0 && words[i - 1] ? ` ${p}` : p)).join("");
-
 /**
- * The PO in `n` lines, broken where its widest line is narrowest (pieces kept whole), and that
- * line's width at 1 px.
+ * The PO in `n` lines, broken where its widest line is narrowest, and that line's width at 1 px.
+ * Between equals the narrower next-widest wins: "ZZ-PO- / 2027- / 000418- / REV-B" beats
+ * "ZZ- / PO-2027- / 000418- / REV-B".
  */
 const balanced = (po: string, n: number) => {
+  let lines: ReadonlyArray<string> = [po];
+  let widths = [heavy(po)];
   const pieces = poPieces(po);
-  // A piece that ended at a space is followed by one when joined on the same line.
-  const spaced: Array<boolean> = [];
-  {
-    let at = 0;
-    for (const piece of pieces) {
-      at = po.indexOf(piece, at) + piece.length;
-      spaced.push(po[at] === " ");
-    }
+  for (const split of n > 1 && pieces.length >= n ? splits(pieces, n) : []) {
+    const next = split.map(heavy).sort((a, b) => b - a);
+    const gain = widths.map((w, i) => w - (next[i] ?? w)).find((d) => Math.abs(d) > 1e-9) ?? 0;
+    if (gain > 0) [lines, widths] = [split, next];
   }
-  const line = (a: number, b: number) => joinPieces(pieces.slice(a, b), spaced.slice(a, b));
-  let best: { lines: ReadonlyArray<string>; widths: ReadonlyArray<number> } = {
-    lines: [po],
-    widths: [heavy(po)],
-  };
-  // Narrowest widest line first; between equals, the narrower next-widest, and so on, so
-  // "ZZ-PO- / 2027- / 000418- / REV-B" beats "ZZ- / PO-2027- / 000418- / REV-B".
-  const narrower = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) => {
-    for (let i = 0; i < Math.min(a.length, b.length); i++) {
-      const d = (a[i] ?? 0) - (b[i] ?? 0);
-      if (Math.abs(d) > 1e-9) return d < 0;
-    }
-    return false;
-  };
-  const walk = (start: number, left: number, acc: ReadonlyArray<string>) => {
-    if (left === 1) {
-      const lines = [...acc, line(start, pieces.length)];
-      const widths = lines.map(heavy).sort((a, b) => b - a);
-      if (narrower(widths, best.widths)) best = { lines, widths };
-      return;
-    }
-    for (let end = start + 1; end <= pieces.length - left + 1; end++) {
-      walk(end, left - 1, [...acc, line(start, end)]);
-    }
-  };
-  if (n > 1 && pieces.length >= n) walk(0, n, []);
-  return { lines: best.lines, width: best.widths[0] ?? 0.1 };
+  return { lines, width: widths[0] ?? 0.1 };
 };
 
-/**
- * The customer's PO at up to `max` px (60, the quantity's size, unless the fit has brought it
- * down): on as few lines as reach that size, four at most, or as large as four allow.
- */
+/** On as few lines as reach `max` px, or as large as the most lines allow. */
 export const poLayout = (po: string, max = QUANTITY_SIZE) => {
   let pick = { size: 0, lines: [po] as ReadonlyArray<string> };
   for (let n = 1; n <= PO_LINES; n++) {
@@ -231,6 +148,13 @@ export const poLayout = (po: string, max = QUANTITY_SIZE) => {
   }
   return pick;
 };
+
+interface LabelField {
+  readonly label: string;
+  readonly value: string;
+  readonly mono?: boolean;
+  readonly span?: number;
+}
 
 export function PalletLabelPdf({
   sheet,
@@ -244,13 +168,10 @@ export function PalletLabelPdf({
 }: {
   readonly sheet: LabelSheet;
   readonly label: LabelPrint;
-  /** Fitting only: as tall as its words, so running over shows as a second page. */
   readonly probe?: boolean;
 } & PalletLabelOptions) {
   const { pallet, index, count } = label;
   const zoom = label.fit?.zoom ?? 1;
-  // The 4 × 6 and its fold stay their size; the words in it are scaled to fit.
-  const frame = scaleOf(LABEL_PRINT_SCALE);
   const s = scaleOf(LABEL_PRINT_SCALE * zoom);
   const customerAddress = sheet.deliveryAddress ?? sheet.invoiceAddress;
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
@@ -263,63 +184,41 @@ export function PalletLabelPdf({
   const product = timesSign(sheet.description || sheet.partNo);
   const quantity = formatInteger(pallet.quantity);
   const po = poLayout(sheet.customerPo || "—", label.fit?.po ?? QUANTITY_SIZE);
-  const fields: Array<{ label: string; value: string; mono?: boolean; wide?: boolean }> = [];
-  if (!blind) {
-    if (sheet.woNo !== null) {
-      fields.push({ label: "Job", value: String(sheet.woNo), mono: true });
-    }
-    fields.push({ label: "Item", value: pallet.partNo, mono: true });
-    // A tag for goods no job made has an order only when they were bought for one.
-    if (sheet.woNo !== null || sheet.orderNo !== null) {
-      fields.push({
+  const order =
+    sheet.orderNo !== null
+      ? [sheet.orderNo, sheet.lineNo].filter((no) => no !== null).join("/")
+      : (sampleText(sheet.sample) ?? "Stock");
+  const known: ReadonlyArray<LabelField | false | null> = [
+    !blind && sheet.woNo !== null && { label: "Job", value: String(sheet.woNo), mono: true },
+    !blind && { label: "Item", value: pallet.partNo, mono: true },
+    // Goods no job made have an order only when they were bought for one.
+    !blind &&
+      (sheet.woNo !== null || sheet.orderNo !== null) && {
         label: "Order",
-        value:
-          sheet.orderNo !== null
-            ? [sheet.orderNo, sheet.lineNo].filter((no) => no !== null).join("/")
-            : (sampleText(sheet.sample) ?? "Stock"),
+        value: order,
         mono: true,
-      });
-    }
-  }
-  if (supplier) {
-    fields.push({ label: blind ? "PO" : "R&L PO", value: String(supplier.poNo), mono: true });
-    fields.push({ label: "Supplier", value: supplier.supplierName, wide: true });
-  }
-  fields.push({ label: "Customer ref", value: sheet.customerRef || "—" });
-  // A job's goods were made, and a receipt's came in; any other tag's date would be a guess.
-  if (sheet.received || sheet.woNo !== null) {
-    fields.push({
+      },
+    supplier && { label: blind ? "PO" : "R&L PO", value: String(supplier.poNo), mono: true },
+    supplier && { label: "Supplier", value: supplier.supplierName, span: 2 },
+    { label: "Customer ref", value: sheet.customerRef || "—" },
+    // Neither made by a job nor received, its date would be a guess.
+    (sheet.received || sheet.woNo !== null) && {
       label: sheet.received ? "Received" : "Made",
       value: pallet.createdAt ? formatDate(pallet.createdAt) : " ",
-    });
-  }
+    },
+  ];
+  const fields = known.filter((f) => !!f);
   const columns = supplier ? 4 : 3;
   // A hair under a third (or quarter) of the row, so rounding never wraps the last one.
   const colWidth = ((LABEL.width - 2 * PAD_X) / zoom - (columns - 1) * 8) / columns - 0.5;
-  /** Its columns: two for a supplier, and as many as a long customer ref needs to print in full. */
-  const fieldWidth = (f: (typeof fields)[number]) => {
+  /** As many columns as it needs to print in full. */
+  const fieldWidth = ({ value, mono, span = 1 }: LabelField) => {
     const across = (n: number) => n * colWidth + (n - 1) * 8;
-    let span = f.wide ? 2 : 1;
-    while (span < columns && truncateTo(f.value, across(span), 14, 700, f.mono) !== f.value) span++;
+    while (span < columns && truncateTo(value, across(span), 14, 700, mono) !== value) span++;
     return across(span);
   };
   return (
-    <View
-      // One label a page, always: never spill onto another. (Not on the Page: there, react-pdf
-      // makes the page only as tall as what is on it, not letter.) A probe may wrap, so that
-      // running over shows as a second page.
-      wrap={probe}
-      style={{
-        width: frame(LABEL.width),
-        ...(probe ? { minHeight: frame(LABEL.height) } : { height: frame(LABEL.height) }),
-        ...(probe ? {} : { overflow: "hidden" as const }),
-        fontFamily: SANS,
-        fontSize: s(11),
-        lineHeight: 1.25,
-        color: FOREGROUND,
-      }}
-    >
-      <LabelFold frame={frame} s={s} />
+    <FoldedLabel s={s} color={FOREGROUND} probe={probe}>
       <View
         style={{
           flexGrow: 1,
@@ -365,7 +264,21 @@ export function PalletLabelPdf({
 
         <View>
           {!blind && <Caption s={s}>Customer</Caption>}
-          <Text style={{ ...customerText(s, customer), lineHeight: 1.15, fontWeight: 800 }}>
+          <Text
+            style={{
+              ...stepped(
+                s,
+                customer,
+                [
+                  [22, 26],
+                  [30, 21],
+                ],
+                18,
+              ),
+              lineHeight: 1.15,
+              fontWeight: 800,
+            }}
+          >
             {customer}
           </Text>
           {blankAddress ? (
@@ -442,7 +355,6 @@ export function PalletLabelPdf({
           </View>
         )}
 
-        {/* What is on the pallet, whose order it is and how many, centred. */}
         <View
           style={{
             marginTop: "auto",
@@ -454,7 +366,15 @@ export function PalletLabelPdf({
           <BigRow s={s}>
             <Text
               style={{
-                ...productText(s, product),
+                ...stepped(
+                  s,
+                  product,
+                  [
+                    [20, 26],
+                    [28, 20],
+                  ],
+                  16,
+                ),
                 lineHeight: 1.15,
                 fontWeight: 800,
                 textAlign: "center",
@@ -486,9 +406,7 @@ export function PalletLabelPdf({
               <Text
                 key={line}
                 style={{
-                  // Not scaled with the smaller writing: as big as the quantity.
                   fontSize: frame(po.size),
-                  // Capitals and figures: no room needed below the line.
                   lineHeight: 1,
                   fontWeight: 800,
                   textAlign: "center",
@@ -497,8 +415,8 @@ export function PalletLabelPdf({
                 {line}
               </Text>
             ))}
-            {/* Clear of the divider and the next heading: a slash or a small letter dips under the
-                line by more the bigger it is, and the PO is not scaled down with the rest. */}
+            {/* Clear of the divider: a slash or a small letter dips under the line by more the
+                bigger it is. */}
             <View style={{ height: frame(Math.max(3, po.size * 0.15)) }} />
           </BigRow>
           <BigRow s={s} divider>
@@ -507,7 +425,6 @@ export function PalletLabelPdf({
             </Caption>
             <Text
               style={{
-                // Always the web label's size (`text-6xl leading-none`), however the rest fits.
                 fontSize: frame(QUANTITY_SIZE),
                 lineHeight: 1,
                 fontWeight: 800,
@@ -533,7 +450,7 @@ export function PalletLabelPdf({
           </BigRow>
         </View>
       </View>
-    </View>
+    </FoldedLabel>
   );
 }
 
@@ -560,41 +477,15 @@ function BigRow({
   );
 }
 
-const customerText = (s: Scale, name: string) =>
-  name.length <= 22
-    ? { fontSize: s(26) }
-    : name.length <= 30
-      ? { fontSize: s(21) }
-      : { fontSize: s(18), maxLines: 2, textOverflow: "ellipsis" as const };
-
-const productText = (s: Scale, name: string) =>
-  name.length <= 20
-    ? { fontSize: s(26) }
-    : name.length <= 28
-      ? { fontSize: s(20) }
-      : { fontSize: s(16), maxLines: 2, textOverflow: "ellipsis" as const };
-
-function Caption({
-  s,
-  center = false,
-  children,
-}: {
-  readonly s: Scale;
-  readonly center?: boolean;
-  readonly children: string;
-}) {
-  return (
-    <Text
-      style={{
-        fontSize: s(11),
-        lineHeight: 1.25,
-        fontWeight: 700,
-        letterSpacing: s(11 * 0.06),
-        textTransform: "uppercase",
-        ...(center ? { textAlign: "center" } : {}),
-      }}
-    >
-      {children}
-    </Text>
-  );
-}
+/** Smaller the longer the text: each step's most letters and size, then two lines at the last. */
+const stepped = (
+  s: Scale,
+  text: string,
+  steps: ReadonlyArray<readonly [letters: number, size: number]>,
+  last: number,
+) => {
+  const step = steps.find(([letters]) => text.length <= letters);
+  return step
+    ? { fontSize: s(step[1]) }
+    : { fontSize: s(last), maxLines: 2, textOverflow: "ellipsis" as const };
+};

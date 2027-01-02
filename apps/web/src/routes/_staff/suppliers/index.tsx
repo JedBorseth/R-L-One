@@ -26,18 +26,22 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
-import { supplierCsvColumns } from "@/components/exports/list-columns";
 import { homeOutstanding, leftOutNote, sumValues } from "@/components/purchasing/po-meta";
-import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
+
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, outstandingPurchaseOrdersAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
+
+const NewSupplierDialog = openedLater(() =>
+  import("@/components/suppliers/supplier-form").then((m) => m.NewSupplierDialog),
+);
 
 export const Route = createFileRoute("/_staff/suppliers/")({
   validateSearch: tableSearch,
@@ -313,7 +317,13 @@ function SuppliersLoaded({
       </PageFigures>
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search suppliers…">
-          <ExportCsvButton table={table} columns={supplierCsvColumns} filename="suppliers" />
+          <ExportCsvButton
+            table={table}
+            columns={async () =>
+              (await import("@/components/exports/list-columns")).supplierCsvColumns
+            }
+            filename="suppliers"
+          />
         </DataTableToolbar>
         <DataTable
           table={table}

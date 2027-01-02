@@ -1,41 +1,35 @@
 /**
- * A laminated box's inner sleeve. The sleeve is glued to the back of the outer's body (the
- * depth between its flaps) and folded with it. Unless the item gives it a size of its own, it
- * is worked out from the outer box: cut to the outer's blank length with the outer's cross
- * scores (glue tab and the same four panels) and as tall as the outer's depth score, so the
- * two can never disagree.
+ * A laminated box's inner sleeve, glued to the back of the outer's body (the depth between its
+ * flaps) and folded with it. Unless the item gives it a size of its own, it is cut to the outer's
+ * blank length with the outer's cross scores, and as tall as the outer's depth score.
  */
 export interface InnerSleeveGeometry {
   /** The sleeve flat: height (the outer's depth score) × length (the outer's blank length). */
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
-  /** The outer's cross scores, part for part. */
   readonly crossScores16ths: ReadonlyArray<number>;
 }
 
 export interface OuterBlank {
-  /** The box's inside depth, to tell the body from the flap on a one-flap (HSC) blank. */
+  /** Inside, to tell the body from the flap on a one-flap (HSC) blank. */
   readonly depth16ths: number;
   readonly blankLength16ths: number;
   readonly millScores16ths: ReadonlyArray<number>;
   readonly crossScores16ths: ReadonlyArray<number>;
   /**
-   * The sleeve's own blank (height × length) and cross scores, as the item keeps them; 0 (or
-   * absent) when the sleeve is the outer's size and is worked out from it.
+   * The sleeve's own blank and cross scores; 0 (or absent) when it is worked out from the outer.
    */
   readonly innerBlankWidth16ths?: number;
   readonly innerBlankLength16ths?: number;
   readonly innerCrossScores16ths?: ReadonlyArray<number>;
 }
 
-/** The item gives its sleeve a size of its own, rather than the outer's. */
 export const innerSleeveHasOwnSize = (outer: OuterBlank): boolean =>
   (outer.innerBlankWidth16ths ?? 0) > 0 && (outer.innerBlankLength16ths ?? 0) > 0;
 
 /**
- * The outer's body, from its mill scores: the middle of flap, depth and flap; on a one-flap
- * blank the part nearer the box's inside depth (the first when they are as near, depth then
- * flap as the quote lays it out); a sleeve's only part. Null for anything else.
+ * The outer's body, from its mill scores: the middle of flap, depth and flap; on a one-flap blank
+ * the part nearer the box's inside depth (the first when they are as near); a sleeve's only part.
  */
 const bodyOf = (mill: ReadonlyArray<number>, depth: number): number | null => {
   if (mill.some((p) => p <= 0)) return null;
@@ -47,9 +41,9 @@ const bodyOf = (mill: ReadonlyArray<number>, depth: number): number | null => {
 };
 
 /**
- * The sleeve: its own size when the item gives it one (its cross scores kept only when they add
- * up to its length), else worked out from the outer blank, or null when the outer has no mill
- * scores to find its body in or no cross scores adding up to its blank length to cut it to.
+ * Its own size when it has one (its cross scores kept only when they add up to its length), else
+ * from the outer blank; null when the outer has no mill scores to find its body in, or no cross
+ * scores adding up to its blank length.
  */
 export const innerSleeveOf = (outer: OuterBlank): InnerSleeveGeometry | null => {
   if (innerSleeveHasOwnSize(outer)) {
@@ -77,8 +71,8 @@ export const innerSleeveOf = (outer: OuterBlank): InnerSleeveGeometry | null => 
 
 /**
  * Pieces cut out of each inner sheet. A product laminated a sheet at a time and die cut after has
- * its inner bought at the outer's sheet size, so one inner sheet serves the die's whole number
- * out; any other sleeve is one to a sheet.
+ * its inner bought at the outer's sheet size, so one inner sheet serves the die's whole number out;
+ * any other sleeve is one to a sheet.
  */
 export const innerNumberOut = (item: {
   readonly dieCut: boolean;

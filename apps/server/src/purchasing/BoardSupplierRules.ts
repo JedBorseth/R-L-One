@@ -13,18 +13,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { requireAccount } from "../shared/sqlParts.ts";
 
-const decodeRules = decodeRows(BoardSupplierRule);
-const decodeGrades = decodeRows(Schema.Struct({ grade: Schema.String }));
-const decodeSuppliers = decodeRows(Schema.Struct({ name: Schema.String, sells: Schema.Boolean }));
-const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
-
+const readRules = rowsAs(BoardSupplierRule);
+const readIds = rowsOf({ id: Schema.Int });
 /** The rules of these grades, or of every grade. */
 export const boardSupplierRules = (sql: SqlClient.SqlClient, materialIds?: ReadonlyArray<number>) =>
-  decodeRules(sql`
+  sql`
     SELECT r.id, r.material_id AS "materialId", m.grade, r.supplier_code AS "supplierCode",
            s.name AS "supplierName", r.min_width_16ths AS "minWidth16ths",
            r.max_width_16ths AS "maxWidth16ths", r.min_length_16ths AS "minLength16ths",
@@ -45,7 +43,7 @@ export const boardSupplierRules = (sql: SqlClient.SqlClient, materialIds?: Reado
     ${materialIds === undefined ? sql`` : sql`WHERE r.material_id IN ${sql.in(materialIds)}`}
     ORDER BY m.grade, r.min_width_16ths NULLS FIRST, r.min_length_16ths NULLS FIRST,
              r.min_msf NULLS FIRST, c.name NULLS FIRST, r.id
-  `);
+  `.pipe(readRules);
 
 /** Who board of a grade is bought from first (Setup > Board grades > Preferred suppliers). */
 export class BoardSupplierRules extends Context.Service<BoardSupplierRules>()(
@@ -54,115 +52,94 @@ export class BoardSupplierRules extends Context.Service<BoardSupplierRules>()(
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const save = Effect.fn("BoardSupplierRules.save")(
-        function* (input: SaveBoardSupplierRulePayload) {
-          const pairs = [
-            ["width", input.minWidth16ths, input.maxWidth16ths],
-            ["length", input.minLength16ths, input.maxLength16ths],
-          ] as const;
-          for (const [side, min, max] of pairs) {
-            if (min !== null && max !== null && min > max) {
-              return yield* invalid(`The smallest ${side} is more than the largest`);
-            }
+      const save = Effect.fn("BoardSupplierRules.save")(function* (
+        input: SaveBoardSupplierRulePayload,
+      ) {
+        const pairs = [
+          ["width", input.minWidth16ths, input.maxWidth16ths],
+          ["length", input.minLength16ths, input.maxLength16ths],
+        ] as const;
+        for (const [side, min, max] of pairs) {
+          if (min !== null && max !== null && min > max) {
+            return yield* invalid(`The smallest ${side} is more than the largest`);
           }
-          if (input.minMsf !== null && input.maxMsf !== null && input.minMsf >= input.maxMsf) {
-            return yield* invalid("The smallest MSF must be less than the largest");
-          }
-          if (input.customerCode !== null) {
-            const known =
-              yield* sql`SELECT 1 FROM customers WHERE code = ${input.customerCode}`.pipe(
-                Effect.orDie,
-              );
-            if (known.length === 0) {
-              return yield* new UnknownReference({
-                field: "customerCode",
-                value: input.customerCode,
-              });
-            }
-          }
-          // Locked, so two people can't each add a rule for the same sheets.
-          const [material] = yield* decodeGrades(
-            sql`SELECT grade FROM materials WHERE id = ${input.materialId} FOR UPDATE`,
-          );
-          if (!material) {
-            return yield* new UnknownReference({
-              field: "materialId",
-              value: String(input.materialId),
-            });
-          }
-          const [supplier] = yield* decodeSuppliers(sql`
+        }
+        if (input.minMsf !== null && input.maxMsf !== null && input.minMsf >= input.maxMsf) {
+          return yield* invalid("The smallest MSF must be less than the largest");
+        }
+        yield* requireAccount(sql, "customerCode", input.customerCode);
+        // Locked, so two people can't each add a rule for the same sheets.
+        const [material] = yield* sql<{ grade: string }>`
+            SELECT grade FROM materials WHERE id = ${input.materialId} FOR UPDATE
+          `;
+        if (!material) {
+          return yield* new UnknownReference({
+            field: "materialId",
+            value: String(input.materialId),
+          });
+        }
+        const [supplier] = yield* sql<{ name: string; sells: boolean }>`
             SELECT s.name, (NOT s.inactive AND EXISTS (
                      SELECT 1 FROM supplier_materials sm
                      WHERE sm.material_id = ${input.materialId} AND sm.supplier_code = s.code
                        AND sm.active)) AS sells
             FROM suppliers s WHERE s.code = ${input.supplierCode}
-          `);
-          if (!supplier) {
-            return yield* new UnknownReference({
-              field: "supplierCode",
-              value: input.supplierCode,
-            });
-          }
-          if (!supplier.sells) {
-            return yield* invalid(
-              `${supplier.name} doesn't sell ${material.grade}: add its supplier price first`,
-            );
-          }
-          const others = (yield* boardSupplierRules(sql, [input.materialId])).filter(
-            (r) => r.id !== input.id,
+          `;
+        if (!supplier) {
+          return yield* new UnknownReference({ field: "supplierCode", value: input.supplierCode });
+        }
+        if (!supplier.sells) {
+          return yield* invalid(
+            `${supplier.name} doesn't sell ${material.grade}: add its supplier price first`,
           );
-          // One for a customer, some sheets or some MSF goes before a wider one, so both may be.
-          const clash = others.find((r) => sameRuleRank(r, input) && rulesOverlap(r, input));
-          if (clash) {
-            return yield* invalid(
-              `${material.grade} already has a rule for ${
-                isMsfRule(input)
-                  ? "some of these MSF"
-                  : isSizedRule(input)
-                    ? "some of these sheet sizes"
-                    : "every size"
-              }${clash.customerName === null ? "" : ` for ${clash.customerName}`} (${clash.supplierName}): change that one`,
-            );
-          }
-          const by = yield* actorId;
-          const values = {
-            material_id: input.materialId,
-            supplier_code: input.supplierCode,
-            min_width_16ths: input.minWidth16ths,
-            max_width_16ths: input.maxWidth16ths,
-            min_length_16ths: input.minLength16ths,
-            max_length_16ths: input.maxLength16ths,
-            min_msf: input.minMsf,
-            max_msf: input.maxMsf,
-            customer_code: input.customerCode,
-            notes: input.notes.trim(),
-            updated_by: by,
-          };
-          const [row] = yield* decodeIds(
-            input.id === undefined
-              ? sql`INSERT INTO board_supplier_rules ${sql.insert(values)} RETURNING id`
-              : sql`
+        }
+        const others = (yield* boardSupplierRules(sql, [input.materialId])).filter(
+          (r) => r.id !== input.id,
+        );
+        // One for a customer, some sheets or some MSF goes before a wider one, so both may be.
+        const clash = others.find((r) => sameRuleRank(r, input) && rulesOverlap(r, input));
+        if (clash) {
+          return yield* invalid(
+            `${material.grade} already has a rule for ${
+              isMsfRule(input)
+                ? "some of these MSF"
+                : isSizedRule(input)
+                  ? "some of these sheet sizes"
+                  : "every size"
+            }${clash.customerName === null ? "" : ` for ${clash.customerName}`} (${clash.supplierName}): change that one`,
+          );
+        }
+        const values = {
+          material_id: input.materialId,
+          supplier_code: input.supplierCode,
+          min_width_16ths: input.minWidth16ths,
+          max_width_16ths: input.maxWidth16ths,
+          min_length_16ths: input.minLength16ths,
+          max_length_16ths: input.maxLength16ths,
+          min_msf: input.minMsf,
+          max_msf: input.maxMsf,
+          customer_code: input.customerCode,
+          notes: input.notes.trim(),
+          updated_by: yield* actorId,
+        };
+        const [row] = yield* (
+          input.id === undefined
+            ? sql`INSERT INTO board_supplier_rules ${sql.insert(values)} RETURNING id`
+            : sql`
                   UPDATE board_supplier_rules SET ${sql.update(values)}, updated_at = now()
                   WHERE id = ${input.id} RETURNING id
-                `,
-          );
-          if (!row) {
-            return yield* notFound("Preferred supplier rule", input.id);
-          }
-          const saved = yield* boardSupplierRules(sql, [input.materialId]);
-          return saved.find((r) => r.id === row.id)!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+                `
+        ).pipe(readIds);
+        if (!row) return yield* notFound("Preferred supplier rule", input.id);
+        const saved = yield* boardSupplierRules(sql, [input.materialId]);
+        return saved.find((r) => r.id === row.id)!;
+      }, atomic(sql));
 
       const remove = Effect.fn("BoardSupplierRules.remove")(function* (id: number) {
-        const removed = yield* decodeIds(
-          sql`DELETE FROM board_supplier_rules WHERE id = ${id} RETURNING id`,
-        );
-        if (removed.length === 0) {
-          return yield* notFound("Preferred supplier rule", id);
-        }
+        const removed = yield* sql`
+            DELETE FROM board_supplier_rules WHERE id = ${id} RETURNING id
+          `.pipe(readIds);
+        if (removed.length === 0) return yield* notFound("Preferred supplier rule", id);
       });
 
       return { list: boardSupplierRules(sql), save, remove };

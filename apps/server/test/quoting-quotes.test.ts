@@ -1213,28 +1213,40 @@ layer(TestLayer)("quote RPCs", (it) => {
 
       // Each sort, up and down. The prices are the ones at the smallest quantity, where a has
       // $4.00 at 250 (75%), b $1.25 at 1,000 (20%), c $1.60 at 250 (37.5%) and d $2.00 at
-      // 500.5 (50%); the quote with no price comes lowest.
+      // 500.5 (50%). A quote with nothing in the column comes last both ways.
       const ascending: Record<QuoteSort, ReadonlyArray<number>> = {
         reference: nos(a, b, c, d, unpriced),
         customer: nos(c, a, b, d, unpriced),
         title: nos(b, d, c, a, unpriced),
         quoteType: nos(a, b, c, d, unpriced),
-        minQty: nos(unpriced, a, c, d, b),
-        unitPrice: nos(unpriced, b, c, d, a),
-        margin: nos(unpriced, b, c, d, a),
-        total: nos(unpriced, c, a, d, b),
-        winRating: nos(a, d, unpriced, c, b),
+        minQty: nos(a, c, d, b, unpriced),
+        unitPrice: nos(b, c, d, a, unpriced),
+        margin: nos(b, c, d, a, unpriced),
+        total: nos(c, a, d, b, unpriced),
+        winRating: nos(c, b, a, d, unpriced),
         status: nos(a, c, d, unpriced, b),
         approval: nos(a, b, d, unpriced, c),
         quoteDate: nos(a, b, c, d, unpriced),
         author: nos(d, a, b, c, unpriced),
+      };
+      const blanks: Partial<Record<QuoteSort, number>> = {
+        customer: 1,
+        minQty: 1,
+        unitPrice: 1,
+        margin: 1,
+        total: 1,
+        winRating: 3,
       };
       for (const by of quoteSorts) {
         const up = yield* pages({ sort: { by, desc: false } });
         expect(up, by).toEqual(
           by === "author" && testUser.name < rep.name ? nos(a, b, c, unpriced, d) : ascending[by],
         );
-        expect(yield* pages({ sort: { by, desc: true } }), `${by} down`).toEqual(up.toReversed());
+        const filled = up.length - (blanks[by] ?? 0);
+        expect(yield* pages({ sort: { by, desc: true } }), `${by} down`).toEqual([
+          ...up.slice(0, filled).toReversed(),
+          ...up.slice(filled).toReversed(),
+        ]);
       }
 
       // Filters run on the server, together.

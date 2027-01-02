@@ -10,13 +10,9 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
-import {
-  type PalletAction,
-  PalletActionDialog,
-  PalletHistoryDialog,
-} from "@/components/stock/empty-pallet-actions";
+import type { PalletAction } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
-import { PalletSizeDialog } from "@/components/stock/pallet-size-dialog";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
@@ -24,8 +20,19 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, searchParams } from "@/lib/search-params";
 import { countEmptyPalletsAtom, emptyPalletKeys, palletSizesAtom } from "@/rpc/empty-pallets";
+
+const PalletHistoryDialog = openedLater(() =>
+  import("@/components/stock/empty-pallet-actions").then((m) => m.PalletHistoryDialog),
+);
+const PalletActionDialog = openedLater(() =>
+  import("@/components/stock/empty-pallet-actions").then((m) => m.PalletActionDialog),
+);
+const PalletSizeDialog = openedLater(() =>
+  import("@/components/stock/pallet-size-dialog").then((m) => m.PalletSizeDialog),
+);
 
 /**
  * Stock, Empty pallets (Trello card 110, docs/empty-pallets.md): the physical pallets finished
@@ -188,7 +195,7 @@ function EmptyPalletsPage() {
       header: "Counted",
       cell: (s) => formatDate(s.lastCount?.at),
       sort: (s) => s.lastCount?.at.toISOString(),
-      priority: 1,
+      priority: "phone",
     },
     {
       header: "Counted by",
@@ -209,7 +216,7 @@ function EmptyPalletsPage() {
             cell: (s: EmptyPalletSize) => (s.price === null ? "—" : formatMoney(s.price)),
             numeric: true,
             sort: (s: EmptyPalletSize) => s.price,
-            priority: 2 as const,
+            priority: "phone" as const,
           },
         ]
       : []),

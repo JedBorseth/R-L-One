@@ -20,11 +20,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { RecordTabs } from "@/components/app/record-tabs";
-import {
-  CloseComplaintDialog,
-  ComplaintDialog,
-  LinkComplaintDialog,
-} from "@/components/complaints/complaint-dialog";
+
 import { LinkedNo, LinkedStatus } from "@/components/complaints/complaints";
 import { type Column, DataTable } from "@/components/data-table";
 import { StartReturnButton } from "@/components/despatch/start-return";
@@ -37,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatMoney, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { queryIf } from "@/rpc/allowed";
@@ -49,6 +46,16 @@ import {
 } from "@/rpc/complaints";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
+
+const LinkComplaintDialog = openedLater(() =>
+  import("@/components/complaints/complaint-dialog").then((m) => m.LinkComplaintDialog),
+);
+const ComplaintDialog = openedLater(() =>
+  import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
+);
+const CloseComplaintDialog = openedLater(() =>
+  import("@/components/complaints/complaint-dialog").then((m) => m.CloseComplaintDialog),
+);
 
 export const Route = createFileRoute("/_staff/complaints/$complaintNo")({
   validateSearch: searchParams(recordTab),

@@ -10,19 +10,24 @@ import { DetailList } from "@/components/detail-list";
 import { CustomerLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
-import {
-  CloseQuoteRequestDialog,
-  QuoteRequestDialog,
-} from "@/components/quote-requests/request-dialog";
+
 import { isLate, RequestQuotes } from "@/components/quote-requests/request-list";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, text, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { quoteRequestAtom, quoteRequestsKey, updateQuoteRequestAtom } from "@/rpc/quote-requests";
+
+const QuoteRequestDialog = openedLater(() =>
+  import("@/components/quote-requests/request-dialog").then((m) => m.QuoteRequestDialog),
+);
+const CloseQuoteRequestDialog = openedLater(() =>
+  import("@/components/quote-requests/request-dialog").then((m) => m.CloseQuoteRequestDialog),
+);
 
 export const Route = createFileRoute("/_staff/quote-requests/$requestNo")({
   validateSearch: searchParams(recordTab),

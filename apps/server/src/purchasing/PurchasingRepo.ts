@@ -4,7 +4,6 @@ import {
   BoardPriceBandRow,
   bandPrice,
   businessDate,
-  type CollectionStatus,
   CurrentUser,
   convertPrice,
   describePartNo,
@@ -26,32 +25,24 @@ import {
   OverReceiptRefused,
   type PagePurchaseOrdersInput,
   type PriceCurrency,
-  PrintedAddress,
-  type PurchaseDeliverTo,
   PurchaseFollowUp,
   type PurchaseFollowUpReason,
   PurchaseOrder,
   PurchaseOrderBookLine,
   type PurchaseOrderCategory,
-  PurchaseOrderCharge,
   type PurchaseOrderChargeInput,
   PurchaseOrderLine,
-  type PurchaseOrderLineSort,
-  type PurchaseOrderLineStatus,
-  PurchaseOrderSend,
   type PurchaseOrderSendMethod,
-  type PurchaseOrderStatus,
   PurchaseOrderSummary,
   type PurchaseOrderType,
-  PurchasePriceBasis,
+  type PurchasePriceBasis,
+  type PurchasingRpcs,
   type purchaseOrderSorts,
   RECENTLY_PRINTED_BOARD_ORDERS,
   receiptPallets,
   refusesBeyondOverReceiptTolerance,
   roundPrice,
   StockPartKind,
-  type ToolingLineInput,
-  type ToolingReceiptInput,
   withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -59,10 +50,11 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { drawingStatusSql, lineDrawingSql } from "../attachments/drawingSql.ts";
-import { containsPattern, partFound } from "../customers/sqlHelpers.ts";
+import { columnsOf, containsPattern, pageOf, partFound } from "../customers/sqlHelpers.ts";
 import { requireOpenDay } from "../finance/periods.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import { billArrived, orderLinesOfPo } from "../invoicing/billArrived.ts";
@@ -78,14 +70,16 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BY_CANCELLED_BOL } from "../shared/cancelledShipments.ts";
-import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
-import { keysetPage, type SortKey } from "../shared/Paging.ts";
+import { keysetPage, type SortKey, wordKeys } from "../shared/Paging.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { type ReceiveInput, StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import {
   attachNeeds,
@@ -98,82 +92,31 @@ import { SHIP_TO_ADDRESS } from "../transport/planningSql.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { BOARD_ORDER_IS_JOB, BOARD_ORDER_TO_PRINT } from "./boardOrderKind.ts";
 import { BOARD_LINE_RUNS_ON } from "./boardRunsOn.ts";
+import { PRICE_BANDS } from "./boardSuppliers.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
-import { settleShortFollowUps, syncBilledAhead } from "./followUpSync.ts";
+import { refreshPoStatus, syncBilledAhead } from "./followUpSync.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
 import { PRICE_BOOK_CODE, priceBookBands } from "./priceBookBands.ts";
 import { boardFt2OnOrder, purchaseValueSql } from "./purchaseValues.ts";
 import { PO_SEND_STATE } from "./sendState.ts";
 
-type Page = { readonly limit?: number; readonly offset?: number };
-
-export interface ListPurchaseOrdersInput extends Page {
-  readonly supplierCode?: string;
-  readonly type?: PurchaseOrderType;
-  readonly category?: PurchaseOrderCategory;
-  readonly status?: PurchaseOrderStatus;
-  readonly outstandingOnly?: boolean;
-  readonly salesOrderNo?: number;
-  readonly orderedFrom?: IsoDate;
-  readonly orderedTo?: IsoDate;
-}
-
-export interface ListPurchaseOrderLinesInput extends Page {
-  readonly supplierCode?: string;
-  /** Only lines of suppliers this buyer looks after. */
-  readonly buyerCode?: string;
-  readonly poNo?: number;
-  readonly type?: PurchaseOrderType;
-  readonly category?: PurchaseOrderCategory;
-  readonly partId?: number;
-  readonly worksOrderNo?: number;
-  /** Lines bought for this sales order (its line, its job's line, or the PO's order). */
-  readonly salesOrderNo?: number;
-  readonly status?: PurchaseOrderLineStatus;
-  readonly outstandingOnly?: boolean;
-  /** Leaves cancelled lines out: nothing was bought on them. */
+type Sent = Payloads<typeof PurchasingRpcs>;
+export type ListPurchaseOrderLinesInput = Sent["listPurchaseOrderLines"] & {
   readonly notCancelled?: boolean;
-  readonly dueFrom?: IsoDate;
-  readonly dueTo?: IsoDate;
-  /** Expected (the supplier's last date, else due) from/to, inclusive. */
-  readonly expectedFrom?: IsoDate;
-  readonly expectedTo?: IsoDate;
-  readonly orderedFrom?: IsoDate;
-  readonly orderedTo?: IsoDate;
-  readonly unacknowledgedOnly?: boolean;
-  readonly collectionStatuses?: ReadonlyArray<CollectionStatus>;
-  /** Default `due`. */
-  readonly sortBy?: PurchaseOrderLineSort;
-  /** One line (the order book's write RPCs return the line they changed). */
   readonly id?: number;
-  /** Every matching line up to `limit` (reports), past the usual page cap of 500. */
+  /** Past the usual page cap of 500 (reports). */
   readonly unpaged?: boolean;
-  /**
-   * Board orders nothing needs any more (PCKs003): open board lines with nothing received,
-   * ordered before this date, for no live job or sales order.
-   */
+  /** Board orders nothing needs any more (PCKs003): nothing received, for no live job or order. */
   readonly staleBefore?: IsoDate;
-  /** The customer the line is for, from and to this code. */
   readonly customerFrom?: string;
   readonly customerTo?: string;
-}
+};
 
-export interface ListPurchaseOrdersToPrintInput {
-  readonly poNos?: ReadonlyArray<number>;
-  readonly type?: PurchaseOrderType;
-  readonly supplierCode?: string;
-  readonly orderedFrom?: IsoDate;
-  readonly orderedTo?: IsoDate;
-  readonly unprintedOnly?: boolean;
-  readonly boardKind?: BoardOrderKind;
-}
-
-/** A line as the server raises it: a subcontract line also names the job step it pays for. */
 export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
   /**
-   * Board lines for a job: the mill scores the sheets can be ordered with, when the caller
-   * knows them (Board to order knows the component); else the item's (`itemMillScores`).
+   * The mill scores board for a job can be ordered with; the item's (`itemMillScores`) unless
+   * given.
    */
   readonly millScores16ths?: ReadonlyArray<number>;
   readonly jobOperation?: {
@@ -185,112 +128,18 @@ export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
   };
 }
 
-export interface CreatePurchaseOrderInput {
-  readonly type: PurchaseOrderType;
-  readonly category?: PurchaseOrderCategory;
-  readonly supplierCode: string;
-  readonly supplierAddressId?: number;
-  readonly deliverTo?: PurchaseDeliverTo;
-  readonly customerDeliveryAddressId?: number;
-  readonly salesOrderNo?: number;
-  readonly orderDate?: IsoDate;
-  readonly currencyCode?: string;
-  readonly exchangeRate?: number;
-  readonly notes?: string;
+export interface CreatePurchaseOrderInput extends Omit<Sent["createPurchaseOrder"], "lines"> {
   readonly lines?: ReadonlyArray<PurchaseOrderLineToRaise>;
 }
 
-export interface UpdatePurchaseOrderInput {
-  readonly opened?: Readonly<Record<string, unknown>>;
-  readonly poNo: number;
-  /** Another supplier, until it is first sent. */
-  readonly supplierCode?: string;
-  readonly notes?: string;
-  readonly supplierAddressId?: number | null;
-  readonly deliverTo?: PurchaseDeliverTo;
-  readonly customerDeliveryAddressId?: number | null;
-  readonly salesOrderNo?: number | null;
-  readonly exchangeRate?: number | null;
-}
-
-export interface UpdatePurchaseOrderLineInput {
-  readonly opened?: Readonly<Record<string, unknown>>;
-  readonly id: number;
-  readonly description?: string;
-  readonly quantity?: number;
-  readonly unitCode?: string;
-  readonly price?: number;
-  readonly sheetFt2?: number;
-  readonly discountPct?: number;
-  readonly dueOn?: IsoDate | null;
-  readonly worksOrderNo?: number | null;
-  readonly expenseDepartment?: string;
-  readonly expenseCostCentre?: string;
-  readonly expenseNominal?: string;
-  readonly packSize?: number | null;
-  readonly supplierRef?: string;
-  readonly reopen?: boolean;
-  readonly tooling?: ToolingLineInput;
-  readonly withMillScores?: boolean;
-}
-
-export interface ReceiveGoodsInput {
-  readonly poNo: number;
-  readonly supplierAdviceNo?: string;
-  readonly receivedOn?: IsoDate;
-  readonly idempotencyKey?: string;
-  readonly directToCustomer?: boolean;
-  readonly lines: ReadonlyArray<{
-    readonly poLineId: number;
-    readonly quantity: number;
-    readonly markComplete?: boolean;
-    readonly acceptOverReceipt?: boolean;
-    readonly acceptCompleteLine?: boolean;
-    readonly notAsOrdered?: string;
-    readonly damagedQty?: number;
-    readonly damageNote?: string;
-    readonly locationCode?: string;
-    readonly pallets?: ReadonlyArray<{
-      readonly quantity: number;
-      readonly palletTypeCode?: string;
-      readonly locationCode?: string;
-    }>;
-    /** Tooling lines: what the receiver checked (Trello card 114). */
-    readonly tooling?: ToolingReceiptInput;
-  }>;
-}
-
-/** One supplier delivery note over lines of several of its POs. */
-export interface ReceiveSupplierDeliveryInput {
-  readonly supplierCode: string;
-  readonly supplierAdviceNo?: string;
-  readonly receivedOn?: IsoDate;
-  readonly idempotencyKey?: string;
-  readonly lines: ReceiveGoodsInput["lines"];
-}
-
-export interface ListGoodsReceiptsInput extends Page {
-  readonly poNo?: number;
-  readonly supplierCode?: string;
-  readonly partId?: number;
-  readonly receivedFrom?: IsoDate;
-  readonly receivedTo?: IsoDate;
-}
-
-export interface ListPurchaseFollowUpsInput extends Page {
-  readonly poNo?: number;
-  readonly supplierCode?: string;
-  readonly openOnly?: boolean;
-}
-
-/** Which PO types carry which optional line fields. */
+type ReceiveGoodsInput = Sent["receiveGoods"];
 const takesExpenseCoding = (type: string) => type === "sundry" || type === "tooling";
 const takesPackDetails = (type: string) => type === "stocked_product" || type === "back_to_back";
 
-/** Raised inside the receipt transaction when another request already used the key. */
+/** Another request already used the key. */
 class IdempotentReplay extends Data.TaggedError("IdempotentReplay")<{ readonly key: string }> {}
 
-/** How `pagePurchaseOrders` orders each sort; the PO number makes every order unique. */
+/** The PO number makes every order of `pagePurchaseOrders` unique. */
 const poNoKey: SortKey<PurchaseOrderSummary> = {
   sql: "po.po_no",
   type: "int",
@@ -301,100 +150,54 @@ const poSortKeys: Record<
   ReadonlyArray<SortKey<PurchaseOrderSummary>>
 > = {
   poNo: [poNoKey],
-  supplier: [{ sql: "s.name", type: "text", value: (o) => o.supplierName }, poNoKey],
+  supplier: [...wordKeys<PurchaseOrderSummary>("s.name", (o) => o.supplierName), poNoKey],
   type: [{ sql: "po.type", type: "text", value: (o) => o.type }, poNoKey],
   orderDate: [{ sql: "po.order_date", type: "date", value: (o) => o.orderDate }, poNoKey],
 };
-
-const pageOf = (input: Page) => ({
-  limit: Math.min(input.limit ?? 100, 500),
-  offset: input.offset ?? 0,
-});
 
 const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   board: "raw_material",
   sundry: "sundries",
   stocked_product: "bought_in",
   back_to_back: "bought_in",
-  // Dies and plates are charged to sundries, as they were on OrderlineBOX's sundries POs.
   tooling: "sundries",
 };
 
-const SupplierRow = Schema.Struct({
-  code: Schema.String,
-  currencyCode: Schema.String,
-  inactive: Schema.Boolean,
-});
-/** A finished part's spec version and whether it is bought in to receive to stock. */
-const BoughtInRow = Schema.Struct({
-  boughtIn: Schema.Boolean,
-  boughtInType: Schema.NullOr(Schema.String),
-  specNo: ItemNo,
-  versionNo: Schema.Int,
-  latestVersionNo: Schema.Int,
-  latestPartId: Schema.NullOr(Schema.Int),
-  latestPartNo: Schema.NullOr(Schema.String),
-});
-const PriceOnFileRow = Schema.Struct({
-  price: Schema.Number,
-  unitCode: Schema.String,
-  packSize: Schema.NullOr(Schema.Number),
-  supplierRef: Schema.String,
-  currencyCode: Schema.String,
-});
-const NominalRow = Schema.Struct({ defaultNominal: Schema.String });
-const PartRow = Schema.Struct({
-  id: Schema.Int,
-  partNo: Schema.String,
-  kind: Schema.String,
-  description: Schema.String,
-  unitCode: Schema.String,
-  sheetFt2: Schema.NullOr(Schema.Number),
-  materialId: Schema.NullOr(Schema.Int),
-});
-/** What a supplier charges for a board grade, and what a sheet of it is priced from. */
-const BoardPriceRow = Schema.Struct({
-  currencyCode: Schema.String,
-  breaksPerOrder: Schema.Boolean,
-  priceBookCode: Schema.NullOr(Schema.String),
-  bands: Schema.Array(BoardPriceBandRow),
-  grade: Schema.String,
-  fluteCode: Schema.NullOr(Schema.String),
-  width16ths: Schema.Int,
-  length16ths: Schema.Int,
-});
 /** Rolls are ordered and stocked in pounds and priced per ton. */
 const ROLL_UNIT = "LB";
-const SalesOrderLineRow = Schema.Struct({
-  id: Schema.Int,
-  orderNo: Schema.Int,
-  partId: Schema.Int,
-  description: Schema.String,
-});
+
 const HeaderLockRow = Schema.Struct({
-  poNo: Schema.Int,
-  type: Schema.String,
-  supplierCode: Schema.String,
-  currencyCode: Schema.String,
-  exchangeRate: Schema.NullOr(Schema.Number),
-  deliverTo: Schema.String,
-  customerDeliveryAddressId: Schema.NullOr(Schema.Int),
-  salesOrderNo: Schema.NullOr(Schema.Int),
-  status: Schema.String,
-  category: Schema.String,
+  ...Struct.pick(PurchaseOrderSummary.fields, [
+    "poNo",
+    "type",
+    "supplierCode",
+    "currencyCode",
+    "exchangeRate",
+    "deliverTo",
+    "customerDeliveryAddressId",
+    "salesOrderNo",
+    "status",
+    "category",
+  ]),
   printedAt: Schema.NullOr(Schema.String),
 });
 const LineLockRow = Schema.Struct({
-  id: Schema.Int,
-  poNo: Schema.Int,
-  lineNo: Schema.Int,
-  poType: Schema.String,
-  partId: Schema.NullOr(Schema.Int),
-  quantity: Schema.Number,
-  receivedQty: Schema.Number,
-  priceBasis: PurchasePriceBasis,
-  worksOrderNo: Schema.NullOr(Schema.Int),
-  status: Schema.String,
+  ...Struct.pick(PurchaseOrderLine.fields, [
+    "id",
+    "poNo",
+    "lineNo",
+    "partId",
+    "quantity",
+    "receivedQty",
+    "priceBasis",
+    "worksOrderNo",
+    "status",
+    "unitCode",
+    "jobOperationId",
+    "millScores16ths",
+    "palletQty",
+  ]),
+  poType: PurchaseOrderSummary.fields.type,
   unitCost: Schema.Number,
   /** One price for the lot, whatever the quantity; null on a line priced any other way. */
   lotValue: Schema.NullOr(Schema.Number),
@@ -403,61 +206,27 @@ const LineLockRow = Schema.Struct({
   /** Home-currency value of one unit of the PO's currency: 1 without a rate. */
   exchangeRate: Schema.Number,
   tolerancePct: Schema.Number,
-  unitCode: Schema.String,
-  jobOperationId: Schema.NullOr(Schema.Int),
   stepQtyEach: Schema.Number,
   printedAt: Schema.NullOr(Schema.String),
-  millScores16ths: Schema.Array(Schema.Int),
   /** The part's kind: board is received as one lot of sheets per receipt. */
   partKind: Schema.NullOr(StockPartKind),
-  palletQty: Schema.NullOr(Schema.Int),
-});
-const IdRow = Schema.Struct({ id: Schema.Int });
-const NumberRow = Schema.Struct({ value: Schema.Int });
-const GrnKeyRow = Schema.Struct({ grnNo: Schema.Int, poNo: Schema.Int });
-const GrnLockRow = Schema.Struct({
-  grnNo: Schema.Int,
-  poNo: Schema.Int,
-  cancelled: Schema.Boolean,
-  directToCustomer: Schema.Boolean,
-});
-const GrnLineRow = Schema.Struct({
-  id: Schema.Int,
-  poLineId: Schema.Int,
-  quantity: Schema.Number,
-  damagedQty: Schema.Number,
-});
-/** A pallet a receipt made: untouched while its receipt is its only movement. */
-const GrnPalletRow = Schema.Struct({
-  id: Schema.Int,
-  quantity: Schema.Number,
-  touched: Schema.Boolean,
-  issuedTo: Schema.NullOr(Schema.Int),
-  despatched: Schema.Boolean,
-});
-const LinePoRow = Schema.Struct({ id: Schema.Int, poNo: Schema.Int, supplierCode: Schema.String });
-const PoLineStateRow = Schema.Struct({
-  id: Schema.Int,
-  lineNo: Schema.Int,
-  status: Schema.String,
-  receivedQty: Schema.Number,
 });
 
+const refuseOrder = (poNo: number, message: string) => invalidState("PurchaseOrder", poNo, message);
+const refuseLine = (id: number, message: string) => invalidState("PurchaseOrderLine", id, message);
 /** What a line's default price depends on the rest of its PO for. */
 interface LineOrder {
   readonly currency: PriceCurrency;
-  /** Any currency at today's buying rate, to put a price on file in the order's. */
   readonly rates: (currencyCode: string) => PriceCurrency;
   /** The board on the PO, ft², with every line being added. */
   readonly boardFt2: Effect.Effect<number>;
 }
 
-/** Unit costs are kept to 8 decimals: a small part's is a fraction of a cent. */
 const roundUnitCost = (value: number) => Math.round(value * 1e8) / 1e8;
 
 /**
- * The share of a lot's one price that `received` of it carries: in full once the line is
- * complete, however many came, less what went back for credit.
+ * The share of a lot's one price that `received` of it carries: all of it once the line is
+ * complete, less what went back for credit.
  */
 const lotShare = (
   line: { readonly quantity: number; readonly creditedQty: number },
@@ -469,83 +238,87 @@ const lotShare = (
   return Math.min(covered / line.quantity, 1);
 };
 
-const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
-  Schema.decodeUnknownEffect(Schema.Array(schema));
+const readSuppliers = rowsOf({
+  code: Schema.String,
+  currencyCode: Schema.String,
+  inactive: Schema.Boolean,
+});
+const readBoughtIn = rowsOf({
+  boughtIn: Schema.Boolean,
+  boughtInType: Schema.NullOr(Schema.String),
+  specNo: ItemNo,
+  versionNo: Schema.Int,
+  latestVersionNo: Schema.Int,
+  latestPartId: Schema.NullOr(Schema.Int),
+  latestPartNo: Schema.NullOr(Schema.String),
+});
+const readPricesOnFile = rowsOf({
+  price: Schema.Number,
+  unitCode: Schema.String,
+  packSize: Schema.NullOr(Schema.Number),
+  supplierRef: Schema.String,
+  currencyCode: Schema.String,
+});
+const readParts = rowsOf({
+  id: Schema.Int,
+  partNo: Schema.String,
+  kind: Schema.String,
+  description: Schema.String,
+  unitCode: Schema.String,
+  sheetFt2: Schema.NullOr(Schema.Number),
+  materialId: Schema.NullOr(Schema.Int),
+});
+const readBoardPrices = rowsOf({
+  currencyCode: Schema.String,
+  breaksPerOrder: Schema.Boolean,
+  priceBookCode: Schema.NullOr(Schema.String),
+  bands: Schema.Array(BoardPriceBandRow),
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  width16ths: Schema.Int,
+  length16ths: Schema.Int,
+});
+const readHeaderLocks = rowsAs(HeaderLockRow);
+const readLineLocks = rowsAs(LineLockRow);
+const readIds = rowsOf({ id: Schema.Int });
+const readStrings = rowsOf({ value: Schema.String });
+const readNumbers = rowsOf({ value: Schema.Number });
+const readGrnPallets = rowsOf({
+  id: Schema.Int,
+  quantity: Schema.Number,
+  /** Anything but its receipt has moved it. */
+  touched: Schema.Boolean,
+  issuedTo: Schema.NullOr(Schema.Int),
+  despatched: Schema.Boolean,
+});
 
-const decodeSuppliers = rowsOf(SupplierRow);
-const decodeBoughtIn = rowsOf(BoughtInRow);
-const decodePriceOnFile = rowsOf(PriceOnFileRow);
-const decodeNominals = rowsOf(NominalRow);
-const decodeParts = rowsOf(PartRow);
-const decodeSheetAreas = rowsOf(
-  Schema.Struct({ id: Schema.Int, sheetFt2: Schema.NullOr(Schema.Number) }),
-);
-const decodeBoardPrices = rowsOf(BoardPriceRow);
-const decodeSalesOrderLines = rowsOf(SalesOrderLineRow);
-const decodeHeaderLocks = rowsOf(HeaderLockRow);
-const decodeLineLocks = rowsOf(LineLockRow);
-const decodeIds = rowsOf(IdRow);
-const decodeSetAside = rowsOf(
-  Schema.Struct({
-    id: Schema.Int,
-    quantity: Schema.Number,
-    worksOrderNo: Schema.NullOr(Schema.Int),
-    note: Schema.String,
-  }),
-);
-const decodeMillScores = rowsOf(Schema.Struct({ scores: Schema.Array(Schema.Int) }));
-const decodeNumbers = rowsOf(NumberRow);
-const decodeBoardOrdersToPrint = rowsOf(BoardOrderToPrint);
-const decodeGrnKeys = rowsOf(GrnKeyRow);
-const decodeGrnLocks = rowsOf(GrnLockRow);
-const decodeGrnLines = rowsOf(GrnLineRow);
-const decodeGrnPallets = rowsOf(GrnPalletRow);
-const decodePoLineStates = rowsOf(PoLineStateRow);
-const decodeLinePos = rowsOf(LinePoRow);
-const decodePoRates = rowsOf(
-  Schema.Struct({ currencyCode: Schema.String, exchangeRate: Schema.NullOr(Schema.Number) }),
-);
-const decodeRates = rowsOf(Schema.Struct({ rate: Schema.Number }));
-const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
-/**
- * A PO line's `tooling` column is JSON, so the approval date of the drawing in it is text, while
- * the row's own dates are dates.
- */
+/** JSON, so the drawing's approval date is text, while the row's own dates are dates. */
 const jsonTooling = { tooling: Schema.toCodecJson(PurchaseOrderLine.fields.tooling) };
-const decodeLineRows = rowsOf(Schema.Struct({ ...PurchaseOrderLine.fields, ...jsonTooling }));
-const decodeLines = (rows: unknown) =>
-  Effect.map(decodeLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderLine(l)));
-const decodeLineItems = rowsOf(
-  Schema.Struct({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }),
-);
-const decodeBookLineRows = rowsOf(
-  Schema.Struct({ ...PurchaseOrderBookLine.fields, ...jsonTooling }),
-);
-const decodeBookLines = (rows: unknown) =>
-  Effect.map(decodeBookLineRows(rows), (lines) => lines.map((l) => new PurchaseOrderBookLine(l)));
-const decodeSummaries = rowsOf(PurchaseOrderSummary);
-const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
-const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);
-const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
-const decodeReceiptLines = rowsOf(GoodsReceiptLine);
-const decodeFollowUps = rowsOf(PurchaseFollowUp);
-const decodeJsonFollowUps = decodeJsonRows(PurchaseFollowUp);
-const decodeJsonCharges = decodeJsonRows(PurchaseOrderCharge);
-const decodeJsonSends = decodeJsonRows(PurchaseOrderSend);
-const decodeJsonAddress = Schema.decodeUnknownEffect(
-  Schema.toCodecJson(Schema.NullOr(PrintedAddress)),
-);
-const decodeAddressOwners = rowsOf(Schema.Struct({ customerCode: Schema.String }));
+const readLineRows = rowsOf({ ...PurchaseOrderLine.fields, ...jsonTooling });
+const readBookLineRows = rowsOf({ ...PurchaseOrderBookLine.fields, ...jsonTooling });
+const readSummaries = rowsAs(PurchaseOrderSummary);
+const readReceiptSummaries = rowsAs(GoodsReceiptSummary);
+const readReceiptLines = rowsAs(GoodsReceiptLine);
+const readFollowUps = rowsAs(PurchaseFollowUp);
+const readBoardOrdersToPrint = rowsAs(BoardOrderToPrint);
+const { fields: orderFields } = PurchaseOrder;
+const readOrders = rowsOf({
+  ...orderFields,
+  customerDeliveryAddress: Schema.toCodecJson(orderFields.customerDeliveryAddress),
+  charges: Schema.toCodecJson(orderFields.charges),
+  lines: Schema.toCodecJson(orderFields.lines),
+  receipts: Schema.toCodecJson(orderFields.receipts),
+  followUps: Schema.toCodecJson(orderFields.followUps),
+  sends: Schema.toCodecJson(orderFields.sends),
+});
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
 /** A quantity to 2 decimals, as stored. */
 const qty = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Purchase orders, their lines and goods receipts. Line values are computed in SQL from
- * the price basis: per MSF of sheet area for board, per ton of 2,000 lb for chipboard rolls
- * (whose quantity is pounds), per unit per-value otherwise (a unit with per-value 0, e.g.
- * LOT, prices the whole line).
+ * Purchase orders, their lines and goods receipts. Board is priced per MSF of sheet area, rolls per
+ * ton of 2,000 lb (their quantity is pounds), the rest per unit (a LOT prices the whole line).
  */
 export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
   "rl-one/purchasing/PurchasingRepo",
@@ -570,8 +343,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
       /**
-       * A board line's linerboard combination, for `purchase_order_lines l` and its part `pt`:
-       * the item's own when the line is for a job whose item buys this grade, else the grade's.
+       * A board line's linerboard combination: its job's item's own when that buys this grade, else
+       * the grade's.
        */
       const boardCombinationOfLine = sql`(CASE WHEN pt.kind = 'board' THEN coalesce(
         (SELECT v.board_combination
@@ -584,7 +357,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
              (SELECT sbp.material_id FROM parts sbp WHERE sbp.id = v.stock_board_part_id))),
         (SELECT bm.board_combination FROM materials bm WHERE bm.id = pt.material_id)) END)`;
 
-      /** A tooling line's die or plates (`PurchaseOrderLineTooling`); null on other lines. */
       const toolingOfLine = sql`(CASE WHEN l.tooling_kind IS NOT NULL THEN json_build_object(
         'kind', l.tooling_kind, 'toolingId', l.tooling_id, 'repair', l.tooling_repair,
         'number', coalesce((SELECT tt.number FROM tooling tt WHERE tt.id = l.tooling_id),
@@ -605,7 +377,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         'toolLocation', (SELECT tt.location FROM tooling tt WHERE tt.id = l.tooling_id),
         'matches', l.tooling_matches, 'checkNote', l.tooling_check_note) END)`;
 
-      /** How many of line `l`'s item go on a pallet; null when it buys no item that says. */
       const palletQty = sql`(
         SELECT nullif(lv.pallet_qty, 0) FROM parts lp
         JOIN spec_versions lv ON lv.id = lp.spec_version_id WHERE lp.id = l.part_id)`;
@@ -625,8 +396,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         coalesce((SELECT sum(os.quantity) FROM outwork_sends os WHERE os.po_line_id = l.id), 0)::float8
           AS "sentQty",
         l.received_qty::float8 AS "receivedQty",
-        (CASE WHEN l.status IN ('open', 'part_received')
-              THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)::float8 AS "outstandingQty",
+        ${outstanding}::float8 AS "outstandingQty",
         l.status, l.completed_at AS "completedAt", ${lineValue}::float8 AS value,
         round(l.price * xr.exchange_rate, 4)::float8 AS "localPrice",
         round(${lineValue} * xr.exchange_rate, 2)::float8 AS "localValue",
@@ -732,7 +502,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         LEFT JOIN parts pt ON pt.id = l.part_id
         LEFT JOIN goods_receipt_lines gl ON gl.id = f.grn_line_id
       `;
-      // Open follow-ups first, then by when they were raised.
       const followUpOrder = sql`ORDER BY (f.cleared_at IS NULL) DESC, f.raised_at DESC, f.id DESC`;
 
       const raiseFollowUp = Effect.fn("PurchasingRepo.raiseFollowUp")(function* (input: {
@@ -740,22 +509,20 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         readonly grnLineId: number | null;
         readonly reason: PurchaseFollowUpReason;
         readonly quantity: number;
-        readonly note?: string;
+        readonly note: string;
       }) {
-        const quantity = Math.round(input.quantity * 100) / 100;
+        const quantity = qty(input.quantity);
         if (!(quantity > 0)) return;
         // A line already flagged short and not yet cleared keeps the one flag.
         yield* sql`
           INSERT INTO purchase_follow_ups (po_line_id, grn_line_id, reason, quantity, note,
                                            raised_by)
           VALUES (${input.poLineId}, ${input.grnLineId}, ${input.reason},
-                  ${quantity}, ${input.note ?? ""},
-                  ${yield* actorId})
+                  ${quantity}, ${input.note}, ${yield* actorId})
           ON CONFLICT DO NOTHING
         `.pipe(Effect.orDie);
       });
 
-      /** Closing a line more than the tolerance short flags it to ask for the rest. */
       const flagIfShort = (line: {
         readonly id: number;
         readonly quantity: number;
@@ -774,12 +541,11 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           : Effect.void;
 
       /**
-       * How much of PO line `id` the customer has had straight from the supplier: what the BOLs of
-       * the order line it was bought for say was drop-shipped. Nothing on a PO that delivers to us.
+       * What the order line PO line `id` was bought for has had shipped straight from the supplier.
        */
       const deliveredDirect = (id: number) =>
         sql`
-          SELECT coalesce(sum(dl.quantity), 0)::float8 AS quantity
+          SELECT coalesce(sum(dl.quantity), 0)::float8 AS value
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no AND po.deliver_to = 'customer'
           LEFT JOIN works_orders w ON w.wo_no = l.works_order_no
@@ -789,24 +555,20 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           JOIN despatch_notes d ON d.despatch_no = dl.despatch_no AND d.status <> 'cancelled'
           WHERE l.id = ${id}
         `.pipe(
-          Effect.flatMap(rowsOf(Schema.Struct({ quantity: Schema.Number }))),
-          Effect.orDie,
-          Effect.map(([row]) => row?.quantity ?? 0),
+          readNumbers,
+          Effect.map(([row]) => row?.value ?? 0),
         );
 
       const findLine = (id: number) =>
         sql`SELECT ${lineColumns} ${lineFrom} WHERE l.id = ${id}`.pipe(
-          Effect.flatMap(decodeLines),
-          Effect.orDie,
-          Effect.flatMap(([line]) =>
-            line ? Effect.succeed(line) : Effect.fail(notFound("PurchaseOrderLine", id)),
-          ),
+          readLineRows,
+          oneOr(notFound("PurchaseOrderLine", id)),
+          Effect.map((line) => new PurchaseOrderLine(line)),
         );
 
       /**
-       * Keeps the item code each line of POs `poNos` goes to the supplier with (Trello card
-       * 120), as they are printed or marked sent: lines that have none kept yet take their
-       * item's, or "" for none. It stays so after the item is renumbered, to match the load tag.
+       * Keeps the item code each line goes to the supplier with, "" for none, once printed or sent
+       * (Trello card 120): renumbering the item later must not part it from the load tag.
        */
       const keepSentItemCodes = Effect.fn("PurchasingRepo.keepSentItemCodes")(function* (
         poNos: ReadonlyArray<number>,
@@ -815,21 +577,19 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const rows = yield* sql`
           SELECT l.id, ${sql.literal(boardLineItemNo("xr"))} AS "itemNo" ${lineFrom}
           WHERE l.po_no IN ${sql.in(poNos)} AND l.sent_item_code IS NULL
-        `.pipe(Effect.flatMap(decodeLineItems), Effect.orDie);
-        const byCode = new Map<string, Array<number>>();
-        for (const row of rows) {
-          const code = (row.itemNo === null ? null : disguisedItemCode(row.itemNo)) ?? "";
-          byCode.set(code, [...(byCode.get(code) ?? []), row.id]);
-        }
-        for (const [code, ids] of byCode) {
+        `.pipe(rowsOf({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }));
+        const lines = rows.map(({ id, itemNo }) => ({
+          id,
+          code: (itemNo === null ? null : disguisedItemCode(itemNo)) ?? "",
+        }));
+        for (const code of new Set(lines.map((line) => line.code))) {
+          const ids = lines.filter((line) => line.code === code).map((line) => line.id);
           yield* sql`
             UPDATE purchase_order_lines SET sent_item_code = ${code} WHERE id IN ${sql.in(ids)}
           `.pipe(Effect.orDie);
         }
       });
 
-      /** The order with its lines and goods receipts, in one statement. */
-      /** The purchase orders `where` picks (on `po`), whole, in order of PO number. */
       const purchaseOrdersWhere = Effect.fn("PurchasingRepo.purchaseOrdersWhere")(function* (
         where: Statement.Fragment,
       ) {
@@ -889,66 +649,35 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                    '') ELSE '' END AS "customerPo"
           FROM (${summarySelect} WHERE ${where}) h
           ORDER BY h."poNo"
-        `.pipe(Effect.orDie);
-        const summaries = yield* decodeSummaries(rows).pipe(Effect.orDie);
-        return yield* Effect.forEach(rows, (row, i) =>
-          Effect.gen(function* () {
-            const lines = yield* decodeJsonLines(row.lines);
-            const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
-            const followUps = yield* decodeJsonFollowUps(row.followUps);
-            const sends = yield* decodeJsonSends(row.sends);
-            const charges = yield* decodeJsonCharges(row.charges);
-            const customerDeliveryAddress = yield* decodeJsonAddress(
-              row.customerDeliveryAddress,
-            ).pipe(Effect.orDie);
-            const {
-              lineCount: _lineCount,
-              outstanding: _outstanding,
-              lastSentAt: _lastSentAt,
-              ...header
-            } = summaries[i]!;
-            return new PurchaseOrder({
-              ...header,
-              customerDeliveryAddress,
-              customerPo: String(row.customerPo ?? ""),
-              charges,
-              lines,
-              receipts,
-              followUps,
-              sends,
-            });
-          }),
-        );
+        `.pipe(readOrders);
+        return rows.map((row) => new PurchaseOrder(row));
       });
 
       const getPurchaseOrder = Effect.fn("PurchasingRepo.getPurchaseOrder")(function* (
         poNo: number,
       ) {
         const [order] = yield* purchaseOrdersWhere(sql`po.po_no = ${poNo}`);
-        if (!order) return yield* notFound("PurchaseOrder", poNo);
-        return order;
+        return order ?? (yield* notFound("PurchaseOrder", poNo));
       });
 
       const listPurchaseOrders = Effect.fn("PurchasingRepo.listPurchaseOrders")(function* (
-        input: ListPurchaseOrdersInput,
+        input: Sent["listPurchaseOrders"],
       ) {
         const { limit, offset } = pageOf(input);
-        const where = [
-          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.type ? [sql`po.type = ${input.type}`] : []),
-          ...(input.category ? [sql`po.category = ${input.category}`] : []),
-          ...(input.status ? [sql`po.status = ${input.status}`] : []),
-          ...(input.outstandingOnly ? [sql`t.outstanding`] : []),
-          ...(input.salesOrderNo !== undefined
-            ? [sql`po.sales_order_no = ${input.salesOrderNo}`]
-            : []),
-          ...(input.orderedFrom ? [sql`po.order_date >= ${input.orderedFrom}::date`] : []),
-          ...(input.orderedTo ? [sql`po.order_date <= ${input.orderedTo}::date`] : []),
-        ];
+        const where = given(
+          input.supplierCode && sql`po.supplier_code = ${input.supplierCode}`,
+          input.type && sql`po.type = ${input.type}`,
+          input.category && sql`po.category = ${input.category}`,
+          input.status && sql`po.status = ${input.status}`,
+          input.outstandingOnly && sql`t.outstanding`,
+          input.salesOrderNo !== undefined && sql`po.sales_order_no = ${input.salesOrderNo}`,
+          input.orderedFrom && sql`po.order_date >= ${input.orderedFrom}::date`,
+          input.orderedTo && sql`po.order_date <= ${input.orderedTo}::date`,
+        );
         return yield* sql`
           ${summarySelect} WHERE ${sql.and(where)}
           ORDER BY po.order_date DESC, po.po_no DESC LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        `.pipe(readSummaries);
       });
 
       const pagePurchaseOrders = Effect.fn("PurchasingRepo.pagePurchaseOrders")(function* (
@@ -1014,16 +743,15 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const rows = yield* sql`
           ${summarySelect} WHERE ${sql.and(where)}
           ORDER BY ${paging.orderBy} LIMIT ${paging.limit}
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        `.pipe(readSummaries);
         return paging.page(rows);
       });
 
       const expectedOn = sql.literal(EXPECTED_ON("l"));
 
       /**
-       * The supplier invoice lines that bill PO line `l`, by its receipts or ahead of them, and
-       * the credit note lines against it: those settling a follow-up of it, or naming its PO when
-       * it is the only line there.
+       * What bills PO line `l`, by its receipts or ahead of them, and the credits against it: those
+       * settling a follow-up of it, or naming its PO when it is the only line there.
        */
       const billingLines = sql`
         SELECT il.invoice_id, il.quantity, il.value, false AS credit
@@ -1222,68 +950,44 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             LEFT JOIN flutes pfl ON pfl.code = pbm.flute_code
             WHERE ${sql.and(where)}
             ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
-          `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
+          `.pipe(
+          readBookLineRows,
+          Effect.map((lines) => lines.map((line) => new PurchaseOrderBookLine(line))),
+        );
       });
 
-      /** One order-book line, by id. */
-      const getBookLine = Effect.fn("PurchasingRepo.getBookLine")(function* (id: number) {
+      const setOnLine = Effect.fn("PurchasingRepo.setOnLine")(function* (
+        id: number,
+        columns: Statement.Fragment,
+      ) {
+        const rows = yield* sql`
+          UPDATE purchase_order_lines SET ${columns} WHERE id = ${id} RETURNING id
+        `.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* notFound("PurchaseOrderLine", id);
         const [line] = yield* listPurchaseOrderLines({ id, limit: 1 });
-        if (!line) return yield* notFound("PurchaseOrderLine", id);
-        return line;
+        return line ?? (yield* notFound("PurchaseOrderLine", id));
       });
 
       const setLineAcknowledged = Effect.fn("PurchasingRepo.setLineAcknowledged")(
         function* (input: { readonly id: number; readonly acknowledged: boolean }) {
-          const by = yield* actorId;
-          // Acknowledging again keeps the first acknowledgement's time and who recorded it.
-          const rows = yield* sql`
-          UPDATE purchase_order_lines SET
-            acknowledged_at = CASE WHEN ${input.acknowledged}
-                                   THEN coalesce(acknowledged_at, now()) END,
-            acknowledged_by = CASE WHEN ${input.acknowledged}
-                                   THEN coalesce(acknowledged_by, ${by}) END
-          WHERE id = ${input.id}
-          RETURNING id
-        `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* notFound("PurchaseOrderLine", input.id);
-          }
-          return yield* getBookLine(input.id);
+          const columns = input.acknowledged
+            ? sql`acknowledged_at = coalesce(acknowledged_at, now()),
+                  acknowledged_by = coalesce(acknowledged_by, ${yield* actorId})`
+            : sql`acknowledged_at = NULL, acknowledged_by = NULL`;
+          return yield* setOnLine(input.id, columns);
         },
       );
 
-      const setLineExpectedValue = Effect.fn("PurchasingRepo.setLineExpectedValue")(
-        function* (input: { readonly id: number; readonly expectedValue: number | null }) {
-          const rows = yield* sql`
-          UPDATE purchase_order_lines SET expected_value = ${input.expectedValue}
-          WHERE id = ${input.id}
-          RETURNING id
-        `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* notFound("PurchaseOrderLine", input.id);
-          }
-          return yield* getBookLine(input.id);
-        },
-      );
-
+      const setLineExpectedValue = (input: {
+        readonly id: number;
+        readonly expectedValue: number | null;
+      }) => setOnLine(input.id, sql`expected_value = ${input.expectedValue}`);
       /**
-       * Recompute a PO's status from its lines, stop asking the supplier for the rest of any that
-       * were cancelled, opened again or have come in full, and bill what it shipped straight to
-       * the customer for what arrived.
+       * A PO's status from its lines; also settles its "ask for the rest" follow-ups and bills what
+       * it shipped straight to the customer.
        */
       const refreshStatus = (poNo: number) =>
-        sql`
-          UPDATE purchase_orders po SET updated_at = now(), status = (
-            SELECT CASE
-              WHEN count(*) = 0 THEN 'open'
-              WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
-              WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
-              ELSE 'open' END
-            FROM purchase_order_lines l WHERE l.po_no = po.po_no)
-          WHERE po.po_no = ${poNo}
-        `.pipe(
-          Effect.orDie,
-          Effect.andThen(settleShortFollowUps(sql, poNo)),
+        refreshPoStatus(sql, poNo).pipe(
           Effect.andThen(orderLinesOfPo(sql, poNo)),
           Effect.flatMap((lines) => billArrived(sql, invoices, lines)),
         );
@@ -1292,25 +996,18 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         woNo: number | null | undefined,
       ) {
         if (woNo === null || woNo === undefined) return;
-        const [job] = yield* sql`
-          SELECT wo_no AS id, status = 'cancelled' AS cancelled FROM works_orders
-          WHERE wo_no = ${woNo}
-        `.pipe(
-          Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.Int, cancelled: Schema.Boolean }))),
-          Effect.orDie,
-        );
-        if (!job) return yield* notFound("WorksOrder", woNo);
+        const job = yield* sql`
+          SELECT status = 'cancelled' AS cancelled FROM works_orders WHERE wo_no = ${woNo}
+        `.pipe(rowsOf({ cancelled: Schema.Boolean }), oneOr(notFound("WorksOrder", woNo)));
         if (job.cancelled) {
           return yield* invalid(`Job ${woNo} is cancelled`);
         }
       });
 
       /**
-       * The mill scores a board line for job `woNo` buying board part `partId` is ordered
-       * with, when the caller does not say: the job's item's, when the part is the item's own
-       * mill grade at the sheet width the item is ordered on (its first component's sheet, as
-       * Board to order works it out). Empty otherwise, so a second component, an inner sleeve
-       * or another board takes none.
+       * The mill scores board part `partId` is ordered with for job `woNo`: its item's, when the
+       * part is the item's own grade at the width of its first component's sheet, as Board to order
+       * has it. So a second component, an inner sleeve or another board takes none.
        */
       const itemMillScores = Effect.fn("PurchasingRepo.itemMillScores")(function* (
         partId: number,
@@ -1331,41 +1028,22 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 THEN v.sheet_deckle_16ths
               ELSE coalesce(v.blank_width_16ths, 0) * greatest(coalesce(v.number_out_deckle, 1), 1)
                    + coalesce(v.trim_deckle_16ths, 0) END)
-        `.pipe(Effect.flatMap(decodeMillScores), Effect.orDie);
+        `.pipe(rowsOf({ scores: Schema.Array(Schema.Int) }));
         return row?.scores ?? [];
       });
 
-      const checkSalesOrder = Effect.fn("PurchasingRepo.checkSalesOrder")(function* (
-        orderNo: number | null | undefined,
-      ) {
-        if (orderNo === null || orderNo === undefined) return;
-        const rows = yield* sql`
-          SELECT order_no AS id FROM sales_orders WHERE order_no = ${orderNo}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (rows.length === 0) {
-          return yield* notFound("SalesOrder", orderNo);
-        }
-      });
-
-      const checkDeliveryAddress = Effect.fn("PurchasingRepo.checkDeliveryAddress")(function* (
-        id: number | null | undefined,
-      ) {
-        if (id === null || id === undefined) return;
-        const rows = yield* sql`SELECT id FROM delivery_addresses WHERE id = ${id}`.pipe(
-          Effect.flatMap(decodeIds),
-          Effect.orDie,
-        );
-        if (rows.length === 0) {
-          return yield* notFound("DeliveryAddress", id);
-        }
+      const checkDelivery = Effect.fn("PurchasingRepo.checkDelivery")(function* (input: {
+        readonly customerDeliveryAddressId?: number | null;
+        readonly salesOrderNo?: number | null;
+      }) {
+        const { customerDeliveryAddressId: address, salesOrderNo } = input;
+        yield* requireRecord(sql, "DeliveryAddress", ["delivery_addresses", "id"], address);
+        yield* requireRecord(sql, "SalesOrder", ["sales_orders", "order_no"], salesOrderNo);
       });
 
       /**
-       * The delivery address a PO delivered to the customer is kept with: `addressId` when
-       * one is named, else null for a back-to-back PO with a sales order, which then goes
-       * wherever that order goes (OrderlineBOX `podeladdress` D is a flag, not an address).
-       * Refused with neither, and when a back-to-back PO names an address of another
-       * customer than its order's.
+       * The delivery address a PO delivered to the customer keeps: null for a back-to-back PO with
+       * a sales order, which goes wherever that order goes.
        */
       const customerDeliveryOf = Effect.fn("PurchasingRepo.customerDeliveryOf")(function* (
         type: string,
@@ -1375,26 +1053,29 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const [order] =
           type === "back_to_back" && salesOrderNo !== null
             ? yield* sql`
-                SELECT customer_code AS "customerCode" FROM sales_orders
+                SELECT customer_code AS value FROM sales_orders
                 WHERE order_no = ${salesOrderNo}
-              `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie)
+              `.pipe(readStrings)
             : [];
         if (addressId === null) {
           if (order) return null;
           return yield* invalid("Delivering to the customer needs the customer's delivery address");
         }
-        const [address] = yield* sql`
-          SELECT customer_code AS "customerCode" FROM delivery_addresses WHERE id = ${addressId}
-        `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
-        if (!address) {
-          return yield* notFound("DeliveryAddress", addressId);
-        }
-        if (order && address.customerCode !== order.customerCode) {
+        const address = yield* sql`
+          SELECT customer_code AS value FROM delivery_addresses WHERE id = ${addressId}
+        `.pipe(readStrings, oneOr(notFound("DeliveryAddress", addressId)));
+        if (order && address.value !== order.value) {
           return yield* invalid(
             `That delivery address is not one of the customer's on order ${salesOrderNo}`,
           );
         }
         return addressId;
+      });
+
+      const findSupplier = Effect.fn("PurchasingRepo.findSupplier")(function* (code: string) {
+        return yield* sql`
+          SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
+        `.pipe(readSuppliers, oneOr(notFound("Supplier", code)));
       });
 
       const checkSupplierAddress = Effect.fn("PurchasingRepo.checkSupplierAddress")(function* (
@@ -1404,21 +1085,20 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         if (id === null || id === undefined) return;
         const rows = yield* sql`
           SELECT id FROM supplier_addresses WHERE id = ${id} AND supplier_code = ${supplierCode}
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (rows.length === 0) {
           return yield* invalid(`Supplier address ${id} is not an address of ${supplierCode}`);
         }
       });
 
-      /** The ft² of board on lines not yet on their PO. */
       const newBoardFt2 = Effect.fn("PurchasingRepo.newBoardFt2")(function* (
         lines: ReadonlyArray<PurchaseOrderLineToRaise>,
       ) {
-        const ids = lines.flatMap((line) => (line.partId === undefined ? [] : [line.partId]));
+        const ids = lines.flatMap((line) => line.partId ?? []);
         const areas = yield* sql`
           SELECT id, (deckle_16ths::numeric * chop_16ths / 256 / 144)::float8 AS "sheetFt2"
           FROM parts WHERE kind = 'board' AND id IN ${sql.in(ids.length > 0 ? ids : [0])}
-        `.pipe(Effect.flatMap(decodeSheetAreas), Effect.orDie);
+        `.pipe(rowsOf({ id: Schema.Int, sheetFt2: Schema.NullOr(Schema.Number) }));
         const ft2Of = new Map(areas.map((a) => [a.id, a.sheetFt2]));
         return sum(
           lines.map((line) => {
@@ -1429,10 +1109,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * The supplier's price per MSF for `ft2` of a board part, in the order's currency: the
-       * area band it falls in (the whole order's area, for a supplier whose breaks count that),
-       * of its own prices for the grade, else of its linked price book, as the review of the
-       * line has it. 0 when the supplier has no price for the grade.
+       * The supplier's price per MSF for `ft2` of a board part, in the order's currency: from its
+       * own bands for the grade, else its linked price book; 0 when it has none.
        */
       const supplierBoardPrice = Effect.fn("PurchasingRepo.supplierBoardPrice")(function* (
         supplierCode: string,
@@ -1443,11 +1121,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const [price] = yield* sql`
           SELECT sm.currency_code AS "currencyCode", su.board_breaks_per_order AS "breaksPerOrder",
                  ${sql.literal(PRICE_BOOK_CODE)} AS "priceBookCode",
-                 coalesce((SELECT json_agg(json_build_object(
-                             'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
-                             'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
-                           FROM supplier_material_price_bands b
-                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands,
+                 ${sql.literal(PRICE_BANDS)} AS bands,
                  m.grade, m.flute_code AS "fluteCode",
                  p.deckle_16ths AS "width16ths", p.chop_16ths AS "length16ths"
           FROM parts p
@@ -1455,7 +1129,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           JOIN supplier_materials sm ON sm.material_id = m.id
           JOIN suppliers su ON su.code = sm.supplier_code
           WHERE p.id = ${partId} AND su.code = ${supplierCode}
-        `.pipe(Effect.flatMap(decodeBoardPrices), Effect.orDie);
+        `.pipe(readBoardPrices);
         if (!price) return 0;
         const book =
           price.bands.length === 0 && price.priceBookCode !== null
@@ -1466,23 +1140,35 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * The due date proposed for a line entered without one: today plus the purchase lead
-       * time (PCKs014), or the next day we are open: goods can't come in while the plant is shut.
-       * `null` while the lead time is 0, as at RL Packaging.
+       * Today plus the purchase lead time (PCKs014), or the next day the plant is open to receive;
+       * null while the lead time is 0.
        */
       const proposedDueOn = sql`
         SELECT plant_open_day(current_date + purchase_lead_days)::text AS value FROM system_parameters
         WHERE purchase_lead_days > 0
       `.pipe(
-        Effect.flatMap(rowsOf(Schema.Struct({ value: Schema.String }))),
-        Effect.orDie,
+        readStrings,
         Effect.map((rows) => rows[0]?.value ?? null),
       );
 
-      /**
-       * Check a new line against the PO type and fill its defaults. Returns the row to insert
-       * (without po_no and line_no) and the sales order of a back-to-back line.
-       */
+      const findPart = (id: number) =>
+        sql`
+          SELECT id, part_no AS "partNo", kind, description, unit_code AS "unitCode",
+                 (deckle_16ths::numeric * chop_16ths / 256 / 144)::float8 AS "sheetFt2",
+                 material_id AS "materialId"
+          FROM parts WHERE id = ${id}
+        `.pipe(
+          readParts,
+          Effect.map(([part]) => part),
+        );
+
+      const defaultNominalOf = (supplierCode: string) =>
+        sql`SELECT default_nominal AS value FROM suppliers WHERE code = ${supplierCode}`.pipe(
+          readStrings,
+          Effect.map((rows) => rows[0]?.value ?? ""),
+        );
+
+      /** Checks a new line against the PO type and fills its defaults. */
       const resolveLine = Effect.fn("PurchasingRepo.resolveLine")(function* (
         type: PurchaseOrderType,
         supplierCode: string,
@@ -1490,30 +1176,27 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         line: PurchaseOrderLineToRaise,
         order: LineOrder,
       ) {
-        let part: typeof PartRow.Type | undefined;
-        if (line.partId !== undefined) {
-          [part] = yield* sql`
-            SELECT id, part_no AS "partNo", kind, description, unit_code AS "unitCode",
-                   (deckle_16ths::numeric * chop_16ths / 256 / 144)::float8 AS "sheetFt2",
-                   material_id AS "materialId"
-            FROM parts WHERE id = ${line.partId}
-          `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
-          if (!part) return yield* notFound("Part", line.partId);
+        let part = line.partId === undefined ? undefined : yield* findPart(line.partId);
+        if (line.partId !== undefined && !part) return yield* notFound("Part", line.partId);
+        const [soLine] =
+          line.salesOrderLineId === undefined
+            ? []
+            : yield* sql`
+                SELECT id, order_no AS "orderNo", part_id AS "partId", description
+                FROM sales_order_lines WHERE id = ${line.salesOrderLineId}
+              `.pipe(
+                rowsOf({
+                  id: Schema.Int,
+                  orderNo: Schema.Int,
+                  partId: Schema.Int,
+                  description: Schema.String,
+                }),
+              );
+        if (line.salesOrderLineId !== undefined && !soLine) {
+          return yield* notFound("SalesOrderLine", line.salesOrderLineId);
         }
-        let soLine: typeof SalesOrderLineRow.Type | undefined;
-        if (line.salesOrderLineId !== undefined) {
-          [soLine] = yield* sql`
-            SELECT id, order_no AS "orderNo", part_id AS "partId", description
-            FROM sales_order_lines WHERE id = ${line.salesOrderLineId}
-          `.pipe(Effect.flatMap(decodeSalesOrderLines), Effect.orDie);
-          if (!soLine) {
-            return yield* notFound("SalesOrderLine", line.salesOrderLineId);
-          }
-        }
-        const refuse = (message: string) => Effect.fail(invalid(message));
-
         if (type !== "tooling" && line.tooling !== undefined) {
-          return yield* refuse("Only tooling PO lines buy a die or print plates");
+          return yield* invalid("Only tooling PO lines buy a die or print plates");
         }
         let tooling: ResolvedToolingLine | null = null;
 
@@ -1523,94 +1206,58 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             (v) => v !== undefined && v.trim() !== "",
           )
         ) {
-          return yield* refuse("Only sundry lines carry expense coding");
+          return yield* invalid("Only sundry lines carry expense coding");
         }
         if (
           !takesPackDetails(type) &&
           (line.packSize !== undefined || (line.supplierRef ?? "").trim() !== "")
         ) {
-          return yield* refuse("Only bought-in product lines carry a pack size or supplier ref");
+          return yield* invalid("Only bought-in product lines carry a pack size or supplier ref");
         }
 
         let priceBasis: PurchasePriceBasis = line.priceBasis ?? "per_unit";
         let sheetFt2: number | null = null;
         let millScores16ths: ReadonlyArray<number> = [];
         let defaultPrice = 0;
-        let defaultUnit: string | undefined;
-        let packSize = line.packSize ?? null;
-        let supplierRef = line.supplierRef ?? "";
-        let expenseNominal = line.expenseNominal;
-        /**
-         * Defaults from the supplier's price on file for a bought-in or stocked sundry part
-         * (`supplier_part_prices`).
-         */
-        const fromPriceOnFile = (partId: number) =>
-          sql`
-            SELECT spp.price::float8 AS price, spp.unit_code AS "unitCode",
-                   spp.pack_size::float8 AS "packSize", spp.supplier_ref AS "supplierRef",
-                   su.currency_code AS "currencyCode"
-            FROM supplier_part_prices spp JOIN suppliers su ON su.code = spp.supplier_code
-            WHERE spp.supplier_code = ${supplierCode} AND spp.part_id = ${partId}
-          `.pipe(
-            Effect.flatMap(decodePriceOnFile),
-            Effect.orDie,
-            Effect.map(([onFile]) => {
-              if (!onFile) return { defaultPrice, defaultUnit, packSize, supplierRef };
-              // The price on file is per its own unit: it applies only in that unit.
-              const sameUnit = line.unitCode === undefined || line.unitCode === onFile.unitCode;
-              const price = convertPrice(
-                onFile.price,
-                order.rates(onFile.currencyCode),
-                order.currency,
-              );
-              return {
-                defaultPrice: sameUnit && price !== null ? roundPrice(price) : defaultPrice,
-                defaultUnit: sameUnit ? onFile.unitCode : defaultUnit,
-                packSize: line.packSize ?? onFile.packSize,
-                supplierRef: line.supplierRef ?? onFile.supplierRef,
-              };
-            }),
-          );
         switch (type) {
           case "board": {
             if (part?.kind === "roll") {
               // Chipboard rolls: bought by weight for general stock (docs/quoting.md).
               priceBasis = line.priceBasis ?? "per_ton";
               if (priceBasis !== "per_ton") {
-                return yield* refuse("Rolls are priced per ton");
+                return yield* invalid("Rolls are priced per ton");
               }
               if ((line.unitCode ?? ROLL_UNIT) !== ROLL_UNIT) {
-                return yield* refuse("Rolls are ordered by weight, in pounds (LB)");
+                return yield* invalid("Rolls are ordered by weight, in pounds (LB)");
               }
               if (line.worksOrderNo !== undefined) {
-                return yield* refuse("Rolls go to general stock, not to one job");
+                return yield* invalid("Rolls go to general stock, not to one job");
               }
               if (line.sheetFt2 !== undefined) {
-                return yield* refuse("A roll has no sheet area");
+                return yield* invalid("A roll has no sheet area");
               }
               break;
             }
             if (part?.kind !== "board") {
-              return yield* refuse("A board PO line needs a board or roll part");
+              return yield* invalid("A board PO line needs a board or roll part");
             }
             if (!Number.isInteger(line.quantity)) {
-              return yield* refuse("Board is ordered in whole sheets");
+              return yield* invalid("Board is ordered in whole sheets");
             }
             priceBasis = line.priceBasis ?? "per_msf";
             if (priceBasis !== "per_msf") {
-              return yield* refuse("Board is priced per MSF");
+              return yield* invalid("Board is priced per MSF");
             }
             // OrderlineBOX "INVALID MATERIAL ENTERED": only a grade the supplier supplies.
             if (part.materialId !== null) {
               const [grade] = yield* sql`
-                SELECT m.grade AS value,
-                       EXISTS (SELECT 1 FROM supplier_materials sm
+                SELECT EXISTS (SELECT 1 FROM supplier_materials sm
                                WHERE sm.supplier_code = ${supplierCode}
                                  AND sm.material_id = m.id AND sm.active) AS supplied
                 FROM materials m WHERE m.id = ${part.materialId}
-              `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+              `.pipe(rowsOf({ supplied: Schema.Boolean }));
               if (grade && !grade.supplied) {
-                return yield* refuse(
+                return yield* invalid(
                   `${supplierCode} does not supply ${describePartNo(part.partNo)}: add the grade to the supplier on Materials, or order it from a supplier that does`,
                 );
               }
@@ -1632,14 +1279,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
           case "stocked_product": {
             // Tape, wrap and the like: stocked, but no item of ours, so no version to check.
-            if (part?.kind === "other") {
-              ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
-                part.id,
-              ));
-              break;
-            }
+            if (part?.kind === "other") break;
             if (part?.kind !== "finished") {
-              return yield* refuse(
+              return yield* invalid(
                 "A stocked-product PO line needs a finished part or an other stocked part",
               );
             }
@@ -1654,10 +1296,10 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               LEFT JOIN spec_versions lv ON lv.spec_id = sp.id AND lv.version_no = sp.latest_version
               LEFT JOIN parts lp ON lp.spec_version_id = lv.id
               WHERE p.id = ${part.id}
-            `.pipe(Effect.flatMap(decodeBoughtIn), Effect.orDie);
+            `.pipe(readBoughtIn);
             // OrderlineBOX: "NOT A PURCHASED PRODUCT".
             if (!spec?.boughtIn || spec.boughtInType !== "receive_to_stock") {
-              return yield* refuse(
+              return yield* invalid(
                 `${part.partNo} is not a purchased product: its item is not bought in to receive to stock`,
               );
             }
@@ -1673,92 +1315,86 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 message: `${part.partNo} is not the latest version of the item; ${itemNumber(spec.specNo, spec.latestVersionNo)} is`,
               });
             }
-            ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
-              part.id,
-            ));
             break;
           }
           case "back_to_back": {
             if (!soLine) {
-              return yield* refuse("A back-to-back PO line needs the sales order line");
+              return yield* invalid("A back-to-back PO line needs the sales order line");
             }
             if (salesOrderNo !== null && soLine.orderNo !== salesOrderNo) {
-              return yield* refuse(
+              return yield* invalid(
                 `Sales order line ${soLine.id} is on order ${soLine.orderNo}, not ${salesOrderNo}`,
               );
             }
             if (part && part.id !== soLine.partId) {
-              return yield* refuse("The part must be the sales order line's part");
+              return yield* invalid("The part must be the sales order line's part");
             }
-            if (!part) {
-              [part] = yield* sql`
-                SELECT id, part_no AS "partNo", kind, description, unit_code AS "unitCode",
-                       NULL::float8 AS "sheetFt2", material_id AS "materialId"
-                FROM parts WHERE id = ${soLine.partId}
-              `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
-            }
-            // The supplier's price, unit, pack size and part reference on file fill blanks.
-            if (part) {
-              ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
-                part.id,
-              ));
-            }
+            part ??= yield* findPart(soLine.partId);
             break;
           }
           case "tooling": {
             if (line.tooling === undefined) {
-              return yield* refuse("A tooling PO line needs its die or print plates");
+              return yield* invalid("A tooling PO line needs its die or print plates");
             }
             if (part || line.salesOrderLineId !== undefined) {
-              return yield* refuse("A tooling PO line takes no part or order line");
+              return yield* invalid("A tooling PO line takes no part or order line");
             }
             tooling = yield* resolveToolingLine(sql, line.tooling);
-            if (expenseNominal === undefined) {
-              const [supplier] = yield* sql`
-                SELECT default_nominal AS "defaultNominal" FROM suppliers
-                WHERE code = ${supplierCode}
-              `.pipe(Effect.flatMap(decodeNominals), Effect.orDie);
-              expenseNominal = supplier?.defaultNominal ?? "";
-            }
             break;
           }
           case "sundry": {
             if (part && part.kind !== "other") {
-              return yield* refuse("A sundry PO line takes no part or an 'other' part");
+              return yield* invalid("A sundry PO line takes no part or an 'other' part");
             }
             if (!part && (line.description ?? "").trim() === "") {
-              return yield* refuse("A non-stocked line needs a description");
-            }
-            // A stocked part (ink, say) takes the supplier's price and unit on file. Sundry
-            // lines carry no pack size or supplier ref.
-            if (part) ({ defaultPrice, defaultUnit } = yield* fromPriceOnFile(part.id));
-            if (expenseNominal === undefined) {
-              const [supplier] = yield* sql`
-                SELECT default_nominal AS "defaultNominal" FROM suppliers
-                WHERE code = ${supplierCode}
-              `.pipe(Effect.flatMap(decodeNominals), Effect.orDie);
-              expenseNominal = supplier?.defaultNominal ?? "";
+              return yield* invalid("A non-stocked line needs a description");
             }
             break;
           }
         }
+        // Sundry lines carry no pack size or supplier ref.
+        const [onFile] =
+          type === "board" || !part
+            ? []
+            : yield* sql`
+                SELECT spp.price::float8 AS price, spp.unit_code AS "unitCode",
+                       spp.pack_size::float8 AS "packSize", spp.supplier_ref AS "supplierRef",
+                       su.currency_code AS "currencyCode"
+                FROM supplier_part_prices spp JOIN suppliers su ON su.code = spp.supplier_code
+                WHERE spp.supplier_code = ${supplierCode} AND spp.part_id = ${part.id}
+              `.pipe(readPricesOnFile);
+        // The price on file is per its own unit: it applies only in that unit.
+        const sameUnit =
+          onFile && (line.unitCode === undefined || line.unitCode === onFile.unitCode);
+        if (sameUnit) {
+          const price = convertPrice(
+            onFile.price,
+            order.rates(onFile.currencyCode),
+            order.currency,
+          );
+          if (price !== null) defaultPrice = roundPrice(price);
+        }
+        const packDetails = takesPackDetails(type) ? onFile : undefined;
+        const expenseNominal =
+          line.expenseNominal ??
+          (takesExpenseCoding(type) ? yield* defaultNominalOf(supplierCode) : "");
         if (type !== "board" && priceBasis !== "per_unit") {
-          return yield* refuse("Only board and roll lines are priced per MSF or per ton");
+          return yield* invalid("Only board and roll lines are priced per MSF or per ton");
         }
         if (line.discountPct !== undefined && line.discountPct > 100) {
-          return yield* refuse("A discount cannot exceed 100%");
+          return yield* invalid("A discount cannot exceed 100%");
         }
         const unitCode =
           priceBasis === "per_ton"
             ? ROLL_UNIT
-            : (line.unitCode ?? defaultUnit ?? part?.unitCode ?? "EAC");
+            : (line.unitCode ?? (sameUnit ? onFile.unitCode : part?.unitCode) ?? "EAC");
         yield* references.check("unitCode", "unit", unitCode);
         yield* checkWorksOrder(line.worksOrderNo);
         return {
           salesOrderNo: soLine?.orderNo ?? null,
           needIds: tooling?.needIds ?? [],
           row: {
-            ...(tooling === null ? {} : tooling.columns),
+            ...tooling?.columns,
             part_id: part?.id ?? null,
             description:
               line.description ??
@@ -1777,9 +1413,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             sales_order_line_id: line.salesOrderLineId ?? null,
             expense_department: (line.expenseDepartment ?? "").trim(),
             expense_cost_centre: (line.expenseCostCentre ?? "").trim(),
-            expense_nominal: (expenseNominal ?? "").trim(),
-            pack_size: packSize,
-            supplier_ref: supplierRef.trim(),
+            expense_nominal: expenseNominal.trim(),
+            pack_size: line.packSize ?? packDetails?.packSize ?? null,
+            supplier_ref: (line.supplierRef ?? packDetails?.supplierRef ?? "").trim(),
             job_operation_id: line.jobOperation?.id ?? null,
             step_qty_each: line.jobOperation?.qtyEach ?? 1,
             in_sheets: line.jobOperation?.inSheets ?? false,
@@ -1794,13 +1430,21 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           INSERT INTO purchase_order_lines ${sql.insert({ ...row, po_no: poNo, line_no: lineNo })}
           RETURNING id
         `.pipe(
-          Effect.flatMap(decodeIds),
-          Effect.orDie,
+          readIds,
           Effect.map((rows) => rows[0]!.id),
         );
 
+      const appendLine = (poNo: number, row: Record<string, unknown>) =>
+        sql`
+          SELECT coalesce(max(line_no), 0) + 1 AS value
+          FROM purchase_order_lines WHERE po_no = ${poNo}
+        `.pipe(
+          readNumbers,
+          Effect.flatMap((rows) => insertLine(poNo, rows[0]!.value, row)),
+        );
+
       const lockHeader = Effect.fn("PurchasingRepo.lockHeader")(function* (poNo: number) {
-        const [header] = yield* sql`
+        return yield* sql`
           SELECT po_no AS "poNo", type, supplier_code AS "supplierCode",
                  currency_code AS "currencyCode", exchange_rate::float8 AS "exchangeRate",
                  deliver_to AS "deliverTo",
@@ -1808,12 +1452,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                  sales_order_no AS "salesOrderNo", status, category,
                  to_char(printed_at, 'YYYY-MM-DD') AS "printedAt"
           FROM purchase_orders WHERE po_no = ${poNo} FOR UPDATE
-        `.pipe(Effect.flatMap(decodeHeaderLocks), Effect.orDie);
-        if (!header) return yield* notFound("PurchaseOrder", poNo);
-        return header;
+        `.pipe(readHeaderLocks, oneOr(notFound("PurchaseOrder", poNo)));
       });
 
-      /** A PO's currency, at its own rate when it has one, and the rates to convert into it at. */
       const orderMoney = (currencyCode: string, exchangeRate: number | null) =>
         buyingRates(sql).pipe(
           Effect.map((rates) => ({
@@ -1825,7 +1466,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           })),
         );
 
-      /** A PO as a line being added to it is priced for. */
       const orderAddedTo = Effect.fn("PurchasingRepo.orderAddedTo")(function* (
         header: typeof HeaderLockRow.Type,
         line: PurchaseOrderLineToRaise,
@@ -1859,11 +1499,11 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           JOIN suppliers su ON su.code = po.supplier_code
           WHERE l.id IN ${sql.in(ids)}
           FOR UPDATE OF l
-        `.pipe(Effect.flatMap(decodeLineLocks), Effect.orDie);
+        `.pipe(readLineLocks);
 
       /**
-       * Passes work back from a supplier on to its job: the step it was for is booked and, once
-       * the line is complete, done; a job whose whole item was bought is completed.
+       * Work back from a supplier goes on to its job: the step is booked and, once the line is
+       * complete, done; a job whose whole item was bought is completed.
        */
       const passOnReturn = (
         line: typeof LineLockRow.Type,
@@ -1885,8 +1525,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
 
       const lockLine = Effect.fn("PurchasingRepo.lockLine")(function* (id: number) {
         const [line] = yield* lockLines([id]);
-        if (!line) return yield* notFound("PurchaseOrderLine", id);
-        return line;
+        return line ?? (yield* notFound("PurchaseOrderLine", id));
       });
 
       /** A printed order is locked against changes until it is unlocked (PCKs016). */
@@ -1894,14 +1533,12 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         printedAt === null
           ? Effect.void
           : Effect.fail(
-              invalidState(
-                "PurchaseOrder",
+              refuseOrder(
                 poNo,
                 `PO ${poNo} was printed on ${printedAt} and is locked: unlock it before changing it`,
               ),
             );
 
-      /** Refuses a save of a PO's own fields or charges made over a colleague's (`Opened`). */
       const refuseOrderChanged = Effect.fn("PurchasingRepo.refuseOrderChanged")(function* (
         poNo: number,
         saving: { readonly opened?: Readonly<Record<string, unknown>> | undefined },
@@ -1914,65 +1551,53 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         );
       });
 
-      const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(
-        function* (input: CreatePurchaseOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          const [supplier] = yield* sql`
-            SELECT code, currency_code AS "currencyCode", inactive
-            FROM suppliers WHERE code = ${input.supplierCode}
-          `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
-          if (!supplier) {
-            return yield* notFound("Supplier", input.supplierCode);
-          }
-          if (supplier.inactive) {
-            return yield* invalidState("Supplier", supplier.code, "The supplier is inactive");
-          }
-          yield* checkSupplierAddress(supplier.code, input.supplierAddressId);
-          const deliverTo = input.deliverTo ?? "company";
-          yield* checkDeliveryAddress(input.customerDeliveryAddressId);
-          yield* checkSalesOrder(input.salesOrderNo);
-          const currencyCode = input.currencyCode ?? supplier.currencyCode;
-          yield* references.check("currencyCode", "currency", currencyCode);
-          if (input.exchangeRate !== undefined && currencyCode === HOME_CURRENCY) {
-            return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
-          }
+      const createPurchaseOrder = Effect.fn("PurchasingRepo.createPurchaseOrder")(function* (
+        input: CreatePurchaseOrderInput,
+      ) {
+        yield* holdNumbers(sql, "purchase");
+        const supplier = yield* findSupplier(input.supplierCode);
+        if (supplier.inactive) {
+          return yield* invalidState("Supplier", supplier.code, "The supplier is inactive");
+        }
+        yield* checkSupplierAddress(supplier.code, input.supplierAddressId);
+        const deliverTo = input.deliverTo ?? "company";
+        yield* checkDelivery(input);
+        const currencyCode = input.currencyCode ?? supplier.currencyCode;
+        yield* references.check("currencyCode", "currency", currencyCode);
+        if (input.exchangeRate !== undefined && currencyCode === HOME_CURRENCY) {
+          return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
+        }
 
-          const order: LineOrder = {
-            ...(yield* orderMoney(currencyCode, input.exchangeRate ?? null)),
-            boardFt2: newBoardFt2(input.lines ?? []),
-          };
-          let salesOrderNo = input.salesOrderNo ?? null;
-          const rows: Array<Record<string, unknown>> = [];
-          const needsOf: Array<ReadonlyArray<number>> = [];
-          for (const line of input.lines ?? []) {
-            const resolved = yield* resolveLine(
-              input.type,
-              supplier.code,
-              salesOrderNo,
-              line,
-              order,
-            );
-            if (input.type === "back_to_back") salesOrderNo ??= resolved.salesOrderNo;
-            rows.push(resolved.row);
-            needsOf.push(resolved.needIds);
-          }
-          const needIds = needsOf.flat();
-          if (new Set(needIds).size !== needIds.length) {
-            return yield* invalid("The same tooling to order is on two lines");
-          }
+        const order: LineOrder = {
+          ...(yield* orderMoney(currencyCode, input.exchangeRate ?? null)),
+          boardFt2: newBoardFt2(input.lines ?? []),
+        };
+        let salesOrderNo = input.salesOrderNo ?? null;
+        const rows: Array<Record<string, unknown>> = [];
+        const needsOf: Array<ReadonlyArray<number>> = [];
+        for (const line of input.lines ?? []) {
+          const resolved = yield* resolveLine(input.type, supplier.code, salesOrderNo, line, order);
+          if (input.type === "back_to_back") salesOrderNo ??= resolved.salesOrderNo;
+          rows.push(resolved.row);
+          needsOf.push(resolved.needIds);
+        }
+        const needIds = needsOf.flat();
+        if (new Set(needIds).size !== needIds.length) {
+          return yield* invalid("The same tooling to order is on two lines");
+        }
 
-          // Decided once the lines have named the sales order a back-to-back PO is for.
-          const customerDeliveryAddressId =
-            deliverTo === "customer"
-              ? yield* customerDeliveryOf(
-                  input.type,
-                  salesOrderNo,
-                  input.customerDeliveryAddressId ?? null,
-                )
-              : (input.customerDeliveryAddressId ?? null);
+        // Decided once the lines have named the sales order a back-to-back PO is for.
+        const customerDeliveryAddressId =
+          deliverTo === "customer"
+            ? yield* customerDeliveryOf(
+                input.type,
+                salesOrderNo,
+                input.customerDeliveryAddressId ?? null,
+              )
+            : (input.customerDeliveryAddressId ?? null);
 
-          const poNo = yield* sequences.next("purchase");
-          yield* sql`
+        const poNo = yield* sequences.next("purchase");
+        yield* sql`
             INSERT INTO purchase_orders ${sql.insert({
               po_no: poNo,
               type: input.type,
@@ -1988,30 +1613,24 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               created_by: yield* actorId,
               ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
             })}
-          `.pipe(Effect.orDie);
-          for (const [index, row] of rows.entries()) {
-            const lineId = yield* insertLine(poNo, index + 1, row);
-            if (needsOf[index]!.length > 0) yield* attachNeeds(sql, lineId, needsOf[index]!);
-          }
-          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        for (const [index, row] of rows.entries()) {
+          const lineId = yield* insertLine(poNo, index + 1, row);
+          if (needsOf[index]!.length > 0) yield* attachNeeds(sql, lineId, needsOf[index]!);
+        }
+        return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
       /**
-       * The supplier a PO is moved to, when it can still move: never sent, nothing received or
-       * billed. Its prices are kept, never converted, so they must be in the new one's currency.
+       * The supplier a PO can still move to. Its prices are kept, never converted, so they must be
+       * in the new one's currency.
        */
       const supplierToMoveTo = Effect.fn("PurchasingRepo.supplierToMoveTo")(function* (
         header: typeof HeaderLockRow.Type,
         code: string,
       ) {
-        const refuse = (message: string) => invalidState("PurchaseOrder", header.poNo, message);
-        const [supplier] = yield* sql`
-          SELECT code, currency_code AS "currencyCode", inactive FROM suppliers WHERE code = ${code}
-        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
-        if (!supplier) return yield* notFound("Supplier", code);
+        const refuse = (message: string) => refuseOrder(header.poNo, message);
+        const supplier = yield* findSupplier(code);
         if (supplier.inactive) return yield* refuse(`${supplier.code} is inactive`);
         const order = yield* getPurchaseOrder(header.poNo);
         const lines = order.lines.filter((l) => l.status !== "cancelled");
@@ -2049,68 +1668,60 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         return supplier;
       });
 
-      const updatePurchaseOrder = Effect.fn("PurchasingRepo.updatePurchaseOrder")(
-        function* (input: UpdatePurchaseOrderInput) {
-          const header = yield* lockHeader(input.poNo);
-          yield* refuseWhilePrinted(header.poNo, header.printedAt);
-          yield* refuseOrderChanged(input.poNo, input);
-          const supplier =
-            input.supplierCode === undefined || input.supplierCode === header.supplierCode
-              ? null
-              : yield* supplierToMoveTo(header, input.supplierCode);
-          yield* checkSupplierAddress(
-            supplier?.code ?? header.supplierCode,
-            input.supplierAddressId,
+      const updatePurchaseOrder = Effect.fn("PurchasingRepo.updatePurchaseOrder")(function* (
+        input: Sent["updatePurchaseOrder"],
+      ) {
+        const header = yield* lockHeader(input.poNo);
+        yield* refuseWhilePrinted(header.poNo, header.printedAt);
+        yield* refuseOrderChanged(input.poNo, input);
+        const supplier =
+          input.supplierCode === undefined || input.supplierCode === header.supplierCode
+            ? null
+            : yield* supplierToMoveTo(header, input.supplierCode);
+        yield* checkSupplierAddress(supplier?.code ?? header.supplierCode, input.supplierAddressId);
+        const deliverTo = input.deliverTo ?? header.deliverTo;
+        yield* checkDelivery(input);
+        const currencyCode = supplier?.currencyCode ?? header.currencyCode;
+        const patch: Record<string, unknown> = {
+          // The address was the other supplier's.
+          ...(supplier && { supplier_code: supplier.code, supplier_address_id: null }),
+          ...(currencyCode !== header.currencyCode && {
+            currency_code: currencyCode,
+            exchange_rate: null,
+          }),
+          ...columnsOf({
+            notes: input.notes,
+            supplierAddressId: input.supplierAddressId,
+            deliverTo: input.deliverTo,
+            salesOrderNo: input.salesOrderNo,
+            exchangeRate: input.exchangeRate,
+          }),
+        };
+        if (
+          deliverTo === "customer" &&
+          (input.deliverTo !== undefined ||
+            input.customerDeliveryAddressId !== undefined ||
+            input.salesOrderNo !== undefined)
+        ) {
+          patch.customer_delivery_address_id = yield* customerDeliveryOf(
+            header.type,
+            input.salesOrderNo === undefined ? header.salesOrderNo : input.salesOrderNo,
+            input.customerDeliveryAddressId === undefined
+              ? header.customerDeliveryAddressId
+              : input.customerDeliveryAddressId,
           );
-          const deliverTo = input.deliverTo ?? header.deliverTo;
-          yield* checkDeliveryAddress(input.customerDeliveryAddressId);
-          yield* checkSalesOrder(input.salesOrderNo);
-          const patch: Record<string, unknown> = {};
-          const currencyCode = supplier?.currencyCode ?? header.currencyCode;
-          if (supplier) {
-            patch.supplier_code = supplier.code;
-            // The address was the other supplier's.
-            patch.supplier_address_id = null;
-            if (currencyCode !== header.currencyCode) {
-              patch.currency_code = currencyCode;
-              patch.exchange_rate = null;
-            }
-          }
-          if (
-            deliverTo === "customer" &&
-            (input.deliverTo !== undefined ||
-              input.customerDeliveryAddressId !== undefined ||
-              input.salesOrderNo !== undefined)
-          ) {
-            // The address it names, or already has; null follows its sales order.
-            patch.customer_delivery_address_id = yield* customerDeliveryOf(
-              header.type,
-              input.salesOrderNo === undefined ? header.salesOrderNo : input.salesOrderNo,
-              input.customerDeliveryAddressId === undefined
-                ? header.customerDeliveryAddressId
-                : input.customerDeliveryAddressId,
-            );
-          } else if (input.customerDeliveryAddressId !== undefined) {
-            patch.customer_delivery_address_id = input.customerDeliveryAddressId;
-          } else if (input.deliverTo !== undefined && header.deliverTo === "customer") {
-            // Off the customer's address: a later switch back starts from the order's again.
-            patch.customer_delivery_address_id = null;
-          }
-          if (input.notes !== undefined) patch.notes = input.notes;
-          if (input.supplierAddressId !== undefined) {
-            patch.supplier_address_id = input.supplierAddressId;
-          }
-          if (input.deliverTo !== undefined) patch.deliver_to = input.deliverTo;
-          if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
-          if (input.exchangeRate !== undefined) {
-            if (input.exchangeRate !== null && currencyCode === HOME_CURRENCY) {
-              return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
-            }
-            patch.exchange_rate = input.exchangeRate;
-          }
-          // A supplier's invoice counts in Canadian dollars at its PO's rate.
-          if ("exchange_rate" in patch && patch.exchange_rate !== header.exchangeRate) {
-            const [counted] = yield* sql<{ invoiceNo: string }>`
+        } else if (input.customerDeliveryAddressId !== undefined) {
+          patch.customer_delivery_address_id = input.customerDeliveryAddressId;
+        } else if (input.deliverTo !== undefined && header.deliverTo === "customer") {
+          // Off the customer's address: a later switch back starts from the order's again.
+          patch.customer_delivery_address_id = null;
+        }
+        if (input.exchangeRate != null && currencyCode === HOME_CURRENCY) {
+          return yield* invalid(`A ${HOME_CURRENCY} purchase order takes no exchange rate`);
+        }
+        // A supplier's invoice counts in Canadian dollars at its PO's rate.
+        if ("exchange_rate" in patch && patch.exchange_rate !== header.exchangeRate) {
+          const [counted] = yield* sql<{ invoiceNo: string }>`
               SELECT pi.invoice_no AS "invoiceNo"
               FROM purchase_invoices pi
               JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
@@ -2119,28 +1730,24 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               WHERE coalesce(l.po_no, il.charge_po_no) = ${input.poNo}
                 AND pi.accounting_date < open_period_start()
               ORDER BY pi.id LIMIT 1
-            `.pipe(Effect.orDie);
-            if (counted) {
-              return yield* invalidState(
-                "PurchaseOrder",
-                input.poNo,
-                `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
-              );
-            }
+            `;
+          if (counted) {
+            return yield* refuseOrder(
+              input.poNo,
+              `Supplier invoice ${counted.invoiceNo} counts at PO ${input.poNo}'s exchange rate in a closed accounting period, so the rate stays`,
+            );
           }
-          if (Object.keys(patch).length > 0) {
-            yield* sql`
+        }
+        if (Object.keys(patch).length > 0) {
+          yield* sql`
               UPDATE purchase_orders SET ${sql.update(patch)}, updated_at = now()
               WHERE po_no = ${input.poNo}
-            `.pipe(Effect.orDie);
-          }
-          return yield* getPurchaseOrder(input.poNo);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+        }
+        return yield* getPurchaseOrder(input.poNo);
+      }, atomic(sql));
 
-      /** Every charge the PO is to have, in place of what it has. */
+      /** Replaces all the PO's charges. */
       const setPurchaseOrderCharges = Effect.fn("PurchasingRepo.setPurchaseOrderCharges")(
         function* (
           poNo: number,
@@ -2150,14 +1757,14 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           const header = yield* lockHeader(poNo);
           yield* refuseWhilePrinted(header.poNo, header.printedAt);
           yield* refuseOrderChanged(poNo, { opened });
-          const refuse = (message: string) => invalidState("PurchaseOrder", poNo, message);
+          const refuse = (message: string) => refuseOrder(poNo, message);
           if (header.status === "cancelled") {
             return yield* refuse(`PO ${poNo} is cancelled: it takes no charges`);
           }
           // Locked, then read in a later statement: an invoice billing one locks it as well.
           yield* sql`
             SELECT id FROM purchase_order_charges WHERE po_no = ${poNo} ORDER BY id FOR UPDATE
-          `.pipe(Effect.orDie);
+          `;
           const had = (yield* getPurchaseOrder(poNo)).charges;
           const kept = charges.map((charge) => had.find((c) => c.id === charge.id));
           const missing = charges.find((c, i) => c.id !== undefined && !kept[i]);
@@ -2178,31 +1785,15 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               );
             }
           }
-          const [supplier] = yield* sql`
-            SELECT default_nominal AS value FROM suppliers WHERE code = ${header.supplierCode}
-          `.pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ value: Schema.String }))),
-            ),
-            Effect.orDie,
-          );
+          const defaultNominal = yield* defaultNominalOf(header.supplierCode);
           const typeNominals = yield* sql`
             SELECT code, coalesce(attributes ->> 'nominal', '') AS nominal
             FROM reference_codes WHERE kind = 'supplier_charge'
-          `.pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(
-                Schema.Array(Schema.Struct({ code: Schema.String, nominal: Schema.String })),
-              ),
-            ),
-            Effect.orDie,
-          );
+          `.pipe(rowsOf({ code: Schema.String, nominal: Schema.String }));
           const stay = new Set(charges.flatMap((c) => c.id ?? []));
           const gone = had.filter((c) => !stay.has(c.id)).map((c) => c.id);
           if (gone.length > 0) {
-            yield* sql`DELETE FROM purchase_order_charges WHERE id IN ${sql.in(gone)}`.pipe(
-              Effect.orDie,
-            );
+            yield* sql`DELETE FROM purchase_order_charges WHERE id IN ${sql.in(gone)}`;
           }
           for (const [i, charge] of charges.entries()) {
             const old = kept[i];
@@ -2215,55 +1806,45 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               charge.nominal?.trim() ??
               // Its own while it is the same kind of charge; another kind brings another account.
               (old?.chargeType === chargeType ? old.nominal : undefined) ??
-              (typeNominals.find((t) => t.code === chargeType)?.nominal || supplier!.value);
+              (typeNominals.find((t) => t.code === chargeType)?.nominal || defaultNominal);
             const row = {
               charge_type: chargeType,
               description: charge.description.trim(),
               value: qty(charge.value),
               nominal,
             };
-            yield* (
-              old
-                ? sql`UPDATE purchase_order_charges SET ${sql.update(row)} WHERE id = ${old.id}`
-                : sql`INSERT INTO purchase_order_charges
-                    ${sql.insert({ ...row, po_no: poNo, created_by: yield* actorId })}`
-            ).pipe(Effect.orDie);
+            yield* old
+              ? sql`UPDATE purchase_order_charges SET ${sql.update(row)} WHERE id = ${old.id}`
+              : sql`INSERT INTO purchase_order_charges
+                  ${sql.insert({ ...row, po_no: poNo, created_by: yield* actorId })}`;
           }
-          yield* sql`UPDATE purchase_orders SET updated_at = now() WHERE po_no = ${poNo}`.pipe(
-            Effect.orDie,
-          );
+          yield* sql`UPDATE purchase_orders SET updated_at = now() WHERE po_no = ${poNo}`;
           return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
       );
 
-      const addPurchaseOrderLine = Effect.fn("PurchasingRepo.addPurchaseOrderLine")(
-        function* (poNo: number, line: PurchaseOrderLineToRaise) {
-          const header = yield* lockHeader(poNo);
-          yield* refuseWhilePrinted(header.poNo, header.printedAt);
-          const resolved = yield* resolveLine(
-            header.type as PurchaseOrderType,
-            header.supplierCode,
-            header.salesOrderNo,
-            line,
-            yield* orderAddedTo(header, line),
-          );
-          const [next] = yield* sql`
-            SELECT coalesce(max(line_no), 0) + 1 AS value
-            FROM purchase_order_lines WHERE po_no = ${poNo}
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-          const id = yield* insertLine(poNo, next!.value, resolved.row);
-          if (resolved.needIds.length > 0) yield* attachNeeds(sql, id, resolved.needIds);
-          yield* refreshStatus(poNo);
-          return yield* findLine(id).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+      const addPurchaseOrderLine = Effect.fn("PurchasingRepo.addPurchaseOrderLine")(function* (
+        poNo: number,
+        line: PurchaseOrderLineToRaise,
+      ) {
+        const header = yield* lockHeader(poNo);
+        yield* refuseWhilePrinted(header.poNo, header.printedAt);
+        const resolved = yield* resolveLine(
+          header.type,
+          header.supplierCode,
+          header.salesOrderNo,
+          line,
+          yield* orderAddedTo(header, line),
+        );
+        const id = yield* appendLine(poNo, resolved.row);
+        if (resolved.needIds.length > 0) yield* attachNeeds(sql, id, resolved.needIds);
+        yield* refreshStatus(poNo);
+        return yield* findLine(id).pipe(Effect.orDie);
+      }, atomic(sql));
 
       const updatePurchaseOrderLine = Effect.fn("PurchasingRepo.updatePurchaseOrderLine")(
-        function* (input: UpdatePurchaseOrderLineInput) {
+        function* (input: Sent["updatePurchaseOrderLine"]) {
           const line = yield* lockLine(input.id);
           const key = String(line.id);
           // The job a sundry is bought for is our own costing, and is not on the supplier's copy.
@@ -2288,7 +1869,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             );
           }
           if (line.status === "cancelled") {
-            return yield* invalidState("PurchaseOrderLine", key, "The line is cancelled");
+            return yield* refuseLine(line.id, "The line is cancelled");
           }
           if (
             line.jobOperationId !== null &&
@@ -2297,7 +1878,21 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           ) {
             return yield* invalid("An outwork line stays with the job it was raised for");
           }
-          const patch: Record<string, unknown> = {};
+          const patch = columnsOf({
+            quantity: input.quantity,
+            sheetFt2: input.sheetFt2,
+            discountPct: input.discountPct,
+            expenseDepartment: input.expenseDepartment?.trim(),
+            expenseCostCentre: input.expenseCostCentre?.trim(),
+            expenseNominal: input.expenseNominal?.trim(),
+            packSize: input.packSize,
+            supplierRef: input.supplierRef?.trim(),
+            description: input.description,
+            unitCode: input.unitCode,
+            price: input.price,
+            dueOn: input.dueOn,
+            worksOrderNo: input.worksOrderNo,
+          });
           const quantity = input.quantity ?? line.quantity;
           if (input.quantity !== undefined) {
             if (input.quantity < line.receivedQty) {
@@ -2308,15 +1903,12 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             if (line.partKind === "board" && !Number.isInteger(input.quantity)) {
               return yield* invalid("Board is ordered in whole sheets");
             }
-            patch.quantity = input.quantity;
           }
           if (line.status === "complete") {
-            // Changing the quantity of a complete line never reopens it by accident.
             if (input.quantity !== undefined || input.reopen) {
               if (!input.reopen || quantity <= line.receivedQty) {
-                return yield* invalidState(
-                  "PurchaseOrderLine",
-                  key,
+                return yield* refuseLine(
+                  line.id,
                   "The line is complete: pass reopen with a quantity above the received quantity",
                 );
               }
@@ -2326,7 +1918,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               yield* sql`
                 UPDATE goods_receipt_lines SET mark_complete = false
                 WHERE po_line_id = ${line.id} AND mark_complete
-              `.pipe(Effect.orDie);
+              `;
             }
           } else if (input.quantity !== undefined) {
             if (line.receivedQty > 0 && quantity <= line.receivedQty) {
@@ -2336,52 +1928,31 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               patch.status = line.receivedQty > 0 ? "part_received" : "open";
             }
           }
-          if (input.sheetFt2 !== undefined) {
-            if (line.priceBasis !== "per_msf") {
-              return yield* invalid("Only lines priced per MSF have a sheet area");
-            }
-            patch.sheet_ft2 = input.sheetFt2;
+          if (input.sheetFt2 !== undefined && line.priceBasis !== "per_msf") {
+            return yield* invalid("Only lines priced per MSF have a sheet area");
           }
           if (line.priceBasis === "per_ton") {
             if (input.unitCode !== undefined && input.unitCode !== ROLL_UNIT) {
               return yield* invalid("Rolls are ordered by weight, in pounds (LB)");
             }
-            if (input.worksOrderNo !== undefined && input.worksOrderNo !== null) {
+            if (input.worksOrderNo != null) {
               return yield* invalid("Rolls go to general stock, not to one job");
             }
           }
-          if (input.discountPct !== undefined) {
-            if (input.discountPct > 100) {
-              return yield* invalid("A discount cannot exceed 100%");
-            }
-            patch.discount_pct = input.discountPct;
+          if (input.discountPct !== undefined && input.discountPct > 100) {
+            return yield* invalid("A discount cannot exceed 100%");
           }
-          const expense = {
-            expense_department: input.expenseDepartment,
-            expense_cost_centre: input.expenseCostCentre,
-            expense_nominal: input.expenseNominal,
-          };
-          for (const [column, value] of Object.entries(expense)) {
-            if (value === undefined) continue;
-            if (!takesExpenseCoding(line.poType) && value.trim() !== "") {
-              return yield* invalid("Only sundry lines carry expense coding");
-            }
-            patch[column] = value.trim();
+          if (
+            !takesExpenseCoding(line.poType) &&
+            (patch.expense_department || patch.expense_cost_centre || patch.expense_nominal)
+          ) {
+            return yield* invalid("Only sundry lines carry expense coding");
           }
-          if (input.packSize !== undefined || input.supplierRef !== undefined) {
-            const setting = (input.packSize ?? null) !== null || (input.supplierRef ?? "") !== "";
-            if (setting && !takesPackDetails(line.poType)) {
-              return yield* invalid(
-                "Only bought-in product lines carry a pack size or supplier ref",
-              );
-            }
-            if (input.packSize !== undefined) patch.pack_size = input.packSize;
-            if (input.supplierRef !== undefined) patch.supplier_ref = input.supplierRef.trim();
+          if (!takesPackDetails(line.poType) && (input.packSize != null || input.supplierRef)) {
+            return yield* invalid("Only bought-in product lines carry a pack size or supplier ref");
           }
           yield* references.check("unitCode", "unit", input.unitCode);
           yield* checkWorksOrder(input.worksOrderNo);
-          if (input.description !== undefined) patch.description = input.description;
-          if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
           // Counted another way (1 LOT for 1,000 boxes), an outwork line still covers as much
           // of its job step.
           if (
@@ -2394,30 +1965,18 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             }
             patch.step_qty_each = (line.quantity * line.stepQtyEach) / quantity;
           }
-          if (input.price !== undefined) patch.price = input.price;
-          if (input.dueOn !== undefined) patch.due_on = input.dueOn;
-          if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
-          // A line given another job goes with that job's item code when next printed. A sundry has none.
-          if (
-            input.worksOrderNo !== undefined &&
-            input.worksOrderNo !== line.worksOrderNo &&
-            line.poType !== "sundry"
-          ) {
-            patch.sent_item_code = null;
-          }
-          // A board line moved to another job takes that job's item's mill scores.
           let millScores: ReadonlyArray<number> = line.millScores16ths;
-          if (
-            input.worksOrderNo !== undefined &&
-            input.worksOrderNo !== line.worksOrderNo &&
-            line.priceBasis === "per_msf" &&
-            line.partId !== null
-          ) {
-            millScores =
-              input.worksOrderNo === null
-                ? []
-                : yield* itemMillScores(line.partId, input.worksOrderNo);
-            patch.mill_scores_16ths = [...millScores];
+          if (input.worksOrderNo !== undefined && input.worksOrderNo !== line.worksOrderNo) {
+            // It goes with the new job's item code when next printed. A sundry has none.
+            if (line.poType !== "sundry") patch.sent_item_code = null;
+            // A board line takes the new job's item's mill scores.
+            if (line.priceBasis === "per_msf" && line.partId !== null) {
+              millScores =
+                input.worksOrderNo === null
+                  ? []
+                  : yield* itemMillScores(line.partId, input.worksOrderNo);
+              patch.mill_scores_16ths = [...millScores];
+            }
           }
           if (input.withMillScores !== undefined) {
             if (millScores.length === 0) {
@@ -2432,9 +1991,8 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               return yield* invalid("Only tooling PO lines buy a die or print plates");
             }
             if (line.receivedQty > 0) {
-              return yield* invalidState(
-                "PurchaseOrderLine",
-                key,
+              return yield* refuseLine(
+                line.id,
                 "The die or plates came in already: change the tooling record instead",
               );
             }
@@ -2445,10 +2003,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_order_lines SET ${sql.update(patch)} WHERE id = ${line.id}
-            `.pipe(
-              Effect.orDie,
-              tellingLateArrivals(sql, input.dueOn === undefined ? [] : [line.id]),
-            );
+            `.pipe(tellingLateArrivals(sql, input.dueOn === undefined ? [] : [line.id]));
             yield* refreshStatus(line.poNo);
             // Cut down to what has already come back: the line, and its step, are done.
             if (patch.status === "complete") {
@@ -2457,21 +2012,20 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
           return yield* findLine(line.id).pipe(Effect.orDie);
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
       );
 
       const completePurchaseOrderLine = Effect.fn("PurchasingRepo.completePurchaseOrderLine")(
         function* (id: number, askForRest = true) {
           const line = yield* lockLine(id);
           if (line.status === "cancelled") {
-            return yield* invalidState("PurchaseOrderLine", id, "The line is cancelled");
+            return yield* refuseLine(id, "The line is cancelled");
           }
           if (line.status !== "complete") {
             yield* sql`
               UPDATE purchase_order_lines SET status = 'complete', completed_at = now()
               WHERE id = ${id}
-            `.pipe(Effect.orDie);
+            `;
             if (askForRest) {
               yield* flagIfShort({
                 ...line,
@@ -2487,16 +2041,14 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
           return yield* findLine(id).pipe(Effect.orDie);
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
       );
 
       const cancelPurchaseOrderLine = Effect.fn("PurchasingRepo.cancelPurchaseOrderLine")(
         function* (id: number) {
           const line = yield* lockLine(id);
           if (line.receivedQty > 0) {
-            return yield* invalidState(
-              "PurchaseOrderLine",
+            return yield* refuseLine(
               id,
               `${line.receivedQty} has been received; complete the line instead`,
             );
@@ -2505,23 +2057,21 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             yield* sql`
               UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
               WHERE id = ${id}
-            `.pipe(Effect.orDie);
+            `;
             yield* refreshStatus(line.poNo);
           }
           return yield* findLine(id).pipe(Effect.orDie);
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
       );
 
       const getGoodsReceipt = Effect.fn("PurchasingRepo.getGoodsReceipt")(function* (
         grnNo: number,
       ) {
-        const [summary] = yield* sql`${receiptSelect} WHERE g.grn_no = ${grnNo}`.pipe(
-          Effect.flatMap(decodeReceiptSummaries),
-          Effect.orDie,
+        const summary = yield* sql`${receiptSelect} WHERE g.grn_no = ${grnNo}`.pipe(
+          readReceiptSummaries,
+          oneOr(notFound("GoodsReceipt", grnNo)),
         );
-        if (!summary) return yield* notFound("GoodsReceipt", grnNo);
         const lines = yield* sql`
           SELECT gl.id, gl.po_line_id AS "poLineId", l.line_no AS "lineNo",
                  l.part_id AS "partId", pt.part_no AS "partNo", l.description,
@@ -2534,36 +2084,19 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           LEFT JOIN parts pt ON pt.id = l.part_id
           WHERE gl.grn_no = ${grnNo}
           ORDER BY l.line_no, gl.id
-        `.pipe(Effect.flatMap(decodeReceiptLines), Effect.orDie);
-        return new GoodsReceipt({
-          grnNo: summary.grnNo,
-          poNo: summary.poNo,
-          supplierCode: summary.supplierCode,
-          supplierName: summary.supplierName,
-          supplierAdviceNo: summary.supplierAdviceNo,
-          receivedOn: summary.receivedOn,
-          createdAt: summary.createdAt,
-          directToCustomer: summary.directToCustomer,
-          cancelledAt: summary.cancelledAt,
-          cancelledByName: summary.cancelledByName,
-          cancelReason: summary.cancelReason,
-          lines,
-        });
+        `.pipe(readReceiptLines);
+        return new GoodsReceipt({ ...summary, lines });
       });
 
-      const findGrnByKey = (key: string) =>
-        sql`
-          SELECT grn_no AS "grnNo", po_no AS "poNo" FROM goods_receipts
-          WHERE idempotency_key = ${key}
-        `.pipe(Effect.flatMap(decodeGrnKeys), Effect.orDie);
-
-      /** The GRN an earlier request with the same key made, if any. */
       const replay = Effect.fn("PurchasingRepo.replay")(function* (
         key: string | undefined,
         poNo: number,
       ) {
         if (key === undefined) return undefined;
-        const [existing] = yield* findGrnByKey(key);
+        const [existing] = yield* sql`
+          SELECT grn_no AS "grnNo", po_no AS "poNo" FROM goods_receipts
+          WHERE idempotency_key = ${key}
+        `.pipe(rowsOf({ grnNo: Schema.Int, poNo: Schema.Int }));
         if (!existing) return undefined;
         if (existing.poNo !== poNo) {
           return yield* invalid(
@@ -2574,10 +2107,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /**
-       * A foreign-currency PO's stock is costed at its exchange rate, so one is never received
-       * without a rate: costed one-for-one, US$10,000 of board would go into stock as $10,000
-       * CAD. A US-dollar PO with no rate takes the latest Bank of Canada rate, at most a week
-       * old, and keeps it; anything else is refused until the buyer enters the rate.
+       * Stock is costed at the PO's exchange rate, so a foreign one is never received without:
+       * costed one-for-one, US$10,000 of board would go in as $10,000 CAD. A US-dollar PO takes and
+       * keeps the latest Bank of Canada rate, at most a week old.
        */
       const settleExchangeRate = Effect.fn("PurchasingRepo.settleExchangeRate")(function* (
         poNo: number,
@@ -2585,25 +2117,24 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         const [po] = yield* sql`
           SELECT currency_code AS "currencyCode", exchange_rate::float8 AS "exchangeRate"
           FROM purchase_orders WHERE po_no = ${poNo}
-        `.pipe(Effect.flatMap(decodePoRates), Effect.orDie);
+        `.pipe(rowsOf({ currencyCode: Schema.String, exchangeRate: Schema.NullOr(Schema.Number) }));
         if (!po || po.currencyCode === HOME_CURRENCY || po.exchangeRate !== null) return;
         const [daily] =
           po.currencyCode === "USD"
             ? yield* sql`
-                SELECT rate::float8 AS rate FROM fx_rates
+                SELECT rate::float8 AS value FROM fx_rates
                 WHERE rate_date >= current_date - 7
                 ORDER BY rate_date DESC LIMIT 1
-              `.pipe(Effect.flatMap(decodeRates), Effect.orDie)
+              `.pipe(readNumbers)
             : [];
         if (!daily) {
-          return yield* invalidState(
-            "PurchaseOrder",
+          return yield* refuseOrder(
             poNo,
             `PO ${poNo} is in ${po.currencyCode} and has no exchange rate: enter the rate on the PO before booking goods in, or the stock would be costed as if ${po.currencyCode} were ${HOME_CURRENCY}`,
           );
         }
         yield* sql`
-          UPDATE purchase_orders SET exchange_rate = ${daily.rate}, updated_at = now()
+          UPDATE purchase_orders SET exchange_rate = ${daily.value}, updated_at = now()
           WHERE po_no = ${poNo}
         `.pipe(Effect.orDie);
       });
@@ -2646,18 +2177,16 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             return yield* invalid(`Line ${line.id} is on PO ${line.poNo}, not ${input.poNo}`);
           }
           if (line.status === "cancelled") {
-            return yield* invalidState("PurchaseOrderLine", line.id, "The line is cancelled");
+            return yield* refuseLine(line.id, "The line is cancelled");
           }
           // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
           if (line.status === "complete" && request.acceptCompleteLine !== true) {
-            return yield* invalidState(
-              "PurchaseOrderLine",
+            return yield* refuseLine(
               line.id,
               `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
             );
           }
-          // What is still to come is the order's: part of a sheet on it, as some old POs have, may
-          // be received.
+          // Part of a sheet may be received when it is on the order, as some old POs have it.
           if (line.partKind !== null && line.jobOperationId === null) {
             yield* requireWhole(
               { kind: line.partKind, partNo: `Line ${line.lineNo}` },
@@ -2737,13 +2266,12 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
               );
             }
-            // Stock is kept to two decimals: a finer figure would round on each pallet alone
-            // and leave the pallets holding more or less than the receipt.
+            // A finer figure would round on each pallet alone, and the pallets hold more or less
+            // than came.
             if (request.pallets.some((p) => Math.abs(p.quantity - qty(p.quantity)) > 1e-9)) {
               return yield* invalid(`The pallets of line ${line.lineNo} take at most 2 decimals`);
             }
-            // Board is received by the sheet: one total per receipt, no pallets or locations
-            // (docs/departures.md, "Board is tracked by the sheet, by PO").
+            // docs/departures.md, "Board is tracked by the sheet, by PO".
             if (
               line.partKind === "board" &&
               (request.pallets.length > 1 ||
@@ -2771,7 +2299,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                     ${input.idempotencyKey ?? null}, ${yield* actorId}, ${direct})
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING grn_no AS id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
         if (inserted.length === 0) {
           // A concurrent request with the same key committed first: roll back, then replay.
           return yield* new IdempotentReplay({ key: input.idempotencyKey ?? "" });
@@ -2795,12 +2323,12 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                          damaged_qty numeric, damage_note text)
           ORDER BY x.n
           RETURNING id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         // Ids are handed out in the order of the lines.
         const grnLineIds = grnLines.map((l) => l.id).sort((a, b) => a - b);
 
-        // The lines' pallets and totals are written together: at the end, and before a step that
-        // passes a line on to its job or the tooling register, which reads them.
+        // Written together at the end, and before a step that passes a line on to its job or the
+        // tooling register, which reads them.
         let arrived: Array<ReceiveInput> = [];
         let totals: Array<{ id: number; quantity: number; complete: boolean }> = [];
         const writeArrived = Effect.gen(function* () {
@@ -2849,7 +2377,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 type: "goods_receipt",
                 partId: line.partId,
                 quantity: pallet.quantity,
-                // Stock is costed in the home currency: a foreign PO's price at its rate.
                 unitCost: roundUnitCost((lotCost ?? line.unitCost) * line.exchangeRate),
                 locationCode: pallet.locationCode ?? request.locationCode,
                 palletTypeCode: pallet.palletTypeCode ?? null,
@@ -2858,7 +2385,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 reference,
                 movedOn: receivedOn,
                 palletReference: `PO ${line.poNo}/${line.lineNo}`,
-                // Board is traced by the PO on its load tag, and rolls by the PO they came on.
                 poRef:
                   line.partKind === "board" || line.partKind === "roll" ? String(line.poNo) : null,
                 notAsOrdered: request.notAsOrdered?.trim() ?? null,
@@ -2867,37 +2393,23 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
           totals.push({ id: line.id, quantity: request.quantity, complete });
 
+          const flag = (reason: PurchaseFollowUpReason, quantity: number, note: string) =>
+            raiseFollowUp({ poLineId: line.id, grnLineId, reason, quantity, note });
           if (request.damagedQty !== undefined) {
-            yield* raiseFollowUp({
-              poLineId: line.id,
-              grnLineId,
-              reason: "damaged",
-              quantity: request.damagedQty,
-              note: damageNote,
-            });
+            yield* flag("damaged", request.damagedQty, damageNote);
           }
           if (request.notAsOrdered !== undefined) {
-            yield* raiseFollowUp({
-              poLineId: line.id,
-              grnLineId,
-              reason: "wrong_goods",
-              quantity: request.quantity,
-              note: request.notAsOrdered.trim(),
-            });
+            yield* flag("wrong_goods", request.quantity, request.notAsOrdered.trim());
           }
           if (isOverReceived(line.quantity, received)) {
-            // Only the part of this receipt above the ordered quantity.
-            yield* raiseFollowUp({
-              poLineId: line.id,
-              grnLineId,
-              reason: "over_received",
-              quantity: received - Math.max(line.quantity, line.receivedQty),
-              note:
-                `${qty(received)} received against ${line.quantity} ordered` +
+            yield* flag(
+              "over_received",
+              received - Math.max(line.quantity, line.receivedQty),
+              `${qty(received)} received against ${line.quantity} ordered` +
                 (isBeyondOverReceiptTolerance(line.quantity, received, line.tolerancePct)
                   ? `, more than the ${line.tolerancePct}% tolerance (whole rolls)`
                   : ""),
-            });
+            );
           }
           if (complete) {
             yield* flagIfShort({ ...line, receivedQty: received, grnLineId });
@@ -2911,14 +2423,12 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             yield* writeArrived;
           }
           yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
-          // A die or plates that arrived go in the tooling register and onto their items.
           if (line.poType === "tooling" && request.quantity > damaged) {
             yield* receiveToolingLine(sql, line.id, (yield* CurrentUser).id, request.tooling);
           }
         }
         yield* writeArrived;
         yield* refreshStatus(input.poNo);
-        // Goods a supplier invoice billed ahead of their coming are no longer waited for.
         yield* syncBilledAhead(sql, ids);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
       });
@@ -2935,12 +2445,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           Effect.withSpan("PurchasingRepo.receiveGoods"),
         );
 
-      /**
-       * Splits a delivery note's lines by PO and books each PO's receipt in the one transaction.
-       * Each PO's receipt takes the request's key with its PO number, so a retry replays them.
-       */
+      /** Each PO's receipt takes the request's key with its PO number, so a retry replays them. */
       const receiveDeliveryInTransaction = Effect.fn("PurchasingRepo.receiveDelivery")(function* (
-        input: ReceiveSupplierDeliveryInput,
+        input: Sent["receiveSupplierDelivery"],
       ) {
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {
@@ -2950,9 +2457,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           SELECT l.id, l.po_no AS "poNo", po.supplier_code AS "supplierCode"
           FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
           WHERE l.id IN ${sql.in(ids)}
-        `.pipe(Effect.flatMap(decodeLinePos), Effect.orDie);
+        `.pipe(rowsOf({ id: Schema.Int, poNo: Schema.Int, supplierCode: Schema.String }));
         const poOf = new Map(owners.map((o) => [o.id, o]));
-        const byPo = new Map<number, Array<ReceiveGoodsInput["lines"][number]>>();
+
         for (const line of input.lines) {
           const owner = poOf.get(line.poLineId);
           if (!owner) {
@@ -2963,21 +2470,18 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               `PO ${owner.poNo} is from ${owner.supplierCode}, not ${input.supplierCode}`,
             );
           }
-          byPo.set(owner.poNo, [...(byPo.get(owner.poNo) ?? []), line]);
         }
         const receipts: Array<GoodsReceipt> = [];
-        for (const poNo of [...byPo.keys()].sort((a, b) => a - b)) {
+        const { idempotencyKey, supplierCode: _, ...delivery } = input;
+        for (const poNo of [...new Set(owners.map((o) => o.poNo))].sort((a, b) => a - b)) {
           receipts.push(
             yield* receiveInTransaction({
+              ...delivery,
               poNo,
-              lines: byPo.get(poNo)!,
-              ...(input.supplierAdviceNo === undefined
+              lines: input.lines.filter((line) => poOf.get(line.poLineId)?.poNo === poNo),
+              ...(idempotencyKey === undefined
                 ? {}
-                : { supplierAdviceNo: input.supplierAdviceNo }),
-              ...(input.receivedOn === undefined ? {} : { receivedOn: input.receivedOn }),
-              ...(input.idempotencyKey === undefined
-                ? {}
-                : { idempotencyKey: `${input.idempotencyKey}/PO ${poNo}` }),
+                : { idempotencyKey: `${idempotencyKey}/PO ${poNo}` }),
             }),
           );
         }
@@ -2985,7 +2489,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       });
 
       /** One delivery note over several POs of a supplier: a GRN per PO, all or none. */
-      const receiveSupplierDelivery = (input: ReceiveSupplierDeliveryInput) => {
+      const receiveSupplierDelivery = (input: Sent["receiveSupplierDelivery"]) => {
         const once = receiveDeliveryInTransaction(input).pipe(sql.withTransaction);
         return once.pipe(
           // A concurrent retry committed first: this run rolled back, so replay its receipts.
@@ -2998,50 +2502,44 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       };
 
       const listGoodsReceipts = Effect.fn("PurchasingRepo.listGoodsReceipts")(function* (
-        input: ListGoodsReceiptsInput,
+        input: Sent["listGoodsReceipts"],
       ) {
         const { limit, offset } = pageOf(input);
-        const where = [
-          ...(input.poNo ? [sql`g.po_no = ${input.poNo}`] : []),
-          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.partId
-            ? [
-                sql`EXISTS (SELECT 1 FROM goods_receipt_lines gl
-                    JOIN purchase_order_lines l ON l.id = gl.po_line_id
-                    WHERE gl.grn_no = g.grn_no AND l.part_id = ${input.partId})`,
-              ]
-            : []),
-          ...(input.receivedFrom ? [sql`g.received_on >= ${input.receivedFrom}::date`] : []),
-          ...(input.receivedTo ? [sql`g.received_on <= ${input.receivedTo}::date`] : []),
-        ];
+        const where = given(
+          input.poNo && sql`g.po_no = ${input.poNo}`,
+          input.supplierCode && sql`po.supplier_code = ${input.supplierCode}`,
+          input.partId &&
+            sql`EXISTS (SELECT 1 FROM goods_receipt_lines gl
+                JOIN purchase_order_lines l ON l.id = gl.po_line_id
+                WHERE gl.grn_no = g.grn_no AND l.part_id = ${input.partId})`,
+          input.receivedFrom && sql`g.received_on >= ${input.receivedFrom}::date`,
+          input.receivedTo && sql`g.received_on <= ${input.receivedTo}::date`,
+        );
         return yield* sql`
           ${receiptSelect} WHERE ${sql.and(where)}
           ORDER BY g.received_on DESC, g.grn_no DESC LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeReceiptSummaries), Effect.orDie);
+        `.pipe(readReceiptSummaries);
       });
 
       const findFollowUp = (id: number) =>
         sql`${followUpSelect} WHERE f.id = ${id}`.pipe(
-          Effect.flatMap(decodeFollowUps),
-          Effect.orDie,
-          Effect.flatMap(([row]) =>
-            row ? Effect.succeed(row) : Effect.fail(notFound("PurchaseFollowUp", id)),
-          ),
+          readFollowUps,
+          oneOr(notFound("PurchaseFollowUp", id)),
         );
 
       const listPurchaseFollowUps = Effect.fn("PurchasingRepo.listPurchaseFollowUps")(function* (
-        input: ListPurchaseFollowUpsInput,
+        input: Sent["listPurchaseFollowUps"],
       ) {
         const { limit, offset } = pageOf(input);
-        const where = [
-          ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
-          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.openOnly ? [sql`f.cleared_at IS NULL`] : []),
-        ];
+        const where = given(
+          input.poNo && sql`l.po_no = ${input.poNo}`,
+          input.supplierCode && sql`po.supplier_code = ${input.supplierCode}`,
+          input.openOnly && sql`f.cleared_at IS NULL`,
+        );
         return yield* sql`
           ${followUpSelect} WHERE ${sql.and(where)}
           ${followUpOrder} LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+        `.pipe(readFollowUps);
       });
 
       const clearPurchaseFollowUp = Effect.fn("PurchasingRepo.clearPurchaseFollowUp")(
@@ -3052,7 +2550,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                 clear_note = ${input.note?.trim() ?? ""}
             WHERE id = ${input.id} AND cleared_at IS NULL
             RETURNING id
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          `.pipe(readIds);
           const followUp = yield* findFollowUp(input.id);
           if (cleared.length === 0) {
             return yield* invalidState(
@@ -3068,10 +2566,9 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
       const acceptReceivedBoard = Effect.fn("PurchasingRepo.acceptReceivedBoard")(
         function* (input: { readonly grnLineId: number; readonly note?: string }) {
           const key = String(input.grnLineId);
-          const [line] = yield* sql`
+          yield* sql`
             SELECT id FROM goods_receipt_lines WHERE id = ${input.grnLineId} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          if (!line) return yield* notFound("GoodsReceiptLine", key);
+          `.pipe(readIds, oneOr(notFound("GoodsReceiptLine", key)));
           const pallets = yield* sql`
             UPDATE pallets p SET not_as_ordered = NULL
             FROM pallets was
@@ -3079,7 +2576,14 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               AND p.not_as_ordered IS NOT NULL AND p.quantity > 0
             RETURNING p.id, p.quantity::float8 AS quantity, p.works_order_no AS "worksOrderNo",
                       was.not_as_ordered AS note
-          `.pipe(Effect.flatMap(decodeSetAside), Effect.orDie);
+          `.pipe(
+            rowsOf({
+              id: Schema.Int,
+              quantity: Schema.Number,
+              worksOrderNo: Schema.NullOr(Schema.Int),
+              note: Schema.String,
+            }),
+          );
           if (pallets.length === 0) {
             return yield* invalidState(
               "GoodsReceiptLine",
@@ -3089,7 +2593,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
           const said = input.note?.trim();
           for (const pallet of pallets) {
-            // In the stock audit, with who accepted them.
             yield* ledger
               .allocate(
                 pallet.id,
@@ -3103,33 +2606,27 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             worksOrderNo: pallets[0]!.worksOrderNo,
           };
         },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
+        atomic(sql),
       );
 
-      const recordSent = Effect.fn("PurchasingRepo.recordSent")(
-        function* (input: {
-          readonly poNo: number;
-          readonly method: PurchaseOrderSendMethod;
-          readonly sentTo?: string;
-          readonly note?: string;
-          readonly attachmentIds?: ReadonlyArray<number>;
-        }) {
-          yield* lockHeader(input.poNo);
-          const [status] = yield* sql`
-            SELECT status AS id FROM purchase_orders WHERE po_no = ${input.poNo}
-          `.pipe(Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.String }))), Effect.orDie);
-          if (status?.id === "cancelled") {
-            return yield* invalidState(
-              "PurchaseOrder",
-              input.poNo,
-              `PO ${input.poNo} is cancelled: there is nothing to send`,
-            );
-          }
-          // The files that go with it, as they are now: those named, or all, but old revisions.
-          const named =
-            input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
-          yield* sql`
+      const recordSent = Effect.fn("PurchasingRepo.recordSent")(function* (input: {
+        readonly poNo: number;
+        readonly method: PurchaseOrderSendMethod;
+        readonly sentTo?: string;
+        readonly note?: string;
+        readonly attachmentIds?: ReadonlyArray<number>;
+      }) {
+        const header = yield* lockHeader(input.poNo);
+        if (header.status === "cancelled") {
+          return yield* refuseOrder(
+            input.poNo,
+            `PO ${input.poNo} is cancelled: there is nothing to send`,
+          );
+        }
+        // The files that go with it, as they are now: those named, or all, but old revisions.
+        const named =
+          input.attachmentIds === undefined ? sql`true` : sql.in("a.id", input.attachmentIds);
+        yield* sql`
             INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by, digest, files)
             VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
                     ${input.note?.trim() ?? ""}, ${yield* actorId},
@@ -3144,47 +2641,48 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                               WHERE a.po_no = ${input.poNo} AND ${named}
                                 AND ${sql.literal(drawingStatusSql("a"))} IS DISTINCT FROM 'old'),
                              '[]'::jsonb))
-          `.pipe(Effect.orDie);
-          // What the supplier has is what was printed: the order locks (OrderlineBOX).
-          yield* sql`
+          `;
+        // What the supplier has is what was printed: the order locks (OrderlineBOX).
+        yield* sql`
             UPDATE purchase_orders SET printed_at = now(), printed_by = ${yield* actorId}
             WHERE po_no = ${input.poNo} AND printed_at IS NULL
-          `.pipe(Effect.orDie);
-          yield* keepSentItemCodes([input.poNo]);
-          return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        yield* keepSentItemCodes([input.poNo]);
+        return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
       /**
-       * Undoes a goods receipt booked by mistake. Everything it did is taken back in one
-       * transaction: the pallets it made are emptied (a `goods_receipt` movement the other
-       * way), its quantities come off the PO lines, which reopen unless another receipt closed
-       * them, its supplier follow-ups are cleared, and outwork it booked comes off the job
-       * step, which reopens. Refused while any of its stock has been used or moved, or when
-       * the job it booked work onto is no longer open. One of goods delivered straight to the
-       * customer, which the order desk may cancel too, needs a reason.
+       * Undoes a goods receipt booked by mistake: its pallets, received quantities, follow-ups and
+       * outwork. One delivered straight to the customer, which the order desk may cancel too, needs
+       * a reason.
        */
-      const cancelGoodsReceipt = Effect.fn("PurchasingRepo.cancelGoodsReceipt")(
-        function* (input: { readonly grnNo: number; readonly reason?: string }) {
-          const { grnNo } = input;
-          const key = String(grnNo);
-          const refuse = (message: string) =>
-            Effect.fail(invalidState("GoodsReceipt", key, message));
-          const [grn] = yield* sql`
+      const cancelGoodsReceipt = Effect.fn("PurchasingRepo.cancelGoodsReceipt")(function* (input: {
+        readonly grnNo: number;
+        readonly reason?: string;
+      }) {
+        const { grnNo } = input;
+        const key = String(grnNo);
+        const refuse = (message: string) => invalidState("GoodsReceipt", key, message);
+        const grn = yield* sql`
             SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled,
                    direct_to_customer AS "directToCustomer"
             FROM goods_receipts WHERE grn_no = ${grnNo} FOR UPDATE
-          `.pipe(Effect.flatMap(decodeGrnLocks), Effect.orDie);
-          if (!grn) return yield* notFound("GoodsReceipt", key);
-          if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
-          if (grn.directToCustomer && !input.reason?.trim()) {
-            return yield* invalid("Say why this receipt is being cancelled");
-          }
-          yield* lockHeader(grn.poNo);
-          // Returns and supplier invoices hang off its lines: they go first.
-          const [hangers] = yield* sql`
+          `.pipe(
+          rowsOf({
+            grnNo: Schema.Int,
+            poNo: Schema.Int,
+            cancelled: Schema.Boolean,
+            directToCustomer: Schema.Boolean,
+          }),
+          oneOr(notFound("GoodsReceipt", key)),
+        );
+        if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
+        if (grn.directToCustomer && !input.reason?.trim()) {
+          return yield* invalid("Say why this receipt is being cancelled");
+        }
+        yield* lockHeader(grn.poNo);
+        // Returns and supplier invoices hang off its lines: they go first.
+        const [hangers] = yield* sql`
             SELECT (SELECT min(r.id) FROM supplier_returns r
                     JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
                     WHERE gl.grn_no = ${grnNo} AND r.cancelled_at IS NULL) AS "returnId",
@@ -3193,37 +2691,38 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                     JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
                     WHERE gl.grn_no = ${grnNo}) AS "invoiceNo"
           `.pipe(
-            Effect.flatMap(
-              rowsOf(
-                Schema.Struct({
-                  returnId: Schema.NullOr(Schema.Int),
-                  invoiceNo: Schema.NullOr(Schema.String),
-                }),
-              ),
-            ),
-            Effect.orDie,
+          rowsOf({
+            returnId: Schema.NullOr(Schema.Int),
+            invoiceNo: Schema.NullOr(Schema.String),
+          }),
+        );
+        if (hangers?.invoiceNo != null) {
+          return yield* refuse(
+            `GRN ${grnNo} is on supplier invoice ${hangers.invoiceNo}: take it off the invoice before cancelling the receipt`,
           );
-          if (hangers?.invoiceNo != null) {
-            return yield* refuse(
-              `GRN ${grnNo} is on supplier invoice ${hangers.invoiceNo}: take it off the invoice before cancelling the receipt`,
-            );
-          }
-          if (hangers?.returnId != null) {
-            return yield* refuse(
-              `Goods from GRN ${grnNo} have been returned to the supplier (return ${hangers.returnId}): the receipt can only be cancelled if that return is, because it was recorded by mistake`,
-            );
-          }
-          const grnLines = yield* sql`
+        }
+        if (hangers?.returnId != null) {
+          return yield* refuse(
+            `Goods from GRN ${grnNo} have been returned to the supplier (return ${hangers.returnId}): the receipt can only be cancelled if that return is, because it was recorded by mistake`,
+          );
+        }
+        const grnLines = yield* sql`
             SELECT id, po_line_id AS "poLineId", quantity::float8 AS quantity,
                    damaged_qty::float8 AS "damagedQty"
             FROM goods_receipt_lines WHERE grn_no = ${grnNo} ORDER BY id
-          `.pipe(Effect.flatMap(decodeGrnLines), Effect.orDie);
-          const locked = new Map(
-            (yield* lockLines(grnLines.map((l) => l.poLineId))).map((l) => [l.id, l]),
-          );
+          `.pipe(
+          rowsOf({
+            id: Schema.Int,
+            poLineId: Schema.Int,
+            quantity: Schema.Number,
+            damagedQty: Schema.Number,
+          }),
+        );
+        const locked = new Map(
+          (yield* lockLines(grnLines.map((l) => l.poLineId))).map((l) => [l.id, l]),
+        );
 
-          // Its stock must be exactly as it was received.
-          const pallets = yield* sql`
+        const pallets = yield* sql`
             SELECT pa.id, pa.quantity::float8 AS quantity,
                    -- What was undone leaves it as it was: a cancelled return or BOL, and board
                    -- issued to a job and returned ("issuedTo" refuses any still out).
@@ -3243,169 +2742,159 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             WHERE gl.grn_no = ${grnNo}
             ORDER BY pa.id
             FOR UPDATE OF pa
-          `.pipe(Effect.flatMap(decodeGrnPallets), Effect.orDie);
-          for (const pallet of pallets) {
-            if (pallet.issuedTo !== null) {
-              return yield* refuse(
-                `Pallet ${pallet.id} from GRN ${grnNo} has been issued to job ${pallet.issuedTo}: ` +
-                  "return it to stock before cancelling the receipt",
-              );
-            }
-            if (pallet.despatched) {
-              return yield* refuse(
-                `Pallet ${pallet.id} from GRN ${grnNo} has been shipped: cancel the shipment before cancelling the receipt`,
-              );
-            }
-            if (pallet.touched) {
-              return yield* refuse(
-                `Pallet ${pallet.id} from GRN ${grnNo} has been moved, allocated or adjusted since it was received: put it back as received before cancelling the receipt`,
-              );
-            }
+          `.pipe(readGrnPallets);
+        for (const pallet of pallets) {
+          const problem =
+            pallet.issuedTo !== null
+              ? `issued to job ${pallet.issuedTo}: return it to stock before cancelling the receipt`
+              : pallet.despatched
+                ? "shipped: cancel the shipment before cancelling the receipt"
+                : pallet.touched
+                  ? "moved, allocated or adjusted since it was received: put it back as received before cancelling the receipt"
+                  : null;
+          if (problem !== null) {
+            return yield* refuse(`Pallet ${pallet.id} from GRN ${grnNo} has been ${problem}`);
           }
+        }
+        const reference = `GRN ${grnNo} cancelled / PO ${grn.poNo}`;
+        for (const pallet of pallets) {
+          if (pallet.quantity <= 0) continue;
+          yield* ledger
+            .take({
+              type: "goods_receipt",
+              palletId: pallet.id,
+              quantity: pallet.quantity,
+              reference,
+            })
+            .pipe(Effect.orDie);
+        }
 
-          const reference = `GRN ${grnNo} cancelled / PO ${grn.poNo}`;
-          for (const pallet of pallets) {
-            if (pallet.quantity <= 0) continue;
-            yield* ledger
-              .take({
-                type: "goods_receipt",
-                palletId: pallet.id,
-                quantity: pallet.quantity,
-                reference,
-              })
-              .pipe(Effect.orDie);
+        for (const grnLine of grnLines) {
+          const line = locked.get(grnLine.poLineId)!;
+          const good = grnLine.quantity - grnLine.damagedQty;
+          const closed =
+            line.jobOperationId !== null
+              ? yield* takeBackWork(sql, {
+                  operationId: line.jobOperationId,
+                  goodQty: qty(good * line.stepQtyEach),
+                  scrapQty: qty(grnLine.damagedQty * line.stepQtyEach),
+                })
+              : line.poType === "back_to_back" && line.worksOrderNo !== null
+                ? yield* closedWholeItemJob(sql, line.worksOrderNo)
+                : undefined;
+          if (closed) {
+            return yield* refuse(
+              `Job ${closed.woNo} is ${closed.status}: reopen the job before cancelling the receipt`,
+            );
           }
-
-          for (const grnLine of grnLines) {
-            const line = locked.get(grnLine.poLineId)!;
-            const good = grnLine.quantity - grnLine.damagedQty;
-            // Work the receipt booked onto a job comes back off it.
-            if (line.jobOperationId !== null) {
-              const closed = yield* takeBackWork(sql, {
-                operationId: line.jobOperationId,
-                goodQty: qty(good * line.stepQtyEach),
-                scrapQty: qty(grnLine.damagedQty * line.stepQtyEach),
-              });
-              if (closed) {
-                return yield* refuse(
-                  `Job ${closed.woNo} is ${closed.status}: reopen the job before cancelling the receipt`,
-                );
-              }
-            } else if (line.poType === "back_to_back" && line.worksOrderNo !== null) {
-              const closed = yield* closedWholeItemJob(sql, line.worksOrderNo);
-              if (closed) {
-                return yield* refuse(
-                  `Job ${closed.woNo} is ${closed.status}: reopen the job before cancelling the receipt`,
-                );
-              }
-            }
-            const received = qty(line.receivedQty - grnLine.quantity);
-            const [closedByOther] = yield* sql`
+          const received = qty(line.receivedQty - grnLine.quantity);
+          const [closedByOther] = yield* sql`
               SELECT gl.id FROM goods_receipt_lines gl
               JOIN goods_receipts g ON g.grn_no = gl.grn_no
               WHERE gl.po_line_id = ${line.id} AND gl.mark_complete
                 AND g.cancelled_at IS NULL AND g.grn_no <> ${grnNo}
               LIMIT 1
-            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-            const complete = received >= line.quantity || closedByOther !== undefined;
-            yield* sql`
+            `.pipe(readIds);
+          const complete = received >= line.quantity || closedByOther !== undefined;
+          yield* sql`
               UPDATE purchase_order_lines
               SET received_qty = ${Math.max(received, 0)},
                   status = ${complete ? "complete" : received > 0 ? "part_received" : "open"},
                   completed_at = ${complete ? sql`coalesce(completed_at, now())` : null}
               WHERE id = ${line.id}
-            `.pipe(Effect.orDie);
-            yield* sql`
+            `;
+          yield* sql`
               UPDATE purchase_follow_ups
               SET cleared_at = now(), cleared_by = ${yield* actorId},
                   clear_note = ${`GRN ${grnNo} cancelled`}
               WHERE grn_line_id = ${grnLine.id} AND cleared_at IS NULL
-            `.pipe(Effect.orDie);
-          }
+            `;
+        }
 
-          yield* sql`
+        yield* sql`
             UPDATE goods_receipts
             SET cancelled_at = now(), cancelled_by = ${yield* actorId},
                 cancel_reason = ${input.reason?.trim() ?? ""}
             WHERE grn_no = ${grnNo}
-          `.pipe(Effect.orDie);
-          yield* refreshStatus(grn.poNo);
-          yield* syncBilledAhead(
-            sql,
-            grnLines.map((l) => l.poLineId),
-          );
-          return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        yield* refreshStatus(grn.poNo);
+        yield* syncBilledAhead(
+          sql,
+          grnLines.map((l) => l.poLineId),
+        );
+        return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
       /** Cancels every line of a PO; with goods in, `goods` says what becomes of them. */
-      const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
-        function* (poNo: number, goods?: "keep" | "cancel_receipts") {
-          const key = String(poNo);
-          const refuse = (message: string) => invalidState("PurchaseOrder", key, message);
-          // Receipts first, as cancelling one locks it, then the order.
-          const receipts = yield* sql`
+      const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(function* (
+        poNo: number,
+        goods?: "keep" | "cancel_receipts",
+      ) {
+        const refuse = (message: string) => refuseOrder(poNo, message);
+        // Receipts first, as cancelling one locks it, then the order.
+        const receipts = yield* sql`
             SELECT grn_no AS id FROM goods_receipts
             WHERE po_no = ${poNo} AND cancelled_at IS NULL ORDER BY grn_no FOR UPDATE
-          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-          yield* lockHeader(poNo);
-          const readLines = sql`
+          `.pipe(readIds);
+        yield* lockHeader(poNo);
+        const readLines = sql`
             SELECT id, line_no AS "lineNo", status, received_qty::float8 AS "receivedQty"
             FROM purchase_order_lines WHERE po_no = ${poNo} ORDER BY line_no FOR UPDATE
-          `.pipe(Effect.flatMap(decodePoLineStates), Effect.orDie);
-          let lines = yield* readLines;
-          if (lines.length > 0 && lines.every((l) => l.status === "cancelled")) {
-            return yield* refuse(`PO ${poNo} is already cancelled`);
+          `.pipe(
+          rowsOf({
+            id: Schema.Int,
+            lineNo: Schema.Int,
+            status: Schema.String,
+            receivedQty: Schema.Number,
+          }),
+        );
+        let lines = yield* readLines;
+        if (lines.length > 0 && lines.every((l) => l.status === "cancelled")) {
+          return yield* refuse(`PO ${poNo} is already cancelled`);
+        }
+        const received = lines.filter((l) => l.receivedQty > 0).map((l) => l.lineNo);
+        if (received.length > 0 && goods === undefined) {
+          return yield* refuse(
+            `Goods have been received on ${received.length === 1 ? "line" : "lines"} ` +
+              `${received.join(", ")} of PO ${poNo} (GRN ${receipts.map((r) => r.id).join(", ")}): ` +
+              "say whether to keep them or cancel their receipts too",
+          );
+        }
+        if (received.length > 0 && goods === "cancel_receipts") {
+          for (const receipt of receipts) {
+            yield* cancelGoodsReceipt({
+              grnNo: receipt.id,
+              reason: `PO ${poNo} cancelled`,
+            }).pipe(Effect.catchTag(["NotFound", "ValidationFailed"], Effect.die));
           }
-          const received = lines.filter((l) => l.receivedQty > 0).map((l) => l.lineNo);
-          if (received.length > 0 && goods === undefined) {
-            return yield* refuse(
-              `Goods have been received on ${received.length === 1 ? "line" : "lines"} ` +
-                `${received.join(", ")} of PO ${poNo} (GRN ${receipts.map((r) => r.id).join(", ")}): ` +
-                "say whether to keep them or cancel their receipts too",
-            );
-          }
-          if (received.length > 0 && goods === "cancel_receipts") {
-            for (const receipt of receipts) {
-              yield* cancelGoodsReceipt({
-                grnNo: receipt.id,
-                reason: `PO ${poNo} cancelled`,
-              }).pipe(Effect.catchTag(["NotFound", "ValidationFailed"], Effect.die));
-            }
-            lines = yield* readLines;
-          }
-          // What came and is kept closes its line; everything else is cancelled.
-          for (const line of lines) {
-            if (line.status === "cancelled") continue;
-            yield* (
-              line.receivedQty > 0
-                ? completePurchaseOrderLine(line.id, false)
-                : cancelPurchaseOrderLine(line.id)
-            ).pipe(Effect.catchTag("NotFound", Effect.die));
-          }
-          yield* sql`
+          lines = yield* readLines;
+        }
+        for (const line of lines) {
+          if (line.status === "cancelled") continue;
+          yield* (
+            line.receivedQty > 0
+              ? completePurchaseOrderLine(line.id, false)
+              : cancelPurchaseOrderLine(line.id)
+          ).pipe(Effect.catchTag("NotFound", Effect.die));
+        }
+        yield* sql`
             UPDATE purchase_follow_ups f
             SET cleared_at = now(), cleared_by = ${yield* actorId},
                 clear_note = ${`PO ${poNo} cancelled`}
             FROM purchase_order_lines l
             WHERE l.id = f.po_line_id AND l.po_no = ${poNo} AND f.reason = 'short'
               AND f.cleared_at IS NULL
-          `.pipe(Effect.orDie);
-          if (lines.length === 0) {
-            yield* sql`
+          `;
+        if (lines.length === 0) {
+          yield* sql`
               UPDATE purchase_orders SET status = 'cancelled', updated_at = now()
               WHERE po_no = ${poNo}
-            `.pipe(Effect.orDie);
-          }
-          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            `;
+        }
+        return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
-      /** The supplier's own number for the order: on no document, and it locks nothing. */
+      /** On no document, so it locks nothing. */
       const setSupplierOrderNo = Effect.fn("PurchasingRepo.setSupplierOrderNo")(function* (input: {
         readonly poNo: number;
         readonly supplierOrderNo: string;
@@ -3415,53 +2904,43 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
                                      updated_at = now()
           WHERE po_no = ${input.poNo}
           RETURNING po_no AS id
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        `.pipe(readIds);
         if (rows.length === 0) {
           return yield* notFound("PurchaseOrder", input.poNo);
         }
         return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
       });
 
-      /** Logs that the PO went to the supplier. */
+      const ofBoardKind = (kind: BoardOrderKind) =>
+        kind === "job"
+          ? sql.literal(BOARD_ORDER_IS_JOB)
+          : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`;
+
       const listToPrint = Effect.fn("PurchasingRepo.listToPrint")(function* (
-        input: ListPurchaseOrdersToPrintInput,
+        input: Sent["listPurchaseOrdersToPrint"],
       ) {
-        const where =
-          input.poNos !== undefined
-            ? [sql`po.po_no IN ${sql.in(input.poNos.length > 0 ? input.poNos : [0])}`]
-            : [
-                ...(input.type ? [sql`po.type = ${input.type}`] : []),
-                ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
-                ...(input.orderedFrom ? [sql`po.order_date >= ${input.orderedFrom}::date`] : []),
-                ...(input.orderedTo ? [sql`po.order_date <= ${input.orderedTo}::date`] : []),
-                ...(input.unprintedOnly ? [sql`po.printed_at IS NULL`] : []),
-                ...(input.boardKind
-                  ? [
-                      sql`po.type = 'board'`,
-                      input.boardKind === "job"
-                        ? sql.literal(BOARD_ORDER_IS_JOB)
-                        : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`,
-                    ]
-                  : []),
-              ];
+        const where = input.poNos
+          ? [sql`po.po_no IN ${sql.in(input.poNos.length > 0 ? input.poNos : [0])}`]
+          : given(
+              input.type && sql`po.type = ${input.type}`,
+              input.supplierCode && sql`po.supplier_code = ${input.supplierCode}`,
+              input.orderedFrom && sql`po.order_date >= ${input.orderedFrom}::date`,
+              input.orderedTo && sql`po.order_date <= ${input.orderedTo}::date`,
+              input.unprintedOnly && sql`po.printed_at IS NULL`,
+              input.boardKind && sql`po.type = 'board' AND ${ofBoardKind(input.boardKind)}`,
+            );
         const rows = yield* sql`
           SELECT po.po_no AS value FROM purchase_orders po
           WHERE ${sql.and([sql`po.status <> 'cancelled'`, ...where])}
           ORDER BY po.po_no LIMIT 100
-        `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-        // One read for the whole batch, not one per order.
+        `.pipe(readNumbers);
         return rows.length === 0
           ? []
           : yield* purchaseOrdersWhere(sql`po.po_no IN ${sql.in(rows.map((row) => row.value))}`);
       });
 
-      /** "Print board orders": one tab's board POs to print, or its recently printed ones. */
       const listBoardOrdersToPrint = Effect.fn("PurchasingRepo.listBoardOrdersToPrint")(
         function* (input: { readonly kind: BoardOrderKind; readonly printed?: boolean }) {
-          const kind =
-            input.kind === "job"
-              ? sql.literal(BOARD_ORDER_IS_JOB)
-              : sql`NOT ${sql.literal(BOARD_ORDER_IS_JOB)}`;
           const me = yield* actorId;
           const which = input.printed
             ? sql`po.type = 'board' AND po.status <> 'cancelled' AND po.printed_at IS NOT NULL`
@@ -3491,84 +2970,70 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
               FROM purchase_order_lines pl
               WHERE pl.po_no = po.po_no AND pl.status <> 'cancelled'
             ) l
-            WHERE ${which} AND ${kind}
+            WHERE ${which} AND ${ofBoardKind(input.kind)}
             ${input.printed ? sql`ORDER BY po.printed_at DESC, po.po_no DESC` : sql`ORDER BY po.po_no`}
             LIMIT ${input.printed ? RECENTLY_PRINTED_BOARD_ORDERS : 500}
-          `.pipe(Effect.flatMap(decodeBoardOrdersToPrint), Effect.orDie);
+          `.pipe(readBoardOrdersToPrint);
         },
       );
 
-      const markPrinted = Effect.fn("PurchasingRepo.markPrinted")(
-        function* (poNos: ReadonlyArray<number>) {
-          const found = yield* sql`
+      const markPrinted = Effect.fn("PurchasingRepo.markPrinted")(function* (
+        poNos: ReadonlyArray<number>,
+      ) {
+        const found = yield* sql`
             SELECT po_no AS value FROM purchase_orders WHERE po_no IN ${sql.in(poNos)}
             ORDER BY po_no FOR UPDATE
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-          const missing = poNos.find((no) => !found.some((row) => row.value === no));
-          if (missing !== undefined) {
-            return yield* notFound("PurchaseOrder", missing);
-          }
-          const marked = yield* sql`
+          `.pipe(readNumbers);
+        const missing = poNos.find((no) => !found.some((row) => row.value === no));
+        if (missing !== undefined) {
+          return yield* notFound("PurchaseOrder", missing);
+        }
+        const marked = yield* sql`
             UPDATE purchase_orders SET printed_at = now(), printed_by = ${yield* actorId}
             WHERE po_no IN ${sql.in(poNos)} AND printed_at IS NULL AND status <> 'cancelled'
             RETURNING po_no AS value
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-          yield* keepSentItemCodes(marked.map((row) => row.value));
-          return marked.length;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `.pipe(readNumbers);
+        yield* keepSentItemCodes(marked.map((row) => row.value));
+        return marked.length;
+      }, atomic(sql));
 
-      const unlock = Effect.fn("PurchasingRepo.unlock")(
-        function* (poNo: number) {
-          const header = yield* lockHeader(poNo);
-          if (header.printedAt === null) {
-            return yield* invalidState(
-              "PurchaseOrder",
-              poNo,
-              `PO ${poNo} is not printed, so it is not locked`,
-            );
-          }
-          yield* sql`
+      const unlock = Effect.fn("PurchasingRepo.unlock")(function* (poNo: number) {
+        const header = yield* lockHeader(poNo);
+        if (header.printedAt === null) {
+          return yield* refuseOrder(poNo, `PO ${poNo} is not printed, so it is not locked`);
+        }
+        yield* sql`
             UPDATE purchase_orders
             SET printed_at = NULL, printed_by = NULL, unlocked_at = now(),
                 unlocked_by = ${yield* actorId}, updated_at = now()
             WHERE po_no = ${poNo}
-          `.pipe(Effect.orDie);
-          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
+      }, atomic(sql));
 
-      const cancelLines = Effect.fn("PurchasingRepo.cancelLines")(
-        function* (ids: ReadonlyArray<number>) {
-          const unique = [...new Set(ids)];
-          const lines = yield* lockLines(unique);
-          const missing = unique.find((id) => !lines.some((line) => line.id === id));
-          if (missing !== undefined) {
-            return yield* notFound("PurchaseOrderLine", missing);
-          }
-          const received = lines.find((line) => line.receivedQty > 0);
-          if (received) {
-            return yield* invalidState(
-              "PurchaseOrderLine",
-              received.id,
-              `PO ${received.poNo} line ${received.lineNo}: ${received.receivedQty} has been received; complete the line instead`,
-            );
-          }
-          const toCancel = lines.filter((line) => line.status !== "cancelled");
-          for (const line of toCancel) yield* cancelPurchaseOrderLine(line.id);
-          return toCancel.length;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+      const cancelLines = Effect.fn("PurchasingRepo.cancelLines")(function* (
+        ids: ReadonlyArray<number>,
+      ) {
+        const unique = [...new Set(ids)];
+        const lines = yield* lockLines(unique);
+        const missing = unique.find((id) => !lines.some((line) => line.id === id));
+        if (missing !== undefined) {
+          return yield* notFound("PurchaseOrderLine", missing);
+        }
+        const received = lines.find((line) => line.receivedQty > 0);
+        if (received) {
+          return yield* refuseLine(
+            received.id,
+            `PO ${received.poNo} line ${received.lineNo}: ${received.receivedQty} has been received; complete the line instead`,
+          );
+        }
+        const toCancel = lines.filter((line) => line.status !== "cancelled");
+        for (const line of toCancel) yield* cancelPurchaseOrderLine(line.id);
+        return toCancel.length;
+      }, atomic(sql));
 
       /**
-       * Calls a job step off against an open outwork PO of the supplier (its blanket PO): the
-       * line is added whether or not the order is printed, since the blanket is there for it.
+       * Calls a job step off against an outwork PO, printed or not: a blanket PO is there for it.
        */
       const addCallOffLine = Effect.fn("PurchasingRepo.addCallOffLine")(
         function* (input: {
@@ -3577,7 +3042,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           readonly line: PurchaseOrderLineToRaise;
         }) {
           const header = yield* lockHeader(input.poNo);
-          const refuse = (message: string) => invalidState("PurchaseOrder", input.poNo, message);
+          const refuse = (message: string) => refuseOrder(input.poNo, message);
           if (header.supplierCode !== input.supplierCode) {
             return yield* refuse(`PO ${input.poNo} is from ${header.supplierCode}`);
           }
@@ -3594,11 +3059,7 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
             input.line,
             yield* orderAddedTo(header, input.line),
           );
-          const [next] = yield* sql`
-            SELECT coalesce(max(line_no), 0) + 1 AS value
-            FROM purchase_order_lines WHERE po_no = ${input.poNo}
-          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-          yield* insertLine(input.poNo, next!.value, resolved.row);
+          yield* appendLine(input.poNo, resolved.row);
           yield* refreshStatus(input.poNo);
           return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
         },
@@ -3618,7 +3079,6 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
         listPurchaseOrders,
         pagePurchaseOrders,
         listPurchaseOrderLines,
-        getBookLine,
         setLineAcknowledged,
         setLineExpectedValue,
         getPurchaseOrder,

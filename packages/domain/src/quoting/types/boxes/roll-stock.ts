@@ -66,28 +66,49 @@ export interface PadRollLayout {
   readonly wastePct: number;
 }
 
+/** What the pads are cut within, inches. */
+export interface PadRollRoom {
+  readonly widths: ReadonlyArray<number>;
+  /** The longest cut. */
+  readonly maxL: number;
+  readonly dieCut: boolean;
+  readonly numberOut: number | null;
+  /** Round a die, both sides together, and the gap between its pads. */
+  readonly trim: number;
+  readonly gutter: number;
+}
+
+const padsAlong = (trim: number, gap: number) => (span: number, p: number) =>
+  Math.max(0, Math.floor((span - trim + gap) / (p + gap) + 1e-9));
+
+/** What a die can cut from one sheet of any of the widths; 0 when none fits. */
+export const mostPadsOnRoll = (
+  pad: { readonly w: number; readonly l: number },
+  on: PadRollRoom,
+): number => {
+  if (!(pad.w > 0 && pad.l > 0)) return 0;
+  const fit = padsAlong(Math.max(0, on.trim), Math.max(0, on.gutter));
+  return Math.max(
+    0,
+    ...on.widths.flatMap((rollW) => [
+      fit(rollW, pad.w) * fit(on.maxL, pad.l),
+      fit(rollW, pad.l) * fit(on.maxL, pad.w),
+    ]),
+  );
+};
+
 /**
  * The layout that takes least roll a pad; on a tie the one with most pads a cut, then the narrower
  * roll, then the pad not turned. Null when the pads (or that many of them) fit no width.
  */
 export const padRollLayout = (
   pad: { readonly w: number; readonly l: number },
-  on: {
-    readonly widths: ReadonlyArray<number>;
-    /** Inches. */
-    readonly maxL: number;
-    readonly dieCut: boolean;
-    readonly numberOut: number | null;
-    /** Round a die, both sides together, and the gap between its pads. */
-    readonly trim: number;
-    readonly gutter: number;
-  },
+  on: PadRollRoom,
 ): PadRollLayout | null => {
   if (!(pad.w > 0 && pad.l > 0)) return null;
   const trim = on.dieCut ? Math.max(0, on.trim) : 0;
   const gap = on.dieCut ? Math.max(0, on.gutter) : 0;
-  const fit = (span: number, p: number) =>
-    Math.max(0, Math.floor((span - trim + gap) / (p + gap) + 1e-9));
+  const fit = padsAlong(trim, gap);
   const span = (n: number, p: number) => round3(n * p + (n - 1) * gap);
   const area = (x: PadRollLayout) => (x.rollW * x.cutL) / x.out;
   const better = (a: PadRollLayout, b: PadRollLayout) => {

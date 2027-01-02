@@ -23,7 +23,7 @@ export const setupFiguresPart = (raw: unknown): { readonly setupFigures?: SetupF
   return Object.keys(figures).length > 0 ? { setupFigures: figures } : {};
 };
 
-interface CopiedFigure {
+export interface CopiedFigure {
   readonly onQuote: number;
   /** Undefined when Setup has no such figure: the quote's stays. */
   readonly today: number | undefined;

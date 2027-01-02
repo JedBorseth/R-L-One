@@ -23,7 +23,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { PeriodFilter } from "@/components/period-filter";
 import { type ReportColumn, ReportTable, whyColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -41,12 +41,17 @@ import {
 } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { OnTimeShare } from "./on-time-share";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 const shippedLineKeys = { reactivityKeys: [despatchKey] };
 
@@ -67,10 +72,10 @@ const daysOff = ({ daysLate }: DespatchHistoryLine) => {
 const whyText = ({ why }: DespatchHistoryLine) => (why ? notOnTimeText(why) : "");
 
 /**
- * The list's columns. On a tight screen the customer's reference, the description, Why (the result's
- * tooltip has it) and last the customer's code, beside their name, are left out. Value or weight was
- * asked for, so it stays. One left out still prints (`ReportTable`), so the printed list always carries the customer's PO and their
- * reference.
+ * The list's columns. On a tight screen the customer's reference, the description, Why
+ * and last the customer's PO are left out; every other one stays, and the list
+ * scrolls in its box when they don't fit. One left out still prints (`ReportTable`), so the printed
+ * list always carries the customer's PO and their reference.
  */
 const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<DespatchHistoryLine>> =>
   (
@@ -84,6 +89,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Customer PO",
+        priority: 1,
         value: (l) => l.customerPo,
         cell: (l) => (
           <OneLine fill className="min-w-24">
@@ -98,7 +104,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Code",
-        priority: 1,
+        priority: "phone",
         value: (l) => l.customerCode,
         cell: (l) => <CustomerLink code={l.customerCode} />,
       },
@@ -120,6 +126,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       },
       {
         header: "Item",
+        priority: "phone",
         value: (l) => l.partNo,
         cell: (l) => (
           <span className="flex items-center gap-1.5">
@@ -143,12 +150,14 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
       show === "weight"
         ? {
             header: "Weight (lb)",
+            priority: "phone",
             numeric: true,
             value: (l) => l.weight,
             cell: (l) => (l.weight === null ? "—" : formatNumber(l.weight)),
           }
         : {
             header: "Value",
+            priority: "phone",
             numeric: true,
             value: (l) => l.value,
             cell: (l) => moneyIn(l.value, l),
@@ -161,7 +170,7 @@ const listColumns = (show: "value" | "weight"): ReadonlyArray<ReportColumn<Despa
         ),
       },
       { header: "Off by", value: daysOff },
-      whyColumn(whyText, "On time"),
+      { ...whyColumn(whyText), priority: 2 },
     ] satisfies ReadonlyArray<ReportColumn<DespatchHistoryLine>>
   ).map((column: ReportColumn<DespatchHistoryLine>) => ({
     ...column,

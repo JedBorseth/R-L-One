@@ -17,18 +17,17 @@ import { JobBoardState } from "./JobBoard.ts";
 import { TripStatus } from "./Trip.ts";
 
 /**
- * The delivery schedule: open order lines due between two dates, with the stock that covers
- * them, where the job is and the trip each is planned on (OrderlineBOX's Delivery Schedule,
- * PCKe014), and the same lines over ten working days, a table a day (Delivery Schedule By
- * Day, PCKe016). What a line in instalments has left to call off is on neither: it has no
- * date yet. docs/transport.md, "Delivery schedule".
+ * The delivery schedule: open order lines due between two dates, with the stock that covers them,
+ * where the job is and the trip each is planned on; and the same over ten working days, a table a
+ * day. What a line in instalments has left to call off is on neither: it has no date yet.
+ * docs/transport.md, "Delivery schedule".
  */
 
 export const ScheduleRow = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: RowId,
   lineNo: RowId,
-  /** The call-off instalment the row is for; null for a line without a schedule. */
+  /** Null for a line without a schedule. */
   callOffSeq: Schema.NullOr(Schema.Int),
   /** The instalment's date, else the line's. */
   dueOn: IsoDate,
@@ -41,27 +40,24 @@ export const ScheduleRow = Schema.Struct({
   /** "" for staff without `contacts.view`. */
   city: Schema.String,
   postcode: Schema.String,
-  /**
-   * The delivery address's zone, else the zone its post code maps to (PCKm020), else the
-   * account's.
-   */
+  /** The delivery address's, else the one its post code maps to, else the account's. */
   zoneCode: Schema.NullOr(Schema.String),
-  /** The colour its post code highlights the row in (PCKm020); null when none is set. */
+  /** Null when none is set. */
   postcodeColour: Schema.NullOr(PostCodeColour),
   customerPo: Schema.String,
-  /** What the customer calls the item (the spec's customer reference); "" when it has none. */
+  /** What the customer calls the item; "" when it has none. */
   customerRef: Schema.String,
   partId: RowId,
   partNo: Schema.String,
-  /** The item (spec) and version the line's part is made to; null for a part with no spec. */
+  /** Null for a part with no spec. */
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   /** Still to deliver on this row. */
   quantity: Schema.Number,
-  /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
+  /** The quantity over the spec's pallet quantity, at least one. */
   pallets: Schema.Int,
-  /** Estimated gross weight in lb, pallets included; null when the item's board has no weight. */
+  /** Estimated gross lb, pallets included; null when the item's board has no weight. */
   weightLb: Schema.NullOr(Schema.Number),
   /** On open pallets of the line's job. */
   allocatedStock: Schema.Number,
@@ -74,16 +70,15 @@ export const ScheduleRow = Schema.Struct({
   covered: Schema.Boolean,
   worksOrderNo: Schema.NullOr(RowId),
   jobStatus: Schema.NullOr(Schema.String),
-  /** Where the job is: the machine of its latest operation with goods booked; null before. */
+  /** The machine of the job's latest operation with goods booked; null before. */
   lastMachine: Schema.NullOr(Schema.String),
-  /** Where the job's board is; null without a job. */
+  /** Null without a job. */
   board: Schema.NullOr(JobBoardState),
   /**
-   * Late: due before today and not delivered, or not covered by stock with the job's last
-   * operation planned after the due date.
+   * Due before today and not delivered, or not covered by stock with the job's last operation
+   * planned after the due date.
    */
   late: Schema.Boolean,
-  /** The order line is rush. */
   rush: Schema.optionalKey(Schema.Boolean),
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(IsoDate),
@@ -100,20 +95,18 @@ export type ScheduleStock = typeof ScheduleStock.Type;
 export const ScheduleSort = Schema.Literals(["due", "customer", "zone", "trip"]);
 export type ScheduleSort = typeof ScheduleSort.Type;
 
-/** A schedule covers at most this many days. */
 export const SCHEDULE_MAX_DAYS = 92;
-/** At most this many rows come back. */
 export const SCHEDULE_LIMIT = 1000;
 
 export const DeliverySchedulePayload = Schema.Struct({
-  /** Due dates, inclusive. */
+  /** Inclusive. */
   from: IsoDate,
   to: IsoDate,
   /** Also what was due before `from` and today and hasn't shipped, however long ago. */
   overdue: Schema.optionalKey(Schema.Boolean),
-  /** On a trip or not; omitted, both. */
+  /** Omitted, both. */
   planned: Schema.optionalKey(SchedulePlanned),
-  /** Covered by stock or not; omitted, both. */
+  /** Omitted, both. */
   stock: Schema.optionalKey(ScheduleStock),
   /** Default `due`. */
   sortBy: Schema.optionalKey(ScheduleSort),
@@ -129,7 +122,6 @@ export const ScheduleDay = Schema.Struct({
 });
 export type ScheduleDay = typeof ScheduleDay.Type;
 
-/** How many working days the by-day schedule shows. */
 export const SCHEDULE_WORKING_DAYS = 10;
 
 export class DeliveryScheduleRpcs extends RpcGroup.make(
@@ -138,16 +130,16 @@ export class DeliveryScheduleRpcs extends RpcGroup.make(
     success: Schema.Array(ScheduleRow),
     error: ValidationFailed,
   }),
-  /** `deliverySchedule` a page at a time, with no cap. */
+  /** With no cap. */
   Rpc.make("pageDeliverySchedule", {
     payload: { ...DeliverySchedulePayload.fields, ...PageRequest },
     success: ListPage(ScheduleRow),
     error: ValidationFailed,
   }),
   /**
-   * Ten of the plant's working days from `from`, a table a day. A line due on a day the plant
-   * is shut shows on the working day before it. With `overdue`, lines due earlier and not
-   * shipped come first, as a day of their own, when there are any.
+   * From `from`, a table a day. A line due on a day the plant is shut shows on the working day
+   * before it. With `overdue`, lines due earlier and not shipped come first, as a day of their own,
+   * when there are any.
    */
   Rpc.make("deliveryScheduleByDay", {
     payload: { from: IsoDate, overdue: Schema.optionalKey(Schema.Boolean), ...FollowFilters },

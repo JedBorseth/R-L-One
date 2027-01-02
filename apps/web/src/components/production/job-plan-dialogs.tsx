@@ -28,27 +28,10 @@ import {
 } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
+import { stepsToPlan } from "./job-rules";
 import { describeFailure } from "./status";
 
 /** Re-planning a job's dates and cancelling it from the job's page (OrderlineBOX `PCKt024`). */
-
-/** Steps a job still has to plan or run in-house. */
-export const stepsToPlan = (job: WorksOrder) =>
-  job.operations.filter((o) => o.completedAt === null && o.outsideProcessCode === null);
-
-/** The job can be re-planned: it is open or running and has in-house steps still to do. */
-export const canReplan = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") && stepsToPlan(job).length > 0;
-
-/**
- * A job can be cancelled while nothing was done on it: no bookings, board issued or stock
- * received. The server checks again (and refuses a job with a supplier).
- */
-export const canCancel = (job: WorksOrder) =>
-  (job.status === "open" || job.status === "in_progress") &&
-  job.bookings.length === 0 &&
-  job.materialIssues.length === 0 &&
-  job.receipts.length === 0;
 
 /**
  * "Re-plan dates": every step still to do, in order, back from the due date or from a start day.

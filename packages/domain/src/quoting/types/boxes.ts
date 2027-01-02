@@ -1,4 +1,4 @@
-import type { BoardSpec } from "../../Quote.ts";
+import { type BoardSpec, QUOTE_TYPE_TITLES } from "../../Quote.ts";
 import { isRecord, num, numOr } from "../common.ts";
 import type { CalcColumn, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "../types.ts";
 import { type BoxGeometry, calcBoxes } from "./boxes/calc.ts";
@@ -79,12 +79,10 @@ export const boxesRatesOf = (ctx: QuotingContext): BoxesRates =>
 const boxEngine = ({
   id,
   ...rest
-}: { readonly id: BoxStyleId } & Pick<
-  QuoteEngine<BoxesInputs>,
-  "title" | "sub" | "order" | "unit"
-> &
+}: { readonly id: BoxStyleId } & Pick<QuoteEngine<BoxesInputs>, "sub" | "order" | "unit"> &
   Partial<QuoteEngine<BoxesInputs>>): QuoteEngine<BoxesInputs> => ({
   id,
+  title: QUOTE_TYPE_TITLES[id],
   group: "Boxes",
   ratesKey: BOXES_RATES_KEY,
   columnModes: ["qty", "sqft"],
@@ -106,14 +104,12 @@ const boxEngine = ({
 
 export const slottedEngine = boxEngine({
   id: "slotted",
-  title: "Slotted boxes",
   sub: "RSC, HSC, FOL and sleeves",
   order: 10,
   unit: "boxes",
 });
 export const padEngine = boxEngine({
   id: "pad",
-  title: "Pads",
   sub: "Cut from a stock or custom sheet, or from a roll",
   order: 20,
   unit: "pads",
@@ -121,21 +117,18 @@ export const padEngine = boxEngine({
 });
 export const trayEngine = boxEngine({
   id: "tray",
-  title: "Trays",
   sub: "Scored and slotted, shipped flat. Roll-over trays are under Die cut",
   order: 30,
   unit: "trays",
 });
 export const wrapEngine = boxEngine({
   id: "wrap",
-  title: "5-panel wraps",
   sub: "Shipped flat",
   order: 40,
   unit: "wraps",
 });
 export const specialtyEngine = boxEngine({
   id: "specialty",
-  title: "Specialty boxes",
   sub: "Two-piece, FOL top with RSC bottom, manual blank",
   order: 50,
   unit: "boxes",
@@ -143,7 +136,6 @@ export const specialtyEngine = boxEngine({
 });
 export const diecutEngine = boxEngine({
   id: "diecut",
-  title: "Die cut",
   sub: "Rotary, Jumbo, flatbed or handfed; mailers and roll-over trays",
   order: 60,
   group: "Die cut",

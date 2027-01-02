@@ -2,27 +2,26 @@ import type { SpecPartition } from "./PartitionPieces.ts";
 import type { SpecDesignPatch } from "./Spec.ts";
 
 /**
- * A partition's pieces typed on its item page, for one brought over from the old system with a
- * name and a stand-in size only (docs/departures.md, "An item with no blank or no pieces says
- * so"). It saves what a won partition quote writes on its item: the whole partition's size, the
- * long piece as the blank, and the piece list with the whole partitions a sheet gives. Pieces cut
- * from sheets of their own are quoted instead.
+ * A partition's pieces typed on its item page, for one brought over from the old system with a name
+ * and a stand-in size only (docs/departures.md, "An item with no blank or no pieces says so"). It
+ * saves what a won partition quote writes on its item. Pieces cut from sheets of their own are
+ * quoted instead.
  */
 export interface PartitionEntry {
   readonly cellsAlong: number;
   readonly cellsAcross: number;
-  /** The whole partition, sixteenths of an inch. */
+  /** The whole partition. */
   readonly length16ths: number;
   readonly width16ths: number;
   readonly height16ths: number;
   readonly long: PartitionEntryPiece;
   readonly short: PartitionEntryPiece;
   readonly method: SpecPartition["method"];
-  /** The board sheet, sixteenths, and the whole partitions one gives. */
+  /** The whole partitions one sheet gives are in `partitionsPerSheet`. */
   readonly sheetWidth16ths: number;
   readonly sheetLength16ths: number;
   readonly partitionsPerSheet: number;
-  /** The sheet is a stock board's, not one ordered to size. */
+  /** Not one ordered to size. */
   readonly stock: boolean;
 }
 
@@ -32,8 +31,8 @@ export interface PartitionEntryPiece {
 }
 
 /**
- * The pieces a grid of cells takes with no air cells: one long piece between each two rows of
- * cells, slotted where every short piece crosses it, and the other way about.
+ * With no air cells: one long piece between each two rows of cells, slotted where every short piece
+ * crosses it, and the other way about.
  */
 export const partitionPiecesFor = (
   cellsAlong: number,
@@ -58,7 +57,6 @@ const splitOf = (e: PartitionEntry) => {
   return { across: 1, along: e.partitionsPerSheet };
 };
 
-/** What saving the entry changes on the item. */
 export const partitionEntryDesign = (e: PartitionEntry) => {
   const { across, along } = splitOf(e);
   const partitionPieces: SpecPartition = {

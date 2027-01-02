@@ -6,6 +6,7 @@ import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { useAccess } from "@/lib/access";
 import { queryIf } from "@/rpc/allowed";
 import { priceBooksAtom } from "@/rpc/price-books";
+import { isUnpriced } from "./po-wording";
 
 /** The board lines of a PO that have no price: ordered per MSF at nothing, and still open. */
 const unpricedBoard = (order: PurchaseOrder) =>
@@ -45,6 +46,45 @@ export function NoPriceNotice({ order }: { readonly order: PurchaseOrder }) {
         {loaded === null ? "Edit the line and enter the price." : "edit the line and enter it."}
       </span>
       <BoardPricesButton />
+    </div>
+  );
+}
+
+/**
+ * Lines about to go to a supplier with no price: the PO prints "Price to be confirmed" for them
+ * and leaves them out of its total. Nothing for staff who can't see prices. `exceptBoard`
+ * leaves board to `NoPriceNotice`, which also says where its price should come from.
+ */
+export function UnpricedLines({
+  orders,
+  exceptBoard = false,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrder>;
+  readonly exceptBoard?: boolean;
+}) {
+  const unpriced = orders.flatMap((order) => {
+    const lines = order.lines.filter(
+      (l) => isUnpriced(l) && !(exceptBoard && l.priceBasis === "per_msf"),
+    );
+    return lines.length === 0 ? [] : [{ order, lines }];
+  });
+  if (unpriced.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <div className="grid gap-0.5">
+        {unpriced.map(({ order, lines }) => (
+          <span key={order.poNo}>
+            PO {order.poNo}: {lines.length === 1 ? "line" : "lines"}{" "}
+            {lines.map((l) => l.lineNo).join(", ")} {lines.length === 1 ? "has" : "have"} no price
+            and will print "Price to be confirmed", left out of the total. Set the price first, or
+            say in the notes if the supplier isn't charging for it.
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

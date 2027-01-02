@@ -1,7 +1,10 @@
+import type { RollNeed } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import type { StockRepo } from "./StockRepo.ts";
 
 const RollGradeRow = Schema.Struct({
   code: Schema.String,
@@ -14,6 +17,7 @@ const RollGradeRow = Schema.Struct({
   /** The grade's supplier can be given it: they are active, and nobody has retired it. */
   canAdd: Schema.Boolean,
 });
+
 export type RollGradeRow = typeof RollGradeRow.Type;
 const readRows = rowsAs(RollGradeRow);
 const readIds = rowsOf({ id: Schema.Int });
@@ -70,6 +74,20 @@ export const rollGradeNamed = Effect.fn("rollGradeNamed")(function* (
   const alike = rows.filter((r) => loosely(r.code) === loosely(quoted));
   return alike.length === 1 ? alike[0]! : null;
 });
+
+/** Adds the stock part of a roll grade and width; gives its id. */
+export const addRollPart = (
+  stock: typeof StockRepo.Service,
+  { grade, rollWidthIn, lbPerMsf }: Pick<RollNeed, "grade" | "rollWidthIn" | "lbPerMsf">,
+) =>
+  stock.createPart({ kind: "roll", grade, rollWidthIn, lbPerMsf }).pipe(
+    Effect.map((part) => part.id),
+    Effect.catchTag("AlreadyExists", (e) =>
+      Effect.fail(
+        invalid(`Part ${e.key} already exists as another part: add the roll on the Stock screen`),
+      ),
+    ),
+  );
 
 /**
  * The supplier's board grade an item of the roll grade names, which is how its jobs count in

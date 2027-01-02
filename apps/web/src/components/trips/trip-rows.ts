@@ -1,5 +1,13 @@
-import { type Trip, type TripPickup, truckPallets } from "@rl-one/domain";
-import { qty } from "@/lib/format";
+import {
+  type GeoPoint,
+  type MapStop,
+  type PrintedAddress,
+  type Trip,
+  type TripPickup,
+  type TripStop,
+  truckPallets,
+} from "@rl-one/domain";
+import { formatPlace, qty } from "@/lib/format";
 import { boardSizeOf, countWord } from "@/lib/units";
 
 /**
@@ -90,3 +98,10 @@ export const tripRows = (trip: Trip): ReadonlyArray<TripRow> => {
   });
   return rows;
 };
+
+/** Where Google Maps should go: the stop's pin, else its address. */
+const mapPlace = (pin: GeoPoint | null, address: PrintedAddress): MapStop | null =>
+  pin ?? ([...address.lines, ...formatPlace(address)].join(", ").trim() || null);
+
+export const mapStop = (stop: TripStop) => mapPlace(stop.location, stop.deliverTo);
+export const mapPickup = (pickup: TripPickup) => mapPlace(pickup.location, pickup.collectFrom);

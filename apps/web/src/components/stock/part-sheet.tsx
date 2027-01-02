@@ -29,9 +29,15 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber, stockReference } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
-import { categoryLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
+import {
+  categoryLabels,
+  levelLabels,
+  levelTones,
+  movementLabels,
+  offersWarehouseUse,
+  type StockRow,
+} from "./model";
 import { isRoll, RollQuantity, type RollSpec, RollTons } from "./roll-figures";
-import { offersWarehouseUse } from "./warehouse-use-dialog";
 
 /** What can be done to the part from its sheet; a missing action hides its button. */
 export interface PartActions {

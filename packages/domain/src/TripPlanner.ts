@@ -1,21 +1,17 @@
 import { type GeoPoint, straightKm } from "./Geo.ts";
 
 /**
- * The trip clock and the load planner, ported from the reference app rl-erp
- * (docs/transport.md, "Trips"). Pure functions: the server plans with them and the web app
- * shows the same estimates.
- *
- * Distances are straight lines times the road factor, driven at the average speed, so every
- * time and distance here is an estimate.
+ * The trip clock and the load planner (docs/transport.md, "Trips"): the server plans with them and
+ * the web app shows the same estimates. Distances are straight lines times the road factor, driven
+ * at the average speed.
  */
 
-/** One stop as the planner sees it. */
 export interface PlanStop {
   readonly id: number;
   readonly location: GeoPoint | null;
   readonly spots: number;
   readonly weightLb: number;
-  /** Minutes after midnight the stop may be delivered, or null for any time. */
+  /** Minutes after midnight; null for any time. */
   readonly window: readonly [number, number] | null;
   /** What its site asks of the truck. */
   readonly needsTailLift?: boolean;
@@ -42,9 +38,8 @@ export interface TimelineStop {
   readonly id: number;
   /** Road km from the previous stop (or the plant); null for a stop with no location. */
   readonly legKm: number | null;
-  /** Minutes after midnight the truck gets there; null for a stop with no location. */
+  /** Minutes after midnight; null for a stop with no location. */
   readonly arriveMin: number | null;
-  /** Minutes waiting for the window to open. */
   readonly waitMin: number;
   /** Minutes after the window closed. */
   readonly lateMin: number;
@@ -81,8 +76,8 @@ export const minutesOfDay = (time: string): number => {
 const DAY = 24 * 60;
 
 /**
- * When trucks leaving from `departAt` should be back by `dayEndsAt`, in minutes after midnight on
- * the day they leave: a time no later than the leaving time is the next morning's.
+ * In minutes after midnight on the day they leave: a `dayEndsAt` no later than `departAt` is the
+ * next morning's.
  */
 export const dayEndMinute = (times: {
   readonly departAt: string;
@@ -92,10 +87,9 @@ export const dayEndMinute = (times: {
   return end > minutesOfDay(times.departAt) ? end : end + DAY;
 };
 
-/** Whether a time in minutes after midnight is on a later day than the trip's. */
 export const isNextDay = (minutes: number): boolean => Math.round(minutes) >= DAY;
 
-/** 450 → "07:30". The clock alone: past midnight it starts again (`isNextDay` says so). */
+/** 450 → "07:30". Past midnight it starts again (`isNextDay` says so). */
 export const timeOfDay = (minutes: number): string => {
   const m = Math.round(minutes);
   return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
@@ -105,8 +99,8 @@ const roadKm = (a: GeoPoint, b: GeoPoint, timing: PlanTiming) =>
   straightKm(a, b) * timing.roadFactor;
 
 /**
- * The clock for stops driven in this order, leaving the plant at `startMin`. `recorded` says when
- * the truck was done at a stop already made: the clock goes on from there.
+ * The clock for stops driven in this order. `recorded` says when the truck was done at a stop
+ * already made: the clock goes on from there.
  */
 export const tripTimeline = (
   stops: ReadonlyArray<PlanStop>,
@@ -252,9 +246,8 @@ const improve = <A>(order: ReadonlyArray<A>, cost: (o: ReadonlyArray<A>) => numb
 const isLocated = (s: PlanStop): s is Located => s.location !== null;
 
 /**
- * The best order to drive these stops in: morning stops first by nearest neighbour, then
- * improved against the clock (drive time, waiting and lateness). Stops with no location go
- * last, in the order given.
+ * Morning stops first by nearest neighbour, then improved against the clock. Stops with no location
+ * go last, in the order given.
  */
 export const orderStops = <S extends PlanStop>(
   stops: ReadonlyArray<S>,
@@ -294,12 +287,12 @@ interface Load {
   readonly weight: number;
 }
 
-/** A load and the truck it goes on, by its place in the trucks given. */
+/** `truck` is its place in the trucks given. */
 interface Bin extends Load {
   readonly truck: number;
 }
 
-/** Which trucks each stop may ride on, by their place in the trucks given. */
+/** The trucks each stop may ride on, by their place in the trucks given. */
 type Allowed = ReadonlyMap<Located, ReadonlySet<number>>;
 
 const loadOf = (items: ReadonlyArray<Located>): Load => ({
@@ -316,9 +309,8 @@ const meetsNeeds = (stop: PlanStop, truck: PlanTruck) =>
   (!stop.needsShortVehicle || truck.shortVehicle === true);
 
 /**
- * A stop rides on a truck that has what its site needs (a tail lift, a short vehicle) whenever one
- * of those running can take it. With none that can, any truck that fits it does, and the plan says
- * what the site won't get.
+ * The trucks that have what its site needs; with none running that do, any it fits (the plan says
+ * what the site won't get).
  */
 const allowedTrucks = (stop: Located, trucks: ReadonlyArray<PlanTruck>): ReadonlySet<number> => {
   const fits = trucks.flatMap((t, i) =>
@@ -328,7 +320,6 @@ const allowedTrucks = (stop: Located, trucks: ReadonlyArray<PlanTruck>): Readonl
   return new Set(right.length > 0 ? right : fits);
 };
 
-/** The trucks a load can go on. */
 const trucksFor = (load: Load, trucks: ReadonlyArray<PlanTruck>, allowed: Allowed) =>
   trucks.flatMap((truck, t) =>
     fitsTruck(load, truck) && load.items.every((s) => allowed.get(s)!.has(t)) ? [t] : [],
@@ -342,8 +333,8 @@ const leastUsed = (choices: ReadonlyArray<number>, trips: ReadonlyArray<{ truck:
 
 /**
  * First fit, or `sequential` (a new trip once one is full). `spread` opens each trip on the truck
- * with the fewest and keeps it within that one; without it a trip may grow to whatever the biggest
- * truck its stops can ride on takes, which never makes more trips than the loads need.
+ * with the fewest and keeps it within that one; without it a trip may grow to what the biggest
+ * truck for its stops takes, which never makes more trips than needed.
  */
 const pack = (
   order: ReadonlyArray<Located>,
@@ -447,9 +438,9 @@ const sortBins = <L extends Load>(bins: ReadonlyArray<L>) =>
   bins.slice().sort((a, b) => count(b, 0) - count(a, 0) || count(a, 2) - count(b, 2));
 
 /**
- * The trips in the order they run, shared out between the trucks: the loads fewest trucks can take
- * choose first, so a small load never holds the only truck a big one fits, nor the only one with a
- * tail lift. With trucks alike, trip k goes on truck k modulo the trucks.
+ * The trips in the order they run, on trucks: the loads fewest trucks can take choose first, so a
+ * small load never holds the only truck a big one fits. With trucks alike, trip k goes on truck k
+ * modulo the trucks.
  */
 const shareOut = (
   loads: ReadonlyArray<Load>,
@@ -489,7 +480,6 @@ const shareSoonest = (
   });
 };
 
-/** Whether trip `k` is its truck's first. */
 const isFirstTrip = (bins: ReadonlyArray<Bin>, k: number) =>
   bins.findIndex((b) => b.truck === bins[k]!.truck) === k;
 
@@ -506,8 +496,7 @@ interface PlanDay {
 }
 
 /**
- * What a day costs, trips run one after another: minutes past the end of the day first, then
- * lateness, then time on the road and distance.
+ * What a day costs: minutes past its end first, then lateness, then time on the road and distance.
  */
 const simulate = (
   bins: ReadonlyArray<Bin>,
@@ -531,10 +520,10 @@ const simulate = (
 const ON_THE_CLOCK = 40;
 
 /**
- * The fewest trips that fit by floor spots, weight and what each site needs of the truck; among
- * those, morning stops on the first trips, trucks back by the end of the day, windows met, and the
- * least driving. Candidates are first fit by size and, for every rotation of the stops by their
- * bearing from the plant, sequential and first-fit packings.
+ * The fewest trips that fit by floor spots, weight and site needs; among those, morning stops on
+ * the first trips, trucks back in time, windows met, and the least driving. Candidates are first
+ * fit by size and, for every rotation of the stops by bearing from the plant, sequential and
+ * first-fit packings.
  */
 const bestBins = (
   stops: ReadonlyArray<Located>,
@@ -594,7 +583,7 @@ const bestBins = (
     seen.add(key);
     return true;
   });
-  // Distance alone is quicker to work out, so it chooses which are worth putting on the clock.
+  // Distance is quicker to work out, so it chooses which are worth putting on the clock.
   const shortest = pool
     .map((loads) => ({ loads, km: loads.reduce((n, b) => n + quickKm(b.items, plant), 0) }))
     .sort((a, b) => a.km - b.km)
@@ -651,14 +640,13 @@ const pullMorningsForward = (
 
 export interface PlannedTrip {
   readonly truckCode: string;
-  /** When it leaves the plant, minutes after midnight. */
+  /** Minutes after midnight. */
   readonly startMin: number;
-  /** The stops in driving order. */
+  /** In driving order. */
   readonly stopIds: ReadonlyArray<number>;
   readonly timeline: Timeline;
 }
 
-/** Why a stop was left out of the plan. */
 export type PlanSkipReason = "no_location" | "too_big";
 
 export interface TripPlan {
@@ -667,11 +655,10 @@ export interface TripPlan {
 }
 
 /**
- * Pack the day's stops into the fewest trips, share them out between the trucks they fit, and
- * order each trip's stops. A stop goes on a truck that has what its site needs when one does.
- * Trucks are back by `endMin` where that takes no more trips; the caller says which are not. A truck's next trip leaves when its last one is back plus the reload
- * time; `freeAt` says when a truck already busy that day is back at the plant (minutes after
- * midnight). Stops with no location, and stops too big for every truck, are not planned.
+ * Pack the day's stops into the fewest trips, share them out between the trucks and order each
+ * trip's stops. Trucks are back by `endMin` where that takes no more trips; the caller says which
+ * are not. A truck's next trip leaves when its last is back plus the reload time; `freeAt` says
+ * when one already busy that day is back (minutes after midnight).
  */
 export const planTrips = (input: {
   readonly stops: ReadonlyArray<PlanStop>;
@@ -690,15 +677,6 @@ export const planTrips = (input: {
     else if (!trucks.some((t) => fitsTruck({ spots: s.spots, weight: s.weightLb }, t)))
       notPlanned.push({ id: s.id, reason: "too_big" });
     else plannable.push(s);
-  }
-  if (trucks.length === 0) {
-    return {
-      trips: [],
-      notPlanned: [
-        ...notPlanned,
-        ...plannable.map((s) => ({ id: s.id, reason: "too_big" as const })),
-      ],
-    };
   }
   const free: Record<string, number> = { ...freeAt };
   const trips = bestBins(plannable, trucks, {

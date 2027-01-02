@@ -70,15 +70,15 @@ import {
   planSuggestionsQuery,
   productionKey,
 } from "@/rpc/production";
-import { isBookable } from "./book-production-dialog";
+import { BoardRequirement, boardRequirement } from "./board-requirement";
 import { bookingWarning, bookingWarningShort } from "./booking-warning";
-import { BoardRequirement, boardRequirement } from "./issue-material-dialog";
+import { firstMovable, isBookable, isOperationEditable, isRouteEditable } from "./job-rules";
 import { StepLine } from "./job-step";
 import { shownStep, stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { PlannedDateCell } from "./planned-date-picker";
-import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
 import { type OpState, opState } from "./step-state";
+import { useStepOrder } from "./use-step-order";
 
 const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   done: { label: "Complete", tone: "success" },
@@ -152,14 +152,14 @@ const statusColumns = (facts: StatusFacts): ReadonlyArray<StatusColumn> => [
   { id: "actions", label: "Actions", align: "right" },
 ];
 
-/** The columns shown now: all of the job's, less those left out to fit the screen. */
-const ShownColumns = createContext<ReadonlyArray<string>>([]);
+/** The job's columns, those left out to fit the screen too. */
+const Columns = createContext<ReadonlyArray<string>>([]);
 
 const alignClass = { right: "text-right", center: "text-center" } as const;
 
-/** A cell of column `col`; nothing while that column is left out. */
+/** A cell of column `col`; nothing where the job has no such column. */
 function Cell({ col, ...props }: { readonly col: string } & ComponentProps<"td">) {
-  if (!useContext(ShownColumns).includes(col)) return null;
+  if (!useContext(Columns).includes(col)) return null;
   return <TableCell data-col={col} {...props} />;
 }
 
@@ -215,9 +215,10 @@ const NAME_COLUMNS: ReadonlyArray<string> = [
 ];
 
 function NameCell(props: ComponentProps<typeof StepName>) {
-  const span = useContext(ShownColumns).filter((id) => NAME_COLUMNS.includes(id)).length;
+  const over = useContext(Columns).filter((id) => NAME_COLUMNS.includes(id));
   return (
-    <TableCell colSpan={span}>
+    // As the table is fitted, over as many as it still shows (`data-over`, `data-table/fit.ts`).
+    <TableCell colSpan={over.length} data-over={over.join(" ")}>
       <StepName {...props} />
     </TableCell>
   );
@@ -331,7 +332,6 @@ export function JobStatusTable({
     scroller,
     columns.map((c) => ({ id: c.id, priority: c.priority, numeric: c.align === "right" })),
   );
-  const shown = columns.filter((c) => !fitted.hidden.has(c.id));
   const leftOut = columns.filter((c) => fitted.hidden.has(c.id));
   return (
     <div className="flex flex-col gap-3" aria-busy={saving}>
@@ -341,7 +341,7 @@ export function JobStatusTable({
           scrollerRef={scroller}
           footer={
             leftOut.length > 0 && (
-              <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+              <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
                 <span>Left out to fit the screen: {leftOut.map((c) => c.label).join(", ")}</span>
                 <Button
                   variant="link"
@@ -355,7 +355,7 @@ export function JobStatusTable({
             )
           }
         >
-          <ShownColumns.Provider value={shown.map((c) => c.id)}>
+          <Columns.Provider value={columns.map((c) => c.id)}>
             <table
               data-own-order=""
               aria-label="Job status"
@@ -363,7 +363,7 @@ export function JobStatusTable({
             >
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40 text-muted-foreground text-xs">
-                  {shown.map((c) => (
+                  {columns.map((c) => (
                     <TableHead
                       key={c.id}
                       data-col={c.id}
@@ -738,7 +738,7 @@ export function JobStatusTable({
                 )}
               </TableBody>
             </table>
-          </ShownColumns.Provider>
+          </Columns.Provider>
         </TableFrame>
       </DndContext>
     </div>
@@ -771,7 +771,7 @@ function StepRows({
   const drop = useDroppable({ id: op.id, disabled: !target });
   const over = drop.isOver && drop.active?.id !== op.id;
   const down = Number(drop.active?.data.current?.index) < index;
-  const columns = useContext(ShownColumns).length;
+  const columns = useContext(Columns).length;
   return (
     <>
       <TableRow

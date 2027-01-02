@@ -11,7 +11,6 @@ import { STAFF_EMAIL_DOMAIN } from "./Auth.ts";
  * - Optional inputs use `Schema.optionalKey`; nullable outputs use `Schema.NullOr`.
  */
 
-/** A calendar date, "YYYY-MM-DD". */
 export const IsoDate = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
   Schema.brand("IsoDate"),
@@ -19,29 +18,25 @@ export const IsoDate = Schema.String.pipe(
 export type IsoDate = typeof IsoDate.Type;
 
 /**
- * RL Packaging works on Vancouver time. "Today", document dates and due dates follow this
- * calendar wherever the code runs (the database sets the same zone; workers and CI run on UTC).
- * In JavaScript, format a plant date or time with `businessFormat`, never with this name.
+ * "Today", document dates and due dates follow this calendar wherever the code runs (the database
+ * sets the same zone; workers and CI run on UTC). To format a plant date or time use
+ * `businessFormat`, never this name.
  */
 export const BUSINESS_TIME_ZONE = "America/Vancouver";
 
 /**
- * When British Columbia stopped changing its clocks: 2 a.m. on 8 March 2026. Since then the
- * plant is 7 hours behind UTC all year.
+ * British Columbia stopped changing its clocks at 2 a.m. on 8 March 2026: 7 hours behind UTC all
+ * year since.
  */
 const CLOCKS_FIXED_AT = Date.UTC(2026, 2, 8, 10);
 
-/** The same 7 hours behind UTC, under a name every browser and server has always known. */
+/** 7 hours behind UTC, under a name every browser and server has always known. */
 const FIXED_ZONE = "Etc/GMT+7";
 
 /**
- * A formatter for dates and times at the plant: `Intl.DateTimeFormat` in the plant's zone.
- *
- * A browser or server keeps its own copy of the world's time zone rules, and one that
- * predates the 2026 change still moves Vancouver back an hour every winter. So the rule for
- * times since the change is written here, and only earlier times, which every copy agrees
- * on, are left to the copy. `test/business-time.test.ts` in the server holds this to what
- * the database says.
+ * `Intl.DateTimeFormat` in the plant's zone. A browser or server whose own time zone rules predate
+ * the 2026 change still moves Vancouver back an hour every winter, so the rule since the change is
+ * written here. `test/business-time.test.ts` in the server holds this to what the database says.
  */
 export const businessFormat = (
   locale: string,
@@ -55,19 +50,6 @@ export const businessFormat = (
     formatToParts: (at: Date | number): Array<Intl.DateTimeFormatPart> =>
       pick(at).formatToParts(at),
   };
-};
-
-const businessCalendar = businessFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-/** The business calendar date of `at` (now by default), "YYYY-MM-DD". */
-export const businessDate = (at: Date = new Date()): IsoDate => {
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    businessCalendar.formatToParts(at).find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}` as IsoDate;
 };
 
 const wallClock = businessFormat("en-CA", {
@@ -87,20 +69,24 @@ export const plantMinute = (at: Date): string => {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 };
 
+/** The plant's calendar date of `at` (now by default), "YYYY-MM-DD". */
+export const businessDate = (at: Date = new Date()): IsoDate =>
+  plantMinute(at).slice(0, 10) as IsoDate;
+
 /**
- * The instant a date and time typed in such a box is at the plant, whatever zone the device is
- * set to; null for one that is not a time. `new Date(typed)` would read it as the device's own.
+ * The instant typed in such a box, as the plant's time whatever zone the device is set to; null
+ * when it is not a time.
  */
 export const plantInstant = (typed: string): Date | null => {
   const minute = typed.slice(0, 16);
   const wall = Date.parse(`${minute}:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(minute) || Number.isNaN(wall)) return null;
-  // Seven hours behind UTC; eight in the winters before the clocks stopped changing.
+  // Eight hours behind UTC only in the winters before the clocks stopped changing.
   const [summer, winter] = [7, 8].map((hours) => new Date(wall + hours * 3_600_000));
   return plantMinute(summer!) !== minute && plantMinute(winter!) === minute ? winter! : summer!;
 };
 
-/** Midday at the plant on a calendar date: what is booked for a day gone by. */
+/** When what is booked for a day gone by is put. */
 export const plantNoon = (day: string): Date => {
   const at = plantInstant(`${day}T12:00`);
   if (at === null) throw new Error(`not a date: ${day}`);
@@ -111,15 +97,15 @@ export const plantNoon = (day: string): Date => {
 export interface ClockDay {
   readonly day: IsoDate;
   readonly seconds: number;
-  /** When it ended that day: its stop, or the last moment before midnight. */
+  /** Its stop, or the last moment before midnight. */
   readonly until: Date;
 }
 
 /**
- * What a clock counted on each day at the plant, its pauses left out: one that ran from 9 p.m. to
- * 2 a.m. counted three hours on the first day and two on the second. Oldest day first; the day it
- * stopped is always last, and a day it only stood paused is left out. This is the one rule for
- * which day worked time belongs to: each day is booked by itself, so every report agrees.
+ * What a clock counted on each day at the plant, its pauses left out: one that ran from 9 p.m. to 2
+ * a.m. counted three hours on the first day and two on the second. Oldest first; the day it stopped
+ * is always last, and a day it only stood paused is left out. Each day is booked by itself, so
+ * every report agrees.
  */
 export const clockDays = (clock: {
   readonly startedAt: Date;
@@ -159,86 +145,76 @@ export const clockDays = (clock: {
   return [first!, ...rest];
 };
 
-/** The later of two calendar dates. */
 export const laterDate = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
 
 /**
- * A calendar date as staff read it, MM/DD/YY: "2026-12-11" → "12/11/26". Every screen,
- * document and message shows dates this way; a heading may spell one out instead
- * ("Friday, December 18, 2026").
+ * MM/DD/YY, "2026-12-11" → "12/11/26", on every screen, document and message; a heading may spell
+ * one out instead.
  */
 export const dateText = (isoDate: string): string =>
   `${isoDate.slice(5, 7)}/${isoDate.slice(8, 10)}/${isoDate.slice(2, 4)}`;
 
 /**
- * The most Postgres keeps in an `integer` column, and in a `numeric(14, 2)` one. A number typed
- * past them is refused by name here, rather than by the database as an unexplained failure.
+ * The most Postgres keeps in an `integer` and a `numeric(14, 2)` column: a number past them is
+ * refused by name here, not by the database as an unexplained failure.
  */
 const MAX_INT = 2_147_483_647;
 const MAX_AMOUNT = 999_999_999_999;
 
-/** Integer sixteenths of an inch. */
-export const Sixteenths = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
+export const NonNegativeInt = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+  Schema.isLessThanOrEqualTo(MAX_INT),
+);
+/** Of an inch. */
+export const Sixteenths = NonNegativeInt;
+export const PositiveInt = Schema.Int.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(MAX_INT),
+);
+/** May be a minus, as an `integer` column keeps it (a sort order). */
+export const WholeNumber = Schema.Int.check(
+  Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT }),
 );
 
-export const NonNegative = Schema.Number.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
-);
-export const Positive = Schema.Number.pipe(
-  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_AMOUNT)),
-);
-export const PositiveInt = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(MAX_INT)),
-);
-
-export const NonNegativeInt = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(MAX_INT)),
-);
-/** A whole number that may be a minus, as an `integer` column keeps it (a sort order). */
-export const WholeNumber = Schema.Int.pipe(
-  Schema.check(Schema.isBetween({ minimum: -MAX_INT, maximum: MAX_INT })),
-);
-/** `NonNegative` for a column that holds less: `numeric(12, 2)` takes up to 9,999,999,999. */
+/** For a column that holds less: `numeric(12, 2)` takes up to 9,999,999,999. */
 export const NonNegativeUpTo = (max: number) =>
-  Schema.Number.pipe(
-    Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max)),
-  );
+  Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(max));
+export const NonNegative = NonNegativeUpTo(MAX_AMOUNT);
+export const Positive = Schema.Number.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(MAX_AMOUNT),
+);
 
 /**
- * The most a box on a screen takes, by what it holds: past it the number can't be real (a
- * barcode scanned into a quantity, a held key). Far above anything the plant does, so that a big
- * number somebody means is asked about on the screen (`surprising`), never refused. Only for what
- * is typed: a record read back is shown whatever it holds. `test/limits.test.ts` checks that
- * every number a save takes has a limit.
+ * The most a box on a screen takes: past it the number can't be real (a barcode scanned into a
+ * quantity, a held key). Far above anything the plant does: a big number somebody may mean is asked
+ * about (`surprising`), never refused. Only for what is typed: a record read back is shown whatever
+ * it holds. `test/limits.test.ts` checks that every number a save takes has a limit.
  */
 export const LIMITS = {
-  /** Pieces, sheets, pounds, feet: as many as the largest job (`MAX_JOB_QUANTITY`). */
+  /** Pieces, sheets, pounds or feet (`MAX_JOB_QUANTITY`). */
   quantity: 10_000_000,
-  /** One price: each, per 1,000, per MSF. */
+  /** Each, per 1,000 or per MSF. */
   price: 1_000_000,
-  /** An amount of money: a charge, a payment, a credit limit. */
   amount: 100_000_000,
-  /** Hours on one booking. */
   hours: 1_000,
-  /** Minutes of one setup or run. */
+  /** Of one setup or run. */
   minutes: 60_000,
   percent: 1_000,
-  /** Extra sheets on a quote, in %: as many again as the job needs. */
+  /** Extra sheets, in %: as many again as the job needs. */
   overs: 100,
   /** Canadian dollars to one of another currency. */
   exchangeRate: 1_000,
-  /** Inches: nothing a truck carries is longer than its trailer. */
+  /** Nothing a truck carries is longer than its trailer. */
   inches: 1_000,
-  /** Sixteenths of an inch, for a box or a sheet: 1,000 inches. */
+  /** For a box or a sheet: 1,000 inches. */
   sixteenths: 16_000,
-  /** Sixteenths a machine takes: some are set to 9,999 inches for "any". */
+  /** For a machine: some are set to 9,999 inches for "any". */
   machineSixteenths: 160_000,
-  /** Pounds one thing weighs, a loaded truck included. */
+  /** Pounds, a loaded truck included. */
   weight: 1_000_000,
-  /** People, colours, blades, straps, blanks out of a sheet: counted on the fingers. */
+  /** People, colours, blades, straps, blanks out of a sheet. */
   few: 1_000,
-  /** Pallets or rolls. */
   pallets: 10_000,
   /** Pieces or sheets an hour. */
   speed: 1_000_000,
@@ -247,11 +223,11 @@ export type Limit = keyof typeof LIMITS;
 
 const limitText = (kind: Limit) => LIMITS[kind].toLocaleString("en-CA");
 
-/** At most what `kind` allows (`LIMITS`), on a number that already can't be a minus. */
+/** For a number that already can't be a minus. */
 export const atMost = (kind: Limit) =>
   Schema.isLessThanOrEqualTo(LIMITS[kind], { expected: `${limitText(kind)} or less` });
 
-/** No further from 0 than `kind` allows (`LIMITS`), for a number that may be a minus. */
+/** No further from 0 than `LIMITS` allows, for a number that may be a minus. */
 export const within = (kind: Limit) =>
   Schema.isBetween(
     { minimum: -LIMITS[kind], maximum: LIMITS[kind] },
@@ -259,8 +235,7 @@ export const within = (kind: Limit) =>
   );
 
 /**
- * A correction's change in `kind`: no more on than a booking takes, and as much off as a wrong
- * booking ever put on, so one correction undoes any of them.
+ * A correction: no more on than a booking takes, and as much off as a wrong booking ever put on.
  */
 export const correcting = (kind: Limit) =>
   Schema.isBetween(
@@ -292,8 +267,8 @@ const largestIn = (value: unknown): number => {
 };
 
 /**
- * A schema a record is also read back with, as a save takes it: every number in it held to
- * `kind`. The record keeps its own schema, so one saved before the limit can still be opened.
+ * A schema whose numbers are held to `kind` when saved. The record keeps its own schema, so one
+ * saved before the limit can still be opened.
  */
 export const limited = <S extends Schema.Top>(schema: S, kind: Limit): S["Rebuild"] =>
   schema.check(
@@ -303,7 +278,7 @@ export const limited = <S extends Schema.Top>(schema: S, kind: Limit): S["Rebuil
     }),
   );
 
-/** `limited`, for the fields of a patch: each name under the limit its number is held to. */
+/** `limited`, for the named fields of a patch. */
 export const limitFields = <F extends Readonly<Record<string, Schema.Top>>>(
   fields: F,
   kinds: { readonly [K in Limit]?: ReadonlyArray<keyof F & string> },
@@ -315,44 +290,41 @@ export const limitFields = <F extends Readonly<Record<string, Schema.Top>>>(
   return out as F;
 };
 
-/** Why something recorded is taken back: kept in the record's history. */
+/** Kept in the record's history. */
 export const UndoReason = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500));
 
 /** Surrogate key of a database row. */
 export const RowId = PositiveInt;
 
 /**
- * Item flags on a list row (an item, quote, order line or job; Setup > Item flags), in the
- * order the setup lists them. Rows carry only ids; screens look names and colours up with
- * `listItemFlags`. Read in SQL with `item_flag_ids(spec_id, item_type)`.
+ * Item flags on a list row, in the order the setup lists them; `listItemFlags` has names and
+ * colours. Read in SQL with `item_flag_ids(spec_id, item_type)`.
  */
 export const FlagIds = Schema.Array(RowId);
-export type FlagIds = typeof FlagIds.Type;
 
-/** Account code for customers and suppliers: upper-case letters and digits, 1-10 chars. */
-export const AccountCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
+/** Of a customer or supplier. */
+export const AccountCode = Schema.String.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/));
 
-/** A code in one of the reference tables (rep, unit, tax code, ...). */
-export const Code = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/)));
+/** In one of the reference tables. */
+export const Code = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/));
 
-/** Up to `max` street lines; the city, region and country have fields of their own. */
 export const AddressLines = (max: number) =>
-  Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(max)));
+  Schema.Array(Schema.String).check(Schema.isMaxLength(max));
 
-/** Province or state, two upper-case letters ("AB", "WA"); "" when not known. */
-export const Region = Schema.String.pipe(Schema.check(Schema.isPattern(/^([A-Z]{2})?$/)));
+/** Two letters ("AB", "WA"); "" when not known. */
+export const Region = Schema.String.check(Schema.isPattern(/^([A-Z]{2})?$/));
 
-/** ISO 3166-1 alpha-2 country code ("CA", "US"). */
-export const Country = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z]{2}$/)));
+/** ISO 3166-1 alpha-2 ("CA", "US"). */
+export const Country = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/));
 
-/** City, region and country of an address (outputs). */
+/** Outputs. */
 export const AddressPlace = {
   city: Schema.String,
   region: Region,
   country: Country,
 };
 
-/** City, region and country of an address (create/update inputs; omit to keep). */
+/** Create and update inputs; omit to keep. */
 export const AddressPlaceInput = {
   city: Schema.optionalKey(Schema.String),
   region: Schema.optionalKey(Region),
@@ -361,65 +333,56 @@ export const AddressPlaceInput = {
 
 const staffEmailPattern = new RegExp(`^[a-z0-9._%+'-]+@${STAFF_EMAIL_DOMAIN.replace(".", "\\.")}$`);
 
-/** A member of staff by their work email (lower case). They need not have signed in yet. */
-export const StaffEmail = Schema.String.pipe(Schema.check(Schema.isPattern(staffEmailPattern)));
+export const StaffEmail = Schema.String.check(Schema.isPattern(staffEmailPattern));
 
 /**
- * The address someone signs in with (lower case): a member of staff's work email, or the
- * address of someone outside the company an admin lets in (docs/auth.md, "People outside the
- * company").
+ * Lower case: a work email, or the address of someone outside the company an admin lets in
+ * (docs/auth.md, "People outside the company").
  */
-export const SignInEmail = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/)),
-  Schema.check(Schema.isMaxLength(254)),
-);
+export const SignInEmail = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/),
+).check(Schema.isMaxLength(254));
 
-/** Options for list endpoints. `limit` defaults to 100 and is capped at 500 by the server. */
+/** `limit` defaults to 100 and is capped at 500 by the server. */
 export const Paging = {
   limit: Schema.optionalKey(PositiveInt),
-  offset: Schema.optionalKey(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),
+  offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 };
 
 /**
- * Narrows a list of orders, jobs or deliveries to what one person looks after
- * (docs/sales.md, "Following orders"). An order's rep is its customer's.
+ * What one person looks after (docs/sales.md, "Following orders"). An order's rep is its
+ * customer's.
  */
 export const FollowFilters = {
-  /** Only this rep's customers (a `rep` code). */
+  /** A `rep` code. */
   repCode: Schema.optionalKey(Code),
   /**
-   * Only the signed-in user's customers: those of the rep they are linked to on Setup › Users
-   * and roles. Nothing for someone linked to none.
+   * Those of the rep the signed-in user is linked to on Setup › Users and roles; nothing for
+   * someone linked to none.
    */
   myCustomers: Schema.optionalKey(Schema.Boolean),
-  /** Only what the signed-in user starred: rows whose order (or job) they watch. */
+  /** Rows whose order (or job) the signed-in user watches. */
   starredOnly: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
- * Where the next page of a paged list starts: opaque, as the server's `next` gave it. The
- * server picks keyset (the last row's sort keys) where the list's order allows, else an
- * offset; callers only hand it back.
+ * Opaque, as the server's `next` gave it: a keyset where the list's order allows, else an offset.
  */
-export const PageCursor = Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)));
+export const PageCursor = Schema.String.check(Schema.isMaxLength(2000));
 export type PageCursor = typeof PageCursor.Type;
 
-/** The most rows one page of a paged list (`page*` RPCs) holds. */
 export const MAX_PAGE_SIZE = 500;
 
 /**
- * Options for the `page*` RPCs, which page a list with no cap: `after` is the `next` of the
- * previous page (omit it for the first), and `limit` the rows a page holds (100 by default,
- * at most `MAX_PAGE_SIZE`).
+ * For the `page*` RPCs, which page a list with no cap. `after` is the `next` of the previous page;
+ * `limit` is 100 by default.
  */
 export const PageRequest = {
   after: Schema.optionalKey(PageCursor),
-  limit: Schema.optionalKey(
-    PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(MAX_PAGE_SIZE))),
-  ),
+  limit: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PAGE_SIZE))),
 };
 
-/** One page of a list: its rows, and the cursor of the next page (null on the last). */
+/** `next` is null on the last page. */
 export const ListPage = <Row extends Schema.Top>(row: Row) =>
   Schema.Struct({ rows: Schema.Array(row), next: Schema.NullOr(PageCursor) });
 
@@ -427,19 +390,17 @@ export const ListPage = <Row extends Schema.Top>(row: Row) =>
 export const ListSort = <const By extends ReadonlyArray<string>>(by: By) =>
   Schema.Struct({ by: Schema.Literals(by), desc: Schema.Boolean });
 
-/** A record the request names does not exist. */
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   entity: Schema.String,
   key: Schema.String,
 }) {}
 
-/** A code given for a field is not in its reference table, or is inactive. */
 export class UnknownReference extends Schema.TaggedError<UnknownReference>()("UnknownReference", {
   field: Schema.String,
   value: Schema.String,
 }) {}
 
-/** The record exists but is in a state that does not allow the change. */
+/** In a state that does not allow the change. */
 export class InvalidState extends Schema.TaggedError<InvalidState>()("InvalidState", {
   entity: Schema.String,
   key: Schema.String,
@@ -447,27 +408,24 @@ export class InvalidState extends Schema.TaggedError<InvalidState>()("InvalidSta
 }) {}
 
 /**
- * What a form showed when it was opened of the fields it now saves, by the record's own field
- * names. The save is refused (`InvalidState`) when any of them has changed since, so the last of
- * two people editing one record never wipes what the other saved. A field already holding what is
- * being saved is not a clash. Left out, the save goes through as before.
+ * What the form showed, when it was opened, of the fields it now saves. The save is refused
+ * (`InvalidState`) when any has changed since, so the last of two people editing one record never
+ * wipes what the other saved. A field already holding what is being saved is not a clash. Left out,
+ * the save goes through.
  */
 export const Opened = {
   opened: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 };
 
-/** The request breaks a business rule that a schema cannot express. */
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
   message: Schema.String,
 }) {}
 
-/** A record with this natural key already exists. */
 export class AlreadyExists extends Schema.TaggedError<AlreadyExists>()("AlreadyExists", {
   entity: Schema.String,
   key: Schema.String,
 }) {}
 
-/** Not enough free stock on a pallet or part for the movement. */
 export class InsufficientStock extends Schema.TaggedError<InsufficientStock>()(
   "InsufficientStock",
   {
@@ -477,7 +435,6 @@ export class InsufficientStock extends Schema.TaggedError<InsufficientStock>()(
   },
 ) {}
 
-/** An address as printed: name, lines, city, province or state, post code, country, phone. */
 export class PrintedAddress extends Schema.Class<PrintedAddress>("PrintedAddress")({
   name: Schema.String,
   lines: Schema.Array(Schema.String),
@@ -486,6 +443,6 @@ export class PrintedAddress extends Schema.Class<PrintedAddress>("PrintedAddress
   postcode: Schema.String,
   country: Schema.String,
   phone: Schema.String,
-  /** Who to ask for there: set on a trip's stops whose delivery address names someone. */
+  /** Who to ask for there, on a trip's stops. */
   contactName: Schema.optionalKey(Schema.String),
 }) {}

@@ -10,7 +10,7 @@ import { sortableWords, wordsIn } from "@/components/data-table/sort-by-cell";
 import { JobLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { boardStateText, boardStateTone } from "@/components/production/board-status";
-import { JobSheetDocument } from "@/components/production/job-sheet-document";
+
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -23,9 +23,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
 import { jobSheetQuery, orderJobSheetQuery, orderLineJobsQuery } from "@/rpc/production";
+
+const JobSheetDocument = openedLater(() =>
+  import("@/components/production/job-sheet-document").then((m) => m.JobSheetDocument),
+);
 
 /*
  * The jobs made for a sales order's lines, on the order's Lines panel: where each job has got

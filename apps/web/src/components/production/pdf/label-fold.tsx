@@ -1,45 +1,120 @@
-import { Text, View } from "@react-pdf/renderer";
-import { MUTED_FOREGROUND, type Scale } from "./theme";
+import { Page, Text, View } from "@react-pdf/renderer";
+import type { ReactNode } from "react";
+import { measure } from "./metrics";
+import {
+  LABEL_MARGIN,
+  LABEL_PRINT_SCALE,
+  MUTED_FOREGROUND,
+  PAPER,
+  SANS,
+  type Scale,
+  scaleOf,
+} from "./theme";
 
 /**
- * The 4 × 6 label sheet that pallet labels and production tags share, and the blank flap at
- * its top that the floor folds over the load (components/production/pallet-labels.tsx,
- * `FOLD_FLAP`, `h-[1.5in]`): one flap and one fold line for both, so they fold the same way.
+ * The 4 × 6 label that pallet labels and production tags share, one a letter page, with the blank
+ * flap at its top that the floor folds over the load.
  */
 
-/** The label, CSS pixels: 4 × 6 inches. */
 export const LABEL = { width: 384, height: 576 };
-/** The blank flap at the top, CSS pixels: 1.5 inches (about 2.5 on paper). */
-export const FOLD_FLAP = 1.5 * 96;
+/** About 2.5 inches on paper. */
+const FOLD_FLAP = 1.5 * 96;
 
-/**
- * The flap: blank, then a dashed fold line with a small FOLD over it. `frame` sizes the flap
- * (it never moves); `s` the line and the word, which scale with the rest of the writing.
- */
-export function LabelFold({ frame, s }: { readonly frame: Scale; readonly s: Scale }) {
+/** What never moves (the 4 × 6, its fold), whatever its words are scaled to. */
+export const frame = scaleOf(LABEL_PRINT_SCALE);
+
+/** How wide a line of the heaviest type sets at 1 px. */
+export const heavy = (text: string) => Math.max(measure(text, 1, 800), 0.1);
+
+export function LabelPage({ children }: { readonly children: ReactNode }) {
+  return (
+    <Page
+      size="LETTER"
+      style={{ padding: LABEL_MARGIN, alignItems: "center", backgroundColor: PAPER }}
+    >
+      {children}
+    </Page>
+  );
+}
+
+/** The label under its fold. */
+export function FoldedLabel({
+  s,
+  color,
+  probe,
+  children,
+}: {
+  readonly s: Scale;
+  readonly color: string;
+  /** Fitting only: as tall as its words, so running over shows as a second page. */
+  readonly probe: boolean;
+  readonly children: ReactNode;
+}) {
   return (
     <View
+      // One label a page, always. (Not on the Page: there, react-pdf makes the page only as tall
+      // as what is on it, not letter.)
+      wrap={probe}
       style={{
-        height: frame(FOLD_FLAP),
-        flexShrink: 0,
-        alignItems: "center",
-        justifyContent: "flex-end",
-        borderBottomWidth: s(1),
-        borderBottomStyle: "dashed",
-        borderBottomColor: MUTED_FOREGROUND,
-        paddingBottom: s(2),
+        width: frame(LABEL.width),
+        ...(probe
+          ? { minHeight: frame(LABEL.height) }
+          : { height: frame(LABEL.height), overflow: "hidden" }),
+        fontFamily: SANS,
+        fontSize: s(11),
+        lineHeight: 1.25,
+        color,
       }}
     >
-      <Text
+      <View
         style={{
-          fontSize: s(8),
-          letterSpacing: s(8 * 0.12),
-          textTransform: "uppercase",
-          color: MUTED_FOREGROUND,
+          height: frame(FOLD_FLAP),
+          flexShrink: 0,
+          alignItems: "center",
+          justifyContent: "flex-end",
+          borderBottomWidth: s(1),
+          borderBottomStyle: "dashed",
+          borderBottomColor: MUTED_FOREGROUND,
+          paddingBottom: s(2),
         }}
       >
-        Fold
-      </Text>
+        <Text
+          style={{
+            fontSize: s(8),
+            letterSpacing: s(8 * 0.12),
+            textTransform: "uppercase",
+            color: MUTED_FOREGROUND,
+          }}
+        >
+          Fold
+        </Text>
+      </View>
+      {children}
     </View>
+  );
+}
+
+export function Caption({
+  s,
+  center = false,
+  children,
+}: {
+  readonly s: Scale;
+  readonly center?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Text
+      style={{
+        fontSize: s(11),
+        lineHeight: 1.25,
+        fontWeight: 700,
+        letterSpacing: s(11 * 0.06),
+        textTransform: "uppercase",
+        ...(center ? { textAlign: "center" } : {}),
+      }}
+    >
+      {children}
+    </Text>
   );
 }

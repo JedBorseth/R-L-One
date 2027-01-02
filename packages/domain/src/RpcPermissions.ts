@@ -5,8 +5,8 @@ import type { RlOneRpcs } from "./Rpcs.ts";
 import type { OrderStatusRpcs } from "./StatusLink.ts";
 
 /**
- * The name of every staff RPC in the contract. The customers' order-status and request groups
- * have no `Authentication` middleware (a token opens them), so they need no permission.
+ * Every staff RPC. The customers' order-status and request groups are opened by a token, so they
+ * need no permission.
  */
 export type RpcName = Exclude<
   RpcGroup.Rpcs<typeof RlOneRpcs>["_tag"],
@@ -14,91 +14,82 @@ export type RpcName = Exclude<
 >;
 
 /**
- * What a call needs: a permission, or `signedIn` for lookups any active member of staff may
- * read (code tables, flutes, styles, board grades, machines, the calendar), because screens across
- * every area fill their pickers from them. Nobody from outside the company may (`OUTSIDE_RPCS`).
+ * A permission, or `signedIn` for lookups any active member of staff may read, because screens
+ * across every area fill their pickers from them. Nobody from outside the company may
+ * (`OUTSIDE_RPCS`).
  */
 export type RpcPermission = Permission | "signedIn" | AnyOf;
 
-/**
- * Any one of these permissions: for a write two areas share, whose handler narrows what each
- * may change (the codes accounting keeps on Setup > Codes, `invoicingCodeKinds`).
- */
+/** Any one of these: for a write two areas share, whose handler narrows what each may change. */
 type AnyOf = readonly [Permission, Permission, ...Array<Permission>];
 
 /**
- * The permission each RPC needs. The backend's `Authentication` middleware refuses a call
- * whose user lacks it with `Forbidden`, and the web app hides what a user can't call.
- * The type lists every RPC, so a new RPC doesn't compile until it has an entry here.
- *
- * Reading prices or costs needs only the area's `view`; handlers blank selling prices for
- * users without `prices.view`, costs for users without `costs.view` and margins for users
- * without `margins.view`.
+ * The `Authentication` middleware refuses a call whose user lacks its permission with `Forbidden`,
+ * and the web app hides what a user can't call. A new RPC doesn't compile until it has an entry
+ * here. Reading prices or costs needs only the area's `view`; handlers blank selling prices without
+ * `prices.view`, costs without `costs.view` and margins without `margins.view`.
  */
 export const RPC_PERMISSIONS = {
-  // Reference: code tables and document numbers
+  // Reference
   listReferenceCodes: "signedIn",
   upsertReferenceCode: ["setup.edit", "invoicing.edit"],
   setReferenceCodeActive: ["setup.edit", "invoicing.edit"],
   referenceCodeUses: ["setup.edit", "invoicing.edit"],
-  // Outside process contracts: costs are blanked without `costs.view`.
+  // Costs are blanked without `costs.view`.
   listOutsideProcessContracts: "signedIn",
   upsertOutsideProcessContract: "rates.edit",
   deleteOutsideProcessContract: "rates.edit",
   listNumberSequences: "setup.view",
-  // Lead times propose due dates on order entry and purchase orders: anyone may read them.
+  // Order entry and purchase orders propose due dates from them.
   getLeadTimes: "signedIn",
   setLeadTimes: "setup.edit",
-  // Order entry, converting a quote and a stock job fill the due date in with it.
   proposedDueDate: "signedIn",
-  // What order entry and Convert start with: anyone may read them.
+  // What order entry and Convert start with.
   getOrderEntrySettings: "signedIn",
   setOrderEntrySettings: "setup.edit",
-  // Tax by province. Delivery addresses show the code their goods will take.
+  // Delivery addresses show the code their goods will take.
   listProvinceTaxCodes: "signedIn",
   saveProvinceTaxCodes: "setup.edit",
   taxForShipTo: "sales.view",
-  // The company's own details print on every document (invoices, despatch notes, quotes).
+  // They print on every document.
   getCompanySettings: "signedIn",
-  // Only admins change the company's legal details and tax numbers; `users.manage` is the
-  // admin-only permission. Accounts (`company.tax`) keeps the tax registration numbers alone:
-  // the handler refuses any other field.
+  // `users.manage` is the admin-only permission. Accounts (`company.tax`) keeps the tax
+  // registration numbers alone: the handler refuses any other field.
   updateCompanySettings: ["users.manage", "company.tax"],
-  // QuickBooks Online (docs/quickbooks.md). Anyone who sees setup sees whether it is
-  // connected and can check it; only admins connect or disconnect the company's books.
+  // Only admins connect or disconnect the company's books (docs/quickbooks.md).
   getQuickBooksStatus: "setup.view",
   checkQuickBooksConnection: "setup.view",
   startQuickBooksConnection: "users.manage",
   disconnectQuickBooks: "users.manage",
   setNumberSequence: "setup.edit",
 
-  // A record's History: the handler refuses kinds the user can't open
-  // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
+  // The handler refuses kinds the user can't open (HISTORY_KIND_PERMISSIONS) and withholds prices,
+  // costs and contact details.
   listRecordHistory: "signedIn",
   // The same, for a Setup screen or a shared board (HISTORY_AREA_TABLES).
   listAreaHistory: "signedIn",
 
-  // The counts on a record's tabs: the handler leaves out (null) what the user may not see.
+  // The handler leaves out (null) what the user may not see.
   countRecordTabs: "signedIn",
 
-  // Who else is editing a page: names of staff only, and only of a page the caller names.
+  // Names of staff only, and only of a page the caller names.
   listPageEditors: "signedIn",
   setPageEditing: "signedIn",
 
-  // Comments on records: the handlers refuse kinds the user can't open
-  // (COMMENT_KIND_PERMISSIONS). Commenting changes no record, so the area's view is enough.
+  // The handlers refuse kinds the user can't open (COMMENT_KIND_PERMISSIONS). Commenting changes no
+  // record, so the area's view is enough.
   listComments: "signedIn",
   countComments: "signedIn",
   addComment: "signedIn",
   editComment: "signedIn",
   deleteComment: "signedIn",
-  // Asking for a step only another role may do: the handlers need the record's own view
-  // (`STAFF_ASKS`), and only those asked, or who asked, take a request off the list.
+  // The handlers need the record's own view (`STAFF_ASKS`), and only those asked, or who asked,
+  // take a request off the list.
   askStaff: "signedIn",
   getStaffAsk: "signedIn",
   listStaffAsks: "signedIn",
   closeStaffAsk: "signedIn",
-  // Notifications: each user reads and clears only their own.
+  // Each user reads and clears only their own.
   listNotifications: "signedIn",
   markNotificationsRead: "signedIn",
   getPushSetup: "signedIn",
@@ -107,30 +98,27 @@ export const RPC_PERMISSIONS = {
   sendTestPush: "signedIn",
   getNotificationSettings: "signedIn",
   setNotificationSettings: "signedIn",
-  // Staff alerts: only admins send them (`users.manage` is the admin-only permission).
+  // Only admins send them.
   listStaffAlerts: "users.manage",
   sendStaffAlert: "users.manage",
-  // Watching a record: the handlers refuse kinds the user can't open.
+  // The handlers refuse kinds the user can't open.
   getRecordWatch: "signedIn",
   setRecordWatch: "signedIn",
   listWatchedRecords: "signedIn",
   // Leaves out the kinds the user can't open.
   listStars: "signedIn",
 
-  // The ⌘K menu: the handler leaves out kinds of record the user can't open
-  // (SEARCH_KIND_PERMISSIONS).
+  // The ⌘K menu: the handler leaves out kinds the user can't open (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",
 
-  // Files on records: the handlers refuse anyone without the record kind's permissions
-  // (ATTACHMENT_KIND_ACCESS), so one set of calls serves every kind of record.
+  // The handlers refuse anyone without the record kind's permissions (ATTACHMENT_KIND_ACCESS).
   listAttachments: "signedIn",
   updateAttachment: "signedIn",
   copyAttachments: "signedIn",
   deleteAttachment: "signedIn",
 
-  // Special Routines exports, as the list each comes from. The customer contact exports
-  // also need `contacts.view` (the handler refuses with `Forbidden`); spec prices are blank
-  // without `prices.view`.
+  // The customer contact exports also need `contacts.view` (the handler refuses with `Forbidden`);
+  // spec prices are blank without `prices.view`.
   exportSpecifications: "estimating.view",
   exportCustomerContacts: "sales.view",
   exportSupplierContacts: "purchasing.view",
@@ -141,8 +129,8 @@ export const RPC_PERMISSIONS = {
   pageCustomers: "sales.view",
   customerListSummary: "sales.view",
   getCustomer: "sales.view",
-  // Credit is accounting's: the handlers also ask for `credit.edit` to set or change the
-  // credit status, prepaid orders, credit limit or payment terms.
+  // The handlers also ask for `credit.edit` to set or change the credit status, prepaid orders,
+  // credit limit or payment terms.
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
@@ -171,7 +159,7 @@ export const RPC_PERMISSIONS = {
   listSuppliers: "purchasing.view",
   pageSuppliers: "purchasing.view",
   getSupplier: "purchasing.view",
-  // Supplier deliveries against their due dates: counts and days, no prices.
+  // Counts and days, no prices.
   supplierOnTime: "purchasing.view",
   createSupplier: "purchasing.edit",
   updateSupplier: "purchasing.edit",
@@ -185,7 +173,7 @@ export const RPC_PERMISSIONS = {
   updateSupplierAddress: "purchasing.edit",
   deleteSupplierAddress: "purchasing.edit",
 
-  // Estimating setup: flutes, styles, board grades, machines, calendar
+  // Estimating setup
   listFlutes: "signedIn",
   upsertFlute: "setup.edit",
   listStyles: "signedIn",
@@ -201,7 +189,6 @@ export const RPC_PERMISSIONS = {
   listSupplierMaterials: "setup.view",
   upsertSupplierMaterial: "rates.edit",
   deleteSupplierMaterial: "rates.edit",
-  // Who a grade is bought from first (Setup > Board grades > Preferred suppliers).
   listBoardSupplierRules: "setup.view",
   saveBoardSupplierRule: "setup.edit",
   removeBoardSupplierRule: "setup.edit",
@@ -225,8 +212,8 @@ export const RPC_PERMISSIONS = {
   pageSpecsBySize: "estimating.view",
   getSpec: "estimating.view",
   createSpec: "estimating.edit",
-  // Costing a spec on the quote engine: the inputs are a quote's workings (blanked by the
-  // handler for staff who may not see them, as `getQuote`).
+  // The inputs are a quote's workings (blanked by the handler for staff who may not see them, as
+  // `getQuote`).
   getSpecCosting: "estimating.view",
   costSpec: "estimating.edit",
   // Changing an approved or ordered version in place also needs `prices.edit` (the handler).
@@ -240,35 +227,34 @@ export const RPC_PERMISSIONS = {
   // How an item is made is Planning's to say as much as Quoting's: at any status with
   // `production.edit` (the handler).
   setSpecRoute: ["estimating.edit", "production.edit"],
-  // A spec's kit components; the kit's costing needs `costs.view` (blanked in the handler).
+  // The kit's costing needs `costs.view` (blanked in the handler).
   getSpecKit: "estimating.view",
   setSpecComponents: "estimating.edit",
   setSpecCharges: "estimating.edit",
   setSpecStatus: "estimating.edit",
-  // Checking an AI conversion is correcting the item against its file: whoever edits items.
+  // Checking an AI conversion is correcting the item against its file.
   markSpecAiReviewed: "estimating.edit",
-  // A spec's potential value is what the rep thinks the item could be worth a year, not a
-  // price: Sales sets it (seeing it needs `prices.view`; the handlers blank it).
+  // What the rep thinks the item could be worth a year, not a price: Sales sets it (seeing it needs
+  // `prices.view`; the handlers blank it).
   setSpecPotentialValue: ["sales.edit", "prices.edit"],
   setSpecCustoms: "estimating.edit",
   setSpecOrdering: "estimating.edit",
   moveSpec: "estimating.edit",
-  // A new item number reaches every record that names the item, and paperwork already out
-  // carries the old one: managers and admins only, like changing an account code.
+  // A new item number reaches every record that names the item, and paperwork already out carries
+  // the old one: managers and admins only.
   renumberSpec: "setup.edit",
   // Whoever keeps the item moves its stock to a new version, as does whoever keeps stock.
   moveSpecVersionStock: ["estimating.edit", "stock.edit"],
   archiveSpec: "estimating.edit",
   setToolLocation: "tooling.edit",
-  // Archiving every old item at once is housekeeping for managers and admins, not for whoever
-  // keeps one item (`archiveSpec`). The preview only counts, but it is the first step.
+  // Archiving every old item at once is for managers and admins. The preview only counts, but it is
+  // the first step.
   previewSpecArchive: "setup.edit",
   archiveOldSpecs: "setup.edit",
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
   pageSpecSamples: "estimating.view",
   getSamplePackingSlip: "estimating.view",
-  // Documents attached to a spec: kept with it, like its samples.
   listSpecDocuments: "estimating.view",
   addSpecDocument: "estimating.edit",
   updateSpecDocument: "estimating.edit",
@@ -277,8 +263,8 @@ export const RPC_PERMISSIONS = {
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
   sendSpecSample: "estimating.edit",
-  // Whoever asks for a sample raises its job, as whoever enters an order raises the order's:
-  // `production.edit` is for jobs raised with no request behind them.
+  // Whoever asks for a sample raises its job: `production.edit` is for jobs with no request behind
+  // them.
   makeSpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
   pageCustomerPrices: "prices.view",
@@ -291,38 +277,34 @@ export const RPC_PERMISSIONS = {
   // Sales orders
   listSalesOrders: "orders.view",
   pageSalesOrders: "orders.view",
-  // Money in the order book summary is zero for staff without `prices.view`.
+  // Money is zero without `prices.view`.
   orderBookSummary: "orders.view",
-  // Its job and order figures are left out for staff without production.view / orders.view.
+  // Job and order figures are left out without production.view / orders.view.
   dashboardSummary: "orders.view",
-  // On-time shipping is null without `despatch.view`, quotes won and revenue without
-  // `prices.view`.
+  // On-time shipping is null without `despatch.view`, quotes won and revenue without `prices.view`.
   morningNumbers: "production.view",
-  // Counts of orders by stage, no prices.
+  // Counts, no prices.
   ordersByStage: "orders.view",
-  // The orders someone follows, line by line: no prices.
+  // No prices.
   listFollowedLines: "orders.view",
   listOrderLines: "orders.view",
   pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",
-  // Amending a line, its price too: re-pricing from file or typing one is order entry, as when
-  // the line was entered. While a new item's price awaits approval the price needs `prices.edit`,
-  // checked in the handler.
+  // Re-pricing from file or typing a price is order entry, as when the line was entered. While a
+  // new item's price awaits approval it needs `prices.edit`, checked in the handler.
   previewOrderLineAmendment: "orders.edit",
   amendOrderLine: "orders.edit",
   recordCustomerTold: ["orders.edit", "despatch.edit", "production.edit"],
   setLateOrderStep: ["orders.edit", "despatch.edit", "production.edit"],
-  // Call-off schedules: delivery instalments of an order line.
   listCallOffs: "orders.view",
   setCallOffs: "orders.edit",
-  // Order-status links for customers: no prices, but they open an order to someone outside.
+  // No prices, but they open an order to someone outside.
   listStatusLinks: "orders.view",
   createStatusLink: "orders.edit",
   revokeStatusLink: "orders.edit",
   replaceStatusLink: "orders.edit",
-  // Customer quote and order requests sent through status links. Accepting one raises a
-  // quote or an order, so it needs what that does; declining needs the same, by kind,
-  // checked in the handler.
+  // Accepting a request raises a quote or an order, so it needs what that does; declining needs the
+  // same, by kind, checked in the handler.
   listCustomerRequests: "sales.view",
   pageCustomerRequests: "sales.view",
   getCustomerRequest: "sales.view",
@@ -344,7 +326,7 @@ export const RPC_PERMISSIONS = {
   changeOrderCustomer: "orders.edit",
   listOrdersWithPo: "orders.view",
   setOrderPriceHold: "orders.edit",
-  // Payment before shipping: accounts take the money, so they release the order.
+  // Accounts take the money, so they release the order.
   recordOrderPayment: "credit.override",
   removeOrderPayment: "credit.override",
   // Using the new item's price without `prices.edit` asks for it instead (checked in the handler).
@@ -358,56 +340,51 @@ export const RPC_PERMISSIONS = {
   markOrderAcknowledgementSent: "orders.edit",
   listOrderAcknowledgements: "orders.view",
   markOrderAcknowledgementsSent: "orders.edit",
-  // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
+  // Values are blanked without `prices.view`.
   outstandingOrdersReport: "orders.view",
   ordersDueAnalysis: "orders.view",
 
-  // Production: works orders, planning, crew, shop-floor bookings
+  // Production
   listWorksOrders: "production.view",
   pageWorksOrders: "production.view",
   worksOrderCounts: "production.view",
-  // Production reports; the valuation prices hours at machine labour and overhead rates.
+  // The valuation prices hours at machine labour and overhead rates.
   productionReport: "production.view",
   productionEfficiency: "production.view",
   productionValuation: "costs.view",
-  // Gross profit by job: what each job sold for is null without `prices.view`.
+  // What each job sold for is null without `prices.view`.
   jobProfit: "costs.view",
   redoCosts: "costs.view",
-  // The downtime cost is null for staff without `costs.view`.
+  // The downtime cost is null without `costs.view`.
   productionDowntime: "production.view",
   productionWaste: "production.view",
   productionOee: "production.view",
-  // Dies and plates: their own permissions, so whoever keeps the register need not see jobs or
-  // planning.
+  // Their own permissions, so whoever keeps the register need not see jobs or planning.
   listTooling: "tooling.view",
   getTooling: "tooling.view",
   createTooling: "tooling.edit",
   updateTooling: "tooling.edit",
   retireTooling: "tooling.edit",
-  // Naming a die or plate on an item changes the item's current version, as receiving a
-  // tooling PO line does; the tooling register's editors may do it.
+  // This changes the item's current version, as receiving a tooling PO line does.
   linkToolingSpec: "tooling.edit",
-  // Die types (Setup > Die types): the die form and tooling PO lines pick from them.
+  // The die form and tooling PO lines pick from them.
   listDieTypes: "signedIn",
   saveDieType: "setup.edit",
   setDieTypeRetired: "setup.edit",
   reorderDieTypes: "setup.edit",
-  // How long an unused die or plate is kept: the disposal list on Dies and Printing plates.
   getToolingSettings: "signedIn",
   setToolingSettings: "setup.edit",
-  // Supplier sheet limits (Setup > Supplier sheet limits; Trello card 101): Edit item checks
-  // the order sheet against them, so anyone signed in reads them.
+  // Edit item checks the order sheet against them.
   getSheetSizeSetup: "signedIn",
   saveSupplierSheetLimit: "setup.edit",
   removeSupplierSheetLimit: "setup.edit",
   saveSheetSizeSettings: "setup.edit",
-  // Tooling to order: the buyer's list. Its charges are null without `costs.view`.
+  // Charges are null without `costs.view`.
   listToolingNeeds: "purchasing.view",
   dismissToolingNeed: "purchasing.edit",
   restoreToolingNeed: "purchasing.edit",
-  // Dies and plates needing repair (Trello card 105): the register's editors flag them and
-  // mark them repaired. Order, job and purchasing screens each warn about the ones they need;
-  // every role that sees those screens holds the register's `production.view`.
+  // Order, job and purchasing screens each warn about the tools they need; every role that sees
+  // those screens holds the register's `production.view`.
   flagToolingRepair: "tooling.edit",
   markToolingRepaired: "tooling.edit",
   listToolingGaps: "tooling.view",
@@ -443,7 +420,6 @@ export const RPC_PERMISSIONS = {
   planHours: "production.view",
   planArrears: "production.view",
   rescheduleArrears: "production.edit",
-  // Suggested days and the working week: planning is production work.
   planSuggestions: "production.view",
   acceptPlanSuggestions: "production.edit",
   workingWeek: "production.view",
@@ -469,7 +445,7 @@ export const RPC_PERMISSIONS = {
   // Taking a receipt back out is booking to stock undone.
   reverseJobReceipt: "production.book",
   amendJobReceipt: "production.book",
-  // Kits: assembling books components out and kits into stock, like booking to stock.
+  // Assembling books components out and kits into stock, like booking to stock.
   getKitProgress: "production.view",
   listOrderKits: "orders.view",
   assembleKits: "production.book",
@@ -488,12 +464,11 @@ export const RPC_PERMISSIONS = {
   releaseWorksOrder: "production.edit",
   // CAD is done by whoever quoted the item or plans the job.
   setJobCadReady: ["estimating.edit", "production.edit"],
-  // Close-out checks: what booking to stock is checked against, and reconciling a job in the
-  // office (it issues, returns and books, so it is office production work).
+  // Reconciling a job in the office issues, returns and books, so it is office production work.
   jobCheckFacts: "production.view",
   listJobCloseOuts: "production.view",
   closeOutJob: "production.edit",
-  // Shop-floor timers: a stopped timer is a booking. Putting one right is the office's.
+  // A stopped timer is a booking. Putting one right is the office's.
   floorOperator: "production.view",
   linkMyOperator: "production.book",
   listOperatorAccounts: "setup.view",
@@ -514,16 +489,15 @@ export const RPC_PERMISSIONS = {
   holdTimer: "production.book",
   updateTimer: "production.edit",
   discardTimer: "production.book",
-  // The floor's own run order for the day, and notes for next time on an item. Changing or
-  // removing someone else's note is the office's (the handler checks `production.edit`).
+  // Changing or removing someone else's note is the office's (the handler checks
+  // `production.edit`).
   reorderFloorJobs: "production.book",
   itemRunNotes: "production.view",
   addItemRunNote: "production.book",
   updateItemRunNote: "production.book",
   deleteItemRunNote: "production.book",
-  // Sheet requests and the Forklift screen (docs/sheet-requests.md): operators ask from the
-  // tablet; the forklift drivers (Shop floor, or Stores) take and deliver; managers turn a
-  // line on.
+  // Operators ask from the tablet; the forklift drivers (Shop floor, or Stores) take and deliver
+  // (docs/sheet-requests.md).
   machineSheetRequests: "production.view",
   requestSheets: "production.book",
   cancelSheetRequest: "production.book",
@@ -532,9 +506,8 @@ export const RPC_PERMISSIONS = {
   deliverSheetRequest: ["production.book", "stock.edit"],
   sheetRequestMachines: "production.view",
   setSheetRequestsOn: "machines.edit",
-  // Problems reported from the shop floor tablets (docs/floor-problems.md): operators report
-  // from the tablet; anyone who sees jobs may answer (a supervisor may hold only Shop floor);
-  // managers turn a line on and choose who each kind alerts on Setup › Machines.
+  // Anyone who sees jobs may answer a problem: a supervisor may hold only Shop floor
+  // (docs/floor-problems.md).
   machineFloorProblems: "production.view",
   reportFloorProblem: "production.book",
   listFloorProblems: "production.view",
@@ -543,8 +516,8 @@ export const RPC_PERMISSIONS = {
   setFloorProblemsOn: "machines.edit",
   setFloorProblemRecipients: "machines.edit",
 
-  // Purchasing and goods in
-  // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
+  // Purchasing and goods in. Jobs, orders and the plan show outwork; its purchase orders are
+  // purchasing's.
   listOutwork: "production.view",
   raiseOutworkOrder: "purchasing.edit",
   raiseLineOrder: "purchasing.edit",
@@ -553,10 +526,10 @@ export const RPC_PERMISSIONS = {
   pagePurchaseOrders: "purchasing.view",
   listPurchaseOrderLines: "purchasing.view",
   pagePurchaseOrderLines: "purchasing.view",
-  // PO order book entries; an expected value is a cost, so the handler also needs `costs.view`.
+  // An expected value is a cost, so the handler also needs `costs.view`.
   setPurchaseOrderLineAcknowledged: "purchasing.edit",
   setPurchaseOrderLineExpectedValue: "purchasing.edit",
-  // Purchase order reports (PCKp025, PCKp040): values are blanked without `costs.view`.
+  // Values are blanked without `costs.view`.
   purchaseOrderReport: "purchasing.view",
   getPurchaseOrder: "purchasing.view",
   createPurchaseOrder: "purchasing.edit",
@@ -591,25 +564,24 @@ export const RPC_PERMISSIONS = {
   keepSupplierRequestPrices: ["purchasing.decide", "rates.edit"],
   raiseSupplierRequestOrder: "purchasing.edit",
   cancelSupplierRequest: ["purchasing.edit", "estimating.edit"],
-  // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
+  // Costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
   upsertSupplierPartPrice: "purchasing.edit",
   deleteSupplierPartPrice: "purchasing.edit",
-  // Expected deliveries: the stores and forklift drivers (Shop floor) see what is coming;
-  // only the office (`purchasing.edit`) changes an ETA, its unload spot or pallets.
+  // The stores and forklift drivers (Shop floor) see what is coming; only the office changes it.
   listExpectedDeliveries: "stock.view",
   listExpectedDeliveryChanges: "stock.view",
   setExpectedDeliveryEta: "purchasing.edit",
   setExpectedDeliveryDetails: "purchasing.edit",
-  // Receiving is the dock's work as well as the buyer's, so it has its own permission.
-  // Goods the supplier took straight to the customer add no stock: whoever keeps the PO may record
-  // them too. The handler refuses `purchasing.edit` alone any other receipt.
+  // Receiving is the dock's work as well as the buyer's, so it has its own permission. Goods the
+  // supplier took straight to the customer add no stock: whoever keeps the PO may record them too.
+  // The handler refuses `purchasing.edit` alone any other receipt.
   receiveGoods: ["goods.receive", "purchasing.edit"],
   receiveSupplierDelivery: "goods.receive",
   // Makes a sales order too: the handler also needs `orders.edit`.
   enterBackToBackOrder: "purchasing.edit",
-  // Supplier follow-ups raised at goods-in: quantities, no costs.
+  // Quantities, no costs.
   listPurchaseFollowUps: "purchasing.view",
   pagePurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",
@@ -619,17 +591,14 @@ export const RPC_PERMISSIONS = {
   pageGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
   goodsReceiptTags: "purchasing.view",
-  // Whoever may record goods the customer has may undo it. The handler refuses `purchasing.edit`
-  // alone any other receipt, as for `receiveGoods`.
+  // The handler refuses `purchasing.edit` alone any other receipt, as for `receiveGoods`.
   cancelGoodsReceipt: ["goods.receive", "purchasing.edit"],
-  // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
+  // Values are blanked without `costs.view`.
   returnToSupplier: "goods.receive",
   cancelSupplierReturn: "goods.receive",
   listSupplierReturns: "purchasing.view",
-  // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
-  // handlers also need `costs.view`. Purchasing and accounts both match them, record their tax
-  // and credit notes and correct them; accounting marks one posted once it is keyed, as for
-  // sales invoices.
+  // Supplier invoice matching: every value is a cost, so the handlers also need `costs.view`.
+  // Accounting marks an invoice posted once it is keyed, as for sales invoices.
   listUnallocatedReceipts: "purchasing.view",
   receivedNotInvoiced: "purchasing.view",
   billedNotReceived: "purchasing.view",
@@ -652,26 +621,24 @@ export const RPC_PERMISSIONS = {
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",
-  // Job board proposals price each line from the supplier's board price bands, a cost.
+  // Priced from the supplier's board price bands, a cost.
   listJobBoardProposals: "costs.view",
-  // Names jobs and specs only, no prices: anyone who sees Board to order's page may read it.
+  // Names jobs and specs only, no prices.
   listJobsWithoutBoard: "purchasing.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
   holdFreeBoardForJob: "purchasing.edit",
-  // Kit part proposals carry what each part costs.
+  // They carry what each part costs.
   listKitPartProposals: "costs.view",
   raiseKitPartPurchaseOrders: "purchasing.edit",
-  // Board sourcing decisions (BoardDecision.ts): the office sends a job, the decider decides
-  // or sends it back, and whoever raises board POs processes it. Sending (or sending again)
-  // and cancelling are the office's: the handlers also need `orders.edit` or
-  // `purchasing.edit` (BOARD_DECISION_OFFICE). Prices are blanked without `costs.view`.
+  // Board sourcing decisions (BoardDecision.ts). Sending and cancelling are the office's: the
+  // handlers also need `orders.edit` or `purchasing.edit` (BOARD_DECISION_OFFICE). Prices are
+  // blanked without `costs.view`.
   listBoardDecisions: "purchasing.view",
   sendForBoardDecision: "purchasing.view",
   getBoardDecisionOptions: "purchasing.decide",
   decideBoardSourcing: "purchasing.decide",
   returnBoardDecision: "purchasing.decide",
-  // Every stock board sheet with free stock, for the stock board picker. Costs are blanked
-  // without `costs.view`.
+  // Costs are blanked without `costs.view`.
   listStockBoardSheets: "stock.view",
   // Board to order's "Use stock board" is a stock decision taken there: the decider's.
   useStockBoardForJob: "purchasing.decide",
@@ -689,23 +656,22 @@ export const RPC_PERMISSIONS = {
   openPalletCounts: "stock.view",
   adjustStock: "stock.adjust",
   adjustPalletStock: "stock.adjust",
-  // Taking stock out for the warehouse's own use moves the book like an adjustment.
+  // This moves the book like an adjustment.
   recordWarehouseUse: "stock.adjust",
   transferStock: "stock.edit",
   allocatePallet: "stock.edit",
-  // Splitting a finished pallet moves no stock off the book: it is stock work, like a transfer.
+  // Splitting a finished pallet moves no stock off the book, like a transfer.
   splitPallet: "stock.edit",
   // The forklift driver holds only Shop floor: moving a pallet changes no quantity or value.
   movePallet: ["production.book", "stock.edit"],
   movePallets: ["production.book", "stock.edit"],
   listLoadTags: "stock.view",
-  // Board by the sheet, traced by PO, and trim (docs/departures.md).
   listBoardLots: "stock.view",
   traceBoardPo: "stock.view",
   getTrimSettings: "signedIn",
   setTrimSettings: "setup.edit",
-  // A job's leftovers go to trim when it is reconciled (production); stock board moved to trim
-  // is a write-off, which the handler holds to `stock.adjust`.
+  // A job's leftovers go to trim when it is reconciled (production); stock board moved to trim is a
+  // write-off, which the handler holds to `stock.adjust`.
   moveToTrim: ["stock.adjust", "production.book"],
   // Adds to the count, as an adjustment does.
   addTrimLot: "stock.adjust",
@@ -714,7 +680,7 @@ export const RPC_PERMISSIONS = {
   getJobTrim: "production.view",
   markRackTrim: "production.book",
   unmarkRackTrim: "production.book",
-  // A customer's own sheets for a labour-only job, taken in at goods in.
+  // Taken in at goods in.
   jobCustomerSheets: "production.view",
   receiveCustomerSheets: "goods.receive",
   removeCustomerSheets: "goods.receive",
@@ -722,7 +688,7 @@ export const RPC_PERMISSIONS = {
   pageStockMovements: "stock.view",
   stockValuation: "costs.view",
   stockAdjustmentTotals: "costs.view",
-  // Stocktakes: counting is stock work; posting moves the book like an adjustment.
+  // Counting is stock work; posting moves the book like an adjustment.
   listStocktakes: "stock.view",
   getStocktake: "stock.view",
   listStocktakeCounts: "stock.view",
@@ -735,7 +701,7 @@ export const RPC_PERMISSIONS = {
   deleteStocktakeCount: "stock.edit",
   cancelStocktake: "stock.edit",
   postStocktake: "stock.adjust",
-  // Stock reports: the valuations are costs; the lists are quantities.
+  // The valuations are costs; the lists are quantities.
   materialStockList: "stock.view",
   finishedStockCover: "stock.view",
   materialStockValuation: "costs.view",
@@ -747,10 +713,10 @@ export const RPC_PERMISSIONS = {
   raiseStockBoardPurchaseOrders: "purchasing.edit",
   // Reviewing an order orders nothing; its money is blanked without `costs.view`.
   reviewStockBoardOrder: "stock.view",
-  // A size's minimum, re-order level and cover settings, as editing the part sets the first two.
+  // Editing the part sets the first two of these too.
   setStockBoardSettings: "stock.edit",
-  // Roll stock (Trello card 72): grades and truck rules are setup; the stock, demand and the
-  // truck proposed are quantities; raising the roll PO is purchasing.
+  // Grades and truck rules are setup; the stock, demand and the truck proposed are quantities;
+  // raising the roll PO is purchasing.
   listRollGrades: "signedIn",
   upsertRollGrade: "rates.edit",
   deleteRollGrade: "rates.edit",
@@ -760,15 +726,14 @@ export const RPC_PERMISSIONS = {
   rollJobDemand: "stock.view",
   rollStockToOrder: "stock.view",
   raiseRollStockOrder: "purchasing.edit",
-  // A job's roll (card 99) is planned with the job: seen with production, changed by planners.
+  // Planned with the job: seen with production, changed by planners.
   jobRolls: "production.view",
   planJobRoll: "production.edit",
   removeJobRoll: "production.edit",
   setJobRollWaste: "production.edit",
-  // Ink (docs/ink.md): the inks and what jobs need are stock; adding or changing an ink is
-  // editing a part; linking a plate's colours is editing the plate; raising the ink PO is
-  // purchasing. Booking ink used is an ordinary material issue (`issueMaterial`). Counting ink
-  // on the shelf changes on hand, like any stock adjustment.
+  // Ink (docs/ink.md): changing an ink is editing a part; raising the ink PO is purchasing. Booking
+  // ink used is an ordinary material issue (`issueMaterial`). Counting ink changes on hand, like
+  // any stock adjustment.
   listInks: "stock.view",
   upsertInk: "stock.edit",
   // Which ink each colour of a plate prints with is part of the plate register.
@@ -778,9 +743,8 @@ export const RPC_PERMISSIONS = {
   inkToOrder: "stock.view",
   raiseInkOrder: "purchasing.edit",
   countInk: "stock.adjust",
-  // Empty pallets (docs/empty-pallets.md): the sizes and their stock are stock; adding or
-  // changing a size is editing a part; counts, reused pallets and take-offs are stock
-  // adjustments; raising the pallet PO is purchasing.
+  // Empty pallets (docs/empty-pallets.md): changing a size is editing a part; counts, reused
+  // pallets and take-offs are stock adjustments; raising the pallet PO is purchasing.
   listPalletSizes: "stock.view",
   upsertPalletSize: "stock.edit",
   countEmptyPallets: "stock.adjust",
@@ -802,8 +766,8 @@ export const RPC_PERMISSIONS = {
   pageDespatchableLines: "despatch.view",
   listLinePallets: "despatch.view",
   createDespatch: "despatch.edit",
-  // The delivery terms, instructions and addresses a shipper needs, who may not open the
-  // customer; the preview blanks its amounts without `prices.view`.
+  // The delivery terms, instructions and addresses a shipper needs, who may not open the customer;
+  // the preview blanks its amounts without `prices.view`.
   getShippingCustomer: "despatch.edit",
   previewDespatchInvoice: "despatch.edit",
   cancelDespatch: "despatch.edit",
@@ -813,7 +777,7 @@ export const RPC_PERMISSIONS = {
   setDespatchBlind: "despatch.edit",
   correctDespatch: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
-  // Customer returns: despatch records what came back; crediting it is a credit note.
+  // Despatch records what came back; crediting it is a credit note.
   recordCustomerReturn: "despatch.edit",
   /** It raises jobs for an order, as entering one does. */
   makeReturnReplacements: "orders.edit",
@@ -824,44 +788,40 @@ export const RPC_PERMISSIONS = {
   creditCustomerReturn: "invoices.credit",
   linkCustomerReturnCredit: "invoices.credit",
   setCustomerReturnNoCredit: "invoices.credit",
-  // Empty pallets drivers collect: whether they earn a credit is accounts' to say.
+  // Whether collected pallets earn a credit is accounts' to say.
   pagePalletCollections: "invoicing.view",
   listPalletBalances: "invoicing.view",
   settlePalletCollection: "invoices.credit",
-  // Complaints: the office answers them with the orders. Linking changes nothing on the return,
-  // job or credit note itself.
+  // The office answers complaints with the orders. Linking changes nothing on the return, job or
+  // credit note itself.
   createComplaint: "orders.edit",
   updateComplaint: "orders.edit",
   pageComplaints: "orders.view",
   getComplaint: "orders.view",
   linkComplaint: "orders.edit",
   unlinkComplaint: "orders.edit",
-  // Freight (docs/transport.md): the shipper sees and changes the freight line before the
-  // invoice is issued; amounts are blanked without `prices.view`.
+  // The shipper sees and changes the freight line before the invoice is issued; amounts are blanked
+  // without `prices.view`.
   setDespatchFreight: "despatch.edit",
   proposeDespatchFreight: "despatch.edit",
-  // The freight method, default delivery costs and post codes are setup tables.
   getFreightSettings: "setup.view",
   updateFreightSettings: "setup.edit",
   listDeliveryPostCodes: "setup.view",
   saveDeliveryPostCode: "setup.edit",
   deleteDeliveryPostCode: "setup.edit",
-  // The zone rate card: quotes pick a zone from it and orders are priced from it, so both are
-  // open to whoever sees customers, with no amounts without `prices.view`. Changing it also
-  // needs `prices.view`.
+  // Quotes pick a zone from the card and orders are priced from it, so both are open to whoever
+  // sees customers, with no amounts without `prices.view`. Changing it also needs `prices.view`.
   getFreightRateCard: "signedIn",
   saveFreightZone: "setup.edit",
   deleteFreightZone: "setup.edit",
   proposeFreight: "sales.view",
-  // Item flags (Setup > Item flags): every list shows them, so anyone signed in reads them;
-  // the flags and what each type gets are setup tables. An item's own flags are part of it.
+  // Every list shows item flags. An item's own flags are part of it.
   listItemFlags: "signedIn",
   saveItemFlag: "setup.edit",
   deleteItemFlag: "setup.edit",
   setItemTypeFlags: "setup.edit",
   getSpecFlags: "estimating.view",
   setSpecFlags: "estimating.edit",
-  // Draft despatch notes: prepared and confirmed by whoever despatches.
   createDraftDespatch: "despatch.edit",
   listDraftDespatches: "despatch.view",
   pageDraftDespatches: "despatch.view",
@@ -869,8 +829,7 @@ export const RPC_PERMISSIONS = {
   confirmDraftDespatch: "despatch.edit",
   cancelDraftDespatch: "despatch.edit",
   markDraftDespatchPrinted: "despatch.edit",
-  // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
-  // the lists, so despatch staff can too.
+  // Trip screens read the lists, so despatch staff can too.
   listDrivers: "signedIn",
   saveDriver: "setup.edit",
   setDriverActive: "setup.edit",
@@ -879,7 +838,6 @@ export const RPC_PERMISSIONS = {
   setTruckActive: "setup.edit",
   getTransportSettings: "signedIn",
   updateTransportSettings: "setup.edit",
-  // Trips are despatch work: whoever sees despatches sees the trips, whoever edits them plans.
   getTripBoard: "despatch.view",
   getTrip: "despatch.view",
   createTrip: "despatch.edit",
@@ -898,8 +856,7 @@ export const RPC_PERMISSIONS = {
   saveTripPickup: "despatch.edit",
   removeTripPickup: "despatch.edit",
   getTripSheet: "despatch.view",
-  // Collection trips share the trip engine: the same staff plan them. The collection status
-  // of a PO line is purchasing's (the collection schedule's UpdateStatus).
+  // The same staff plan collection trips. The collection status of a PO line is purchasing's.
   listCollectionTrips: "despatch.view",
   pageCollectionTrips: "despatch.view",
   getCollectionTrip: "despatch.view",
@@ -910,11 +867,10 @@ export const RPC_PERMISSIONS = {
   deleteCollectionTrip: "despatch.edit",
   planCollections: "despatch.edit",
   setCollectionStatuses: "purchasing.edit",
-  // The delivery schedule: open order lines due, for whoever plans despatches.
   deliverySchedule: "despatch.view",
   pageDeliverySchedule: "despatch.view",
   deliveryScheduleByDay: "despatch.view",
-  // The delivery board: the schedule as lanes; moving cards and notes plans deliveries.
+  // Moving cards and notes plans deliveries.
   deliveryBoard: "despatch.view",
   moveDeliveryCard: "despatch.edit",
   orderDeliveryLane: "despatch.edit",
@@ -933,14 +889,14 @@ export const RPC_PERMISSIONS = {
   setBoardStopDone: "despatch.edit",
   saveCourierTrip: "despatch.edit",
   deleteCourierTrip: "despatch.edit",
-  // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
-  // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
+  // A driver (`deliveries.drive`) reaches their own trips, despatch staff (`despatch.edit`) any
+  // driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",
   recordDelivery: "signedIn",
   recordNotDelivered: "signedIn",
   moveRestOfTrip: "despatch.edit",
   changeDelivery: "signedIn",
-  // What a carrier delivered or a customer picked up, entered by the office.
+  // Entered by the office.
   recordDeliveryWithoutTrip: "despatch.edit",
   setReadyForPickup: "despatch.edit",
   // Whoever deals with a delivery that went wrong: despatch, the order desk or accounts.
@@ -948,7 +904,7 @@ export const RPC_PERMISSIONS = {
   markStopCalled: "signedIn",
   confirmCollection: "signedIn",
   markQuickStopDone: "signedIn",
-  // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
+  // The drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   setProofOnFile: "despatch.edit",
   setProofForCustomer: "despatch.edit",
@@ -970,8 +926,7 @@ export const RPC_PERMISSIONS = {
   onTimeDeliveries: "despatch.view",
   pageDespatchHistory: "despatch.view",
   despatchTimingCounts: "despatch.view",
-  // Delivery requirements (SOPe017): despatch staff and Production move due dates and note
-  // orders. The handler asks whoever doesn't keep orders (`orders.edit`) to say why.
+  // The handler asks whoever doesn't keep orders (`orders.edit`) to say why.
   rescheduleDeliveries: "despatch.edit",
   listOrderNotes: "despatch.view",
   addOrderNote: "despatch.edit",
@@ -979,7 +934,7 @@ export const RPC_PERMISSIONS = {
   // Invoicing
   listInvoices: "invoicing.view",
   pageInvoices: "invoicing.view",
-  // Money in both is zero or blank for staff without `prices.view`.
+  // Money in both is zero or blank without `prices.view`.
   invoiceSummary: "invoicing.view",
   invoiceRegister: "invoicing.view",
   getInvoice: "invoicing.view",
@@ -1019,8 +974,8 @@ export const RPC_PERMISSIONS = {
   setIncomeAccountRule: ["setup.edit", "invoicing.edit"],
   listItemAccounts: "invoicing.view",
   setItemAccounts: ["setup.edit", "invoicing.edit"],
-  // What reps are paid: Accounts, Manager and Admin only. Not Sales, who see other margins, nor
-  // the order desk, who issue invoices.
+  // What reps are paid: Accounts, Manager and Admin only. Not Sales, who see other margins, nor the
+  // order desk, who issue invoices.
   salesByRep: "periods.close",
   getCommissionSettings: "setup.view",
   setCommissionSettings: "setup.edit",
@@ -1033,16 +988,12 @@ export const RPC_PERMISSIONS = {
   createCreditOverride: "credit.override",
   cancelCreditOverride: "credit.override",
 
-  // Quoting: setup, supplier price books, quotes, price increases.
-  // The quote editor prices live in the browser from `getQuotingSetup` (rate tables and price
-  // books, which are costs), so it stays at `estimating.view` for the settings every quote
-  // screen reads (terms, approvers, validity), and its handler sends the rate tables and
-  // books only to staff with `costs.view` or the workings (`seesQuoteWorkings` in Quote.ts:
-  // `estimating.edit`, or costs and prices). Sales can therefore build and price quotes; the
-  // editor hides costs without `costs.view` and margins without `margins.view`. Read-only and
-  // shop-floor staff get neither rates nor a quote's inputs and results: they see a saved
-  // quote's overview.
-  // On quotes, selling prices need `prices.view`, costs `costs.view`, margins `margins.view` too.
+  // Quoting. The quote editor prices live in the browser from `getQuotingSetup`, so it is open for
+  // the settings every quote screen reads, and its handler sends the rate tables and price books
+  // (costs) only to staff with `costs.view` or the workings (`seesQuoteWorkings` in Quote.ts).
+  // Sales can therefore build and price quotes. Read-only and shop-floor staff get neither rates
+  // nor a quote's inputs and results: they see a saved quote's overview. On quotes, selling prices
+  // need `prices.view`, costs `costs.view`, margins `margins.view` too.
   getQuotingSetup: "quotes.view",
   updateQuotingSettings: "setup.edit",
   // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
@@ -1050,9 +1001,8 @@ export const RPC_PERMISSIONS = {
   // The handler leaves out the buying rate without `costs.view`, the selling without `prices.view`.
   getExchangeRates: "signedIn",
   refreshFxRate: "rates.edit",
-  // Applying the default pallet price to existing items is a setup change across every item
-  // (managers and admins); the handler also asks for `prices.edit`, as `setSpecPalletPrice`
-  // does for one item. The counts before it are prices.
+  // Applying the default pallet price to existing items changes every item (managers and admins);
+  // the handler also asks for `prices.edit`. The counts before it are prices.
   countItemPalletCharges: "prices.view",
   applyItemPalletCharge: "setup.edit",
   setQuotingRates: "rates.edit",
@@ -1079,12 +1029,12 @@ export const RPC_PERMISSIONS = {
   summarizeQuotes: "quotes.view",
   listMyQuoteFollowUps: "quotes.view",
   getQuote: "quotes.view",
-  // Quote requests: whoever takes the call writes it down, sales or quoting.
+  // Whoever takes the call writes it down, sales or quoting.
   createQuoteRequest: ["estimating.edit", "sales.edit"],
   updateQuoteRequest: ["estimating.edit", "sales.edit"],
   pageQuoteRequests: "sales.view",
   getQuoteRequest: "sales.view",
-  // Design requests: all the outside designer sees of RL One. The handler narrows their moves.
+  // All the outside designer sees of RL One. The handler narrows their moves.
   createDesignRequest: "designs.edit",
   updateDesignRequest: "designs.edit",
   moveDesignRequest: ["designs.edit", "designs.draw"],
@@ -1130,28 +1080,27 @@ export const RPC_PERMISSIONS = {
   raiseOrderLinePrices: "prices.edit",
   keepOrderLinePrices: "prices.edit",
 
-  // Queues: whose turn it is. Each count is null for staff without the permission of the
-  // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
+  // Each count is null for staff without the permission of the action that clears it
+  // (`QUEUE_PERMISSIONS`).
   workQueues: "signedIn",
-  // The "To order" page's tab counts: each is null for a tab the user cannot open
-  // (`TO_ORDER_TAB_PERMISSIONS`), so anyone signed in may ask.
+  // Each count is null for a tab the user cannot open (`TO_ORDER_TAB_PERMISSIONS`).
   toOrderCounts: "signedIn",
-  // PO numbers, suppliers and dates: no prices.
+  // No prices.
   listPurchaseOrdersNotSent: "purchasing.view",
-  // The operations brief: each section is null for staff without its `view` permission
-  // (`BRIEF_PERMISSIONS`). No money or contact details.
+  // Each section is null for staff without its `view` permission (`BRIEF_PERMISSIONS`). No money or
+  // contact details.
   operationsBrief: "signedIn",
   jobsAtRisk: "production.view",
   jobBoardStatus: "production.view",
   listJobsWithoutRoute: "production.view",
-  // Quantities, dates and who supplies: no prices or supplier contacts.
+  // No prices or supplier contacts.
   stockOnOrder: "production.view",
   listBoughtInLinesToOrder: "purchasing.view",
   // As `createPurchaseOrder`.
   raiseBoughtInPurchaseOrders: "purchasing.edit",
 
-  // Bulk price changes and recosts (PriceChange.ts). Previews and history show costs;
-  // recosting changes selling prices; supplier prices are purchasing master data.
+  // Bulk price changes and recosts (PriceChange.ts). Previews and history show costs; recosting
+  // changes selling prices; supplier prices are purchasing master data.
   previewSpecRecost: "costs.view",
   applySpecRecost: "prices.edit",
   listSpecRecosts: "costs.view",
@@ -1161,8 +1110,8 @@ export const RPC_PERMISSIONS = {
   cancelSupplierPriceChange: "rates.edit",
   listSupplierPriceChanges: "costs.view",
   listSupplierPriceHistory: "costs.view",
-  // Deleting specs for good (PCKs004) is for managers and admins: nothing brings one back.
-  // The check is the first step of deleting.
+  // Deleting specs for good is for managers and admins: nothing brings one back. The check is the
+  // first step of deleting.
   previewSpecDeletion: "setup.edit",
   deleteSpecs: "setup.edit",
   listSpecDeletions: "estimating.view",
@@ -1178,18 +1127,16 @@ export const RPC_PERMISSIONS = {
   getStaffPreferences: "users.manage",
   setStaffPreferences: "users.manage",
   getMyPreferences: "signedIn",
-  // Each person arranges their own dashboards; the panels still check their own permissions.
+  // The panels still check their own permissions.
   setMyDashboard: "signedIn",
-  // Compact view is each person's own choice.
   setCompactView: "signedIn",
   listAccessAudit: "users.manage",
 } as const satisfies { readonly [Name in RpcName]: RpcPermission };
 
 /**
- * The `signedIn` calls somebody from outside the company may make (`isOutsideOnly`): comments,
- * files and watching, whose handlers check the kind of record, and their own notifications and
- * settings. Every other one is for staff: our suppliers, staff list, rates and the like. A new
- * `signedIn` RPC is closed to them until it is listed here.
+ * The `signedIn` calls somebody from outside the company may make (`isOutsideOnly`): those whose
+ * handlers check the kind of record, and their own notifications and settings. A new `signedIn` RPC
+ * is closed to them until it is listed here.
  */
 export const OUTSIDE_RPCS = [
   "listAttachments",
@@ -1213,7 +1160,6 @@ export const OUTSIDE_RPCS = [
   "setCompactView",
 ] as const satisfies ReadonlyArray<RpcName>;
 
-/** True when `permissions` allow calling `rpc`. */
 export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): boolean => {
   const needed: RpcPermission = RPC_PERMISSIONS[rpc];
   if (needed === "signedIn") {
@@ -1227,23 +1173,17 @@ export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): b
     : needed.some((p) => permissions.includes(p));
 };
 
-/** The permission to name when a call is refused: the first of several. */
+/** To name when a call is refused: the first of several. */
 export const permissionNeeded = (rpc: RpcName): string => {
   const needed: RpcPermission = RPC_PERMISSIONS[rpc];
   return typeof needed === "string" ? needed : needed[0];
 };
 
 /**
- * RPCs that write although anyone who may read their area may call them: a driver's
- * deliveries, a salesperson turning down a customer's request, a job sent for a board
- * decision (or taken back), a floor notice closed, comments on records, and
- * each user's own notifications, push subscriptions, settings for them and watched records,
- * their own dashboard and compact view, and files, whose handlers check the record's own edit
- * permission.
- *
- * A save left out of this list runs without the transaction, the user's name in the record of
- * changes and the notices to watchers that a save gets (`isSave`), and no error says so. A
- * domain test (`permissions.test.ts`) fails for one named like a save.
+ * Writes that anyone who may read their area may call; the handlers check more where it matters. A
+ * save left out of this list runs without the transaction, the user's name in the record of changes
+ * and the notices to watchers that a save gets (`isSave`), and no error says so. A domain test
+ * (`permissions.test.ts`) fails for one named like a save.
  */
 const WRITES_ON_READ_PERMISSION = [
   "sendForBoardDecision",
@@ -1277,9 +1217,8 @@ const WRITES_ON_READ_PERMISSION = [
 ] as const;
 
 /**
- * The RPCs that only read: those needing an area's `view` (or just being signed in), less the
- * few writes in `WRITES_ON_READ_PERMISSION`. A type, so code that must never write (the MCP
- * tools, docs/mcp.md) can't name anything else.
+ * The RPCs that only read. A type, so code that must never write (the MCP tools, docs/mcp.md) can't
+ * name anything else.
  */
 export type ReadRpcName = Exclude<
   {
@@ -1291,10 +1230,9 @@ export type ReadRpcName = Exclude<
 >;
 
 /**
- * Whether a call may change records: anything needing more than an area's `view` (or just
- * being signed in), and the few writes in `WRITES_ON_READ_PERMISSION`. It goes by permission, so
- * it also counts the lookups in `READS_ON_WRITE_PERMISSION`: the MCP tools (docs/mcp.md) offer
- * none of them as a read. Whether a call saves anything is `isSave`.
+ * Whether a call may change records. It goes by permission, so it also counts the lookups in
+ * `READS_ON_WRITE_PERMISSION`: the MCP tools offer none of them as a read. Whether a call saves
+ * anything is `isSave`.
  */
 export const isWrite = (name: RpcName): boolean => {
   const permission: RpcPermission = RPC_PERMISSIONS[name];
@@ -1306,14 +1244,11 @@ export const isWrite = (name: RpcName): boolean => {
 };
 
 /**
- * Lookups that need more than their area's `view`, because only the forms of those who may
- * change it use them, but that save nothing themselves.
- *
- * Only list a call that saves nothing. The backend runs these without the transaction, the
- * user's name in the record of changes and the notices to watchers that a save gets
- * (`isSave`), so a save listed here would lose all three and no error would say so.
- * `apps/server/test/lookups-save-nothing.test.ts` calls every one, and fails until a new one is
- * added there.
+ * Lookups that need more than their area's `view`, because only the forms of those who may change
+ * it use them, but save nothing. The backend runs these without the transaction, the user's name in
+ * the record of changes and the notices to watchers, so a save listed here would lose all three and
+ * no error would say so. `apps/server/test/lookups-save-nothing.test.ts` calls every one, and fails
+ * until a new one is added there.
  */
 export const READS_ON_WRITE_PERMISSION = [
   "getBoardDecisionOptions",
@@ -1342,16 +1277,15 @@ export const READS_ON_WRITE_PERMISSION = [
 ] as const satisfies ReadonlyArray<RpcName>;
 
 /**
- * Writes that change no record: a browser saying, over and over, that someone is still typing.
- * They need no transaction or name in the record of changes, and would swamp usage analytics.
+ * Writes that change no record: a browser saying, over and over, that someone is still typing. They
+ * would swamp usage analytics.
  */
 const SAVES_NOTHING_KEPT = ["setPageEditing"] as const satisfies ReadonlyArray<RpcName>;
 
 /**
- * Whether a call saves something. The backend runs these in a transaction as the user, for the
- * record of changes (docs/change-history.md) and the notices to watchers, and counts them for
- * usage analytics (docs/analytics.md). `isWrite` is about what a call may do, so it counts the
- * lookups in `READS_ON_WRITE_PERMISSION` as well, and `SAVES_NOTHING_KEPT`.
+ * Whether a call saves something: the backend runs these in a transaction as the user, for the
+ * record of changes (docs/change-history.md) and the notices to watchers, and counts them for usage
+ * analytics (docs/analytics.md).
  */
 export const isSave = (name: RpcName): boolean =>
   isWrite(name) &&

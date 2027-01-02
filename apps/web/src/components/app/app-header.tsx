@@ -14,7 +14,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { BackToDashboard } from "@/lib/from-dashboard";
-import { preloadable } from "@/lib/preloadable";
+import { preloadable, whenIdle } from "@/lib/preloadable";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 import { EditingLabel } from "./editing-label";
@@ -90,16 +90,6 @@ export const preloadCommandMenu = () => {
   });
 };
 
-/** Starts loading the command menu once the browser is idle. */
-const preloadWhenIdle = () => {
-  if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(preloadCommandMenu, { timeout: 5000 });
-    return () => window.cancelIdleCallback(id);
-  }
-  const id = window.setTimeout(preloadCommandMenu, 2000);
-  return () => window.clearTimeout(id);
-};
-
 /** Opens the ⌘K menu from outside it (the sidebar and header buttons, the floor tablet). */
 export interface CommandMenuHandle {
   readonly open: () => void;
@@ -129,7 +119,7 @@ export function CommandMenu({
   if (open && !mounted) setMounted(true);
 
   useImperativeHandle(handle, () => ({ open: () => setOpen(true) }), []);
-  useEffect(preloadWhenIdle, []);
+  useEffect(() => whenIdle(preloadCommandMenu), []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

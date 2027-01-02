@@ -2,7 +2,7 @@ import type { LinePallet } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { loadsOf, palletsToSend } from "@/components/despatch/loaded-pallets";
 import { pickLines } from "@/components/despatch/pdf/draft-bol-pdf";
-import { palletNumber } from "@/components/stock/move-pallet-dialog";
+import { palletNumber } from "@/components/stock/pallet-columns";
 
 const pallet = (palletId: number, quantity: number): LinePallet => ({
   palletId,

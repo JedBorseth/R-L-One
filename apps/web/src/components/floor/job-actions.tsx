@@ -5,22 +5,30 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, PackageOpenIcon, TagIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { DialogHead } from "@/components/dialog-parts";
-import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import {
-  BoardRequirement,
-  IssueMaterialDialog,
-} from "@/components/production/issue-material-dialog";
+import { BoardRequirement } from "@/components/production/board-requirement";
+
 import { formatDateTime } from "@/components/production/job-detail-tables";
-import { ReturnIssueDialog } from "@/components/production/job-lifecycle-dialogs";
+
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { worksOrderQuery } from "@/rpc/production";
 import { bigButton, card, touchDialog } from "./touch";
+
+const BookToStockDialog = openedLater(() =>
+  import("@/components/production/book-to-stock-dialog").then((m) => m.BookToStockDialog),
+);
+const IssueMaterialDialog = openedLater(() =>
+  import("@/components/production/issue-material-dialog").then((m) => m.IssueMaterialDialog),
+);
+const ReturnIssueDialog = openedLater(() =>
+  import("@/components/production/job-lifecycle-dialogs").then((m) => m.ReturnIssueDialog),
+);
 
 /**
  * Board in and stock out at the machine: issue the job's board, return what is left, book what came off to stock

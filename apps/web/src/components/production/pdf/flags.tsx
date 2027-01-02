@@ -2,7 +2,6 @@ import { Text, View } from "@react-pdf/renderer";
 import type { ItemFlag } from "@rl-one/domain";
 import { FLAG_DOT, INK, type Scale } from "./theme";
 
-/** The item's flags with their names (`ItemFlags variant="print"`): dots ringed in black. */
 export function Flags({
   s,
   flags,

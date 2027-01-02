@@ -9,7 +9,7 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { JobStepsDialog } from "@/components/production/job-steps-dialog";
+
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -21,9 +21,14 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatDue, formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { jobsWithoutRouteAtom } from "@/rpc/queues";
+
+const JobStepsDialog = openedLater(() =>
+  import("@/components/production/job-steps-dialog").then((m) => m.JobStepsDialog),
+);
 
 /**
  * Outstanding jobs with no operations, so on no machine's plan (docs/quote-to-invoice-gaps.md

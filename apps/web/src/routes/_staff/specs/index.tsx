@@ -26,7 +26,6 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
-import { specCsvColumns } from "@/components/exports/list-columns";
 import { CheckboxFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { fillColumn, OneLine } from "@/components/one-line";
@@ -41,7 +40,7 @@ import {
   SpecSize,
   VersionList,
 } from "@/components/specs/spec-detail";
-import { SpecEditDialog } from "@/components/specs/spec-edit-dialog";
+import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import {
   BoardCell,
   formatDimensions,
@@ -395,7 +394,9 @@ function SpecCatalogue() {
           >
             <ExportCsvButton
               table={table}
-              columns={specCsvColumns}
+              columns={async () =>
+                (await import("@/components/exports/list-columns")).specCsvColumns
+              }
               filename="items"
               fetchAll={list.fetchAll}
             />
@@ -559,7 +560,7 @@ function SpecQuickLook({
               spec={spec}
               checks={specReadiness(spec, { seesPrices: showPrices })}
             />
-            {canEditDesign(spec) && <SpecEditDialog spec={spec} />}
+            {canEditDesign(spec) && <SpecEditButton spec={spec} />}
             <SpecOrderButton spec={spec} />
           </div>
         </SheetHeader>

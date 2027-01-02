@@ -8,7 +8,7 @@ import {
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, DownloadIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
@@ -27,7 +27,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { endOn } from "@/lib/sentence";
 import { whoCan } from "@/lib/who-can";
@@ -41,20 +40,14 @@ import {
   unlockPurchaseOrderAtom,
 } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
-import { isUnpriced } from "./po-wording";
-import { filesToSend, linesWithoutDrawing } from "./tooling-po";
+import { UnpricedLines } from "./no-price-notice";
+import { sendMethodLabels, useCanCancelReceipt } from "./po-meta";
+import { filesToSend, MissingDrawings } from "./tooling-po";
 
 /**
  * Actions on a whole purchase order or receipt: mark it sent, cancel it, cancel a goods
  * receipt booked by mistake.
  */
-
-export const sendMethodLabels: Record<PurchaseOrderSendMethod, string> = {
-  email: "Email",
-  phone: "Phone",
-  post: "Post",
-  other: "Other",
-};
 
 function ErrorNote({ message }: { readonly message: string | null }) {
   if (!message) return null;
@@ -231,68 +224,6 @@ function LoadedSendCheck({ poNo }: { readonly poNo: number }) {
     ))
     .onSuccess((order) => <SendCheck order={order} />)
     .render();
-}
-
-/**
- * Lines about to go to a supplier with no price: the PO prints "Price to be confirmed" for them
- * and leaves them out of its total. Nothing for staff who can't see prices. `exceptBoard`
- * leaves board to `NoPriceNotice`, which also says where its price should come from.
- */
-export function UnpricedLines({
-  orders,
-  exceptBoard = false,
-}: {
-  readonly orders: ReadonlyArray<PurchaseOrder>;
-  readonly exceptBoard?: boolean;
-}) {
-  const unpriced = orders.flatMap((order) => {
-    const lines = order.lines.filter(
-      (l) => isUnpriced(l) && !(exceptBoard && l.priceBasis === "per_msf"),
-    );
-    return lines.length === 0 ? [] : [{ order, lines }];
-  });
-  if (unpriced.length === 0) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <div className="grid gap-0.5">
-        {unpriced.map(({ order, lines }) => (
-          <span key={order.poNo}>
-            PO {order.poNo}: {lines.length === 1 ? "line" : "lines"}{" "}
-            {lines.map((l) => l.lineNo).join(", ")} {lines.length === 1 ? "has" : "have"} no price
-            and will print "Price to be confirmed", left out of the total. Set the price first, or
-            say in the notes if the supplier isn't charging for it.
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A warning for each die or plate line with no current, approved CAD or artwork. */
-export function MissingDrawings({ order }: { readonly order: PurchaseOrder }) {
-  const missing = linesWithoutDrawing(order);
-  if (missing.length === 0) return null;
-  return (
-    <div
-      role="alert"
-      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <div className="grid gap-0.5">
-        {missing.map((l) => (
-          <span key={l.id}>
-            Line {l.lineNo} has no approved {l.tooling?.kind === "die" ? "CAD" : "artwork"}: a{" "}
-            {l.tooling?.kind === "die" ? "die" : "plate set"} made from an old one is an expensive
-            mistake. Approve the current one in Files for the maker first.
-          </span>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -520,17 +451,6 @@ export function UnlockPoDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/**
- * Whether the user may cancel a receipt: with `goods.receive` any, otherwise only one of goods the
- * supplier took straight to the customer.
- */
-export function useCanCancelReceipt() {
-  const { can, canCall } = useAccess();
-  return (receipt: Pick<GoodsReceiptSummary, "cancelledAt" | "directToCustomer">) =>
-    receipt.cancelledAt === null &&
-    (can("goods.receive") || (receipt.directToCustomer && canCall("cancelGoodsReceipt")));
 }
 
 /** Confirm, with a reason, then cancel a goods receipt booked by mistake. */

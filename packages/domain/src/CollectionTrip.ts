@@ -16,15 +16,10 @@ import {
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
 /**
- * Collections from suppliers (docs/transport.md, "Collection trips"): OrderlineBOX's
- * Collection Trips (PCKm031) and the collection status on the Collection Schedule (PCKe019).
- *
- * A collection trip is a trip, numbered with the delivery trips (RT-…), on one of our trucks
- * with one of our drivers, planned, out or done like any other. What it carries is purchase
- * order lines to fetch from suppliers rather than despatches to drop.
+ * Collections from suppliers (docs/transport.md, "Collection trips"): a trip, numbered with the
+ * delivery trips (RT-…), that carries purchase order lines to fetch rather than despatches to drop.
  */
 
-/** The PO line's collection status, OrderlineBOX's On Order / Ready / Collected / Late. */
 export const CollectionStatus = Schema.Literals(["on_order", "ready", "collected", "late"]);
 export type CollectionStatus = typeof CollectionStatus.Type;
 
@@ -35,16 +30,13 @@ export const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> = {
   late: "Late",
 };
 
-/** Pallets of one type on a collection trip's line. */
 export const TripCollectionPallets = Schema.Struct({
   palletTypeCode: Schema.String,
-  /** The pallet type's description. */
   description: Schema.String,
   pallets: Schema.Int,
 });
-export type TripCollectionPallets = typeof TripCollectionPallets.Type;
 
-/** A purchase order line on a collection trip, in collection order. */
+/** In collection order. */
 export const TripCollection = Schema.Struct({
   seq: Schema.Int,
   poLineId: RowId,
@@ -52,44 +44,44 @@ export const TripCollection = Schema.Struct({
   lineNo: RowId,
   supplierCode: Schema.String,
   supplierName: Schema.String,
-  /** Where to collect: the PO's supplier address, else the supplier's own. */
+  /** The PO's supplier address, else the supplier's own. */
   collectFrom: PrintedAddress,
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
-  /** What the line ordered, and what is still to come (0 once received or closed). */
+  /** `outstandingQty` is 0 once received or closed. */
   quantity: Schema.Number,
   outstandingQty: Schema.Number,
   receivedQty: Schema.Number,
   unitCode: Schema.String,
   dueOn: Schema.NullOr(IsoDate),
-  /** The sales order and customer it is bought for, when it is for one. */
+  /** What it is bought for, when it is for an order. */
   linkedOrderNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
   /**
-   * What this trip collects of the line: what it collected once it has, else what was set by
-   * hand, else all that is still to collect (the line's quantity less what it has received or
-   * other trips have collected, whichever is more), else the whole line.
+   * What it collected once it has, else what was set by hand, else all that is still to collect
+   * (the line's quantity less what it has received or other trips have collected, whichever is
+   * more), else the whole line.
    */
   tripQty: Schema.Number,
-  /** The trip's quantity was set by hand. */
+  /** `tripQty` was set by hand. */
   tripQtySet: Schema.Boolean,
-  /** What the trip collected, recorded by the driver or when the trip was done. */
+  /** Recorded by the driver or when the trip was done. */
   collectedQty: Schema.NullOr(Schema.Number),
   /**
-   * Pallets it takes: the total of its pallet types when it has any, else set by hand, else the
-   * trip's quantity over the item's pallet quantity, at least one.
+   * The total of its pallet types when it has any, else set by hand, else the trip's quantity over
+   * the item's pallet quantity, at least one.
    */
   pallets: Schema.Int,
   palletsSet: Schema.Boolean,
-  /** Its pallets by type (OrderlineBOX PCKm031p); empty when none were given. */
+  /** Empty when none were given. */
   palletTypes: Schema.Array(TripCollectionPallets),
-  /** Area, ft²: the trip's quantity times its sheet or blank area; null when unknown. */
+  /** Of the trip's quantity; null when unknown. */
   areaFt2: Schema.NullOr(Schema.Number),
-  /** Estimated weight of the trip's quantity, lb, pallets included; null when unknown. */
+  /** Of the trip's quantity, lb, pallets included, estimated; null when unknown. */
   weightLb: Schema.NullOr(Schema.Number),
   collectionStatus: CollectionStatus,
-  /** Other trips this line is on, as RT numbers: those that collected part of it, or the next. */
+  /** RT numbers of other trips that collected part of it, or will. */
   otherTripNos: Schema.Array(RowId),
 });
 export type TripCollection = typeof TripCollection.Type;
@@ -104,11 +96,11 @@ export const CollectionTrip = Schema.Struct({
   stackHigh: Schema.Int,
   driverCode: Schema.NullOr(Schema.String),
   driverName: Schema.NullOr(Schema.String),
-  /** When it leaves the plant, HH:MM; null for the trip settings' first departure. */
+  /** Null for the trip settings' first departure. */
   departAt: Schema.NullOr(TimeOfDay),
   notes: Schema.String,
   collections: Schema.Array(TripCollection),
-  /** Distinct suppliers it calls at. */
+  /** Distinct ones. */
   suppliers: Schema.Int,
   pallets: Schema.Int,
   areaFt2: Schema.Number,
@@ -117,7 +109,7 @@ export const CollectionTrip = Schema.Struct({
 });
 export type CollectionTrip = typeof CollectionTrip.Type;
 
-/** OrderlineBOX's trips filter: outstanding (planned or out), complete (done), or all. */
+/** `outstanding`: planned or out. */
 export const CollectionTripListStatus = Schema.Literals([
   "outstanding",
   "planned",
@@ -135,7 +127,7 @@ export const ListCollectionTripsPayload = Schema.Struct({
 });
 export type ListCollectionTripsPayload = typeof ListCollectionTripsPayload.Type;
 
-/** At most this many collection trips come back from `listCollectionTrips`, the latest first. */
+/** `listCollectionTrips` returns the latest first. */
 export const COLLECTION_TRIP_LIST_LIMIT = 300;
 
 export const CreateCollectionTripPayload = Schema.Struct({
@@ -145,12 +137,12 @@ export const CreateCollectionTripPayload = Schema.Struct({
   driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
   departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
   notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
-  /** PO lines to collect, in order. */
+  /** In order. */
   poLineIds: Schema.optionalKey(Schema.Array(RowId).check(Schema.isMaxLength(200))),
 });
 export type CreateCollectionTripPayload = typeof CreateCollectionTripPayload.Type;
 
-/** Fields left out stay as they are. Only a planned trip changes. */
+/** Only a planned trip changes. */
 export const UpdateCollectionTripPayload = Schema.Struct({
   tripNo: RowId,
   tripDate: Schema.optionalKey(IsoDate),
@@ -161,13 +153,14 @@ export const UpdateCollectionTripPayload = Schema.Struct({
 });
 export type UpdateCollectionTripPayload = typeof UpdateCollectionTripPayload.Type;
 
-const PalletCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }));
+/** The pallets of one stop or line on a truck. */
+export const PalletCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }));
 
 /**
- * The trip's collections in order, replacing those it had: each a PO line with something left
- * to collect, on no other trip that has yet to collect it (one on another planned trip moves
- * here). A quantity, pallets or pallet types set by hand stay unless given; null goes back to
- * the estimate. Pallet types given set the pallets to their total.
+ * The trip's collections in order, replacing those it had: each with something left to collect, on
+ * no other trip that has yet to collect it (one on another planned trip moves here). A quantity,
+ * pallets or pallet types set by hand stay unless given; null goes back to the estimate. Pallet
+ * types given set the pallets to their total.
  */
 export const SetTripCollectionsPayload = Schema.Struct({
   tripNo: RowId,
@@ -191,10 +184,9 @@ export const SetTripCollectionsPayload = Schema.Struct({
 export type SetTripCollectionsPayload = typeof SetTripCollectionsPayload.Type;
 
 /**
- * Put PO lines on a planned collection trip from the schedule, at its end (OrderlineBOX's
- * PCKm031s), or take them off their planned trip (null). A line moves from another planned
- * trip; one on a trip that has left and not collected it stays there. A line a trip has
- * collected part of goes on another for the rest.
+ * Put PO lines at the end of a planned collection trip, or take them off their planned trip (null).
+ * A line moves from another planned trip; one on a trip that has left and not collected it stays
+ * there. A line a trip has collected part of goes on another for the rest.
  */
 export const PlanCollectionsPayload = Schema.Struct({
   tripNo: Schema.NullOr(RowId),
@@ -202,7 +194,6 @@ export const PlanCollectionsPayload = Schema.Struct({
 });
 export type PlanCollectionsPayload = typeof PlanCollectionsPayload.Type;
 
-/** OrderlineBOX's UpdateStatus: the collection statuses the schedule changed. */
 export const SetCollectionStatusesPayload = Schema.Struct({
   changes: Schema.Array(Schema.Struct({ poLineId: RowId, status: CollectionStatus })).check(
     Schema.isMinLength(1),
@@ -212,12 +203,12 @@ export const SetCollectionStatusesPayload = Schema.Struct({
 export type SetCollectionStatusesPayload = typeof SetCollectionStatusesPayload.Type;
 
 export class CollectionTripRpcs extends RpcGroup.make(
-  /** Collection trips across days (OrderlineBOX's PCKm031 summary). */
+  /** Across days. */
   Rpc.make("listCollectionTrips", {
     payload: ListCollectionTripsPayload,
     success: Schema.Array(CollectionTrip),
   }),
-  /** `listCollectionTrips` a page at a time, with no cap. */
+  /** With no cap. */
   Rpc.make("pageCollectionTrips", {
     payload: { ...ListCollectionTripsPayload.fields, ...PageRequest },
     success: ListPage(CollectionTrip),
@@ -243,8 +234,8 @@ export class CollectionTripRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   /**
-   * planned → dispatched → done; dispatched back to planned to change it. Done marks its
-   * lines collected.
+   * planned → dispatched → done; dispatched back to planned to change it. Done marks its lines
+   * collected.
    */
   Rpc.make("setCollectionTripStatus", {
     payload: { tripNo: RowId, status: Schema.Literals(["planned", "dispatched", "done"]) },
@@ -260,7 +251,6 @@ export class CollectionTripRpcs extends RpcGroup.make(
     payload: PlanCollectionsPayload,
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** The collection schedule's UpdateStatus. */
   Rpc.make("setCollectionStatuses", {
     payload: SetCollectionStatusesPayload,
     error: NotFound,

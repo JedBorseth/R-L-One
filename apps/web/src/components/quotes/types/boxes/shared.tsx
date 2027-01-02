@@ -44,7 +44,8 @@ import {
 } from "../../fields.tsx";
 import type { HexOffer } from "../../hex-board.tsx";
 import { useOverLayout } from "../../over-layout.tsx";
-import { StockSheetDialog, StockSheetsCard } from "../../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../../stock-sheet-dialog.tsx";
+import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import { BoardAndPrice } from "../board-and-price.tsx";
 import { withFlag } from "../flags.ts";
 import type { QuoteFormProps } from "../form-types.ts";

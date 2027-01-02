@@ -6,15 +6,20 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { DesignRequestDialog } from "@/components/design-requests/request-dialog";
+
 import { DesignRequestTable } from "@/components/design-requests/request-list";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { designRequestsList } from "@/rpc/design-requests";
+
+const DesignRequestDialog = openedLater(() =>
+  import("@/components/design-requests/request-dialog").then((m) => m.DesignRequestDialog),
+);
 
 const requestsSearch = searchParams({
   /** Requests still open unless it says otherwise. */

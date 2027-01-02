@@ -17,13 +17,8 @@ import {
 /**
  * Design requests: drawings we ask the outside designer for (docs/departures.md, "Design requests
  * are records"). They are all that designer sees of RL One, and everything written on one is
- * written to them. The office kept these on a Trello board, whose steps these follow:
- * - `new`: sent to the designer, not started.
- * - `in_progress`: they are drawing it.
- * - `on_hold`: it waits for an answer.
- * - `review`: the drawing is in, for us to check.
- * - `done`: we accepted it.
- * - `cancelled`: no longer wanted.
+ * written to them. `on_hold`: it waits for an answer. `review`: the drawing is in, for us to check.
+ * `done`: we accepted it.
  */
 export const DESIGN_REQUEST_STATUSES = [
   "new",
@@ -45,13 +40,12 @@ export const DESIGN_REQUEST_STATUS_LABELS: Record<DesignRequestStatus, string> =
   cancelled: "Cancelled",
 };
 
-/** Whether a request is finished with, one way or the other. */
 export const isDesignClosed = (status: DesignRequestStatus): boolean =>
   status === "done" || status === "cancelled";
 
 /**
- * Where the designer may move a request that is not closed: they start it, ask about it or send
- * it to be checked. Accepting, cancelling and opening again are ours (`designs.edit`).
+ * Where the designer may move a request that is not closed. Accepting, cancelling and opening again
+ * are ours (`designs.edit`).
  */
 export const DESIGNER_MOVES: ReadonlyArray<DesignRequestStatus> = [
   "in_progress",
@@ -59,10 +53,9 @@ export const DESIGNER_MOVES: ReadonlyArray<DesignRequestStatus> = [
   "review",
 ];
 
-/** The longest details, and the longest note with a move. */
 export const DESIGN_REQUEST_DETAILS_MAX = 8000;
 export const DESIGN_REQUEST_NOTE_MAX = 2000;
-const Text = (max: number) => Schema.String.pipe(Schema.check(Schema.isMaxLength(max)));
+const Text = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
 export const DesignRequest = Schema.Struct({
   requestNo: RowId,
@@ -70,13 +63,13 @@ export const DesignRequest = Schema.Struct({
   /** What to draw, in a line. */
   title: Schema.String,
   details: Schema.String,
-  /** The account, for staff who may open customers; null for others and when none is named. */
+  /** For staff who may open customers; null for others and when none is named. */
   customerCode: Schema.NullOr(Schema.String),
-  /** Who it is for, as it goes on the drawing: the account's name, or what was typed. */
+  /** As it goes on the drawing: the account's name, or what was typed. */
   company: Schema.String,
-  /** The item it is for, when that is on file. */
+  /** When that is on file. */
   itemNo: Schema.NullOr(Schema.String),
-  /** The box, as the Trello card's fields had it: free text, "" when not given. */
+  /** The box: free text, "" when not given. */
   style: Schema.String,
   insideSize: Schema.String,
   board: Schema.String,
@@ -85,12 +78,11 @@ export const DesignRequest = Schema.Struct({
   print: Schema.String,
   sampleNeeded: Schema.Boolean,
   rush: Schema.Boolean,
-  /** The drawing's number, from us or the designer; "" until it has one. */
+  /** From us or the designer; "" until it has one. */
   cadNo: Schema.String,
   dueOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
-  /** When it last moved, and who moved it. */
   movedAt: Schema.Date,
   movedByName: Schema.NullOr(Schema.String),
   files: Schema.Int,
@@ -98,13 +90,13 @@ export const DesignRequest = Schema.Struct({
 });
 export type DesignRequest = typeof DesignRequest.Type;
 
-const Title = Text(200).pipe(Schema.check(Schema.isMinLength(1)));
+const Title = Text(200).check(Schema.isMinLength(1));
 const DesignRequestFields = {
   details: Schema.optionalKey(Text(DESIGN_REQUEST_DETAILS_MAX)),
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   /** Used when no account is named. */
   company: Schema.optionalKey(Text(120)),
-  /** An item on file; null or blank for none. */
+  /** On file; null or blank for none. */
   itemNo: Schema.optionalKey(Schema.NullOr(Text(40))),
   style: Schema.optionalKey(Text(120)),
   insideSize: Schema.optionalKey(Text(120)),
@@ -121,7 +113,7 @@ const DesignRequestFields = {
 export const CreateDesignRequestInput = Schema.Struct({ title: Title, ...DesignRequestFields });
 export type CreateDesignRequestInput = typeof CreateDesignRequestInput.Type;
 
-/** What to change; anything left out stays as it is. */
+/** Anything left out stays as it is. */
 export const UpdateDesignRequestInput = Schema.Struct({
   requestNo: RowId,
   title: Schema.optionalKey(Title),
@@ -134,13 +126,13 @@ export const MoveDesignRequestInput = Schema.Struct({
   status: DesignRequestStatus,
   /** Kept as a comment on the request. The designer must give one to put a request on hold. */
   note: Schema.optionalKey(Text(DESIGN_REQUEST_NOTE_MAX)),
-  /** The drawing's number, which either side may give it as it moves. */
+  /** Either side may give it as it moves. */
   cadNo: Schema.optionalKey(Text(120)),
 });
 export type MoveDesignRequestInput = typeof MoveDesignRequestInput.Type;
 
 export const ListDesignRequestsInput = Schema.Struct({
-  /** `open` is every request not done or cancelled. */
+  /** `open`: every request not done or cancelled. */
   status: Schema.optionalKey(Schema.Union([DesignRequestStatus, Schema.Literal("open")])),
   /** Words of the title, details, company, item or CAD number, or a request number. */
   search: Schema.optionalKey(Schema.String),
@@ -148,21 +140,20 @@ export const ListDesignRequestsInput = Schema.Struct({
 export type ListDesignRequestsInput = typeof ListDesignRequestsInput.Type;
 
 export class DesignRequestRpcs extends RpcGroup.make(
-  /** Sends the designer a request, and tells them. */
   Rpc.make("createDesignRequest", {
     payload: CreateDesignRequestInput,
     success: DesignRequest,
     error: Schema.Union([UnknownReference, ValidationFailed]),
   }),
-  /** Changes what it asks for, and tells the designer. Refused once it is done or cancelled. */
+  /** Tells the designer. Refused once it is done or cancelled. */
   Rpc.make("updateDesignRequest", {
     payload: UpdateDesignRequestInput,
     success: DesignRequest,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
   /**
-   * Moves it to another step, with a note kept as a comment, and tells the other side. Without
-   * `designs.edit`, only to `DESIGNER_MOVES`, and never out of done or cancelled.
+   * Tells the other side. Without `designs.edit`, only to `DESIGNER_MOVES`, and never out of done
+   * or cancelled.
    */
   Rpc.make("moveDesignRequest", {
     payload: MoveDesignRequestInput,

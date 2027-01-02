@@ -14,6 +14,7 @@ const linkClass = "font-mono text-primary underline-offset-4 hover:underline";
 
 type Key = string | number;
 
+/** A customer's page: their code, or `children`, their name, which a table may cut short. */
 export function CustomerLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
     <Link
@@ -22,11 +23,12 @@ export function CustomerLink({ code, children }: { code: string; children?: Reac
       className={linkClass}
       {...prefetchOn("/customers/$code", { code })}
     >
-      {children ?? code}
+      {children === undefined ? code : <span className="font-sans">{children}</span>}
     </Link>
   );
 }
 
+/** A supplier's page, as `CustomerLink` does a customer's. */
 export function SupplierLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
     <Link
@@ -35,7 +37,7 @@ export function SupplierLink({ code, children }: { code: string; children?: Reac
       className={linkClass}
       {...prefetchOn("/suppliers/$code", { code })}
     >
-      {children ?? code}
+      {children === undefined ? code : <span className="font-sans">{children}</span>}
     </Link>
   );
 }
@@ -55,6 +57,7 @@ export function SpecLink({
       params={{ specNo: String(specNo) }}
       search={versionNo == null ? {} : { v: Number(versionNo) }}
       className={linkClass}
+      {...prefetchOn("/specs/$specNo", { specNo: String(specNo), v: versionNo?.toString() })}
     >
       {children ?? itemNumber(String(specNo), versionNo == null ? null : Number(versionNo))}
     </Link>
@@ -108,7 +111,12 @@ export function OrderRef({ link = false, ...order }: OrderRefParts & { link?: bo
 
 export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/production/$woNo" params={{ woNo: String(woNo) }} className={linkClass}>
+    <Link
+      to="/production/$woNo"
+      params={{ woNo: String(woNo) }}
+      className={linkClass}
+      {...prefetchOn("/production/$woNo", { woNo: String(woNo) })}
+    >
       {children ?? woNo}
     </Link>
   );
@@ -116,7 +124,12 @@ export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode })
 
 export function PurchaseOrderLink({ poNo, children }: { poNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/purchasing/$poNo" params={{ poNo: String(poNo) }} className={linkClass}>
+    <Link
+      to="/purchasing/$poNo"
+      params={{ poNo: String(poNo) }}
+      className={linkClass}
+      {...prefetchOn("/purchasing/$poNo", { poNo: String(poNo) })}
+    >
       {children ?? poNo}
     </Link>
   );

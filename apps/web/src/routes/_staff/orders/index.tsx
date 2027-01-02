@@ -45,7 +45,6 @@ import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/i
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { useMayEmail } from "@/components/email/email-access";
 import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
-import { salesOrderCsvColumns, withRepNames } from "@/components/exports/list-columns";
 import { moneyIn } from "@/components/money-in";
 import { oneLineRoom } from "@/components/one-line";
 import { CrossBorderBadge } from "@/components/orders/cross-border";
@@ -473,7 +472,7 @@ const columns = columnHelper.columns([
       </span>
     ),
     filterFn: "oneOf",
-    meta: { priority: 0, label: "Status", facet: { options: orderStatusOptions } },
+    meta: { priority: "phone", label: "Status", facet: { options: orderStatusOptions } },
   }),
   columnHelper.accessor("stage", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Production" />,
@@ -504,7 +503,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { priority: 3, label: "Lines", align: "right" },
+    meta: { priority: 2, label: "Lines", align: "right" },
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
@@ -519,7 +518,7 @@ const columns = columnHelper.columns([
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),
-    meta: { priority: 0, label: "Outstanding", align: "right" },
+    meta: { priority: "phone", label: "Outstanding", align: "right" },
   }),
 ]);
 
@@ -743,7 +742,10 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
           <ExportCsvButton
             table={table}
-            columns={withRepNames(salesOrderCsvColumns, repNames)}
+            columns={async () => {
+              const m = await import("@/components/exports/list-columns");
+              return m.withRepNames(m.salesOrderCsvColumns, repNames);
+            }}
             filename="sales-orders"
             fetchAll={list.fetchAll}
           />

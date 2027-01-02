@@ -1,14 +1,9 @@
-import {
-  CurrentUser,
-  Forbidden,
-  PurchaseInvoiceRpcs,
-  SupplierReturn,
-  SupplierReturnRpcs,
-} from "@rl-one/domain";
+import { PurchaseInvoiceRpcs, SupplierReturn, SupplierReturnRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { offsetPage } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { needs } from "../shared/refusals.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { PurchaseInvoices } from "./PurchaseInvoices.ts";
 import { SupplierReturns } from "./SupplierReturns.ts";
@@ -34,12 +29,7 @@ export const SupplierReturnHandlers = SupplierReturnRpcs.toLayer(
 
 /** Supplier invoices are values through and through: they need `costs.view` as well. */
 const withCostAccess = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const user = yield* CurrentUser;
-    if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
-    return yield* effect;
-  });
-
+  Effect.andThen(needs("costs.view"), () => effect);
 export const PurchaseInvoiceHandlers = PurchaseInvoiceRpcs.toLayer(
   Effect.gen(function* () {
     const invoices = yield* PurchaseInvoices;

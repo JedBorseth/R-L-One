@@ -40,6 +40,7 @@ import {
   CreditStatusBadge,
   creditStatusHint,
 } from "@/components/customers/customer-meta";
+import { CustomerPicker } from "@/components/customers/customer-picker";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { StandingInstructionsNote } from "@/components/customers/standing-instructions";
@@ -59,7 +60,6 @@ import {
   PoWarning,
 } from "@/components/orders/po-warnings";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
-import { CustomerPicker } from "@/components/quotes/quote-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";

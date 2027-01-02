@@ -14,13 +14,13 @@ import {
   type CustomRates as CustomRateTable,
   type CustomTooling,
   type CustomWorkCentre,
+  customBlankNow,
   customDieCut,
   customDieLayout,
   customFluteListed,
   customOutsOnSheet,
   customRates,
   customRatesInUse,
-  customSuggestBlank,
   type DieSheet,
   type DieSheetLayout,
   defaultBoardSpec,
@@ -64,7 +64,7 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
 import { DieNumberInput } from "./die-number-input.tsx";
@@ -165,7 +165,7 @@ function BoxSection({
   const [blankOpen, setBlankOpen] = useState(false);
   const first = inputs.board[0];
   const flute = first?.board?.flute ?? "C";
-  const blank = customSuggestBlank(inputs.style, inputs.dims, flute);
+  const blank = customBlankNow(inputs);
   const canBlank = CUSTOM_BLANK_STYLES.includes(inputs.style);
   const outs =
     blank && first && first.sheetW > 0 && first.sheetL > 0

@@ -1,3 +1,4 @@
+import { QUOTE_TYPE_TITLES } from "../../../Quote.ts";
 import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
 import { dimsText, inchesText, intText, listIf, num, sheetOrder } from "../../common.ts";
 import { isFreeTooling } from "../../one-time.ts";
@@ -227,7 +228,7 @@ export const boxesToSpec = (
   const truck = num(inp.freight.truck);
   const sheetText = dimsText(orderLine.sheetW, orderLine.sheetL);
   const jobNotes = [
-    `${st.title}: ${d.lines[0] ?? ""}`,
+    `${QUOTE_TYPE_TITLES[inp.style]}: ${d.lines[0] ?? ""}`,
     `Board: ${boardLabel || "—"}${inp.boardSupplied ? ` (${CUSTOMER_BOARD_TEXT})` : ""}`,
     blanks > 1 ? `Each ${st.one} is joined from ${blanks} blanks` : "",
     st.dieCut ? "Final die layout and number up come from the ArtiosCAD drawing" : "",

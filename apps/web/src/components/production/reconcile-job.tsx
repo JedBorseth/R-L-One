@@ -5,7 +5,6 @@ import {
   closeOutFigures,
   closeOutWarnings,
   type JobCheckFacts,
-  type JobCloseOut,
   normalisePoRef,
   palletsFor,
   poRefText,
@@ -18,13 +17,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ScaleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Panel } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
-import { fillColumn, OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { PartPicker, type PickablePart } from "@/components/stock/part-picker";
 import { inchesTo16ths } from "@/components/stock/trim-fields";
@@ -42,11 +38,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { formatInteger, formatNumber } from "@/lib/format";
 import { describePart, describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
-import { closeOutJobAtom, jobCheckFactsQuery, jobCloseOutsQuery } from "@/rpc/close-out";
+import { closeOutJobAtom, jobCheckFactsQuery } from "@/rpc/close-out";
 import { operatorsAtom, productionKey } from "@/rpc/production";
 import { partsOfKindAtom, stockKey, trimSettingsAtom } from "@/rpc/stock";
 import { plannedAndBookedHours } from "./job-hours";
@@ -732,79 +728,3 @@ const describeMoves = (
   }
   return moves;
 };
-
-/** The job's reconciliations, newest first; nothing when it has none. */
-export function ReconciliationsPanel({ woNo }: { readonly woNo: number }) {
-  const { canCall } = useAccess();
-  const result = useAtomValue(queryIf(canCall("listJobCloseOuts"), () => jobCloseOutsQuery(woNo)));
-  const rows = AsyncResult.getOrElse(result, () => null) ?? [];
-  if (rows.length === 0) return null;
-  return (
-    <Panel title="Reconciliations" description="Planned against what really happened, as saved">
-      <Table className={condensedTable}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>On</TableHead>
-            <TableHead>By</TableHead>
-            <TableHead>Board</TableHead>
-            <TableHead className="text-right">Sheets</TableHead>
-            <TableHead className="text-right">Good</TableHead>
-            <TableHead className="text-right">Scrap</TableHead>
-            <TableHead className="text-right">Pallets</TableHead>
-            <TableHead className="text-right">Unaccounted</TableHead>
-            <TableHead>Reason</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r) => (
-            <ReconciliationRow key={r.id} row={r} />
-          ))}
-        </TableBody>
-      </Table>
-    </Panel>
-  );
-}
-
-const fromTo = (before: number, after: number) =>
-  before === after ? formatNumber(after) : `${formatNumber(before)} → ${formatNumber(after)}`;
-
-function ReconciliationRow({ row }: { readonly row: JobCloseOut }) {
-  return (
-    <TableRow>
-      <TableCell className="tabular">{formatDate(row.createdAt)}</TableCell>
-      <TableCell>
-        <OneLine className="max-w-36">{row.createdBy}</OneLine>
-      </TableCell>
-      <TableCell>
-        <span data-whole="">
-          {row.actualBoardPartNo === null ? "—" : describePartNo(row.actualBoardPartNo)}
-        </span>
-        {row.boardSwitched && (
-          <Badge variant="outline" className="ml-2">
-            Substitute
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.issuedSheets, row.actualSheets)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedGood, row.actualGood)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedScrap, row.actualScrap)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {fromTo(row.bookedPallets, row.actualPallets)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {row.unaccounted === null
-          ? "—"
-          : `${formatInteger(row.unaccounted)}${row.variancePct !== null ? ` (${formatNumber(row.variancePct)}%)` : ""}`}
-      </TableCell>
-      <TableCell className={fillColumn}>
-        <OneLine fill>{row.reason}</OneLine>
-      </TableCell>
-    </TableRow>
-  );
-}

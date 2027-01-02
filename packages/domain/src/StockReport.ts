@@ -21,42 +21,32 @@ import {
 } from "./Stock.ts";
 import { USAGE_BASIS_WEEKS, weeksOfCover } from "./StockBoardCover.ts";
 
-/**
- * The stock reports people use (go-live questionnaire R1): material stock list, material and
- * finished parts stock valuations, minimum stock list, customer stock status and customer
- * stock retention. Read-only queries over parts, pallets, the movement ledger, open jobs and
- * open orders.
- */
+/** The stock reports people use (go-live questionnaire R1), read-only. */
 
-/** Material parts: board sheets, chipboard rolls and other bought-in items. */
 export const MaterialKind = Schema.Literals(materialKinds);
 export type MaterialKind = typeof MaterialKind.Type;
 
 /**
- * How stock is valued. Every pallet carries the unit cost it was received, booked or
- * adjusted at; valuations multiply each pallet's quantity by that cost (the go-live
- * questionnaire left the month-end method open, A17, so the reports use the cost already
- * held and say so).
+ * The go-live questionnaire left the month-end method open (A17), so the reports use the cost each
+ * pallet already holds and say so.
  */
 export const STOCK_VALUATION_BASIS =
   "Valued at each pallet's own unit cost: what it was received, booked or adjusted at. Stock counts from the date on its receipt, BOL, issue or adjustment, not the day it was keyed.";
 
-/** The most lines a report returns; its totals and counts still cover every line. */
+/** Of a report; its totals and counts still cover every line. */
 export const STOCK_REPORT_LIMIT = 5000;
 
-/** Figures of a valuation over every line that matches, however many `lines` holds. */
 const ValuationTotals = {
   totalValue: Schema.Number,
-  /** Every line that matches; more than `lines` holds once past `STOCK_REPORT_LIMIT`. */
+  /** Every line that matches; more than `lines` holds past `STOCK_REPORT_LIMIT`. */
   lineCount: Schema.Int,
-  /** Of the lines, those holding stock at no cost (`noCostQty`). */
+  /** Holding stock at no cost (`noCostQty`). */
   noCostLines: Schema.Int,
   ...DatedLaterField,
 };
 
 // Material stock list (PCKp015) ---------------------------------------------------------
 
-/** Which material parts the list shows. */
 export const MaterialStockShow = Schema.Literals(materialStockShows);
 export type MaterialStockShow = typeof MaterialStockShow.Type;
 
@@ -64,7 +54,7 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
   partId: RowId,
   partNo: Schema.String,
   kind: MaterialKind,
-  /** The part's stock category (stock sheets, rolls, trim, custom sheets or other). */
+  /** Never `finished` or `overrun`. */
   category: StockCategory,
   description: Schema.String,
   grade: Schema.NullOr(Schema.String),
@@ -73,17 +63,17 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
   physical: Schema.Number,
   allocated: Schema.Number,
   free: Schema.Number,
-  /** Sheets that came in other than ordered: in stock, but not counted for any job. */
+  /** Came in other than ordered: in stock, but not counted for any job. */
   setAside: Schema.Number,
   onOrder: Schema.Number,
   /**
-   * What open jobs still need, less what was issued: sheets of board, bought for the job too, pounds of a roll, or the
-   * components of kits.
+   * By open jobs, less what was issued: sheets of board, pounds of a roll, or the components of
+   * kits.
    */
   required: Schema.Number,
   /**
-   * What is free or on order for stock, less what is required and not held or on order for its job:
-   * `physical - setAside + onOrder - required`, unless a job has more than it needs. Negative = short.
+   * `physical - setAside + onOrder - required`, unless a job has more than it needs. Negative =
+   * short.
    */
   available: Schema.Number,
   minStock: Schema.Number,
@@ -91,11 +81,10 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
 
 // Valuations (PCKp017, PCKp016) ---------------------------------------------------------
 
-/** `stock` = stock sheets only, `bespoke` = custom sheets (board bought for one job) only. */
+/** `stock` = stock sheets only, `bespoke` = board bought for one job only. */
 export const MaterialValuationInclude = Schema.Literals(materialValuationIncludes);
 export type MaterialValuationInclude = typeof MaterialValuationInclude.Type;
 
-/** A pallet's quantity and value at the valuation date. */
 export class ValuedPallet extends Schema.Class<ValuedPallet>("ValuedPallet")({
   palletId: RowId,
   locationCode: Schema.String,
@@ -115,11 +104,10 @@ export class MaterialValuationLine extends Schema.Class<MaterialValuationLine>(
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
   quantity: Schema.Number,
-  /** `value / quantity`. */
   averageCost: Schema.Number,
   value: Schema.Number,
   ...NoCostField,
-  /** The pallets behind the line; empty unless the detailed report was asked for. */
+  /** Empty unless the detailed report was asked for. */
   pallets: Schema.Array(ValuedPallet),
 }) {}
 
@@ -145,7 +133,7 @@ export class FinishedValuationLine extends Schema.Class<FinishedValuationLine>(
   averageCost: Schema.Number,
   value: Schema.Number,
   ...NoCostField,
-  /** Day of the part's last stock movement on or before the valuation date. */
+  /** On or before the valuation date. */
   lastMovementOn: Schema.NullOr(IsoDate),
 }) {}
 
@@ -179,9 +167,9 @@ export class CustomerStockStatusLine extends Schema.Class<CustomerStockStatusLin
   physical: Schema.Number,
   allocated: Schema.Number,
   free: Schema.Number,
-  /** Still to make on open jobs for the part (job quantity less booked to stock). */
+  /** On open jobs for the part (job quantity less booked to stock). */
   inProduction: Schema.Number,
-  /** Outstanding quantity of open order lines. */
+  /** Outstanding on open order lines. */
   ordered: Schema.Number,
   /** `physical - ordered`; negative = the orders need more than is in stock. */
   balance: Schema.Number,
@@ -191,7 +179,7 @@ export class CustomerStockStatusLine extends Schema.Class<CustomerStockStatusLin
 
 // Customer stock retention (PCKp043) ----------------------------------------------------
 
-/** A pallet of customer stock and how long it has been held. */
+/** How long customer stock has been held. */
 export class RetainedPallet extends Schema.Class<RetainedPallet>("RetainedPallet")({
   palletId: RowId,
   partId: RowId,
@@ -205,8 +193,8 @@ export class RetainedPallet extends Schema.Class<RetainedPallet>("RetainedPallet
   bookedOn: IsoDate,
   ageDays: Schema.Int,
   /**
-   * It was already in stock when the stock came over from the old system, which gave no date for
-   * it: `bookedOn` is the day it came over, and it is at least `ageDays` old.
+   * In stock when it came over from the old system, which gave no date: `bookedOn` is that day, and
+   * it is at least `ageDays` old.
    */
   sinceImport: Schema.Boolean,
   quantity: Schema.Number,
@@ -223,7 +211,7 @@ export type FinishedCoverShow = typeof FinishedCoverShow.Type;
 export const FinishedCoverState = Schema.Literals(finishedCoverStates);
 export type FinishedCoverState = typeof FinishedCoverState.Type;
 
-/** Free stock, what is bought for stock and what stock jobs are still to make. */
+/** `onOrder` and `toMake` are for stock. */
 export interface FinishedCoverFigures {
   readonly free: number;
   readonly onOrder: number;
@@ -236,9 +224,8 @@ export interface FinishedCoverFigures {
 }
 
 /**
- * Where a stocked item stands. Available is free stock plus what is coming for stock; cover is how
- * many weeks it lasts at the 13-week usage, as for stock sheets. The most to make tops an item due
- * to be made up to its maximum, or without one to the higher of its minimum and re-order level.
+ * Cover is how many weeks what is available lasts, as for stock sheets. The suggestion tops an item
+ * due to be made up to its maximum, or without one to the higher of its minimum and re-order level.
  */
 export const finishedCover = (
   line: FinishedCoverFigures,
@@ -269,7 +256,7 @@ export const finishedCover = (
 
 export const FINISHED_COVER_BASIS = `Usage is what shipped on BOLs or went into kits, all versions of the item together. Cover is by the last ${USAGE_BASIS_WEEKS} weeks.`;
 
-/** A stocked item's usage, cover and levels; every version of the item counts together. */
+/** Every version of the item counts together. */
 export class FinishedCoverLine extends Schema.Class<FinishedCoverLine>("FinishedCoverLine")({
   /** The version the levels are set on, else the newest with stock. */
   partId: RowId,
@@ -279,12 +266,12 @@ export class FinishedCoverLine extends Schema.Class<FinishedCoverLine>("Finished
   customerName: Schema.NullOr(Schema.String),
   specNo: Schema.NullOr(ItemNo),
   free: Schema.Number,
-  /** On order from suppliers for stock. */
+  /** For stock. */
   onOrder: Schema.Number,
-  /** Still to make on open stock jobs. */
+  /** On open stock jobs. */
   toMake: Schema.Number,
   available: Schema.Number,
-  /** Used a week over the last 4, 13 and 52 weeks, or the history there is. */
+  /** Over the last 4, 13 and 52 weeks, or the history there is. */
   perWeek4: Schema.Number,
   perWeek13: Schema.Number,
   perWeek52: Schema.Number,
@@ -298,16 +285,13 @@ export class FinishedCoverLine extends Schema.Class<FinishedCoverLine>("Finished
   suggestedQty: Schema.Number,
 }) {}
 
-/** Stock reports. */
 export class StockReportRpcs extends RpcGroup.make(
   Rpc.make("materialStockList", {
     payload: {
       /** `held` (default) = stock, on order or required; `required` = open job needs only. */
       show: Schema.optionalKey(MaterialStockShow),
       kind: Schema.optionalKey(MaterialKind),
-      /** Only stock sheets (stock-size board). */
       stockBoardOnly: Schema.optionalKey(Schema.Boolean),
-      /** Part number or description contains. */
       search: Schema.optionalKey(Schema.String),
       ...PartRangeFields,
     },
@@ -319,7 +303,6 @@ export class StockReportRpcs extends RpcGroup.make(
       asAt: Schema.optionalKey(IsoDate),
       kind: Schema.optionalKey(MaterialKind),
       include: Schema.optionalKey(MaterialValuationInclude),
-      /** List each part's pallets. */
       detailed: Schema.optionalKey(Schema.Boolean),
       ...NoCostFilter,
       ...PartRangeFields,
@@ -340,14 +323,13 @@ export class StockReportRpcs extends RpcGroup.make(
   Rpc.make("customerStockStatus", {
     payload: {
       customerCode: Schema.optionalKey(AccountCode),
-      /** Only parts with open orders. */
       orderedOnly: Schema.optionalKey(Schema.Boolean),
     },
     success: Schema.Array(CustomerStockStatusLine),
   }),
   Rpc.make("customerStockRetention", {
     payload: {
-      /** Pallets booked on or before this day; defaults to 90 days ago. */
+      /** Inclusive; defaults to 90 days ago. */
       bookedBefore: Schema.optionalKey(IsoDate),
       customerCode: Schema.optionalKey(AccountCode),
       ...PartRangeFields,
@@ -355,7 +337,7 @@ export class StockReportRpcs extends RpcGroup.make(
     },
     success: Schema.Array(RetainedPallet),
   }),
-  /** Finished items with usage, weeks of cover, minimum and maximum: what to make for stock. */
+  /** What to make for stock. */
   Rpc.make("finishedStockCover", {
     payload: {
       show: Schema.optionalKey(FinishedCoverShow),

@@ -91,6 +91,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger } from "@/lib/format";
 import { noteLiveChange } from "@/lib/live-queries";
+import { openedLater } from "@/lib/preloadable";
 import { mergeDeep, sameValue } from "@/lib/shared-edit";
 import { cn } from "@/lib/utils";
 import { quoteRequestsKey } from "@/rpc/quote-requests";
@@ -101,20 +102,14 @@ import {
   quotesKey,
   saveQuoteMutation,
 } from "@/rpc/quotes";
-import {
-  ApprovalBar,
-  lastSubmission,
-  SubmitDialog,
-  TakeBackDialog,
-  waitsForApprover,
-} from "./approval-bar";
+
+import { lastSubmission, waitsForApprover } from "./approval";
+import { ApprovalBar } from "./approval-bar";
 import { useQuoteApprovers } from "./approvers";
 import { AskedFor } from "./asked-for";
+import { AwaitingConversion } from "./awaiting-conversion";
 import { BoardCompareOff } from "./board-picker";
-import { ChangeQuoteTypeDialog } from "./change-type-dialog";
-import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
-import { DuplicateForOtherDialog } from "./duplicate-for-other-dialog";
 import { earlierPricesOf, requoteInHand } from "./earlier-prices";
 import { ApprovalBadge, approvalBesideStatus, isExpired } from "./editor/badges";
 import {
@@ -154,7 +149,6 @@ import { useUnreadBoxes } from "./editor/unread-boxes";
 import { QuoteVersions, SentLog } from "./editor/versions";
 import { ZoneFreightFields } from "./editor/zone-freight-fields";
 import { CustomerCurrency, QField, QuoteForm } from "./fields";
-import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { OverLayouts } from "./over-layout";
 import { QuoteAiConversion } from "./quote-ai-conversion";
@@ -172,11 +166,26 @@ import {
 import { QuoteTimeline } from "./quote-timeline";
 import { RebuildNotice } from "./rebuild-apply";
 import { forgetQuote, RecentQuotes } from "./recent-quotes";
-import { RequoteDialog } from "./requote-dialog";
-import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
 import { FollowUpNote, WinRatingSelect } from "./win-rating";
-import { AwaitingConversion, WonQuoteDialog } from "./won-dialog";
+
+const TakeBackDialog = openedLater(() =>
+  import("./take-back-dialog").then((m) => m.TakeBackDialog),
+);
+const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
+const ChangeQuoteTypeDialog = openedLater(() =>
+  import("./change-type-dialog").then((m) => m.ChangeQuoteTypeDialog),
+);
+const ConvertQuoteDialog = openedLater(() =>
+  import("./convert-dialog").then((m) => m.ConvertQuoteDialog),
+);
+const DuplicateForOtherDialog = openedLater(() =>
+  import("./duplicate-for-other-dialog").then((m) => m.DuplicateForOtherDialog),
+);
+const LostQuoteDialog = openedLater(() => import("./lost-dialog").then((m) => m.LostQuoteDialog));
+const RequoteDialog = openedLater(() => import("./requote-dialog").then((m) => m.RequoteDialog));
+const SendQuoteDialog = openedLater(() => import("./send-dialog").then((m) => m.SendQuoteDialog));
+const WonQuoteDialog = openedLater(() => import("./won-dialog").then((m) => m.WonQuoteDialog));
 
 /**
  * The quote editor (docs/quoting.md, "Web"; rl-erp quotes.js `renderTplDetail`). It keeps a

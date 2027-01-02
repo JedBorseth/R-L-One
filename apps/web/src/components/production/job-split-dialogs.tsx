@@ -2,71 +2,20 @@ import { useAtomSet } from "@effect/atom-react";
 import type { IsoDate, MergeableJob, WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { SplitIcon } from "lucide-react";
-import { type FormEvent, Fragment, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
-import { JobLink } from "@/components/links";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatInteger } from "@/lib/format";
 import { mergeWorksOrdersAtom, productionKey, splitWorksOrderAtom } from "@/rpc/production";
-import { canCancel } from "./job-plan-dialogs";
 import { describeFailure } from "./status";
 
 /** Splitting a job nobody has started in two, and merging such jobs back into one. */
-
-/**
- * The job's quantity can still move to or from another job: nothing was done on it, and it is
- * not tied to a kit or a sample. The server checks its board and outside work too.
- */
-export const canChangeShape = (job: WorksOrder) =>
-  canCancel(job) && job.kitWoNo === null && job.sample === null;
-
-/** Where the rest of a split job is being made, or where a merged job went. */
-export function JobSplitNotice({ job }: { readonly job: WorksOrder }) {
-  // A job raised for goods sent back points at the job that made them, but was never part of it:
-  // `RedoNotice` says what it is.
-  const splitFrom = job.redoFor?.source === "return" ? null : job.splitFrom;
-  if (job.mergedInto === null && splitFrom === null && job.splitJobs.length === 0) return null;
-  return (
-    <div
-      role="status"
-      aria-label="Split job"
-      className="bg-info-soft text-info-ink flex items-center gap-3 rounded-xl px-4 py-3 text-sm"
-    >
-      <SplitIcon className="size-4 shrink-0" />
-      <span className="flex-1">
-        {job.mergedInto !== null ? (
-          <>
-            Merged into job <JobLink woNo={job.mergedInto} />, which makes its quantity.
-          </>
-        ) : splitFrom !== null ? (
-          <>
-            Split from job <JobLink woNo={splitFrom} />.
-            {job.orderNo !== null &&
-              ` What it makes is held for order ${job.orderNo} with that job's.`}
-          </>
-        ) : (
-          <>
-            Part of this job was split off to{" "}
-            {job.splitJobs.map((woNo, i) => (
-              <Fragment key={woNo}>
-                {i > 0 && ", "}
-                job <JobLink woNo={woNo} />
-              </Fragment>
-            ))}
-            .
-          </>
-        )}
-      </span>
-    </div>
-  );
-}
 
 /** "Split job": some of the job's quantity goes onto a new job with the same steps. */
 export function SplitJobDialog({

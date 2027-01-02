@@ -33,11 +33,9 @@ import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { usePicked } from "@/components/email/picked";
-import { purchaseOrderCsvColumns } from "@/components/exports/list-columns";
-import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
+
 import { PoBatchBar } from "@/components/purchasing/email-po";
-import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
-import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
+
 import { homeOutstanding, isOverdueLine, leftOutNote } from "@/components/purchasing/po-meta";
 import { buildPoRows, pickColumn, poColumns } from "@/components/purchasing/po-table";
 import { Button } from "@/components/ui/button";
@@ -46,6 +44,7 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { addDays, daysBetween, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import {
@@ -53,6 +52,16 @@ import {
   outstandingPurchaseOrdersAtom,
   purchaseOrderListPaging,
 } from "@/rpc/purchasing";
+
+const BackToBackOrderDialog = openedLater(() =>
+  import("@/components/purchasing/back-to-back-dialog").then((m) => m.BackToBackOrderDialog),
+);
+const NewPurchaseOrderDialog = openedLater(() =>
+  import("@/components/purchasing/new-po-dialog").then((m) => m.NewPurchaseOrderDialog),
+);
+const NewRollPoDialog = openedLater(() =>
+  import("@/components/purchasing/new-roll-po-dialog").then((m) => m.NewRollPoDialog),
+);
 
 export const Route = createFileRoute("/_staff/purchasing/")({
   validateSearch: tableSearch,
@@ -351,7 +360,9 @@ function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrd
         <DataTableToolbar table={table} searchPlaceholder="Search PO, supplier, job, grade, size…">
           <ExportCsvButton
             table={table}
-            columns={purchaseOrderCsvColumns}
+            columns={async () =>
+              (await import("@/components/exports/list-columns")).purchaseOrderCsvColumns
+            }
             filename="purchase-orders"
             fetchAll={async (onProgress) =>
               buildPoRows(await list.fetchAll(onProgress), lines, today)

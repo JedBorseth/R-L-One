@@ -7,6 +7,7 @@ import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readJobs = rowsOf({ woNo: Schema.Int, status: Schema.String, labourOnly: Schema.Boolean });
 const readReceipts = rowsAs(CustomerSheetReceipt);
@@ -19,7 +20,7 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
     const references = yield* References;
 
     const findJob = Effect.fn("customerSheets.job")(function* (woNo: number) {
-      const [job] = yield* sql`
+      const job = yield* sql`
         SELECT w.wo_no AS "woNo", w.status,
                (v.id IS NOT NULL AND NOT v.bought_in AND v.stock_board_part_id IS NULL
                 AND v.supplier_material_id IS NULL
@@ -29,8 +30,7 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
         JOIN parts p ON p.id = w.part_id
         LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
         WHERE w.wo_no = ${woNo}
-      `.pipe(readJobs);
-      if (!job) return yield* notFound("WorksOrder", woNo);
+      `.pipe(readJobs, oneOr(notFound("WorksOrder", woNo)));
       return job;
     });
 
@@ -82,12 +82,11 @@ export const CustomerSheetHandlers = CustomerSheetRpcs.toLayer(
         return yield* read(job.woNo);
       }),
       removeCustomerSheets: Effect.fn("removeCustomerSheets")(function* ({ id }) {
-        const [row] = yield* sql`
+        const row = yield* sql`
           UPDATE customer_sheet_receipts SET removed_at = now(), removed_by = ${yield* actorId}
           WHERE id = ${id} AND removed_at IS NULL
           RETURNING wo_no AS "woNo"
-        `.pipe(readRemoved);
-        if (!row) return yield* notFound("CustomerSheetReceipt", id);
+        `.pipe(readRemoved, oneOr(notFound("CustomerSheetReceipt", id)));
         return yield* read(row.woNo);
       }),
     };

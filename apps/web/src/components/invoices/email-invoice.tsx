@@ -9,7 +9,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { MailIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
 import { queryIf } from "@/rpc/allowed";
 import { customerProofsAtom } from "@/rpc/despatch";
@@ -36,6 +37,10 @@ import {
   poOf,
 } from "./invoice-wording";
 import { type InvoicePrintInput, makeInvoicePdf } from "./pdf/make-invoice-pdf";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
 
 /** Whether it may go to its customer: a draft is not final, and a void one is not payable. */
 export const isEmailable = (invoice: Pick<InvoiceSummary, "status">) =>

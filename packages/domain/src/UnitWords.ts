@@ -1,12 +1,12 @@
 import { sameUnit } from "./PriceUnit.ts";
 
 /**
- * The words staff, customers and suppliers read for a unit. A unit's code (EAC, THO, TNE) is how
- * the old system and our exports name it, and is never shown: every screen, document, email and
- * message says a unit through this file (`apps/web/test/unit-words.test.tsx` checks).
+ * The words people read for a unit. Its code (EAC, THO, TNE) is how the old system and our exports
+ * name it, and is never shown: everything says a unit through this file
+ * (`apps/web/test/unit-words.test.tsx` checks).
  */
 interface Words {
-  /** One of them, and several, after a quantity: "1 case", "12 cases". */
+  /** After a quantity: "1 case", "12 cases". */
   readonly one: string;
   readonly many: string;
   /** What one price is for, after a slash: "$12.00 / 1,000". */
@@ -42,7 +42,7 @@ const WORDS: ReadonlyMap<string, Words> = new Map([
   ["TNE", measured("tonne")],
 ]);
 
-/** A unit by its code, or with the name Setup gives it, for one the office added itself. */
+/** With the name Setup gives it, for one the office added itself. */
 export type NamedUnit = string | { readonly code: string; readonly description?: string };
 
 const wordsOf = (unit: NamedUnit): Words => {
@@ -54,20 +54,20 @@ const wordsOf = (unit: NamedUnit): Words => {
   return measured(own, own);
 };
 
-/** After a quantity: "10 pcs", "1 pc", "12 cases", "1,200 lb". */
+/** After a quantity: "10 pcs", "1 pc". */
 export const unitCount = (unit: NamedUnit, n = 2): string =>
   n === 1 ? wordsOf(unit).one : wordsOf(unit).many;
 
-/** After a price and a slash: "$0.50 / each", "$12.00 / 1,000", "$900.00 / tonne". */
+/** After a price and a slash: "$0.50 / each", "$12.00 / 1,000". */
 export const unitNoun = (unit: NamedUnit): string => wordsOf(unit).of;
 
-/** After a price: "each", "per 1,000", "per tonne", "for the lot". */
+/** After a price: "each", "per 1,000", "for the lot". */
 export const unitPer = (unit: NamedUnit): string => {
   const of = unitNoun(unit);
   return of === "each" ? of : of === "lot" ? "for the lot" : `per ${of}`;
 };
 
-/** In a list to choose from, or on its own: "Each", "Per 1,000", "Per tonne", "For the lot". */
+/** On its own: "Each", "Per 1,000", "For the lot". */
 export const unitChoice = (unit: NamedUnit): string => {
   const per = unitPer(unit);
   return per.charAt(0).toUpperCase() + per.slice(1);

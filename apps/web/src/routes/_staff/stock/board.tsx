@@ -61,17 +61,17 @@ import { Refusal } from "@/components/refusal";
 import { ReportActions, type ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
-import { PartFormDialog } from "@/components/stock/part-form-dialog";
+
 import {
   MsfInput,
   StockBoardLineReview,
   StockBoardPoReview,
-  StockBoardSettingsDialog,
   StockBoardSizeSummary,
   StockSheetPrice,
   standardOrderOf,
   useStockBoardReview,
 } from "@/components/stock/stock-board-review";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -86,12 +86,20 @@ import {
   moneyUnit,
   todayIso,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import { raiseStockBoardPurchaseOrdersAtom, stockBoardAtom, stockKey } from "@/rpc/stock";
+
+const PartFormDialog = openedLater(() =>
+  import("@/components/stock/part-form-dialog").then((m) => m.PartFormDialog),
+);
+const StockBoardSettingsDialog = openedLater(() =>
+  import("@/components/stock/stock-board-settings-dialog").then((m) => m.StockBoardSettingsDialog),
+);
 
 /**
  * Board stock (OrderlineBOX Maintain Stock Board, `PCKm007`): the stock sheet sizes RL keeps

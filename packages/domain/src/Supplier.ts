@@ -23,24 +23,21 @@ import {
 } from "./Common.ts";
 import { GeoPoint } from "./Geo.ts";
 
-/** Supplier account code: upper-case letters and digits, 1-10 chars. */
 export const SupplierCode = AccountCode;
 
-/** OrderlineBOX `homeimp`: a home supplier, or an import one (foreign currency and country). */
+/** `homeimp`; import = foreign currency and country. */
 export const SupplierHomeImport = Schema.Literals(["home", "import"]);
-export type SupplierHomeImport = typeof SupplierHomeImport.Type;
 
 /** A supplier contact's code: up to 6 characters, blank for none. */
-export const SupplierContactCode = Schema.String.pipe(Schema.check(Schema.isMaxLength(6)));
+export const SupplierContactCode = Schema.String.check(Schema.isMaxLength(6));
 
-/** A supplier account. */
 export class Supplier extends Schema.Class<Supplier>("Supplier")({
   code: SupplierCode,
   name: Schema.String,
   addressLines: AddressLines(6),
   ...AddressPlace,
   postcode: Schema.String,
-  /** Where it is, for collection stops on delivery trips; null when not on the map. */
+  /** For collection stops on delivery trips; null when not on the map. */
   location: Schema.NullOr(GeoPoint),
   phone: Schema.String,
   fax: Schema.String,
@@ -48,32 +45,32 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   /** Where purchase orders are emailed. */
   poEmail: Schema.String,
   currencyCode: Code,
-  /** Purchase tax code. */
+  /** Purchase tax. */
   taxCode: Schema.NullOr(Code),
-  /** An outwork contractor (outside processes). */
+  /** Does outside processes. */
   isOutworker: Schema.Boolean,
-  /** Board orders: the supplier's order minimum in MSF (default 5). */
+  /** Order minimum in MSF (default 5). */
   boardMinMsf: Schema.Number,
-  /** Board orders: the charge for an order under the minimum, $ per order; null = not known. */
+  /** $ per order under the minimum; null = not known. */
   boardSmallOrderPremium: Schema.NullOr(Schema.Number),
-  /** Board orders: how far the supplier may ship over or under the quantity, % (default 10). */
+  /** How far it may ship over or under the quantity, % (default 10). */
   boardTolerancePct: Schema.Number,
-  /** Board orders: days from ordering to delivery; null = the company's purchase lead time. */
+  /** Days from ordering to delivery; null = the company's purchase lead time. */
   boardLeadDays: Schema.NullOr(Schema.Int),
-  /** Stock sheets: weeks of usage to order on top of the lead time; null = 4. */
+  /** Weeks of usage to order on top of the lead time; null = 4. */
   boardCoverWeeks: Schema.NullOr(Schema.Number),
-  /** Stock sheets: weeks of cover an order is flagged past; null = 8. */
+  /** Weeks of cover an order is flagged past; null = 8. */
   boardMaxCoverWeeks: Schema.NullOr(Schema.Number),
-  /** Board orders: price breaks count the whole order's area, not each line's. */
+  /** Price breaks count the whole order's area, not each line's. */
   boardBreaksPerOrder: Schema.Boolean,
-  /** The buyer who looks after the account: a `buyer` reference code. */
+  /** A `buyer` reference code. */
   buyerCode: Schema.NullOr(Code),
   homeImport: SupplierHomeImport,
-  /** Default nominal (ledger) code for its purchases; free text, blank for none. */
+  /** Nominal (ledger) code for its purchases; blank for none. */
   defaultNominal: Schema.String,
-  /** Its payment terms as it states them ("Net 30"): they fill an invoice's due date (`dueDate`). */
+  /** As it states them ("Net 30"): they fill an invoice's due date (`dueDate`). */
   paymentTerms: Schema.String,
-  /** Name of the contact marked main, if any. */
+  /** The contact marked main, if any. */
   mainContactName: Schema.NullOr(Schema.String),
   notes: Schema.String,
   inactive: Schema.Boolean,
@@ -95,22 +92,17 @@ const SupplierFields = {
   isOutworker: Schema.optionalKey(Schema.Boolean),
   boardMinMsf: Schema.optionalKey(NonNegative.check(atMost("quantity"))),
   boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative.check(atMost("price")))),
-  boardTolerancePct: Schema.optionalKey(
-    NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
-  ),
+  boardTolerancePct: Schema.optionalKey(NonNegative.check(Schema.isLessThanOrEqualTo(100))),
   boardLeadDays: Schema.optionalKey(
     Schema.NullOr(
-      Schema.Int.pipe(
-        Schema.check(Schema.isGreaterThanOrEqualTo(0)),
-        Schema.check(Schema.isLessThanOrEqualTo(365)),
-      ),
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).check(Schema.isLessThanOrEqualTo(365)),
     ),
   ),
   boardCoverWeeks: Schema.optionalKey(
-    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+    Schema.NullOr(NonNegative.check(Schema.isLessThanOrEqualTo(104))),
   ),
   boardMaxCoverWeeks: Schema.optionalKey(
-    Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104)))),
+    Schema.NullOr(NonNegative.check(Schema.isLessThanOrEqualTo(104))),
   ),
   boardBreaksPerOrder: Schema.optionalKey(Schema.Boolean),
   /** Must be an active `buyer` code; null clears it. */
@@ -137,7 +129,6 @@ export const UpdateSupplierInput = Schema.Struct({
 });
 export type UpdateSupplierInput = typeof UpdateSupplierInput.Type;
 
-/** Change a supplier's code everywhere it is used. The new code must be free. */
 export const RenameSupplierInput = Schema.Struct({
   code: SupplierCode,
   newCode: SupplierCode,
@@ -145,17 +136,15 @@ export const RenameSupplierInput = Schema.Struct({
 export type RenameSupplierInput = typeof RenameSupplierInput.Type;
 
 const supplierFilters = {
-  /** Matches code, name or postcode (case-insensitive, contains). */
+  /** Code, name or postcode contains it, case ignored. */
   search: Schema.optionalKey(Schema.String),
   isOutworker: Schema.optionalKey(Schema.Boolean),
-  /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
+  /** Omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
   buyerCode: Schema.optionalKey(Code),
 };
 export const ListSuppliersInput = Schema.Struct({ ...supplierFilters, ...Paging });
 export type ListSuppliersInput = typeof ListSuppliersInput.Type;
-
-// Contacts ------------------------------------------------------------------------------
 
 export class SupplierContact extends Schema.Class<SupplierContact>("SupplierContact")({
   id: RowId,
@@ -168,15 +157,14 @@ export class SupplierContact extends Schema.Class<SupplierContact>("SupplierCont
   mobile: Schema.String,
   fax: Schema.String,
   email: Schema.String,
-  /** Up to 6 characters; blank for none. */
   contactCode: Schema.String,
-  /** The supplier's main contact; at most one per supplier. */
+  /** At most one per supplier. */
   isMain: Schema.Boolean,
-  /** Told when we pay them: remittance advice goes to this contact. */
+  /** Remittance advice goes to this contact. */
   isRemittance: Schema.Boolean,
-  /** Marked to be emailed purchase orders; with nobody marked they go to `Supplier.poEmail`. */
+  /** With nobody marked, purchase orders go to `Supplier.poEmail`. */
   getsPurchaseOrders: Schema.Boolean,
-  /** Marked to be emailed quote requests; with nobody marked they go there too. */
+  /** With nobody marked, quote requests go there too. */
   getsQuoteRequests: Schema.Boolean,
   notes: Schema.String,
   createdAt: Schema.Date,
@@ -191,7 +179,7 @@ const SupplierContactFields = {
   fax: Schema.optionalKey(Schema.String),
   email: Schema.optionalKey(Schema.String),
   contactCode: Schema.optionalKey(SupplierContactCode),
-  /** Marking a contact main clears the mark from the supplier's other contacts. */
+  /** Clears the mark from the supplier's other contacts. */
   isMain: Schema.optionalKey(Schema.Boolean),
   isRemittance: Schema.optionalKey(Schema.Boolean),
   getsPurchaseOrders: Schema.optionalKey(Schema.Boolean),
@@ -214,9 +202,7 @@ export const UpdateSupplierContactInput = Schema.Struct({
 });
 export type UpdateSupplierContactInput = typeof UpdateSupplierContactInput.Type;
 
-// Order / collection addresses ----------------------------------------------------------
-
-/** A numbered order or collection address. Number 0 means the supplier's own address. */
+/** Number 0 means the supplier's own address. */
 export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddress")({
   id: RowId,
   supplierCode: SupplierCode,
@@ -225,7 +211,7 @@ export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddr
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
-  /** Where it is, for collection stops on delivery trips; null when not on the map. */
+  /** As `Supplier.location`. */
   location: Schema.NullOr(GeoPoint),
   phone: Schema.String,
   active: Schema.Boolean,
@@ -255,16 +241,11 @@ export const UpdateSupplierAddressInput = Schema.Struct({
 });
 export type UpdateSupplierAddressInput = typeof UpdateSupplierAddressInput.Type;
 
-/**
- * Supplier accounts, their contacts and order / collection addresses.
- */
 export class SupplierRpcs extends RpcGroup.make(
-  /** Newest first. */
   Rpc.make("listSuppliers", {
     payload: ListSuppliersInput,
     success: Schema.Array(Supplier),
   }),
-  /** `listSuppliers` a page at a time, with no cap. */
   Rpc.make("pageSuppliers", {
     payload: { ...supplierFilters, ...PageRequest },
     success: ListPage(Supplier),
@@ -274,7 +255,6 @@ export class SupplierRpcs extends RpcGroup.make(
     success: Supplier,
     error: NotFound,
   }),
-  /** The code must be free. */
   Rpc.make("createSupplier", {
     payload: CreateSupplierInput,
     success: Supplier,
@@ -285,7 +265,6 @@ export class SupplierRpcs extends RpcGroup.make(
     success: Supplier,
     error: Schema.Union([InvalidState, NotFound, UnknownReference]),
   }),
-  /** Change a supplier's code on every record that uses it. */
   Rpc.make("renameSupplier", {
     payload: RenameSupplierInput,
     success: Supplier,

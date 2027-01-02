@@ -129,7 +129,6 @@ export interface BoxStyle {
   readonly machineKeys: ReadonlyArray<string> | null;
   /** The form keeps these behind "More". */
   readonly lessUsedMachineKeys?: ReadonlyArray<string>;
-  readonly title: string;
   readonly one: string;
   readonly many: string;
 }
@@ -148,7 +147,6 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   slotted: {
     ...MADE_UP,
     id: "slotted",
-    title: "Slotted boxes",
     one: "box",
     many: "boxes",
     types: ["sw-rsc", "dw-rsc", "sw-hsc", "dw-hsc", "sw-fol", "dw-fol", "sw-sleeve", "dw-sleeve"],
@@ -156,7 +154,6 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   },
   pad: {
     id: "pad",
-    title: "Pads",
     one: "pad",
     many: "pads",
     types: ["pad"],
@@ -171,7 +168,6 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   tray: {
     ...MADE_UP,
     id: "tray",
-    title: "Trays",
     one: "tray",
     many: "trays",
     types: ["tray-staple"],
@@ -179,14 +175,12 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   wrap: {
     ...MADE_UP,
     id: "wrap",
-    title: "5-panel wraps",
     one: "wrap",
     many: "wraps",
     types: ["5pw-sw", "5pw-dw"],
   },
   specialty: {
     id: "specialty",
-    title: "Specialty boxes",
     one: "box",
     many: "boxes",
     types: ["two-piece", "dw-fol-rsc", "manual"],
@@ -199,7 +193,6 @@ export const BOX_STYLES: Readonly<Record<BoxStyleId, BoxStyle>> = {
   },
   diecut: {
     id: "diecut",
-    title: "Die cut",
     one: "piece",
     many: "pieces",
     types: ["diecut", "mailer", "tray-rollover"],
