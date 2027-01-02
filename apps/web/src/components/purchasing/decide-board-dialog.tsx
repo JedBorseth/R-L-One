@@ -54,6 +54,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
+import { numberTyped } from "@/lib/number-typed";
 import { cadTwin } from "@/lib/price-twin";
 import { describePartNo, sheetSizeText } from "@/lib/units";
 import { useSave } from "@/lib/use-save";
@@ -69,7 +70,6 @@ import {
   NeededBy,
   questionsAndAnswers,
 } from "./board-decisions";
-import { numberTyped } from "./number-typed";
 import { ErrorBar } from "./warnings";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);

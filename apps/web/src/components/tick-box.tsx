@@ -30,3 +30,22 @@ export function TickBox({
     </div>
   );
 }
+
+/** A tick box inside its own label, for one in a notice or a table. */
+export function TickLabel({
+  className = "text-sm",
+  onChange,
+  children,
+  ...box
+}: {
+  readonly className?: string;
+  readonly onChange: (ticked: boolean) => void;
+  readonly children: ReactNode;
+} & Pick<ComponentProps<typeof Checkbox>, "checked" | "disabled" | "aria-label">) {
+  return (
+    <Label className={cn("font-normal", className)}>
+      <Checkbox onCheckedChange={(ticked) => onChange(ticked === true)} {...box} />
+      {children}
+    </Label>
+  );
+}

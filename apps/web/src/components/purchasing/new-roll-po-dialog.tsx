@@ -35,12 +35,12 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useCadRates } from "@/lib/cad-rates";
 import { formatMoneyIn, moneyUnit, todayIso } from "@/lib/format";
+import { numberTyped } from "@/lib/number-typed";
 import { cadTwin } from "@/lib/price-twin";
 import { useSave } from "@/lib/use-save";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
-import { numberTyped } from "./number-typed";
 
 /** What a roll line's quantity is typed in; it is ordered in pounds, priced per ton. */
 type OrderUnit = "t" | "msf" | "linft";

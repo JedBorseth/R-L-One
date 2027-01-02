@@ -2,6 +2,7 @@ import type { SupplierRequest } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { StatusBadge as Badge, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { useCadRates } from "@/lib/cad-rates";
 import { type ComparedRow, compareRequests } from "@/lib/compare-requests";
 import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
-import { columnIf } from "./column-if";
 import { requestItemName, requestQuantity } from "./request-item";
 
 /** The last row: what to do with each supplier's answer. */

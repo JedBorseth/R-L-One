@@ -1,9 +1,9 @@
 import type { Attachment, AttachmentKind } from "@rl-one/domain";
 import { useState } from "react";
 import { toast } from "sonner";
+import { inToast } from "@/lib/in-toast";
 import { useSave } from "@/lib/use-save";
 import { attachmentsKey, copyAttachmentsMutation } from "@/rpc/attachments";
-import { inToast } from "./in-toast";
 
 /** Puts a file kept elsewhere on a record too: `name` is what that is called when it is done. */
 export function useCopyFile(

@@ -7,6 +7,7 @@ import { stockErrors } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCadRates } from "@/lib/cad-rates";
 import { dateTime } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { cadTwin } from "@/lib/price-twin";
 import { useSave } from "@/lib/use-save";
 import {
@@ -14,7 +15,6 @@ import {
   setPurchaseOrderLineAcknowledgedAtom,
   setPurchaseOrderLineExpectedValueAtom,
 } from "@/rpc/purchasing";
-import { inToast } from "./in-toast";
 
 /**
  * The PO order book's entries on a line (OrderlineBOX PCKt008): the supplier's

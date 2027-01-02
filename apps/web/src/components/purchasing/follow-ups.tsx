@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { PurchaseOrderLink } from "@/components/links";
@@ -24,7 +25,6 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { purchaseLineText, purchaseUnit } from "@/lib/units";
 import { useSave } from "@/lib/use-save";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
-import { columnIf } from "./column-if";
 
 /**
  * Supplier follow-ups raised at goods in (go-live questionnaire U9, U14): what to ask the

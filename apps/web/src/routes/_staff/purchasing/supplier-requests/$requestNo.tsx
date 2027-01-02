@@ -52,7 +52,6 @@ import {
   PrintShell,
   SectionHeading,
 } from "@/components/print/print-page";
-import { inToast } from "@/components/purchasing/in-toast";
 import { LabelledInput } from "@/components/purchasing/labelled-input";
 import { sendMethodLabels, sendMethods } from "@/components/purchasing/po-meta";
 import { companyAddress, filesToSend } from "@/components/purchasing/po-wording";
@@ -83,6 +82,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { openedLater } from "@/lib/preloadable";
 import { cadTwin, currencySign } from "@/lib/price-twin";
 import { recordNo } from "@/lib/record-no";

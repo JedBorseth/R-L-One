@@ -14,7 +14,6 @@ import { useMadePdf, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
 import { BackLink } from "@/components/print/back-link";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { EmailPosButton } from "@/components/purchasing/email-po";
-import { inToast } from "@/components/purchasing/in-toast";
 import { LabelledInput } from "@/components/purchasing/labelled-input";
 import { UnpricedLines } from "@/components/purchasing/no-price-notice";
 import { poPdfTitle } from "@/components/purchasing/pdf/po-pdf-data";
@@ -25,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
+import { inToast } from "@/lib/in-toast";
 import { day, literal, searchParams } from "@/lib/search-params";
 import { useSave } from "@/lib/use-save";
 import {

@@ -353,10 +353,13 @@ export const invoiceRaised = (invoiceNo: number, mayIssue: boolean) =>
     ? `Invoice ${invoiceNo} is raised: issue it from the BOL or Invoices when it is right.`
     : `Invoice ${invoiceNo} is raised: the order desk or accounts issues it.`;
 
-/** A draft despatch note's number as staff see it: "D12". */
+/** A date picked in full. */
+export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
 /** The box that lets a BOL carry a ship date other than today, as it reads and as messages name it. */
 export const shipDateTick = (shipDate: string) => `Use ${formatDate(shipDate)} anyway`;
 
+/** A draft despatch note's number as staff see it: "D12". */
 export const draftLabel = (draftNo: number) => `D${draftNo}`;
 
 export const draftStatusLabels: Record<DraftDespatchStatus, string> = {
