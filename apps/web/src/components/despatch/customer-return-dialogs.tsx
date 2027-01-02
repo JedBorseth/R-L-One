@@ -15,7 +15,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { Choice, ChoiceField } from "@/components/choice";
 import { condensedTable } from "@/components/data-table/condensed";
 import type { DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
@@ -295,39 +295,35 @@ export function RecordReturnDialog({
           </table>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <FieldBox id={`${id}-reason`} label="Reason">
-            <Choice
-              value={reason}
-              onChange={setReason}
-              options={customerReturnReasons.map((value) => [
-                value,
-                CUSTOMER_RETURN_REASON_LABELS[value],
-              ])}
-              placeholder="Pick a reason"
-              id={`${id}-reason`}
-              aria-label="Reason"
-            />
-          </FieldBox>
+          <ChoiceField
+            label="Reason"
+            value={reason}
+            onChange={setReason}
+            options={customerReturnReasons.map((value) => [
+              value,
+              CUSTOMER_RETURN_REASON_LABELS[value],
+            ])}
+            placeholder="Pick a reason"
+            aria-label="Reason"
+          />
           <ReturnedOn
             min={d.despatchDate}
             max={todayIso()}
             value={returnedOn}
             onChange={setReturnedOn}
           />
-          <FieldBox id={`${id}-location`} label="Restock to">
-            <Choice
-              value={locationCode}
-              onChange={setLocationCode}
-              options={(locations.some((l) => l.code === "WHSE")
-                ? locations
-                : [{ code: "WHSE", description: "Warehouse" }, ...locations]
-              ).map((l) => [l.code, l.description || l.code])}
-              placeholder="Warehouse"
-              disabled={!restocks}
-              id={`${id}-location`}
-              aria-label="Restock to"
-            />
-          </FieldBox>
+          <ChoiceField
+            label="Restock to"
+            value={locationCode}
+            onChange={setLocationCode}
+            options={(locations.some((l) => l.code === "WHSE")
+              ? locations
+              : [{ code: "WHSE", description: "Warehouse" }, ...locations]
+            ).map((l) => [l.code, l.description || l.code])}
+            placeholder="Warehouse"
+            disabled={!restocks}
+            aria-label="Restock to"
+          />
         </div>
         <FieldBox id={`${id}-notes`} label="Notes">
           <Textarea

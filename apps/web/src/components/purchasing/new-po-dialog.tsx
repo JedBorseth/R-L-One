@@ -11,10 +11,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { type Dispatch, type SetStateAction, useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { ChoiceField } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { Refusal } from "@/components/refusal";
@@ -151,18 +150,15 @@ function NewPurchaseOrderBody({
       </DialogHead>
 
       <div className="grid gap-4">
-        <FieldBox id={`${id}-type`} label="Type">
-          <Choice
-            value={type}
-            onChange={(next) => {
-              setType(next);
-              setCategory(defaultCategory[next]);
-            }}
-            options={Object.entries(typeLabels) as ReadonlyArray<[EnteredPoType, string]>}
-            id={`${id}-type`}
-            className="w-full"
-          />
-        </FieldBox>
+        <ChoiceField
+          label="Type"
+          value={type}
+          onChange={(next) => {
+            setType(next);
+            setCategory(defaultCategory[next]);
+          }}
+          options={Object.entries(typeLabels) as ReadonlyArray<[EnteredPoType, string]>}
+        />
         <FieldBox id={`${id}-supplier`} label="Supplier">
           <SupplierSelect
             id={`${id}-supplier`}
@@ -182,17 +178,14 @@ function NewPurchaseOrderBody({
           />
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <FieldBox id={`${id}-category`} label="Category">
-            <Choice
-              value={category}
-              onChange={setCategory}
-              options={
-                Object.entries(poCategoryLabels) as ReadonlyArray<[PurchaseOrderCategory, string]>
-              }
-              id={`${id}-category`}
-              className="w-full"
-            />
-          </FieldBox>
+          <ChoiceField
+            label="Category"
+            value={category}
+            onChange={setCategory}
+            options={
+              Object.entries(poCategoryLabels) as ReadonlyArray<[PurchaseOrderCategory, string]>
+            }
+          />
           <InputField
             label="Order date"
             type="date"
@@ -241,24 +234,20 @@ export function OrderAddressField({
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
-  const id = useId();
   const addresses = AsyncResult.getOrElse(
     useAtomValue(supplierAddressesAtom(supplierCode)),
     () => [] as ReadonlyArray<SupplierAddress>,
   ).filter((a) => a.active || String(a.id) === value);
   return (
-    <FieldBox id={id} label="Order address">
-      <Choice
-        value={value}
-        onChange={onChange}
-        options={[
-          [OWN_ADDRESS, "The supplier's own address"],
-          ...addresses.map((a) => [String(a.id), `${a.number} · ${a.name || "Unnamed"}`] as const),
-        ]}
-        id={id}
-        className="w-full"
-      />
-    </FieldBox>
+    <ChoiceField
+      label="Order address"
+      value={value}
+      onChange={onChange}
+      options={[
+        [OWN_ADDRESS, "The supplier's own address"],
+        ...addresses.map((a) => [String(a.id), `${a.number} · ${a.name || "Unnamed"}`] as const),
+      ]}
+    />
   );
 }
 

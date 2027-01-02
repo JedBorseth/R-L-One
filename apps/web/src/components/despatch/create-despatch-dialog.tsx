@@ -44,8 +44,7 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { instructionsOf, OrderInstructionsText } from "@/components/delivery/order-instructions";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogHead } from "@/components/dialog-parts";
+import { DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { ClosedDateNote } from "@/components/finance/closed-date";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";

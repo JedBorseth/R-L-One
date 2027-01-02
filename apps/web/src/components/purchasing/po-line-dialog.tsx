@@ -25,10 +25,15 @@ import * as Schema from "effect/Schema";
 import { TriangleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { Choice, ChoiceField } from "@/components/choice";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import {
+  DialogButtons,
+  DialogFor,
+  DialogHead,
+  type DialogProps,
+  submits,
+} from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { PriceInput } from "@/components/price-input";
 import { Refusal } from "@/components/refusal";
@@ -747,15 +752,13 @@ function LineForm({
           </FieldBox>
         ) : null}
         {!fixedUnit && (
-          <FieldBox id={`${id}-unit`} label="Unit" className="sm:col-span-2">
-            <Choice
-              value={draft.unitCode}
-              onChange={(unitCode) => set({ unitCode })}
-              options={unitOptions.map((u) => [u.code, unitChoice(u)])}
-              id={`${id}-unit`}
-              className="w-full"
-            />
-          </FieldBox>
+          <ChoiceField
+            label="Unit"
+            fieldClass="sm:col-span-2"
+            value={draft.unitCode}
+            onChange={(unitCode) => set({ unitCode })}
+            options={unitOptions.map((u) => [u.code, unitChoice(u)])}
+          />
         )}
         {showCosts && (
           <FieldBox
@@ -908,15 +911,13 @@ function ToolingFields({
   );
   return (
     <div className="grid gap-4 sm:grid-cols-6">
-      <FieldBox id={`${id}-choice`} label="What it buys" className="sm:col-span-3">
-        <Choice
-          value={draft.toolChoice}
-          onChange={(toolChoice) => set({ toolChoice, toolingId: "" })}
-          options={Object.entries(toolChoiceLabels) as Array<[ToolChoice, string]>}
-          id={`${id}-choice`}
-          className="w-full"
-        />
-      </FieldBox>
+      <ChoiceField
+        label="What it buys"
+        fieldClass="sm:col-span-3"
+        value={draft.toolChoice}
+        onChange={(toolChoice) => set({ toolChoice, toolingId: "" })}
+        options={Object.entries(toolChoiceLabels) as Array<[ToolChoice, string]>}
+      />
       {registered ? (
         <FieldBox
           id={`${id}-tool`}
@@ -945,15 +946,13 @@ function ToolingFields({
         />
       )}
       {kind === "die" ? (
-        <FieldBox id={`${id}-type`} label="Die type" className="sm:col-span-3">
-          <Choice
-            value={draft.dieType === "" ? "none" : draft.dieType}
-            onChange={(v) => set({ dieType: v === "none" ? "" : v })}
-            options={[["none", "Not set"], ...dieTypes.map((t) => [t.value, t.label] as const)]}
-            id={`${id}-type`}
-            className="w-full"
-          />
-        </FieldBox>
+        <ChoiceField
+          label="Die type"
+          fieldClass="sm:col-span-3"
+          value={draft.dieType === "" ? "none" : draft.dieType}
+          onChange={(v) => set({ dieType: v === "none" ? "" : v })}
+          options={[["none", "Not set"], ...dieTypes.map((t) => [t.value, t.label] as const)]}
+        />
       ) : (
         <InputField
           label="Colours"

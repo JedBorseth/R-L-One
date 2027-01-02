@@ -20,7 +20,7 @@ import { InfoIcon, LightbulbIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { Choice } from "@/components/choice";
+import { ChoiceField } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
@@ -464,23 +464,21 @@ function DecideForm({
       ) : (
         <div className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">
-            <FieldBox id={`${id}-supplier`} label="Supplier" className="gap-1.5">
-              <Choice
-                value={supplierCode}
-                onChange={(code) => {
-                  setSupplierCode(code);
-                  setPrice(undefined);
-                }}
-                options={p.suppliers.map((s) => [
-                  s.supplierCode,
-                  `${s.supplierName}${supplierNote(s)}`,
-                ])}
-                placeholder="Choose a supplier"
-                id={`${id}-supplier`}
-                className="w-full"
-                aria-label="Supplier"
-              />
-            </FieldBox>
+            <ChoiceField
+              label="Supplier"
+              fieldClass="gap-1.5"
+              value={supplierCode}
+              onChange={(code) => {
+                setSupplierCode(code);
+                setPrice(undefined);
+              }}
+              options={p.suppliers.map((s) => [
+                s.supplierCode,
+                `${s.supplierName}${supplierNote(s)}`,
+              ])}
+              placeholder="Choose a supplier"
+              aria-label="Supplier"
+            />
             <FieldBox id={`${id}-order-sheets`} label="Sheets" className="gap-1.5">
               <Input
                 id={`${id}-order-sheets`}

@@ -29,6 +29,12 @@ export interface BolsViewProps {
   readonly setSearch: (patch: Partial<BolsSearch>) => void;
 }
 
+/** The part of a screen's URL a filter reads and changes. */
+interface Filters<K extends keyof BolsSearch> {
+  readonly search: Pick<BolsSearch, K>;
+  readonly setSearch: (patch: Pick<BolsSearch, K>) => void;
+}
+
 /** A typed order or BOL number; undefined while it isn't one. */
 const positive = (value: string) => {
   const n = Number(value);
@@ -58,15 +64,18 @@ export function NumberFilter({
 /** The days shipped: from, to, and the usual periods. */
 export function DaysFilter({
   from,
+  to = "To",
   search,
   setSearch,
-}: BolsViewProps & {
+}: Filters<"from" | "to"> & {
+  /** What the first and the last day are called. */
   readonly from: string;
+  readonly to?: string;
 }) {
   return (
     <>
       <DateFilter label={from} value={search.from} onChange={(day) => setSearch({ from: day })} />
-      <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+      <DateFilter label={to} value={search.to} onChange={(day) => setSearch({ to: day })} />
       <PeriodFilter
         from={search.from}
         to={search.to}
@@ -77,7 +86,7 @@ export function DaysFilter({
   );
 }
 
-export function CustomerFilter({ search, setSearch }: BolsViewProps) {
+export function CustomerFilter({ search, setSearch }: Filters<"customer">) {
   const id = useId();
   return (
     <Labelled tight id={id} label="Customer" className="w-full sm:w-64">

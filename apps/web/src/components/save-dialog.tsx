@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { Save } from "@/lib/use-save";

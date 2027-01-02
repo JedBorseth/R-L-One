@@ -37,8 +37,7 @@ import {
   receiverLabel,
 } from "@/components/delivery/delivery-record-dialogs";
 import { RecordDeliveryButton } from "@/components/delivery/record-delivery-dialog";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogHead } from "@/components/dialog-parts";
+import { DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { Refusal } from "@/components/refusal";
 import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";

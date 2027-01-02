@@ -12,10 +12,9 @@ import { DownloadIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { drawingLabel } from "@/components/app/drawing-badge";
-import { Choice } from "@/components/choice";
+import { ChoiceField } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import type { DialogProps } from "@/components/dialog-parts";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { SaveDialog } from "@/components/save-dialog";
@@ -126,15 +125,7 @@ function MarkSentForm({
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
-        <FieldBox id={`${id}-method`} label="Sent by">
-          <Choice
-            value={method}
-            onChange={setMethod}
-            options={sendMethods}
-            id={`${id}-method`}
-            className="w-full"
-          />
-        </FieldBox>
+        <ChoiceField label="Sent by" value={method} onChange={setMethod} options={sendMethods} />
         {orders.length === 1 && (
           <InputField
             label="To"

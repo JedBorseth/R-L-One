@@ -11,10 +11,10 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
 import { columnIf } from "@/components/data-table/column-if";
 import { ListHead } from "@/components/data-table/frozen";
+import { CustomerFilter, DaysFilter } from "@/components/despatch/bols-search";
 import {
   callOffText,
   deliverToLabel,
@@ -24,14 +24,13 @@ import {
 } from "@/components/despatch/model";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
-import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -199,7 +198,6 @@ function DeliveryRequirementsPage() {
   const prices = can("prices.view");
   const canReschedule = canCall("rescheduleDeliveries");
   const canNote = canCall("addOrderNote");
-  const customerId = useId();
   const starred = useStarred();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -441,27 +439,8 @@ function DeliveryRequirementsPage() {
         <div className="space-y-4">
           <ListHead className="print:hidden">
             <FilterBar>
-              <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
-                <CustomerPicker
-                  id={customerId}
-                  value={search.customer?.toUpperCase() ?? null}
-                  onChange={(customer) => setSearch({ customer: customer ?? undefined })}
-                  placeholder="All customers"
-                  noneLabel="All customers"
-                />
-              </Labelled>
-              <DateFilter
-                label="Due from"
-                value={search.from}
-                onChange={(from) => setSearch({ from })}
-              />
-              <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-              <PeriodFilter
-                from={search.from}
-                to={search.to}
-                onChange={setSearch}
-                onClear={() => setSearch({ from: undefined, to: undefined })}
-              />
+              <CustomerFilter search={search} setSearch={setSearch} />
+              <DaysFilter from="Due from" to="Due to" search={search} setSearch={setSearch} />
               <SelectFilter
                 label="Report"
                 value={search.report}
