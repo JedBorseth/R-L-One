@@ -103,6 +103,14 @@ export const newTrip = (
   more: Partial<Parameters<typeof rpc.createTrip>[0]> = {},
 ) => rpc.createTrip({ tripDate, truckCode: truck.code, despatchNos, ...more });
 
+/** A trip of a truck on a day to collect these purchase order lines. */
+export const newCollectionTrip = (
+  tripDate: IsoDate,
+  truck: { readonly code: string },
+  poLineIds: ReadonlyArray<number> = [],
+  more: Partial<Parameters<typeof rpc.createCollectionTrip>[0]> = {},
+) => rpc.createCollectionTrip({ tripDate, truckCode: truck.code, poLineIds, ...more });
+
 interface Stop {
   readonly tripNo: number;
   readonly despatchNo: number;
@@ -133,7 +141,7 @@ export const notDelivered = (
   more: Partial<Parameters<typeof rpc.recordNotDelivered>[0]> = {},
 ) => ({ ...attempt(), tripNo, despatchNo, reason: "ZZ customer closed", ...more });
 
-/** A sundry PO with `count` lines of 10 due on a day, from a new supplier unless given one. */
+/** A sundry PO with `count` lines of 10 due on a day, from a new supplier unless given one; `id` is its first line. */
 export const goodsToCollect = (count: number, dueOn: IsoDate, from?: string) =>
   Effect.gen(function* () {
     const supplierCode = from ?? (yield* fixtures.supplier());
@@ -144,7 +152,8 @@ export const goodsToCollect = (count: number, dueOn: IsoDate, from?: string) =>
       dueOn,
     }));
     const po = yield* rpc.createPurchaseOrder({ type: "sundry", supplierCode, lines });
-    return { supplierCode, poNo: po.poNo, ids: po.lines.map((line) => line.id) };
+    const ids = po.lines.map((line) => line.id);
+    return { supplierCode, poNo: po.poNo, ids, id: ids[0]! };
   });
 
 /** What the office records of a BOL no trip carries, as its payload: all good unless `more` says otherwise. */

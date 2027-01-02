@@ -1,34 +1,35 @@
 import { expect } from "@effect/vitest";
-import { type CustomerCode, type IsoDate, PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
+import { PROOF_EMAIL_NO_ADDRESS } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
-import {
-  loggingMailer,
-  MAIL_FROM,
-  Mailer,
-  type MailerService,
-  MailFailed,
-  type MailMessage,
-} from "../src/mail/Mailer.ts";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { MAIL_FROM, type MailMessage } from "../src/mail/Mailer.ts";
 import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
+import { standInMailer } from "./office-records.ts";
+import { deliveryAddress, salesOrder } from "./records.ts";
 import {
   asRoles,
-  decodeIds,
-  fixtures,
+  insert,
   layer,
   orderEntry,
   refusedAs,
   rpc,
-  sql,
   testLayer,
   testUser,
-  zz,
+  update,
 } from "./support.ts";
+import {
+  customerAt,
+  newTrip,
+  newTruck,
+  RECEIPT,
+  shipPalletsOf,
+  signedFor,
+  testDate,
+} from "./transport-records.ts";
 
 /**
  * Emailing the proof of delivery (docs/transport.md, "Emailing the proof of delivery"): only to
@@ -36,145 +37,48 @@ import {
  * the customer's copy attached, once.
  */
 
-// A stand-in mailer: each test sets what it does (no network).
-let mailer: MailerService = loggingMailer;
-const TestMailer = Layer.succeed(Mailer, {
-  send: (message: MailMessage) => Effect.suspend(() => mailer.send(message)),
-});
+const { layer: TestMailer, capturing, failing, reset } = standInMailer();
 
-/** A mailer that takes every message and keeps it in `sent`. */
-const capturing = () => {
-  const sent: Array<MailMessage> = [];
-  mailer = {
-    send: (message) =>
-      Effect.sync(() => {
-        sent.push(message);
-        return { outcome: "sent", sentTo: [...message.to], withheld: [], detail: "" } as const;
-      }),
-  };
-  return sent;
-};
-
-const reset = Effect.ensuring(
-  Effect.sync(() => {
-    mailer = loggingMailer;
-  }),
-);
-
-const testDate = (): IsoDate => {
-  const year = 2040 + Math.floor(Math.random() * 50);
-  const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
-  const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
-  return `${year}-${month}-${day}` as IsoDate;
-};
-
-const RECEIPT = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const COPY = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 8, 7]);
 
 /**
- * A ZZ customer (switched on or not) with `count` despatches on our truck, on one trip, each
- * going to a delivery address whose contact email is `siteEmail` ("" for none).
+ * A customer (switched on or not) with `count` despatches on our truck, on one trip, each going to
+ * a delivery address whose contact email is `siteEmail` ("" for none).
  */
-const scene = (options: { on: boolean; siteEmail: string; count?: number }) =>
+const scene = ({ on = true, siteEmail = "zz.dock@example.com", count = 1 } = {}) =>
   Effect.gen(function* () {
     const date = testDate();
-    const customerCode = yield* fixtures.customer(zz("C"));
-    yield* sql`
-      UPDATE customers SET address_lines = ${["1 ZZ Road"]}, city = 'Testville',
-                           latitude = 49.1, longitude = -122.2
-      WHERE code = ${customerCode}
-    `;
-    if (options.on) {
-      const updated = yield* rpc.updateCustomer({
-        code: customerCode as CustomerCode,
-        emailProofOfDelivery: true,
-      });
+    const { customerCode, specVersionId, partId } = yield* customerAt({ lat: 49.1, lng: -122.2 });
+    if (on) {
+      const updated = yield* rpc.updateCustomer({ code: customerCode as CustomerCode, emailProofOfDelivery: true });
       expect(updated.emailProofOfDelivery).toBe(true);
     }
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const [site] = yield* sql`
-      INSERT INTO delivery_addresses (customer_code, number, name, contact_name, contact_email)
-      VALUES (${customerCode}, 1, 'ZZ Dock', 'ZZ Dana', ${options.siteEmail})
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-
+    const site = { name: "ZZ Dock", contactName: "ZZ Dana", contactEmail: siteEmail };
+    const deliveryAddressId = yield* deliveryAddress(customerCode, 1, site);
     const despatchNos: Array<number> = [];
-    for (let i = 0; i < (options.count ?? 1); i++) {
-      const orderNo = yield* (yield* Sequences).next("sales_order");
-      yield* sql`
-        INSERT INTO sales_orders (order_no, customer_code, customer_po, delivery_address_id,
-                                  created_by)
-        VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1', ${site!.id}, ${yield* orderEntry})
-      `;
-      const [line] = yield* sql`
-        INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                       price_unit_code, cost_price, due_on)
-        VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 10, 1.23, 'EAC', 0.5, '2026-12-01')
-        RETURNING id
-      `.pipe(Effect.flatMap(decodeIds));
-      const palletId = yield* (yield* StockLedger).receive({
-        type: "production_receipt",
-        partId,
-        quantity: 10,
-        unitCost: 0.4,
-        reference: "test stock",
-        worksOrderNo: null,
-      });
-      const made = yield* rpc.createDespatch({
-        customerCode,
-        deliveryAddressId: site!.id,
-        despatchDate: date,
-        deliveryMethod: "own_truck",
-        lines: [
-          { salesOrderLineId: line!.id, quantity: 10, pallets: [{ palletId, quantity: 10 }] },
-        ],
-      });
-      despatchNos.push(made.despatchNo);
+    for (let i = 0; i < count; i++) {
+      const order = { deliveryAddressId, createdBy: yield* orderEntry };
+      const line = { partId, quantity: 10, price: 1.23 };
+      const { lineId } = yield* salesOrder(customerCode, [line], order);
+      const to = { customerCode, partId };
+      despatchNos.push(yield* shipPalletsOf(to, lineId, date, 1, { deliveryAddressId }));
     }
+    const { tripNo } = yield* newTrip(date, yield* newTruck(), despatchNos);
+    return { customerCode, specVersionId, despatchNos, tripNo };
+  });
 
-    const driver = yield* rpc.saveDriver({ code: zz("D"), name: "ZZ Driver" });
-    const truck = yield* rpc.saveTruck({
-      code: zz("T"),
-      name: "ZZ Truck",
-      floorSpots: 10,
-      maxWeightLb: 5000,
-      usualDriverCode: driver.code,
-    });
-    const trip = yield* rpc.createTrip({ tripDate: date, truckCode: truck.code, despatchNos });
-    return { customerCode, specVersionId, siteId: site!.id, despatchNos, tripNo: trip.tripNo };
-  }).pipe(Effect.orDie);
-
-/** A delivery recorded in driver mode (despatch staff covering for the driver). */
+/** A delivery recorded in driver mode (despatch staff covering for the driver), with a customer's copy. */
 const deliver = (
   tripNo: number,
   despatchNo: number,
-  options: {
-    outcome?: "delivered" | "short" | "damaged" | "refused";
-    copy?: boolean;
-    key?: string;
-  } = {},
+  more: Parameters<typeof signedFor>[1] = { customerCopy: COPY },
 ) =>
-  Effect.gen(function* () {
-    const outcome = options.outcome ?? "delivered";
-    return yield* rpc.recordDelivery({
-      tripNo,
-      despatchNo,
-      outcome,
-      receiverName: "ZZ Receiver",
-      note: outcome === "delivered" ? "" : "ZZ one pallet short",
-      location: { lat: 49.1, lng: -122.2 },
-      capturedAt: new Date("2040-01-01T17:00:00Z"),
-      receipt: RECEIPT,
-      ...(options.copy === false ? {} : { customerCopy: COPY }),
-      idempotencyKey: options.key ?? `zz-${despatchNo}-${Math.random()}`,
-    });
-  });
+  rpc.recordDelivery(
+    signedFor({ tripNo, despatchNo }, { capturedAt: new Date("2040-01-01T17:00:00Z"), ...more }),
+  );
 
 const emailing = (despatchNo: number) =>
-  Effect.gen(function* () {
-    return (yield* rpc.getDespatch({ despatchNo })).proofEmailing;
-  });
+  Effect.map(rpc.getDespatch({ despatchNo }), (bol) => bol.proofEmailing);
 
 layer(
   testLayer(
@@ -190,21 +94,23 @@ layer(
 )("proof of delivery emails", (it) => {
   it.within(reset)("emails an all-good delivery to a customer switched on, once", function* () {
     const sent = capturing();
-    const s = yield* scene({ on: true, siteEmail: " zz.dock@example.com " });
+    const s = yield* scene({ siteEmail: " zz.dock@example.com " });
     const [despatchNo] = s.despatchNos as [number];
-    const key = `zz-once-${despatchNo}`;
-    yield* deliver(s.tripNo, despatchNo, { key });
+    const once = { customerCopy: COPY, idempotencyKey: `zz-once-${despatchNo}` };
+    yield* deliver(s.tripNo, despatchNo, once);
     // With an invoice, too, the customer gets their own copy, never the photo.
     const copy = yield* rpc.getProofOfDelivery({ despatchNo, forCustomer: true });
     expect(Array.from(copy.data)).toEqual(Array.from(COPY));
 
     expect(sent).toHaveLength(1);
     const [message] = sent as [MailMessage];
-    expect(message.to).toEqual(["zz.dock@example.com"]);
-    // Nobody asked for it: no copy, and replies come to the mailbox the desk reads.
+    expect(message).toMatchObject({
+      to: ["zz.dock@example.com"],
+      // Nobody asked for it: replies come to the mailbox the desk reads, and no copy goes out.
+      replyTo: MAIL_FROM,
+      subject: `Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`,
+    });
     expect(message.cc).toBeUndefined();
-    expect(message.replyTo).toBe(MAIL_FROM);
-    expect(message.subject).toBe(`Delivered: your PO PO-ZZ1 (BOL ${despatchNo})`);
     // 17:00 UTC is the morning in Vancouver: 9 or 10, depending on whether B.C. keeps
     // standard time in 2040, which the time zone data decides, not this test.
     expect(message.text).toMatch(
@@ -221,23 +127,23 @@ layer(
     ]);
 
     // Sent again from the phone's queue: recorded once, emailed once.
-    yield* deliver(s.tripNo, despatchNo, { key });
+    yield* deliver(s.tripNo, despatchNo, once);
     // Recorded again (a new key) after it went: not emailed by itself again.
     yield* deliver(s.tripNo, despatchNo);
     expect(sent).toHaveLength(1);
 
-    const record = yield* emailing(despatchNo);
-    expect(record).toMatchObject({
+    expect(yield* emailing(despatchNo)).toMatchObject({
       customerOn: true,
       hasCustomerCopy: true,
       recipient: "zz.dock@example.com",
-    });
-    expect(record.emails).toHaveLength(1);
-    expect(record.emails[0]).toMatchObject({
-      automatic: true,
-      outcome: "sent",
-      recipients: ["zz.dock@example.com"],
-      subject: message.subject,
+      emails: [
+        {
+          automatic: true,
+          outcome: "sent",
+          recipients: ["zz.dock@example.com"],
+          subject: message.subject,
+        },
+      ],
     });
 
     // Who it went to is a contact: the shop floor sees that it went.
@@ -256,7 +162,7 @@ layer(
 
   it.within(reset)("emails nothing for a customer switched off", function* () {
     const sent = capturing();
-    const s = yield* scene({ on: false, siteEmail: "zz.dock@example.com" });
+    const s = yield* scene({ on: false });
     const [despatchNo] = s.despatchNos as [number];
     yield* deliver(s.tripNo, despatchNo);
     expect(sent).toHaveLength(0);
@@ -271,11 +177,12 @@ layer(
 
   it.within(reset)("sends a short, damaged or refused delivery only from the BOL", function* () {
     const sent = capturing();
-    const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com", count: 3 });
+    const s = yield* scene({ count: 3 });
     const [short, damaged, refused] = s.despatchNos as [number, number, number];
-    yield* deliver(s.tripNo, short, { outcome: "short" });
-    yield* deliver(s.tripNo, damaged, { outcome: "damaged" });
-    yield* deliver(s.tripNo, refused, { outcome: "refused" });
+    const problem = { customerCopy: COPY, note: "ZZ one pallet short" };
+    yield* deliver(s.tripNo, short, { ...problem, outcome: "short" });
+    yield* deliver(s.tripNo, damaged, { ...problem, outcome: "damaged" });
+    yield* deliver(s.tripNo, refused, { ...problem, outcome: "refused" });
     expect(sent).toHaveLength(0);
     expect((yield* emailing(short)).emails).toEqual([]);
 
@@ -294,7 +201,7 @@ layer(
     "never emails a carrier's scan, or a delivery with no customer's copy",
     function* () {
       const sent = capturing();
-      const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com", count: 2 });
+      const s = yield* scene({ count: 2 });
       const [scanned, oldPhone] = s.despatchNos as [number, number];
       yield* rpc.uploadProofOfDelivery({
         despatchNo: scanned,
@@ -309,7 +216,7 @@ layer(
       expect(signed.fileName).toBe("signed-bol.pdf");
 
       // A delivery queued on a phone before it drew a customer's copy.
-      yield* deliver(s.tripNo, oldPhone, { copy: false });
+      yield* deliver(s.tripNo, oldPhone, {});
       expect(yield* emailing(oldPhone)).toMatchObject({ hasCustomerCopy: false, emails: [] });
       yield* rpc.emailProofOfDelivery({ despatchNo: oldPhone }).pipe(refusedAs("InvalidState"));
       expect(sent).toHaveLength(0);
@@ -326,55 +233,40 @@ layer(
     "records that there was no email address, and falls back to the item's contact",
     function* () {
       const sent = capturing();
-      const s = yield* scene({ on: true, siteEmail: "", count: 2 });
+      const { customerCode, ...s } = yield* scene({ siteEmail: "", count: 2 });
       const [nobody, itemContact] = s.despatchNos as [number, number];
       yield* deliver(s.tripNo, nobody);
       expect(sent).toHaveLength(0);
-      const record = yield* emailing(nobody);
-      expect(record.recipient).toBeNull();
-      expect(record.emails).toHaveLength(1);
-      expect(record.emails[0]).toMatchObject({
-        automatic: true,
-        outcome: "logged",
-        recipients: [],
-        detail: PROOF_EMAIL_NO_ADDRESS,
+      expect(yield* emailing(nobody)).toMatchObject({
+        recipient: null,
+        emails: [
+          { automatic: true, outcome: "logged", recipients: [], detail: PROOF_EMAIL_NO_ADDRESS },
+        ],
       });
 
       // With an email on the item's contact, it goes there.
-      yield* sql`
-        WITH c AS (
-          INSERT INTO contacts (customer_code, surname, email)
-          VALUES (${s.customerCode}, 'ZZ Buyer', 'zz.buyer@example.com')
-          RETURNING id
-        )
-        UPDATE spec_versions SET contact_id = (SELECT id FROM c) WHERE id = ${s.specVersionId}
-      `;
+      const buyer = { customerCode, surname: "ZZ Buyer", email: "zz.buyer@example.com" };
+      const contactId = yield* insert("contacts", buyer);
+      yield* update("spec_versions", { id: s.specVersionId }, { contactId });
       yield* deliver(s.tripNo, itemContact);
       expect(sent.map((m) => m.to)).toEqual([["zz.buyer@example.com"]]);
 
       // Whoever placed the order comes before the item's contact.
-      yield* sql`
-        WITH c AS (
-          INSERT INTO contacts (customer_code, surname, email)
-          VALUES (${s.customerCode}, 'ZZ Orderer', 'zz.orderer@example.com')
-          RETURNING id
-        )
-        UPDATE sales_orders SET contact_id = (SELECT id FROM c)
-        WHERE customer_code = ${s.customerCode}
-      `;
+      const orderer = { customerCode, surname: "ZZ Orderer", email: "zz.orderer@example.com" };
+      const ordererId = yield* insert("contacts", orderer);
+      yield* update("sales_orders", { customerCode }, { contactId: ordererId });
       expect((yield* emailing(itemContact)).recipient).toBe("zz.orderer@example.com");
     },
   );
 
   it.within(reset)("keeps the delivery when the email does not go out", function* () {
-    mailer = { send: () => Effect.fail(new MailFailed({ message: "ZZ refused" })) };
-    const s = yield* scene({ on: true, siteEmail: "zz.dock@example.com" });
+    failing("ZZ refused");
+    const s = yield* scene();
     const [despatchNo] = s.despatchNos as [number];
     const trip = yield* deliver(s.tripNo, despatchNo);
     expect(trip.stops[0]!.delivery).toMatchObject({ outcome: "delivered" });
-    const failed = (yield* emailing(despatchNo)).emails;
-    expect(failed).toHaveLength(1);
-    expect(failed[0]).toMatchObject({ outcome: "failed", automatic: true });
-    expect(failed[0]!.detail).toContain("ZZ refused");
+    expect((yield* emailing(despatchNo)).emails).toMatchObject([
+      { outcome: "failed", automatic: true, detail: expect.stringContaining("ZZ refused") },
+    ]);
   });
 });

@@ -2,20 +2,17 @@ import { expect } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { describe, it as plain, vi } from "vitest";
-import { Sequences, StockLedger } from "../src/shared/index.ts";
 import { happenedAt } from "../src/transport/DriverService.ts";
 import { backTimes } from "../src/transport/tripTimes.ts";
+import { rolledBack, rpc, suite, takeNumbers } from "./support.ts";
 import {
-  decodeIds,
-  fixtures,
-  orderEntry,
-  rolledBack,
-  rpc,
-  sql,
-  suite,
-  takeNumbers,
-  zz,
-} from "./support.ts";
+  customerAt,
+  newTrip,
+  newTruck,
+  notDelivered,
+  shipPallets,
+  signedFor,
+} from "./transport-records.ts";
 
 // A year end no other test uses, far enough on that nothing else of it is on a board.
 const EVE = "2037-12-31" as IsoDate;
@@ -28,167 +25,108 @@ const clockAt = (at: Date) =>
   Effect.sync(() => {
     vi.useFakeTimers({ now: at, toFake: ["Date"] });
   });
-const clockBack = Effect.sync(() => {
-  vi.useRealTimers();
-});
 
-/** One pallet of a new customer's, shipped on our own truck on `date`. */
-const shipped = (date: IsoDate) =>
-  Effect.gen(function* () {
-    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
-    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
-    const { specVersionId } = yield* fixtures.spec(customerCode);
-    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
-    const orderNo = yield* (yield* Sequences).next("sales_order");
-    yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, created_by)
-      VALUES (${orderNo}, ${customerCode}, ${yield* orderEntry})
-    `;
-    const [line] = yield* sql`
-      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
-                                     price_unit_code, cost_price, due_on)
-      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 10, 1, 'EAC', 0.5, '2026-12-01')
-      RETURNING id
-    `.pipe(Effect.flatMap(decodeIds));
-    const palletId = yield* (yield* StockLedger).receive({
-      type: "production_receipt",
-      partId,
-      quantity: 10,
-      unitCost: 0.4,
-      reference: "test stock",
-      worksOrderNo: null,
-    });
-    const made = yield* rpc.createDespatch({
-      customerCode,
-      despatchDate: date,
-      deliveryMethod: "own_truck",
-      lines: [{ salesOrderLineId: line!.id, quantity: 10, pallets: [{ palletId, quantity: 10 }] }],
-    });
-    return made.despatchNo;
-  }).pipe(Effect.orDie);
-
-suite("trips over midnight and the year end", (it) => {
-  it.effect("keeps a trip still out on the driver's phone, and what is left in sight", () =>
-    rolledBack(
-      Effect.gen(function* () {
-        yield* takeNumbers;
-        yield* clockAt(BEFORE);
-        const driver = yield* rpc.saveDriver({ code: zz("D"), name: "ZZ Driver" });
-        const lorry = yield* rpc.saveTruck({
-          code: zz("T"),
-          name: "ZZ Truck",
-          floorSpots: 10,
-          maxWeightLb: 5000,
-          usualDriverCode: driver.code,
-        });
-        const first = yield* shipped(EVE);
-        const second = yield* shipped(EVE);
-        yield* shipped(EVE);
-        const trip = yield* rpc.createTrip({
-          tripDate: EVE,
-          truckCode: lorry.code,
-          despatchNos: [first, second],
-        });
-        const notGone = yield* rpc.createTrip({
-          tripDate: EVE,
-          truckCode: lorry.code,
-          departAt: "06:00",
-          despatchNos: [yield* shipped(EVE)],
-        });
-        const empty = yield* rpc.createTrip({ tripDate: EVE, truckCode: lorry.code });
-        yield* rpc.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
-        const today = rpc.getDriverDay({ driverCode: driver.code });
-        const numbers = (day: { readonly trips: ReadonlyArray<{ readonly tripNo: number }> }) =>
-          day.trips.map((t) => t.tripNo);
-        const leftOf = (left: ReadonlyArray<{ readonly date: string }>) =>
-          left.filter((l) => l.date === EVE);
-
-        const eve = yield* today;
-        expect(eve.date).toBe(EVE);
-        // What is on the road first, though it was planned after the other.
-        expect(numbers(eve)[0]).toBe(trip.tripNo);
-        expect(numbers(eve).toSorted()).toEqual([trip.tripNo, notGone.tripNo, empty.tripNo]);
-        expect(leftOf((yield* rpc.getTripBoard({ date: EVE })).left)).toEqual([]);
-
-        yield* clockAt(AFTER);
-        const after = yield* today;
-        expect(after.date).toBe(NEW_YEAR);
-        // The one that never left is still to do; the one with nothing on it never will be.
-        expect(numbers(after)).toEqual([trip.tripNo, notGone.tripNo]);
-        expect(after.trips[0]!.tripDate).toBe(EVE);
-        // A phone page from before the change asks for the day by name.
-        expect(
-          numbers(yield* rpc.getDriverDay({ driverCode: driver.code, date: NEW_YEAR })),
-        ).toEqual([trip.tripNo, notGone.tripNo]);
-        const left = [{ date: EVE, loads: 1, tripsOut: 1, tripsNotStarted: 1 }];
-        expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual(left);
-        expect(leftOf((yield* rpc.deliveryBoard({ weekOf: NEW_YEAR })).left)).toEqual(left);
-        // The day itself lists them: it has nothing to point back to.
-        expect((yield* rpc.getTripBoard({ date: EVE })).left).toEqual([]);
-
-        // A phone two hours slow: the record says when it was by the plant's clock.
-        const phone = AFTER.getTime() - 2 * 3_600_000;
-        const at = { tripNo: trip.tripNo, location: null, sentAt: new Date(phone) };
-        const signed = yield* rpc.recordDelivery({
-          ...at,
-          despatchNo: first,
-          outcome: "delivered",
-          receiverName: "ZZ Receiver",
-          note: "",
-          // It waited ten minutes for a signal.
-          capturedAt: new Date(phone - 10 * 60_000),
-          receipt: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]),
-          idempotencyKey: zz("K"),
-        });
-        expect(signed.stops[0]!.delivery!.capturedAt).toEqual(
-          new Date(AFTER.getTime() - 10 * 60_000),
-        );
-        const done = yield* rpc.recordNotDelivered({
-          ...at,
-          despatchNo: second,
-          reason: "Customer closed",
-          capturedAt: new Date(phone),
-          idempotencyKey: zz("K"),
-        });
-        expect(done.status).toBe("done");
-        expect(done.stops[1]!.delivery!.capturedAt).toEqual(AFTER);
-        // Done just now, it stays while the driver may put right what they recorded.
-        expect(numbers(yield* today).toSorted()).toEqual([trip.tripNo, notGone.tripNo]);
-        // The load that came back waits today, so only the one never on a trip is left.
-        expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual([
-          { date: EVE, loads: 1, tripsOut: 0, tripsNotStarted: 1 },
-        ]);
-        // The office gives it to someone else: it is no longer this driver's.
-        yield* rpc.updateTrip({ tripNo: notGone.tripNo, driverCode: null });
-        expect(numbers(yield* today)).toEqual([trip.tripNo]);
-      }).pipe(Effect.ensuring(clockBack)),
+/** Runs a test that is undone after it, starting half an hour or so before the plant's midnight. */
+const overMidnight = <A, E, R>(test: Effect.Effect<A, E, R>) =>
+  takeNumbers.pipe(
+    Effect.andThen(clockAt(BEFORE)),
+    Effect.andThen(test),
+    Effect.ensuring(
+      Effect.sync(() => {
+        vi.useRealTimers();
+      }),
     ),
+    rolledBack,
   );
 
-  it.effect("sends what a truck broken down after midnight has left on a trip of today", () =>
-    rolledBack(
-      Effect.gen(function* () {
-        yield* takeNumbers;
-        yield* clockAt(BEFORE);
-        const lorry = { name: "ZZ Truck", floorSpots: 10, maxWeightLb: 5000 };
-        const one = yield* rpc.saveTruck({ ...lorry, code: zz("T") });
-        const spare = yield* rpc.saveTruck({ ...lorry, code: zz("T") });
-        const despatchNo = yield* shipped(EVE);
-        const trip = yield* rpc.createTrip({
-          tripDate: EVE,
-          truckCode: one.code,
-          despatchNos: [despatchNo],
-        });
-        yield* rpc.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
-        yield* clockAt(AFTER);
-        const rest = yield* rpc.moveRestOfTrip({
-          tripNo: trip.tripNo,
-          to: { truckCode: spare.code, driverCode: null, departAt: null },
-          reason: "Truck broke down",
-        });
-        expect(rest.tripDate).toBe(NEW_YEAR);
-      }).pipe(Effect.ensuring(clockBack)),
-    ),
+/** One pallet of a new customer's, shipped on our own truck on the last day of the year. */
+const shipped = customerAt(null).pipe(Effect.flatMap((to) => shipPallets(to, EVE)));
+
+suite("trips over midnight and the year end", (it) => {
+  it.within(overMidnight)(
+    "keeps a trip still out on the driver's phone, and what is left in sight",
+    function* () {
+      const lorry = yield* newTruck();
+      const first = yield* shipped;
+      const second = yield* shipped;
+      yield* shipped;
+      const { tripNo } = yield* newTrip(EVE, lorry, [first, second]);
+      const notGone = yield* newTrip(EVE, lorry, [yield* shipped], { departAt: "06:00" });
+      const empty = yield* newTrip(EVE, lorry);
+      yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
+      const driverCode = lorry.usualDriverCode!;
+      const today = rpc.getDriverDay({ driverCode });
+      const numbers = (day: { readonly trips: ReadonlyArray<{ readonly tripNo: number }> }) =>
+        day.trips.map((t) => t.tripNo);
+      const leftOf = (left: ReadonlyArray<{ readonly date: string }>) =>
+        left.filter((l) => l.date === EVE);
+
+      const eve = yield* today;
+      expect(eve.date).toBe(EVE);
+      // What is on the road first, though it was planned after the other.
+      expect(numbers(eve)[0]).toBe(tripNo);
+      expect(numbers(eve).toSorted()).toEqual([tripNo, notGone.tripNo, empty.tripNo]);
+      expect(leftOf((yield* rpc.getTripBoard({ date: EVE })).left)).toEqual([]);
+
+      yield* clockAt(AFTER);
+      const after = yield* today;
+      expect(after.date).toBe(NEW_YEAR);
+      // The one that never left is still to do; the one with nothing on it never will be.
+      expect(numbers(after)).toEqual([tripNo, notGone.tripNo]);
+      expect(after.trips[0]!.tripDate).toBe(EVE);
+      // A phone page from before the change asks for the day by name.
+      const byName = yield* rpc.getDriverDay({ driverCode, date: NEW_YEAR });
+      expect(numbers(byName)).toEqual([tripNo, notGone.tripNo]);
+      const left = [{ date: EVE, loads: 1, tripsOut: 1, tripsNotStarted: 1 }];
+      expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual(left);
+      expect(leftOf((yield* rpc.deliveryBoard({ weekOf: NEW_YEAR })).left)).toEqual(left);
+      // The day itself lists them: it has nothing to point back to.
+      expect((yield* rpc.getTripBoard({ date: EVE })).left).toEqual([]);
+
+      // A phone two hours slow: the record says when it was by the plant's clock.
+      const phone = AFTER.getTime() - 2 * 3_600_000;
+      const sentAt = new Date(phone);
+      // It waited ten minutes for a signal.
+      const capturedAt = new Date(phone - 10 * 60_000);
+      const signed = yield* rpc.recordDelivery({
+        ...signedFor({ tripNo, despatchNo: first }, { capturedAt }),
+        sentAt,
+      });
+      expect(signed.stops[0]!.delivery!.capturedAt).toEqual(
+        new Date(AFTER.getTime() - 10 * 60_000),
+      );
+      const done = yield* rpc.recordNotDelivered({
+        ...notDelivered({ tripNo, despatchNo: second }, { capturedAt: sentAt }),
+        sentAt,
+      });
+      expect(done.status).toBe("done");
+      expect(done.stops[1]!.delivery!.capturedAt).toEqual(AFTER);
+      // Done just now, it stays while the driver may put right what they recorded.
+      expect(numbers(yield* today).toSorted()).toEqual([tripNo, notGone.tripNo]);
+      // The load that came back waits today, so only the one never on a trip is left.
+      expect(leftOf((yield* rpc.getTripBoard({ date: NEW_YEAR })).left)).toEqual([
+        { date: EVE, loads: 1, tripsOut: 0, tripsNotStarted: 1 },
+      ]);
+      // The office gives it to someone else: it is no longer this driver's.
+      yield* rpc.updateTrip({ tripNo: notGone.tripNo, driverCode: null });
+      expect(numbers(yield* today)).toEqual([tripNo]);
+    },
+  );
+
+  it.within(overMidnight)(
+    "sends what a truck broken down after midnight has left on a trip of today",
+    function* () {
+      const { tripNo } = yield* newTrip(EVE, yield* newTruck(), [yield* shipped]);
+      const spare = yield* newTruck();
+      yield* rpc.setTripStatus({ tripNo, status: "dispatched" });
+      yield* clockAt(AFTER);
+      const rest = yield* rpc.moveRestOfTrip({
+        tripNo,
+        to: { truckCode: spare.code, driverCode: null, departAt: null },
+        reason: "Truck broke down",
+      });
+      expect(rest.tripDate).toBe(NEW_YEAR);
+    },
   );
 });
 
