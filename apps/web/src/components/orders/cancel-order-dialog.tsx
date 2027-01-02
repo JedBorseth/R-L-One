@@ -30,7 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
+import { describeExit, isAlreadyCancelled } from "@/lib/errors";
 import { formatInteger, formatMoneyIn } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { orderDepositsAtom } from "@/rpc/invoices";
@@ -170,6 +170,11 @@ function CancelOrder({
     const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
     if (error?._tag === "BoardOnOrder") {
       setOnOrder(error);
+      return;
+    }
+    if (isAlreadyCancelled(error)) {
+      toast(`Order ${order.orderNo} is already cancelled`);
+      onDone();
       return;
     }
     const why = describeExit(exit, {

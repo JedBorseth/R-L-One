@@ -50,7 +50,7 @@ export function GradePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command>
+        <Command picked={chosen && `${materialOptionLabel(chosen)} ${chosen.id}`}>
           <CommandInput placeholder="Search grade, e.g. 32 C…" />
           <CommandList>
             <CommandEmpty>No grade matches.</CommandEmpty>
@@ -60,7 +60,7 @@ export function GradePicker({
                   key={m.id}
                   value={`${materialOptionLabel(m)} ${m.id}`}
                   onSelect={() => {
-                    onChange(String(m.id));
+                    if (String(m.id) !== value) onChange(String(m.id));
                     setOpen(false);
                   }}
                 >

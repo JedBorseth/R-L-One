@@ -677,6 +677,10 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
   const typed = /^\d+$/.test(search.trim()) ? Number(search.trim()) : null;
 
   const choose = (order: InvoiceableOrder) => {
+    setOpen(false);
+    setSearch("");
+    // Picked already: its lines may have been changed since.
+    if (order.orderNo === form.getFieldValue("salesOrderNo")) return;
     form.setFieldValue("salesOrderNo", order.orderNo);
     form.setFieldValue("customerPo", order.customerPo);
     const address = addresses.find((a) => a.id === order.deliveryAddressId && a.active);
@@ -685,8 +689,6 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
     const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l) && !isBlank(l));
     form.setFieldValue("lines", [...linesFromOrder(order), ...kept]);
     form.setFieldValue("invoiceOnly", true);
-    setOpen(false);
-    setSearch("");
   };
   const typeIn = (orderNo: number) => {
     form.setFieldValue("salesOrderNo", orderNo);
@@ -696,11 +698,13 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
     setSearch("");
   };
   const clear = () => {
+    setOpen(false);
+    if (form.getFieldValue("salesOrderNo") === undefined) return;
     form.setFieldValue("salesOrderNo", undefined);
     const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l));
     form.setFieldValue("lines", kept.length > 0 ? kept : [blankLine()]);
-    setOpen(false);
   };
+  const searchText = (o: InvoiceableOrder) => `${o.orderNo} ${o.customerPo}`;
 
   return (
     <form.Subscribe selector={(s) => s.values.salesOrderNo}>
@@ -736,16 +740,29 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[26rem] p-0" align="start">
-              <Command>
+              <Command picked={selected && searchText(selected)}>
                 <CommandInput
                   placeholder="Order no. or customer PO…"
                   value={search}
                   onValueChange={setSearch}
                 />
                 <CommandList>
-                  <CommandEmpty>
-                    {typed === null ? "No open orders left to invoice." : "Not an open order."}
-                  </CommandEmpty>
+                  <CommandEmpty>No open order matches.</CommandEmpty>
+                  {/* First, so pressing Enter through the form picks no order. Once something is typed
+                      it is gone: Enter would pick it over the order searched for. */}
+                  {search.trim() === "" && (
+                    <CommandGroup>
+                      <CommandItem value="no order" onSelect={clear}>
+                        <CheckIcon className={cn("size-4", value !== undefined && "opacity-0")} />
+                        No order
+                      </CommandItem>
+                      {listed.length === 0 && (
+                        <p className="text-muted-foreground px-2 py-1.5 text-sm">
+                          No open orders left to invoice.
+                        </p>
+                      )}
+                    </CommandGroup>
+                  )}
                   {typed !== null && !listed.some((o) => o.orderNo === typed) && (
                     <CommandGroup>
                       <CommandItem value={`use ${typed}`} onSelect={() => typeIn(typed)}>
@@ -758,7 +775,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                       {listed.map((o) => (
                         <CommandItem
                           key={o.orderNo}
-                          value={`${o.orderNo} ${o.customerPo}`}
+                          value={searchText(o)}
                           onSelect={() => choose(o)}
                         >
                           <CheckIcon
@@ -783,13 +800,6 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                           )}
                         </CommandItem>
                       ))}
-                    </CommandGroup>
-                  )}
-                  {value !== undefined && (
-                    <CommandGroup>
-                      <CommandItem value="no order" onSelect={clear}>
-                        No order
-                      </CommandItem>
                     </CommandGroup>
                   )}
                 </CommandList>

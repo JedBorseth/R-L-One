@@ -104,6 +104,7 @@ export function PartPicker({
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
         <Command
+          picked={selected && searchValue(selected)}
           filter={(itemValue, search) => {
             const part = bySearchValue.get(itemValue);
             return part ? searchScore(part, search) : defaultFilter(itemValue, search);
@@ -118,7 +119,7 @@ export function PartPicker({
                   key={r.id}
                   value={searchValue(r)}
                   onSelect={() => {
-                    onChange(r.id);
+                    if (r.id !== value) onChange(r.id);
                     setOpen(false);
                   }}
                 >

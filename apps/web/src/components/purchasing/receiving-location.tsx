@@ -58,7 +58,7 @@ export function ReceivingLocationField({
   return (
     <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>Put in</Label>
-      <Select value={code} onValueChange={choose}>
+      <Select none="Main warehouse" value={code} onValueChange={choose}>
         <SelectTrigger id={id} className="w-full">
           <SelectValue placeholder="Main warehouse" />
         </SelectTrigger>
