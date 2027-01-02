@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { Attachment, PurchaseOrderLine } from "@rl-one/domain";
 import {
   canEditAttachments,
@@ -7,11 +7,8 @@ import {
   type PurchaseOrder,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyPlusIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 import { DrawingBadge, drawingLabel } from "@/components/app/drawing-badge";
 import { Panel } from "@/components/app/page";
 import { type PoLineChoice, RecordFiles } from "@/components/app/record-files";
@@ -20,22 +17,21 @@ import { SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { attachmentsKey, attachmentsQuery, copyAttachmentsMutation } from "@/rpc/attachments";
+import { attachmentsQuery } from "@/rpc/attachments";
 import { makerFacts } from "./po-wording";
+import { useCopyFile } from "./use-copy-file";
+import { WarningList } from "./warnings";
 
-/**
- * Tooling POs (Trello card 69): steel dies and print plates bought on their own PO, tied to the
- * register, the items and the job. What each line buys, the files that go to the maker with it,
- * and what it costs next to what the customer is charged.
- */
+type LineTooling = NonNullable<PurchaseOrderLine["tooling"]>;
 
-/** The die or plates a tooling line buys, linked to the register; a new one's number to come. */
-export function ToolCell({ line }: { readonly line: PurchaseOrderLine }) {
-  const t = line.tooling;
-  if (!t) return "—";
+const toolName = (tool: LineTooling | null | undefined) =>
+  tool?.kind === "die" ? "Die" : "Plates";
+const drawingOf = (tool: LineTooling | null | undefined) =>
+  tool?.kind === "die" ? "CAD" : "artwork";
+
+export function ToolCell({ tool: t }: { readonly tool: LineTooling }) {
   return t.toolingId !== null ? (
     <Link
       to={t.kind === "die" ? "/tooling/dies" : "/tooling/plates"}
@@ -43,19 +39,18 @@ export function ToolCell({ line }: { readonly line: PurchaseOrderLine }) {
       className="text-primary underline-offset-4 hover:underline"
       data-whole=""
     >
-      {t.kind === "die" ? "Die" : "Plates"} {t.number}
+      {toolName(t)} {t.number}
     </Link>
   ) : (
     <span data-whole="">
-      New {t.kind === "die" ? "die" : "plates"}
+      New {toolName(t).toLowerCase()}
       {t.number ? ` ${t.number}` : ", number to come"}
     </span>
   );
 }
 
-/** The items a tooling line's die or plates are for. */
-export function ToolItems({ line }: { readonly line: PurchaseOrderLine }) {
-  const items = line.tooling?.specNos ?? [];
+export function ToolItems({ tool }: { readonly tool: LineTooling | null }) {
+  const items = tool?.specNos ?? [];
   return (
     <OneLine text={items.join(", ")} className="max-w-40">
       {items.map((no, i) => (
@@ -68,97 +63,81 @@ export function ToolItems({ line }: { readonly line: PurchaseOrderLine }) {
   );
 }
 
-/** A tooling line's die type or colours, then what the maker needs to know. */
-export const toolSpecText = (line: PurchaseOrderLine) => {
-  const t = line.tooling;
-  if (!t) return "";
-  return [
-    ...(t.dieType ? [t.dieTypeName ?? t.dieType] : []),
-    ...(t.colours.length > 0 ? [t.colours.join(", ")] : []),
+export const toolSpecText = (line: PurchaseOrderLine) =>
+  [
+    line.tooling?.dieType && (line.tooling.dieTypeName ?? line.tooling.dieType),
+    line.tooling?.colours.join(", "),
     ...makerFacts(line),
-  ].join(" · ");
-};
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** The approved CAD or artwork that goes with a tooling line, or a warning that there is none. */
-export function ToolDrawing({ line }: { readonly line: PurchaseOrderLine }) {
-  const t = line.tooling;
-  if (t?.drawing) {
-    return (
-      <span className="text-success-ink" data-whole="">
-        {drawingLabel(t.drawing)} approved {formatDate(t.drawing.approvedAt)}
-      </span>
-    );
-  }
-  if (!t || !needsDrawing(line)) return "—";
-  return (
+export function ToolDrawing({ tool }: { readonly tool: LineTooling }) {
+  return tool.drawing ? (
+    <span className="text-success-ink" data-whole="">
+      {drawingLabel(tool.drawing)} approved {formatDate(tool.drawing.approvedAt)}
+    </span>
+  ) : (
     <span className="text-warning-ink inline-flex items-center gap-1" role="note" data-whole="">
       <TriangleAlertIcon className="size-3" />
-      No approved {t.kind === "die" ? "CAD" : "artwork"}
+      No approved {drawingOf(tool)}
     </span>
   );
 }
 
 /** Whether the tool matched its CAD or artwork when it was received. */
-export function ToolCheck({ line }: { readonly line: PurchaseOrderLine }) {
-  const t = line.tooling;
-  if (!t || t.matches === null) return "—";
-  const drawing = t.kind === "die" ? "CAD" : "artwork";
+export function ToolCheck({ tool: t }: { readonly tool: LineTooling }) {
   return (
     <OneLine
       className={cn("max-w-64", t.matches ? "text-success-ink" : "text-critical-ink")}
       text={
         t.matches
-          ? `Matched the ${drawing} when received`
-          : `Did not match the ${drawing}${t.checkNote ? `: ${t.checkNote}` : ""}`
+          ? `Matched the ${drawingOf(t)} when received`
+          : `Did not match the ${drawingOf(t)}${t.checkNote ? `: ${t.checkNote}` : ""}`
       }
     />
   );
 }
 
-/**
- * Whether a tooling line should go to the maker with an approved CAD (die) or artwork (plates):
- * a new tool, a replacement or a spare that is still to come. A repair is the tool itself.
- */
+/** A new tool, a replacement or a spare that is still to come. A repair is the tool itself. */
 export const needsDrawing = (line: PurchaseOrderLine) =>
   line.tooling !== null &&
   !line.tooling.repair &&
   line.status !== "cancelled" &&
   line.status !== "complete";
 
-/** The lines of a tooling PO going out without their approved CAD or artwork (Trello card 114). */
-export const linesWithoutDrawing = (order: PurchaseOrder) =>
-  order.lines.filter((l) => needsDrawing(l) && l.tooling?.drawing === null);
+const liveToolingLines = (order: PurchaseOrder) =>
+  order.lines.flatMap((l) =>
+    l.tooling !== null && l.status !== "cancelled" ? [{ ...l, tooling: l.tooling }] : [],
+  );
 
-/** A PO's tooling lines, to say which one a file goes with. */
 export const toolingLineChoices = (order: PurchaseOrder): ReadonlyArray<PoLineChoice> =>
-  order.lines
-    .filter((l) => l.tooling !== null && l.status !== "cancelled")
-    .map((l) => ({
-      id: l.id,
-      label: `${l.lineNo} · ${l.tooling?.kind === "die" ? "Die" : "Plates"}${
-        l.tooling && l.tooling.specNos.length > 0 ? ` for ${l.tooling.specNos.join(", ")}` : ""
-      }`,
-    }));
-
-/** A line's cost in the home currency: its own value on a home-currency PO. */
-const costOf = (order: PurchaseOrder, line: PurchaseOrderLine) =>
-  order.currencyCode === HOME_CURRENCY ? line.value : line.localValue;
+  liveToolingLines(order).map(({ id, lineNo, tooling }) => ({
+    id,
+    label: `${lineNo} · ${toolName(tooling)}${
+      tooling.specNos.length > 0 ? ` for ${tooling.specNos.join(", ")}` : ""
+    }`,
+  }));
 
 /**
- * Cost vs charge: each tooling line's cost next to what customers are charged for what it buys
- * (the die or plate charges on the quotes it fills), and the difference. For staff who see
- * costs; nothing on a PO with no tooling lines.
+ * What each tooling line costs next to what customers are charged for it, on the quotes it fills.
+ * For staff who see costs.
  */
 export function ToolingCostPanel({ order }: { readonly order: PurchaseOrder }) {
-  const lines = order.lines.filter((l) => l.tooling !== null && l.status !== "cancelled");
+  const lines = liveToolingLines(order);
   if (lines.length === 0 || order.totalValue === null) return null;
-  const rows = lines.map((line) => ({
-    line,
-    cost: costOf(order, line),
-    charge: line.tooling?.charge ?? null,
+  const rows = lines.map(({ lineNo, tooling, value, localValue }) => ({
+    name: `${lineNo} · ${toolName(tooling)}`,
+    /** In the home currency. */
+    cost: order.currencyCode === HOME_CURRENCY ? value : localValue,
+    charge: tooling.charge,
   }));
-  const totalCost = rows.reduce((sum, r) => sum + (r.cost ?? 0), 0);
-  const totalCharge = rows.reduce((sum, r) => sum + (r.charge ?? 0), 0);
+  const total = {
+    name: "Total",
+    cost: rows.reduce((sum, r) => sum + (r.cost ?? 0), 0),
+    charge: rows.reduce((sum, r) => sum + (r.charge ?? 0), 0),
+  };
   return (
     <Panel
       title="Cost vs charge"
@@ -175,39 +154,24 @@ export function ToolingCostPanel({ order }: { readonly order: PurchaseOrder }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ line, cost, charge }) => (
-            <tr key={line.id}>
-              <td className="py-1.5 pl-5">
-                {line.lineNo} · {line.tooling?.kind === "die" ? "Die" : "Plates"}
-              </td>
+          {(rows.length > 1 ? [...rows, total] : rows).map((row) => (
+            <tr key={row.name} className={row === total ? "border-t font-medium" : undefined}>
+              <td className="py-1.5 pl-5">{row.name}</td>
+              <td className="py-1.5 text-right tabular">{formatMoney(row.cost)}</td>
               <td className="py-1.5 text-right tabular">
-                {cost === null ? "—" : formatMoney(cost)}
-              </td>
-              <td className="py-1.5 text-right tabular">
-                {charge === null ? "Not charged" : formatMoney(charge)}
+                {row.charge === null ? "Not charged" : formatMoney(row.charge)}
               </td>
               <td className="py-1.5 pr-5 text-right">
-                <Difference cost={cost} charge={charge} />
+                <Difference cost={row.cost} charge={row.charge} />
               </td>
             </tr>
           ))}
-          {rows.length > 1 && (
-            <tr className="border-t font-medium">
-              <td className="py-1.5 pl-5">Total</td>
-              <td className="py-1.5 text-right tabular">{formatMoney(totalCost)}</td>
-              <td className="py-1.5 text-right tabular">{formatMoney(totalCharge)}</td>
-              <td className="py-1.5 pr-5 text-right">
-                <Difference cost={totalCost} charge={totalCharge} />
-              </td>
-            </tr>
-          )}
         </tbody>
       </table>
     </Panel>
   );
 }
 
-/** Charge less cost: green when the charge covers the cost, red when it falls short. */
 export function Difference({
   cost,
   charge,
@@ -229,15 +193,12 @@ export function Difference({
 }
 
 /**
- * The files that go to the die maker or plate supplier with the PO: CADs, artwork, drawings,
- * each for a line or for the whole PO. Only the current, approved revision of a drawing goes;
- * older ones stay, marked old. Receiving a line puts its files on the die or plate record
- * (Trello card 114). Below, the items' own CADs and artwork, to put on the PO without
- * uploading them again.
+ * What goes to the maker with the PO, for a line or the whole PO. Only the current, approved
+ * revision of a drawing goes. Receiving a line puts its files on the die or plate record (Trello
+ * card 114).
  */
 export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
   if (order.type !== "tooling") return null;
-  const lines = toolingLineChoices(order);
   return (
     <div className="grid gap-4">
       <RecordFiles
@@ -245,7 +206,7 @@ export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
         recordKey={String(order.poNo)}
         title="Files for the maker"
         description="CADs, artwork and drawings sent with this PO. Only the current, approved revision of each goes; receiving a line puts its files on the die or plate."
-        poLines={lines}
+        poLines={toolingLineChoices(order)}
       />
       <ItemDrawings order={order} />
     </div>
@@ -253,57 +214,50 @@ export function ToolingFiles({ order }: { readonly order: PurchaseOrder }) {
 }
 
 /**
- * The CADs and artwork on the items a tooling PO's lines are for, each with Add to PO (Trello
- * card 114): the file is put on the PO for its line, keeping its revision and approval, without
- * uploading it again. Nothing for staff who can't see items' files or change the PO's.
+ * The file keeps its revision and approval. Nothing for staff who can't see items' files or change
+ * the PO's.
  */
 function ItemDrawings({ order }: { readonly order: PurchaseOrder }) {
   const { can } = useAccess();
   if (!canViewAttachments("spec", can) || !canEditAttachments("purchaseOrder", can)) return null;
-  const lines = order.lines.filter(
-    (l) => l.tooling !== null && l.status !== "cancelled" && l.tooling.specNos.length > 0,
+  const items = liveToolingLines(order).flatMap((line) =>
+    line.tooling.specNos.map((specNo) => ({ line, specNo })),
   );
-  if (lines.length === 0) return null;
+  if (items.length === 0) return null;
   return (
     <Panel
       title="On the items"
       description="The items' CADs and artwork. Add one to the PO to send it to the maker; it keeps its revision and approval."
     >
       <div className="grid gap-3">
-        {lines.flatMap((line) =>
-          (line.tooling?.specNos ?? []).map((specNo) => (
-            <ItemDrawingList
-              key={`${line.id}-${specNo}`}
-              order={order}
-              line={line}
-              specNo={specNo}
-            />
-          )),
-        )}
+        {items.map(({ line, specNo }) => (
+          <ItemDrawingList
+            key={`${line.id}-${specNo}`}
+            poNo={order.poNo}
+            line={line}
+            specNo={specNo}
+          />
+        ))}
       </div>
     </Panel>
   );
 }
 
+const noFiles = () => [] as ReadonlyArray<Attachment>;
+
 function ItemDrawingList({
-  order,
+  poNo,
   line,
   specNo,
 }: {
-  readonly order: PurchaseOrder;
+  readonly poNo: number;
   readonly line: PurchaseOrderLine;
   readonly specNo: string;
 }) {
-  const copy = useAtomSet(copyAttachmentsMutation, { mode: "promiseExit" });
-  const [busy, setBusy] = useState<number | null>(null);
-  const itemFiles = AsyncResult.getOrElse(
-    useAtomValue(attachmentsQuery("spec", specNo)),
-    () => [] as ReadonlyArray<Attachment>,
-  );
-  const onPo = AsyncResult.getOrElse(
-    useAtomValue(attachmentsQuery("purchaseOrder", String(order.poNo))),
-    () => [] as ReadonlyArray<Attachment>,
-  );
+  const key = String(poNo);
+  const copy = useCopyFile({ kind: "purchaseOrder", key, poLineId: line.id }, `PO ${poNo}`);
+  const itemFiles = AsyncResult.getOrElse(useAtomValue(attachmentsQuery("spec", specNo)), noFiles);
+  const onPo = AsyncResult.getOrElse(useAtomValue(attachmentsQuery("purchaseOrder", key)), noFiles);
   const drawings = itemFiles.filter((f) => f.drawing !== null);
   if (drawings.length === 0) return null;
   const already = (f: Attachment) =>
@@ -311,21 +265,6 @@ function ItemDrawingList({
       (p) =>
         p.copiedFrom === `item ${specNo}` && p.fileName === f.fileName && p.revision === f.revision,
     );
-  const add = async (file: Attachment) => {
-    setBusy(file.id);
-    const exit = await copy({
-      payload: {
-        kind: "purchaseOrder",
-        key: String(order.poNo),
-        ids: [file.id],
-        poLineId: line.id,
-      },
-      reactivityKeys: [attachmentsKey],
-    });
-    setBusy(null);
-    if (Exit.isSuccess(exit)) toast.success(`${file.fileName} added to PO ${order.poNo}`);
-    else toast.error(describeExit(exit));
-  };
   return (
     <div className="grid gap-1.5">
       <span className="text-muted-foreground text-xs">
@@ -350,11 +289,11 @@ function ItemDrawingList({
                 variant="outline"
                 size="sm"
                 className="h-7"
-                disabled={busy !== null}
+                disabled={copy.busy}
                 aria-label={`Add ${f.fileName} to the PO`}
-                onClick={() => void add(f)}
+                onClick={() => void copy.add(f)}
               >
-                {busy === f.id ? <Loader2Icon className="animate-spin" /> : <CopyPlusIcon />}
+                {copy.isAdding(f) ? <Loader2Icon className="animate-spin" /> : <CopyPlusIcon />}
                 Add to PO
               </Button>
             )}
@@ -365,27 +304,18 @@ function ItemDrawingList({
   );
 }
 
-export { filesToSend, makerFacts, toolingLineText } from "./po-wording";
-
-/** A warning for each die or plate line with no current, approved CAD or artwork. */
 export function MissingDrawings({ order }: { readonly order: PurchaseOrder }) {
-  const missing = linesWithoutDrawing(order);
-  if (missing.length === 0) return null;
   return (
-    <div
-      role="alert"
-      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-    >
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-      <div className="grid gap-0.5">
-        {missing.map((l) => (
+    <WarningList>
+      {order.lines
+        .filter((l) => needsDrawing(l) && l.tooling?.drawing === null)
+        .map((l) => (
           <span key={l.id}>
-            Line {l.lineNo} has no approved {l.tooling?.kind === "die" ? "CAD" : "artwork"}: a{" "}
+            Line {l.lineNo} has no approved {drawingOf(l.tooling)}: a{" "}
             {l.tooling?.kind === "die" ? "die" : "plate set"} made from an old one is an expensive
             mistake. Approve the current one in Files for the maker first.
           </span>
         ))}
-      </div>
-    </div>
+    </WarningList>
   );
 }

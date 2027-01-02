@@ -43,57 +43,39 @@ import {
 } from "./model";
 import { ProofOfDeliveryPanel } from "./proof-of-delivery";
 
-/** A despatch note: its lines, delivery address and the invoice it raised. */
 export function DespatchSheet({
   despatchNo,
   onOpenChange,
-  onShipAnother,
-  backToPlanning = false,
+  ...after
 }: {
   readonly despatchNo: number | null;
   readonly onOpenChange: (open: boolean) => void;
-  /** Offers "Ship another", on the BOL just created. */
-  readonly onShipAnother?: (() => void) | undefined;
-  /**
-   * Opened over a planning view (a Ship button: Trello card 83): Print BOL comes back to it, at
-   * the same scroll position.
-   */
-  readonly backToPlanning?: boolean;
-}) {
+} & After) {
   return (
     <Sheet open={despatchNo !== null} onOpenChange={onOpenChange}>
       <SheetContent
         className="w-full gap-0 p-0 sm:max-w-2xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        {despatchNo !== null && (
-          <DespatchSheetBody
-            despatchNo={despatchNo}
-            onShipAnother={onShipAnother}
-            backToPlanning={backToPlanning}
-          />
-        )}
+        {despatchNo !== null && <DespatchSheetBody despatchNo={despatchNo} {...after} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-interface ShipAnother {
-  readonly onShipAnother: (() => void) | undefined;
-  readonly backToPlanning: boolean;
+interface After {
+  readonly onShipAnother?: (() => void) | undefined;
+  /** Print BOL comes back to the planning view, at the same scroll position. */
+  readonly backToPlanning?: boolean;
 }
 
-function DespatchSheetBody({
-  despatchNo,
-  onShipAnother,
-  backToPlanning,
-}: { readonly despatchNo: number } & ShipAnother) {
-  const result = useAtomValue(despatchAtom(despatchNo));
-  return AsyncResult.builder(result)
+function DespatchSheetBody({ despatchNo, ...after }: { readonly despatchNo: number } & After) {
+  const title = <SheetTitle className="font-mono text-lg">BOL {despatchNo}</SheetTitle>;
+  return AsyncResult.builder(useAtomValue(despatchAtom(despatchNo)))
     .onInitial(() => (
       <>
         <SheetHeader className="border-b px-6 pt-6 pb-5">
-          <SheetTitle className="font-mono text-lg">BOL {despatchNo}</SheetTitle>
+          {title}
           <SheetDescription>Loading…</SheetDescription>
         </SheetHeader>
         <div className="space-y-3 px-6 py-5">
@@ -105,17 +87,11 @@ function DespatchSheetBody({
     ))
     .onFailure(() => (
       <SheetHeader className="px-6 pt-6">
-        <SheetTitle className="font-mono text-lg">BOL {despatchNo}</SheetTitle>
+        {title}
         <SheetDescription className="text-critical-ink">Couldn't load this BOL.</SheetDescription>
       </SheetHeader>
     ))
-    .onSuccess((d) => (
-      <DespatchDetailView
-        despatch={d}
-        onShipAnother={onShipAnother}
-        backToPlanning={backToPlanning}
-      />
-    ))
+    .onSuccess((d) => <DespatchDetailView despatch={d} {...after} />)
     .render();
 }
 
@@ -123,9 +99,11 @@ function DespatchDetailView({
   despatch: d,
   onShipAnother,
   backToPlanning,
-}: { readonly despatch: DespatchDetail } & ShipAnother) {
+}: { readonly despatch: DespatchDetail } & After) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
+  const a = d.deliveryAddress;
+  const pallets = palletCount(d);
   const calledOff = d.lines.some((l) => l.callOff !== null);
   return (
     <>
@@ -140,12 +118,12 @@ function DespatchDetailView({
             </StatusBadge>
           )}
           {d.status === "confirmed" &&
-            (d.proofOfDelivery ? (
-              <StatusBadge tone="success">Proof of delivery</StatusBadge>
-            ) : d.proofStatus === "missing" ? (
+            (d.proofStatus === "missing" && !d.proofOfDelivery ? (
               <StatusBadge tone="warning">No proof of delivery</StatusBadge>
-            ) : d.proofStatus === "on_file" ? (
-              <StatusBadge tone="success">Signed copy on paper</StatusBadge>
+            ) : d.proofOfDelivery || d.proofStatus === "on_file" ? (
+              <StatusBadge tone="success">
+                {d.proofOfDelivery ? "Proof of delivery" : "Signed copy on paper"}
+              </StatusBadge>
             ) : null)}
           {d.blind && <StatusBadge tone="neutral">Blind note</StatusBadge>}
           {d.crossBorder && <CrossBorderBadge />}
@@ -207,22 +185,14 @@ function DespatchDetailView({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <InfoBlock icon={MapPinIcon} title="Deliver to">
-              {d.deliveryAddress ? (
+              {a ? (
                 <>
-                  <p className="text-foreground font-medium">{d.deliveryAddress.name}</p>
-                  {d.deliveryAddress.addressLines.map((line) => (
+                  <p className="text-foreground font-medium">{a.name}</p>
+                  {a.addressLines.map((line) => (
                     <p key={line}>{line}</p>
                   ))}
-                  {(d.deliveryAddress.city || d.deliveryAddress.postcode) && (
-                    <p>
-                      {[
-                        d.deliveryAddress.city,
-                        d.deliveryAddress.region,
-                        d.deliveryAddress.postcode,
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    </p>
+                  {(a.city || a.postcode) && (
+                    <p>{[a.city, a.region, a.postcode].filter(Boolean).join(" ")}</p>
                   )}
                 </>
               ) : (
@@ -242,10 +212,10 @@ function DespatchDetailView({
                 <p>No invoice raised</p>
               )}
             </InfoBlock>
-            {palletCount(d) > 0 && (
+            {pallets > 0 && (
               <InfoBlock icon={TruckIcon} title="Pallets" className="sm:col-span-2">
                 <p className="text-foreground">
-                  {formatNumber(palletCount(d))} {palletCount(d) === 1 ? "pallet" : "pallets"}
+                  {formatNumber(pallets)} {pallets === 1 ? "pallet" : "pallets"}
                   {d.palletGroups.length > 0 && (
                     <span className="text-muted-foreground"> · {palletBreakdown(d)}</span>
                   )}

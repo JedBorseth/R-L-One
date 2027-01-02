@@ -1,7 +1,6 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { DespatchableLine, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalendarClockIcon,
@@ -12,14 +11,21 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { CustomerPicker } from "@/components/customers/customer-picker";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { ListHead } from "@/components/data-table/frozen";
+import { CustomerFilter, DaysFilter } from "@/components/despatch/bols-search";
 import { DeliverToCell } from "@/components/despatch/deliver-to";
-import { deliverToLabel } from "@/components/despatch/model";
+import {
+  callOffText,
+  deliverToLabel,
+  draftLabel,
+  isDay,
+  lineKey,
+} from "@/components/despatch/model";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { CustomerLink, OrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
@@ -27,11 +33,10 @@ import { OneLine } from "@/components/one-line";
 import { MoveReasonFields, NO_ANSWER } from "@/components/orders/new-date";
 import { Page, Section } from "@/components/page";
 import { PrintPdfDialog } from "@/components/pdf/report/viewer";
-import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import type { ReportColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
-import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { stockErrors } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -47,25 +52,14 @@ import { StarButton, starHeader, starredRowProps, useStarred } from "@/component
 import { useAccess } from "@/lib/access";
 import { type CsvColumn, cents, csvOf, downloadCsv } from "@/lib/csv";
 import { date, dateTime, formatDate, qty, todayIso } from "@/lib/format";
+import { given } from "@/lib/given";
+import { inToast } from "@/lib/in-toast";
 import { everyRow, wholeListAtom } from "@/lib/paged-list";
 import { boolean, day, followSearch, literal, searchParams, string } from "@/lib/search-params";
+import { useSave } from "@/lib/use-save";
 import { cn } from "@/lib/utils";
 import { despatchKey, rescheduleDeliveriesAtom } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
-
-const requirementsSearch = searchParams({
-  customer: string,
-  from: day,
-  to: day,
-  /** Show what each row's outstanding quantity is worth. */
-  value: boolean,
-  /**
-   * OrderlineBOX's report type: rows on no draft despatch note ("Despatch Note Not Printed"),
-   * or on one not yet confirmed ("Despatch Not Confirmed"); all when absent.
-   */
-  report: literal(["not_printed", "not_confirmed"]),
-  ...followSearch,
-});
 
 const reportOptions = [
   ["not_printed", "BOL not printed"],
@@ -73,7 +67,15 @@ const reportOptions = [
 ] as const;
 
 export const Route = createFileRoute("/_staff/despatch/requirements")({
-  validateSearch: requirementsSearch,
+  validateSearch: searchParams({
+    customer: string,
+    from: day,
+    to: day,
+    value: boolean,
+    /** The old system's report type: rows on no draft note, or on one not yet confirmed. */
+    report: literal(["not_printed", "not_confirmed"]),
+    ...followSearch,
+  }),
   component: DeliveryRequirementsPage,
 });
 
@@ -82,33 +84,19 @@ const addNoteAtom = RlOneClient.mutation("addOrderNote");
 const notesAtom = (orderNo: number) =>
   RlOneClient.query("listOrderNotes", { orderNo }, { ...keys, timeToLive: "1 minute" });
 
-/** One row of the list: an order line, or one call-off instalment of it. */
-const rowKey = (l: DespatchableLine) =>
-  l.callOffId === null ? String(l.salesOrderLineId) : `${l.salesOrderLineId}-${l.callOffId}`;
-
 const orderLine = (l: DespatchableLine) =>
   `${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`;
 
-/** "2 · ZZREL-B" for a call-off instalment, "Not scheduled" for what is still to call off. */
-const callOffText = (l: DespatchableLine) =>
-  l.callOffSeq === null
-    ? l.unscheduled
-      ? "Not scheduled"
-      : ""
-    : `${l.callOffSeq}${l.callOffReference ? ` · ${l.callOffReference}` : ""}`;
+const draftOf = (l: DespatchableLine) => (l.draftNo === null ? null : draftLabel(l.draftNo));
 
 const dash = <span className="text-muted-foreground/60">—</span>;
 
-/**
- * The table is laid out for paper only, so it is never measured to fit a screen: its text
- * columns wrap instead, to keep every column on the page.
- */
+/** The table is laid out for paper only: its text columns wrap to keep every column on the page. */
 const WRAPS = "whitespace-normal";
 
 /**
- * The printed list's columns: the old Delivery Requirements By Date Report's, without the
- * screen's tick boxes, stars and note buttons. Order value prints when the screen shows it,
- * with no total: each row's value is in its own order's currency.
+ * The old Delivery Requirements By Date Report's columns. Order value has no total: each row's is
+ * in its own order's currency.
  */
 const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<DespatchableLine>> => [
   { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
@@ -133,26 +121,19 @@ const printColumns = (withValue: boolean): ReadonlyArray<ReportColumn<Despatchab
   },
   {
     header: "Draft note",
-    value: (l) => (l.draftNo === null ? null : `D${l.draftNo}`),
+    value: draftOf,
   },
   { header: "Quantity", numeric: true, value: (l) => l.outstanding, format: qty },
   { header: "Pallets", numeric: true, value: (l) => l.palletsRequired },
-  ...(withValue
-    ? [
-        {
-          header: "Value",
-          numeric: true,
-          value: (l: DespatchableLine) => l.outstandingValue,
-          cell: (l: DespatchableLine) => moneyIn(l.outstandingValue, l),
-        } as const,
-      ]
-    : []),
+  ...listIf<ReportColumn<DespatchableLine>>(withValue, {
+    header: "Value",
+    numeric: true,
+    value: (l) => l.outstandingValue,
+    cell: (l) => moneyIn(l.outstandingValue, l),
+  }),
 ];
 
-/**
- * The export's columns: every field of a row. Value is left out for staff without
- * `prices.view`, who are sent none.
- */
+/** Value is left out for staff without `prices.view`, who are sent none. */
 const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>> => [
   { header: "Due", value: (l) => l.dueOn },
   { header: "Order", value: (l) => l.orderNo },
@@ -168,19 +149,19 @@ const csvColumns = (prices: boolean): ReadonlyArray<CsvColumn<DespatchableLine>>
   { header: "Customer ref", value: (l) => l.customerRef },
   { header: "Item", value: (l) => l.partNo },
   { header: "Description", value: (l) => l.description },
-  { header: "Draft note", value: (l) => (l.draftNo === null ? null : `D${l.draftNo}`) },
+  { header: "Draft note", value: draftOf },
   { header: "Quantity", value: (l) => l.outstanding },
   { header: "Pallets", value: (l) => l.palletsRequired },
   { header: "Order notes", value: (l) => l.orderNoteCount },
-  ...(prices
-    ? [
-        { header: "Value", value: (l: DespatchableLine) => cents(l.outstandingValue) } as const,
-        { header: "Currency", value: (l: DespatchableLine) => l.currencyCode } as const,
-      ]
-    : []),
+  ...listIf<CsvColumn<DespatchableLine>>(
+    prices,
+    { header: "Value", value: (l) => cents(l.outstandingValue) },
+    { header: "Currency", value: (l) => l.currencyCode },
+  ),
 ];
 
-/** What the due dates in force cover, in words. */
+const listIf = <C,>(shown: boolean, ...columns: ReadonlyArray<C>) => (shown ? columns : []);
+
 const dueBetween = (from: string | undefined, to: string | undefined) =>
   from && to
     ? `${formatDate(from)} to ${formatDate(to)}`
@@ -192,6 +173,21 @@ const dueBetween = (from: string | undefined, to: string | undefined) =>
 
 const DESCRIPTION = "Open order lines due to ship, whether or not their stock is ready.";
 
+/** A column of words that share the room there is, and sort by themselves. */
+const words = (
+  header: string,
+  of: (line: DespatchableLine) => string,
+  className: string,
+): Column<DespatchableLine> => ({
+  header,
+  sort: of,
+  cell: (l) => (
+    <OneLine fill className={className}>
+      {of(l)}
+    </OneLine>
+  ),
+});
+
 function DeliveryRequirementsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -199,7 +195,6 @@ function DeliveryRequirementsPage() {
   const prices = can("prices.view");
   const canReschedule = canCall("rescheduleDeliveries");
   const canNote = canCall("addOrderNote");
-  const customerId = useId();
   const starred = useStarred();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -214,43 +209,34 @@ function DeliveryRequirementsPage() {
     ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
     ...followPayload(search),
   };
-  const atom = wholeListAtom("pageDespatchableLines", payload, { ...keys, rowKey });
+  const atom = wholeListAtom("pageDespatchableLines", payload, { ...keys, rowKey: lineKey });
   const result = useAtomValue(atom);
   const listed = AsyncResult.isSuccess(result) ? result.value : [];
   const repName = useRepName(search.rep);
   // Every row that matches: the file and the printed list wait for the last page.
   const every = everyRow(result);
 
-  const exportAll = () => {
-    if (every === undefined) return;
-    downloadCsv(`delivery-requirements-${todayIso()}.csv`, csvOf(csvColumns(prices), every));
-  };
-
   const toggle = (line: DespatchableLine) =>
     setSelected((prev) => {
       const next = new Map(prev);
-      const key = rowKey(line);
+      const key = lineKey(line);
       if (next.has(key)) next.delete(key);
       else next.set(key, line);
       return next;
     });
 
   const columns: Array<Column<DespatchableLine>> = [
-    ...(canReschedule
-      ? [
-          {
-            header: <span className="sr-only">Select</span>,
-            className: "w-8",
-            cell: (l: DespatchableLine) => (
-              <Checkbox
-                checked={selected.has(rowKey(l))}
-                onCheckedChange={() => toggle(l)}
-                aria-label={`Select ${l.orderNo}/${l.lineNo}${l.callOffSeq === null ? "" : ` call-off ${l.callOffSeq}`}`}
-              />
-            ),
-          },
-        ]
-      : []),
+    ...columnIf<DespatchableLine>(canReschedule, {
+      header: <span className="sr-only">Select</span>,
+      className: "w-8",
+      cell: (l) => (
+        <Checkbox
+          checked={selected.has(lineKey(l))}
+          onCheckedChange={() => toggle(l)}
+          aria-label={`Select ${orderLine(l)}`}
+        />
+      ),
+    }),
     {
       header: starHeader,
       className: "w-9 pr-0",
@@ -309,45 +295,18 @@ function DeliveryRequirementsPage() {
       ),
     },
     // Few lines are called off: the column is there only when one is.
-    ...(listed.some((l) => l.callOffSeq !== null || l.unscheduled)
-      ? [
-          {
-            header: "Call-off",
-            sort: callOffText,
-            cell: (l: DespatchableLine) => (
-              <OneLine fill className="min-w-24">
-                {callOffText(l)}
-              </OneLine>
-            ),
-          },
-        ]
-      : []),
-    {
-      header: "Customer ref",
-      priority: 3,
-      sort: (l) => l.customerRef,
-      cell: (l) => (
-        <OneLine fill className="min-w-24">
-          {l.customerRef}
-        </OneLine>
-      ),
-    },
+    ...columnIf<DespatchableLine>(
+      listed.some((l) => l.callOffSeq !== null || l.unscheduled),
+      words("Call-off", callOffText, "min-w-24"),
+    ),
+    { ...words("Customer ref", (l) => l.customerRef, "min-w-24"), priority: 3 },
     {
       header: "Code",
       priority: 3,
       sort: (l) => l.customerCode,
       cell: (l) => <CustomerLink code={l.customerCode} />,
     },
-    {
-      header: "Customer",
-      className: "w-1/6",
-      sort: (l) => l.customerName,
-      cell: (l) => (
-        <OneLine fill className="min-w-24">
-          {l.customerName}
-        </OneLine>
-      ),
-    },
+    { ...words("Customer", (l) => l.customerName, "min-w-24"), className: "w-1/6" },
     {
       header: "Deliver to",
       priority: 2,
@@ -372,37 +331,29 @@ function DeliveryRequirementsPage() {
       ),
     },
     {
-      header: "Description",
+      ...words("Description", (l) => l.description, "text-muted-foreground min-w-24"),
       priority: 1,
       className: "w-1/4",
-      sort: (l) => l.description,
-      cell: (l) => (
-        <OneLine fill className="text-muted-foreground min-w-24">
-          {l.description}
-        </OneLine>
-      ),
     },
-    // Like Call-off, there only when a line is on one: the room is the description's.
-    ...(listed.some((l) => l.draftNo !== null)
-      ? [
-          {
-            header: "Draft note",
-            sort: (l: DespatchableLine) => l.draftNo,
-            cell: (l: DespatchableLine) =>
-              l.draftNo === null ? (
-                dash
-              ) : (
-                <Link
-                  to="/despatches/drafts/$draftNo"
-                  params={{ draftNo: String(l.draftNo) }}
-                  className="text-primary font-mono underline-offset-4 hover:underline"
-                >
-                  D{l.draftNo}
-                </Link>
-              ),
-          },
-        ]
-      : []),
+    ...columnIf<DespatchableLine>(
+      listed.some((l) => l.draftNo !== null),
+      {
+        header: "Draft note",
+        sort: (l) => l.draftNo,
+        cell: (l) =>
+          l.draftNo === null ? (
+            dash
+          ) : (
+            <Link
+              to="/despatches/drafts/$draftNo"
+              params={{ draftNo: String(l.draftNo) }}
+              className="text-primary font-mono underline-offset-4 hover:underline"
+            >
+              {draftLabel(l.draftNo)}
+            </Link>
+          ),
+      },
+    ),
     {
       header: "Quantity",
       sort: (l) => l.outstanding,
@@ -412,19 +363,15 @@ function DeliveryRequirementsPage() {
     {
       header: "Pallets",
       sort: (l) => l.palletsRequired,
-      cell: (l) => (l.palletsRequired === null ? "—" : l.palletsRequired),
+      cell: (l) => l.palletsRequired ?? "—",
       numeric: true,
     },
-    ...(prices && search.value
-      ? [
-          {
-            header: "Value",
-            sort: (l: DespatchableLine) => l.outstandingValue,
-            cell: (l: DespatchableLine) => moneyIn(l.outstandingValue, l),
-            numeric: true,
-          },
-        ]
-      : []),
+    ...columnIf<DespatchableLine>(prices && search.value === true, {
+      header: "Value",
+      sort: (l) => l.outstandingValue,
+      cell: (l) => moneyIn(l.outstandingValue, l),
+      numeric: true,
+    }),
   ];
 
   return (
@@ -436,7 +383,18 @@ function DeliveryRequirementsPage() {
           <Button asChild variant="outline" size="sm">
             <Link to="/despatch">Shipping</Link>
           </Button>
-          <Button variant="outline" size="sm" disabled={!every?.length} onClick={exportAll}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!every?.length}
+            onClick={() =>
+              every &&
+              downloadCsv(
+                `delivery-requirements-${todayIso()}.csv`,
+                csvOf(csvColumns(prices), every),
+              )
+            }
+          >
             <DownloadIcon />
             Export CSV
           </Button>
@@ -469,7 +427,7 @@ function DeliveryRequirementsPage() {
                           printTable({
                             columns: printColumns(prices && search.value === true),
                             rows: every,
-                            rowKey,
+                            rowKey: lineKey,
                             empty: "Nothing is due to ship in these dates.",
                           }),
                         ],
@@ -484,27 +442,8 @@ function DeliveryRequirementsPage() {
         <div className="space-y-4">
           <ListHead className="print:hidden">
             <FilterBar>
-              <Labelled tight id={customerId} label="Customer" className="w-full sm:w-64">
-                <CustomerPicker
-                  id={customerId}
-                  value={search.customer?.toUpperCase() ?? null}
-                  onChange={(customer) => setSearch({ customer: customer ?? undefined })}
-                  placeholder="All customers"
-                  noneLabel="All customers"
-                />
-              </Labelled>
-              <DateFilter
-                label="Due from"
-                value={search.from}
-                onChange={(from) => setSearch({ from })}
-              />
-              <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
-              <PeriodFilter
-                from={search.from}
-                to={search.to}
-                onChange={setSearch}
-                onClear={() => setSearch({ from: undefined, to: undefined })}
-              />
+              <CustomerFilter search={search} setSearch={setSearch} />
+              <DaysFilter from="Due from" to="Due to" search={search} setSearch={setSearch} />
               <SelectFilter
                 label="Report"
                 value={search.report}
@@ -522,15 +461,13 @@ function DeliveryRequirementsPage() {
               )}
             </FilterBar>
           </ListHead>
-          {/* The screen's list; Print list makes the PDF, without the tick boxes, stars and
-              note buttons. */}
           <div>
             <QueryView atom={atom}>
               {(rows) => (
                 <DataTable
                   rows={rows}
                   columns={columns}
-                  rowKey={rowKey}
+                  rowKey={lineKey}
                   rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
                   empty="No open order lines are due in these dates."
                 />
@@ -542,12 +479,17 @@ function DeliveryRequirementsPage() {
       {selected.size > 0 && (
         <RescheduleBar rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
       )}
-      <NotesDialog line={noteFor} canAdd={canNote} onClose={() => setNoteFor(null)} />
+      <Dialog open={noteFor !== null} onOpenChange={(open) => !open && setNoteFor(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          {noteFor && (
+            <NotesBody line={noteFor} canAdd={canNote} onClose={() => setNoteFor(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
     </Page>
   );
 }
 
-/** Moves the selected rows to one new due date. */
 function RescheduleBar({
   rows,
   onDone,
@@ -555,58 +497,46 @@ function RescheduleBar({
   rows: ReadonlyArray<DespatchableLine>;
   onDone: () => void;
 }) {
-  const reschedule = useAtomSet(rescheduleDeliveriesAtom, { mode: "promiseExit" });
+  const reschedule = useSave(
+    rescheduleDeliveriesAtom,
+    [despatchKey],
+    inToast(undefined, stockErrors),
+  );
   const [dueOn, setDueOn] = useState("");
   const [answer, setAnswer] = useState(NO_ANSWER);
-  const [busy, setBusy] = useState(false);
   const id = useId();
   // Later than somebody was promised: say why, and whether they know. Staff who don't keep
   // orders (Production, Warehouse) always say why.
   const always = !useAccess().can("orders.edit");
   const needsReason = dueOn !== "" && (always || rows.some((r) => dueOn > r.dueOn));
   const submit = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) {
-      toast.error("Pick the new due date");
-      return;
-    }
-    if (needsReason && answer.reason === null) {
-      toast.error("Pick why it moves");
-      return;
-    }
-    setBusy(true);
-    const exit = await reschedule({
-      payload: {
-        dueOn: dueOn as IsoDate,
-        targets: rows.map((r) => ({
-          salesOrderLineId: r.salesOrderLineId,
-          ...(r.callOffId === null ? {} : { callOffId: r.callOffId }),
-        })),
-        ...(needsReason && answer.reason !== null
-          ? { reason: answer.reason, customerTold: answer.told }
-          : {}),
-      },
-      reactivityKeys: [despatchKey],
+    if (!isDay(dueOn)) return void toast.error("Pick the new due date");
+    if (needsReason && answer.reason === null) return void toast.error("Pick why it moves");
+    const saved = await reschedule.run({
+      dueOn: dueOn as IsoDate,
+      targets: rows.map((r) => ({
+        salesOrderLineId: r.salesOrderLineId,
+        ...given({ callOffId: r.callOffId ?? undefined }),
+      })),
+      ...(needsReason && answer.reason !== null
+        ? { reason: answer.reason, customerTold: answer.told }
+        : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      // A line planned onto a trip keeps its place there when its due date moves from here.
-      const onTrips = rows.filter((r) => r.tripNo !== null).length;
-      const tripNote =
-        onTrips === 0
-          ? undefined
-          : rows.length === 1
-            ? "It is planned on a trip and stays on it."
-            : onTrips === 1
-              ? "1 of them is planned on a trip and stays on it."
-              : `${onTrips} of them are planned on a trip and stay on it.`;
-      toast.success(
-        `${exit.value.moved} ${exit.value.moved === 1 ? "line" : "lines"} rescheduled to ${date(dueOn)}`,
-        tripNote === undefined ? undefined : { description: tripNote },
-      );
-      onDone();
-    } else {
-      toast.error(mutationErrorMessage(exit.cause));
-    }
+    if (!saved) return;
+    // A line planned onto a trip keeps its place there when its due date moves from here.
+    const onTrips = rows.filter((r) => r.tripNo !== null).length;
+    const description =
+      rows.length === 1
+        ? "It is planned on a trip and stays on it."
+        : onTrips === 1
+          ? "1 of them is planned on a trip and stays on it."
+          : `${onTrips} of them are planned on a trip and stay on it.`;
+    const { moved } = saved.value;
+    toast.success(
+      `${moved} ${moved === 1 ? "line" : "lines"} rescheduled to ${date(dueOn)}`,
+      onTrips === 0 ? undefined : { description },
+    );
+    onDone();
   };
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)] print:hidden">
@@ -629,31 +559,12 @@ function RescheduleBar({
           <XIcon />
           Clear
         </Button>
-        <Button size="sm" onClick={() => void submit()} disabled={busy}>
+        <Button size="sm" onClick={() => void submit()} disabled={reschedule.busy}>
           <CalendarClockIcon />
           Reschedule
         </Button>
       </div>
     </div>
-  );
-}
-
-/** The order's notes, and a box to add one. */
-function NotesDialog({
-  line,
-  canAdd,
-  onClose,
-}: {
-  line: DespatchableLine | null;
-  canAdd: boolean;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog open={line !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[520px]">
-        {line && <NotesBody line={line} canAdd={canAdd} onClose={onClose} />}
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -667,26 +578,14 @@ function NotesBody({
   onClose: () => void;
 }) {
   const notes = useAtomValue(notesAtom(line.orderNo));
-  const add = useAtomSet(addNoteAtom, { mode: "promiseExit" });
+  const add = useSave(addNoteAtom, [despatchKey], inToast(undefined, stockErrors));
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
   const id = useId();
   const list = AsyncResult.isSuccess(notes) ? notes.value : undefined;
   const submit = async () => {
-    if (text.trim() === "") return;
-    setBusy(true);
-    const exit = await add({
-      payload: { orderNo: line.orderNo, note: text.trim() },
-      reactivityKeys: [despatchKey],
-    });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Note added to order ${line.orderNo}`);
-      setText("");
-      onClose();
-    } else {
-      toast.error(mutationErrorMessage(exit.cause));
-    }
+    if (!(await add.run({ orderNo: line.orderNo, note: text.trim() }))) return;
+    toast.success(`Note added to order ${line.orderNo}`);
+    onClose();
   };
   return (
     <>
@@ -723,7 +622,7 @@ function NotesBody({
       )}
       <DialogButtons quiet onCancel={onClose} cancel="Close">
         {canAdd && (
-          <Button onClick={() => void submit()} disabled={busy || text.trim() === ""}>
+          <Button onClick={() => void submit()} disabled={add.busy || text.trim() === ""}>
             Add note
           </Button>
         )}

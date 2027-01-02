@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { taxBreakdown } from "../invoicing/taxBreakdown.ts";
 import { HOME_CURRENCY } from "../sales/currency.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { groupBy } from "../shared/groupBy.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
@@ -60,7 +61,8 @@ export class SalesTaxRepo extends Context.Service<SalesTaxRepo>()("rl-one/financ
         return yield* invalid("The from date is after the to date");
       }
       const dated = sql`i.invoice_date BETWEEN ${input.from}::date AND ${input.to}::date`;
-      const groups = yield* sql`
+      const [groups, [pending], codes, paidRows] = yield* atOnce([
+        sql`
           SELECT i.invoice_no AS "invoiceNo", i.type = 'credit_note' AS "isCredit",
                  (CASE WHEN i.currency_code = ${HOME_CURRENCY} THEN 1
                        ELSE i.exchange_rate END)::float8 AS rate,
@@ -73,19 +75,19 @@ export class SalesTaxRepo extends Context.Service<SalesTaxRepo>()("rl-one/financ
           GROUP BY i.id, l.tax_code, l.tax_rate_pct,
                    CASE WHEN l.tax_split IS NOT NULL THEN l.id END
           ORDER BY i.invoice_no, min(l.line_no)
-        `.pipe(readGroups);
-      const [pending] = yield* sql`
+        `.pipe(readGroups),
+        sql`
           SELECT count(*)::int AS count FROM invoices i WHERE i.status = 'pending' AND ${dated}
-        `.pipe(readCounts);
-      const codes = yield* loadTaxCodes(sql);
-
-      const paidRows = yield* sql`
+        `.pipe(readCounts),
+        loadTaxCodes(sql),
+        sql`
           SELECT pi.id, supplier_invoice_rate(pi.id)::float8 AS rate, tx.tax_code AS "taxCode",
                  coalesce(tx.tax_value, 0)::float8 AS "taxValue"
           FROM purchase_invoices pi LEFT JOIN purchase_invoice_taxes tx ON tx.invoice_id = pi.id
           WHERE pi.accounting_date BETWEEN ${input.from}::date AND ${input.to}::date
           ORDER BY pi.id, tx.tax_code
-        `.pipe(readPaid);
+        `.pipe(readPaid),
+      ]);
       const paidTaxes = new Map<string, number>();
       const paidWithoutRate = new Set<number>();
       for (const row of paidRows) {

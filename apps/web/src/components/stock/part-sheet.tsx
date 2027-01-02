@@ -11,7 +11,7 @@ import {
   SlidersHorizontalIcon,
   WarehouseIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { condensedTable } from "@/components/data-table/condensed";
 import { OneLine } from "@/components/one-line";
@@ -49,7 +49,6 @@ export interface PartActions {
   readonly onEdit?: (row: StockRow) => void;
 }
 
-/** A part's pallets and latest movements, opened from a row of the stock list. */
 export function PartSheet({
   row,
   onOpenChange,
@@ -83,6 +82,17 @@ function PartSheetBody({
     roll ? <RollQuantity lbs={value} spec={roll} /> : formatNumber(value);
   const { onAdjust, onWarehouseUse, onTransfer, onAllocate, onEdit } = actions;
   const showCosts = useAccess().can("costs.view");
+  const offered = [
+    [onAdjust, SlidersHorizontalIcon, "Adjust stock", false],
+    [
+      offersWarehouseUse(row.part) && onWarehouseUse,
+      WarehouseIcon,
+      "Used in warehouse",
+      row.part.free <= 0,
+    ],
+    [onTransfer, ArrowLeftRightIcon, "Transfer", row.free <= 0],
+    [onAllocate, LinkIcon, "Allocate", row.physical <= 0],
+  ] as const;
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -115,44 +125,20 @@ function PartSheetBody({
               Open full page
             </Link>
           </Button>
-          {onAdjust && (
-            <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
-              <SlidersHorizontalIcon />
-              Adjust stock
-            </Button>
-          )}
-          {onWarehouseUse && offersWarehouseUse(row.part) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onWarehouseUse(row)}
-              disabled={row.part.free <= 0}
-            >
-              <WarehouseIcon />
-              Used in warehouse
-            </Button>
-          )}
-          {onTransfer && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onTransfer(row)}
-              disabled={row.free <= 0}
-            >
-              <ArrowLeftRightIcon />
-              Transfer
-            </Button>
-          )}
-          {onAllocate && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onAllocate(row)}
-              disabled={row.physical <= 0}
-            >
-              <LinkIcon />
-              Allocate
-            </Button>
+          {offered.map(
+            ([act, Icon, label, disabled]) =>
+              act && (
+                <Button
+                  key={label}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => act(row)}
+                  disabled={disabled}
+                >
+                  <Icon />
+                  {label}
+                </Button>
+              ),
           )}
           {onEdit && (
             <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
@@ -222,50 +208,55 @@ function ListSkeleton() {
   );
 }
 
-type RollSpecOrNull = RollSpec | null;
+function Loaded<A>({
+  result,
+  what,
+  empty,
+  children,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<A>, unknown>;
+  readonly what: string;
+  readonly empty: ComponentProps<typeof EmptyMessage>;
+  readonly children: (rows: ReadonlyArray<A>) => ReactNode;
+}) {
+  return AsyncResult.builder(result)
+    .onInitial(() => <ListSkeleton />)
+    .onFailure(() => <p className="text-critical-ink text-sm">Couldn't load the {what}.</p>)
+    .onSuccess((rows) =>
+      rows.length === 0 ? (
+        <div className="rounded-lg border border-dashed">
+          <EmptyMessage {...empty} />
+        </div>
+      ) : (
+        children(rows)
+      ),
+    )
+    .render();
+}
 
 function Pallets({
   partId,
-  roll,
-  showCosts,
+  ...shown
 }: {
   readonly partId: number;
-  readonly roll: RollSpecOrNull;
-  readonly showCosts: boolean;
-}) {
+} & Omit<ComponentProps<typeof PalletTable>, "pallets">) {
   const result = useAtomValue(partPalletsAtom(partId));
   return (
     <section>
-      {AsyncResult.builder(result)
-        .onInitial(() => (
-          <>
-            <SectionTitle>Pallets</SectionTitle>
-            <ListSkeleton />
-          </>
-        ))
-        .onFailure(() => (
-          <>
-            <SectionTitle>Pallets</SectionTitle>
-            <p className="text-critical-ink text-sm">Couldn't load the pallets.</p>
-          </>
-        ))
-        .onSuccess((pallets) => (
-          <>
-            <SectionTitle count={pallets.length}>Pallets</SectionTitle>
-            {pallets.length === 0 ? (
-              <div className="rounded-lg border border-dashed">
-                <EmptyMessage
-                  icon={LayersIcon}
-                  title="No pallets on hand"
-                  description="Pallets show here when stock is received, made or added by an adjustment."
-                />
-              </div>
-            ) : (
-              <PalletTable pallets={pallets} roll={roll} showCosts={showCosts} />
-            )}
-          </>
-        ))
-        .render()}
+      <SectionTitle count={AsyncResult.isSuccess(result) ? result.value.length : undefined}>
+        Pallets
+      </SectionTitle>
+      <Loaded
+        result={result}
+        what="pallets"
+        empty={{
+          icon: LayersIcon,
+          title: "No pallets on hand",
+          description: "Pallets show here when stock is received, made or added by an adjustment.",
+        }}
+      >
+        {(pallets) => <PalletTable pallets={pallets} {...shown} />}
+      </Loaded>
     </section>
   );
 }
@@ -276,7 +267,7 @@ function PalletTable({
   showCosts,
 }: {
   readonly pallets: ReadonlyArray<StockPallet>;
-  readonly roll: RollSpecOrNull;
+  readonly roll: RollSpec | null;
   readonly showCosts: boolean;
 }) {
   // Pallet types are optional: the column is there once a pallet has one.
@@ -340,23 +331,19 @@ function Movements({ partId }: { readonly partId: number }) {
   return (
     <section>
       <SectionTitle>Recent movements</SectionTitle>
-      {AsyncResult.builder(result)
-        .onInitial(() => <ListSkeleton />)
-        .onFailure(() => <p className="text-critical-ink text-sm">Couldn't load the movements.</p>)
-        .onSuccess((movements) =>
-          movements.length === 0 ? (
-            <div className="rounded-lg border border-dashed">
-              <EmptyMessage icon={ArrowLeftRightIcon} title="No movements yet" />
-            </div>
-          ) : (
-            <ol className="relative space-y-0">
-              {movements.map((m, i) => (
-                <MovementItem key={m.id} movement={m} last={i === movements.length - 1} />
-              ))}
-            </ol>
-          ),
-        )
-        .render()}
+      <Loaded
+        result={result}
+        what="movements"
+        empty={{ icon: ArrowLeftRightIcon, title: "No movements yet" }}
+      >
+        {(movements) => (
+          <ol className="relative space-y-0">
+            {movements.map((m, i) => (
+              <MovementItem key={m.id} movement={m} last={i === movements.length - 1} />
+            ))}
+          </ol>
+        )}
+      </Loaded>
     </section>
   );
 }

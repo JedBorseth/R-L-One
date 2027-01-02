@@ -10,7 +10,6 @@ const tabs = [
   },
 ] as const satisfies ReadonlyArray<ScreenTab>;
 
-/** Finished stock: pallet by pallet, added up by location, and at each customer's locations. */
 export const FinishedStockTabs = ({
   current,
 }: {

@@ -1,6 +1,12 @@
 import type { MachineJob, ScheduledOperation } from "@rl-one/domain";
-import type { OnLayout } from "@/components/pdf/kit/layout";
-import { type Line, type PdfColumn, rowItems } from "@/components/pdf/kit/report-table";
+import {
+  bold,
+  type Line,
+  mono,
+  muted,
+  type PdfColumn,
+  rowItems,
+} from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
 import { boardGradeText, boardWhereText } from "@/components/production/job-board";
 import { sampleText } from "@/components/production/job-sample";
@@ -8,7 +14,7 @@ import { shownStep, stepLine } from "@/components/production/job-step-text";
 import { bookableText, isOverdue } from "@/components/production/machine-jobs-export";
 import { date, formatInteger, formatNumber } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
-import { type ListSheet, ListSheetPdf } from "./sheet-pdf";
+import type { ListSheets } from "./sheet-pdf";
 
 /**
  * Bookings › Print (a machine's outstanding jobs, landscape) and Planning › Work-to lists (a
@@ -35,15 +41,9 @@ interface JobLike {
 const jobCell = (j: JobLike, opNote = ""): ReadonlyArray<Line> => {
   const step = stepLine(j.step);
   return [
-    { text: String(j.woNo), mono: true, weight: 600 },
-    { text: `op ${j.seq}${opNote}`, muted: true },
-    ...(step
-      ? [
-          shownStep(j.step)?.state === "later"
-            ? { text: step, muted: true }
-            : { text: step, weight: 600 as const },
-        ]
-      : []),
+    { ...mono(String(j.woNo)), weight: 600 },
+    muted(`op ${j.seq}${opNote}`),
+    ...(step ? [shownStep(j.step)?.state === "later" ? muted(step) : bold(step)] : []),
   ];
 };
 
@@ -51,13 +51,12 @@ const customerCell = (j: JobLike): ReadonlyArray<Line> => {
   const sample = j.sample ? sampleText(j.sample) : null;
   return [
     j.customerName ?? "Stock job",
-    ...(sample ? [{ text: sample, weight: 600 as const }] : []),
+    ...(sample ? [bold(sample)] : []),
     ...(j.orderNo !== null
       ? [
-          {
-            text: `${j.customerPo ? `PO ${j.customerPo} · ` : ""}${orderNumber({ orderNo: j.orderNo, lineNo: j.lineNo })}`,
-            muted: true,
-          },
+          muted(
+            `${j.customerPo ? `PO ${j.customerPo} · ` : ""}${orderNumber({ orderNo: j.orderNo, lineNo: j.lineNo })}`,
+          ),
         ]
       : []),
   ];
@@ -65,7 +64,7 @@ const customerCell = (j: JobLike): ReadonlyArray<Line> => {
 
 const itemCell = (j: JobLike): ReadonlyArray<Line> => {
   const ref = timesSigns([j.customerRef, j.description].filter(Boolean).join(" · "));
-  return [{ text: j.partNo, mono: true }, ...(ref ? [{ text: ref, muted: true }] : [])];
+  return [mono(j.partNo), ...(ref ? [muted(ref)] : [])];
 };
 
 const qtyColumn = <T,>(header: string, value: (row: T) => number): PdfColumn<T> => ({
@@ -76,13 +75,15 @@ const qtyColumn = <T,>(header: string, value: (row: T) => number): PdfColumn<T> 
 
 const hoursText = (hours: number) => formatNumber(Math.round(hours * 10) / 10);
 
+const machineFact = (code: string, description: string) =>
+  ["Machine", `${code}${description ? ` ${description}` : ""}`] as const;
+const hoursFact = (jobs: ReadonlyArray<{ readonly estimatedHours: number }>) =>
+  ["Hours", hoursText(jobs.reduce((sum, j) => sum + j.estimatedHours, 0))] as const;
+
 const machineJobColumns = (today: string): ReadonlyArray<PdfColumn<MachineJob>> => [
   {
     header: "Planned",
-    cell: (j) => [
-      date(j.plannedOn),
-      ...(isOverdue(j, today) ? [{ text: "Overdue", weight: 600 as const }] : []),
-    ],
+    cell: (j) => [date(j.plannedOn), ...(isOverdue(j, today) ? [bold("Overdue")] : [])],
   },
   { header: "Job", cell: (j) => jobCell(j) },
   { header: "Customer · PO", wrap: "wrap", cell: customerCell },
@@ -105,40 +106,35 @@ export interface MachineJobsPrint {
 }
 
 /** A machine's outstanding jobs through a day, as Bookings › Print has them. */
-export function MachineJobsPdf({
-  print,
-  onLayout,
-}: {
-  readonly print: MachineJobsPrint;
-  readonly onLayout?: OnLayout | undefined;
-}) {
-  const { machine, description, through, today, rows } = print;
-  const overdue = rows.filter((j) => isOverdue(j, today)).length;
-  const hours = rows.reduce((sum, j) => sum + j.estimatedHours, 0);
-  return (
-    <ListSheetPdf
-      title={`Outstanding jobs ${machine}`}
-      orientation="landscape"
-      onLayout={onLayout}
-      sheets={[
-        {
-          key: machine,
-          title: "Outstanding jobs",
-          subtitle: `Planned through ${date(through)}`,
-          label: `Outstanding jobs ${machine}`,
-          facts: [
-            ["Machine", `${machine}${description ? ` ${description}` : ""}`],
-            ["Jobs", formatInteger(rows.length)],
-            ["Overdue", formatInteger(overdue)],
-            ["Hours", hoursText(hours)],
-          ],
-          columns: machineJobColumns(today),
-          items: rowItems(rows, (j) => String(j.operationId)),
-        },
-      ]}
-    />
-  );
-}
+export const machineJobsSheets = ({
+  machine,
+  description,
+  through,
+  today,
+  rows,
+}: MachineJobsPrint): ListSheets<MachineJob> => {
+  const title = `Outstanding jobs ${machine}`;
+  return {
+    title,
+    orientation: "landscape",
+    sheets: [
+      {
+        key: machine,
+        title: "Outstanding jobs",
+        subtitle: `Planned through ${date(through)}`,
+        label: title,
+        facts: [
+          machineFact(machine, description),
+          ["Jobs", formatInteger(rows.length)],
+          ["Overdue", formatInteger(rows.filter((j) => isOverdue(j, today)).length)],
+          hoursFact(rows),
+        ],
+        columns: machineJobColumns(today),
+        items: rowItems(rows, (j) => String(j.operationId)),
+      },
+    ],
+  };
+};
 
 export interface WorkToList {
   readonly code: string;
@@ -159,9 +155,7 @@ const workToColumns = (list: WorkToList, day: string): ReadonlyArray<PdfColumn<R
     header: "Job",
     cell: ({ op }) => [
       ...jobCell(op, op.machineCode !== list.code ? ` ${op.machineCode}` : ""),
-      ...(op.plannedOn < day
-        ? [{ text: `Overdue: planned ${date(op.plannedOn)}`, weight: 600 as const }]
-        : []),
+      ...(op.plannedOn < day ? [bold(`Overdue: planned ${date(op.plannedOn)}`)] : []),
     ],
   },
   { header: "Customer · PO", wrap: "wrap", cell: ({ op }) => customerCell(op) },
@@ -180,7 +174,7 @@ const workToColumns = (list: WorkToList, day: string): ReadonlyArray<PdfColumn<R
               weight: 500,
               icon: op.board.inStock ? "tick" : "cross",
             },
-            { text: boardWhereText(op.board), muted: true },
+            muted(boardWhereText(op.board)),
           ]
         : "—",
   },
@@ -192,40 +186,27 @@ export interface WorkToPrint {
 }
 
 /** Planning › Work-to lists for a day: a sheet per machine, overdue jobs first. */
-export function WorkToPdf({
-  print,
-  onLayout,
-}: {
-  readonly print: WorkToPrint;
-  readonly onLayout?: OnLayout | undefined;
-}) {
-  const sheets: ReadonlyArray<ListSheet<RunRow>> = print.lists.map((list) => {
-    const hours = list.operations.reduce((sum, op) => sum + op.estimatedHours, 0);
-    const overdue = list.operations.filter((op) => op.plannedOn < print.day).length;
+export const workToSheets = ({ day, lists }: WorkToPrint): ListSheets<RunRow> => ({
+  title: `Work-to list ${date(day)}`,
+  orientation: "portrait",
+  sheets: lists.map((list) => {
+    const overdue = list.operations.filter((op) => op.plannedOn < day).length;
     return {
       key: list.code,
       title: "Work-to list",
-      subtitle: date(print.day),
-      label: `Work-to list ${list.code} ${date(print.day)}`,
+      subtitle: date(day),
+      label: `Work-to list ${list.code} ${date(day)}`,
       facts: [
-        ["Machine", `${list.code}${list.description ? ` ${list.description}` : ""}`],
+        machineFact(list.code, list.description),
         ["Jobs", formatInteger(list.operations.length)],
         ...(overdue > 0 ? [["Overdue", formatInteger(overdue)] as const] : []),
-        ["Hours", hoursText(hours)],
+        hoursFact(list.operations),
       ],
-      columns: workToColumns(list, print.day),
+      columns: workToColumns(list, day),
       items: rowItems(
         list.operations.map((op, i) => ({ n: i + 1, op })),
         ({ op }) => String(op.operationId),
       ),
     };
-  });
-  return (
-    <ListSheetPdf
-      title={`Work-to list ${date(print.day)}`}
-      orientation="portrait"
-      sheets={sheets}
-      onLayout={onLayout}
-    />
-  );
-}
+  }),
+});

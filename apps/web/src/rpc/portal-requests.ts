@@ -2,7 +2,7 @@ import type { CustomerRequestFilter } from "@rl-one/domain";
 import { pagedQuery } from "@/lib/paged-list";
 import { salesOrdersKey } from "@/rpc/orders";
 import { quotesKey } from "@/rpc/quotes";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Deciding a request passes this key so the lists and the dashboard refetch. */
 export const customerRequestsKey = "customerRequests";
@@ -17,7 +17,7 @@ export const customerRequestsList = (filter: CustomerRequestFilter) =>
   });
 
 export const customerRequestQuery = (id: number) =>
-  RlOneClient.query("getCustomerRequest", { id }, { reactivityKeys: [customerRequestsKey] });
+  queriesOf(customerRequestsKey)("getCustomerRequest", { id });
 
 export const acceptQuoteRequestAtom = RlOneClient.mutation("acceptQuoteRequest");
 export const acceptOrderRequestAtom = RlOneClient.mutation("acceptOrderRequest");

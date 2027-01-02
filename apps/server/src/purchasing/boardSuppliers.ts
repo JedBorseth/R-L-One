@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsOf } from "../shared/rows.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
 import { bandsIn, buyingRates } from "./buyingRate.ts";
@@ -78,7 +79,8 @@ export const boardSuppliers = Effect.fn("boardSuppliers")(function* (
   materialIds: ReadonlyArray<number>,
   po?: { readonly supplierCode: string; readonly currency: PriceCurrency },
 ) {
-  const rows = yield* sql`
+  const [rows, rules, rates, lastPaidTo] = yield* atOnce([
+    sql`
     SELECT sm.material_id AS "materialId", ${sql.literal(TERMS)},
            sm.supplier_ref AS "supplierRef", sm.currency_code AS "priceCurrencyCode",
            su.board_tolerance_pct::float8 AS "tolerancePct",
@@ -86,9 +88,11 @@ export const boardSuppliers = Effect.fn("boardSuppliers")(function* (
     FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
     WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
     ORDER BY su.name
-  `.pipe(readSellers);
-  const rules = yield* boardSupplierRules(sql, materialIds);
-  const rates = yield* buyingRates(sql);
+  `.pipe(readSellers),
+    boardSupplierRules(sql, materialIds),
+    buyingRates(sql),
+    lastPaidPrices(sql, materialIds),
+  ]);
   const suppliers = rows.map((s) => {
     const currency = po?.supplierCode === s.supplierCode ? po.currency : rates(s.currencyCode);
     return {
@@ -103,7 +107,6 @@ export const boardSuppliers = Effect.fn("boardSuppliers")(function* (
   // (Setup › Board prices), one band per tier for each sheet size.
   const fromBooks = suppliers.some((s) => s.bands.length === 0 && s.priceBookCode !== null);
   const bookBands = fromBooks ? priceBookBands(yield* quotingSetup) : null;
-  const lastPaidTo = yield* lastPaidPrices(sql, materialIds);
 
   const sellersOf = (sheet: Sheet): ReadonlyArray<Seller> =>
     suppliers

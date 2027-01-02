@@ -321,7 +321,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.getByRole("tab", { name: "Details" }).click();
 
     await page.getByRole("link", { name: "Print", exact: true }).click();
-    // The PO is a PDF: Print prints the PDF's frame, not the page (pdf-frame.tsx).
+    // The PO is a PDF: Print prints the PDF's frame, not the page (pdf-view.tsx).
     const { text: poText } = await downloadPdf(page);
     // A board PO prints with its load-tag suffix: "Please quote PO 70048-Z1000T on …".
     expect(poText).toContain(`Please quote PO ${poNo}`);

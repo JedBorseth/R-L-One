@@ -2,6 +2,7 @@ import type { SupplierRequest } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { StatusBadge as Badge, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { columnIf } from "@/components/data-table/column-if";
 import { OneLine } from "@/components/one-line";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,9 @@ import { formatMoneyIn, priceInMoney } from "@/lib/format";
 import { pricedPerWords } from "@/lib/units";
 import { requestItemName, requestQuantity } from "./request-item";
 
-/** The last row: what to do with each supplier's answer. */
 type Row = ComparedRow | "actions";
 
-/**
- * Suppliers asked for the same things, side by side: each one's price for each quantity, the
- * cheapest marked in Canadian dollars, and a button to buy from the one picked.
- */
+/** Each supplier's price for each quantity, the cheapest marked in Canadian dollars. */
 export function RequestComparison({
   requests,
   current,
@@ -25,7 +22,6 @@ export function RequestComparison({
   onOrder,
 }: {
   readonly requests: ReadonlyArray<SupplierRequest>;
-  /** The request the page is about. */
   readonly current: number;
   readonly canOrder: boolean;
   readonly onOrder: (request: SupplierRequest) => void;
@@ -37,15 +33,10 @@ export function RequestComparison({
   const manyItems = new Set(rows.map((r) => requestItemName(r.item))).size > 1;
   const answered = asked.some((r) => r.breaks.some((b) => b.price !== null));
   const columns: ReadonlyArray<Column<Row>> = [
-    ...(manyItems
-      ? [
-          {
-            header: "Item",
-            cell: (row: Row) =>
-              row === "actions" ? "" : <OneLine text={requestItemName(row.item)} />,
-          },
-        ]
-      : []),
+    ...columnIf<Row>(manyItems, {
+      header: "Item",
+      cell: (row) => (row === "actions" ? "" : <OneLine text={requestItemName(row.item)} />),
+    }),
     {
       header: "Quantity",
       cell: (row) => (row === "actions" ? "" : requestQuantity(row.item, row)),
@@ -121,7 +112,6 @@ export function RequestComparison({
   );
 }
 
-/** The purchase orders raised from a request's prices. */
 export function OrdersRaised({ orders }: { readonly orders: ReadonlyArray<number> }) {
   return orders.length === 0 ? null : (
     <span>

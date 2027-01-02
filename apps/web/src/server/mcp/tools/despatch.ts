@@ -1,6 +1,6 @@
 import type { TripBoard } from "@rl-one/domain";
 import { addDays } from "../../../lib/format.ts";
-import { CONFIRM, type McpTool, PAGE, readTool, type ToolCaller, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../tool.ts";
 
 /** Today and the seven days after it. */
 const nextWeek = ({ today }: ToolCaller) => ({
@@ -11,7 +11,6 @@ const nextWeek = ({ today }: ToolCaller) => ({
 /** The most BOLs waiting for a trip `getTripBoard` gives: busy days have over a thousand. */
 const WAITING_MOST = 50;
 
-/** The trip board with its first BOLs waiting, and how many more there are. */
 export const trimTripBoard = (board: typeof TripBoard.Encoded) => {
   const more = board.waiting.length - WAITING_MOST;
   return more <= 0
@@ -27,7 +26,6 @@ export const trimTripBoard = (board: typeof TripBoard.Encoded) => {
       };
 };
 
-/** What is due out, delivery and collection trips, despatch notes and customer returns. */
 export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
   readTool("deliverySchedule", {
     title: "Deliveries due, and at risk",
@@ -60,7 +58,6 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "(draftNo) prepared but not yet confirmed. Filter by customerCode, dueFrom, dueTo or " +
       "tripNo. It is where the salesOrderLineId and callOffId for rescheduleDeliveries come " +
       "from; for what is at risk use deliverySchedule.",
-    defaults: { limit: PAGE },
   }),
   readTool("getTripBoard", {
     title: "A day's delivery trips",
@@ -114,7 +111,6 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "deliveryMethod (own_truck, carrier, pickup). missingProof: true gives confirmed ones with " +
       "no signed proof of delivery; give from as well, since old ones may never have had one. " +
       "For items shipped and whether they went late use listDespatchHistory.",
-    defaults: { limit: PAGE },
   }),
   readTool("getDespatch", {
     title: "Get a BOL",
@@ -134,7 +130,6 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "dates (from, to), styleNo or boughtInOnly; cancelled shipments are left out unless " +
       "includeCancelled. Rows stop at limit (50): raise it, or use a shorter range, before " +
       "counting anything from them.",
-    defaults: { limit: PAGE },
   }),
   readTool("listCustomerReturns", {
     title: "Find customer returns",
@@ -144,7 +139,6 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "it was restocked or scrapped, and its credit note. credited: false gives returns not yet " +
       "credited. One with cancelledAt set was recorded by mistake and undone: leave it out of " +
       "any count. Filter by customerCode, orderNo, despatchNo or dates (returnedFrom, returnedTo).",
-    defaults: { limit: PAGE },
   }),
   readTool("getCustomerReturn", {
     title: "Get a customer return",
@@ -179,10 +173,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "When a date moves later, ask why and send reason: customer (they asked) and correction " +
       "(the date was wrong) make the new date the promise; board, machine, capacity, tooling, " +
       "outwork and other keep the day first promised for the on-time figures. customerTold says the customer " +
-      "knows; note is what happened. Staff who can't edit orders must always send a reason." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "knows; note is what happened. Staff who can't edit orders must always send a reason.",
   }),
   writeTool("planOrderLines", {
     title: "Put order lines on a trip",
@@ -193,12 +184,9 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "createTrip. A line on another planned trip moves to this one; tripNo null takes the lines " +
       "off their trip. It ships nothing and does not check the load: read the trip again " +
       "with getTrip and say if it is over its truck or has restrictionProblems. Goods already on " +
-      "a BOL go on with setTripStops instead." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "a BOL go on with setTripStops instead.",
   }),
-  writeTool("createTrip", {
+  addTool("createTrip", {
     title: "Start a delivery trip",
     description:
       "Adds a planned delivery trip on tripDate for a truck (truckCode from listTrucks). Left " +
@@ -206,10 +194,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "departure in the trip settings. despatchNos puts confirmed BOLs on it in " +
       "driving order: each must go on our own truck and be on no trip (waiting in getTripBoard). " +
       "Order lines not shipped yet go on afterwards with planOrderLines. Look at getTripBoard for " +
-      "that day first: nothing stops a second trip on the same truck, or an overloaded one." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "that day first: nothing stops a second trip on the same truck, or an overloaded one.",
   }),
   writeTool("updateTrip", {
     title: "Change a delivery trip",
@@ -217,10 +202,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "Changes a planned trip's truck, driver, departure time (departAt, HH:MM) or notes; what is " +
       "left out stays. driverCode null means no driver yet, departAt null the first departure in " +
       "the trip settings. Changing the truck does not change the driver. A trip that has left is " +
-      "refused, and its date can't be changed here." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "refused, and its date can't be changed here.",
   }),
   writeTool("setTripStops", {
     title: "Set a trip's stops",
@@ -229,10 +211,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "trip first (getTrip) and send every stop it should keep: one left out comes off and waits " +
       "for a trip. Each must be a confirmed BOL on our own truck and on no other trip. " +
       "spots is the floor spots a stop takes: leave it out to keep what it has, null to go back " +
-      "to its pallet count. Order lines planned on the trip are not touched." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "to its pallet count. Order lines planned on the trip are not touched.",
   }),
   writeTool("moveTripStop", {
     title: "Move a shipped BOL to another trip",
@@ -241,10 +220,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "stop, taking it off the planned trip it is on; tripNo null only takes it off. Use it for a " +
       "BOL waiting in getTripBoard (offTripNo is the trip it was taken off) or one on the wrong " +
       "trip or day: the BOL, its ship date and its invoice stay as they are. Trips that have left " +
-      "are refused. It does not check the load: read the trip again with getTrip." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "are refused. It does not check the load: read the trip again with getTrip.",
   }),
   writeTool("setStopCalled", {
     title: "Tick a call-ahead",
@@ -252,12 +228,9 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "Records that someone rang the customer before a delivery (called true), or clears it " +
       "(false), for one BOL on a trip. It only records it: RL One does not ring or " +
       "message anyone. Stops that ask for a call have callAhead true and a callAheadNote in " +
-      "getTripBoard; calledAt is null until it is ticked." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "getTripBoard; calledAt is null until it is ticked.",
   }),
-  writeTool("recordCustomerReturn", {
+  addTool("recordCustomerReturn", {
     title: "Record goods sent back",
     description:
       "Records goods a customer sent back against a BOL (despatchNo). Read it with getDespatch " +
@@ -266,19 +239,14 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "warehouse), scrap writes it off as a loss. reason is damaged, wrong_item, quality, " +
       "over_delivered, not_ordered or other. reopenLines true takes it off what the order " +
       "shipped, so it ships again; leave it out when the customer is to be credited. It moves " +
-      "stock, so record only what has really come back. The credit note is raised in RL One." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "stock, so record only what has really come back. The credit note is raised in RL One.",
   }),
   writeTool("setReadyForPickup", {
     title: "Say a pickup is ready",
     description:
       "Marks a BOL the customer collects as packed and waiting (ready true), or not after all " +
       "(false). The first time, the customer's rep, whoever entered its orders and its watchers " +
-      "are notified. The customer is told nothing: someone still has to." +
-      CONFIRM,
+      "are notified. The customer is told nothing: someone still has to.",
     destructive: false,
-    idempotent: true,
   }),
 ];

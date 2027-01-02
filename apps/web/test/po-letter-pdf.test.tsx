@@ -1,11 +1,15 @@
 import { PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
 import { extractText, getDocumentProxy } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
-import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
-import { MIN_SCALE as PO_MIN_SCALE } from "@/components/purchasing/pdf/po-pdf-fit";
+import {
+  MIN_SCALE as PO_MIN_SCALE,
+  purchaseOrdersPdfFile,
+} from "@/components/purchasing/pdf/po-pdf-file";
 import { formatUnitPrice, unitQuantity } from "@/components/purchasing/po-wording";
-import { lettersPdfFile } from "@/components/quotes/increases/pdf/letter-pdf-file";
-import { MIN_SCALE as LETTER_MIN_SCALE } from "@/components/quotes/increases/pdf/letter-pdf-fit";
+import {
+  MIN_SCALE as LETTER_MIN_SCALE,
+  lettersPdfFile,
+} from "@/components/quotes/increases/pdf/letter-pdf-file";
 import { purchaseUnit } from "@/lib/units";
 import { company } from "../scripts/pdf/invoice-fixtures.ts";
 import { letterFixtures } from "../scripts/pdf/letter-fixtures.ts";

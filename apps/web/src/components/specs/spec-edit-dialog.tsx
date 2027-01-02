@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CustomerCode,
   changedDesign,
@@ -9,14 +9,9 @@ import {
   isPieceUnit,
   listChanges,
   priceUnitOf,
-  type SpecBoughtInType,
-  type SpecClosure,
+  type SheetDims,
   type SpecDesignPatch,
   type SpecDetail,
-  type SpecHandHoles,
-  type SpecJoint,
-  type SpecPrintMethod,
-  type SpecShroud,
   type StyleComponent,
   specChanges,
   startingTrimSides,
@@ -31,12 +26,13 @@ import { itemNumber } from "@rl-one/domain/literals";
 import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
 import { useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
+import { useListed } from "@/components/customers/code-choices";
+import { boxesFor, choicesOf } from "@/components/customers/record-form";
 import { submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
@@ -59,7 +55,8 @@ import {
 } from "@/components/wide-form";
 import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
-import { describeExit } from "@/lib/errors";
+import { useLoaded } from "@/lib/use-loaded";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { styleAtom, stylesAtom, supplierMaterialsAtom } from "@/rpc/estimating";
@@ -78,7 +75,7 @@ import {
   SpecBoardCombination,
   type SpecCombinationValue,
 } from "./spec-board-combination";
-import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
+import { type BoardSource, boardPatch, type SpecBoard, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import {
   formatSixteenths,
@@ -104,9 +101,10 @@ import {
   SheetSizeLock,
   scoreRows,
   scoreRowsError,
+  scoresTotal,
 } from "./spec-scores-editor";
 
-const WholeNumber = (min: number, message: string) =>
+const wholeNumber = (min: number, message: string) =>
   Schema.UndefinedOr(
     Schema.Number.check(
       Schema.isInt({ message: "Use a whole number" }),
@@ -114,22 +112,30 @@ const WholeNumber = (min: number, message: string) =>
     ),
   );
 
-/** Score parts typed as inches, one row each (`ScoreListEditor`). */
-const parseScores = (rows: ReadonlyArray<string>) => parseScoreRows(rows);
+/** What a field holds says how the item keeps it (`shown`, `kept`). */
+const AtLeastOne = wholeNumber(1, "At least 1");
+const NotNegative = wholeNumber(0, "Can't be negative");
+const Line = Schema.String.annotate({ description: "Kept without the spaces round it" });
+const CodePick = Schema.String.annotate({ description: "A code, or none" });
+const IdPick = Schema.String.annotate({ description: "A record's id, or none" });
+/** Parts typed as inches, one row each (`ScoreListEditor`). */
 const ScoresField = Schema.Array(Schema.String).check(
   Schema.makeFilter((rows: ReadonlyArray<string>) => scoreRowsError(rows)),
 );
 
-/** What the sheet checks before it calls `updateSpecVersion` (the server checks again). */
+/**
+ * What the form holds, each field by its name in `SpecDesignPatch` (sizes and scores without the
+ * "16ths"). Its checks are made before a save; the server checks again.
+ */
 const SpecDesignForm = Schema.Struct({
-  description: Schema.String,
-  customerRef: Schema.String,
-  altRef: Schema.String,
-  deliveryAddressId: Schema.String,
-  contactId: Schema.String,
-  classificationCode: Schema.String,
+  description: Line,
+  customerRef: Line,
+  altRef: Line,
+  deliveryAddressId: IdPick,
+  contactId: IdPick,
+  classificationCode: CodePick,
   priceUnitCode: Schema.String,
-  styleId: Schema.String,
+  styleId: IdPick,
   length: InchesField,
   width: InchesField,
   depth: InchesField,
@@ -138,8 +144,8 @@ const SpecDesignForm = Schema.Struct({
   glueFlap: InchesField,
   blankWidth: InchesField,
   blankLength: InchesField,
-  numberOutDeckle: WholeNumber(1, "At least 1"),
-  numberOutChop: WholeNumber(1, "At least 1"),
+  numberOutDeckle: AtLeastOne,
+  numberOutChop: AtLeastOne,
   trimDeckle: InchesField,
   trimChop: InchesField,
   dieWidth: InchesField,
@@ -147,8 +153,8 @@ const SpecDesignForm = Schema.Struct({
   sheetDeckle: InchesField,
   sheetChop: InchesField,
   sheetCustom: Schema.Boolean,
-  orderAcross: WholeNumber(1, "At least 1"),
-  orderAlong: WholeNumber(1, "At least 1"),
+  orderAcross: AtLeastOne,
+  orderAlong: AtLeastOne,
   orderTrimWidth: InchesField,
   orderTrimLength: InchesField,
   blankManual: Schema.NullOr(Schema.Boolean),
@@ -159,8 +165,8 @@ const SpecDesignForm = Schema.Struct({
   crossReverseScores: Schema.Array(Schema.Number),
   blank2Width: InchesField,
   blank2Length: InchesField,
-  numberOutDeckle2: WholeNumber(1, "At least 1"),
-  numberOutChop2: WholeNumber(1, "At least 1"),
+  numberOutDeckle2: AtLeastOne,
+  numberOutChop2: AtLeastOne,
   component2MillScores: ScoresField,
   component2CrossScores: ScoresField,
   component3MillScores: ScoresField,
@@ -169,23 +175,21 @@ const SpecDesignForm = Schema.Struct({
   supplierMaterialId: Schema.NullOr(Schema.Number),
   stockBoardPartId: Schema.NullOr(Schema.Number),
   printed: Schema.Boolean,
-  printMethod: Schema.String,
-  printRef: Schema.String,
+  printMethod: CodePick,
+  printRef: Line,
   colours: Schema.String.check(
-    Schema.makeFilter((v: string) =>
-      v.split(",").filter((c) => c.trim()).length > 6 ? "At most 6 colours" : undefined,
-    ),
+    Schema.makeFilter((v: string) => (coloursOf(v).length > 6 ? "At most 6 colours" : undefined)),
   ),
   dieCutType: Schema.String,
-  dieRef: Schema.String,
+  dieRef: Line,
   handHoles: Schema.String,
-  palletTypeCode: Schema.String,
-  palletQty: WholeNumber(0, "Can't be negative"),
+  palletTypeCode: CodePick,
+  palletQty: NotNegative,
   palletQtyFixed: Schema.Boolean,
   bundled: Schema.Boolean,
-  bundleQty: WholeNumber(0, "Can't be negative"),
-  labelsPerPallet: WholeNumber(0, "Can't be negative"),
-  straps: WholeNumber(0, "Can't be negative"),
+  bundleQty: NotNegative,
+  labelsPerPallet: NotNegative,
+  straps: NotNegative,
   maxPalletHeight: InchesField,
   overhang: Schema.Boolean,
   shrinkWrap: Schema.Boolean,
@@ -198,115 +202,99 @@ const SpecDesignForm = Schema.Struct({
   externalNotes: Schema.String,
 });
 
-const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
-
 type SpecDesignValue = typeof SpecDesignForm.Type;
+type Stored = Readonly<Record<string, unknown>>;
 
-const boardOf = (value: SpecDesignValue) =>
-  boardPatch({
-    source: value.boardSource as BoardSource,
-    supplierMaterialId: value.supplierMaterialId,
-    stockBoardPartId: value.stockBoardPartId,
-  });
+const sixteenths = (text: string) => parseSixteenths(text) ?? 0;
+const sizeOf = (width: string, length: string): SheetDims => ({
+  width16ths: sixteenths(width),
+  length16ths: sixteenths(length),
+});
+
+const coloursOf = (text: string) =>
+  text
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+/** The form's fields: what each is called on the item, and the component it is for. */
+const FIELDS = Object.entries(SpecDesignForm.fields).map(([name, field]) => ({
+  name,
+  field,
+  stored: field === InchesField || field === ScoresField ? `${name}16ths` : name,
+  component: Number(/[23]/.exec(name)?.[0] ?? 1),
+}));
+type Kind = (typeof FIELDS)[number]["field"];
+
+/** What the item holds, as its field shows it. */
+const shown = (field: Kind, value: unknown) => {
+  if (field === InchesField) return sixteenthsText(value as number);
+  if (field === ScoresField) return scoreRows(value as ReadonlyArray<number>);
+  if (field === CodePick || field === IdPick) return value === null ? NONE : String(value);
+  return value;
+};
+
+/** What the field holds, as the item keeps it; undefined clears it. */
+const kept = (field: Kind, value: unknown) => {
+  if (field === InchesField) return sixteenths((value ?? "") as string);
+  if (field === ScoresField) return partsOf((value ?? []) as ReadonlyArray<string>);
+  if (field === AtLeastOne) return value ?? 1;
+  if (field === NotNegative) return value ?? 0;
+  if (field === Line) return (value as string).trim();
+  if (field === CodePick) return value === NONE ? null : value;
+  if (field === IdPick) return value === NONE ? null : Number(value);
+  return value;
+};
+
+const boardOf = (value: SpecDesignValue): SpecBoard => ({
+  source: value.boardSource as BoardSource,
+  supplierMaterialId: value.supplierMaterialId,
+  stockBoardPartId: value.stockBoardPartId,
+});
 
 /**
  * What the form's values save. `count` is how many components the chosen style has: the second
  * and third components' fields count only when it has them, and are left as they are until the
- * style has loaded (null).
+ * style has loaded (null). A partition's short pieces are its component 2 whatever its style
+ * (Trello card 121): they come from the quote and stay as they are.
  */
 const designOf = (
   spec: SpecDetail,
   value: SpecDesignValue,
   combination: SpecCombinationValue,
   count: number | null,
-): SpecDesignPatch => {
-  const second = (count ?? 0) >= 2;
-  const third = (count ?? 0) >= 3;
-  // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
-  const ownOrderSheet = value.boardSource !== "stock";
+) => {
+  const fields = FIELDS.filter(
+    ({ name, component }) =>
+      name !== "boardSource" &&
+      (component === 1 || (count !== null && spec.partitionPieces === null)),
+  );
   return {
-    description: value.description.trim(),
-    customerRef: value.customerRef.trim(),
-    altRef: value.altRef.trim(),
-    deliveryAddressId: value.deliveryAddressId === NONE ? null : Number(value.deliveryAddressId),
-    contactId: value.contactId === NONE ? null : Number(value.contactId),
-    classificationCode: value.classificationCode === NONE ? null : value.classificationCode,
-    priceUnitCode: value.priceUnitCode,
-    styleId: value.styleId === NONE ? null : Number(value.styleId),
-    length16ths: sixteenths(value.length),
-    width16ths: sixteenths(value.width),
-    depth16ths: sixteenths(value.depth),
-    joint: value.joint as SpecJoint,
-    closure: value.closure as SpecClosure,
-    glueFlap16ths: sixteenths(value.glueFlap),
-    blankWidth16ths: sixteenths(value.blankWidth),
-    blankLength16ths: sixteenths(value.blankLength),
-    numberOutDeckle: value.numberOutDeckle ?? 1,
-    numberOutChop: value.numberOutChop ?? 1,
-    trimDeckle16ths: sixteenths(value.trimDeckle),
-    trimChop16ths: sixteenths(value.trimChop),
-    sheetDeckle16ths: sixteenths(value.sheetDeckle),
-    sheetChop16ths: sixteenths(value.sheetChop),
+    ...Object.fromEntries(
+      fields.map(({ name, field, stored, component }) => [
+        stored,
+        kept(
+          field,
+          component > Math.max(1, count ?? 1) ? undefined : value[name as keyof SpecDesignValue],
+        ),
+      ]),
+    ),
     sheetCustom: sixteenths(value.sheetDeckle) > 0 && value.sheetCustom,
-    dieWidth16ths: sixteenths(value.dieWidth),
-    dieLength16ths: sixteenths(value.dieLength),
-    orderAcross: ownOrderSheet ? Math.max(1, value.orderAcross ?? 1) : 1,
-    orderAlong: ownOrderSheet ? Math.max(1, value.orderAlong ?? 1) : 1,
-    orderTrimWidth16ths: ownOrderSheet ? sixteenths(value.orderTrimWidth) : 0,
-    orderTrimLength16ths: ownOrderSheet ? sixteenths(value.orderTrimLength) : 0,
-    millScores16ths: parseScores(value.millScores) ?? [],
-    crossScores16ths: parseScores(value.crossScores) ?? [],
-    crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
-    blankManual: value.blankManual,
-    scoresManual: value.scoresManual,
-    sheetManual: value.sheetManual,
-    // A partition's short pieces are its component 2 whatever its style (Trello card
-    // 121): they come from the quote and stay as they are.
-    ...(count === null || spec.partitionPieces !== null
-      ? {}
+    // An item cut from stock board runs on the stock sheet: it has no order sheet of its own.
+    ...(value.boardSource === "stock"
+      ? { orderAcross: 1, orderAlong: 1, orderTrimWidth16ths: 0, orderTrimLength16ths: 0 }
       : {
-          blank2Width16ths: second ? sixteenths(value.blank2Width) : 0,
-          blank2Length16ths: second ? sixteenths(value.blank2Length) : 0,
-          numberOutDeckle2: second ? (value.numberOutDeckle2 ?? 1) : 1,
-          numberOutChop2: second ? (value.numberOutChop2 ?? 1) : 1,
-          component2MillScores16ths: second ? (parseScores(value.component2MillScores) ?? []) : [],
-          component2CrossScores16ths: second
-            ? (parseScores(value.component2CrossScores) ?? [])
-            : [],
-          component3MillScores16ths: third ? (parseScores(value.component3MillScores) ?? []) : [],
-          component3CrossScores16ths: third ? (parseScores(value.component3CrossScores) ?? []) : [],
+          orderAcross: Math.max(1, value.orderAcross ?? 1),
+          orderAlong: Math.max(1, value.orderAlong ?? 1),
         }),
-    ...boardOf(value),
+    crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
+    ...boardPatch(boardOf(value)),
     ...combinationPatch(combination),
-    printed: value.printed,
-    printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
-    printRef: value.printRef.trim(),
-    colours: value.colours
-      .split(",")
-      .map((c) => c.trim())
-      .filter(Boolean),
+    colours: coloursOf(value.colours),
     dieCut: value.dieCutType !== NOT_DIE_CUT,
-    dieCutType: value.dieCutType === NOT_DIE_CUT ? null : (value.dieCutType as DieCutType),
-    dieRef: value.dieRef.trim(),
-    handHoles: value.handHoles as SpecHandHoles,
-    palletTypeCode: value.palletTypeCode === NONE ? null : value.palletTypeCode,
-    palletQty: value.palletQty ?? 0,
-    palletQtyFixed: value.palletQtyFixed,
-    bundled: value.bundled,
-    bundleQty: value.bundleQty ?? 0,
-    labelsPerPallet: value.labelsPerPallet ?? 0,
-    straps: value.straps ?? 0,
-    maxPalletHeight16ths: sixteenths(value.maxPalletHeight),
-    overhang: value.overhang,
-    shrinkWrap: value.shrinkWrap,
-    shroud: value.shroud as SpecShroud,
-    boughtIn: value.boughtIn,
-    boughtInType: value.boughtIn ? (value.boughtInType as SpecBoughtInType) : null,
-    jobNotes: value.jobNotes,
-    specialRequirements: value.specialRequirements,
-    internalNotes: value.internalNotes,
-    externalNotes: value.externalNotes,
-  };
+    dieCutType: value.dieCutType === NOT_DIE_CUT ? null : value.dieCutType,
+    boughtInType: value.boughtIn ? value.boughtInType : null,
+  } as SpecDesignPatch;
 };
 
 /** The design as the item has it, in the same shape, to see what the form changes. */
@@ -316,26 +304,104 @@ const designBefore = (
   value: SpecDesignValue,
   count: number | null,
 ): SpecDesignPatch => ({
-  ...designOf(
-    spec,
-    opened,
-    { own: spec.boardCombination !== null, combination: spec.boardCombination },
-    count,
-  ),
+  ...designOf(spec, opened, combinationOf(spec), count),
   // A new style may have fewer components: what the old one's held is cleared, and is a change.
-  ...(value.styleId === opened.styleId
-    ? {}
-    : {
-        blank2Width16ths: spec.blank2Width16ths,
-        blank2Length16ths: spec.blank2Length16ths,
-        numberOutDeckle2: spec.numberOutDeckle2,
-        numberOutChop2: spec.numberOutChop2,
-        component2MillScores16ths: spec.component2MillScores16ths,
-        component2CrossScores16ths: spec.component2CrossScores16ths,
-        component3MillScores16ths: spec.component3MillScores16ths,
-        component3CrossScores16ths: spec.component3CrossScores16ths,
-      }),
+  ...(value.styleId !== opened.styleId &&
+    Object.fromEntries(
+      FIELDS.filter((f) => f.component > 1).map(({ stored }) => [
+        stored,
+        (spec as unknown as Stored)[stored],
+      ]),
+    )),
 });
+
+const valuesOf = (spec: SpecDetail) =>
+  ({
+    ...Object.fromEntries(
+      FIELDS.map(({ name, field, stored }) => [
+        name,
+        shown(field, (spec as unknown as Stored)[stored]),
+      ]),
+    ),
+    ...(spec.dieCut && {
+      trimDeckle: trimText(spec.trimDeckle16ths),
+      trimChop: trimText(spec.trimChop16ths),
+    }),
+    boardSource: savedBoard(spec).source,
+    colours: spec.colours.join(", "),
+    // A die-cut item saved before Trello card 101 counts as a full die cut.
+    dieCutType: spec.dieCut ? (spec.dieCutType ?? "full") : NOT_DIE_CUT,
+    boughtInType: spec.boughtInType ?? "receive_to_stock",
+  }) as SpecDesignValue;
+
+const savedBoard = (spec: SpecDetail): SpecBoard => ({
+  source:
+    spec.stockBoardPartId !== null ? "stock" : spec.supplierMaterialId !== null ? "mill" : "none",
+  supplierMaterialId: spec.supplierMaterialId,
+  stockBoardPartId: spec.stockBoardPartId,
+});
+
+const combinationOf = (spec: SpecDetail): SpecCombinationValue => ({
+  own: spec.boardCombination !== null,
+  combination: spec.boardCombination,
+});
+
+/** Scores divide the blank: they add up to it (docs/functional 2.7, "Scores"). */
+const ADD_UP = [
+  ["The mill scores add", "the blank width", "millScores", "blankWidth"],
+  ["The cross scores add", "the blank length", "crossScores", "blankLength"],
+  ["Component 2's mill scores add", "its blank width", "component2MillScores", "blank2Width"],
+  ["Component 2's cross scores add", "its blank length", "component2CrossScores", "blank2Length"],
+] as const;
+
+/**
+ * Why the form can't be saved. `checks` is whether any of some fields is one to check, `count` how
+ * many components the style has (`designOf`).
+ */
+const problemWith = (
+  spec: SpecDetail,
+  value: SpecDesignValue,
+  count: number | null,
+  checks: (...fields: ReadonlyArray<keyof SpecDesignPatch>) => boolean,
+): string | undefined => {
+  if (value.boardSource === "mill" && value.supplierMaterialId === null) {
+    return "Choose the board grade, or set Board from to No board yet.";
+  }
+  if (value.boardSource === "stock" && value.stockBoardPartId === null) {
+    return "Choose the stock board, or set Board from to No board yet.";
+  }
+  const half = halfSize(value.length, value.width);
+  if (checks("length16ths", "width16ths") && half !== undefined) return `${half}.`;
+  const halfOf = (size: SheetDims) => (size.width16ths === 0) !== (size.length16ths === 0);
+  if (
+    checks("sheetDeckle16ths", "sheetChop16ths") &&
+    halfOf(sizeOf(value.sheetDeckle, value.sheetChop))
+  ) {
+    return "Give the sheet size both a width and a length, or leave both blank.";
+  }
+  if (
+    checks("dieWidth16ths", "dieLength16ths") &&
+    halfOf(sizeOf(value.dieWidth, value.dieLength))
+  ) {
+    return "Give the finished size both a width and a length, or leave both blank.";
+  }
+  for (const [scoresAdd, way, scores, size] of ADD_UP.slice(0, (count ?? 0) >= 2 ? 4 : 2)) {
+    const parts = partsOf(value[scores]);
+    const blank = sixteenths(value[size]);
+    // The second component's blank may be left out.
+    if (size.startsWith("blank2") && blank === 0) continue;
+    if (
+      checks(`${scores}16ths`, `${size}16ths`) &&
+      parts.length > 0 &&
+      scoresTotal(parts) !== blank
+    ) {
+      return `${scoresAdd} up to ${sixteenthsText(scoresTotal(parts)) || 0}", not ${way} of ${sixteenthsText(blank) || 0}".`;
+    }
+  }
+  return value.description.trim() === "" && spec.description.trim() !== ""
+    ? "Describe the product."
+    : undefined;
+};
 
 /** What `BlankSync` fills in by itself, so a change to it is not by itself unsaved typing. */
 const WORKED_OUT: ReadonlySet<string> = new Set([
@@ -352,7 +418,6 @@ const WORKED_OUT: ReadonlySet<string> = new Set([
 
 /** The Die cut select's value for an item that is not die cut. */
 const NOT_DIE_CUT = "none";
-const NO_TRIM = { width16ths: 0, length16ths: 0 } as const;
 
 /** Trim as inches to type over, 0 shown as "0" (no trim on that side, chosen). */
 const trimText = (value: number) => (value === 0 ? "0" : sixteenthsText(value));
@@ -455,90 +520,6 @@ const HELP = {
   ],
 } as const satisfies Record<string, FormHelp>;
 
-/** An item's design as the form holds it. */
-const valuesOf = (spec: SpecDetail) => ({
-  description: spec.description,
-  customerRef: spec.customerRef,
-  altRef: spec.altRef,
-  deliveryAddressId: spec.deliveryAddressId === null ? NONE : String(spec.deliveryAddressId),
-  contactId: spec.contactId === null ? NONE : String(spec.contactId),
-  classificationCode: spec.classificationCode ?? NONE,
-  priceUnitCode: spec.priceUnitCode as string,
-  styleId: spec.styleId === null ? NONE : String(spec.styleId),
-  length: sixteenthsText(spec.length16ths),
-  width: sixteenthsText(spec.width16ths),
-  depth: sixteenthsText(spec.depth16ths),
-  joint: spec.joint as string,
-  closure: spec.closure as string,
-  glueFlap: sixteenthsText(spec.glueFlap16ths),
-  blankWidth: sixteenthsText(spec.blankWidth16ths),
-  blankLength: sixteenthsText(spec.blankLength16ths),
-  numberOutDeckle: spec.numberOutDeckle as number | undefined,
-  numberOutChop: spec.numberOutChop as number | undefined,
-  trimDeckle: spec.dieCut ? trimText(spec.trimDeckle16ths) : sixteenthsText(spec.trimDeckle16ths),
-  trimChop: spec.dieCut ? trimText(spec.trimChop16ths) : sixteenthsText(spec.trimChop16ths),
-  dieWidth: sixteenthsText(spec.dieWidth16ths),
-  dieLength: sixteenthsText(spec.dieLength16ths),
-  sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
-  sheetChop: sixteenthsText(spec.sheetChop16ths),
-  sheetCustom: spec.sheetCustom,
-  orderAcross: spec.orderAcross as number | undefined,
-  orderAlong: spec.orderAlong as number | undefined,
-  orderTrimWidth: sixteenthsText(spec.orderTrimWidth16ths),
-  orderTrimLength: sixteenthsText(spec.orderTrimLength16ths),
-  blankManual: spec.blankManual,
-  scoresManual: spec.scoresManual,
-  sheetManual: spec.sheetManual,
-  millScores: scoreRows(spec.millScores16ths),
-  crossScores: scoreRows(spec.crossScores16ths),
-  crossReverseScores: spec.crossReverseScores as ReadonlyArray<number>,
-  blank2Width: sixteenthsText(spec.blank2Width16ths),
-  blank2Length: sixteenthsText(spec.blank2Length16ths),
-  numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
-  numberOutChop2: spec.numberOutChop2 as number | undefined,
-  component2MillScores: scoreRows(spec.component2MillScores16ths),
-  component2CrossScores: scoreRows(spec.component2CrossScores16ths),
-  component3MillScores: scoreRows(spec.component3MillScores16ths),
-  component3CrossScores: scoreRows(spec.component3CrossScores16ths),
-  boardSource: (spec.stockBoardPartId !== null
-    ? "stock"
-    : spec.supplierMaterialId !== null
-      ? "mill"
-      : "none") as string,
-  supplierMaterialId: spec.supplierMaterialId,
-  stockBoardPartId: spec.stockBoardPartId,
-  printed: spec.printed,
-  printMethod: spec.printMethod ?? NONE,
-  printRef: spec.printRef,
-  colours: spec.colours.join(", "),
-  // A die-cut item saved before Trello card 101 counts as a full die cut.
-  dieCutType: (spec.dieCut ? (spec.dieCutType ?? "full") : NOT_DIE_CUT) as string,
-  dieRef: spec.dieRef,
-  handHoles: spec.handHoles as string,
-  palletTypeCode: spec.palletTypeCode ?? NONE,
-  palletQty: spec.palletQty as number | undefined,
-  palletQtyFixed: spec.palletQtyFixed,
-  bundled: spec.bundled,
-  bundleQty: spec.bundleQty as number | undefined,
-  labelsPerPallet: spec.labelsPerPallet as number | undefined,
-  straps: spec.straps as number | undefined,
-  maxPalletHeight: sixteenthsText(spec.maxPalletHeight16ths),
-  overhang: spec.overhang,
-  shrinkWrap: spec.shrinkWrap,
-  shroud: spec.shroud as string,
-  boughtIn: spec.boughtIn,
-  boughtInType: (spec.boughtInType ?? "receive_to_stock") as string,
-  jobNotes: spec.jobNotes,
-  specialRequirements: spec.specialRequirements,
-  internalNotes: spec.internalNotes,
-  externalNotes: spec.externalNotes,
-});
-
-const combinationOf = (spec: SpecDetail): SpecCombinationValue => ({
-  own: spec.boardCombination !== null,
-  combination: spec.boardCombination,
-});
-
 /** "blankWidth" as the notice about a colleague's change writes it: "Blank width". */
 const fieldName = (key: string) => {
   const words = key
@@ -576,6 +557,42 @@ const READS_AS_TYPED: ReadonlySet<string> = new Set([
   "externalNotes",
 ]);
 
+/** `options`, and the item's own when it is no longer one of them. */
+const keeping = (
+  options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
+  own: string | number | null,
+  label = String(own),
+) =>
+  own === null || options.some((o) => o.value === String(own))
+    ? options
+    : [...options, { value: String(own), label }];
+
+const codeChoices = (
+  codes: ReadonlyArray<{ readonly code: string; readonly description: string }>,
+) =>
+  codes.map(({ code, description }) => ({
+    value: code,
+    label: description ? `${code} · ${description}` : code,
+  }));
+
+const { Text, Area, Select, Tick, Amount } = boxesFor<SpecDesignValue>();
+
+/** What the named die fills in, and what puts it back. */
+const DIE_FILLS = [
+  "dieWidth",
+  "dieLength",
+  "numberOutDeckle",
+  "numberOutChop",
+  "sheetManual",
+  "sheetDeckle",
+  "sheetChop",
+] as const;
+
+const pick = <K extends keyof SpecDesignValue>(value: SpecDesignValue, names: ReadonlyArray<K>) =>
+  Object.fromEntries(names.map((name) => [name, value[name]])) as Pick<SpecDesignValue, K>;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 function SpecDesignFields({
   spec,
   onDone,
@@ -584,8 +601,8 @@ function SpecDesignFields({
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
-  const update = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
-  const raise = useAtomSet(raiseSpecVersionMutation, { mode: "promiseExit" });
+  const update = useSave(updateSpecVersionMutation, [specsKey, productionKey]);
+  const raise = useSave(raiseSpecVersionMutation, [specsKey]);
   // Approved, live, superseded or ordered: only what was changed is saved, and nothing is
   // worked out again until what it is worked out from changes.
   const inPlace = !isSpecEditable(spec) || spec.inUse.ordered;
@@ -596,12 +613,10 @@ function SpecDesignFields({
   // The quote's calculation (docs/quoting.md, "Costing a spec"): the blank and scores of the
   // style and sizes, once the rates and the styles have loaded.
   const setupResult = useQuotingSetup();
-  const ctx = useQuotingContextFor(
-    AsyncResult.isSuccess(setupResult) ? setupResult.value : undefined,
-  );
-  const calcReady = AsyncResult.isSuccess(setupResult) && AsyncResult.isSuccess(stylesResult);
-  const calcOf = (v: BlankInputs): SpecBlankCalc | null => {
-    if (!calcReady) return null;
+  const setup = AsyncResult.isSuccess(setupResult) ? setupResult.value : undefined;
+  const ctx = useQuotingContextFor(setup);
+  const calcOf = (v: BlankValues): SpecBlankCalc | null => {
+    if (setup === undefined || !AsyncResult.isSuccess(stylesResult)) return null;
     const style = styles.find((st) => String(st.id) === v.styleId);
     if (!style) return { blank: null, scores: null };
     return specBlankOf(
@@ -618,16 +633,12 @@ function SpecDesignFields({
       ctx,
     );
   };
-  const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+  const palletTypes = useListed(palletTypesAtom);
   const customerCode = spec.customerCode as CustomerCode;
-  const addresses = AsyncResult.getOrElse(
-    useAtomValue(deliveryAddressesAtom(customerCode)),
-    () => [],
-  );
-  const contacts = AsyncResult.getOrElse(useAtomValue(contactsAtom(customerCode)), () => []);
-  const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
-  const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
-  const [formError, setFormError] = useState<string | null>(null);
+  const addresses = useListed(deliveryAddressesAtom(customerCode));
+  const contacts = useListed(contactsAtom(customerCode));
+  const classifications = useListed(classificationsAtom);
+  const units = useListed(unitCodesAtom);
   // The blank's width and length stay locked until Change sheet size (Trello card 52).
   const [sizeLocked, setSizeLocked] = useState(true);
   const [chosenCombination, setCombination] = useState<SpecCombinationValue | null>(null);
@@ -635,165 +646,74 @@ function SpecDesignFields({
   /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
   const componentCount = useRef<number | null>(null);
 
+  const changesOf = (value: SpecDesignValue) => {
+    const count = componentCount.current;
+    const now = designOf(spec, value, combination, count);
+    const before = designBefore(spec, form.options.defaultValues ?? value, value, count);
+    return { now, before, changes: specChanges(before, now) };
+  };
+
   const form = useAppForm({
     defaultValues: valuesOf(spec),
     validators: { onChange: Schema.toStandardSchemaV1(SpecDesignForm) },
     onSubmit: async ({ value }) => {
-      setFormError(null);
-      const board = boardOf(value);
-      if (value.boardSource === "mill" && board.supplierMaterialId === null) {
-        setFormError("Choose the board grade, or set Board from to No board yet.");
-        return;
-      }
-      if (value.boardSource === "stock" && board.stockBoardPartId === null) {
-        setFormError("Choose the stock board, or set Board from to No board yet.");
-        return;
-      }
-      // The second and third components' fields count only when the style has them.
-      // Until the style has loaded, they are left as they are.
-      const count = componentCount.current;
-      const now = designOf(spec, value, combination, count);
-      const before = designBefore(spec, form.options.defaultValues ?? value, value, count);
+      const { now, before, changes } = changesOf(value);
       const design = inPlace ? changedDesign(before, now) : now;
-      const changes = specChanges(before, now);
       // An item brought over with, say, scores that don't add up can still have its packing
       // changed: in place, a figure is checked when it changes.
-      const checks = (...fields: ReadonlyArray<keyof SpecDesignPatch>) =>
-        !inPlace || fields.some((field) => field in design);
-      const half = halfSize(value.length, value.width);
-      if (checks("length16ths", "width16ths") && half !== undefined) {
-        setFormError(`${half}.`);
-        return;
-      }
-      const sheetDeckle = sixteenths(value.sheetDeckle);
-      const sheetChop = sixteenths(value.sheetChop);
-      if (
-        checks("sheetDeckle16ths", "sheetChop16ths") &&
-        (sheetDeckle === 0) !== (sheetChop === 0)
-      ) {
-        setFormError("Give the sheet size both a width and a length, or leave both blank.");
-        return;
-      }
-      const dieWidth = sixteenths(value.dieWidth);
-      const dieLength = sixteenths(value.dieLength);
-      if (checks("dieWidth16ths", "dieLength16ths") && (dieWidth === 0) !== (dieLength === 0)) {
-        setFormError("Give the finished size both a width and a length, or leave both blank.");
-        return;
-      }
-      const millScores = parseScores(value.millScores) ?? [];
-      const crossScores = parseScores(value.crossScores) ?? [];
-      const blankWidth = sixteenths(value.blankWidth);
-      const blankLength = sixteenths(value.blankLength);
-      const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
-      // Scores divide the blank: they add up to it (docs/functional 2.7, "Scores").
-      if (
-        checks("millScores16ths", "blankWidth16ths") &&
-        millScores.length > 0 &&
-        sum(millScores) !== blankWidth
-      ) {
-        setFormError(
-          `The mill scores add up to ${sixteenthsText(sum(millScores)) || 0}", not the blank width of ${sixteenthsText(blankWidth) || 0}".`,
-        );
-        return;
-      }
-      if (
-        checks("crossScores16ths", "blankLength16ths") &&
-        crossScores.length > 0 &&
-        sum(crossScores) !== blankLength
-      ) {
-        setFormError(
-          `The cross scores add up to ${sixteenthsText(sum(crossScores)) || 0}", not the blank length of ${sixteenthsText(blankLength) || 0}".`,
-        );
-        return;
-      }
-      const second = (count ?? 0) >= 2;
-      const blank2Width = second ? sixteenths(value.blank2Width) : 0;
-      const blank2Length = second ? sixteenths(value.blank2Length) : 0;
-      const scores2 = {
-        mill: second ? (parseScores(value.component2MillScores) ?? []) : [],
-        cross: second ? (parseScores(value.component2CrossScores) ?? []) : [],
-      };
-      if (
-        checks("component2MillScores16ths", "blank2Width16ths") &&
-        blank2Width > 0 &&
-        scores2.mill.length > 0 &&
-        sum(scores2.mill) !== blank2Width
-      ) {
-        setFormError(
-          `Component 2's mill scores add up to ${sixteenthsText(sum(scores2.mill)) || 0}", not its blank width of ${sixteenthsText(blank2Width)}".`,
-        );
-        return;
-      }
-      if (
-        checks("component2CrossScores16ths", "blank2Length16ths") &&
-        blank2Length > 0 &&
-        scores2.cross.length > 0 &&
-        sum(scores2.cross) !== blank2Length
-      ) {
-        setFormError(
-          `Component 2's cross scores add up to ${sixteenthsText(sum(scores2.cross)) || 0}", not its blank length of ${sixteenthsText(blank2Length)}".`,
-        );
-        return;
-      }
-      if (value.description.trim() === "" && spec.description.trim() !== "") {
-        setFormError("Describe the product.");
-        return;
-      }
-      if (inPlace && changes.all.length === 0) {
-        onDone();
-        return;
-      }
+      const problem = problemWith(
+        spec,
+        value,
+        componentCount.current,
+        (...fields) => !inPlace || fields.some((field) => field in design),
+      );
+      raise.refuse(null);
+      update.refuse(problem ?? null);
+      if (problem !== undefined) return;
+      if (inPlace && changes.all.length === 0) return onDone();
       const why = reason.trim();
       const asks = spec.inUse.ordered && changes.asks.length > 0;
       if (asks && why === "") {
-        setFormError(`Give a reason for changing its ${listChanges(changes.asks)}.`);
+        return update.refuse(`Give a reason for changing its ${listChanges(changes.asks)}.`);
+      }
+      const { specNo, versionNo } = spec;
+      if (asNewVersion.current) {
+        const raised = await raise.run({ specNo, versionReason: why, seen, design });
+        if (!raised) return edit.refused();
+        toast.success(`${itemNumber(raised.value.specNo, raised.value.versionNo)} raised`, {
+          description: `Pending, with the new ${listChanges(changes.all)}. ${itemNumber(specNo, versionNo)} is unchanged.`,
+        });
+        onDone();
+        void navigate({ to: "/specs/$specNo", params: { specNo }, search: {} });
         return;
       }
+      const saved = await update.run({
+        specNo,
+        versionNo,
+        seen,
+        ...(asks ? { reason: why } : {}),
+        ...design,
+      });
+      if (!saved) return edit.refused();
       // The packing of a job not started follows the item too, and its sheet prints it.
       const following = changes.sheet.length > 0 ? spec.inUse.jobsToStart : [];
-      if (asNewVersion.current) {
-        const raised = await raise({
-          payload: { specNo: spec.specNo, versionReason: why, seen, design },
-          reactivityKeys: [specsKey],
-        });
-        if (Exit.isFailure(raised)) {
-          edit.refused();
-          setFormError(describeExit(raised));
-          return;
-        }
-        toast.success(`${itemNumber(raised.value.specNo, raised.value.versionNo)} raised`, {
-          description: `Pending, with the new ${listChanges(changes.all)}. ${itemNumber(spec.specNo, spec.versionNo)} is unchanged.`,
-        });
-        onDone();
-        void navigate({ to: "/specs/$specNo", params: { specNo: spec.specNo }, search: {} });
-        return;
-      }
-      const exit = await update({
-        payload: {
-          specNo: spec.specNo,
-          versionNo: spec.versionNo,
-          seen,
-          ...(asks ? { reason: why } : {}),
-          ...design,
-        },
-        reactivityKeys: [specsKey, productionKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(
-          `Item ${itemNumber(spec.specNo, spec.versionNo)} saved`,
-          following.length === 0
-            ? {}
-            : {
-                description: `Job${following.length === 1 ? "" : "s"} ${listChanges(following.map(String))}, not started, ${following.length === 1 ? "follows" : "follow"} it. Print the job sheet again if it was printed.`,
-              },
-        );
-        onDone();
-        return;
-      }
-      edit.refused();
-      setFormError(describeExit(exit));
+      toast.success(
+        `Item ${itemNumber(specNo, versionNo)} saved`,
+        following.length === 0
+          ? {}
+          : {
+              description: `Job${following.length === 1 ? "" : "s"} ${listChanges(following.map(String))}, not started, ${following.length === 1 ? "follows" : "follow"} it. Print the job sheet again if it was printed.`,
+            },
+      );
+      onDone();
     },
   });
+  /** Quietly: a size filled in must not work out again what it came with. */
+  const put = (values: Partial<SpecDesignValue>) => {
+    for (const [name, value] of Object.entries(values)) {
+      form.setFieldValue(name as keyof SpecDesignValue, value as never, { dontRunListeners: true });
+    }
+  };
 
   // Someone else's design comes into the form field by field where nothing was typed, and the
   // server refuses to save over one that hasn't.
@@ -803,12 +723,7 @@ function SpecDesignFields({
     values: { ...useStore(form.store, (s) => s.values), combination },
     onValues: ({ combination: theirs, ...changed }) => {
       if (theirs !== undefined) setCombination(null);
-      for (const [name, value] of Object.entries(changed)) {
-        // Quietly: a new size must not work out again the blank they saved with it.
-        form.setFieldValue(name as keyof typeof changed, value as never, {
-          dontRunListeners: true,
-        });
-      }
+      put(changed);
     },
     fields: (key) => ({
       name: key === "combination" ? "Board" : fieldName(key),
@@ -820,8 +735,7 @@ function SpecDesignFields({
     Object.entries(s.values).some(
       ([name, value]) =>
         !WORKED_OUT.has(name) &&
-        JSON.stringify(value) !==
-          JSON.stringify(form.options.defaultValues?.[name as keyof typeof s.values]),
+        !same(value, form.options.defaultValues?.[name as keyof SpecDesignValue]),
     ),
   );
   useDirtyDialog(changed || chosenCombination !== null);
@@ -833,70 +747,39 @@ function SpecDesignFields({
     canCall("raiseSpecVersion") &&
     spec.versionNo === spec.latestVersion &&
     (spec.status === "approved" || spec.status === "live");
-  const sheetSetup = useSheetSizeSetup();
-  const dieTrim16ths = sheetSetup?.dieTrim16ths ?? 16;
-  const dies = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("listTooling"), () => toolingListAtom({ kind: "die" }))),
-    () => null,
+  const dieTrim16ths = useSheetSizeSetup()?.dieTrim16ths ?? 16;
+  const dies = useLoaded(queryIf(canCall("listTooling"), () => toolingListAtom({ kind: "die" })));
+  const grades = useLoaded(
+    queryIf(canCall("listSupplierMaterials"), () => supplierMaterialsAtom({})),
   );
-  const grades = AsyncResult.getOrElse(
-    useAtomValue(queryIf(canCall("listSupplierMaterials"), () => supplierMaterialsAtom({}))),
-    () => null,
-  );
-  const supplierOf = (supplierMaterialId: number | null) =>
-    supplierMaterialId === null
-      ? undefined
-      : grades?.find((g) => g.id === supplierMaterialId)?.supplierCode;
-  const quiet = { dontRunListeners: true } as const;
-  // A die cut's trim set to none on a side shows 0, so it reads as set, not left blank.
-  const setTrim = (trim: { readonly width16ths: number; readonly length16ths: number }) => {
-    form.setFieldValue("trimDeckle", trimText(trim.width16ths), quiet);
-    form.setFieldValue("trimChop", trimText(trim.length16ths), quiet);
+  const held = () => form.state.values;
+  const trimOf = (v: SpecDesignValue) => sizeOf(v.trimDeckle, v.trimChop);
+  const setTrim = (sides: TrimSides, from: SheetDims) => {
+    const { width16ths, length16ths } = trimFor(sides, from, dieTrim16ths);
+    put({ trimDeckle: trimText(width16ths), trimChop: trimText(length16ths) });
   };
-  const currentTrim = () => ({
-    width16ths: sixteenths(form.getFieldValue("trimDeckle")),
-    length16ths: sixteenths(form.getFieldValue("trimChop")),
-  });
   /** A die-cut type sets the starting trim; the press sheet then follows the die or blank. */
   const applyDieCutType = (type: string) => {
     if (type === NOT_DIE_CUT) return;
     const sides = startingTrimSides(type as DieCutType);
-    setTrim(trimFor(sides, sides === "both" ? currentTrim() : NO_TRIM, dieTrim16ths));
-    form.setFieldValue("sheetManual", false, quiet);
+    setTrim(sides, sides === "both" ? trimOf(held()) : { width16ths: 0, length16ths: 0 });
+    put({ sheetManual: false });
   };
-  const applyTrimSides = (sides: TrimSides) => {
-    setTrim(trimFor(sides, currentTrim(), dieTrim16ths));
-  };
+  const putDieSize = (die: SheetDims) =>
+    put({
+      dieWidth: sixteenthsText(die.width16ths),
+      dieLength: sixteenthsText(die.length16ths),
+    });
   /** A die-cut item's press sheet typed in: the die size is the press sheet less trim. */
   const pressSheetTyped = () => {
-    if (!cutsFromDie(form.getFieldValue("dieCutType"))) {
-      form.setFieldValue("sheetManual", true);
-      return;
-    }
-    const die = dieFromPressSheet(
-      {
-        width16ths: sixteenths(form.getFieldValue("sheetDeckle")),
-        length16ths: sixteenths(form.getFieldValue("sheetChop")),
-      },
-      currentTrim(),
-    );
-    if (die === null) {
-      form.setFieldValue("sheetManual", true);
-      return;
-    }
-    form.setFieldValue("dieWidth", sixteenthsText(die.width16ths), quiet);
-    form.setFieldValue("dieLength", sixteenthsText(die.length16ths), quiet);
-    form.setFieldValue("sheetManual", false, quiet);
+    const v = held();
+    const die = cutsFromDie(v.dieCutType)
+      ? dieFromPressSheet(sizeOf(v.sheetDeckle, v.sheetChop), trimOf(v))
+      : null;
+    if (die !== null) putDieSize(die);
+    put({ sheetManual: die === null });
   };
-  const dieFields = () => ({
-    dieWidth: form.getFieldValue("dieWidth"),
-    dieLength: form.getFieldValue("dieLength"),
-    numberOutDeckle: form.getFieldValue("numberOutDeckle"),
-    numberOutChop: form.getFieldValue("numberOutChop"),
-    sheetManual: form.getFieldValue("sheetManual"),
-    sheetDeckle: form.getFieldValue("sheetDeckle"),
-    sheetChop: form.getFieldValue("sheetChop"),
-  });
+  const dieFields = () => pick(held(), DIE_FILLS);
   /** What the form held before and after the last die named in it filled it in. */
   const dieFill = useRef<{
     readonly before: ReturnType<typeof dieFields>;
@@ -904,7 +787,7 @@ function SpecDesignFields({
   } | null>(null);
   /** The die size when a number was typed before the die register had loaded. */
   const typedEarly = useRef<string | null>(null);
-  const dieSize = () => `${form.getFieldValue("dieWidth")} x ${form.getFieldValue("dieLength")}`;
+  const dieSize = () => `${held().dieWidth} x ${held().dieLength}`;
   /**
    * Fills in from the die number as it is typed. Typing X-12 passes X-1: what that die filled in
    * goes back once the number no longer names it, unless it was typed over since.
@@ -914,53 +797,43 @@ function SpecDesignFields({
     if (dieFill.current !== null) {
       const { before, after } = dieFill.current;
       const now = dieFields();
-      if (now.dieWidth === after.dieWidth && now.dieLength === after.dieLength) {
-        form.setFieldValue("dieWidth", before.dieWidth, quiet);
-        form.setFieldValue("dieLength", before.dieLength, quiet);
+      const untouched = (...names: ReadonlyArray<(typeof DIE_FILLS)[number]>) =>
+        names.every((name) => now[name] === after[name]);
+      if (untouched("dieWidth", "dieLength")) {
+        put({ dieWidth: before.dieWidth, dieLength: before.dieLength });
       }
-      if (
-        now.numberOutDeckle === after.numberOutDeckle &&
-        now.numberOutChop === after.numberOutChop
-      ) {
-        form.setFieldValue("numberOutDeckle", before.numberOutDeckle, quiet);
-        form.setFieldValue("numberOutChop", before.numberOutChop, quiet);
+      if (untouched("numberOutDeckle", "numberOutChop")) {
+        put({ numberOutDeckle: before.numberOutDeckle, numberOutChop: before.numberOutChop });
       }
       // A press sheet typed in was worked out again from the die.
-      if (before.sheetManual !== after.sheetManual && now.sheetManual === after.sheetManual) {
-        form.setFieldValue("sheetManual", before.sheetManual, quiet);
-        form.setFieldValue("sheetDeckle", before.sheetDeckle, quiet);
-        form.setFieldValue("sheetChop", before.sheetChop, quiet);
+      if (before.sheetManual !== after.sheetManual && untouched("sheetManual")) {
+        const { sheetManual, sheetDeckle, sheetChop } = before;
+        put({ sheetManual, sheetDeckle, sheetChop });
       }
     }
     const before = dieFields();
     takeDie(number);
     const after = dieFields();
-    dieFill.current = JSON.stringify(before) === JSON.stringify(after) ? null : { before, after };
+    dieFill.current = same(before, after) ? null : { before, after };
   };
   // The register has loaded: fill in from a number typed before it, unless a size was typed since.
   useEffect(() => {
     if (dies === null || typedEarly.current === null) return;
-    if (typedEarly.current === dieSize()) fillFromDie(form.getFieldValue("dieRef"));
+    if (typedEarly.current === dieSize()) fillFromDie(held().dieRef);
     typedEarly.current = null;
   });
   /** A die number that names a die in the register takes its die size and number up. */
   const takeDie = (number: string) => {
     const key = number.trim().toUpperCase();
-    if (key === "" || dies === null) return;
-    const die = dies.find((d) => d.number.toUpperCase() === key && d.condition !== "retired");
+    if (key === "") return;
+    const die = dies?.find((d) => d.number.toUpperCase() === key && d.condition !== "retired");
     if (!die) return;
     if (die.width16ths > 0 && die.length16ths > 0) {
-      form.setFieldValue("dieWidth", sixteenthsText(die.width16ths), quiet);
-      form.setFieldValue("dieLength", sixteenthsText(die.length16ths), quiet);
-      if (cutsFromDie(form.getFieldValue("dieCutType"))) {
-        form.setFieldValue("sheetManual", false, quiet);
-      }
+      putDieSize(die);
+      if (cutsFromDie(held().dieCutType)) put({ sheetManual: false });
     }
-    const up =
-      (form.getFieldValue("numberOutDeckle") ?? 1) * (form.getFieldValue("numberOutChop") ?? 1);
-    if (die.numberUp > 0 && die.numberUp !== up) {
-      form.setFieldValue("numberOutDeckle", die.numberUp, quiet);
-      form.setFieldValue("numberOutChop", 1, quiet);
+    if (die.numberUp > 0 && die.numberUp !== numberUpOf(held())) {
+      put({ numberOutDeckle: die.numberUp, numberOutChop: 1 });
     }
   };
 
@@ -976,9 +849,6 @@ function SpecDesignFields({
   const addressOptions = [
     { value: NONE, label: "The customer's invoice address" },
     ...addresses.map((a) => ({ value: String(a.id), label: `${a.number} · ${a.name}` })),
-    ...(spec.deliveryAddressId !== null && !addresses.some((a) => a.id === spec.deliveryAddressId)
-      ? [{ value: String(spec.deliveryAddressId), label: `Address ${spec.deliveryAddressId}` }]
-      : []),
   ];
   const contactOptions = [
     { value: NONE, label: "No contact" },
@@ -986,880 +856,575 @@ function SpecDesignFields({
       value: String(c.id),
       label: [c.forename, c.surname].filter(Boolean).join(" ") || c.email || `Contact ${c.id}`,
     })),
-    ...(spec.contactId !== null && !contacts.some((c) => c.id === spec.contactId)
-      ? [{ value: String(spec.contactId), label: `Contact ${spec.contactId}` }]
-      : []),
   ];
-  const codeOptions = (
-    codes: ReadonlyArray<{ readonly code: string; readonly description: string }>,
-    current: string | null,
-  ) => [
-    ...codes.map((c) => ({
-      value: c.code,
-      label: c.description ? `${c.code} · ${c.description}` : c.code,
-    })),
-    ...(current !== null && !codes.some((c) => c.code === current)
-      ? [{ value: current, label: current }]
-      : []),
-  ];
-  const pieceUnits = unitsOnce(units, spec.priceUnitCode).filter((u) =>
-    isPieceUnit(priceUnitOf(u)),
-  );
-  const priceUnitOptions = [
-    ...pieceUnits.map((u) => ({ value: u.code, label: unitChoice(u) })),
-    ...(pieceUnits.some((u) => u.code === spec.priceUnitCode)
-      ? []
-      : [{ value: spec.priceUnitCode as string, label: unitChoice(spec.priceUnitCode) }]),
-  ];
-  const palletOptions = [
-    { value: NONE, label: "No pallet type" },
-    ...palletTypes.map((p) => ({
-      value: p.code,
-      label: p.description ? `${p.code} · ${p.description}` : p.code,
-    })),
-    ...(spec.palletTypeCode && !palletTypes.some((p) => p.code === spec.palletTypeCode)
-      ? [{ value: spec.palletTypeCode, label: spec.palletTypeCode }]
-      : []),
-  ];
+  const pieceUnits = unitsOnce(units, spec.priceUnitCode)
+    .filter((u) => isPieceUnit(priceUnitOf(u)))
+    .map((u) => ({ value: u.code as string, label: unitChoice(u) }));
+  const quantity = spec.qtyBreaks[0]?.quantity ?? 1000;
 
+  const typesOver = (flag: "blankManual" | "scoresManual") => ({
+    onChange: () => put({ [flag]: true }),
+  });
+  /** A list of scores, with the blank they divide: the third component has none of its own. */
+  const scoreList = (
+    name: Extract<keyof SpecDesignValue, `${string}${"mill" | "cross" | "Mill" | "Cross"}Scores`>,
+    label: string,
+    blank: "blankWidth" | "blankLength" | "blank2Width" | "blank2Length" | null,
+    id: string = name,
+  ) => (
+    <form.Field
+      name={name}
+      listeners={name.startsWith("component") ? {} : typesOver("scoresManual")}
+    >
+      {(f) => (
+        <form.Subscribe selector={(st) => (blank === null ? "" : st.values[blank])}>
+          {(size) => (
+            <ScoreListEditor
+              dense
+              id={id}
+              label={label}
+              rows={f.state.value}
+              onChange={f.handleChange}
+              blank16ths={sixteenths(size)}
+              blankLabel={
+                blank?.endsWith("Width") ? "blank width" : blank ? "blank length" : "blank"
+              }
+              error={fieldError(f.state.meta.errors)}
+            />
+          )}
+        </form.Subscribe>
+      )}
+    </form.Field>
+  );
+
+  const refusal = update.error ?? raise.error;
   return (
     <form noValidate onSubmit={submits(() => form.handleSubmit())} className={WIDE_FORM}>
-      <WideFormBody className="min-[106rem]:grid-cols-4">
-        <FormColumn>
-          <FormSection title="Product" help={HELP.product}>
-            <form.AppField name="description">
-              {(f) => <f.TextField label="Description" />}
-            </form.AppField>
-            <div className={PAIRS}>
-              <form.AppField name="customerRef">
-                {(f) => <f.TextField label={CUSTOMER_REF_LABEL} placeholder="e.g. BOX32" />}
-              </form.AppField>
-              <form.AppField name="altRef">{(f) => <f.TextField label="Alt ref" />}</form.AppField>
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="classificationCode">
-                {(f) => (
-                  <f.SelectField
-                    label="Classification"
-                    options={[
-                      { value: NONE, label: "None" },
-                      ...codeOptions(classifications, spec.classificationCode),
-                    ]}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="priceUnitCode">
-                {(f) => <f.SelectField label="Selling price unit" options={priceUnitOptions} />}
-              </form.AppField>
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="deliveryAddressId">
-                {(f) => <f.SelectField label="Deliver to" options={addressOptions} />}
-              </form.AppField>
-              <form.AppField name="contactId">
-                {(f) => <f.SelectField label="Contact" options={contactOptions} />}
-              </form.AppField>
-            </div>
-          </FormSection>
-
-          <FormSection title="Style and size" help={HELP.size}>
-            <form.AppField name="styleId">
-              {(f) => <f.SelectField label="Style and flute" options={styleOptions} />}
-            </form.AppField>
-            <div className={THIRDS}>
-              <form.AppField name="length">
-                {(f) => <f.TextField label="Length (in)" placeholder="18.3125" />}
-              </form.AppField>
-              <form.AppField name="width">
-                {(f) => <f.TextField label="Width (in)" placeholder="12.5" />}
-              </form.AppField>
-              <form.AppField name="depth">
-                {(f) => <f.TextField label="Depth (in)" placeholder="10.5" />}
-              </form.AppField>
-            </div>
-            <div className={THIRDS}>
-              <form.AppField name="joint">
-                {(f) => (
-                  <f.SelectField
-                    label="Joint"
-                    options={Object.entries(jointLabel).map(([value, label]) => ({ value, label }))}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="closure">
-                {(f) => (
-                  <f.SelectField
-                    label="Closure"
-                    options={Object.entries(closureLabel).map(([value, label]) => ({
-                      value,
-                      label,
-                    }))}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="glueFlap">
-                {(f) => <f.TextField label="Glue flap (in)" />}
-              </form.AppField>
-            </div>
-          </FormSection>
-
-          <FormSection title="Board">
-            <form.Subscribe
-              selector={(s) =>
-                [
-                  s.values.boardSource,
-                  s.values.supplierMaterialId,
-                  s.values.stockBoardPartId,
-                ] as const
-              }
-            >
-              {([source, supplierMaterialId, stockBoardPartId]) => (
-                <>
-                  <SpecBoardPicker
-                    value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                    onChange={(next) => {
-                      form.setFieldValue("boardSource", next.source);
-                      form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
-                      form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
-                    }}
-                  />
-                  <SpecBoardCombination
-                    board={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                    savedBoard={{
-                      source:
-                        spec.stockBoardPartId !== null
-                          ? "stock"
-                          : spec.supplierMaterialId !== null
-                            ? "mill"
-                            : "none",
-                      supplierMaterialId: spec.supplierMaterialId,
-                      stockBoardPartId: spec.stockBoardPartId,
-                    }}
-                    savedGradeCombination={spec.gradeBoardCombination}
-                    value={combination}
-                    onChange={setCombination}
-                  />
-                </>
-              )}
-            </form.Subscribe>
-          </FormSection>
-          <FormSection title="Supply" help={HELP.supply}>
-            <form.AppField name="boughtIn">
-              {(f) => <f.CheckboxField label="Bought in" />}
-            </form.AppField>
-            <form.Subscribe selector={(s) => s.values.boughtIn}>
-              {(boughtIn) =>
-                boughtIn && (
-                  <form.AppField name="boughtInType">
-                    {(f) => (
-                      <f.SelectField
-                        label="Delivered"
-                        options={[
-                          { value: "receive_to_stock", label: "To us, into stock" },
-                          {
-                            value: "supplier_despatch",
-                            label: "By the supplier, to the customer",
-                          },
-                        ]}
-                      />
-                    )}
-                  </form.AppField>
-                )
-              }
-            </form.Subscribe>
-          </FormSection>
-          <FormSection title="Print">
-            <form.AppField name="printed">
-              {(f) => <f.CheckboxField label="Printed" />}
-            </form.AppField>
-            <div className={PAIRS}>
-              <form.AppField name="printMethod">
-                {(f) => (
-                  <f.SelectField
-                    label="Print method"
-                    options={[
-                      { value: NONE, label: "Not set" },
-                      ...Object.entries(printLabel).map(([value, label]) => ({ value, label })),
-                    ]}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="printRef">
-                {(f) => <f.TextField label="Plate / artwork ref" />}
-              </form.AppField>
-              <form.AppField name="colours">
-                {(f) => <f.TextField label="Colours" placeholder="Up to 6: Black, PMS 186" />}
-              </form.AppField>
-              <form.AppField name="handHoles">
-                {(f) => (
-                  <f.SelectField
-                    label="Hand holes"
-                    options={Object.entries(handHolesLabel).map(([value, label]) => ({
-                      value,
-                      label,
-                    }))}
-                  />
-                )}
-              </form.AppField>
-            </div>
-          </FormSection>
-        </FormColumn>
-        <FormColumn>
-          <FormSection title="Blank" help={HELP.blank}>
-            <form.Subscribe selector={(st) => st.values}>
-              {(values) => (
-                <BlankSync
-                  values={values}
-                  calc={calcOf(values)}
-                  held={inPlace}
-                  set={(name, value) =>
-                    form.setFieldValue(name, value as never, { dontRunListeners: true })
-                  }
-                />
-              )}
-            </form.Subscribe>
-            <form.Subscribe
-              selector={(st) =>
-                [
-                  st.values.blankManual === true,
-                  calcOf(st.values)?.blank?.width16ths ?? null,
-                  calcOf(st.values)?.blank?.length16ths ?? null,
-                  st.values.blankWidth,
-                  st.values.blankLength,
-                  st.values.millScores,
-                  st.values.crossScores,
-                ] as const
-              }
-            >
-              {([manual, calcWidth, calcLength, width, length, mill, cross]) => (
-                <>
-                  <CalcState
-                    what="Blank"
-                    manual={manual}
-                    available={calcWidth !== null && calcLength !== null}
-                    note="Keyed: the style does not work the blank out from the sizes."
-                    manualNote={
-                      calcWidth !== null && calcLength !== null
-                        ? manualSheetSizeNote(calcWidth, calcLength)
-                        : undefined
-                    }
-                    resetLabel="Reset to calculated"
-                    onRecalculate={() => {
-                      form.setFieldValue("blankManual", false, { dontRunListeners: true });
-                      setSizeLocked(true);
-                    }}
-                  />
-                  <BlankDrawing
-                    dense
-                    width16ths={sixteenths(width)}
-                    length16ths={sixteenths(length)}
-                    mill={partsOf(mill)}
-                    cross={partsOf(cross)}
-                  />
-                  {manual && (
-                    <ScoresOffBlank
-                      mill={mill}
-                      cross={cross}
-                      width16ths={sixteenths(width)}
-                      length16ths={sixteenths(length)}
-                    />
+      <form.AppForm>
+        <WideFormBody className="min-[106rem]:grid-cols-4">
+          <FormColumn>
+            <FormSection title="Product" help={HELP.product}>
+              <Text name="description" label="Description" />
+              <div className={PAIRS}>
+                <Text name="customerRef" label={CUSTOMER_REF_LABEL} placeholder="e.g. BOX32" />
+                <Text name="altRef" label="Alt ref" />
+              </div>
+              <div className={PAIRS}>
+                <Select
+                  name="classificationCode"
+                  label="Classification"
+                  options={keeping(
+                    [{ value: NONE, label: "None" }, ...codeChoices(classifications)],
+                    spec.classificationCode,
                   )}
-                </>
-              )}
-            </form.Subscribe>
-            <SheetSizeLock
-              locked={sizeLocked}
-              onUnlock={() => setSizeLocked(false)}
-              onLock={() => setSizeLocked(true)}
-            />
-            <div className={PAIRS}>
-              <form.AppField
-                name="blankWidth"
-                listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
-              >
-                {(f) => <f.TextField label="Blank width (in)" readOnly={sizeLocked} />}
-              </form.AppField>
-              <form.AppField
-                name="blankLength"
-                listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
-              >
-                {(f) => <f.TextField label="Blank length (in)" readOnly={sizeLocked} />}
-              </form.AppField>
-            </div>
-            <form.Subscribe
-              selector={(st) =>
-                [
-                  st.values.scoresManual === true || st.values.blankManual === true,
-                  st.values.blankManual === true,
-                  calcOf(st.values)?.scores != null,
-                ] as const
-              }
-            >
-              {([manual, blankManual, available]) => (
-                <CalcState
-                  what="Scores"
-                  manual={manual}
-                  available={available}
-                  note="Keyed: the style does not work the scores out."
-                  onRecalculate={() => {
-                    if (blankManual) {
-                      form.setFieldValue("blankManual", false, { dontRunListeners: true });
-                    }
-                    form.setFieldValue("scoresManual", false, { dontRunListeners: true });
-                  }}
                 />
-              )}
-            </form.Subscribe>
-            <div className="grid gap-3 @[24rem]:grid-cols-2">
-              <form.Field
-                name="millScores"
-                listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
-              >
-                {(f) => (
-                  <form.Subscribe selector={(st) => st.values.blankWidth}>
-                    {(width) => (
-                      <ScoreListEditor
-                        dense
-                        id="mill-scores"
-                        label="Mill scores"
-                        rows={f.state.value}
-                        onChange={f.handleChange}
-                        blank16ths={sixteenths(width)}
-                        blankLabel="blank width"
-                        error={fieldError(f.state.meta.errors)}
-                      />
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.Field>
-              <form.Field
-                name="crossScores"
-                listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
-              >
-                {(f) => (
-                  <form.Subscribe selector={(st) => st.values.blankLength}>
-                    {(length) => (
-                      <ScoreListEditor
-                        dense
-                        id="cross-scores"
-                        label="Cross scores"
-                        rows={f.state.value}
-                        onChange={f.handleChange}
-                        blank16ths={sixteenths(length)}
-                        blankLabel="blank length"
-                        error={fieldError(f.state.meta.errors)}
-                      />
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.Field>
-              <form.Field name="crossReverseScores">
-                {(f) => (
-                  <form.Subscribe selector={(st) => st.values.crossScores}>
-                    {(cross) => (
-                      <div className="@[24rem]:col-span-2">
-                        <ReverseScorePicker
-                          id="reverse-scores"
-                          rows={cross}
-                          lines={f.state.value}
-                          onChange={f.handleChange}
-                        />
-                      </div>
-                    )}
-                  </form.Subscribe>
-                )}
-              </form.Field>
-            </div>
-          </FormSection>
+                <Select
+                  name="priceUnitCode"
+                  label="Selling price unit"
+                  options={keeping(pieceUnits, spec.priceUnitCode, unitChoice(spec.priceUnitCode))}
+                />
+              </div>
+              <div className={PAIRS}>
+                <Select
+                  name="deliveryAddressId"
+                  label="Deliver to"
+                  options={keeping(
+                    addressOptions,
+                    spec.deliveryAddressId,
+                    `Address ${spec.deliveryAddressId}`,
+                  )}
+                />
+                <Select
+                  name="contactId"
+                  label="Contact"
+                  options={keeping(contactOptions, spec.contactId, `Contact ${spec.contactId}`)}
+                />
+              </div>
+            </FormSection>
 
-          <form.Subscribe selector={(s) => s.values.styleId}>
-            {(styleId) => (
-              <StyleComponentFields
-                styleId={styleId === NONE ? null : Number(styleId)}
-                onCount={(n) => {
-                  componentCount.current = n;
+            <FormSection title="Style and size" help={HELP.size}>
+              <Select name="styleId" label="Style and flute" options={styleOptions} />
+              <div className={THIRDS}>
+                <Text name="length" label="Length (in)" placeholder="18.3125" />
+                <Text name="width" label="Width (in)" placeholder="12.5" />
+                <Text name="depth" label="Depth (in)" placeholder="10.5" />
+              </div>
+              <div className={THIRDS}>
+                <Select name="joint" label="Joint" options={choicesOf(jointLabel)} />
+                <Select name="closure" label="Closure" options={choicesOf(closureLabel)} />
+                <Text name="glueFlap" label="Glue flap (in)" />
+              </div>
+            </FormSection>
+
+            <FormSection title="Board">
+              <form.Subscribe selector={(s) => s.values}>
+                {(values) => (
+                  <>
+                    <SpecBoardPicker
+                      value={boardOf(values)}
+                      onChange={({ source, ...chosen }) => put({ boardSource: source, ...chosen })}
+                    />
+                    <SpecBoardCombination
+                      board={boardOf(values)}
+                      savedBoard={savedBoard(spec)}
+                      savedGradeCombination={spec.gradeBoardCombination}
+                      value={combination}
+                      onChange={setCombination}
+                    />
+                  </>
+                )}
+              </form.Subscribe>
+            </FormSection>
+            <FormSection title="Supply" help={HELP.supply}>
+              <Tick name="boughtIn" label="Bought in" />
+              <form.Subscribe selector={(s) => s.values.boughtIn}>
+                {(boughtIn) =>
+                  boughtIn && (
+                    <Select
+                      name="boughtInType"
+                      label="Delivered"
+                      options={[
+                        { value: "receive_to_stock", label: "To us, into stock" },
+                        { value: "supplier_despatch", label: "By the supplier, to the customer" },
+                      ]}
+                    />
+                  )
+                }
+              </form.Subscribe>
+            </FormSection>
+            <FormSection title="Print">
+              <Tick name="printed" label="Printed" />
+              <div className={PAIRS}>
+                <Select
+                  name="printMethod"
+                  label="Print method"
+                  options={[{ value: NONE, label: "Not set" }, ...choicesOf(printLabel)]}
+                />
+                <Text name="printRef" label="Plate / artwork ref" />
+                <Text name="colours" label="Colours" placeholder="Up to 6: Black, PMS 186" />
+                <Select name="handHoles" label="Hand holes" options={choicesOf(handHolesLabel)} />
+              </div>
+            </FormSection>
+          </FormColumn>
+          <FormColumn>
+            <FormSection title="Blank" help={HELP.blank}>
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) => {
+                  const calc = calcOf(values);
+                  const blank = calc?.blank ?? null;
+                  const size = sizeOf(values.blankWidth, values.blankLength);
+                  return (
+                    <>
+                      <BlankSync values={values} calc={calc} held={inPlace} put={put} />
+                      <CalcState
+                        what="Blank"
+                        manual={values.blankManual === true}
+                        available={blank !== null}
+                        note="Keyed: the style does not work the blank out from the sizes."
+                        manualNote={
+                          blank === null
+                            ? undefined
+                            : manualSheetSizeNote(blank.width16ths, blank.length16ths)
+                        }
+                        resetLabel="Reset to calculated"
+                        onRecalculate={() => {
+                          put({ blankManual: false });
+                          setSizeLocked(true);
+                        }}
+                      />
+                      <BlankDrawing
+                        dense
+                        {...size}
+                        mill={partsOf(values.millScores)}
+                        cross={partsOf(values.crossScores)}
+                      />
+                      {values.blankManual && (
+                        <ScoresOffBlank
+                          mill={values.millScores}
+                          cross={values.crossScores}
+                          {...size}
+                        />
+                      )}
+                    </>
+                  );
                 }}
-              >
-                {(components) =>
-                  components.slice(1, 3).map((component) => {
-                    const n = component.componentNo;
-                    const title = `Component ${n}${component.description ? ` · ${component.description}` : ""}`;
-                    return n === 2 ? (
-                      <FormSection key={n} title={title}>
-                        <div className={PAIRS}>
-                          <form.AppField name="blank2Width">
-                            {(f) => <f.TextField label="Component 2 blank width (in)" />}
-                          </form.AppField>
-                          <form.AppField name="blank2Length">
-                            {(f) => <f.TextField label="Component 2 blank length (in)" />}
-                          </form.AppField>
-                          <form.AppField name="numberOutDeckle2">
-                            {(f) => (
-                              <f.NumberField
+              </form.Subscribe>
+              <SheetSizeLock
+                locked={sizeLocked}
+                onUnlock={() => setSizeLocked(false)}
+                onLock={() => setSizeLocked(true)}
+              />
+              <div className={PAIRS}>
+                <Text
+                  name="blankWidth"
+                  label="Blank width (in)"
+                  readOnly={sizeLocked}
+                  listeners={typesOver("blankManual")}
+                />
+                <Text
+                  name="blankLength"
+                  label="Blank length (in)"
+                  readOnly={sizeLocked}
+                  listeners={typesOver("blankManual")}
+                />
+              </div>
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) => (
+                  <CalcState
+                    what="Scores"
+                    manual={values.scoresManual === true || values.blankManual === true}
+                    available={calcOf(values)?.scores != null}
+                    note="Keyed: the style does not work the scores out."
+                    onRecalculate={() =>
+                      put({
+                        ...(values.blankManual && { blankManual: false }),
+                        scoresManual: false,
+                      })
+                    }
+                  />
+                )}
+              </form.Subscribe>
+              <div className="grid gap-3 @[24rem]:grid-cols-2">
+                {scoreList("millScores", "Mill scores", "blankWidth", "mill-scores")}
+                {scoreList("crossScores", "Cross scores", "blankLength", "cross-scores")}
+                <form.Field name="crossReverseScores">
+                  {(f) => (
+                    <form.Subscribe selector={(st) => st.values.crossScores}>
+                      {(cross) => (
+                        <div className="@[24rem]:col-span-2">
+                          <ReverseScorePicker
+                            id="reverse-scores"
+                            rows={cross}
+                            lines={f.state.value}
+                            onChange={f.handleChange}
+                          />
+                        </div>
+                      )}
+                    </form.Subscribe>
+                  )}
+                </form.Field>
+              </div>
+            </FormSection>
+
+            <form.Subscribe selector={(s) => s.values.styleId}>
+              {(styleId) => (
+                <StyleComponentFields
+                  styleId={styleId === NONE ? null : Number(styleId)}
+                  onCount={(n) => {
+                    componentCount.current = n;
+                  }}
+                >
+                  {(components) =>
+                    components.slice(1, 3).map(({ componentNo: n, description }) => {
+                      const second = n === 2;
+                      const part = second ? "component2" : "component3";
+                      return (
+                        <FormSection
+                          key={n}
+                          title={`Component ${n}${description ? ` · ${description}` : ""}`}
+                        >
+                          {second && (
+                            <div className={PAIRS}>
+                              <Text name="blank2Width" label="Component 2 blank width (in)" />
+                              <Text name="blank2Length" label="Component 2 blank length (in)" />
+                              <Amount
+                                name="numberOutDeckle2"
                                 label="Component 2 number out across"
                                 min={1}
                                 step={1}
                               />
-                            )}
-                          </form.AppField>
-                          <form.AppField name="numberOutChop2">
-                            {(f) => (
-                              <f.NumberField
+                              <Amount
+                                name="numberOutChop2"
                                 label="Component 2 number out along"
                                 min={1}
                                 step={1}
                               />
-                            )}
-                          </form.AppField>
-                        </div>
-                        <form.Field name="component2MillScores">
-                          {(f) => (
-                            <form.Subscribe selector={(st) => st.values.blank2Width}>
-                              {(blank) => (
-                                <ScoreListEditor
-                                  dense
-                                  id="component2MillScores"
-                                  label="Component 2 mill scores"
-                                  rows={f.state.value}
-                                  onChange={f.handleChange}
-                                  blank16ths={sixteenths(blank)}
-                                  blankLabel="blank width"
-                                  error={fieldError(f.state.meta.errors)}
-                                />
-                              )}
-                            </form.Subscribe>
+                            </div>
                           )}
-                        </form.Field>
-                        <form.Field name="component2CrossScores">
-                          {(f) => (
-                            <form.Subscribe selector={(st) => st.values.blank2Length}>
-                              {(blank) => (
-                                <ScoreListEditor
-                                  dense
-                                  id="component2CrossScores"
-                                  label="Component 2 cross scores"
-                                  rows={f.state.value}
-                                  onChange={f.handleChange}
-                                  blank16ths={sixteenths(blank)}
-                                  blankLabel="blank length"
-                                  error={fieldError(f.state.meta.errors)}
-                                />
-                              )}
-                            </form.Subscribe>
+                          {scoreList(
+                            `${part}MillScores`,
+                            `Component ${second ? 2 : 3} mill scores`,
+                            second ? "blank2Width" : null,
                           )}
-                        </form.Field>
-                      </FormSection>
-                    ) : (
-                      <FormSection key={n} title={title}>
-                        <form.Field name="component3MillScores">
-                          {(f) => (
-                            <ScoreListEditor
-                              dense
-                              id="component3MillScores"
-                              label="Component 3 mill scores"
-                              rows={f.state.value}
-                              onChange={f.handleChange}
-                              blank16ths={0}
-                              blankLabel="blank"
-                              error={fieldError(f.state.meta.errors)}
-                            />
+                          {scoreList(
+                            `${part}CrossScores`,
+                            `Component ${second ? 2 : 3} cross scores`,
+                            second ? "blank2Length" : null,
                           )}
-                        </form.Field>
-                        <form.Field name="component3CrossScores">
-                          {(f) => (
-                            <ScoreListEditor
-                              dense
-                              id="component3CrossScores"
-                              label="Component 3 cross scores"
-                              rows={f.state.value}
-                              onChange={f.handleChange}
-                              blank16ths={0}
-                              blankLabel="blank"
-                              error={fieldError(f.state.meta.errors)}
-                            />
-                          )}
-                        </form.Field>
-                      </FormSection>
-                    );
-                  })
+                        </FormSection>
+                      );
+                    })
+                  }
+                </StyleComponentFields>
+              )}
+            </form.Subscribe>
+          </FormColumn>
+          <FormColumn>
+            <FormSection title="Sheet sizes" help={HELP.sheets}>
+              <div className={PAIRS}>
+                <Select
+                  name="dieCutType"
+                  label="Die cut"
+                  listeners={{ onChange: ({ value }) => applyDieCutType(value) }}
+                  options={[
+                    { value: NOT_DIE_CUT, label: "Not die cut" },
+                    ...choicesOf(dieCutTypeLabel),
+                  ]}
+                />
+                <Text
+                  name="dieRef"
+                  label="Die number"
+                  listeners={{ onChange: ({ value }) => fillFromDie(value) }}
+                />
+              </div>
+              <form.Subscribe selector={(st) => cutsFromDie(st.values.dieCutType)}>
+                {(fromDie) =>
+                  fromDie && (
+                    <div className={PAIRS}>
+                      <Text
+                        name="dieWidth"
+                        label="Finished size width (in)"
+                        listeners={{ onChange: () => put({ sheetManual: false }) }}
+                      />
+                      <Text
+                        name="dieLength"
+                        label="Finished size length (in)"
+                        listeners={{ onChange: () => put({ sheetManual: false }) }}
+                      />
+                    </div>
+                  )
                 }
-              </StyleComponentFields>
-            )}
-          </form.Subscribe>
-        </FormColumn>
-        <FormColumn>
-          <FormSection title="Sheet sizes" help={HELP.sheets}>
-            <div className={PAIRS}>
-              <form.AppField
-                name="dieCutType"
-                listeners={{ onChange: ({ value }) => applyDieCutType(value) }}
-              >
-                {(f) => (
-                  <f.SelectField
-                    label="Die cut"
-                    options={[
-                      { value: NOT_DIE_CUT, label: "Not die cut" },
-                      ...Object.entries(dieCutTypeLabel).map(([value, label]) => ({
-                        value,
-                        label,
-                      })),
-                    ]}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField
-                name="dieRef"
-                listeners={{ onChange: ({ value }) => fillFromDie(value) }}
-              >
-                {(f) => <f.TextField label="Die number" />}
-              </form.AppField>
-            </div>
-            <form.Subscribe selector={(st) => st.values.dieCutType}>
-              {(type) =>
-                cutsFromDie(type) && (
-                  <div className={PAIRS}>
-                    <form.AppField
-                      name="dieWidth"
-                      listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
-                    >
-                      {(f) => <f.TextField label="Finished size width (in)" />}
-                    </form.AppField>
-                    <form.AppField
-                      name="dieLength"
-                      listeners={{ onChange: () => form.setFieldValue("sheetManual", false) }}
-                    >
-                      {(f) => <f.TextField label="Finished size length (in)" />}
-                    </form.AppField>
-                  </div>
-                )
-              }
-            </form.Subscribe>
-            <div className={PAIRS}>
-              <form.AppField name="numberOutDeckle">
-                {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
-              </form.AppField>
-              <form.AppField name="numberOutChop">
-                {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
-              </form.AppField>
-            </div>
-            <form.Subscribe
-              selector={(st) =>
-                [st.values.dieCutType, st.values.trimDeckle, st.values.trimChop] as const
-              }
-            >
-              {([type, width, length]) =>
-                cutsFromDie(type) && (
-                  <TrimSidesPicker
-                    value={trimSidesOf({
-                      width16ths: sixteenths(width),
-                      length16ths: sixteenths(length),
-                    })}
-                    onChange={applyTrimSides}
-                  />
-                )
-              }
-            </form.Subscribe>
-            <div className={PAIRS}>
-              <form.AppField name="trimDeckle">
-                {(f) => <f.TextField label="Width trim (in)" />}
-              </form.AppField>
-              <form.AppField name="trimChop">
-                {(f) => <f.TextField label="Length trim (in)" />}
-              </form.AppField>
-            </div>
-            <form.Subscribe selector={(st) => st.values}>
-              {(values) => {
-                const calc = sheetCalcOf(values);
-                return (
+              </form.Subscribe>
+              <div className={PAIRS}>
+                <Amount name="numberOutDeckle" label="Number out across" min={1} step={1} />
+                <Amount name="numberOutChop" label="Number out along" min={1} step={1} />
+              </div>
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) =>
+                  cutsFromDie(values.dieCutType) && (
+                    <TrimSidesPicker
+                      value={trimSidesOf(trimOf(values))}
+                      onChange={(sides) => setTrim(sides, trimOf(held()))}
+                    />
+                  )
+                }
+              </form.Subscribe>
+              <div className={PAIRS}>
+                <Text name="trimDeckle" label="Width trim (in)" />
+                <Text name="trimChop" label="Length trim (in)" />
+              </div>
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) => (
                   <CalcState
                     what="Sheet size"
                     manual={values.sheetManual === true}
-                    available={calc.kind !== "none"}
+                    available={sheetCalcOf(values).kind !== "none"}
                     note="Worked out once the blank or the die has a size."
-                    onRecalculate={() =>
-                      form.setFieldValue("sheetManual", false, { dontRunListeners: true })
-                    }
-                  />
-                );
-              }}
-            </form.Subscribe>
-            <div className={PAIRS}>
-              <form.AppField name="sheetDeckle" listeners={{ onChange: () => pressSheetTyped() }}>
-                {(f) => <f.TextField label="Sheet size width (in)" />}
-              </form.AppField>
-              <form.AppField name="sheetChop" listeners={{ onChange: () => pressSheetTyped() }}>
-                {(f) => <f.TextField label="Sheet size length (in)" />}
-              </form.AppField>
-            </div>
-            <form.Subscribe selector={(st) => st.values}>
-              {(values) => <SheetFollows values={values} />}
-            </form.Subscribe>
-            <form.Subscribe selector={(st) => st.values}>
-              {(values) => {
-                const typed = {
-                  deckle: sixteenths(values.sheetDeckle),
-                  chop: sixteenths(values.sheetChop),
-                };
-                const calc = sheetCalcOf(values);
-                const recorded = typed.deckle > 0 && typed.chop > 0;
-                const sheet = {
-                  blankWidth16ths: sixteenths(values.blankWidth),
-                  blankLength16ths: sixteenths(values.blankLength),
-                  sheetDeckle16ths: recorded
-                    ? typed.deckle
-                    : calc.kind === "blank"
-                      ? calc.deckle16ths
-                      : 0,
-                  sheetChop16ths: recorded
-                    ? typed.chop
-                    : calc.kind === "blank"
-                      ? calc.chop16ths
-                      : 0,
-                  numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
-                  numberOutChop: Math.max(1, values.numberOutChop ?? 1),
-                };
-                const over = firstSheetOver({
-                  ...spec,
-                  ...sheet,
-                  dieWidth16ths: sixteenths(values.dieWidth),
-                  dieLength16ths: sixteenths(values.dieLength),
-                });
-                return (
-                  <ProductionSheetPlanner
-                    quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
-                    sheet={{ ...sheet, onStockBoard: calc.kind === "stock" }}
-                    over={over}
-                    partition={spec.partitionPieces}
-                    onApply={(layout) => {
-                      const quiet = { dontRunListeners: true } as const;
-                      form.setFieldValue("sheetManual", true, quiet);
-                      form.setFieldValue(
-                        "sheetDeckle",
-                        sixteenthsText(layout.sheetDeckle16ths),
-                        quiet,
-                      );
-                      form.setFieldValue("sheetChop", sixteenthsText(layout.sheetChop16ths), quiet);
-                      form.setFieldValue("numberOutDeckle", layout.numberOutDeckle, quiet);
-                      form.setFieldValue("numberOutChop", layout.numberOutChop, quiet);
-                      form.setFieldValue(
-                        "trimDeckle",
-                        sixteenthsText(layout.trimDeckle16ths),
-                        quiet,
-                      );
-                      form.setFieldValue("trimChop", sixteenthsText(layout.trimChop16ths), quiet);
-                      if (layout.stockSize !== null) {
-                        form.setFieldValue("sheetCustom", !layout.stockSize, quiet);
-                      }
-                    }}
-                  />
-                );
-              }}
-            </form.Subscribe>
-            <form.AppField name="sheetCustom">
-              {(f) => <f.CheckboxField label="Custom sheet size" />}
-            </form.AppField>
-            <form.Subscribe selector={(st) => st.values}>
-              {(values) => {
-                if (values.boardSource === "stock") return null;
-                const typed = {
-                  width16ths: sixteenths(values.sheetDeckle),
-                  length16ths: sixteenths(values.sheetChop),
-                };
-                const calc = sheetCalcOf(values);
-                const press =
-                  typed.width16ths > 0 && typed.length16ths > 0
-                    ? typed
-                    : calc.kind === "blank"
-                      ? { width16ths: calc.deckle16ths, length16ths: calc.chop16ths }
-                      : null;
-                return (
-                  <div className="grid gap-3">
-                    <div className={PAIRS}>
-                      <form.AppField name="orderAcross">
-                        {(f) => (
-                          <f.NumberField label="Press sheets across" min={1} max={20} step={1} />
-                        )}
-                      </form.AppField>
-                      <form.AppField name="orderAlong">
-                        {(f) => (
-                          <f.NumberField label="Press sheets along" min={1} max={20} step={1} />
-                        )}
-                      </form.AppField>
-                      <form.AppField name="orderTrimWidth">
-                        {(f) => <f.TextField label="Cut-down trim, width (in)" />}
-                      </form.AppField>
-                      <form.AppField name="orderTrimLength">
-                        {(f) => <f.TextField label="Cut-down trim, length (in)" />}
-                      </form.AppField>
-                    </div>
-                    <OrderSheetPanel
-                      press={press}
-                      layout={{
-                        across: Math.max(1, values.orderAcross ?? 1),
-                        along: Math.max(1, values.orderAlong ?? 1),
-                        trimWidth16ths: sixteenths(values.orderTrimWidth),
-                        trimLength16ths: sixteenths(values.orderTrimLength),
-                      }}
-                      onLayout={({ across, along }) => {
-                        form.setFieldValue("orderAcross", across);
-                        form.setFieldValue("orderAlong", along);
-                      }}
-                      numberUp={Math.max(
-                        1,
-                        (values.numberOutDeckle ?? 1) * (values.numberOutChop ?? 1),
-                      )}
-                      quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
-                      supplierCode={
-                        values.boardSource === "mill"
-                          ? (supplierOf(values.supplierMaterialId) ?? null)
-                          : null
-                      }
-                    />
-                  </div>
-                );
-              }}
-            </form.Subscribe>
-          </FormSection>
-        </FormColumn>
-        <FormColumn className="xl:col-span-3 xl:grid-cols-3 min-[106rem]:col-span-1 min-[106rem]:grid-cols-1">
-          <FormSection title="Packing" help={HELP.packing}>
-            <div className={PAIRS}>
-              <form.AppField name="palletTypeCode">
-                {(f) => <f.SelectField label="Pallet type" options={palletOptions} />}
-              </form.AppField>
-              <form.AppField name="palletQty">
-                {(f) => <f.NumberField label="Quantity per pallet" min={0} step={1} />}
-              </form.AppField>
-            </div>
-            <div className={THIRDS}>
-              <form.AppField name="bundleQty">
-                {(f) => <f.NumberField label="Quantity per bundle" min={0} step={1} />}
-              </form.AppField>
-              <form.AppField name="labelsPerPallet">
-                {(f) => <f.NumberField label="Labels per pallet" min={0} step={1} />}
-              </form.AppField>
-              <form.AppField name="straps">
-                {(f) => <f.NumberField label="Straps" min={0} step={1} />}
-              </form.AppField>
-            </div>
-            <div className={PAIRS}>
-              <form.AppField name="maxPalletHeight">
-                {(f) => <f.TextField label="Max pallet height (in)" placeholder="48" />}
-              </form.AppField>
-              <form.AppField name="shroud">
-                {(f) => (
-                  <f.SelectField
-                    label="Shroud"
-                    options={Object.entries(shroudLabel).map(([value, label]) => ({
-                      value,
-                      label,
-                    }))}
+                    onRecalculate={() => put({ sheetManual: false })}
                   />
                 )}
-              </form.AppField>
-              <form.AppField name="palletQtyFixed">
-                {(f) => <f.CheckboxField label="Fixed pallet quantity" />}
-              </form.AppField>
-              <form.AppField name="bundled">
-                {(f) => <f.CheckboxField label="Bundled" />}
-              </form.AppField>
-              <form.AppField name="overhang">
-                {(f) => <f.CheckboxField label="Overhang allowed" />}
-              </form.AppField>
-              <form.AppField name="shrinkWrap">
-                {(f) => <f.CheckboxField label="Shrink wrap" />}
-              </form.AppField>
-            </div>
-          </FormSection>
-
-          <div className="min-w-0 xl:col-span-2 min-[106rem]:col-span-1">
-            <FormSection title="Notes">
-              <div className="grid gap-x-7 gap-y-2.5 compact:gap-y-2 @[40rem]:grid-cols-2">
-                <form.AppField name="jobNotes">
-                  {(f) => (
-                    <f.TextareaField
-                      label="Job notes"
-                      description="Printed on every job sheet: keep them short, for the floor."
-                    />
+              </form.Subscribe>
+              <div className={PAIRS}>
+                <Text
+                  name="sheetDeckle"
+                  label="Sheet size width (in)"
+                  listeners={{ onChange: pressSheetTyped }}
+                />
+                <Text
+                  name="sheetChop"
+                  label="Sheet size length (in)"
+                  listeners={{ onChange: pressSheetTyped }}
+                />
+              </div>
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) => {
+                  const runsOn = runsOnSheet(values);
+                  const sheet = {
+                    blankWidth16ths: sixteenths(values.blankWidth),
+                    blankLength16ths: sixteenths(values.blankLength),
+                    sheetDeckle16ths: runsOn?.width16ths ?? 0,
+                    sheetChop16ths: runsOn?.length16ths ?? 0,
+                    numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
+                    numberOutChop: Math.max(1, values.numberOutChop ?? 1),
+                  };
+                  return (
+                    <>
+                      <SheetFollows values={values} />
+                      <ProductionSheetPlanner
+                        quantity={quantity}
+                        sheet={{ ...sheet, onStockBoard: values.boardSource === "stock" }}
+                        over={firstSheetOver({
+                          ...spec,
+                          ...sheet,
+                          dieWidth16ths: sixteenths(values.dieWidth),
+                          dieLength16ths: sixteenths(values.dieLength),
+                        })}
+                        partition={spec.partitionPieces}
+                        onApply={(layout) =>
+                          put({
+                            sheetManual: true,
+                            sheetDeckle: sixteenthsText(layout.sheetDeckle16ths),
+                            sheetChop: sixteenthsText(layout.sheetChop16ths),
+                            numberOutDeckle: layout.numberOutDeckle,
+                            numberOutChop: layout.numberOutChop,
+                            trimDeckle: sixteenthsText(layout.trimDeckle16ths),
+                            trimChop: sixteenthsText(layout.trimChop16ths),
+                            ...(layout.stockSize !== null && { sheetCustom: !layout.stockSize }),
+                          })
+                        }
+                      />
+                    </>
+                  );
+                }}
+              </form.Subscribe>
+              <Tick name="sheetCustom" label="Custom sheet size" />
+              <form.Subscribe selector={(st) => st.values}>
+                {(values) =>
+                  values.boardSource !== "stock" && (
+                    <div className="grid gap-3">
+                      <div className={PAIRS}>
+                        <Amount
+                          name="orderAcross"
+                          label="Press sheets across"
+                          min={1}
+                          max={20}
+                          step={1}
+                        />
+                        <Amount
+                          name="orderAlong"
+                          label="Press sheets along"
+                          min={1}
+                          max={20}
+                          step={1}
+                        />
+                        <Text name="orderTrimWidth" label="Cut-down trim, width (in)" />
+                        <Text name="orderTrimLength" label="Cut-down trim, length (in)" />
+                      </div>
+                      <OrderSheetPanel
+                        press={runsOnSheet(values)}
+                        layout={{
+                          across: Math.max(1, values.orderAcross ?? 1),
+                          along: Math.max(1, values.orderAlong ?? 1),
+                          trimWidth16ths: sixteenths(values.orderTrimWidth),
+                          trimLength16ths: sixteenths(values.orderTrimLength),
+                        }}
+                        onLayout={({ across, along }) =>
+                          put({ orderAcross: across, orderAlong: along })
+                        }
+                        numberUp={Math.max(1, numberUpOf(values))}
+                        quantity={quantity}
+                        supplierCode={
+                          (values.boardSource === "mill" &&
+                            grades?.find((g) => g.id === values.supplierMaterialId)
+                              ?.supplierCode) ||
+                          null
+                        }
+                      />
+                    </div>
+                  )
+                }
+              </form.Subscribe>
+            </FormSection>
+          </FormColumn>
+          <FormColumn className="xl:col-span-3 xl:grid-cols-3 min-[106rem]:col-span-1 min-[106rem]:grid-cols-1">
+            <FormSection title="Packing" help={HELP.packing}>
+              <div className={PAIRS}>
+                <Select
+                  name="palletTypeCode"
+                  label="Pallet type"
+                  options={keeping(
+                    [{ value: NONE, label: "No pallet type" }, ...codeChoices(palletTypes)],
+                    spec.palletTypeCode,
                   )}
-                </form.AppField>
-                <form.AppField name="specialRequirements">
-                  {(f) => (
-                    <f.TextareaField
-                      label="Special requirements"
-                      description="Printed on the job sheet."
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="internalNotes">
-                  {(f) => (
-                    <f.TextareaField
-                      label="Internal notes"
-                      description="For the office, never printed. A converted quote's details go here."
-                    />
-                  )}
-                </form.AppField>
-                <form.AppField name="externalNotes">
-                  {(f) => (
-                    <f.TextareaField
-                      label="Notes for the customer"
-                      description="Shown on the quotation."
-                    />
-                  )}
-                </form.AppField>
+                />
+                <Amount name="palletQty" label="Quantity per pallet" min={0} step={1} />
+              </div>
+              <div className={THIRDS}>
+                <Amount name="bundleQty" label="Quantity per bundle" min={0} step={1} />
+                <Amount name="labelsPerPallet" label="Labels per pallet" min={0} step={1} />
+                <Amount name="straps" label="Straps" min={0} step={1} />
+              </div>
+              <div className={PAIRS}>
+                <Text name="maxPalletHeight" label="Max pallet height (in)" placeholder="48" />
+                <Select name="shroud" label="Shroud" options={choicesOf(shroudLabel)} />
+                <Tick name="palletQtyFixed" label="Fixed pallet quantity" />
+                <Tick name="bundled" label="Bundled" />
+                <Tick name="overhang" label="Overhang allowed" />
+                <Tick name="shrinkWrap" label="Shrink wrap" />
               </div>
             </FormSection>
-          </div>
-        </FormColumn>
-      </WideFormBody>
-      {spec.inUse.ordered && (
-        <form.Subscribe selector={(st) => st.values}>
-          {(values) => {
-            const count = componentCount.current;
-            const changes = specChanges(
-              designBefore(spec, form.options.defaultValues ?? values, values, count),
-              designOf(spec, values, combination, count),
-            );
-            return (
-              changes.asks.length > 0 && (
-                <InPlaceNotice
-                  spec={spec}
-                  changes={changes}
-                  reason={reason}
-                  onReason={setReason}
-                  onNewVersion={
-                    canRaise
-                      ? () => {
-                          asNewVersion.current = true;
-                          void form.handleSubmit().finally(() => {
-                            asNewVersion.current = false;
-                          });
-                        }
-                      : null
-                  }
-                />
-              )
-            );
-          }}
-        </form.Subscribe>
-      )}
-      <WideFormFooter
-        error={
-          (edit.notice || formError) && (
-            <div className="grid gap-2">
-              {edit.notice}
-              <Refusal message={formError} plain />
+
+            <div className="min-w-0 xl:col-span-2 min-[106rem]:col-span-1">
+              <FormSection title="Notes">
+                <div className="grid gap-x-7 gap-y-2.5 compact:gap-y-2 @[40rem]:grid-cols-2">
+                  <Area
+                    name="jobNotes"
+                    label="Job notes"
+                    description="Printed on every job sheet: keep them short, for the floor."
+                  />
+                  <Area
+                    name="specialRequirements"
+                    label="Special requirements"
+                    description="Printed on the job sheet."
+                  />
+                  <Area
+                    name="internalNotes"
+                    label="Internal notes"
+                    description="For the office, never printed. A converted quote's details go here."
+                  />
+                  <Area
+                    name="externalNotes"
+                    label="Notes for the customer"
+                    description="Shown on the quotation."
+                  />
+                </div>
+              </FormSection>
             </div>
-          )
-        }
-      >
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <form.AppForm>
+          </FormColumn>
+        </WideFormBody>
+        {spec.inUse.ordered && (
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => {
+              const { changes } = changesOf(values);
+              return (
+                changes.asks.length > 0 && (
+                  <InPlaceNotice
+                    spec={spec}
+                    changes={changes}
+                    reason={reason}
+                    onReason={setReason}
+                    onNewVersion={
+                      canRaise
+                        ? () => {
+                            asNewVersion.current = true;
+                            void form.handleSubmit().finally(() => {
+                              asNewVersion.current = false;
+                            });
+                          }
+                        : null
+                    }
+                  />
+                )
+              );
+            }}
+          </form.Subscribe>
+        )}
+        <WideFormFooter
+          error={
+            (edit.notice || refusal) && (
+              <div className="grid gap-2">
+                {edit.notice}
+                <Refusal message={refusal} plain />
+              </div>
+            )
+          }
+        >
+          <Button variant="outline" onClick={onDone}>
+            Cancel
+          </Button>
           <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </WideFormFooter>
+        </WideFormFooter>
+      </form.AppForm>
     </form>
   );
 }
@@ -1877,29 +1442,12 @@ function StyleComponentFields({
   readonly onCount: (count: number | null) => void;
   readonly children: (components: ReadonlyArray<StyleComponent>) => ReactNode;
 }) {
-  if (styleId === null) return <NoComponents onCount={onCount} />;
-  return <LoadedComponents styleId={styleId} onCount={onCount} render={children} />;
-}
-
-function NoComponents({ onCount }: { readonly onCount: (count: number) => void }) {
-  useEffect(() => onCount(0), [onCount]);
-  return null;
-}
-
-function LoadedComponents({
-  styleId,
-  onCount,
-  render,
-}: {
-  readonly styleId: number;
-  readonly onCount: (count: number | null) => void;
-  readonly render: (components: ReadonlyArray<StyleComponent>) => ReactNode;
-}) {
-  const result = useAtomValue(styleAtom(styleId));
-  const loaded = AsyncResult.isSuccess(result);
-  const components = loaded ? result.value.components : [];
-  useEffect(() => onCount(loaded ? components.length : null), [onCount, loaded, components.length]);
-  return <>{render(components)}</>;
+  const style = useAtomValue(queryIf(styleId !== null, () => styleAtom(styleId ?? 0)));
+  const components =
+    styleId === null ? [] : AsyncResult.isSuccess(style) ? style.value?.components : undefined;
+  const count = components?.length ?? null;
+  useEffect(() => onCount(count), [onCount, count]);
+  return children(components ?? []);
 }
 
 /** The first message of a field's errors (strings or Standard Schema issues). */
@@ -1911,72 +1459,40 @@ const fieldError = (errors: ReadonlyArray<unknown>): string | undefined => {
   return undefined;
 };
 
-/** What the blank is worked out from. */
-interface BlankInputs {
-  readonly styleId: string;
-  readonly length: string;
-  readonly width: string;
-  readonly depth: string;
-  readonly glueFlap: string;
-}
+/** What the blank, scores and sheet are, and are worked out from. */
+const WORKED_FROM = [
+  "styleId",
+  "length",
+  "width",
+  "depth",
+  "glueFlap",
+  "blankWidth",
+  "blankLength",
+  "millScores",
+  "crossScores",
+  "numberOutDeckle",
+  "numberOutChop",
+  "trimDeckle",
+  "trimChop",
+  "dieCutType",
+  "dieWidth",
+  "dieLength",
+  "sheetDeckle",
+  "sheetChop",
+  "boardSource",
+  "blankManual",
+  "scoresManual",
+  "sheetManual",
+] as const;
+type BlankValues = Pick<SpecDesignValue, (typeof WORKED_FROM)[number]>;
 
-/** The form values the blank, scores and sheet are kept in step with. */
-interface BlankValues extends BlankInputs {
-  readonly blankWidth: string;
-  readonly blankLength: string;
-  readonly millScores: ReadonlyArray<string>;
-  readonly crossScores: ReadonlyArray<string>;
-  readonly numberOutDeckle: number | undefined;
-  readonly numberOutChop: number | undefined;
-  readonly trimDeckle: string;
-  readonly trimChop: string;
-  readonly dieCutType: string;
-  readonly dieWidth: string;
-  readonly dieLength: string;
-  readonly sheetDeckle: string;
-  readonly sheetChop: string;
-  readonly boardSource: string;
-  readonly blankManual: boolean | null;
-  readonly scoresManual: boolean | null;
-  readonly sheetManual: boolean | null;
-}
+const numberUpOf = (v: BlankValues) => (v.numberOutDeckle ?? 1) * (v.numberOutChop ?? 1);
 
-/** Only what the blank, scores and sheet come from, out of the whole form's values. */
-const blankValuesOf = (v: BlankValues): BlankValues => ({
-  styleId: v.styleId,
-  length: v.length,
-  width: v.width,
-  depth: v.depth,
-  glueFlap: v.glueFlap,
-  blankWidth: v.blankWidth,
-  blankLength: v.blankLength,
-  millScores: v.millScores,
-  crossScores: v.crossScores,
-  numberOutDeckle: v.numberOutDeckle,
-  numberOutChop: v.numberOutChop,
-  trimDeckle: v.trimDeckle,
-  trimChop: v.trimChop,
-  dieCutType: v.dieCutType,
-  dieWidth: v.dieWidth,
-  dieLength: v.dieLength,
-  sheetDeckle: v.sheetDeckle,
-  sheetChop: v.sheetChop,
-  boardSource: v.boardSource,
-  blankManual: v.blankManual,
-  scoresManual: v.scoresManual,
-  sheetManual: v.sheetManual,
-});
-
-type Settable =
-  | "blankWidth"
-  | "blankLength"
-  | "millScores"
-  | "crossScores"
-  | "sheetDeckle"
-  | "sheetChop"
-  | "blankManual"
-  | "scoresManual"
-  | "sheetManual";
+/** The die's size, when the item is cut by one that has one. */
+const dieOf = (v: BlankValues) => {
+  const die = sizeOf(v.dieWidth, v.dieLength);
+  return cutsFromDie(v.dieCutType) && die.width16ths > 0 && die.length16ths > 0 ? die : null;
+};
 
 /**
  * The press sheet worked out: a full or partial die cut with a die size runs on the die size
@@ -1984,38 +1500,35 @@ type Settable =
  * the number out plus trim (a box with die-cut features has no trim, so runs on its blank). An
  * item cut from stock board runs on the stock board's sheet (its sizes left blank).
  */
-type SheetCalc =
-  | { readonly kind: "stock" }
-  | { readonly kind: "blank"; readonly deckle16ths: number; readonly chop16ths: number }
-  | { readonly kind: "none" };
+type SheetCalc = { readonly kind: "stock" | "none" } | ({ readonly kind: "blank" } & SheetDims);
 
 const sheetCalcOf = (v: BlankValues): SheetCalc => {
   if (v.boardSource === "stock") return { kind: "stock" };
-  const dieW = sixteenths(v.dieWidth);
-  const dieL = sixteenths(v.dieLength);
-  if (cutsFromDie(v.dieCutType) && dieW > 0 && dieL > 0) {
-    return {
-      kind: "blank",
-      deckle16ths: dieW + sixteenths(v.trimDeckle),
-      chop16ths: dieL + sixteenths(v.trimChop),
-    };
-  }
-  const w = sixteenths(v.blankWidth);
-  const l = sixteenths(v.blankLength);
-  if (!(w > 0 && l > 0)) return { kind: "none" };
+  const die = dieOf(v);
+  const blank = sizeOf(v.blankWidth, v.blankLength);
+  if (die === null && !(blank.width16ths > 0 && blank.length16ths > 0)) return { kind: "none" };
+  const trim = sizeOf(v.trimDeckle, v.trimChop);
+  const cut = die ?? {
+    width16ths: blank.width16ths * Math.max(1, v.numberOutDeckle ?? 1),
+    length16ths: blank.length16ths * Math.max(1, v.numberOutChop ?? 1),
+  };
   return {
     kind: "blank",
-    deckle16ths: w * Math.max(1, v.numberOutDeckle ?? 1) + sixteenths(v.trimDeckle),
-    chop16ths: l * Math.max(1, v.numberOutChop ?? 1) + sixteenths(v.trimChop),
+    width16ths: cut.width16ths + trim.width16ths,
+    length16ths: cut.length16ths + trim.length16ths,
   };
 };
 
-const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) => {
-  const typed = parseScores(rows);
-  return (
-    typed !== undefined && typed.length === parts.length && typed.every((p, i) => p === parts[i])
-  );
+/** The sheet typed in, else the one worked out; null when it isn't known here. */
+const runsOnSheet = (v: BlankValues): SheetDims | null => {
+  const typed = sizeOf(v.sheetDeckle, v.sheetChop);
+  if (typed.width16ths > 0 && typed.length16ths > 0) return typed;
+  const calc = sheetCalcOf(v);
+  return calc.kind === "blank" ? calc : null;
 };
+
+const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) =>
+  same(parseScoreRows(rows), parts);
 
 /**
  * Keeps the blank, scores and press sheet in step with the box: each that is not typed over
@@ -2033,125 +1546,107 @@ function BlankSync({
   values: all,
   calc,
   held,
-  set: write,
+  put,
 }: {
-  readonly values: BlankValues;
+  readonly values: SpecDesignValue;
   readonly calc: SpecBlankCalc | null;
   readonly held: boolean;
-  readonly set: (name: Settable, value: unknown) => void;
+  readonly put: (values: Partial<BlankValues>) => void;
 }) {
-  const values = blankValuesOf(all);
+  const values: BlankValues = pick(all, WORKED_FROM);
   const sheet = sheetCalcOf(values);
-  const key = JSON.stringify([values, calc, sheet]);
   // What the item had when the sheet opened: an item with no blank yet takes the calculation.
-  const initial = useRef(values);
-  const noBlank =
-    sixteenths(initial.current.blankWidth) === 0 && sixteenths(initial.current.blankLength) === 0;
-  const noScores =
-    initial.current.millScores.length === 0 && initial.current.crossScores.length === 0;
+  const initial = useRef(values).current;
+  const noBlank = sixteenths(initial.blankWidth) === 0 && sixteenths(initial.blankLength) === 0;
+  const noScores = initial.millScores.length === 0 && initial.crossScores.length === 0;
   // The values as the item had them, with the flags still null set as this worked them out.
   const settled = useRef(values);
   const moved = useRef(false);
-  const set = (name: Settable, value: unknown) => {
-    settled.current = { ...settled.current, [name]: value };
-    write(name, value);
-  };
+  // One thing at a time: what is set comes back as new values, and the next follows from them.
   useEffect(() => {
-    if (JSON.stringify(values) !== JSON.stringify(settled.current)) moved.current = true;
+    const set = (next: Partial<BlankValues>) => {
+      settled.current = { ...settled.current, ...next };
+      put(next);
+    };
+    if (!same(values, settled.current)) moved.current = true;
     if (calc === null) return;
     const still = held && !moved.current;
-    const blank = calc.blank;
+    const { blank, scores } = calc;
     // What the last style or size gave, worked out and not typed, is no longer this box's.
-    const restyled = values.styleId !== initial.current.styleId;
-    const unsized = !(sixteenths(values.length) > 0 && sixteenths(values.width) > 0);
-    if (
+    const stale =
       !still &&
+      (values.styleId !== initial.styleId ||
+        !(sixteenths(values.length) > 0 && sixteenths(values.width) > 0));
+    if (
+      stale &&
       blank === null &&
       values.blankManual === false &&
-      (restyled || unsized) &&
       (values.blankWidth !== "" || values.blankLength !== "")
     ) {
-      set("blankWidth", "");
-      set("blankLength", "");
-      return;
+      return set({ blankWidth: "", blankLength: "" });
     }
     if (
-      !still &&
-      calc.scores === null &&
+      stale &&
+      scores === null &&
       values.scoresManual === false &&
-      (restyled || unsized) &&
       values.millScores.length + values.crossScores.length > 0
     ) {
-      set("millScores", []);
-      set("crossScores", []);
-      return;
+      return set({ millScores: [], crossScores: [] });
     }
     if (blank) {
-      const same =
-        sixteenths(values.blankWidth) === blank.width16ths &&
-        sixteenths(values.blankLength) === blank.length16ths;
-      if (values.blankManual === null) {
-        set("blankManual", !(same || noBlank));
-        return;
-      }
-      if (!still && values.blankManual === false && !same) {
-        set("blankWidth", sixteenthsText(blank.width16ths));
-        set("blankLength", sixteenthsText(blank.length16ths));
-        return;
+      const matches = same(sizeOf(values.blankWidth, values.blankLength), {
+        width16ths: blank.width16ths,
+        length16ths: blank.length16ths,
+      });
+      if (values.blankManual === null) return set({ blankManual: !(matches || noBlank) });
+      if (!still && !values.blankManual && !matches) {
+        return set({
+          blankWidth: sixteenthsText(blank.width16ths),
+          blankLength: sixteenthsText(blank.length16ths),
+        });
       }
     }
-    const scores = calc.scores;
     if (scores) {
-      const same =
+      const matches =
         sameScores(values.millScores, scores.mill) && sameScores(values.crossScores, scores.cross);
       if (values.scoresManual === null) {
-        set("scoresManual", !(same || (noBlank && noScores)));
-        return;
+        return set({ scoresManual: !(matches || (noBlank && noScores)) });
       }
       // Calculated scores add up to the calculated blank, so they wait while it is typed over.
-      if (!still && values.scoresManual === false && values.blankManual !== true && !same) {
-        set("millScores", scores.mill.map(sixteenthsText));
-        set("crossScores", scores.cross.map(sixteenthsText));
-        return;
+      if (!still && !values.scoresManual && values.blankManual !== true && !matches) {
+        return set({ millScores: scoreRows(scores.mill), crossScores: scoreRows(scores.cross) });
       }
     }
-    const deckle = sixteenths(values.sheetDeckle);
-    const chop = sixteenths(values.sheetChop);
+    if (sheet.kind === "none") return;
+    const typed = sizeOf(values.sheetDeckle, values.sheetChop);
+    const none = typed.width16ths === 0 && typed.length16ths === 0;
+    const want = sheet.kind === "blank" ? sheet : { width16ths: 0, length16ths: 0 };
+    const matches = typed.width16ths === want.width16ths && typed.length16ths === want.length16ths;
+    if (values.sheetManual === null) return set({ sheetManual: !(none || matches) });
     // No sheet recorded: the job already runs on the worked-out one, so nothing is written,
     // except a die cut's press sheet, which the job sheet could not work out the same way: the
     // die size plus trim, or a box with die-cut features' blank (Trello card 101).
-    const none = deckle === 0 && chop === 0;
-    if (sheet.kind === "none") return;
-    const recorded =
-      (cutsFromDie(values.dieCutType) &&
-        sixteenths(values.dieWidth) > 0 &&
-        sixteenths(values.dieLength) > 0) ||
-      values.dieCutType === "features";
-    const want = sheet.kind === "blank" ? sheet : { deckle16ths: 0, chop16ths: 0 };
-    const matches = deckle === want.deckle16ths && chop === want.chop16ths;
-    const same = (none && !recorded) || matches;
-    if (values.sheetManual === null) {
-      set("sheetManual", !(none || matches));
-      return;
+    const recorded = dieOf(values) !== null || values.dieCutType === "features";
+    if (!still && !values.sheetManual && !matches && (!none || recorded)) {
+      set({
+        sheetDeckle: sixteenthsText(want.width16ths),
+        sheetChop: sixteenthsText(want.length16ths),
+      });
     }
-    if (!still && values.sheetManual === false && !same) {
-      set("sheetDeckle", sixteenthsText(want.deckle16ths));
-      set("sheetChop", sixteenthsText(want.chop16ths));
-    }
-  }, [key]);
+  }, [JSON.stringify([values, calc, sheet])]);
   return null;
 }
 
 /** With no press sheet recorded: the sheet the job runs on. */
 function SheetFollows({ values }: { readonly values: BlankValues }) {
-  const sheet = useMemo(() => sheetCalcOf(values), [values]);
+  const sheet = sheetCalcOf(values);
   if (sixteenths(values.sheetDeckle) > 0 || sixteenths(values.sheetChop) > 0) return null;
   if (sheet.kind === "none") return null;
   return (
     <p className="text-muted-foreground text-xs" data-testid="sheet-follows">
-      {sheet.kind === "stock"
-        ? "No sheet recorded: the job runs on the stock board's sheet."
-        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, ${cutsFromDie(values.dieCutType) && sixteenths(values.dieWidth) > 0 ? "the finished size plus trim" : "the blank times the number out plus trim"}.`}
+      {sheet.kind === "blank"
+        ? `No sheet recorded: the job runs on ${formatSixteenths(sheet.width16ths)} × ${formatSixteenths(sheet.length16ths)}, ${cutsFromDie(values.dieCutType) && sixteenths(values.dieWidth) > 0 ? "the finished size plus trim" : "the blank times the number out plus trim"}.`
+        : "No sheet recorded: the job runs on the stock board's sheet."}
     </p>
   );
 }

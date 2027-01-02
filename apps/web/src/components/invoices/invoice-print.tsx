@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
-import { PdfView, usePdf } from "@/components/pdf/document-view";
+import { PdfView, useMadePdf } from "@/components/pdf/pdf-view";
 import { PrintNotice } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -168,7 +168,7 @@ export function InvoicesPrint({
     signedBol && maySee && input !== null && !proofsFailed
       ? loaded.filter((i) => i.despatchNo !== null && !input.proofs.has(i.despatchNo))
       : [];
-  const pdf = usePdf(input, makeInvoicePdf);
+  const pdf = useMadePdf(input, makeInvoicePdf);
   const title =
     titleOverride ??
     (single !== null

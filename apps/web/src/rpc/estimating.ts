@@ -1,47 +1,27 @@
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Estimating master data: board grades with their supplier prices, and styles with their
- * standard route. Every query here registers `estimatingKey` and every mutation passes it, so
- * the grade list, the supplier prices (also on the supplier record) and the open style refresh
- * after a save.
- */
+/** Board grades, their supplier prices, and styles. Every mutation passes this key. */
 export const estimatingKey = "estimating";
 
-export const materialsAtom = (query: {
-  readonly search?: string;
-  readonly fluteCode?: string;
-  readonly includeInactive?: boolean;
-}) => RlOneClient.query("listMaterials", query, { reactivityKeys: [estimatingKey] });
+const query = queriesOf(estimatingKey);
 
-export const supplierMaterialsAtom = (query: {
-  readonly materialId?: number;
-  readonly supplierCode?: string;
-  readonly includeInactive?: boolean;
-}) => RlOneClient.query("listSupplierMaterials", query, { reactivityKeys: [estimatingKey] });
+export const materialsAtom = (filter: Payload<"listMaterials">) => query("listMaterials", filter);
+
+export const supplierMaterialsAtom = (filter: Payload<"listSupplierMaterials">) =>
+  query("listSupplierMaterials", filter);
 
 /** Who each grade is bought from first (Setup > Board grades > Preferred suppliers). */
-export const boardSupplierRulesAtom = RlOneClient.query("listBoardSupplierRules", undefined, {
-  reactivityKeys: [estimatingKey],
-});
+export const boardSupplierRulesAtom = query("listBoardSupplierRules");
 export const saveBoardSupplierRuleAtom = RlOneClient.mutation("saveBoardSupplierRule");
 export const removeBoardSupplierRuleAtom = RlOneClient.mutation("removeBoardSupplierRule");
 
-export const stylesAtom = (query: {
-  readonly fluteCode?: string;
-  readonly includeRetired?: boolean;
-}) => RlOneClient.query("listStyles", query, { reactivityKeys: [estimatingKey] });
+export const stylesAtom = (filter: Payload<"listStyles">) => query("listStyles", filter);
 
-export const styleAtom = (id: number) =>
-  RlOneClient.query("getStyle", { id }, { reactivityKeys: [estimatingKey] });
+export const styleAtom = (id: number) => query("getStyle", { id });
 
 export const flutesAtom = RlOneClient.query("listFlutes", {});
 
-/** Operation codes a route step can carry. */
-export const operationCodesAtom = RlOneClient.query("listReferenceCodes", {
-  kind: "operation_code",
-  // Every code, not the first page of 100.
-});
+export const operationCodesAtom = codesQuery("operation_code");
 
 export const createMaterialAtom = RlOneClient.mutation("createMaterial");
 export const updateMaterialAtom = RlOneClient.mutation("updateMaterial");

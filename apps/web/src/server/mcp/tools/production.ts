@@ -1,11 +1,10 @@
 import { mondayOf } from "../../../components/planning/model.ts";
 import { addDays } from "../../../lib/format.ts";
-import { CONFIRM, type McpTool, PAGE, readTool, type ToolCaller, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, type ToolCaller, writeTool } from "../tool.ts";
 
 /** The last seven days: what a report covers when no range is given. */
 const lastWeek = ({ today }: ToolCaller) => ({ from: addDays(today, -6), to: today });
 
-/** Jobs, the plan, machines and crew, production reports, dies and plates. */
 export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listWorksOrders", {
     title: "Find jobs",
@@ -22,7 +21,6 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "stock; search matches job or order number, customer, part number or description. " +
       "50 rows unless limit; page with offset. operationsBrief lists today's overdue jobs and " +
       "sheets in one call.",
-    defaults: { limit: PAGE },
   }),
   readTool("getWorksOrder", {
     title: "Get a job",
@@ -49,7 +47,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       'plannedOn. "in_stock" lists jobs that can run, with those that need no board and those ' +
       "brought over from the old system. Free stock is not reserved, so the same sheets can show " +
       "against several jobs. Narrow with customerCode, orderNo (one sales order) or dates; 50 rows unless limit.",
-    defaults: ({ today }) => ({ dueTo: addDays(today, 14), limit: PAGE }),
+    defaults: ({ today }) => ({ dueTo: addDays(today, 14) }),
   }),
   readTool("stockOnOrder", {
     title: "Stock on order and the jobs waiting",
@@ -223,10 +221,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "date is locked or pushLater is false; earlier steps and other jobs stay. lock: true " +
       "stops later pushes moving this step. It does not check capacity or the due date: try " +
       "planWhatIf first. Refused on a finished step, a closed job or a step a supplier does. " +
-      "To change its machine or its place in the day, use moveOperation." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "To change its machine or its place in the day, use moveOperation.",
   }),
   writeTool("moveOperation", {
     title: "Move a step to another machine or place",
@@ -237,19 +232,13 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "and it is refused once the step has bookings. position is 0 for first; left out, it " +
       "goes last, and the other steps on that line that day are renumbered round it. The job's " +
       "later steps are pushed as planOperation does, locked ones left alone; bringLater: true " +
-      "also brings them forward to follow straight on. Try planWhatIf first." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "also brings them forward to follow straight on. Try planWhatIf first.",
   }),
   writeTool("unplanOperation", {
     title: "Take a step off the plan",
     description:
       "Takes one step off the plan: it loses its day, run order and date lock and waits with " +
-      "the unplanned steps. The job's other steps keep their days." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "the unplanned steps. The job's other steps keep their days.",
   }),
   writeTool("replanWorksOrder", {
     title: "Re-plan a job's dates",
@@ -261,10 +250,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "move earlier as well as later. Locked " +
       "dates stay and the steps after them follow on. Other jobs stay. It does not check " +
       "capacity or the due date: compare the last step's plannedOn with the due date and say " +
-      "so if it is late." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "so if it is late.",
   }),
   writeTool("rescheduleArrears", {
     title: "Move late steps to a day",
@@ -275,21 +261,16 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "unless locked; a late step itself moves even if its date is locked. Run planArrears " +
       "first and pass operationIds for the ones agreed: left out, it moves every one of them. " +
       "It does not check capacity. Answers moved, the steps as they are now, and undo, what they " +
-      "were." +
-      CONFIRM,
+      "were.",
     defaults: ({ today }) => ({ before: today }),
-    destructive: true,
-    idempotent: true,
   }),
   writeTool("acceptPlanSuggestions", {
     title: "Plan steps on their suggested days",
     description:
       "Plans the steps in operationIds on the days RL One suggests now (show planSuggestions " +
       "first). Steps already planned, finished or no longer suggested are skipped, and nothing " +
-      "already planned moves. Returns what it planned." +
-      CONFIRM,
+      "already planned moves. Returns what it planned.",
     destructive: false,
-    idempotent: true,
   }),
   writeTool("updateWorksOrder", {
     title: "Change a job",
@@ -300,10 +281,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "read it first and keep what should stay. A new quantity becomes the planned quantity of " +
       "every step not complete. Nothing else follows: the sales order line keeps its own " +
       "quantity and due date, board on order is not changed, and planned days stay (then use " +
-      "replanWorksOrder). Refused once the job is complete or cancelled." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "replanWorksOrder). Refused once the job is complete or cancelled.",
   }),
   readTool("listTooling", {
     title: "Find dies and plates",
@@ -327,7 +305,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "each type's code (what createTooling's dieType takes), name, order, whether it is " +
       "retired (no longer picked for a die) and how many dies in use have it.",
   }),
-  writeTool("createTooling", {
+  addTool("createTooling", {
     title: "Add a die or plate",
     description:
       "Adds a cutting die (kind die) or print plate set (kind plate) to the tooling register. " +
@@ -336,71 +314,50 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "(up to 6 ink colours). length16ths and width16ths are the sheet or plate size in " +
       "sixteenths of an inch (0 = not recorded). location is where it is kept, e.g. " +
       '"Shelf 12 B". condition is good (default), worn or damaged, with conditionNote. ' +
-      "Specs name their die and plate by number, so use the number the specs use." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "Specs name their die and plate by number, so use the number the specs use.",
   }),
   writeTool("linkToolingSpec", {
     title: "Name a die or plate on an item",
     description:
       "Names the die or plate (id, from listTooling) on an item (specNo) with linked true: the " +
       "item's current version's die reference (or print reference, for a plate) becomes the " +
-      "tool's number. With linked false it clears that reference, if it names this tool." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "tool's number. With linked false it clears that reference, if it names this tool.",
   }),
   writeTool("updateTooling", {
     title: "Change a die or plate",
     description:
       "Changes a die or plate by its id (from listTooling): only the fields sent change. Fields " +
       "as for createTooling. Renumbering it (number) does not change the specs that name the " +
-      "old number. Setting a condition on a retired tool puts it back in use." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "old number. Setting a condition on a retired tool puts it back in use.",
   }),
   writeTool("retireTooling", {
     title: "Retire a die or plate",
     description:
       "Retires a die or plate by its id: it stays on record but is no longer in use. note says " +
       "why (worn out, scrapped, returned to the customer) and replaces its condition note. " +
-      "Check first which specs use it (listTooling or getTooling): they keep naming it." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "Check first which specs use it (listTooling or getTooling): they keep naming it.",
   }),
   writeTool("holdWorksOrder", {
     title: "Put a job on hold",
     description:
       "Holds an open job (woNo) with a reason, so the floor can't start it. A timer already " +
       "running carries on, and the job keeps its place in the plan. Holding a held job changes " +
-      "its reason." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "its reason.",
   }),
   writeTool("releaseWorksOrder", {
     title: "Take a job off hold",
-    description: `Lets the floor start a held job (woNo) again.${CONFIRM}`,
-    destructive: true,
-    idempotent: true,
+    description: "Lets the floor start a held job (woNo) again.",
   }),
   writeTool("flagToolingRepair", {
     title: "Say a die or plate needs repair",
     description:
       "Marks a die or plate (id from listTooling) as needing repair, with note: what is wrong. " +
       "Orders, jobs and purchasing that need it then warn about it. Flagging it again changes the " +
-      "note." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "note.",
   }),
   writeTool("markToolingRepaired", {
     title: "Say a die or plate is repaired",
-    description: `Clears a die's or plate's repair flag, with how it was put right.${CONFIRM}`,
-    destructive: true,
+    description: "Clears a die's or plate's repair flag, with how it was put right.",
     idempotent: false,
   }),
   readTool("listFloorProblems", {
@@ -414,9 +371,6 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
     title: "Answer a shop floor problem",
     description:
       "Answers a problem (problemId from listFloorProblems): status seen (someone has it) or " +
-      "fixed, with a short reply the tablet shows. A fixed one can't be answered again." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "fixed, with a short reply the tablet shows. A fixed one can't be answered again.",
   }),
 ];

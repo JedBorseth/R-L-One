@@ -10,11 +10,9 @@ import { StatusBadge } from "@/components/status-badge";
 import { dateTime, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partStocktakesAtom } from "@/rpc/stocktakes";
+import { signed } from "./stocktake-sheets";
 
 const LIMIT = 50;
-
-const signed = (value: number | null) =>
-  value === null ? "—" : value > 0 ? `+${qty(value)}` : qty(value);
 
 const columns: ReadonlyArray<Column<PartStocktake>> = [
   {
