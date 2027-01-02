@@ -1,16 +1,13 @@
 import {
   Code,
-  type InvalidState,
   type IsoDate,
   inchesText,
   MAX_REQUEST_SUPPLIERS,
-  type NotFound,
   type PurchaseOrderSendMethod,
   SupplierRequest,
   type SupplierRequestBreakInput,
   type SupplierRequestItemInput,
   type SupplierRequestStatus,
-  type UnknownReference,
   type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -83,8 +80,6 @@ const priceUnitOf = (b: SupplierRequestBreakInput) =>
   b.priceUnitCode === undefined || b.priceUnitCode === (b.unitCode ?? "EAC")
     ? null
     : b.priceUnitCode;
-
-type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
 
 const STATUS = `(CASE WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
                       WHEN r.replied_on IS NOT NULL THEN 'replied'

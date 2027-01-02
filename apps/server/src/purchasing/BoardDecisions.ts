@@ -11,11 +11,9 @@ import {
   type DecideBoardSourcingInput,
   dateText,
   describePartNo,
-  type InvalidState,
   type IssueDecidedBoardInput,
   inchesText,
   type MaterialIssue,
-  type NotFound,
   otherComponentName,
   partitionsOnSheet,
   permissionsFor,
@@ -26,7 +24,6 @@ import {
   StockBoardSheet,
   UnknownReference,
   type UseStockBoardInput,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -62,8 +59,6 @@ export interface ListBoardDecisionsInput {
   readonly woNo?: number;
   readonly includeClosed?: boolean;
 }
-
-type DecideErrors = NotFound | InvalidState | UnknownReference | ValidationFailed;
 
 const DecisionRow = Schema.Struct({
   ...BoardDecision.fields,

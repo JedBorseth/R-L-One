@@ -2,11 +2,9 @@ import {
   answeredLine,
   boardLineValue,
   boardPerMsf,
-  type InvalidState,
   type IsoDate,
   itemNumber,
   type NewPurchaseOrderLine,
-  type NotFound,
   type RequestOrderType,
   type SupplierRequestBreak,
   SupplierRequestChoice,
@@ -15,7 +13,6 @@ import {
   sheetFt2Of,
   unitCount,
   unitPer,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -54,8 +51,6 @@ interface Bought {
   readonly partId: number | null;
   readonly problem: string | null;
 }
-
-type Refused = NotFound | InvalidState | ValidationFailed;
 
 /**
  * Buying at the prices a supplier gave (domain SupplierRequest.ts): what each one would order,

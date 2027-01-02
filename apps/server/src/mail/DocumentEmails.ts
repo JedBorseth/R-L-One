@@ -8,10 +8,7 @@ import {
   emailedAcknowledgementsName,
   emailedPurchaseOrdersName,
   Forbidden,
-  type InvalidState,
   InvoiceStatus,
-  type NotFound,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -77,8 +74,6 @@ interface Emailed {
   readonly numbers: ReadonlyArray<number>;
   readonly customerCode?: string;
 }
-type SendErrors = NotFound | InvalidState | ValidationFailed | Forbidden;
-type Sending = Effect.Effect<DocumentEmail, SendErrors, CurrentUser>;
 
 const rowsOf = <S extends Schema.Top>(schema: S) =>
   Schema.decodeUnknownEffect(Schema.Array(schema));

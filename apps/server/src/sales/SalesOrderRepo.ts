@@ -1,6 +1,5 @@
 import {
   type AddOrderLineInput,
-  type BelowMinimumOrderValue,
   businessDate,
   type CancelLineBoardPo,
   type CancelLineBoughtInPo,
@@ -13,7 +12,6 @@ import {
   dateText,
   type EnterSalesOrderInput,
   Forbidden,
-  type InvalidState,
   IsoDate,
   type ItemChangePrice,
   ItemNo,
@@ -22,7 +20,6 @@ import {
   type ListOrdersWithPoInput,
   type ListOutdatedOrderLinesInput,
   type ListSalesOrdersInput,
-  type NotFound,
   OrderLineItemChanged,
   OrderLineItemChangePreview,
   OrderLinePriceChange,
@@ -44,10 +41,8 @@ import {
   type SalesOrderType,
   type SetOrderChargesInput,
   type salesOrderSorts,
-  type UnknownReference,
   type UpdateOrderLineInput,
   type UpdateSalesOrderInput,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import { LINE_INSTRUCTION_LABELS } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
@@ -599,13 +594,6 @@ export interface ChosenPrice {
   /** How many of the item the whole order takes, when its other lines are not all placed yet. */
   readonly orderQuantity?: number | undefined;
 }
-
-type LineError =
-  | NotFound
-  | InvalidState
-  | ValidationFailed
-  | UnknownReference
-  | BelowMinimumOrderValue;
 
 /**
  * Sales orders and their lines and charges. Converting a quote (`createFromSpec`) and adding

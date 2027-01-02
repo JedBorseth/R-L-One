@@ -459,25 +459,6 @@ export interface RouteAccess {
   readonly anyTime?: boolean;
 }
 
-/** An item to create: its design, whose it is, and where it came from. */
-type NewItem = SpecDesignPatch & {
-  readonly customerCode: string;
-  readonly route?: ReadonlyArray<SpecRouteOpInput>;
-  /** The number of the quote the item comes from, which it takes. */
-  readonly quoted?: QuotedItem;
-  /** The item was read from an old file by AI. */
-  readonly aiConversion?: AiConversionInput;
-  /** Price per pallet; null for no pallet charge, or the last version's when there is one. */
-  readonly palletPrice?: number | null;
-};
-
-type StatusChange = SpecRef & {
-  readonly status: SpecStatus;
-  readonly lostReasonCode?: string;
-  /** With `approved`: also move the free stock of the version before it to this one. */
-  readonly transferStock?: boolean;
-};
-
 /** Specs, their versions, prices, routes, charges, status and samples. */
 export class SpecRepo extends Context.Service<SpecRepo>()("rl-one/specs/SpecRepo", {
   make: Effect.gen(function* () {

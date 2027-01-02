@@ -13,7 +13,6 @@ import {
   GoodsReceiptLine,
   GoodsReceiptSummary,
   HOME_CURRENCY,
-  type InvalidState,
   type IsoDate,
   ItemNo,
   isBeyondOverReceiptTolerance,
@@ -23,7 +22,6 @@ import {
   LB_PER_TON,
   maxReceivableQty,
   type NewPurchaseOrderLine,
-  type NotFound,
   NotLatestSpecVersion,
   OverReceiptRefused,
   type PagePurchaseOrdersInput,
@@ -54,8 +52,6 @@ import {
   StockPartKind,
   type ToolingLineInput,
   type ToolingReceiptInput,
-  type UnknownReference,
-  type ValidationFailed,
   withoutItemCode,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -286,10 +282,6 @@ export interface ListPurchaseFollowUpsInput extends Page {
   readonly supplierCode?: string;
   readonly openOnly?: boolean;
 }
-
-type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
-/** Adding a line can also stop at an older spec version (stocked-product lines). */
-type LineErrors = Errors | NotLatestSpecVersion;
 
 /** Which PO types carry which optional line fields. */
 const takesExpenseCoding = (type: string) => type === "sundry" || type === "tooling";

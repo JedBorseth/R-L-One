@@ -22,7 +22,6 @@ import {
   type MachineAlternate,
   type MachineCapability,
   Material,
-  type NotFound,
   type SetCalendarDaysInput,
   Style,
   StyleComponent,
@@ -31,12 +30,10 @@ import {
   StyleRouteOp,
   type StyleRouteOpInput,
   SupplierMaterial,
-  type UnknownReference,
   type UpdateMachineInput,
   type UpdateMaterialInput,
   type UpdateStyleInput,
   type UpsertSupplierMaterialInput,
-  type ValidationFailed,
   wallOfFlute,
 } from "@rl-one/domain";
 import * as Arr from "effect/Array";
@@ -231,8 +228,6 @@ const isoAddDays = (day: string, days: number): string => {
 
 const rangeDays = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-type Errors = NotFound | UnknownReference | ValidationFailed;
 
 /**
  * Estimating master data: flutes, styles and their standard routes, board materials and

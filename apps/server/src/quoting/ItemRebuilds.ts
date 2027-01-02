@@ -1,17 +1,13 @@
 import {
   type ApplyItemRebuildInput,
   describePartNo,
-  type InvalidState,
   ItemRebuildPreview,
   ItemRebuildStart,
   itemNumber,
-  type NotFound,
   type QuoteTypeId,
   type RebuildSide,
   rebuildChangesSize,
   rebuildRows,
-  type UnknownReference,
-  type ValidationFailed,
 } from "@rl-one/domain";
 import { unroutedText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
@@ -59,7 +55,6 @@ interface Applied {
   /** Unstarted jobs still on an older version, which can be switched to this one. */
   readonly jobsToStart: ReadonlyArray<number>;
 }
-type ApplyError = NotFound | InvalidState | UnknownReference | ValidationFailed;
 
 /**
  * "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"): an item from before

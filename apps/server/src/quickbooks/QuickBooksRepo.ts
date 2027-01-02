@@ -47,7 +47,6 @@ const ConnectionRow = Schema.Struct({
   lastUsedAt: Schema.NullOr(Schema.Date),
   lastError: Schema.NullOr(Schema.String),
 });
-type ConnectionRow = typeof ConnectionRow.Type;
 const decodeConnection = Schema.decodeUnknownEffect(Schema.Array(ConnectionRow));
 
 const StateRow = Schema.Struct({ redirectUri: Schema.String });
