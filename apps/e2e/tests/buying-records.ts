@@ -176,9 +176,13 @@ export const boardJob = (
   });
 
 /** A customer's item bought in and kept in stock, with an order for 100, which makes its part. */
-export async function boughtInItem(rpc: Rpc, design: Parameters<typeof approvedItem>[3] = {}) {
+export async function boughtInItem(
+  rpc: Rpc,
+  design: Parameters<typeof approvedItem>[3] = {},
+  description = "ZZ bought-in tray",
+) {
   const code = await customerNamed(rpc, "ZZ Bought In");
-  const specNo = await approvedItem(rpc, code, "ZZ bought-in tray", {
+  const specNo = await approvedItem(rpc, code, description, {
     boughtIn: true,
     boughtInType: "receive_to_stock",
     ...design,

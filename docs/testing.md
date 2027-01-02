@@ -51,6 +51,8 @@ look here before writing a set-up or a locator of your own:
 | `records.ts` | Customers, approved items, orders (`orderedItem`), stock, board and mills; `closeWith(dialog, "Save")`, the press that ends a dialog |
 | `jobs.ts`, `print-helpers.ts` | Jobs to run, plan, book and print; machines and operators |
 | `shipping-helpers.ts`, `transport-helpers.ts`, `invoice-helpers.ts` | Shipments, trips, invoices and credit notes |
+| `quotes-helpers.ts` | Price books, quotes of a customer's (`customerQuote`), what is typed on a quote, and its prices read back; `markSent`, `openConvert` |
+| `buying-records.ts` | Suppliers, stock sheets, parts and locations; purchase orders raised and received; `openPo`, `openReceipt`, `openStock` |
 | `screen.ts` | What every screen has: `press`, `choose`, `fillIn`, `openDialog`, `pickAction`, `says`, `rowWith`, `panelNamed`, `savedFile` |
 | `plan-board.ts`, `tablet.ts`, `customer-helpers.ts`, `pickers.ts`, `drag.ts` | The planning board, the shop floor's tablet, a customer's page, pickers, dragging |
 | `dates.ts`, `pdf-text.ts`, `lost-answer.ts` | The plant's dates, what a PDF prints, answers that never arrive |

@@ -44,18 +44,13 @@ async function drag(page: Page, source: Locator, target: Locator, over: string) 
 test("adds a quick pick-up, drags it onto a trip, and puts a PO on the trip for pickup", async ({
   page,
   rpc,
+  newTruck,
 }) => {
   test.setTimeout(180_000);
   // On the board of its own week, a Monday is the first day after the holding lanes, on screen
   // with them whatever today is. A day past the edge makes the board scroll under the pointer.
   const day = nextMonday();
-  const truckCode = testCode().slice(0, 8);
-  await rpc.saveTruck({
-    code: truckCode,
-    name: `ZZ Stops truck ${truckCode}`,
-    floorSpots: 10,
-    maxWeightLb: 10_000,
-  });
+  const { truckCode } = await newTruck();
   const trip = await rpc.createTrip({ tripDate: day, truckCode });
   const { poNo } = await sundryPo(
     rpc,
