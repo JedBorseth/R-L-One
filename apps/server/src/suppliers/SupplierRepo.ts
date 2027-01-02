@@ -95,11 +95,15 @@ export class SupplierRepo extends Context.Service<SupplierRepo>()("rl-one/Suppli
         readIds,
         Effect.map((rows) => rows[0]!.id),
       );
-    const unlessTaken = (code: string) =>
-      Effect.catchIf(
-        (error: SqlError) => error.reason._tag === "UniqueViolation",
-        () => Effect.fail(new AlreadyExists({ entity: "Supplier", key: code })),
-      );
+    const unlessTaken =
+      (code: string) =>
+      <A>(write: Effect.Effect<A, SqlError>) =>
+        write.pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "UniqueViolation",
+            () => Effect.fail(new AlreadyExists({ entity: "Supplier", key: code })),
+          ),
+        );
     /** Deletes a contact or an address; refused with `inUse` while something refers to it. */
     const remove = Effect.fn("SupplierRepo.remove")(function* (
       table: string,

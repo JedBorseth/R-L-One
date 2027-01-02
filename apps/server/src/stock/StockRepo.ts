@@ -44,7 +44,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { specCostEach } from "../shared/specCost.ts";
 import { partPieceText, requireWhole } from "../shared/wholePieces.ts";
@@ -531,63 +531,57 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
       return yield* findPart(rows[0]!.id).pipe(Effect.orDie);
     });
 
-    const updatePart = Effect.fn("StockRepo.updatePart")(
-      function* (input: UpdatePartInput) {
-        yield* sql`SELECT id FROM parts WHERE id = ${input.id} FOR UPDATE`;
-        yield* references.check("unitCode", "unit", input.unitCode);
-        const part = yield* findPart(input.id);
-        yield* refuseChanged({ entity: "Part", key: part.partNo }, input, part);
-        const patch: Record<string, unknown> = {};
-        if (input.lbPerMsf !== undefined) {
-          if (part.kind !== "roll") {
-            return yield* invalid("Only rolls have a basis weight");
-          }
-          patch.lb_per_msf = input.lbPerMsf;
+    const updatePart = Effect.fn("StockRepo.updatePart")(function* (input: UpdatePartInput) {
+      yield* sql`SELECT id FROM parts WHERE id = ${input.id} FOR UPDATE`;
+      yield* references.check("unitCode", "unit", input.unitCode);
+      const part = yield* findPart(input.id);
+      yield* refuseChanged({ entity: "Part", key: part.partNo }, input, part);
+      const patch: Record<string, unknown> = {};
+      if (input.lbPerMsf !== undefined) {
+        if (part.kind !== "roll") {
+          return yield* invalid("Only rolls have a basis weight");
         }
-        if (input.description !== undefined) patch.description = input.description;
-        if (input.unitCode !== undefined) {
-          yield* checkUnitChange(sql, input.id, input.unitCode);
-          patch.unit_code = input.unitCode;
-        }
-        if (input.isStockBoard !== undefined) {
-          if (input.isStockBoard && part.isTrim) {
-            return yield* invalid(
-              `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
-            );
-          }
-          patch.is_stock_board = input.isStockBoard;
-        }
-        if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
-        if (input.minStock !== undefined) patch.min_stock = input.minStock;
-        if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
-        if (input.maxStock !== undefined) patch.max_stock = input.maxStock;
-        const max = input.maxStock === undefined ? part.maxStock : input.maxStock;
-        if (max !== null) {
-          if (part.kind !== "finished") {
-            return yield* invalid("Only finished parts have a maximum");
-          }
-          const level = Math.max(
-            input.minStock ?? part.minStock,
-            input.reorderLevel ?? part.reorderLevel,
-          );
-          if (max < level) {
-            return yield* invalid(
-              `The maximum must be at least the minimum and re-order level (${level})`,
-            );
-          }
-        }
-        if (input.active !== undefined) patch.active = input.active;
-        if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
-        if (Object.keys(patch).length > 0) {
-          yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
+        patch.lb_per_msf = input.lbPerMsf;
+      }
+      if (input.description !== undefined) patch.description = input.description;
+      if (input.unitCode !== undefined) {
+        yield* checkUnitChange(sql, input.id, input.unitCode);
+        patch.unit_code = input.unitCode;
+      }
+      if (input.isStockBoard !== undefined) {
+        if (input.isStockBoard && part.isTrim) {
+          return yield* invalid(
+            `${describePartNo(part.partNo)} is trim (offcuts), not a stock sheet`,
           );
         }
-        return yield* findPart(input.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+        patch.is_stock_board = input.isStockBoard;
+      }
+      if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
+      if (input.minStock !== undefined) patch.min_stock = input.minStock;
+      if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
+      if (input.maxStock !== undefined) patch.max_stock = input.maxStock;
+      const max = input.maxStock === undefined ? part.maxStock : input.maxStock;
+      if (max !== null) {
+        if (part.kind !== "finished") {
+          return yield* invalid("Only finished parts have a maximum");
+        }
+        const level = Math.max(
+          input.minStock ?? part.minStock,
+          input.reorderLevel ?? part.reorderLevel,
+        );
+        if (max < level) {
+          return yield* invalid(
+            `The maximum must be at least the minimum and re-order level (${level})`,
+          );
+        }
+      }
+      if (input.active !== undefined) patch.active = input.active;
+      if (input.warehouseUse !== undefined) patch.warehouse_use = input.warehouseUse;
+      if (Object.keys(patch).length > 0) {
+        yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.id}`;
+      }
+      return yield* findPart(input.id);
+    }, atomic(sql));
 
     const listPallets = Effect.fn("StockRepo.listPallets")(function* (input: ListPalletsInput) {
       const { limit, offset } = pageOf(input);
@@ -633,314 +627,305 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
             key: String(partId),
           });
 
-    const adjustStock = Effect.fn("StockRepo.adjustStock")(
-      function* (input: AdjustStockInput) {
-        const reasonText = input.reasonText.trim();
-        if (reasonText === "") {
-          return yield* invalid("A stock adjustment needs a reason");
-        }
-        if (input.quantityDelta === 0) {
-          return yield* invalid("The quantity change cannot be 0");
-        }
-        yield* references.checkAll([
-          ["reasonCode", "reason", input.reasonCode],
-          ["locationCode", "location", input.locationCode],
-          ["palletTypeCode", "pallet_type", input.palletTypeCode],
-        ]);
-        yield* checkMovedOn(input.movedOn, input.partId);
-        const part = yield* findPart(input.partId);
-        yield* checkShared(part, input.confirmSharedStock);
-        if (
-          input.palletId !== undefined &&
-          (input.reference !== undefined || input.worksOrderNo !== undefined)
-        ) {
+    const adjustStock = Effect.fn("StockRepo.adjustStock")(function* (input: AdjustStockInput) {
+      const reasonText = input.reasonText.trim();
+      if (reasonText === "") {
+        return yield* invalid("A stock adjustment needs a reason");
+      }
+      if (input.quantityDelta === 0) {
+        return yield* invalid("The quantity change cannot be 0");
+      }
+      yield* references.checkAll([
+        ["reasonCode", "reason", input.reasonCode],
+        ["locationCode", "location", input.locationCode],
+        ["palletTypeCode", "pallet_type", input.palletTypeCode],
+      ]);
+      yield* checkMovedOn(input.movedOn, input.partId);
+      const part = yield* findPart(input.partId);
+      yield* checkShared(part, input.confirmSharedStock);
+      if (
+        input.palletId !== undefined &&
+        (input.reference !== undefined || input.worksOrderNo !== undefined)
+      ) {
+        return yield* invalid(
+          "A reference and a job are given to a new pallet, not an existing one",
+        );
+      }
+      const note = {
+        reference: "Adjustment",
+        reasonCode: input.reasonCode ?? null,
+        reasonText,
+        movedOn: input.movedOn,
+      };
+      if (input.palletId !== undefined) {
+        const pallet = yield* ledger.lockPallet(input.palletId);
+        if (pallet.partId !== part.id) {
           return yield* invalid(
-            "A reference and a job are given to a new pallet, not an existing one",
+            `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
           );
         }
-        const note = {
-          reference: "Adjustment",
-          reasonCode: input.reasonCode ?? null,
-          reasonText,
-          movedOn: input.movedOn,
-        };
-        if (input.palletId !== undefined) {
-          const pallet = yield* ledger.lockPallet(input.palletId);
+        yield* requireWhole(part, input.quantityDelta, pallet.quantity);
+        if (input.quantityDelta < 0) {
+          yield* ledger.take({
+            ...note,
+            type: "adjustment",
+            palletId: pallet.id,
+            quantity: -input.quantityDelta,
+          });
+        } else {
+          yield* ledger.addToPallet({
+            ...note,
+            type: "adjustment",
+            palletId: pallet.id,
+            quantity: input.quantityDelta,
+          });
+        }
+        return yield* findPallet(pallet.id);
+      }
+      if (input.quantityDelta < 0) {
+        return yield* invalid("Removing stock needs the pallet to take it from");
+      }
+      yield* requireWhole(part, input.quantityDelta);
+      if (input.worksOrderNo !== undefined) yield* checkOpenJob(input.worksOrderNo);
+      const reference = input.reference?.trim();
+      const palletId = yield* ledger.receive({
+        ...note,
+        type: "adjustment",
+        partId: part.id,
+        quantity: input.quantityDelta,
+        unitCost: input.unitCost ?? (yield* newPalletCost(part, input.quantityDelta)),
+        locationCode: input.locationCode,
+        palletTypeCode: input.palletTypeCode ?? null,
+        worksOrderNo: input.worksOrderNo ?? null,
+        ...(reference ? { palletReference: reference } : {}),
+      });
+      return yield* findPallet(palletId);
+    }, atomic(sql));
+
+    const adjustPalletStock = Effect.fn("StockRepo.adjustPalletStock")(function* (
+      input: AdjustPalletStockInput,
+    ) {
+      const reasonText = input.reasonText.trim();
+      if (reasonText === "") {
+        return yield* invalid("A stock adjustment needs a reason");
+      }
+      const ids = input.pallets.map((change) => change.palletId);
+      if (new Set(ids).size !== ids.length) {
+        return yield* invalid("A pallet is listed twice");
+      }
+      const add = input.add;
+      yield* references.checkAll([
+        ["reasonCode", "reason", input.reasonCode],
+        ["locationCode", "location", add?.locationCode],
+        ["palletTypeCode", "pallet_type", add?.palletTypeCode],
+      ]);
+      yield* checkMovedOn(input.movedOn, input.partId);
+      const part = yield* findPart(input.partId);
+      yield* checkShared(part, input.confirmSharedStock);
+      const note = {
+        reference: "Adjustment",
+        reasonCode: input.reasonCode ?? null,
+        reasonText,
+        movedOn: input.movedOn,
+      };
+      let changed = 0;
+      // Lock in id order, so two adjustments of the same pallets cannot deadlock.
+      const changes = [...input.pallets].sort((a, b) => a.palletId - b.palletId);
+      yield* ledger.changeMany<ValidationFailed | InvalidState>(
+        changes.map((change) => change.palletId),
+        (pallet, i) => {
           if (pallet.partId !== part.id) {
-            return yield* invalid(
-              `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+            return Effect.fail(
+              invalid(`Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`),
             );
           }
-          yield* requireWhole(part, input.quantityDelta, pallet.quantity);
-          if (input.quantityDelta < 0) {
-            yield* ledger.take({
-              ...note,
-              type: "adjustment",
-              palletId: pallet.id,
-              quantity: -input.quantityDelta,
-            });
-          } else {
-            yield* ledger.addToPallet({
-              ...note,
-              type: "adjustment",
-              palletId: pallet.id,
-              quantity: input.quantityDelta,
-            });
+          const { was } = changes[i]!;
+          if (was !== undefined && was !== pallet.quantity) {
+            return Effect.fail(
+              invalidState(
+                "Pallet",
+                pallet.id,
+                `Pallet ${pallet.id} now holds ${pallet.quantity}, not ${was}: somebody else moved stock on it. Check it and type its quantity again`,
+              ),
+            );
           }
-          return yield* findPallet(pallet.id);
-        }
-        if (input.quantityDelta < 0) {
-          return yield* invalid("Removing stock needs the pallet to take it from");
-        }
-        yield* requireWhole(part, input.quantityDelta);
-        if (input.worksOrderNo !== undefined) yield* checkOpenJob(input.worksOrderNo);
-        const reference = input.reference?.trim();
-        const palletId = yield* ledger.receive({
-          ...note,
-          type: "adjustment",
-          partId: part.id,
-          quantity: input.quantityDelta,
-          unitCost: input.unitCost ?? (yield* newPalletCost(part, input.quantityDelta)),
-          locationCode: input.locationCode,
-          palletTypeCode: input.palletTypeCode ?? null,
-          worksOrderNo: input.worksOrderNo ?? null,
-          ...(reference ? { palletReference: reference } : {}),
-        });
-        return yield* findPallet(palletId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
-
-    const adjustPalletStock = Effect.fn("StockRepo.adjustPalletStock")(
-      function* (input: AdjustPalletStockInput) {
-        const reasonText = input.reasonText.trim();
-        if (reasonText === "") {
-          return yield* invalid("A stock adjustment needs a reason");
-        }
-        const ids = input.pallets.map((change) => change.palletId);
-        if (new Set(ids).size !== ids.length) {
-          return yield* invalid("A pallet is listed twice");
-        }
-        const add = input.add;
-        yield* references.checkAll([
-          ["reasonCode", "reason", input.reasonCode],
-          ["locationCode", "location", add?.locationCode],
-          ["palletTypeCode", "pallet_type", add?.palletTypeCode],
-        ]);
-        yield* checkMovedOn(input.movedOn, input.partId);
-        const part = yield* findPart(input.partId);
-        yield* checkShared(part, input.confirmSharedStock);
-        const note = {
-          reference: "Adjustment",
-          reasonCode: input.reasonCode ?? null,
-          reasonText,
-          movedOn: input.movedOn,
-        };
-        let changed = 0;
-        // Lock in id order, so two adjustments of the same pallets cannot deadlock.
-        const changes = [...input.pallets].sort((a, b) => a.palletId - b.palletId);
-        yield* ledger.changeMany<ValidationFailed | InvalidState>(
-          changes.map((change) => change.palletId),
-          (pallet, i) => {
-            if (pallet.partId !== part.id) {
-              return Effect.fail(
-                invalid(`Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`),
-              );
-            }
-            const { was } = changes[i]!;
-            if (was !== undefined && was !== pallet.quantity) {
-              return Effect.fail(
-                invalidState(
-                  "Pallet",
-                  pallet.id,
-                  `Pallet ${pallet.id} now holds ${pallet.quantity}, not ${was}: somebody else moved stock on it. Check it and type its quantity again`,
-                ),
-              );
-            }
-            const delta = Math.round((changes[i]!.quantity - pallet.quantity) * 100) / 100;
-            if (delta === 0) return Effect.succeed(null);
-            const parted = partPieceText(part, changes[i]!.quantity);
-            if (parted !== null) return Effect.fail(invalid(parted));
-            changed++;
-            return Effect.succeed({
-              ...note,
-              type: "adjustment" as const,
-              ...(delta < 0 ? { take: -delta } : { add: delta }),
-            });
-          },
-        );
-        if (add) {
-          yield* requireWhole(part, add.quantity);
-          if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
-          const reference = add.reference?.trim();
-          const unitCost = add.unitCost ?? (yield* newPalletCost(part, add.quantity));
-          const pallet = {
+          const delta = Math.round((changes[i]!.quantity - pallet.quantity) * 100) / 100;
+          if (delta === 0) return Effect.succeed(null);
+          const parted = partPieceText(part, changes[i]!.quantity);
+          if (parted !== null) return Effect.fail(invalid(parted));
+          changed++;
+          return Effect.succeed({
             ...note,
             type: "adjustment" as const,
-            partId: part.id,
-            quantity: add.quantity,
-            unitCost,
-            locationCode: add.locationCode,
-            palletTypeCode: add.palletTypeCode ?? null,
-            worksOrderNo: add.worksOrderNo ?? null,
-            ...(reference ? { palletReference: reference } : {}),
-          };
-          yield* ledger.receiveMany(Array.from({ length: add.pallets }, () => pallet));
-          changed += add.pallets;
-        }
-        if (changed === 0) {
-          return yield* invalid(
-            "Nothing to adjust: no pallet's quantity changed and none were added",
-          );
-        }
-        return yield* getPart(part.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+            ...(delta < 0 ? { take: -delta } : { add: delta }),
+          });
+        },
+      );
+      if (add) {
+        yield* requireWhole(part, add.quantity);
+        if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
+        const reference = add.reference?.trim();
+        const unitCost = add.unitCost ?? (yield* newPalletCost(part, add.quantity));
+        const pallet = {
+          ...note,
+          type: "adjustment" as const,
+          partId: part.id,
+          quantity: add.quantity,
+          unitCost,
+          locationCode: add.locationCode,
+          palletTypeCode: add.palletTypeCode ?? null,
+          worksOrderNo: add.worksOrderNo ?? null,
+          ...(reference ? { palletReference: reference } : {}),
+        };
+        yield* ledger.receiveMany(Array.from({ length: add.pallets }, () => pallet));
+        changed += add.pallets;
+      }
+      if (changed === 0) {
+        return yield* invalid(
+          "Nothing to adjust: no pallet's quantity changed and none were added",
+        );
+      }
+      return yield* getPart(part.id);
+    }, atomic(sql));
 
     /**
      * Used in warehouse: stock taken for RL's own warehouse team, as `warehouse_use`
      * movements (their own type, with who and when), from one pallet or from free pallets
      * oldest first. Stock allocated to a job is left alone.
      */
-    const recordWarehouseUse = Effect.fn("StockRepo.recordWarehouseUse")(
-      function* (input: WarehouseUseInput) {
-        const quantity = Math.round(input.quantity * 100) / 100;
-        if (quantity <= 0) {
-          return yield* invalid("Enter a quantity of more than 0");
+    const recordWarehouseUse = Effect.fn("StockRepo.recordWarehouseUse")(function* (
+      input: WarehouseUseInput,
+    ) {
+      const quantity = Math.round(input.quantity * 100) / 100;
+      if (quantity <= 0) {
+        return yield* invalid("Enter a quantity of more than 0");
+      }
+      const part = yield* findPart(input.partId);
+      yield* checkMovedOn(input.movedOn, input.partId);
+      const note = {
+        reference: "Warehouse use",
+        reasonText: input.note?.trim() ?? "",
+        movedOn: input.movedOn,
+      };
+      if (input.palletId !== undefined) {
+        const pallet = yield* ledger.lockPallet(input.palletId);
+        if (pallet.partId !== part.id) {
+          return yield* invalid(
+            `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+          );
         }
-        const part = yield* findPart(input.partId);
-        yield* checkMovedOn(input.movedOn, input.partId);
-        const note = {
-          reference: "Warehouse use",
-          reasonText: input.note?.trim() ?? "",
-          movedOn: input.movedOn,
-        };
-        if (input.palletId !== undefined) {
-          const pallet = yield* ledger.lockPallet(input.palletId);
-          if (pallet.partId !== part.id) {
-            return yield* invalid(
-              `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
-            );
-          }
-          if (pallet.worksOrderNo !== null) {
-            return yield* invalidState(
-              "Pallet",
-              pallet.id,
-              `Allocated to job ${pallet.worksOrderNo}; free it first or pick another pallet`,
-            );
-          }
-          yield* ledger.take({ ...note, type: "warehouse_use", palletId: pallet.id, quantity });
-          return yield* getPart(part.id);
-        }
-        // Free pallets, oldest first, locked in that one order so two takes cannot deadlock.
-        const free = yield* sql<{ id: number; quantity: number }>`
-            SELECT id, quantity::float8 AS quantity FROM pallets
-            WHERE part_id = ${part.id} AND quantity > 0 AND works_order_no IS NULL
-            ORDER BY created_at, id
-            FOR UPDATE
-          `.pipe(Effect.orDie);
-        const available = Math.round(free.reduce((sum, p) => sum + p.quantity, 0) * 100) / 100;
-        if (available < quantity) {
-          return yield* new InsufficientStock({
-            partNo: part.partNo,
-            requested: quantity,
-            available,
-          });
-        }
-        let left = quantity;
-        for (const pallet of free) {
-          if (left <= 0) break;
-          const take = Math.min(left, pallet.quantity);
-          yield* ledger.take({
-            ...note,
-            type: "warehouse_use",
-            palletId: pallet.id,
-            quantity: take,
-          });
-          left = Math.round((left - take) * 100) / 100;
-        }
-        return yield* getPart(part.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
-
-    const transferStock = Effect.fn("StockRepo.transferStock")(
-      function* (input: TransferStockInput) {
-        yield* references.checkAll([
-          ["locationCode", "location", input.locationCode],
-          ["warehouseCode", "warehouse", input.warehouseCode],
-        ]);
-        yield* ledger.lockPallet(input.palletId);
-        const pallet = yield* findPallet(input.palletId);
         if (pallet.worksOrderNo !== null) {
           return yield* invalidState(
             "Pallet",
             pallet.id,
-            `Allocated to job ${pallet.worksOrderNo}; only free stock can be transferred`,
+            `Allocated to job ${pallet.worksOrderNo}; free it first or pick another pallet`,
           );
         }
-        const from = yield* findPart(pallet.partId).pipe(Effect.orDie);
-        const to = yield* findPart(input.toPartId);
-        if (to.id === from.id) {
-          return yield* invalid("Transfer to the same part");
-        }
-        if (to.kind !== from.kind) {
-          return yield* invalid(`Cannot transfer ${from.kind} stock to a ${to.kind} part`);
-        }
-        yield* requireWhole(from, input.quantity, pallet.quantity);
-        yield* holdsPart(sql, input.locationCode ?? pallet.locationCode, to);
+        yield* ledger.take({ ...note, type: "warehouse_use", palletId: pallet.id, quantity });
+        return yield* getPart(part.id);
+      }
+      // Free pallets, oldest first, locked in that one order so two takes cannot deadlock.
+      const free = yield* sql<{ id: number; quantity: number }>`
+            SELECT id, quantity::float8 AS quantity FROM pallets
+            WHERE part_id = ${part.id} AND quantity > 0 AND works_order_no IS NULL
+            ORDER BY created_at, id
+            FOR UPDATE
+          `;
+      const available = Math.round(free.reduce((sum, p) => sum + p.quantity, 0) * 100) / 100;
+      if (available < quantity) {
+        return yield* new InsufficientStock({
+          partNo: part.partNo,
+          requested: quantity,
+          available,
+        });
+      }
+      let left = quantity;
+      for (const pallet of free) {
+        if (left <= 0) break;
+        const take = Math.min(left, pallet.quantity);
         yield* ledger.take({
-          type: "transfer_out",
+          ...note,
+          type: "warehouse_use",
           palletId: pallet.id,
-          quantity: input.quantity,
-          reference: `TO ${to.partNo}`,
+          quantity: take,
         });
-        const newPalletId = yield* ledger.receive({
-          type: "transfer_in",
-          partId: to.id,
-          quantity: input.quantity,
-          unitCost: pallet.unitCost ?? 0,
-          locationCode: input.locationCode ?? pallet.locationCode,
-          warehouseCode: input.warehouseCode ?? pallet.warehouseCode,
-          palletTypeCode: pallet.palletTypeCode,
-          reference: `FROM ${from.partNo}`,
-          palletReference: input.reference ?? `FROM ${from.partNo}`,
-          poRef: pallet.poRef,
-        });
-        return new StockTransferResult({
-          from: yield* findPallet(pallet.id),
-          to: yield* findPallet(newPalletId),
-        });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+        left = Math.round((left - take) * 100) / 100;
+      }
+      return yield* getPart(part.id);
+    }, atomic(sql));
+
+    const transferStock = Effect.fn("StockRepo.transferStock")(function* (
+      input: TransferStockInput,
+    ) {
+      yield* references.checkAll([
+        ["locationCode", "location", input.locationCode],
+        ["warehouseCode", "warehouse", input.warehouseCode],
+      ]);
+      yield* ledger.lockPallet(input.palletId);
+      const pallet = yield* findPallet(input.palletId);
+      if (pallet.worksOrderNo !== null) {
+        return yield* invalidState(
+          "Pallet",
+          pallet.id,
+          `Allocated to job ${pallet.worksOrderNo}; only free stock can be transferred`,
+        );
+      }
+      const from = yield* findPart(pallet.partId).pipe(Effect.orDie);
+      const to = yield* findPart(input.toPartId);
+      if (to.id === from.id) {
+        return yield* invalid("Transfer to the same part");
+      }
+      if (to.kind !== from.kind) {
+        return yield* invalid(`Cannot transfer ${from.kind} stock to a ${to.kind} part`);
+      }
+      yield* requireWhole(from, input.quantity, pallet.quantity);
+      yield* holdsPart(sql, input.locationCode ?? pallet.locationCode, to);
+      yield* ledger.take({
+        type: "transfer_out",
+        palletId: pallet.id,
+        quantity: input.quantity,
+        reference: `TO ${to.partNo}`,
+      });
+      const newPalletId = yield* ledger.receive({
+        type: "transfer_in",
+        partId: to.id,
+        quantity: input.quantity,
+        unitCost: pallet.unitCost ?? 0,
+        locationCode: input.locationCode ?? pallet.locationCode,
+        warehouseCode: input.warehouseCode ?? pallet.warehouseCode,
+        palletTypeCode: pallet.palletTypeCode,
+        reference: `FROM ${from.partNo}`,
+        palletReference: input.reference ?? `FROM ${from.partNo}`,
+        poRef: pallet.poRef,
+      });
+      return new StockTransferResult({
+        from: yield* findPallet(pallet.id),
+        to: yield* findPallet(newPalletId),
+      });
+    }, atomic(sql));
 
     /** Put whole pallets somewhere else, all or none; returned in the order given. */
-    const movePallets = Effect.fn("StockRepo.movePallets")(
-      function* (moves: ReadonlyArray<PalletMove>) {
-        const ids = moves.map((m) => m.palletId);
-        if (new Set(ids).size !== ids.length) {
-          return yield* invalid("A pallet is listed twice");
-        }
-        for (const to of new Set(moves.map((m) => m.to))) {
-          yield* references.check("locationCode", "location", to);
-        }
-        // Locked in number order, so two moves of the same pallets cannot deadlock.
-        yield* ledger.lockPallets([...ids].sort((a, b) => a - b));
-        const found = yield* sql`${palletSelect} WHERE pl.id IN ${sql.in(ids)}`.pipe(readPallets);
-        const palletOf = new Map(found.map((p) => [p.id, p]));
-        const elsewhere = moves.filter(({ palletId, from, to }) => {
-          const at = palletOf.get(palletId)!.locationCode;
-          // Already where it is going, whoever took it there: nothing to ask.
-          return from !== undefined && at !== from && at !== to;
-        });
-        if (elsewhere.length > 0) {
-          const last = yield* sql`
+    const movePallets = Effect.fn("StockRepo.movePallets")(function* (
+      moves: ReadonlyArray<PalletMove>,
+    ) {
+      const ids = moves.map((m) => m.palletId);
+      if (new Set(ids).size !== ids.length) {
+        return yield* invalid("A pallet is listed twice");
+      }
+      for (const to of new Set(moves.map((m) => m.to))) {
+        yield* references.check("locationCode", "location", to);
+      }
+      // Locked in number order, so two moves of the same pallets cannot deadlock.
+      yield* ledger.lockPallets([...ids].sort((a, b) => a - b));
+      const found = yield* sql`${palletSelect} WHERE pl.id IN ${sql.in(ids)}`.pipe(readPallets);
+      const palletOf = new Map(found.map((p) => [p.id, p]));
+      const elsewhere = moves.filter(({ palletId, from, to }) => {
+        const at = palletOf.get(palletId)!.locationCode;
+        // Already where it is going, whoever took it there: nothing to ask.
+        return from !== undefined && at !== from && at !== to;
+      });
+      if (elsewhere.length > 0) {
+        const last = yield* sql`
               SELECT DISTINCT ON (sm.pallet_id) sm.pallet_id AS "palletId",
                      said_by(u.name, sm.via_ai) AS "movedBy", sm.occurred_at AS "movedAt"
               FROM stock_movements sm LEFT JOIN auth_user u ON u.id = sm.created_by
@@ -948,133 +933,125 @@ export class StockRepo extends Context.Service<StockRepo>()("rl-one/stock/StockR
                 AND sm.type = 'transfer_in'
               ORDER BY sm.pallet_id, sm.id DESC
             `.pipe(readLastMoves);
-          return yield* new PalletsMoved({
-            pallets: elsewhere.map(({ palletId, from }) => {
-              const move = last.find((l) => l.palletId === palletId);
-              return {
-                palletId,
-                from: from!,
-                locationCode: palletOf.get(palletId)!.locationCode,
-                movedBy: move?.movedBy ?? null,
-                movedAt: move?.movedAt ?? null,
-              };
-            }),
+        return yield* new PalletsMoved({
+          pallets: elsewhere.map(({ palletId, from }) => {
+            const move = last.find((l) => l.palletId === palletId);
+            return {
+              palletId,
+              from: from!,
+              locationCode: palletOf.get(palletId)!.locationCode,
+              movedBy: move?.movedBy ?? null,
+              movedAt: move?.movedAt ?? null,
+            };
+          }),
+        });
+      }
+      const going = moves.filter((m) => palletOf.get(m.palletId)!.locationCode !== m.to);
+      for (const { palletId, to } of moves) {
+        const pallet = palletOf.get(palletId)!;
+        const refuse = (message: string) => invalidState("Pallet", pallet.id, message);
+        if (pallet.partKind === "board") {
+          return yield* refuse("Board is kept by the sheet, with no location");
+        }
+        if (pallet.quantity <= 0) return yield* refuse("The pallet is empty");
+        if (pallet.locationCode !== to) {
+          yield* holdsPart(sql, to, {
+            kind: pallet.partKind,
+            customerCode: pallet.customerCode,
           });
         }
-        const going = moves.filter((m) => palletOf.get(m.palletId)!.locationCode !== m.to);
-        for (const { palletId, to } of moves) {
-          const pallet = palletOf.get(palletId)!;
-          const refuse = (message: string) => invalidState("Pallet", pallet.id, message);
-          if (pallet.partKind === "board") {
-            return yield* refuse("Board is kept by the sheet, with no location");
-          }
-          if (pallet.quantity <= 0) return yield* refuse("The pallet is empty");
-          if (pallet.locationCode !== to) {
-            yield* holdsPart(sql, to, {
-              kind: pallet.partKind,
-              customerCode: pallet.customerCode,
-            });
-          }
-        }
-        yield* ledger.relocateMany(
-          going.map(({ palletId, to }) => ({
-            palletId,
-            locationCode: to,
-            reference: `TO ${to}`,
-            toReference: `FROM ${palletOf.get(palletId)!.locationCode}`,
-          })),
-        );
-        return moves.map(({ palletId, to }) => {
-          const pallet = palletOf.get(palletId)!;
-          return new StockPallet({ ...pallet, locationCode: to });
-        });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      }
+      yield* ledger.relocateMany(
+        going.map(({ palletId, to }) => ({
+          palletId,
+          locationCode: to,
+          reference: `TO ${to}`,
+          toReference: `FROM ${palletOf.get(palletId)!.locationCode}`,
+        })),
+      );
+      return moves.map(({ palletId, to }) => {
+        const pallet = palletOf.get(palletId)!;
+        return new StockPallet({ ...pallet, locationCode: to });
+      });
+    }, atomic(sql));
 
-    const splitPallet = Effect.fn("StockRepo.splitPallet")(
-      function* (input: SplitPalletInput) {
-        const locked = yield* ledger.lockPallet(input.palletId);
-        const pallet = yield* findPallet(locked.id);
-        const quantity = Math.round(input.quantity * 100) / 100;
-        if (pallet.partKind !== "finished") {
+    const splitPallet = Effect.fn("StockRepo.splitPallet")(function* (input: SplitPalletInput) {
+      const locked = yield* ledger.lockPallet(input.palletId);
+      const pallet = yield* findPallet(locked.id);
+      const quantity = Math.round(input.quantity * 100) / 100;
+      if (pallet.partKind !== "finished") {
+        return yield* invalidState(
+          "Pallet",
+          pallet.id,
+          "Only finished-goods pallets are split: board is kept by the sheet",
+        );
+      }
+      if (quantity <= 0 || quantity >= pallet.quantity) {
+        return yield* invalid(
+          `Split off more than 0 and less than the ${pallet.quantity} on pallet ${pallet.id}`,
+        );
+      }
+      yield* requireWhole(
+        { kind: pallet.partKind, partNo: pallet.partNo },
+        quantity,
+        pallet.quantity,
+      );
+      const [root] = yield* sql<{ root: number }>`
+            SELECT coalesce(split_from, id) AS root FROM pallets WHERE id = ${pallet.id}
+          `;
+      yield* ledger.take({
+        type: "transfer_out",
+        palletId: pallet.id,
+        quantity,
+        reference: `Split pallet ${pallet.id}`,
+      });
+      const newPalletId = yield* ledger.receive({
+        type: "transfer_in",
+        partId: pallet.partId,
+        quantity,
+        unitCost: locked.unitCost,
+        locationCode: pallet.locationCode,
+        warehouseCode: pallet.warehouseCode,
+        palletTypeCode: pallet.palletTypeCode,
+        worksOrderNo: pallet.worksOrderNo,
+        reference: `Split from pallet ${pallet.id}`,
+        palletReference: pallet.reference,
+        splitFrom: root?.root ?? pallet.id,
+      });
+      return new StockTransferResult({
+        from: yield* findPallet(pallet.id),
+        to: yield* findPallet(newPalletId),
+      });
+    }, atomic(sql));
+
+    const allocatePallet = Effect.fn("StockRepo.allocatePallet")(function* (
+      palletId: number,
+      worksOrderNo: number | null,
+    ) {
+      const pallet = yield* ledger.lockPallet(palletId);
+      if (pallet.quantity <= 0) {
+        return yield* invalidState("Pallet", palletId, "The pallet is empty");
+      }
+      if (pallet.worksOrderNo === worksOrderNo) return yield* findPallet(palletId);
+      if (worksOrderNo !== null) {
+        yield* checkOpenJob(worksOrderNo);
+        if (pallet.worksOrderNo !== null) {
           return yield* invalidState(
             "Pallet",
-            pallet.id,
-            "Only finished-goods pallets are split: board is kept by the sheet",
+            palletId,
+            `Allocated to job ${pallet.worksOrderNo}; free it first`,
           );
         }
-        if (quantity <= 0 || quantity >= pallet.quantity) {
-          return yield* invalid(
-            `Split off more than 0 and less than the ${pallet.quantity} on pallet ${pallet.id}`,
-          );
-        }
-        yield* requireWhole(
-          { kind: pallet.partKind, partNo: pallet.partNo },
-          quantity,
-          pallet.quantity,
-        );
-        const [root] = yield* sql<{ root: number }>`
-            SELECT coalesce(split_from, id) AS root FROM pallets WHERE id = ${pallet.id}
-          `.pipe(Effect.orDie);
-        yield* ledger.take({
-          type: "transfer_out",
-          palletId: pallet.id,
-          quantity,
-          reference: `Split pallet ${pallet.id}`,
-        });
-        const newPalletId = yield* ledger.receive({
-          type: "transfer_in",
-          partId: pallet.partId,
-          quantity,
-          unitCost: locked.unitCost,
-          locationCode: pallet.locationCode,
-          warehouseCode: pallet.warehouseCode,
-          palletTypeCode: pallet.palletTypeCode,
-          worksOrderNo: pallet.worksOrderNo,
-          reference: `Split from pallet ${pallet.id}`,
-          palletReference: pallet.reference,
-          splitFrom: root?.root ?? pallet.id,
-        });
-        return new StockTransferResult({
-          from: yield* findPallet(pallet.id),
-          to: yield* findPallet(newPalletId),
-        });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
-
-    const allocatePallet = Effect.fn("StockRepo.allocatePallet")(
-      function* (palletId: number, worksOrderNo: number | null) {
-        const pallet = yield* ledger.lockPallet(palletId);
-        if (pallet.quantity <= 0) {
-          return yield* invalidState("Pallet", palletId, "The pallet is empty");
-        }
-        if (pallet.worksOrderNo === worksOrderNo) return yield* findPallet(palletId);
-        if (worksOrderNo !== null) {
-          yield* checkOpenJob(worksOrderNo);
-          if (pallet.worksOrderNo !== null) {
-            return yield* invalidState(
-              "Pallet",
-              palletId,
-              `Allocated to job ${pallet.worksOrderNo}; free it first`,
-            );
-          }
-        }
-        yield* ledger.allocate(
-          palletId,
-          worksOrderNo,
-          worksOrderNo === null
-            ? `Freed from job ${pallet.worksOrderNo}`
-            : `Allocated to job ${worksOrderNo}`,
-        );
-        return yield* findPallet(palletId);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      }
+      yield* ledger.allocate(
+        palletId,
+        worksOrderNo,
+        worksOrderNo === null
+          ? `Freed from job ${pallet.worksOrderNo}`
+          : `Allocated to job ${worksOrderNo}`,
+      );
+      return yield* findPallet(palletId);
+    }, atomic(sql));
 
     const listMovements = Effect.fn("StockRepo.listMovements")(function* (
       input: ListMovementsInput,

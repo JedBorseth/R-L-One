@@ -24,7 +24,7 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { takeOldestFirst } from "../shared/EmptyPalletUse.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -257,81 +257,80 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
         return row;
       });
 
-      const upsert = Effect.fn("EmptyPalletRepo.upsert")(
-        function* (input: UpsertPalletSizeInput & Costs) {
-          const code = input.code.trim();
-          const description = input.description.trim();
-          if (code === "") return yield* invalid("Give the size a code");
-          if (input.price !== undefined && input.price !== null && !input.showCosts) {
-            return yield* invalid("Only staff who can see costs can set a pallet's price");
-          }
-          if (input.supplierCode) {
-            const found = yield* sql`
+      const upsert = Effect.fn("EmptyPalletRepo.upsert")(function* (
+        input: UpsertPalletSizeInput & Costs,
+      ) {
+        const code = input.code.trim();
+        const description = input.description.trim();
+        if (code === "") return yield* invalid("Give the size a code");
+        if (input.price !== undefined && input.price !== null && !input.showCosts) {
+          return yield* invalid("Only staff who can see costs can set a pallet's price");
+        }
+        if (input.supplierCode) {
+          const found = yield* sql`
               SELECT code FROM suppliers WHERE code = ${input.supplierCode}
             `.pipe(readCodes);
-            if (found.length === 0) {
-              return yield* new UnknownReference({
-                field: "supplierCode",
-                value: input.supplierCode,
-              });
-            }
+          if (found.length === 0) {
+            return yield* new UnknownReference({
+              field: "supplierCode",
+              value: input.supplierCode,
+            });
           }
-          // One writer of pallet sizes at a time, so two people can't add the same size twice.
-          yield* sql`SELECT pg_advisory_xact_lock(hashtext('pallet_type.sizes'))`.pipe(
-            Effect.orDie,
-          );
-          const [existing] = yield* sql`
+        }
+        // One writer of pallet sizes at a time, so two people can't add the same size twice.
+        yield* sql`SELECT pg_advisory_xact_lock(hashtext('pallet_type.sizes'))`;
+        const [existing] = yield* sql`
             SELECT code FROM reference_codes WHERE kind = 'pallet_type' AND code = ${code}
           `.pipe(readCodes);
-          // Another active code for the same size ("4048" beside "40 x 48") would split its stock.
-          const twins = yield* sql`
+        // Another active code for the same size ("4048" beside "40 x 48") would split its stock.
+        const twins = yield* sql`
             SELECT code FROM reference_codes
             WHERE kind = 'pallet_type' AND active AND code <> ${code}
               AND lower(regexp_replace(replace(description, '×', 'x'), '\\s+', '', 'g'))
                 = lower(regexp_replace(replace(${description}, '×', 'x'), '\\s+', '', 'g'))
           `.pipe(readCodes);
-          if (twins[0] && input.active !== false) {
-            return yield* new AlreadyExists({ entity: "PalletSize", key: twins[0].code });
-          }
+        if (twins[0] && input.active !== false) {
+          return yield* new AlreadyExists({ entity: "PalletSize", key: twins[0].code });
+        }
 
-          if (input.create && existing) {
-            return yield* new AlreadyExists({ entity: "PalletSize", key: code });
-          }
+        if (input.create && existing) {
+          return yield* new AlreadyExists({ entity: "PalletSize", key: code });
+        }
 
-          const weight =
-            input.weightKg === undefined
-              ? sql`attributes`
-              : input.weightKg === null
-                ? sql`attributes - 'weightKg'`
-                : sql`attributes || ${JSON.stringify({ weightKg: input.weightKg })}::jsonb`;
-          if (existing) {
-            yield* sql`
+        const weight =
+          input.weightKg === undefined
+            ? sql`attributes`
+            : input.weightKg === null
+              ? sql`attributes - 'weightKg'`
+              : sql`attributes || ${JSON.stringify({ weightKg: input.weightKg })}::jsonb`;
+        if (existing) {
+          yield* sql`
               UPDATE reference_codes
               SET description = ${description}, attributes = ${weight},
                   active = ${input.active ?? sql`active`}, updated_at = now()
               WHERE kind = 'pallet_type' AND code = ${code}
-            `.pipe(Effect.orDie);
-          } else {
-            yield* sql`
+            `;
+        } else {
+          yield* sql`
               INSERT INTO reference_codes (kind, code, description, attributes, active, sort_order)
               SELECT 'pallet_type', ${code}, ${description},
                      ${JSON.stringify(input.weightKg == null ? {} : { weightKg: input.weightKg })}::jsonb,
                      ${input.active ?? true},
                      coalesce(max(sort_order), 0) + 1
               FROM reference_codes WHERE kind = 'pallet_type'
-            `.pipe(Effect.orDie);
-          }
+            `;
+        }
 
-          const active = input.active ?? true;
-          const stocked = input.stocked && active;
-          const [row] = yield* sql`
+        const active = input.active ?? true;
+        const stocked = input.stocked && active;
+        const [row] = yield* sql`
             SELECT e.part_id AS id FROM empty_pallet_sizes e
             WHERE e.pallet_type_code = ${code} FOR UPDATE
           `.pipe(readIds);
-          let partId = row?.id;
-          if (partId !== undefined && !stocked) {
-            // No longer stocked (or retired): only once nothing is on hand or on order.
-            const [figures] = yield* sql`
+        let partId = row?.id;
+        if (partId !== undefined && !stocked) {
+          // No longer stocked (or retired): only once nothing is on hand or on order.
+          const [figures] = yield* sql`
               SELECT coalesce((SELECT sum(quantity) FROM pallets
                                WHERE part_id = ${partId} AND quantity > 0), 0)::float8 AS "onHand",
                      coalesce((SELECT sum(greatest(quantity - received_qty, 0))
@@ -339,28 +338,28 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
                                WHERE part_id = ${partId}
                                  AND status IN ('open', 'part_received')), 0)::float8 AS "onOrder"
             `.pipe(readFigures);
-            if (figures && figures.onHand > 0) {
-              return yield* invalidState(
-                "PalletSize",
-                code,
-                `${figures.onHand} are on hand: count them to 0 first`,
-              );
-            }
-            if (figures && figures.onOrder > 0) {
-              return yield* invalidState(
-                "PalletSize",
-                code,
-                `${figures.onOrder} are on order: receive or cancel the PO first`,
-              );
-            }
+          if (figures && figures.onHand > 0) {
+            return yield* invalidState(
+              "PalletSize",
+              code,
+              `${figures.onHand} are on hand: count them to 0 first`,
+            );
           }
-          if (partId === undefined && stocked) {
-            const partNo = palletPartNo(description);
-            const [clash] = yield* sql`
+          if (figures && figures.onOrder > 0) {
+            return yield* invalidState(
+              "PalletSize",
+              code,
+              `${figures.onOrder} are on order: receive or cancel the PO first`,
+            );
+          }
+        }
+        if (partId === undefined && stocked) {
+          const partNo = palletPartNo(description);
+          const [clash] = yield* sql`
               SELECT id FROM parts WHERE upper(part_no) = upper(${partNo})
             `.pipe(readIds);
-            if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
-            const [made] = yield* sql`
+          if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
+          const [made] = yield* sql`
               INSERT INTO parts ${sql.insert({
                 part_no: partNo,
                 kind: "other",
@@ -370,51 +369,51 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
               })}
               RETURNING id
             `.pipe(readIds);
-            partId = made!.id;
-            yield* sql`
+          partId = made!.id;
+          yield* sql`
               INSERT INTO empty_pallet_sizes ${sql.insert({
                 part_id: partId,
                 pallet_type_code: code,
                 supplier_code: input.supplierCode ?? null,
                 order_qty: input.orderQty ?? 0,
               })}
-            `.pipe(Effect.orDie);
-          } else if (partId !== undefined) {
-            yield* sql`
+            `;
+        } else if (partId !== undefined) {
+          yield* sql`
               UPDATE parts SET ${sql.update({
                 description: `Empty pallet ${description}`,
                 active: stocked,
                 ...(input.minStock === undefined ? {} : { min_stock: input.minStock }),
               })}
               WHERE id = ${partId}
-            `.pipe(Effect.orDie);
-            const changes = {
-              ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
-              ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
-            };
-            yield* sql`
+            `;
+          const changes = {
+            ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
+            ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
+          };
+          yield* sql`
               UPDATE empty_pallet_sizes SET ${sql.update(changes)}, updated_at = now()
               WHERE part_id = ${partId}
-            `.pipe(Effect.orDie);
-          }
+            `;
+        }
 
-          // The price on file, per pallet, for its supplier.
-          if (partId !== undefined && input.price !== undefined) {
-            const [supplier] = yield* sql`
+        // The price on file, per pallet, for its supplier.
+        if (partId !== undefined && input.price !== undefined) {
+          const [supplier] = yield* sql`
               SELECT supplier_code AS code FROM empty_pallet_sizes
               WHERE part_id = ${partId} AND supplier_code IS NOT NULL
             `.pipe(readCodes);
-            if (!supplier) {
-              if (input.price !== null) {
-                return yield* invalid("Name the supplier before giving the pallet's price");
-              }
-            } else if (input.price === null) {
-              yield* sql`
+          if (!supplier) {
+            if (input.price !== null) {
+              return yield* invalid("Name the supplier before giving the pallet's price");
+            }
+          } else if (input.price === null) {
+            yield* sql`
                 DELETE FROM supplier_part_prices
                 WHERE supplier_code = ${supplier.code} AND part_id = ${partId}
-              `.pipe(Effect.orDie);
-            } else {
-              yield* sql`
+              `;
+          } else {
+            yield* sql`
                 INSERT INTO supplier_part_prices ${sql.insert({
                   supplier_code: supplier.code,
                   part_id: partId,
@@ -425,94 +424,85 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
                 ON CONFLICT (supplier_code, part_id) DO UPDATE
                 SET price = EXCLUDED.price, unit_code = EXCLUDED.unit_code,
                     updated_by = EXCLUDED.updated_by, updated_at = now()
-              `.pipe(Effect.orDie);
-            }
+              `;
           }
-          return yield* sizeByCode(code, input.showCosts);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        return yield* sizeByCode(code, input.showCosts);
+      }, atomic(sql));
 
-      const count = Effect.fn("EmptyPalletRepo.count")(
-        function* (input: CountEmptyPalletsInput & Costs) {
-          const size = yield* lockStocked(input.code);
-          const [figures] = yield* sql`
+      const count = Effect.fn("EmptyPalletRepo.count")(function* (
+        input: CountEmptyPalletsInput & Costs,
+      ) {
+        const size = yield* lockStocked(input.code);
+        const [figures] = yield* sql`
             SELECT coalesce(sum(quantity), 0)::float8 AS "onHand", 0::float8 AS "onOrder"
             FROM pallets WHERE part_id = ${size.partId} AND quantity > 0
           `.pipe(readFigures);
-          const onHand = figures?.onHand ?? 0;
-          if (input.was !== undefined && Math.abs(input.was - onHand) > 0.001) {
-            return yield* invalidState(
-              "PalletSize",
-              input.code,
-              `${onHand} are on hand now, not ${input.was}: pallets were used or counted since. Check the count and type it again`,
-            );
-          }
-          const delta = input.count - onHand;
-          const note = { reference: COUNT_REFERENCE, reasonText: "" };
-          if (delta > 0) {
-            yield* ledger.receive({
-              ...note,
-              type: "adjustment",
-              partId: size.partId,
-              quantity: delta,
-              unitCost: size.price ?? 0,
-            });
-          } else if (delta < 0) {
-            yield* takeOldestFirst(sql, ledger, {
-              ...note,
-              type: "adjustment",
-              partId: size.partId,
-              partNo: size.partNo,
-              quantity: -delta,
-              short: "cap",
-            }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
-          }
-          return yield* sizeByCode(input.code, input.showCosts);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const addReused = Effect.fn("EmptyPalletRepo.addReused")(
-        function* (input: AddReusedPalletsInput & Costs) {
-          const size = yield* lockStocked(input.code);
+        const onHand = figures?.onHand ?? 0;
+        if (input.was !== undefined && Math.abs(input.was - onHand) > 0.001) {
+          return yield* invalidState(
+            "PalletSize",
+            input.code,
+            `${onHand} are on hand now, not ${input.was}: pallets were used or counted since. Check the count and type it again`,
+          );
+        }
+        const delta = input.count - onHand;
+        const note = { reference: COUNT_REFERENCE, reasonText: "" };
+        if (delta > 0) {
           yield* ledger.receive({
-            type: "pallet_reuse",
+            ...note,
+            type: "adjustment",
             partId: size.partId,
-            quantity: input.quantity,
-            unitCost: 0,
-            reference: REUSE_REFERENCE,
-            reasonText: input.note?.trim() ?? "",
+            quantity: delta,
+            unitCost: size.price ?? 0,
           });
-          return yield* sizeByCode(input.code, input.showCosts);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
-
-      const takeOff = Effect.fn("EmptyPalletRepo.takeOff")(
-        function* (input: TakeOffEmptyPalletsInput & Costs) {
-          const reason = input.reason.trim();
-          if (reason === "") {
-            return yield* invalid("Say why the pallets come off");
-          }
-          const size = yield* lockStocked(input.code);
+        } else if (delta < 0) {
           yield* takeOldestFirst(sql, ledger, {
+            ...note,
             type: "adjustment",
             partId: size.partId,
             partNo: size.partNo,
-            quantity: input.quantity,
-            short: "fail",
-            reference: TAKE_OFF_REFERENCE,
-            reasonText: reason,
-          });
-          return yield* sizeByCode(input.code, input.showCosts);
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+            quantity: -delta,
+            short: "cap",
+          }).pipe(Effect.catchTag("InsufficientStock", Effect.die));
+        }
+        return yield* sizeByCode(input.code, input.showCosts);
+      }, atomic(sql));
+
+      const addReused = Effect.fn("EmptyPalletRepo.addReused")(function* (
+        input: AddReusedPalletsInput & Costs,
+      ) {
+        const size = yield* lockStocked(input.code);
+        yield* ledger.receive({
+          type: "pallet_reuse",
+          partId: size.partId,
+          quantity: input.quantity,
+          unitCost: 0,
+          reference: REUSE_REFERENCE,
+          reasonText: input.note?.trim() ?? "",
+        });
+        return yield* sizeByCode(input.code, input.showCosts);
+      }, atomic(sql));
+
+      const takeOff = Effect.fn("EmptyPalletRepo.takeOff")(function* (
+        input: TakeOffEmptyPalletsInput & Costs,
+      ) {
+        const reason = input.reason.trim();
+        if (reason === "") {
+          return yield* invalid("Say why the pallets come off");
+        }
+        const size = yield* lockStocked(input.code);
+        yield* takeOldestFirst(sql, ledger, {
+          type: "adjustment",
+          partId: size.partId,
+          partNo: size.partNo,
+          quantity: input.quantity,
+          short: "fail",
+          reference: TAKE_OFF_REFERENCE,
+          reasonText: reason,
+        });
+        return yield* sizeByCode(input.code, input.showCosts);
+      }, atomic(sql));
 
       const history = Effect.fn("EmptyPalletRepo.history")(function* (code: string, limit: number) {
         const [size] = yield* sql`
@@ -630,50 +620,46 @@ export class EmptyPalletRepo extends Context.Service<EmptyPalletRepo>()(
           );
       });
 
-      const raise = Effect.fn("EmptyPalletRepo.raise")(
-        function* (input: RaisePalletOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          const ids = input.lines.map((l) => l.partId);
-          if (new Set(ids).size !== ids.length) {
-            return yield* invalid("Each pallet size goes on one line");
-          }
-          const parts = yield* sql`
+      const raise = Effect.fn("EmptyPalletRepo.raise")(function* (input: RaisePalletOrderInput) {
+        yield* holdNumbers(sql, "purchase");
+        const ids = input.lines.map((l) => l.partId);
+        if (new Set(ids).size !== ids.length) {
+          return yield* invalid("Each pallet size goes on one line");
+        }
+        const parts = yield* sql`
             SELECT p.id AS "partId", c.description
             FROM empty_pallet_sizes e
             JOIN parts p ON p.id = e.part_id
             JOIN reference_codes c ON c.kind = 'pallet_type' AND c.code = e.pallet_type_code
             WHERE p.id IN ${sql.in(ids)} AND p.active
           `.pipe(readParts);
-          const lines = [];
-          for (const line of input.lines) {
-            const part = parts.find((p) => p.partId === line.partId);
-            if (!part) {
-              return yield* notFound("PalletSize", line.partId);
-            }
-            lines.push({
-              partId: part.partId,
-              quantity: line.quantity,
-              unitCode: "EAC",
-              ...(line.price === undefined ? {} : { price: line.price }),
-              ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-            });
+        const lines = [];
+        for (const line of input.lines) {
+          const part = parts.find((p) => p.partId === line.partId);
+          if (!part) {
+            return yield* notFound("PalletSize", line.partId);
           }
-          const notes = [
-            `Pallet order: ${lines.length} ${lines.length === 1 ? "size" : "sizes"}, to stock.`,
-            ...(input.notes?.trim() ? [input.notes.trim()] : []),
-          ].join("\n");
-          return yield* purchasing
-            .createPurchaseOrder({
-              type: "sundry",
-              supplierCode: input.supplierCode,
-              notes,
-              lines,
-            })
-            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          lines.push({
+            partId: part.partId,
+            quantity: line.quantity,
+            unitCode: "EAC",
+            ...(line.price === undefined ? {} : { price: line.price }),
+            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+          });
+        }
+        const notes = [
+          `Pallet order: ${lines.length} ${lines.length === 1 ? "size" : "sizes"}, to stock.`,
+          ...(input.notes?.trim() ? [input.notes.trim()] : []),
+        ].join("\n");
+        return yield* purchasing
+          .createPurchaseOrder({
+            type: "sundry",
+            supplierCode: input.supplierCode,
+            notes,
+            lines,
+          })
+          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+      }, atomic(sql));
 
       return {
         list,

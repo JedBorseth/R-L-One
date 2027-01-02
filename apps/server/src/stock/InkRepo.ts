@@ -30,7 +30,7 @@ import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import {
@@ -248,33 +248,32 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
       if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
     });
 
-    const upsert = Effect.fn("InkRepo.upsert")(
-      function* (input: UpsertInkInput & { readonly showCosts: boolean }) {
-        const colour = input.colour.trim();
-        const isStock = input.inkType === "stock";
-        if (isStock && input.customerCode) {
-          return yield* invalid(
-            "Stock ink is kept for any job: only customer ink names a customer",
-          );
-        }
-        if (input.price !== undefined && !input.showCosts) {
-          return yield* invalid("Only staff who can see costs can set an ink's price");
-        }
-        if (input.customerCode) yield* checkAccount("customerCode", input.customerCode);
-        if (input.supplierCode) yield* checkAccount("supplierCode", input.supplierCode);
-        if (input.unitCode !== undefined) {
-          yield* references.check("unitCode", "unit", input.unitCode);
-        }
+    const upsert = Effect.fn("InkRepo.upsert")(function* (
+      input: UpsertInkInput & { readonly showCosts: boolean },
+    ) {
+      const colour = input.colour.trim();
+      const isStock = input.inkType === "stock";
+      if (isStock && input.customerCode) {
+        return yield* invalid("Stock ink is kept for any job: only customer ink names a customer");
+      }
+      if (input.price !== undefined && !input.showCosts) {
+        return yield* invalid("Only staff who can see costs can set an ink's price");
+      }
+      if (input.customerCode) yield* checkAccount("customerCode", input.customerCode);
+      if (input.supplierCode) yield* checkAccount("supplierCode", input.supplierCode);
+      if (input.unitCode !== undefined) {
+        yield* references.check("unitCode", "unit", input.unitCode);
+      }
 
-        let partId = input.partId;
-        if (partId === undefined) {
-          const partNo = (input.partNo?.trim() || inkPartNo(colour)).slice(0, 30);
-          const [clash] = yield* sql`
+      let partId = input.partId;
+      if (partId === undefined) {
+        const partNo = (input.partNo?.trim() || inkPartNo(colour)).slice(0, 30);
+        const [clash] = yield* sql`
               SELECT id FROM parts WHERE upper(part_no) = upper(${partNo})
             `.pipe(readIds);
-          if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
-          const unitCode = input.unitCode ?? DEFAULT_INK_UNIT;
-          const [made] = yield* sql`
+        if (clash) return yield* new AlreadyExists({ entity: "Part", key: partNo });
+        const unitCode = input.unitCode ?? DEFAULT_INK_UNIT;
+        const [made] = yield* sql`
               INSERT INTO parts ${sql.insert({
                 part_no: partNo,
                 kind: "other",
@@ -286,8 +285,8 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               })}
               RETURNING id
             `.pipe(readIds);
-          partId = made!.id;
-          yield* sql`
+        partId = made!.id;
+        yield* sql`
               INSERT INTO ink_parts ${sql.insert({
                 part_id: partId,
                 ink_type: input.inkType,
@@ -298,72 +297,70 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                 order_qty: input.orderQty ?? 0,
                 pail_size: input.pailSize ?? defaultPailSize(unitCode),
               })}
-            `.pipe(Effect.orDie);
-        } else {
-          const [existing] = yield* sql`
+            `;
+      } else {
+        const [existing] = yield* sql`
               SELECT p.id FROM parts p JOIN ink_parts i ON i.part_id = p.id
               WHERE p.id = ${partId} FOR UPDATE OF p
             `.pipe(readIds);
-          if (!existing) return yield* notFound("Ink", partId);
-          if (input.partNo !== undefined) {
-            return yield* invalid("An ink's part number is set when it is added");
-          }
-          if (input.unitCode !== undefined) yield* checkUnitChange(sql, partId, input.unitCode);
-          const partChanges = {
-            description: colour,
-            ...(input.unitCode === undefined ? {} : { unit_code: input.unitCode }),
-            ...(isStock
-              ? input.minStock === undefined
-                ? {}
-                : { min_stock: input.minStock }
-              : { min_stock: 0 }),
-            ...(input.reorderLevel === undefined ? {} : { reorder_level: input.reorderLevel }),
-            ...(input.active === undefined ? {} : { active: input.active }),
-          };
-          yield* sql`UPDATE parts SET ${sql.update(partChanges)} WHERE id = ${partId}`.pipe(
-            Effect.orDie,
-          );
-          const inkChanges = {
-            ink_type: input.inkType,
-            colour,
-            ...(isStock
-              ? { customer_code: null }
-              : input.customerCode === undefined
-                ? {}
-                : { customer_code: input.customerCode }),
-            ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
-            ...(input.jobQty === undefined ? {} : { job_qty: input.jobQty }),
-            ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
-            ...(input.pailSize === undefined ? {} : { pail_size: input.pailSize }),
-          };
-          yield* sql`
+        if (!existing) return yield* notFound("Ink", partId);
+        if (input.partNo !== undefined) {
+          return yield* invalid("An ink's part number is set when it is added");
+        }
+        if (input.unitCode !== undefined) yield* checkUnitChange(sql, partId, input.unitCode);
+        const partChanges = {
+          description: colour,
+          ...(input.unitCode === undefined ? {} : { unit_code: input.unitCode }),
+          ...(isStock
+            ? input.minStock === undefined
+              ? {}
+              : { min_stock: input.minStock }
+            : { min_stock: 0 }),
+          ...(input.reorderLevel === undefined ? {} : { reorder_level: input.reorderLevel }),
+          ...(input.active === undefined ? {} : { active: input.active }),
+        };
+        yield* sql`UPDATE parts SET ${sql.update(partChanges)} WHERE id = ${partId}`;
+        const inkChanges = {
+          ink_type: input.inkType,
+          colour,
+          ...(isStock
+            ? { customer_code: null }
+            : input.customerCode === undefined
+              ? {}
+              : { customer_code: input.customerCode }),
+          ...(input.supplierCode === undefined ? {} : { supplier_code: input.supplierCode }),
+          ...(input.jobQty === undefined ? {} : { job_qty: input.jobQty }),
+          ...(input.orderQty === undefined ? {} : { order_qty: input.orderQty }),
+          ...(input.pailSize === undefined ? {} : { pail_size: input.pailSize }),
+        };
+        yield* sql`
               UPDATE ink_parts SET ${sql.update(inkChanges)}, updated_at = now()
               WHERE part_id = ${partId}
-            `.pipe(Effect.orDie);
-        }
+            `;
+      }
 
-        // The price on file, per the ink's own unit, for its supplier.
-        if (input.price !== undefined || input.supplierRef !== undefined) {
-          const [ink] = yield* sql`
+      // The price on file, per the ink's own unit, for its supplier.
+      if (input.price !== undefined || input.supplierRef !== undefined) {
+        const [ink] = yield* sql`
               SELECT i.supplier_code AS code FROM ink_parts i
               WHERE i.part_id = ${partId} AND i.supplier_code IS NOT NULL
             `.pipe(readCodes);
-          if (!ink) {
-            if (input.price !== null && input.price !== undefined) {
-              return yield* invalid("Name the supplier before giving the ink's price");
-            }
-          } else if (input.price === null) {
-            yield* sql`
+        if (!ink) {
+          if (input.price !== null && input.price !== undefined) {
+            return yield* invalid("Name the supplier before giving the ink's price");
+          }
+        } else if (input.price === null) {
+          yield* sql`
                 DELETE FROM supplier_part_prices
                 WHERE supplier_code = ${ink.code} AND part_id = ${partId}
-              `.pipe(Effect.orDie);
-          } else {
-            const [unit] = yield* sql`
+              `;
+        } else {
+          const [unit] = yield* sql`
                 SELECT unit_code AS code FROM parts WHERE id = ${partId}
               `.pipe(readCodes);
-            const actor = yield* actorId;
-            if (input.price !== undefined) {
-              yield* sql`
+          const actor = yield* actorId;
+          if (input.price !== undefined) {
+            yield* sql`
                   INSERT INTO supplier_part_prices ${sql.insert({
                     supplier_code: ink.code,
                     part_id: partId,
@@ -380,29 +377,26 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                           : sql`EXCLUDED.supplier_ref`
                       },
                       updated_by = EXCLUDED.updated_by, updated_at = now()
-                `.pipe(Effect.orDie);
-            } else {
-              yield* sql`
+                `;
+          } else {
+            yield* sql`
                   UPDATE supplier_part_prices
                   SET supplier_ref = ${input.supplierRef?.trim() ?? ""}, updated_by = ${actor},
                       updated_at = now()
                   WHERE supplier_code = ${ink.code} AND part_id = ${partId}
-                `.pipe(Effect.orDie);
-            }
+                `;
           }
         }
-        // A changed unit applies to the price on file too: it is always per the ink's unit.
-        if (input.unitCode !== undefined) {
-          yield* sql`
+      }
+      // A changed unit applies to the price on file too: it is always per the ink's unit.
+      if (input.unitCode !== undefined) {
+        yield* sql`
               UPDATE supplier_part_prices SET unit_code = ${input.unitCode}
               WHERE part_id = ${partId}
-            `.pipe(Effect.orDie);
-        }
-        return yield* inkById(partId, input.showCosts);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+            `;
+      }
+      return yield* inkById(partId, input.showCosts);
+    }, atomic(sql));
 
     const plate = Effect.fn("InkRepo.plate")(function* (toolingId: number) {
       const [row] = yield* sql`
@@ -443,54 +437,50 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
       });
     });
 
-    const setPlateInks = Effect.fn("InkRepo.setPlateInks")(
-      function* (input: SetPlateInksInput) {
-        const row = yield* plate(input.toolingId);
-        const seen = new Set<string>();
-        for (const link of input.links) {
-          if (!row.colours.includes(link.colour)) {
-            return yield* invalid(`Plate ${row.number} has no colour ${link.colour}`);
-          }
-          if (seen.has(link.colour)) {
-            return yield* invalid(`${link.colour} is given twice`);
-          }
-          seen.add(link.colour);
+    const setPlateInks = Effect.fn("InkRepo.setPlateInks")(function* (input: SetPlateInksInput) {
+      const row = yield* plate(input.toolingId);
+      const seen = new Set<string>();
+      for (const link of input.links) {
+        if (!row.colours.includes(link.colour)) {
+          return yield* invalid(`Plate ${row.number} has no colour ${link.colour}`);
         }
-        const partIds = [
-          ...new Set(input.links.flatMap((l) => (l.partId === null ? [] : [l.partId]))),
-        ];
-        if (partIds.length > 0) {
-          const inks = yield* sql`
+        if (seen.has(link.colour)) {
+          return yield* invalid(`${link.colour} is given twice`);
+        }
+        seen.add(link.colour);
+      }
+      const partIds = [
+        ...new Set(input.links.flatMap((l) => (l.partId === null ? [] : [l.partId]))),
+      ];
+      if (partIds.length > 0) {
+        const inks = yield* sql`
               SELECT part_id AS id FROM ink_parts WHERE part_id IN ${sql.in(partIds)}
             `.pipe(readIds);
-          const missing = partIds.find((id) => !inks.some((i) => i.id === id));
-          if (missing !== undefined) {
-            return yield* notFound("Ink", missing);
-          }
+        const missing = partIds.find((id) => !inks.some((i) => i.id === id));
+        if (missing !== undefined) {
+          return yield* notFound("Ink", missing);
         }
-        // Links for colours no longer on the plate go.
-        yield* sql`
+      }
+      // Links for colours no longer on the plate go.
+      yield* sql`
             DELETE FROM plate_inks
             WHERE tooling_id = ${row.id} AND NOT (colour = ANY (${row.colours}::text[]))
-          `.pipe(Effect.orDie);
-        for (const link of input.links) {
-          if (link.partId === null) {
-            yield* sql`
+          `;
+      for (const link of input.links) {
+        if (link.partId === null) {
+          yield* sql`
                 DELETE FROM plate_inks WHERE tooling_id = ${row.id} AND colour = ${link.colour}
-              `.pipe(Effect.orDie);
-          } else {
-            yield* sql`
+              `;
+        } else {
+          yield* sql`
                 INSERT INTO plate_inks (tooling_id, colour, part_id)
                 VALUES (${row.id}, ${link.colour}, ${link.partId})
                 ON CONFLICT (tooling_id, colour) DO UPDATE SET part_id = EXCLUDED.part_id
-              `.pipe(Effect.orDie);
-          }
+              `;
         }
-        return yield* plateInks(row.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      }
+      return yield* plateInks(row.id);
+    }, atomic(sql));
 
     const jobInks = Effect.fn("InkRepo.jobInks")(function* (woNo: number, asOf?: IsoDate) {
       const today = asOf ?? businessDate();
@@ -653,54 +643,50 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
         );
     });
 
-    const raise = Effect.fn("InkRepo.raise")(
-      function* (input: RaiseInkOrderInput) {
-        yield* holdNumbers(sql, "purchase");
-        const ids = input.lines.map((l) => l.partId);
-        if (new Set(ids).size !== ids.length) {
-          return yield* invalid("Each ink goes on one line");
-        }
-        const parts = yield* sql`
+    const raise = Effect.fn("InkRepo.raise")(function* (input: RaiseInkOrderInput) {
+      yield* holdNumbers(sql, "purchase");
+      const ids = input.lines.map((l) => l.partId);
+      if (new Set(ids).size !== ids.length) {
+        return yield* invalid("Each ink goes on one line");
+      }
+      const parts = yield* sql`
             SELECT ip.id AS "partId", ip.part_no AS "partNo", ip.unit_code AS "unitCode",
                    i.colour
             FROM ink_parts i JOIN parts ip ON ip.id = i.part_id
             WHERE ip.id IN ${sql.in(ids)}
           `.pipe(readParts);
-        const lines = [];
-        for (const line of input.lines) {
-          const part = parts.find((p) => p.partId === line.partId);
-          if (!part) return yield* notFound("Ink", line.partId);
-          lines.push({
-            partId: part.partId,
-            quantity: line.quantity,
-            // The ink's own unit, so the price on file (kept per that unit) applies.
-            unitCode: part.unitCode,
-            ...(line.price === undefined ? {} : { price: line.price }),
-            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-          });
-        }
-        const notes = [
-          `Ink order: ${lines.length} ${lines.length === 1 ? "ink" : "inks"}, to stock.`,
-          ...(input.notes?.trim() ? [input.notes.trim()] : []),
-        ].join("\n");
-        const po = yield* purchasing
-          .createPurchaseOrder({
-            type: "sundry",
-            supplierCode: input.supplierCode,
-            notes,
-            lines,
-          })
-          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-        // An ink with no supplier on file is bought from this one from now on.
-        yield* sql`
+      const lines = [];
+      for (const line of input.lines) {
+        const part = parts.find((p) => p.partId === line.partId);
+        if (!part) return yield* notFound("Ink", line.partId);
+        lines.push({
+          partId: part.partId,
+          quantity: line.quantity,
+          // The ink's own unit, so the price on file (kept per that unit) applies.
+          unitCode: part.unitCode,
+          ...(line.price === undefined ? {} : { price: line.price }),
+          ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+        });
+      }
+      const notes = [
+        `Ink order: ${lines.length} ${lines.length === 1 ? "ink" : "inks"}, to stock.`,
+        ...(input.notes?.trim() ? [input.notes.trim()] : []),
+      ].join("\n");
+      const po = yield* purchasing
+        .createPurchaseOrder({
+          type: "sundry",
+          supplierCode: input.supplierCode,
+          notes,
+          lines,
+        })
+        .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+      // An ink with no supplier on file is bought from this one from now on.
+      yield* sql`
             UPDATE ink_parts SET supplier_code = ${input.supplierCode}, updated_at = now()
             WHERE part_id IN ${sql.in(ids)} AND supplier_code IS NULL
-          `.pipe(Effect.orDie);
-        return po;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+          `;
+      return po;
+    }, atomic(sql));
 
     /**
      * A count of an ink on the shelf: on hand becomes what was counted. Less than on hand
@@ -710,64 +696,65 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
      * kept in `ink_counts`, even when it finds what was on hand. Material already booked to
      * jobs, and so their cost, is left alone.
      */
-    const count = Effect.fn("InkRepo.count")(
-      function* (input: CountInkInput & { readonly showCosts: boolean }) {
-        const [part] = yield* sql`
+    const count = Effect.fn("InkRepo.count")(function* (
+      input: CountInkInput & { readonly showCosts: boolean },
+    ) {
+      const [part] = yield* sql`
             SELECT ip.id AS "partId", ip.part_no AS "partNo", ip.unit_code AS "unitCode",
                    i.colour
             FROM ink_parts i JOIN parts ip ON ip.id = i.part_id
             WHERE i.part_id = ${input.partId}
             FOR UPDATE OF ip
           `.pipe(readParts);
-        if (!part) return yield* notFound("Ink", input.partId);
-        const counted = round2(input.quantity);
-        // Locked in id order, the order every other stock change locks them in.
-        const pallets = yield* sql`
+      if (!part) return yield* notFound("Ink", input.partId);
+      const counted = round2(input.quantity);
+      // Locked in id order, the order every other stock change locks them in.
+      const pallets = yield* sql`
             SELECT id, quantity::float8 AS quantity, unit_cost::float8 AS "unitCost",
                    works_order_no IS NOT NULL AS held, created_at AS "createdAt"
             FROM pallets WHERE part_id = ${part.partId} AND quantity > 0
             ORDER BY id FOR UPDATE
           `.pipe(readCountPallets);
-        const onHand = round2(pallets.reduce((sum, p) => sum + p.quantity, 0));
-        if (Math.abs(onHand - round2(input.was)) >= 0.005) {
-          return yield* invalidState(
-            "Ink",
-            part.partNo,
-            `${part.colour} now has ${amountText(onHand)} ${unitCount(part.unitCode, onHand)} on hand, not ${amountText(input.was)}: stock moved since the count was typed. Check it and save the count again`,
-          );
-        }
-        const note = input.note?.trim() ?? "";
-        const reasonText = [
-          `Ink count: was ${amountText(onHand)} ${unitCount(part.unitCode, onHand)}, counted ${amountText(counted)} ${unitCount(part.unitCode, counted)}`,
-          ...(note ? [note] : []),
-        ].join(". ");
-        const movement = { reference: "Ink count", reasonText, type: "adjustment" as const };
-        const delta = round2(counted - onHand);
-        const byAge = [...pallets].sort(
-          (a, b) =>
-            Number(a.held) - Number(b.held) ||
-            a.createdAt.getTime() - b.createdAt.getTime() ||
-            a.id - b.id,
+      const onHand = round2(pallets.reduce((sum, p) => sum + p.quantity, 0));
+      if (Math.abs(onHand - round2(input.was)) >= 0.005) {
+        return yield* invalidState(
+          "Ink",
+          part.partNo,
+          `${part.colour} now has ${amountText(onHand)} ${unitCount(part.unitCode, onHand)} on hand, not ${amountText(input.was)}: stock moved since the count was typed. Check it and save the count again`,
         );
-        if (delta < 0) {
-          let left = -delta;
-          for (const pallet of byAge) {
-            if (left <= 0) break;
-            const take = round2(Math.min(left, pallet.quantity));
-            yield* ledger
-              .take({ ...movement, palletId: pallet.id, quantity: take })
-              .pipe(Effect.orDie);
-            left = round2(left - take);
-          }
-        } else if (delta > 0) {
-          const newest = byAge.filter((p) => !p.held).at(-1);
-          if (newest) {
-            yield* ledger
-              .addToPallet({ ...movement, palletId: newest.id, quantity: delta })
-              .pipe(Effect.orDie);
-          } else {
-            // The last cost paid for it, else the price on file, else nothing known.
-            const [last] = yield* sql`
+      }
+      const note = input.note?.trim() ?? "";
+      const reasonText = [
+        `Ink count: was ${amountText(onHand)} ${unitCount(part.unitCode, onHand)}, counted ${amountText(counted)} ${unitCount(part.unitCode, counted)}`,
+        ...(note ? [note] : []),
+      ].join(". ");
+      const movement = { reference: "Ink count", reasonText, type: "adjustment" as const };
+      const delta = round2(counted - onHand);
+      const byAge = [...pallets].sort(
+        (a, b) =>
+          Number(a.held) - Number(b.held) ||
+          a.createdAt.getTime() - b.createdAt.getTime() ||
+          a.id - b.id,
+      );
+      if (delta < 0) {
+        let left = -delta;
+        for (const pallet of byAge) {
+          if (left <= 0) break;
+          const take = round2(Math.min(left, pallet.quantity));
+          yield* ledger
+            .take({ ...movement, palletId: pallet.id, quantity: take })
+            .pipe(Effect.orDie);
+          left = round2(left - take);
+        }
+      } else if (delta > 0) {
+        const newest = byAge.filter((p) => !p.held).at(-1);
+        if (newest) {
+          yield* ledger
+            .addToPallet({ ...movement, palletId: newest.id, quantity: delta })
+            .pipe(Effect.orDie);
+        } else {
+          // The last cost paid for it, else the price on file, else nothing known.
+          const [last] = yield* sql`
                 SELECT cost FROM (
                   SELECT unit_cost::float8 AS cost, 1 AS rank, id FROM pallets
                   WHERE part_id = ${part.partId}
@@ -778,16 +765,16 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
                   WHERE i.part_id = ${part.partId}
                 ) c ORDER BY rank, id DESC LIMIT 1
               `.pipe(readCosts);
-            yield* ledger.receive({
-              ...movement,
-              partId: part.partId,
-              quantity: delta,
-              unitCost: last?.cost ?? 0,
-            });
-          }
+          yield* ledger.receive({
+            ...movement,
+            partId: part.partId,
+            quantity: delta,
+            unitCost: last?.cost ?? 0,
+          });
         }
-        const countedBy = yield* actorId;
-        yield* sql`
+      }
+      const countedBy = yield* actorId;
+      yield* sql`
             INSERT INTO ink_counts ${sql.insert({
               part_id: part.partId,
               old_qty: onHand,
@@ -795,12 +782,9 @@ export class InkRepo extends Context.Service<InkRepo>()("rl-one/stock/InkRepo", 
               note,
               counted_by: countedBy,
             })}
-          `.pipe(Effect.orDie);
-        return yield* inkById(part.partId, input.showCosts);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+          `;
+      return yield* inkById(part.partId, input.showCosts);
+    }, atomic(sql));
 
     return {
       list,

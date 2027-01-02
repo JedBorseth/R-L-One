@@ -22,7 +22,7 @@ import { LEFTOVERS_FROM } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo } from "./StockRepo.ts";
 
@@ -318,98 +318,97 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
       return below.length > 0;
     });
 
-    const moveToTrim = Effect.fn("BoardLotRepo.moveToTrim")(
-      function* (input: MoveToTrimInput, leftoversFrom?: LeftoversFrom) {
-        const reason = input.reason?.trim() ?? "";
-        const belowCutOff = yield* checkCutOff(input);
-        let poRef =
-          input.poRef === undefined ? undefined : normalisePoRef(input.poRef ?? undefined);
-        let fromQuantity = 0;
-        let writeOffValue = 0;
-        let fromPartId: number | null = null;
-        if (input.source === "job") {
-          if (input.woNo === undefined) {
-            return yield* invalid("Name the job the leftovers are from");
-          }
-          if (input.fromPartId !== undefined) {
-            return yield* invalid(
-              "A job's leftovers take no stock board: they were issued to the job",
-            );
-          }
-          const [job] = yield* sql`
+    const moveToTrim = Effect.fn("BoardLotRepo.moveToTrim")(function* (
+      input: MoveToTrimInput,
+      leftoversFrom?: LeftoversFrom,
+    ) {
+      const reason = input.reason?.trim() ?? "";
+      const belowCutOff = yield* checkCutOff(input);
+      let poRef = input.poRef === undefined ? undefined : normalisePoRef(input.poRef ?? undefined);
+      let fromQuantity = 0;
+      let writeOffValue = 0;
+      let fromPartId: number | null = null;
+      if (input.source === "job") {
+        if (input.woNo === undefined) {
+          return yield* invalid("Name the job the leftovers are from");
+        }
+        if (input.fromPartId !== undefined) {
+          return yield* invalid(
+            "A job's leftovers take no stock board: they were issued to the job",
+          );
+        }
+        const [job] = yield* sql`
               SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${input.woNo}
             `.pipe(readJob);
-          if (!job) return yield* notFound("WorksOrder", input.woNo);
-          if (poRef === undefined) poRef = null;
-          if (leftoversFrom === undefined) {
-            const [from] = yield* sql<{ partId: number | null }>`
+        if (!job) return yield* notFound("WorksOrder", input.woNo);
+        if (poRef === undefined) poRef = null;
+        if (leftoversFrom === undefined) {
+          const [from] = yield* sql<{ partId: number | null }>`
                 SELECT ${sql.literal(LEFTOVERS_FROM(String(job.woNo), String(input.materialId)))}
                   AS "partId"
-              `.pipe(Effect.orDie);
-            fromPartId = from?.partId ?? null;
-            fromQuantity = input.fromQuantity ?? input.quantity;
-          } else {
-            fromPartId = leftoversFrom.partId;
-            fromQuantity = leftoversFrom.sheets;
-          }
+              `;
+          fromPartId = from?.partId ?? null;
+          fromQuantity = input.fromQuantity ?? input.quantity;
         } else {
-          if (input.fromPartId === undefined) {
-            return yield* invalid("Choose the stock board to trim");
-          }
-          if (input.woNo !== undefined) {
-            return yield* invalid("Stock board has no job: move a job's leftovers from the job");
-          }
-          if (reason === "") {
-            return yield* invalid("Stock board moved to trim is written off: give the reason");
-          }
-          const [from] = yield* sql`
+          fromPartId = leftoversFrom.partId;
+          fromQuantity = leftoversFrom.sheets;
+        }
+      } else {
+        if (input.fromPartId === undefined) {
+          return yield* invalid("Choose the stock board to trim");
+        }
+        if (input.woNo !== undefined) {
+          return yield* invalid("Stock board has no job: move a job's leftovers from the job");
+        }
+        if (reason === "") {
+          return yield* invalid("Stock board moved to trim is written off: give the reason");
+        }
+        const [from] = yield* sql`
               SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
                      deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
               FROM parts WHERE id = ${input.fromPartId}
             `.pipe(readFromPart);
-          if (!from) {
-            return yield* notFound("Part", input.fromPartId);
-          }
-          if (from.kind !== "board" || from.isTrim) {
+        if (!from) {
+          return yield* notFound("Part", input.fromPartId);
+        }
+        if (from.kind !== "board" || from.isTrim) {
+          return yield* invalid(`${from.partNo} is not board sheets: only board is moved to trim`);
+        }
+        fromPartId = from.id;
+        fromQuantity = Math.round((input.fromQuantity ?? input.quantity) * 100) / 100;
+        if (!Number.isInteger(fromQuantity)) {
+          return yield* invalid("Stock board is taken in whole sheets");
+        }
+        if (from.width16ths !== null && from.length16ths !== null) {
+          const across = Math.max(from.width16ths, from.length16ths);
+          const along = Math.min(from.width16ths, from.length16ths);
+          const size = `${from.width16ths / 16} × ${from.length16ths / 16} in`;
+          if (
+            Math.max(input.width16ths, input.length16ths) > across ||
+            Math.min(input.width16ths, input.length16ths) > along
+          ) {
             return yield* invalid(
-              `${from.partNo} is not board sheets: only board is moved to trim`,
+              `The trimmed size is bigger than the ${size} sheet it is cut from`,
             );
           }
-          fromPartId = from.id;
-          fromQuantity = Math.round((input.fromQuantity ?? input.quantity) * 100) / 100;
-          if (!Number.isInteger(fromQuantity)) {
-            return yield* invalid("Stock board is taken in whole sheets");
-          }
-          if (from.width16ths !== null && from.length16ths !== null) {
-            const across = Math.max(from.width16ths, from.length16ths);
-            const along = Math.min(from.width16ths, from.length16ths);
-            const size = `${from.width16ths / 16} × ${from.length16ths / 16} in`;
-            if (
-              Math.max(input.width16ths, input.length16ths) > across ||
-              Math.min(input.width16ths, input.length16ths) > along
-            ) {
-              return yield* invalid(
-                `The trimmed size is bigger than the ${size} sheet it is cut from`,
-              );
-            }
-            const most = Math.floor(
-              (fromQuantity * from.width16ths * from.length16ths) /
-                (input.width16ths * input.length16ths),
+          const most = Math.floor(
+            (fromQuantity * from.width16ths * from.length16ths) /
+              (input.width16ths * input.length16ths),
+          );
+          if (input.quantity > most) {
+            return yield* invalid(
+              `${fromQuantity} ${fromQuantity === 1 ? "sheet" : "sheets"} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
             );
-            if (input.quantity > most) {
-              return yield* invalid(
-                `${fromQuantity} ${fromQuantity === 1 ? "sheet" : "sheets"} of ${size} can't make ${input.quantity} trimmed sheets of that size: at most ${most}`,
-              );
-            }
           }
-          const fromPo =
-            input.fromPoRef === undefined
-              ? sql`true`
-              : normalisePoRef(input.fromPoRef) === null
-                ? sql`pl.po_ref IS NULL`
-                : sql`pl.po_ref = ${normalisePoRef(input.fromPoRef)}`;
-          // Free sheets only, oldest lot first: board held for a job is that job's.
-          const candidates = yield* sql`
+        }
+        const fromPo =
+          input.fromPoRef === undefined
+            ? sql`true`
+            : normalisePoRef(input.fromPoRef) === null
+              ? sql`pl.po_ref IS NULL`
+              : sql`pl.po_ref = ${normalisePoRef(input.fromPoRef)}`;
+        // Free sheets only, oldest lot first: board held for a job is that job's.
+        const candidates = yield* sql`
               SELECT pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                      pl.po_ref AS "poRef"
               FROM pallets pl
@@ -418,56 +417,56 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
               ORDER BY pl.created_at, pl.id
               FOR UPDATE OF pl
             `.pipe(readTakeLots);
-          let remaining = cents(fromQuantity);
-          const takes: Array<{ id: number; quantity: number; unitCost: number }> = [];
-          const pos = new Set<string | null>();
-          for (const lot of candidates) {
-            if (remaining === 0) break;
-            const take = Math.min(remaining, cents(lot.quantity));
-            takes.push({ id: lot.id, quantity: take / 100, unitCost: lot.unitCost });
-            pos.add(lot.poRef);
-            remaining -= take;
-          }
-          if (remaining > 0) {
-            return yield* new InsufficientStock({
-              partNo: from.partNo,
-              requested: fromQuantity,
-              available: candidates.reduce((sum, l) => sum + cents(l.quantity), 0) / 100,
-            });
-          }
-          if (poRef === undefined) {
-            if (pos.size > 1) {
-              return yield* invalid(
-                "These sheets come from more than one PO: choose the PO lot, or move each PO's sheets apart",
-              );
-            }
-            poRef = [...pos][0] ?? null;
-          }
-          for (const take of takes) {
-            yield* ledger.take({
-              type: "trim",
-              palletId: take.id,
-              quantity: take.quantity,
-              reference: "Moved to trim (written off)",
-              reasonText: reason,
-            });
-            writeOffValue += take.quantity * take.unitCost;
-          }
+        let remaining = cents(fromQuantity);
+        const takes: Array<{ id: number; quantity: number; unitCost: number }> = [];
+        const pos = new Set<string | null>();
+        for (const lot of candidates) {
+          if (remaining === 0) break;
+          const take = Math.min(remaining, cents(lot.quantity));
+          takes.push({ id: lot.id, quantity: take / 100, unitCost: lot.unitCost });
+          pos.add(lot.poRef);
+          remaining -= take;
         }
-        const partId = yield* trimPart(input.materialId, input.width16ths, input.length16ths);
-        const palletId = yield* ledger.receive({
-          type: "trim",
-          partId,
-          quantity: input.quantity,
-          unitCost: 0,
-          reference:
-            input.source === "job"
-              ? `Trim from job ${input.woNo}`
-              : `Trim from stock board (written off)`,
-          reasonText: reason,
-          poRef,
-        });
-        const [row] = yield* sql`
+        if (remaining > 0) {
+          return yield* new InsufficientStock({
+            partNo: from.partNo,
+            requested: fromQuantity,
+            available: candidates.reduce((sum, l) => sum + cents(l.quantity), 0) / 100,
+          });
+        }
+        if (poRef === undefined) {
+          if (pos.size > 1) {
+            return yield* invalid(
+              "These sheets come from more than one PO: choose the PO lot, or move each PO's sheets apart",
+            );
+          }
+          poRef = [...pos][0] ?? null;
+        }
+        for (const take of takes) {
+          yield* ledger.take({
+            type: "trim",
+            palletId: take.id,
+            quantity: take.quantity,
+            reference: "Moved to trim (written off)",
+            reasonText: reason,
+          });
+          writeOffValue += take.quantity * take.unitCost;
+        }
+      }
+      const partId = yield* trimPart(input.materialId, input.width16ths, input.length16ths);
+      const palletId = yield* ledger.receive({
+        type: "trim",
+        partId,
+        quantity: input.quantity,
+        unitCost: 0,
+        reference:
+          input.source === "job"
+            ? `Trim from job ${input.woNo}`
+            : `Trim from stock board (written off)`,
+        reasonText: reason,
+        poRef,
+      });
+      const [row] = yield* sql`
             INSERT INTO trim_moves ${sql.insert({
               source: input.source,
               from_wo_no: input.woNo ?? null,
@@ -484,33 +483,27 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
             })}
             RETURNING id
           `.pipe(readIds);
-        return yield* readMove(row!.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      return yield* readMove(row!.id);
+    }, atomic(sql));
 
-    const addTrim = Effect.fn("BoardLotRepo.addTrim")(
-      function* (input: AddTrimLotInput) {
-        const reason = input.reason.trim();
-        if (reason === "") {
-          return yield* invalid(
-            "Say why the trim is added, such as opening count or found on floor",
-          );
-        }
-        const belowCutOff = yield* checkCutOff(input);
-        const poRef = normalisePoRef(input.poRef);
-        const partId = yield* trimPart(input.materialId, input.width16ths, input.length16ths);
-        const palletId = yield* ledger.receive({
-          type: "trim",
-          partId,
-          quantity: input.quantity,
-          unitCost: 0,
-          reference: "Trim added by hand",
-          reasonText: reason,
-          poRef,
-        });
-        const [row] = yield* sql`
+    const addTrim = Effect.fn("BoardLotRepo.addTrim")(function* (input: AddTrimLotInput) {
+      const reason = input.reason.trim();
+      if (reason === "") {
+        return yield* invalid("Say why the trim is added, such as opening count or found on floor");
+      }
+      const belowCutOff = yield* checkCutOff(input);
+      const poRef = normalisePoRef(input.poRef);
+      const partId = yield* trimPart(input.materialId, input.width16ths, input.length16ths);
+      const palletId = yield* ledger.receive({
+        type: "trim",
+        partId,
+        quantity: input.quantity,
+        unitCost: 0,
+        reference: "Trim added by hand",
+        reasonText: reason,
+        poRef,
+      });
+      const [row] = yield* sql`
             INSERT INTO trim_moves ${sql.insert({
               source: "added",
               part_id: partId,
@@ -523,25 +516,24 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
             })}
             RETURNING id
           `.pipe(readIds);
-        return yield* readMove(row!.id);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      return yield* readMove(row!.id);
+    }, atomic(sql));
 
-    const toRack = Effect.fn("BoardLotRepo.toRack")(
-      function* (partId: number, poRefText: string | null) {
-        const [part] = yield* sql`
+    const toRack = Effect.fn("BoardLotRepo.toRack")(function* (
+      partId: number,
+      poRefText: string | null,
+    ) {
+      const [part] = yield* sql`
             SELECT id, part_no AS "partNo", kind, is_trim AS "isTrim",
                    deckle_16ths AS "width16ths", chop_16ths AS "length16ths"
             FROM parts WHERE id = ${partId}
           `.pipe(readFromPart);
-        if (!part) return yield* notFound("Part", partId);
-        if (!part.isTrim) {
-          return yield* invalidState("Part", partId, `${describePartNo(part.partNo)} is not trim`);
-        }
-        const poRef = normalisePoRef(poRefText);
-        const lots = yield* sql`
+      if (!part) return yield* notFound("Part", partId);
+      if (!part.isTrim) {
+        return yield* invalidState("Part", partId, `${describePartNo(part.partNo)} is not trim`);
+      }
+      const poRef = normalisePoRef(poRefText);
+      const lots = yield* sql`
             SELECT pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                    pl.po_ref AS "poRef"
             FROM pallets pl
@@ -550,23 +542,20 @@ export class BoardLotRepo extends Context.Service<BoardLotRepo>()("rl-one/stock/
             ORDER BY pl.id
             FOR UPDATE OF pl
           `.pipe(readTakeLots);
-        let sheets = 0;
-        for (const lot of lots) {
-          yield* ledger
-            .take({
-              type: "trim",
-              palletId: lot.id,
-              quantity: lot.quantity,
-              reference: "Moved to the trim rack (uncounted)",
-            })
-            .pipe(Effect.orDie); // the lot is locked and taken whole: it cannot be short
-          sheets += lot.quantity;
-        }
-        return { sheets: Math.round(sheets * 100) / 100 };
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+      let sheets = 0;
+      for (const lot of lots) {
+        yield* ledger
+          .take({
+            type: "trim",
+            palletId: lot.id,
+            quantity: lot.quantity,
+            reference: "Moved to the trim rack (uncounted)",
+          })
+          .pipe(Effect.orDie); // the lot is locked and taken whole: it cannot be short
+        sheets += lot.quantity;
+      }
+      return { sheets: Math.round(sheets * 100) / 100 };
+    }, atomic(sql));
 
     const jobTrim = Effect.fn("BoardLotRepo.jobTrim")(function* (woNo: number) {
       const [job] = yield* sql`

@@ -35,7 +35,7 @@ import { stockPromises } from "../production/boardPromises.ts";
 import { millBoardNeeds } from "../production/millBoardNeeds.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { partFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSupplierRules } from "./BoardSupplierRules.ts";
@@ -458,101 +458,97 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
         return yield* build(input);
       });
 
-      const raise = Effect.fn("StockBoardPurchasing.raise")(
-        function* (input: RaiseStockBoardInput) {
-          yield* holdNumbers(sql, "purchase");
-          const partIds = input.lines.map((l) => l.partId);
-          if (new Set(partIds).size !== partIds.length) {
-            return yield* invalid("A sheet size appears on two lines");
-          }
-          // Lock the parts so two buyers raising at once see each other's orders.
-          yield* sql`SELECT id FROM parts WHERE id IN ${sql.in(partIds)} FOR UPDATE`.pipe(
-            Effect.orDie,
-          );
-          const current = new Map((yield* build({ partIds })).map((l) => [l.partId, l]));
+      const raise = Effect.fn("StockBoardPurchasing.raise")(function* (
+        input: RaiseStockBoardInput,
+      ) {
+        yield* holdNumbers(sql, "purchase");
+        const partIds = input.lines.map((l) => l.partId);
+        if (new Set(partIds).size !== partIds.length) {
+          return yield* invalid("A sheet size appears on two lines");
+        }
+        // Lock the parts so two buyers raising at once see each other's orders.
+        yield* sql`SELECT id FROM parts WHERE id IN ${sql.in(partIds)} FOR UPDATE`;
+        const current = new Map((yield* build({ partIds })).map((l) => [l.partId, l]));
 
-          const groups = new Map<string, Array<NewPurchaseOrderLine>>();
-          // A supplier whose breaks count the whole order prices each line at the order's area.
-          const orderFt2 = new Map<string, number>();
-          for (const line of input.lines) {
-            const size = current.get(line.partId);
-            if (!size) continue;
-            orderFt2.set(
-              line.supplierCode,
-              (orderFt2.get(line.supplierCode) ?? 0) + line.quantity * size.sheetFt2,
+        const groups = new Map<string, Array<NewPurchaseOrderLine>>();
+        // A supplier whose breaks count the whole order prices each line at the order's area.
+        const orderFt2 = new Map<string, number>();
+        for (const line of input.lines) {
+          const size = current.get(line.partId);
+          if (!size) continue;
+          orderFt2.set(
+            line.supplierCode,
+            (orderFt2.get(line.supplierCode) ?? 0) + line.quantity * size.sheetFt2,
+          );
+        }
+        const perOrder = new Set(
+          (yield* supplierTerms(input.lines.map((l) => l.supplierCode)))
+            .filter((t) => t.breaksPerOrder)
+            .map((t) => t.supplierCode),
+        );
+        for (const line of input.lines) {
+          const size = current.get(line.partId);
+          if (!size) {
+            return yield* invalidState(
+              "Part",
+              line.partId,
+              "Not a board sheet size: only board parts with a width and length",
             );
           }
-          const perOrder = new Set(
-            (yield* supplierTerms(input.lines.map((l) => l.supplierCode)))
-              .filter((t) => t.breaksPerOrder)
-              .map((t) => t.supplierCode),
-          );
-          for (const line of input.lines) {
-            const size = current.get(line.partId);
-            if (!size) {
-              return yield* invalidState(
-                "Part",
-                line.partId,
-                "Not a board sheet size: only board parts with a width and length",
-              );
-            }
-            // A custom size is bought here only when jobs cut from it are short.
-            if ((!size.isStockBoard && stockBoardForStock(size) >= 0) || !size.active) {
-              return yield* invalidState(
-                "Part",
-                size.partNo,
-                !size.active
-                  ? `${describePartNo(size.partNo)} is inactive`
-                  : `${describePartNo(size.partNo)} is board bought for one job, not stock board: order it on Board to order`,
-              );
-            }
-            const option = size.suppliers.find((s) => s.supplierCode === line.supplierCode);
-            if (!option) {
-              return yield* invalid(
-                `${line.supplierCode} does not sell ${size.grade}: choose a supplier with a price for it`,
-              );
-            }
-            // As the Re-order panel fills it in: the supplier's price, else the last one paid it.
-            const pricePerMsf =
-              line.pricePerMsf ??
-              (perOrder.has(line.supplierCode)
-                ? bandPrice(option.bands, orderFt2.get(line.supplierCode) ?? 0)
-                : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf) ??
-              option.lastPaid?.pricePerMsf;
-            if (pricePerMsf === undefined) {
-              return yield* invalid(
-                `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
-              );
-            }
-            const group = groups.get(line.supplierCode) ?? [];
-            group.push({
-              partId: line.partId,
-              quantity: line.quantity,
-              price: pricePerMsf,
-              priceBasis: "per_msf",
-              ...(line.dueOn ? { dueOn: line.dueOn } : {}),
-            });
-            groups.set(line.supplierCode, group);
-          }
-
-          const orders: Array<PurchaseOrder> = [];
-          for (const [supplierCode, lines] of groups) {
-            const notes = [
-              "Stock board, to bring sheet sizes back up to their minimum.",
-              ...(input.notes?.trim() ? [input.notes.trim()] : []),
-            ].join("\n");
-            orders.push(
-              yield* purchasing
-                .createPurchaseOrder({ type: "board", supplierCode, notes, lines })
-                // Only stocked-product lines check spec versions; a board PO never does.
-                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
+          // A custom size is bought here only when jobs cut from it are short.
+          if ((!size.isStockBoard && stockBoardForStock(size) >= 0) || !size.active) {
+            return yield* invalidState(
+              "Part",
+              size.partNo,
+              !size.active
+                ? `${describePartNo(size.partNo)} is inactive`
+                : `${describePartNo(size.partNo)} is board bought for one job, not stock board: order it on Board to order`,
             );
           }
-          return orders;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          const option = size.suppliers.find((s) => s.supplierCode === line.supplierCode);
+          if (!option) {
+            return yield* invalid(
+              `${line.supplierCode} does not sell ${size.grade}: choose a supplier with a price for it`,
+            );
+          }
+          // As the Re-order panel fills it in: the supplier's price, else the last one paid it.
+          const pricePerMsf =
+            line.pricePerMsf ??
+            (perOrder.has(line.supplierCode)
+              ? bandPrice(option.bands, orderFt2.get(line.supplierCode) ?? 0)
+              : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf) ??
+            option.lastPaid?.pricePerMsf;
+          if (pricePerMsf === undefined) {
+            return yield* invalid(
+              `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
+            );
+          }
+          const group = groups.get(line.supplierCode) ?? [];
+          group.push({
+            partId: line.partId,
+            quantity: line.quantity,
+            price: pricePerMsf,
+            priceBasis: "per_msf",
+            ...(line.dueOn ? { dueOn: line.dueOn } : {}),
+          });
+          groups.set(line.supplierCode, group);
+        }
+
+        const orders: Array<PurchaseOrder> = [];
+        for (const [supplierCode, lines] of groups) {
+          const notes = [
+            "Stock board, to bring sheet sizes back up to their minimum.",
+            ...(input.notes?.trim() ? [input.notes.trim()] : []),
+          ].join("\n");
+          orders.push(
+            yield* purchasing
+              .createPurchaseOrder({ type: "board", supplierCode, notes, lines })
+              // Only stocked-product lines check spec versions; a board PO never does.
+              .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
+          );
+        }
+        return orders;
+      }, atomic(sql));
 
       /** Reviews sheets being ordered; orders nothing. Money only when `showMoney`. */
       const review = Effect.fn("StockBoardPurchasing.review")(function* (
@@ -629,51 +625,49 @@ export class StockBoardPurchasing extends Context.Service<StockBoardPurchasing>(
         });
       });
 
-      const setSettings = Effect.fn("StockBoardPurchasing.setSettings")(
-        function* (input: StockBoardSettingsInput) {
-          const patch: Record<string, unknown> = {};
-          if (input.minStock !== undefined) patch.min_stock = input.minStock;
-          if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
-          if (input.coverWeeks !== undefined) patch.cover_weeks = input.coverWeeks;
-          if (input.maxCoverWeeks !== undefined) patch.max_cover_weeks = input.maxCoverWeeks;
-          if (input.orderMultiple !== undefined) patch.order_multiple = input.orderMultiple;
-          if (input.standardOrderSheets !== undefined) {
-            patch.standard_order_sheets = input.standardOrderSheets;
-          }
-          if (input.standardOrderSupplierCode !== undefined) {
-            patch.standard_order_supplier_code = input.standardOrderSupplierCode;
-          }
-          const [found] = yield* sql<{ readonly materialId: number }>`
+      const setSettings = Effect.fn("StockBoardPurchasing.setSettings")(function* (
+        input: StockBoardSettingsInput,
+      ) {
+        const patch: Record<string, unknown> = {};
+        if (input.minStock !== undefined) patch.min_stock = input.minStock;
+        if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
+        if (input.coverWeeks !== undefined) patch.cover_weeks = input.coverWeeks;
+        if (input.maxCoverWeeks !== undefined) patch.max_cover_weeks = input.maxCoverWeeks;
+        if (input.orderMultiple !== undefined) patch.order_multiple = input.orderMultiple;
+        if (input.standardOrderSheets !== undefined) {
+          patch.standard_order_sheets = input.standardOrderSheets;
+        }
+        if (input.standardOrderSupplierCode !== undefined) {
+          patch.standard_order_supplier_code = input.standardOrderSupplierCode;
+        }
+        const [found] = yield* sql<{ readonly materialId: number }>`
             SELECT material_id AS "materialId" FROM parts
             WHERE id = ${input.partId} AND kind = 'board' AND deckle_16ths > 0 AND chop_16ths > 0
             FOR UPDATE
           `;
-          if (!found) {
-            return yield* notFound("Board sheet size", input.partId);
-          }
-          const supplierCode = input.standardOrderSupplierCode;
-          if (supplierCode) {
-            // Only a supplier that sells the grade: the standard order must be orderable.
-            const [sells] = yield* sql`
+        if (!found) {
+          return yield* notFound("Board sheet size", input.partId);
+        }
+        const supplierCode = input.standardOrderSupplierCode;
+        if (supplierCode) {
+          // Only a supplier that sells the grade: the standard order must be orderable.
+          const [sells] = yield* sql`
               SELECT 1 AS ok FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
               WHERE sm.supplier_code = ${supplierCode} AND sm.material_id = ${found.materialId}
                 AND sm.active AND NOT su.inactive
             `;
-            if (!sells) {
-              return yield* invalid(
-                `${supplierCode} does not sell this grade: choose a supplier that does`,
-              );
-            }
+          if (!sells) {
+            return yield* invalid(
+              `${supplierCode} does not sell this grade: choose a supplier that does`,
+            );
           }
-          if (Object.keys(patch).length > 0) {
-            yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.partId}`;
-          }
-          const [line] = yield* build({ partIds: [input.partId] });
-          return line!;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        if (Object.keys(patch).length > 0) {
+          yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.partId}`;
+        }
+        const [line] = yield* build({ partIds: [input.partId] });
+        return line!;
+      }, atomic(sql));
 
       return { list, raise, review, setSettings };
     }),

@@ -684,11 +684,15 @@ export class PurchaseInvoices extends Context.Service<PurchaseInvoices>()(
         `.pipe(readIds);
         if (twin.length > 0) return yield* taken;
       });
-      const orTaken = (taken: ValidationFailed) =>
-        Effect.catchIf(
-          (error: SqlError) => error.reason._tag === "UniqueViolation",
-          () => Effect.fail(taken),
-        );
+      const orTaken =
+        (taken: ValidationFailed) =>
+        <A>(write: Effect.Effect<A, SqlError>) =>
+          write.pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => Effect.fail(taken),
+            ),
+          );
 
       const addLine = (invoiceId: number, row: object) =>
         sql`INSERT INTO purchase_invoice_lines ${sql.insert({ invoice_id: invoiceId, ...row })}`;

@@ -54,7 +54,7 @@ const JobRow = Schema.Struct({
   issuedLbs: Schema.Number,
 });
 const readJobs = rowsAs(JobRow);
-export const decodeGrades = Schema.decodeUnknownEffect(Schema.Array(GradeRow));
+export const readGrades = rowsAs(GradeRow);
 const decodeParts = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -168,8 +168,7 @@ export const jobDemandOf = (
 /** Every roll grade, by code. */
 export const rollGrades = (sql: SqlClient.SqlClient) =>
   sql.unsafe(`${GRADES_SQL} ORDER BY lower(g.code)`).pipe(
-    Effect.flatMap(decodeGrades),
-    Effect.orDie,
+    readGrades,
     Effect.map((rows) => rows.map(toGrade)),
   );
 

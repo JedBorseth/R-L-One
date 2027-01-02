@@ -20,7 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { componentsFor } from "../production/kitCosting.ts";
 import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { buyingRates, supplierCurrency } from "./buyingRate.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -131,111 +131,107 @@ export class KitPartPurchasing extends Context.Service<KitPartPurchasing>()(
         return (yield* build()).map((need) => need.proposal);
       });
 
-      const raise = Effect.fn("KitPartPurchasing.raise")(
-        function* (input: RaiseKitPartsInput) {
-          yield* holdNumbers(sql, "purchase");
-          const keyOf = (line: { readonly kitWoNo: number; readonly partId: number }) =>
-            `${line.kitWoNo}/${line.partId}`;
-          if (new Set(input.lines.map(keyOf)).size !== input.lines.length) {
-            return yield* invalid("a kit's part appears on two lines");
-          }
-          const kitWoNos = [...new Set(input.lines.map((l) => l.kitWoNo))];
-          // Lock the kit jobs so two buyers confirming at once cannot order the same part twice.
-          yield* sql`
+      const raise = Effect.fn("KitPartPurchasing.raise")(function* (input: RaiseKitPartsInput) {
+        yield* holdNumbers(sql, "purchase");
+        const keyOf = (line: { readonly kitWoNo: number; readonly partId: number }) =>
+          `${line.kitWoNo}/${line.partId}`;
+        if (new Set(input.lines.map(keyOf)).size !== input.lines.length) {
+          return yield* invalid("a kit's part appears on two lines");
+        }
+        const kitWoNos = [...new Set(input.lines.map((l) => l.kitWoNo))];
+        // Lock the kit jobs so two buyers confirming at once cannot order the same part twice.
+        yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no IN ${sql.in(kitWoNos)}
             ORDER BY wo_no FOR UPDATE
-          `.pipe(Effect.orDie);
-          const current = new Map(
-            (yield* build(kitWoNos)).map((need) => [keyOf(need.proposal), need]),
-          );
+          `;
+        const current = new Map(
+          (yield* build(kitWoNos)).map((need) => [keyOf(need.proposal), need]),
+        );
 
-          interface Group {
-            readonly supplierCode: string;
-            readonly type: "stocked_product" | "sundry";
-            readonly lines: Array<NewPurchaseOrderLine>;
-            readonly kits: Set<number>;
-            readonly orders: Set<number | null>;
-            readonly setups: Array<string>;
-          }
-          const groups = new Map<string, Group>();
-          for (const line of input.lines) {
-            const need = current.get(keyOf(line));
-            if (!need) {
-              return yield* invalidState(
-                "WorksOrder",
-                line.kitWoNo,
-                "the kit no longer needs this part: it is closed, or has the part on hand or on order",
-              );
-            }
-            const { kind, proposal } = need;
-            const currency = yield* supplierCurrency(sql, line.supplierCode);
-            const proposed = kitPartPriceEach(proposal, currency, line.quantity);
-            const price = line.price ?? proposed;
-            if (price === null) {
-              return yield* invalid(`enter a price for ${proposal.partNo}`);
-            }
-            // A bought-in spec is a finished part; anything else bought in is an `other` part.
-            const type = kind === "finished" ? "stocked_product" : "sundry";
-            const key = `${line.supplierCode}/${type}`;
-            const group: Group = groups.get(key) ?? {
-              supplierCode: line.supplierCode,
-              type,
-              lines: [],
-              kits: new Set(),
-              orders: new Set(),
-              setups: [],
-            };
-            group.lines.push({
-              partId: proposal.partId,
-              description: proposal.description,
-              quantity: line.quantity,
-              unitCode: "EAC",
-              price,
-              worksOrderNo: line.kitWoNo,
-              dueOn: line.dueOn ?? proposal.requiredBy,
-              // The kit job fixed the version when it was ordered, so that is the one to buy.
-              ...(type === "stocked_product" ? { acceptOlderVersion: true } : {}),
-            });
-            const setup = convertPrice(proposal.setupCost, HOME_PRICE_CURRENCY, currency);
-            if (setup !== null && setup > 0 && price === proposed) {
-              group.setups.push(
-                `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency)}.`,
-              );
-            }
-            group.kits.add(line.kitWoNo);
-            group.orders.add(proposal.salesOrderNo);
-            groups.set(key, group);
-          }
-
-          const orders: Array<PurchaseOrder> = [];
-          for (const group of groups.values()) {
-            const [salesOrderNo] = group.orders;
-            const kits = [...group.kits];
-            orders.push(
-              yield* purchasing
-                .createPurchaseOrder({
-                  type: group.type,
-                  category: "bought_in",
-                  supplierCode: group.supplierCode,
-                  notes: [
-                    `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
-                    ...group.setups,
-                    ...(input.notes?.trim() ? [input.notes.trim()] : []),
-                  ].join("\n"),
-                  ...(group.orders.size === 1 && typeof salesOrderNo === "number"
-                    ? { salesOrderNo }
-                    : {}),
-                  lines: group.lines,
-                })
-                // Every stocked-product line above accepts the kit's own version.
-                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
+        interface Group {
+          readonly supplierCode: string;
+          readonly type: "stocked_product" | "sundry";
+          readonly lines: Array<NewPurchaseOrderLine>;
+          readonly kits: Set<number>;
+          readonly orders: Set<number | null>;
+          readonly setups: Array<string>;
+        }
+        const groups = new Map<string, Group>();
+        for (const line of input.lines) {
+          const need = current.get(keyOf(line));
+          if (!need) {
+            return yield* invalidState(
+              "WorksOrder",
+              line.kitWoNo,
+              "the kit no longer needs this part: it is closed, or has the part on hand or on order",
             );
           }
-          return orders;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          const { kind, proposal } = need;
+          const currency = yield* supplierCurrency(sql, line.supplierCode);
+          const proposed = kitPartPriceEach(proposal, currency, line.quantity);
+          const price = line.price ?? proposed;
+          if (price === null) {
+            return yield* invalid(`enter a price for ${proposal.partNo}`);
+          }
+          // A bought-in spec is a finished part; anything else bought in is an `other` part.
+          const type = kind === "finished" ? "stocked_product" : "sundry";
+          const key = `${line.supplierCode}/${type}`;
+          const group: Group = groups.get(key) ?? {
+            supplierCode: line.supplierCode,
+            type,
+            lines: [],
+            kits: new Set(),
+            orders: new Set(),
+            setups: [],
+          };
+          group.lines.push({
+            partId: proposal.partId,
+            description: proposal.description,
+            quantity: line.quantity,
+            unitCode: "EAC",
+            price,
+            worksOrderNo: line.kitWoNo,
+            dueOn: line.dueOn ?? proposal.requiredBy,
+            // The kit job fixed the version when it was ordered, so that is the one to buy.
+            ...(type === "stocked_product" ? { acceptOlderVersion: true } : {}),
+          });
+          const setup = convertPrice(proposal.setupCost, HOME_PRICE_CURRENCY, currency);
+          if (setup !== null && setup > 0 && price === proposed) {
+            group.setups.push(
+              `${proposal.partNo}'s price includes its one-time set-up of ${moneyText(setup, currency)}.`,
+            );
+          }
+          group.kits.add(line.kitWoNo);
+          group.orders.add(proposal.salesOrderNo);
+          groups.set(key, group);
+        }
+
+        const orders: Array<PurchaseOrder> = [];
+        for (const group of groups.values()) {
+          const [salesOrderNo] = group.orders;
+          const kits = [...group.kits];
+          orders.push(
+            yield* purchasing
+              .createPurchaseOrder({
+                type: group.type,
+                category: "bought_in",
+                supplierCode: group.supplierCode,
+                notes: [
+                  `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
+                  ...group.setups,
+                  ...(input.notes?.trim() ? [input.notes.trim()] : []),
+                ].join("\n"),
+                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                  ? { salesOrderNo }
+                  : {}),
+                lines: group.lines,
+              })
+              // Every stocked-product line above accepts the kit's own version.
+              .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
+          );
+        }
+        return orders;
+      }, atomic(sql));
 
       return { proposals, raise };
     }),

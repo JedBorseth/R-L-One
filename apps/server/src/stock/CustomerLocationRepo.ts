@@ -14,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { partFound } from "../customers/sqlHelpers.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 
@@ -188,49 +188,50 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
         `.pipe(readLocatedLines);
       });
 
-      const transfer = Effect.fn("CustomerLocationRepo.transfer")(
-        function* (input: TransferCustomerLocationStockInput) {
-          const [customer] = yield* sql`
+      const transfer = Effect.fn("CustomerLocationRepo.transfer")(function* (
+        input: TransferCustomerLocationStockInput,
+      ) {
+        const [customer] = yield* sql`
             SELECT code FROM customers WHERE code = ${input.customerCode}
-          `.pipe(Effect.orDie);
-          if (!customer) {
-            return yield* notFound("Customer", input.customerCode);
-          }
-          const codes = [
-            ...new Set(input.lines.flatMap((l) => [l.fromLocationCode, l.toLocationCode])),
-          ];
-          for (const code of codes) yield* references.check("locationCode", "location", code);
-          const locations = yield* sql`
+          `;
+        if (!customer) {
+          return yield* notFound("Customer", input.customerCode);
+        }
+        const codes = [
+          ...new Set(input.lines.flatMap((l) => [l.fromLocationCode, l.toLocationCode])),
+        ];
+        for (const code of codes) yield* references.check("locationCode", "location", code);
+        const locations = yield* sql`
             SELECT code, attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
             WHERE kind = 'location' AND code IN ${sql.in(codes)}
           `.pipe(readLocations);
-          const ownerOf = new Map(locations.map((l) => [l.code, l.customerCode]));
+        const ownerOf = new Map(locations.map((l) => [l.code, l.customerCode]));
 
-          for (const [index, line] of input.lines.entries()) {
-            const row = `Line ${index + 1}`;
-            if (line.fromLocationCode === line.toLocationCode) {
-              return yield* invalid(`${row}: the stock is already at ${line.toLocationCode}`);
-            }
-            const owner = ownerOf.get(line.toLocationCode) ?? null;
-            if (owner !== null && owner !== input.customerCode) {
-              return yield* invalid(
-                `${row}: ${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
-              );
-            }
-            const [part] = yield* sql`
+        for (const [index, line] of input.lines.entries()) {
+          const row = `Line ${index + 1}`;
+          if (line.fromLocationCode === line.toLocationCode) {
+            return yield* invalid(`${row}: the stock is already at ${line.toLocationCode}`);
+          }
+          const owner = ownerOf.get(line.toLocationCode) ?? null;
+          if (owner !== null && owner !== input.customerCode) {
+            return yield* invalid(
+              `${row}: ${line.toLocationCode} is a location of customer ${owner}, not ${input.customerCode}`,
+            );
+          }
+          const [part] = yield* sql`
               SELECT id, part_no AS "partNo", kind, customer_code AS "customerCode"
               FROM parts WHERE id = ${line.partId}
             `.pipe(readPart);
-            if (!part) return yield* notFound("Part", line.partId);
-            if (part.kind !== "finished" || part.customerCode !== input.customerCode) {
-              return yield* invalid(
-                `${row}: ${part.partNo} is not a finished part of customer ${input.customerCode}`,
-              );
-            }
+          if (!part) return yield* notFound("Part", line.partId);
+          if (part.kind !== "finished" || part.customerCode !== input.customerCode) {
+            return yield* invalid(
+              `${row}: ${part.partNo} is not a finished part of customer ${input.customerCode}`,
+            );
+          }
 
-            // Free pallets first, then pallets held for a job; oldest first, a split pallet as
-            // old as the one it came off.
-            const pallets = yield* sql`
+          // Free pallets first, then pallets held for a job; oldest first, a split pallet as
+          // old as the one it came off.
+          const pallets = yield* sql`
               SELECT pl.id, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                      pl.works_order_no AS "worksOrderNo", pl.warehouse_code AS "warehouseCode",
                      pl.pallet_type_code AS "palletTypeCode", pl.reference,
@@ -241,62 +242,59 @@ export class CustomerLocationRepo extends Context.Service<CustomerLocationRepo>(
               ORDER BY (pl.works_order_no IS NOT NULL), src.created_at, pl.id
               FOR UPDATE OF pl
             `.pipe(readPallets);
-            const available = pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
-            yield* requireWhole(part, line.quantity, available / 100);
-            let remaining = cents(line.quantity);
-            if (available < remaining) {
-              return yield* new InsufficientStock({
-                partNo: part.partNo,
-                requested: line.quantity,
-                available: available / 100,
+          const available = pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
+          yield* requireWhole(part, line.quantity, available / 100);
+          let remaining = cents(line.quantity);
+          if (available < remaining) {
+            return yield* new InsufficientStock({
+              partNo: part.partNo,
+              requested: line.quantity,
+              available: available / 100,
+            });
+          }
+          const out = `To ${line.toLocationCode}`;
+          const into = `From ${line.fromLocationCode}`;
+          for (const pallet of pallets) {
+            if (remaining === 0) break;
+            const whole = cents(pallet.quantity);
+            if (remaining >= whole) {
+              // The whole pallet moves and keeps its history.
+              yield* ledger
+                .relocate(pallet.id, line.toLocationCode, { reference: out, toReference: into })
+                .pipe(Effect.orDie);
+              remaining -= whole;
+            } else {
+              // Part of a pallet: split it onto a new pallet at the new location.
+              const quantity = remaining / 100;
+              yield* ledger
+                .take({ type: "transfer_out", palletId: pallet.id, quantity, reference: out })
+                .pipe(Effect.orDie);
+              yield* ledger.receive({
+                type: "transfer_in",
+                partId: part.id,
+                quantity,
+                unitCost: pallet.unitCost,
+                locationCode: line.toLocationCode,
+                warehouseCode: pallet.warehouseCode,
+                palletTypeCode: pallet.palletTypeCode,
+                worksOrderNo: pallet.worksOrderNo,
+                reference: into,
+                palletReference: pallet.reference,
+                splitFrom: pallet.firstSplit,
               });
-            }
-            const out = `To ${line.toLocationCode}`;
-            const into = `From ${line.fromLocationCode}`;
-            for (const pallet of pallets) {
-              if (remaining === 0) break;
-              const whole = cents(pallet.quantity);
-              if (remaining >= whole) {
-                // The whole pallet moves and keeps its history.
-                yield* ledger
-                  .relocate(pallet.id, line.toLocationCode, { reference: out, toReference: into })
-                  .pipe(Effect.orDie);
-                remaining -= whole;
-              } else {
-                // Part of a pallet: split it onto a new pallet at the new location.
-                const quantity = remaining / 100;
-                yield* ledger
-                  .take({ type: "transfer_out", palletId: pallet.id, quantity, reference: out })
-                  .pipe(Effect.orDie);
-                yield* ledger.receive({
-                  type: "transfer_in",
-                  partId: part.id,
-                  quantity,
-                  unitCost: pallet.unitCost,
-                  locationCode: line.toLocationCode,
-                  warehouseCode: pallet.warehouseCode,
-                  palletTypeCode: pallet.palletTypeCode,
-                  worksOrderNo: pallet.worksOrderNo,
-                  reference: into,
-                  palletReference: pallet.reference,
-                  splitFrom: pallet.firstSplit,
-                });
-                remaining = 0;
-              }
+              remaining = 0;
             }
           }
-          return yield* customerLocationStock({
-            customerCode: input.customerCode,
-            limit: 500,
-          }).pipe(
-            Effect.map((lines) =>
-              lines.filter((l) => input.lines.some((t) => t.partId === l.partId)),
-            ),
-          );
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+        }
+        return yield* customerLocationStock({
+          customerCode: input.customerCode,
+          limit: 500,
+        }).pipe(
+          Effect.map((lines) =>
+            lines.filter((l) => input.lines.some((t) => t.partId === l.partId)),
+          ),
+        );
+      }, atomic(sql));
 
       return { customerLocationStock, locatedStock, transfer };
     }),

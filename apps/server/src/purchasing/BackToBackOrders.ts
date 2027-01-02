@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { OrderEntry } from "../sales/OrderEntry.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -91,7 +91,7 @@ export class BackToBackOrders extends Context.Service<BackToBackOrders>()(
             })
             .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
           return new BackToBackOrder({ salesOrderNo: order.orderNo, purchaseOrder });
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
       });
 
       return { enter };

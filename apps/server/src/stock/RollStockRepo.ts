@@ -26,10 +26,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import {
-  decodeGrades,
+  readGrades,
   GRADES_SQL,
   jobDemandOf,
   gradeWidthKey as keyOf,
@@ -108,7 +108,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
 
     const gradeById = (id: number) =>
       sql`${sql.literal(GRADES_SQL)} WHERE g.id = ${id}`.pipe(
-        Effect.flatMap(decodeGrades),
+        readGrades,
         Effect.orDie,
         Effect.flatMap(([row]) =>
           row ? Effect.succeed(toGrade(row)) : Effect.fail(notFound("RollGrade", id)),
@@ -220,8 +220,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         }
         return yield* gradeById(id);
       },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
+      atomic(sql),
       Effect.catchTag("SchemaError", Effect.die),
     );
 
@@ -293,8 +292,7 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
         const [row] = yield* ruleRows(input.supplierCode);
         return toRule(row!);
       },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
+      atomic(sql),
       Effect.catchTag("SchemaError", Effect.die),
     );
 
@@ -597,85 +595,81 @@ export class RollStockRepo extends Context.Service<RollStockRepo>()("rl-one/stoc
       }).length;
     });
 
-    const raise = Effect.fn("RollStockRepo.raise")(
-      function* (input: RaiseRollStockOrderInput) {
-        yield* holdNumbers(sql, "purchase");
-        const all = yield* grades();
-        const parts = yield* rollParts();
-        const rates = yield* buyingRates(sql);
-        const { currencyCode } = yield* supplierCurrency(sql, input.supplierCode);
-        const lines = [];
-        let totalRolls = 0;
-        for (const line of input.lines) {
-          const grade = all.find((g) => g.code.toLowerCase() === line.grade.trim().toLowerCase());
-          if (!grade) {
-            return yield* invalid(`Set up roll grade ${line.grade} first (Setup, Roll grades)`);
-          }
-          if (grade.supplierCode !== null && grade.supplierCode !== input.supplierCode) {
-            return yield* invalid(
-              `${grade.code} rolls come from ${grade.supplierCode}, not ${input.supplierCode}`,
-            );
-          }
-          const width = grade.widths.find((w) => r3(w.widthIn) === r3(line.widthIn));
-          const lbs = line.lbs ?? (width ? line.rolls * width.rollLbs : undefined);
-          if (lbs === undefined) {
-            return yield* invalid(
-              `Give the pounds for ${grade.code} ${widthText(line.widthIn)}: the width has no full-roll weight set up`,
-            );
-          }
-          const k = keyOf(grade.code, line.widthIn);
-          const matching = parts.filter((p) => keyOf(p.grade, p.widthIn) === k);
-          let part = matching.find((p) => p.active) ?? matching[0];
-          let partId = part?.id;
-          if (partId === undefined) {
-            const made = yield* stockRepo
-              .createPart({
-                kind: "roll",
-                grade: grade.code,
-                rollWidthIn: r3(line.widthIn),
-                lbPerMsf: grade.lbPerMsf,
-              })
-              .pipe(
-                Effect.catchIf(
-                  (e): e is AlreadyExists => e instanceof AlreadyExists,
-                  (e) =>
-                    Effect.fail(
-                      invalid(
-                        `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                      ),
-                    ),
-                ),
-              );
-            partId = made.id;
-            part = undefined;
-          }
-          totalRolls += line.rolls;
-          const f = rollFigures(lbs, line.widthIn, grade.lbPerMsf);
-          lines.push({
-            partId,
-            quantity: Math.round(lbs),
-            price: input.pricePerTon ?? lastPriceIn(part, currencyCode, rates) ?? 0,
-            priceBasis: "per_ton" as const,
-            description: `${line.rolls} ${line.rolls === 1 ? "roll" : "rolls"} ${grade.code} ${widthText(line.widthIn)} wide: ${r3(f.tons)} t, ${intText(f.linFt)} lin ft`,
-            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-          });
+    const raise = Effect.fn("RollStockRepo.raise")(function* (input: RaiseRollStockOrderInput) {
+      yield* holdNumbers(sql, "purchase");
+      const all = yield* grades();
+      const parts = yield* rollParts();
+      const rates = yield* buyingRates(sql);
+      const { currencyCode } = yield* supplierCurrency(sql, input.supplierCode);
+      const lines = [];
+      let totalRolls = 0;
+      for (const line of input.lines) {
+        const grade = all.find((g) => g.code.toLowerCase() === line.grade.trim().toLowerCase());
+        if (!grade) {
+          return yield* invalid(`Set up roll grade ${line.grade} first (Setup, Roll grades)`);
         }
-        const notes = [
-          `Roll stock truck: ${totalRolls} ${totalRolls === 1 ? "roll" : "rolls"}, for general stock.`,
-          ...(input.notes?.trim() ? [input.notes.trim()] : []),
-        ].join("\n");
-        return yield* purchasing
-          .createPurchaseOrder({
-            type: "board",
-            supplierCode: input.supplierCode,
-            notes,
-            lines,
-          })
-          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+        if (grade.supplierCode !== null && grade.supplierCode !== input.supplierCode) {
+          return yield* invalid(
+            `${grade.code} rolls come from ${grade.supplierCode}, not ${input.supplierCode}`,
+          );
+        }
+        const width = grade.widths.find((w) => r3(w.widthIn) === r3(line.widthIn));
+        const lbs = line.lbs ?? (width ? line.rolls * width.rollLbs : undefined);
+        if (lbs === undefined) {
+          return yield* invalid(
+            `Give the pounds for ${grade.code} ${widthText(line.widthIn)}: the width has no full-roll weight set up`,
+          );
+        }
+        const k = keyOf(grade.code, line.widthIn);
+        const matching = parts.filter((p) => keyOf(p.grade, p.widthIn) === k);
+        let part = matching.find((p) => p.active) ?? matching[0];
+        let partId = part?.id;
+        if (partId === undefined) {
+          const made = yield* stockRepo
+            .createPart({
+              kind: "roll",
+              grade: grade.code,
+              rollWidthIn: r3(line.widthIn),
+              lbPerMsf: grade.lbPerMsf,
+            })
+            .pipe(
+              Effect.catchIf(
+                (e): e is AlreadyExists => e instanceof AlreadyExists,
+                (e) =>
+                  Effect.fail(
+                    invalid(
+                      `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
+                    ),
+                  ),
+              ),
+            );
+          partId = made.id;
+          part = undefined;
+        }
+        totalRolls += line.rolls;
+        const f = rollFigures(lbs, line.widthIn, grade.lbPerMsf);
+        lines.push({
+          partId,
+          quantity: Math.round(lbs),
+          price: input.pricePerTon ?? lastPriceIn(part, currencyCode, rates) ?? 0,
+          priceBasis: "per_ton" as const,
+          description: `${line.rolls} ${line.rolls === 1 ? "roll" : "rolls"} ${grade.code} ${widthText(line.widthIn)} wide: ${r3(f.tons)} t, ${intText(f.linFt)} lin ft`,
+          ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+        });
+      }
+      const notes = [
+        `Roll stock truck: ${totalRolls} ${totalRolls === 1 ? "roll" : "rolls"}, for general stock.`,
+        ...(input.notes?.trim() ? [input.notes.trim()] : []),
+      ].join("\n");
+      return yield* purchasing
+        .createPurchaseOrder({
+          type: "board",
+          supplierCode: input.supplierCode,
+          notes,
+          lines,
+        })
+        .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+    }, atomic(sql));
 
     return {
       grades,

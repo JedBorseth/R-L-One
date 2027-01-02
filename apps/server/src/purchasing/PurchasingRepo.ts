@@ -569,14 +569,14 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           SELECT l.id, ${sql.literal(boardLineItemNo("xr"))} AS "itemNo" ${lineFrom}
           WHERE l.po_no IN ${sql.in(poNos)} AND l.sent_item_code IS NULL
         `.pipe(rowsOf({ id: Schema.Int, itemNo: Schema.NullOr(Schema.String) }));
-        const byCode = Map.groupBy(
-          rows,
-          ({ itemNo }) => (itemNo === null ? null : disguisedItemCode(itemNo)) ?? "",
-        );
-        for (const [code, lines] of byCode) {
+        const lines = rows.map(({ id, itemNo }) => ({
+          id,
+          code: (itemNo === null ? null : disguisedItemCode(itemNo)) ?? "",
+        }));
+        for (const code of new Set(lines.map((line) => line.code))) {
+          const ids = lines.filter((line) => line.code === code).map((line) => line.id);
           yield* sql`
-            UPDATE purchase_order_lines SET sent_item_code = ${code}
-            WHERE id IN ${sql.in(lines.map((line) => line.id))}
+            UPDATE purchase_order_lines SET sent_item_code = ${code} WHERE id IN ${sql.in(ids)}
           `.pipe(Effect.orDie);
         }
       });
@@ -2479,15 +2479,16 @@ export class PurchasingRepo extends Context.Service<PurchasingRepo>()(
           }
         }
         const receipts: Array<GoodsReceipt> = [];
-        const byPo = Map.groupBy(input.lines, (line) => poOf.get(line.poLineId)!.poNo);
-        for (const [poNo, lines] of [...byPo].toSorted(([a], [b]) => a - b)) {
+        const { idempotencyKey, supplierCode: _, ...delivery } = input;
+        for (const poNo of [...new Set(owners.map((o) => o.poNo))].sort((a, b) => a - b)) {
           receipts.push(
             yield* receiveInTransaction({
+              ...delivery,
               poNo,
-              lines,
-              supplierAdviceNo: input.supplierAdviceNo,
-              receivedOn: input.receivedOn,
-              idempotencyKey: input.idempotencyKey && `${input.idempotencyKey}/PO ${poNo}`,
+              lines: input.lines.filter((line) => poOf.get(line.poLineId)?.poNo === poNo),
+              ...(idempotencyKey === undefined
+                ? {}
+                : { idempotencyKey: `${idempotencyKey}/PO ${poNo}` }),
             }),
           );
         }

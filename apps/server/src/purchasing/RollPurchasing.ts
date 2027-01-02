@@ -19,7 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { type RollGradeRow, rollGradeNamed } from "../stock/rollGrades.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
@@ -270,74 +270,72 @@ export class RollPurchasing extends Context.Service<RollPurchasing>()(
         });
       });
 
-      const raise = Effect.fn("RollPurchasing.raise")(
-        function* (input: RaiseRollPurchaseOrderInput) {
-          yield* holdNumbers(sql, "purchase");
-          const need = yield* needs(input);
-          // The quote's price is in Canadian dollars, the PO in the supplier's currency.
-          const currency = yield* supplierCurrency(sql, input.supplierCode);
-          const lines = [];
-          for (const roll of need.rolls) {
-            let partId = roll.partId;
-            if (partId === null) {
-              const part = yield* stock
-                .createPart({
-                  kind: "roll",
-                  grade: roll.grade,
-                  rollWidthIn: roll.rollWidthIn,
-                  lbPerMsf: roll.lbPerMsf,
-                })
-                .pipe(
-                  Effect.catchIf(
-                    (e): e is AlreadyExists => e instanceof AlreadyExists,
-                    (e) =>
-                      Effect.fail(
-                        invalid(
-                          `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
-                        ),
+      const raise = Effect.fn("RollPurchasing.raise")(function* (
+        input: RaiseRollPurchaseOrderInput,
+      ) {
+        yield* holdNumbers(sql, "purchase");
+        const need = yield* needs(input);
+        // The quote's price is in Canadian dollars, the PO in the supplier's currency.
+        const currency = yield* supplierCurrency(sql, input.supplierCode);
+        const lines = [];
+        for (const roll of need.rolls) {
+          let partId = roll.partId;
+          if (partId === null) {
+            const part = yield* stock
+              .createPart({
+                kind: "roll",
+                grade: roll.grade,
+                rollWidthIn: roll.rollWidthIn,
+                lbPerMsf: roll.lbPerMsf,
+              })
+              .pipe(
+                Effect.catchIf(
+                  (e): e is AlreadyExists => e instanceof AlreadyExists,
+                  (e) =>
+                    Effect.fail(
+                      invalid(
+                        `Part ${e.key} already exists as another part: add the roll on the Stock screen`,
                       ),
-                  ),
-                );
-              partId = part.id;
-            }
-            const price =
-              input.pricePerTon ?? convertPrice(roll.quotedPerTon, HOME_PRICE_CURRENCY, currency);
-            if (price === null) {
-              return yield* invalid(
-                `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
+                    ),
+                ),
               );
-            }
-            lines.push({
-              partId,
-              quantity: roll.lbs,
-              price: roundPrice(price),
-              priceBasis: "per_ton" as const,
-              description: `${roll.grade} roll ${widthText(roll.rollWidthIn)}" wide: ${r3(roll.msf)} MSF, ${intText(roll.linFt)} lin ft (${roll.pieces.join(", ").toLowerCase()})`,
-              ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
-            });
+            partId = part.id;
           }
-          const source = [
-            `quote ${need.quoteReference}`,
-            ...(need.specNo === null ? [] : [`item ${need.specNo}`]),
-            ...(need.salesOrderNo === null ? [] : [`sales order ${need.salesOrderNo}`]),
-          ].join(", ");
-          const notes = [
-            `Chipboard rolls for ${source} (${intText(need.quantity)} off), for general stock.`,
-            ...(input.notes?.trim() ? [input.notes.trim()] : []),
-          ].join("\n");
-          return yield* purchasing
-            .createPurchaseOrder({
-              type: "board",
-              supplierCode: input.supplierCode,
-              notes,
-              lines,
-            })
-            // Only stocked-product lines check spec versions; a board PO never does.
-            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          const price =
+            input.pricePerTon ?? convertPrice(roll.quotedPerTon, HOME_PRICE_CURRENCY, currency);
+          if (price === null) {
+            return yield* invalid(
+              `Enter the price per ton: there is no exchange rate to put the quote's in ${currency.currencyCode} at`,
+            );
+          }
+          lines.push({
+            partId,
+            quantity: roll.lbs,
+            price: roundPrice(price),
+            priceBasis: "per_ton" as const,
+            description: `${roll.grade} roll ${widthText(roll.rollWidthIn)}" wide: ${r3(roll.msf)} MSF, ${intText(roll.linFt)} lin ft (${roll.pieces.join(", ").toLowerCase()})`,
+            ...(input.dueOn === undefined ? {} : { dueOn: input.dueOn }),
+          });
+        }
+        const source = [
+          `quote ${need.quoteReference}`,
+          ...(need.specNo === null ? [] : [`item ${need.specNo}`]),
+          ...(need.salesOrderNo === null ? [] : [`sales order ${need.salesOrderNo}`]),
+        ].join(", ");
+        const notes = [
+          `Chipboard rolls for ${source} (${intText(need.quantity)} off), for general stock.`,
+          ...(input.notes?.trim() ? [input.notes.trim()] : []),
+        ].join("\n");
+        return yield* purchasing
+          .createPurchaseOrder({
+            type: "board",
+            supplierCode: input.supplierCode,
+            notes,
+            lines,
+          })
+          // Only stocked-product lines check spec versions; a board PO never does.
+          .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+      }, atomic(sql));
 
       return { needs, raise };
     }),

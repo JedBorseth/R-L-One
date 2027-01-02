@@ -17,7 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
@@ -307,7 +307,7 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
               updated_at = now()
           `.pipe(Effect.orDie, tellingLateArrivals(sql, ids));
           yield* tellOfLateGoods(late);
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
         return yield* list({ ids });
       });
 
@@ -363,7 +363,7 @@ export class ExpectedDeliveries extends Context.Service<ExpectedDeliveries>()(
                              ELSE po_line_etas.pallets END,
               updated_by = EXCLUDED.updated_by, updated_at = now()
           `.pipe(Effect.orDie);
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(atomic(sql));
         const [row] = yield* list({ ids: [input.poLineId] });
         if (!row) {
           return yield* notFound("PurchaseOrderLine", input.poLineId);

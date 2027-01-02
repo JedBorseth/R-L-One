@@ -64,7 +64,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
-import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
@@ -1301,109 +1301,108 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
         return order;
       });
 
-      const raise = Effect.fn("BoardPurchasing.raise")(
-        function* (input: RaiseJobBoardInput) {
-          yield* holdNumbers(sql, "purchase");
-          const keys = input.lines.map((l) => proposalKey(l.worksOrderNo, l.component ?? 1));
-          if (new Set(keys).size !== keys.length) {
-            return yield* invalid("A job appears on two lines");
-          }
-          const woNos = [...new Set(input.lines.map((l) => l.worksOrderNo))];
-          // Lock the jobs so two buyers confirming at once cannot order the same board twice.
-          yield* sql`
+      const raise = Effect.fn("BoardPurchasing.raise")(function* (input: RaiseJobBoardInput) {
+        yield* holdNumbers(sql, "purchase");
+        const keys = input.lines.map((l) => proposalKey(l.worksOrderNo, l.component ?? 1));
+        if (new Set(keys).size !== keys.length) {
+          return yield* invalid("A job appears on two lines");
+        }
+        const woNos = [...new Set(input.lines.map((l) => l.worksOrderNo))];
+        // Lock the jobs so two buyers confirming at once cannot order the same board twice.
+        yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no IN ${sql.in(woNos)} FOR UPDATE
-          `.pipe(Effect.orDie);
-          const current = new Map(
-            (yield* build(woNos)).map((p) => [proposalKey(p.worksOrderNo, p.component), p]),
-          );
+          `;
+        const current = new Map(
+          (yield* build(woNos)).map((p) => [proposalKey(p.worksOrderNo, p.component), p]),
+        );
 
-          const groups = new Map<
-            string,
-            {
-              lines: Array<PurchaseOrderLineToRaise>;
-              jobs: Array<number>;
-              orders: Set<number | null>;
-            }
-          >();
-          const tolerance = new Map<string, number>();
-          const holds: Array<{ readonly proposal: BoardProposal; readonly sheets: number }> = [];
-          for (const line of input.lines) {
-            const component = line.component ?? 1;
-            const proposal = current.get(proposalKey(line.worksOrderNo, component));
-            if (!proposal) {
-              return yield* invalidState(
-                "WorksOrder",
-                line.worksOrderNo,
-                component === 2
-                  ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
-                  : component === INNER_SLEEVE_COMPONENT
-                    ? "The job's inner sleeve is no longer short of board: the job is closed, has the sleeve's board ordered, issued or held, or its item has no inner sleeve bought for it"
-                    : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
-              );
-            }
-            if (proposal.problem !== null) {
-              return yield* invalidState("WorksOrder", line.worksOrderNo, proposal.problem);
-            }
-            const option = proposal.suppliers.find((s) => s.supplierCode === line.supplierCode);
-            if (!option) {
-              return yield* invalid(
-                `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
-              );
-            }
-            tolerance.set(option.supplierCode, option.tolerancePct);
-            // As the Board to order screen fills it in, whoever raises it (order entry types none).
-            const pricePerMsf =
-              line.pricePerMsf ??
-              boardQuote(option, line.quantity, proposal.sheetFt2).pricePerMsf ??
-              option.lastPaid?.pricePerMsf;
-            const partId = yield* boardPartOf(proposal);
-            const group = groups.get(line.supplierCode) ?? {
-              lines: [],
-              jobs: [],
-              orders: new Set<number | null>(),
-            };
-            group.lines.push({
-              partId,
-              quantity: line.quantity,
-              price: pricePerMsf ?? 0,
-              priceBasis: "per_msf",
-              worksOrderNo: line.worksOrderNo,
-              dueOn: line.dueOn ?? proposal.requiredBy,
-              // The component's own scores: the second component's, none for a sleeve.
-              millScores16ths: proposal.millScores16ths,
-              withMillScores: line.withMillScores ?? true,
-            });
-            if (!group.jobs.includes(line.worksOrderNo)) group.jobs.push(line.worksOrderNo);
-            group.orders.add(proposal.salesOrderNo);
-            groups.set(line.supplierCode, group);
-            // Free sheets of its size make up what is not ordered; ordering it all leaves them.
-            holds.push({
-              proposal,
-              sheets: Math.min(proposal.freeSheets, shortOf(proposal) - line.quantity),
-            });
+        const groups = new Map<
+          string,
+          {
+            lines: Array<PurchaseOrderLineToRaise>;
+            jobs: Array<number>;
+            orders: Set<number | null>;
           }
-
-          for (const hold of holds) yield* holdOwnSize(hold.proposal, hold.sheets);
-
-          const open = input.addToPoNo === undefined ? null : yield* unsentOrder(input.addToPoNo);
-          if (open !== null && !groups.has(open.supplierCode)) {
-            return yield* invalid(`PO ${open.poNo} is with another supplier: raise a new PO`);
+        >();
+        const tolerance = new Map<string, number>();
+        const holds: Array<{ readonly proposal: BoardProposal; readonly sheets: number }> = [];
+        for (const line of input.lines) {
+          const component = line.component ?? 1;
+          const proposal = current.get(proposalKey(line.worksOrderNo, component));
+          if (!proposal) {
+            return yield* invalidState(
+              "WorksOrder",
+              line.worksOrderNo,
+              component === 2
+                ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
+                : component === INNER_SLEEVE_COMPONENT
+                  ? "The job's inner sleeve is no longer short of board: the job is closed, has the sleeve's board ordered, issued or held, or its item has no inner sleeve bought for it"
+                  : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
+            );
           }
-          const orders: Array<PurchaseOrder> = [];
-          for (const [supplierCode, group] of groups) {
-            const [salesOrderNo] = group.orders;
-            if (open?.supplierCode === supplierCode) {
-              for (const line of group.lines) {
-                yield* purchasing
-                  .addPurchaseOrderLine(open.poNo, line)
-                  .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
-              }
-              const added = [
-                `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")} added.`,
-                ...(input.notes?.trim() ? [input.notes.trim()] : []),
-              ].join("\n");
-              // A PO for more than one sales order names none, as one raised for them together.
-              yield* sql`
+          if (proposal.problem !== null) {
+            return yield* invalidState("WorksOrder", line.worksOrderNo, proposal.problem);
+          }
+          const option = proposal.suppliers.find((s) => s.supplierCode === line.supplierCode);
+          if (!option) {
+            return yield* invalid(
+              `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
+            );
+          }
+          tolerance.set(option.supplierCode, option.tolerancePct);
+          // As the Board to order screen fills it in, whoever raises it (order entry types none).
+          const pricePerMsf =
+            line.pricePerMsf ??
+            boardQuote(option, line.quantity, proposal.sheetFt2).pricePerMsf ??
+            option.lastPaid?.pricePerMsf;
+          const partId = yield* boardPartOf(proposal);
+          const group = groups.get(line.supplierCode) ?? {
+            lines: [],
+            jobs: [],
+            orders: new Set<number | null>(),
+          };
+          group.lines.push({
+            partId,
+            quantity: line.quantity,
+            price: pricePerMsf ?? 0,
+            priceBasis: "per_msf",
+            worksOrderNo: line.worksOrderNo,
+            dueOn: line.dueOn ?? proposal.requiredBy,
+            // The component's own scores: the second component's, none for a sleeve.
+            millScores16ths: proposal.millScores16ths,
+            withMillScores: line.withMillScores ?? true,
+          });
+          if (!group.jobs.includes(line.worksOrderNo)) group.jobs.push(line.worksOrderNo);
+          group.orders.add(proposal.salesOrderNo);
+          groups.set(line.supplierCode, group);
+          // Free sheets of its size make up what is not ordered; ordering it all leaves them.
+          holds.push({
+            proposal,
+            sheets: Math.min(proposal.freeSheets, shortOf(proposal) - line.quantity),
+          });
+        }
+
+        for (const hold of holds) yield* holdOwnSize(hold.proposal, hold.sheets);
+
+        const open = input.addToPoNo === undefined ? null : yield* unsentOrder(input.addToPoNo);
+        if (open !== null && !groups.has(open.supplierCode)) {
+          return yield* invalid(`PO ${open.poNo} is with another supplier: raise a new PO`);
+        }
+        const orders: Array<PurchaseOrder> = [];
+        for (const [supplierCode, group] of groups) {
+          const [salesOrderNo] = group.orders;
+          if (open?.supplierCode === supplierCode) {
+            for (const line of group.lines) {
+              yield* purchasing
+                .addPurchaseOrderLine(open.poNo, line)
+                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
+            }
+            const added = [
+              `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")} added.`,
+              ...(input.notes?.trim() ? [input.notes.trim()] : []),
+            ].join("\n");
+            // A PO for more than one sales order names none, as one raised for them together.
+            yield* sql`
                 UPDATE purchase_orders
                 SET notes = concat_ws(E'\n', nullif(notes, ''), ${added}::text),
                     sales_order_no = CASE
@@ -1411,36 +1410,33 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
                         AND sales_order_no = ${salesOrderNo ?? null}::int THEN sales_order_no END,
                     updated_at = now()
                 WHERE po_no = ${open.poNo}
-              `.pipe(Effect.orDie);
-              orders.push(yield* purchasing.getPurchaseOrder(open.poNo));
-              continue;
-            }
-            const pct = tolerance.get(supplierCode) ?? 0;
-            const notes = [
-              `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")}.`,
-              ...(pct > 0 ? [`Quantities are sheets needed; the supplier may ship ±${pct}%.`] : []),
-              ...(input.notes?.trim() ? [input.notes.trim()] : []),
-            ].join("\n");
-            orders.push(
-              yield* purchasing
-                .createPurchaseOrder({
-                  type: "board",
-                  supplierCode,
-                  notes,
-                  ...(group.orders.size === 1 && typeof salesOrderNo === "number"
-                    ? { salesOrderNo }
-                    : {}),
-                  lines: group.lines,
-                })
-                // Only stocked-product lines check spec versions; a board PO never does.
-                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
-            );
+              `;
+            orders.push(yield* purchasing.getPurchaseOrder(open.poNo));
+            continue;
           }
-          return orders;
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          const pct = tolerance.get(supplierCode) ?? 0;
+          const notes = [
+            `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")}.`,
+            ...(pct > 0 ? [`Quantities are sheets needed; the supplier may ship ±${pct}%.`] : []),
+            ...(input.notes?.trim() ? [input.notes.trim()] : []),
+          ].join("\n");
+          orders.push(
+            yield* purchasing
+              .createPurchaseOrder({
+                type: "board",
+                supplierCode,
+                notes,
+                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                  ? { salesOrderNo }
+                  : {}),
+                lines: group.lines,
+              })
+              // Only stocked-product lines check spec versions; a board PO never does.
+              .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
+          );
+        }
+        return orders;
+      }, atomic(sql));
 
       /** The proposals for the given jobs: none for a job that is not short of mill board. */
       const forJobs = Effect.fn("BoardPurchasing.forJobs")(function* (
@@ -1466,27 +1462,26 @@ export class BoardPurchasing extends Context.Service<BoardPurchasing>()(
       });
 
       /** Holds the free sheets of a component's own size its proposal counts for the job. */
-      const holdFree = Effect.fn("BoardPurchasing.holdFree")(
-        function* (input: { readonly woNo: number; readonly component?: BoardComponent }) {
-          const component = input.component ?? 1;
-          const [job] = yield* sql`
+      const holdFree = Effect.fn("BoardPurchasing.holdFree")(function* (input: {
+        readonly woNo: number;
+        readonly component?: BoardComponent;
+      }) {
+        const component = input.component ?? 1;
+        const [job] = yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
-          `.pipe(Effect.orDie);
-          if (!job) return yield* notFound("WorksOrder", input.woNo);
-          const proposal = (yield* build([input.woNo])).find((p) => p.component === component);
-          const sheets = proposal ? yield* holdOwnSize(proposal, proposal.freeSheets) : 0;
-          if (sheets <= 0) {
-            return yield* invalidState(
-              "WorksOrder",
-              input.woNo,
-              `Job ${input.woNo} has no free sheets of its own size to hold: it has its board, or another job took them`,
-            );
-          }
-          return { sheets };
-        },
-        sql.withTransaction,
-        Effect.catchTag("SqlError", Effect.die),
-      );
+          `;
+        if (!job) return yield* notFound("WorksOrder", input.woNo);
+        const proposal = (yield* build([input.woNo])).find((p) => p.component === component);
+        const sheets = proposal ? yield* holdOwnSize(proposal, proposal.freeSheets) : 0;
+        if (sheets <= 0) {
+          return yield* invalidState(
+            "WorksOrder",
+            input.woNo,
+            `Job ${input.woNo} has no free sheets of its own size to hold: it has its board, or another job took them`,
+          );
+        }
+        return { sheets };
+      }, atomic(sql));
 
       return {
         proposals,
