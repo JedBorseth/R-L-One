@@ -1,3 +1,4 @@
+import { inchesText } from "./common.ts";
 import type { CalcResult, OverLayout, QuoteEngine, QuotingContext } from "./types.ts";
 
 /**
@@ -51,6 +52,30 @@ export const overLayout = (
 /** `mostInRows`, or null when a size is missing. */
 export const fitsInRows = (piece: Size, sheet: Size): number | null =>
   piece.w > 0 && piece.l > 0 && sheet.w > 0 && sheet.l > 0 ? mostInRows(piece, sheet) : null;
+
+/**
+ * Whether one blank comes off a sheet at all, its width across the sheet's; `turns` when it may lie
+ * the other way too. A size that is missing says nothing.
+ */
+export const blankFitsSheet = (blank: Size, sheet: Size, turns: boolean): boolean => {
+  const goes = (w: number, l: number) => along(sheet.w, w) > 0 && along(sheet.l, l) > 0;
+  const known = blank.w > 0 && blank.l > 0 && sheet.w > 0 && sheet.l > 0;
+  return !known || goes(blank.w, blank.l) || (turns && goes(blank.l, blank.w));
+};
+
+/** The warning that a blank doesn't fit on its sheet. */
+export const sheetTooSmallText = (blank: Size, sheet: Size, stock: boolean): string =>
+  `The blank (${inchesText(blank.w)} × ${inchesText(blank.l)}) doesn't fit on the ${inchesText(sheet.w)} × ${inchesText(sheet.l)} ${stock ? "stock " : ""}sheet: choose another sheet.`;
+
+/**
+ * Whether a quote's warning says that its blank, die or partition doesn't fit on its sheet, which
+ * converting asks about too: no job can be cut from it. Several whole partitions typed a sheet are
+ * asked about as a number over the layout.
+ */
+export const isSheetTooSmall = (warning: string): boolean =>
+  /(?<!whole partitions )\bdo(?:es)?n['’]t fit on the [^:—]*sheet|finished size is bigger than the sheet/.test(
+    warning,
+  );
 
 /** The most of its sheet's area the flat sizes of a die's pieces can come to. */
 const NESTED_AREAS = 2;

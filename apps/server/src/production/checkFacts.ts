@@ -10,6 +10,7 @@ import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsOf } from "../shared/rows.ts";
 import { PIECES_PER_BOX } from "./pieces.ts";
 import {
@@ -100,7 +101,7 @@ export const numberUpOf = (
  */
 export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
   Effect.gen(function* () {
-    const [row] = yield* sql`
+    const job = sql`
       SELECT w.wo_no AS "woNo",
         (SELECT cs.yield_tolerance_pct FROM company_settings cs WHERE cs.id)::float8
           AS "tolerancePct",
@@ -181,8 +182,11 @@ export const readJobCheckFacts = (sql: SqlClient.SqlClient, woNo: number) =>
       LEFT JOIN sales_order_lines l ON l.id = job_line_id(w.sales_order_line_id, w.split_from_wo_no)
       WHERE w.wo_no = ${woNo}
     `.pipe(readFacts);
+    const [[row], [quoting]] = yield* atOnce([
+      job,
+      sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(readQuoting),
+    ]);
     if (!row) return undefined;
-    const [quoting] = yield* sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(readQuoting);
     const own: OwnBoard = { partId: row.plannedBoardPartId, materialId: row.millMaterialId };
     const plannedNumberUp = row.layout?.numberUp ?? 1;
     const facts = new JobCheckFacts({

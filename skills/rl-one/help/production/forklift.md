@@ -76,7 +76,8 @@ it only when the forklift is stopped.
   A location goes to the tag scanned last. Scan the wrong tag, and the next one takes its place; the
   first is listed under **Still where they were**, to press if you want it after all. A pallet that
   could not be moved stays listed in red with the reason. Under **Where to** you can scan or type the
-  location and press Enter in place of pressing it.
+  location and press Enter in place of pressing it. Opened on a pallet you don't want to move, close the
+  window: nothing is lost, and it doesn't ask.
 - **Deliveries coming in** opens the forklift view of Expected deliveries (with `stock.view`).
 
 Pressing **Got it** or **Delivered** needs `production.book` or `stock.edit` (Production / Planning,

@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { rowsAs } from "../shared/rows.ts";
@@ -213,8 +214,10 @@ export class QuotingSetupRepo extends Context.Service<QuotingSetupRepo>()(
       });
 
       const get = Effect.fn("QuotingSetupRepo.get")(function* () {
-        const { settings, rates, books, supplierRules, machines } = yield* readSetup();
-        const fx = yield* latestFxRate(sql);
+        const [{ settings, rates, books, supplierRules, machines }, fx] = yield* atOnce([
+          readSetup(),
+          latestFxRate(sql),
+        ]);
         return new QuotingSetup({ settings, rates, books, fx, supplierRules, machines });
       });
 

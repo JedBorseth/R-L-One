@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { withPin } from "../shared/addressPin.ts";
+import { checkedBy } from "../shared/atOnce.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
@@ -115,14 +116,17 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
       const list = Effect.fn("DeliveryAddressRepo.list")(function* (
         input: ListDeliveryAddressesInput,
       ) {
-        yield* customers.ensureExists(input.customerCode);
         const { limit, offset } = pageOf(input);
         return yield* sql`
           ${select}
           WHERE customer_code = ${input.customerCode} AND (${input.includeInactive ?? false} OR active)
           ORDER BY number
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+        `.pipe(
+          Effect.flatMap(decodeAddresses),
+          Effect.orDie,
+          checkedBy(customers.ensureExists(input.customerCode)),
+        );
       });
 
       const create = Effect.fn("DeliveryAddressRepo.create")(

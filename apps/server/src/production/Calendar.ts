@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 
@@ -160,19 +161,16 @@ export class ProductionCalendar extends Context.Service<ProductionCalendar>()(
           machineCodes.length === 0
             ? sql`machine_code IS NULL`
             : sql`(machine_code IN ${sql.in(machineCodes)} OR machine_code IS NULL)`;
-        const [week, rows] = yield* Effect.all(
-          [
-            weekRows(owner),
-            sql`
-              SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
-                     catch_up AS "catchUp",
-                     coalesce(day_class = 'holiday', false) AND hours = 0 AS holiday
-              FROM calendar_days
-              WHERE ${owner} AND day BETWEEN ${from}::date AND ${to}::date
-            `.pipe(readCalendarRows),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [week, rows] = yield* atOnce([
+          weekRows(owner),
+          sql`
+            SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
+                   catch_up AS "catchUp",
+                   coalesce(day_class = 'holiday', false) AND hours = 0 AS holiday
+            FROM calendar_days
+            WHERE ${owner} AND day BETWEEN ${from}::date AND ${to}::date
+          `.pipe(readCalendarRows),
+        ]);
         const weekly = new Map<string, DayInfo>(
           week.map(({ machineCode, weekday, ...info }) => [
             `${machineCode ?? PLANT}|${weekday}`,

@@ -64,7 +64,7 @@ const group = (connection: Connection, executeBatch: NonNullable<Connection["exe
       const answer = Deferred.makeUnsafe<ReadonlyArray<unknown>, SqlError>();
       const entry: Waiting = { sql, params, answer };
       waiting.push(entry);
-      // Statements asked for side by side (`Effect.all`) get on the same trip: let them.
+      // Statements asked for side by side (`atOnce`) get on the same trip: let them.
       return Effect.yieldNow.pipe(
         Effect.andThen(
           Effect.suspend(() => (waiting.includes(entry) ? Effect.ignore(flush) : Effect.void)),
@@ -128,7 +128,7 @@ const group = (connection: Connection, executeBatch: NonNullable<Connection["exe
  * locks are taken in the same order and a failure still undoes all of it. What changes is when:
  *
  * - a write that returns nothing, and a savepoint, goes with the next statement that is waited for;
- * - statements asked for side by side (`Effect.all(..., { concurrency: "unbounded" })`) go together.
+ * - statements asked for side by side (`atOnce`) go together.
  *
  * So a write that fails is reported by a later statement. Use it only where a failed statement ends
  * the whole save, never where code recovers from one. Does nothing outside a transaction.

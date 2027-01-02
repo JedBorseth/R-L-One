@@ -30,6 +30,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { amountIn, isForeign } from "../sales/currency.ts";
+import { atOnce } from "../shared/atOnce.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
@@ -259,9 +260,10 @@ export class FreightService extends Context.Service<FreightService>()(
 
       const zones = sql`${sql.literal(ZONE_SELECT)} ORDER BY f.zone_code`.pipe(rowsAs(FreightZone));
 
-      const rateCard = Effect.gen(function* () {
-        return { fuelPct: (yield* settings).fuelPct, zones: yield* zones };
-      }).pipe(Effect.withSpan("FreightService.rateCard"));
+      const rateCard = atOnce({ fuel: settings, zones }).pipe(
+        Effect.map(({ fuel, zones }) => ({ fuelPct: fuel.fuelPct, zones })),
+        Effect.withSpan("FreightService.rateCard"),
+      );
 
       const saveZone = Effect.fn("FreightService.saveZone")(function* (
         input: SaveFreightZonePayload,

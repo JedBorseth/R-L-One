@@ -273,6 +273,10 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   await page.keyboard.press("Enter");
   await dialog.getByRole("textbox", { name: "Good" }).fill("36");
   await closeWith(dialog, "Stop and book");
+  // The running job's controls make way for these once the page has the save: measured before, they go.
+  await expect(page.getByRole("complementary", { name: "Controls" })).toContainText(
+    "Ready to start",
+  );
 
   for (const viewport of [
     { width: 1180, height: 820 },

@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { atOnce } from "../shared/atOnce.ts";
 import { rowsOf } from "../shared/rows.ts";
 import {
   addDays,
@@ -265,32 +266,29 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
           if (operations) operations.push(row);
           else jobs.set(row.woNo, [row]);
         }
-        const [neededBefore, partSteps] = yield* Effect.all(
-          [
-            sql`
-            SELECT w.wo_no AS "woNo", o.machine_code AS "machineCode",
-                   o.planned_on::text AS "plannedOn", 0::float8 AS "machineHours"
-            FROM works_orders w
-            CROSS JOIN LATERAL (
-              SELECT f.machine_code, f.planned_on FROM job_operations f
-              WHERE f.wo_no = w.kit_wo_no AND f.completed_at IS NULL AND f.planned_on IS NOT NULL
-              ORDER BY f.seq LIMIT 1) o
-            WHERE w.wo_no IN ${sql.in([...jobs.keys()])}
-          `.pipe(readKitSteps),
-            sql`
-            SELECT w.kit_wo_no AS "woNo", o.machine_code AS "machineCode",
-                   o.planned_on::text AS "plannedOn", o.hours AS "machineHours"
-            FROM works_orders w
-            CROSS JOIN LATERAL (
-              SELECT o.machine_code, o.planned_on, ${sql.literal(MACHINE_HOURS)} AS hours
-              FROM job_operations o
-              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND o.planned_on IS NOT NULL
-              ORDER BY o.seq DESC LIMIT 1) o
-            WHERE w.kit_wo_no IN ${sql.in([...jobs.keys()])} AND w.status IN ('open', 'in_progress')
-          `.pipe(readKitSteps),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [neededBefore, partSteps] = yield* atOnce([
+          sql`
+          SELECT w.wo_no AS "woNo", o.machine_code AS "machineCode",
+                 o.planned_on::text AS "plannedOn", 0::float8 AS "machineHours"
+          FROM works_orders w
+          CROSS JOIN LATERAL (
+            SELECT f.machine_code, f.planned_on FROM job_operations f
+            WHERE f.wo_no = w.kit_wo_no AND f.completed_at IS NULL AND f.planned_on IS NOT NULL
+            ORDER BY f.seq LIMIT 1) o
+          WHERE w.wo_no IN ${sql.in([...jobs.keys()])}
+        `.pipe(readKitSteps),
+          sql`
+          SELECT w.kit_wo_no AS "woNo", o.machine_code AS "machineCode",
+                 o.planned_on::text AS "plannedOn", o.hours AS "machineHours"
+          FROM works_orders w
+          CROSS JOIN LATERAL (
+            SELECT o.machine_code, o.planned_on, ${sql.literal(MACHINE_HOURS)} AS hours
+            FROM job_operations o
+            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND o.planned_on IS NOT NULL
+            ORDER BY o.seq DESC LIMIT 1) o
+          WHERE w.kit_wo_no IN ${sql.in([...jobs.keys()])} AND w.status IN ('open', 'in_progress')
+        `.pipe(readKitSteps),
+        ]);
         const today = businessDate();
         const dates = [
           ...rows.flatMap((r) => (r.plannedOn === null ? [r.dueOn] : [r.dueOn, r.plannedOn])),
@@ -300,13 +298,10 @@ export class PlanSuggestions extends Context.Service<PlanSuggestions>()(
         const earliest = span[0] ?? today;
         const latest = span[span.length - 1] ?? today;
         const machines = [...new Set([...rows, ...partSteps].map((r) => r.machineCode))];
-        const [view, settings] = yield* Effect.all(
-          [
-            calendar.view(machines, addDays(earliest, -LOOK_BACK), addDays(latest, LOOK_AHEAD)),
-            calendar.settings(),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [view, settings] = yield* atOnce([
+          calendar.view(machines, addDays(earliest, -LOOK_BACK), addDays(latest, LOOK_AHEAD)),
+          calendar.settings(),
+        ]);
         const before = new Map(neededBefore.map((r) => [r.woNo, r.plannedOn]));
         const until = new Map<number, IsoDate>();
         for (const p of partSteps) {

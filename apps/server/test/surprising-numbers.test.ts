@@ -321,6 +321,34 @@ suite("a number that is probably a slip", (it) => {
     });
   });
 
+  it("asks at convert about a sheet the blank doesn't fit on, of any type", function* () {
+    const { customerCode } = yield* setup;
+    const { quoteNo, inputs } = yield* rpc
+      .createQuote({ quoteType: "slotted", customerCode })
+      .pipe(signedIn);
+    const save = (sheetW: number, sheetL: number) =>
+      rpc
+        .saveQuote({
+          quoteNo,
+          inputs: {
+            ...(inputs as Record<string, unknown>),
+            L: 20,
+            W: 15,
+            D: 12,
+            msfOverride: 100,
+            orderSheets: [{ auto: false, sheetW, sheetL, up: 1, oversPct: null }],
+            columns: { mode: "qty", values: [1000] },
+          },
+        })
+        .pipe(signedIn);
+    yield* save(27.375, 71.75);
+    const convert = rpc.convertQuote({ quoteNo });
+    expect(yield* question(convert)).toContain("doesn't fit on the 27.375 × 71.75 sheet");
+    // On one it fits it isn't asked, and goes on to the next thing: no ZZ board matches it.
+    yield* save(28, 73);
+    yield* convert.pipe(signedIn, refusedAs("ValidationFailed", "Pick the board to buy"));
+  });
+
   it("asks at convert only about the quantity being made", function* () {
     const { customerCode } = yield* setup;
     const made = yield* rpc.createQuote({ quoteType: "partition", customerCode }).pipe(signedIn);
