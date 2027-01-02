@@ -419,7 +419,9 @@ function SpecPicker({
   const result = useAtomValue(
     specSearchQuery(search, includeApproved ? undefined : notApprovedStatuses, customerCode),
   );
-  const rows = AsyncResult.isSuccess(result) ? result.value.rows : [];
+  // Until the list is of what is typed, Enter must not pick from the one before it.
+  const loading = search !== draft.trim() || !AsyncResult.isSuccess(result);
+  const rows = !loading && AsyncResult.isSuccess(result) ? result.value.rows : [];
   const [noItems, noUnapproved] = customerCode
     ? ["None of this customer's items", "None of this customer's unapproved items"]
     : ["No items", "No unapproved items"];
@@ -462,7 +464,7 @@ function SpecPicker({
           />
           <CommandList>
             <CommandEmpty>
-              {!AsyncResult.isSuccess(result)
+              {loading
                 ? "Searching…"
                 : includeApproved
                   ? `${noItems} match.`

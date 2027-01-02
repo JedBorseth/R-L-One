@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { typeInto } from "@/components/ui/plain-input";
 import { isTouchScreen, openOnTouchScreen, SCAN_TARGET } from "@/lib/touch-screen";
 
 /** From this many boxes a form is long: Enter in one goes on to the next, and does not save. */
@@ -388,9 +390,44 @@ const watchPicks = (page: Window) => {
   );
 };
 
+/** The button of a search-and-pick, whose list opens with a box to search in. Not a drop-down. */
+const SEARCH_AND_PICK = 'button[role="combobox"][aria-haspopup="dialog"]';
+/** A letter or a digit, of any alphabet. */
+const LETTER = /^[\p{L}\p{N}]$/u;
+
+/**
+ * A letter or digit typed on a closed search-and-pick opens it with that in its search, and what
+ * follows goes on behind it: the cursor is on the button, which takes no typing. Space and Enter
+ * open it with nothing typed, as they do any button.
+ *
+ * Where a screen takes scans, keys are held until they are known not to be one and come all at once
+ * (`lib/scans.ts`), still sent to the button: those behind the first are put in the search too.
+ */
+const onLetter = (event: KeyboardEvent) => {
+  const at = event.target;
+  if (!(at instanceof HTMLElement) || !at.matches(SEARCH_AND_PICK) || isTouchScreen()) return;
+  if (event.defaultPrevented || event.isComposing || event.repeat) return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const isOpen = at.getAttribute("aria-expanded") === "true";
+  if (!LETTER.test(event.key) && !(isOpen && !event.isTrusted && event.key.length === 1)) return;
+  // Drawn before the next key comes.
+  if (!isOpen) flushSync(() => at.click());
+  const list = document.getElementById(at.getAttribute("aria-controls") ?? "");
+  const search = list?.querySelector<HTMLInputElement>('input[data-slot="command-input"]');
+  if (!search) return;
+  // Or the browser types it in the search as well, which has the focus by now.
+  event.preventDefault();
+  search.focus();
+  // Some lists keep what was searched for the last time.
+  typeInto(search, (isOpen ? search.value : "") + event.key);
+  // Not marked as a list just opened marks what is in its search: the next key would replace it.
+  search.setSelectionRange(search.value.length, search.value.length);
+};
+
 /** Gives every form on the page its Enter. On the window, so it comes after the screen's own. */
 export const watchEnter = (page: Window) => {
   page.addEventListener("keydown", onEnter);
+  page.addEventListener("keydown", onLetter);
   watchPicks(page);
 };
 

@@ -470,7 +470,10 @@ export function CustomerPicker({
         align="start"
         {...(onClosed ? { onCloseAutoFocus: onClosed } : {})}
       >
-        <Command picked={selected && `${selected.code} ${selected.name}`}>
+        <Command
+          picked={selected && `${selected.code} ${selected.name}`}
+          loading={AsyncResult.isWaiting(result)}
+        >
           <CommandInput
             placeholder="Search customer name or code…"
             value={search}
