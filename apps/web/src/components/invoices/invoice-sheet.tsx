@@ -526,32 +526,31 @@ interface Step {
 function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
   const voided = invoice.status === "void";
   const sent = invoice.sends[0];
-  const steps = (
-    [
-      { label: "Raised", icon: FilePlus2Icon, at: invoice.createdAt, state: "done" },
-      (!voided || invoice.issuedAt) && {
-        label: "Issued",
-        icon: SendIcon,
-        at: invoice.issuedAt,
-        state: invoice.issuedAt ? "done" : "current",
-      },
-      voided && { label: "Voided", icon: CircleSlashIcon, at: null, state: "done" },
-      sent && {
-        label: invoice.sends.length > 1 ? `Sent (${invoice.sends.length} times)` : "Sent",
-        icon: MailCheckIcon,
-        at: sent.sentAt,
-        detail: [sendText(sent), sent.sentBy].filter(Boolean).join(" · "),
-        state: "done",
-      },
-      !voided && {
-        label: "Posted to QuickBooks",
-        icon: BookCheckIcon,
-        at: invoice.postedAt,
-        detail: invoice.postingRef && `Ref ${invoice.postingRef}`,
-        state: invoice.postedAt ? "done" : invoice.issuedAt ? "current" : "todo",
-      },
-    ] satisfies ReadonlyArray<Step | false | null | undefined>
-  ).filter((step): step is Step => Boolean(step));
+  const all: ReadonlyArray<Step | false | undefined> = [
+    { label: "Raised", icon: FilePlus2Icon, at: invoice.createdAt, state: "done" },
+    (!voided || invoice.issuedAt !== null) && {
+      label: "Issued",
+      icon: SendIcon,
+      at: invoice.issuedAt,
+      state: invoice.issuedAt ? "done" : "current",
+    },
+    voided && { label: "Voided", icon: CircleSlashIcon, at: null, state: "done" },
+    sent && {
+      label: invoice.sends.length > 1 ? `Sent (${invoice.sends.length} times)` : "Sent",
+      icon: MailCheckIcon,
+      at: sent.sentAt,
+      detail: [sendText(sent), sent.sentBy].filter(Boolean).join(" · "),
+      state: "done",
+    },
+    !voided && {
+      label: "Posted to QuickBooks",
+      icon: BookCheckIcon,
+      at: invoice.postedAt,
+      detail: invoice.postingRef && `Ref ${invoice.postingRef}`,
+      state: invoice.postedAt ? "done" : invoice.issuedAt ? "current" : "todo",
+    },
+  ];
+  const steps = all.filter((step) => !!step);
   return (
     <section>
       <SectionTitle>Accounting</SectionTitle>

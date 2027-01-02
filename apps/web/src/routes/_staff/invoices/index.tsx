@@ -544,11 +544,13 @@ function MonthBreakdown({
           </div>
         ))}
         <dl className="space-y-1.5 border-t pt-3 text-sm compact:space-y-0 compact:pt-1.5">
-          {[
-            ["Net goods", net],
-            ["Tax", tax],
-            ["Gross", net + tax],
-          ].map(([label, value], i) => (
+          {(
+            [
+              ["Net goods", net],
+              ["Tax", tax],
+              ["Gross", net + tax],
+            ] as const
+          ).map(([label, value], i) => (
             <div key={label} className="flex justify-between">
               <dt className="text-muted-foreground">{label}</dt>
               <dd className={cn("tabular", i === 0 && "font-medium")}>{formatMoney(value)}</dd>
@@ -673,7 +675,7 @@ function RegisterTable({
                   <TabsTrigger key={v} value={v} className="px-2.5 text-[13px]">
                     {views[v].label}
                     <span className="text-muted-foreground font-mono text-[11px] tabular">
-                      {formatInteger(counts[i])}
+                      {formatInteger(counts[i] ?? 0)}
                     </span>
                   </TabsTrigger>
                 ))}
