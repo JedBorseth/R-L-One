@@ -5,7 +5,6 @@ import {
   QUEUE_PERMISSIONS,
   QueueRpcs,
   TO_ORDER_TAB_PERMISSIONS,
-  type ToOrderCounts,
   type ToOrderTab,
   toOrderTabs,
   type WorkQueues,
@@ -52,31 +51,24 @@ export const QueueHandlers = QueueRpcs.toLayer(
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          const others = Effect.gen(function* () {
+          const mine = <E, R>(queue: keyof WorkQueues, count: Effect.Effect<number, E, R>) =>
+            canSeeQueue(queue, (p) => user.can(p)) ? count : Effect.succeed(null);
+          const others = Effect.all({
             // The quote list's own "needs my approval" rules, so the count matches its tab.
-            const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
-              ? (yield* quotes.list({ awaitingMyApproval: true })).length
-              : null;
-            const customerRequests = user.can(QUEUE_PERMISSIONS.customerRequests)
-              ? yield* requests.countNew()
-              : null;
-            const rollStockToOrder = user.can(QUEUE_PERMISSIONS.rollStockToOrder)
-              ? yield* rolls.countToOrder()
-              : null;
-            const jobsNeedingBoard = user.can(QUEUE_PERMISSIONS.jobsNeedingBoard)
-              ? yield* board.countToOrder()
-              : null;
-            return { quotesToApprove, customerRequests, rollStockToOrder, jobsNeedingBoard };
+            quotesToApprove: mine(
+              "quotesToApprove",
+              quotes.list({ awaitingMyApproval: true }).pipe(Effect.map((found) => found.length)),
+            ),
+            customerRequests: mine("customerRequests", requests.countNew()),
+            rollStockToOrder: mine("rollStockToOrder", rolls.countToOrder()),
+            jobsNeedingBoard: mine("jobsNeedingBoard", board.countToOrder()),
           });
           // Two at a time, no more: each takes its own connection, and the calls a screen makes
           // together share a pool of 10.
           const [counts, rest] = yield* Effect.all([repo.counts(asOf, user.email), others], {
             concurrency: 2,
           });
-          const all: WorkQueues = {
-            ...rest,
-            ...counts,
-          };
+          const all: WorkQueues = { ...rest, ...counts };
           const visible = { ...all };
           for (const key of Object.keys(QUEUE_PERMISSIONS) as Array<keyof WorkQueues>) {
             if (!canSeeQueue(key, (p) => user.can(p))) visible[key] = null;
@@ -87,23 +79,24 @@ export const QueueHandlers = QueueRpcs.toLayer(
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           const mine = (tab: ToOrderTab) => user.can(TO_ORDER_TAB_PERMISSIONS[tab]);
+          const ifMine = <E, R>(tab: ToOrderTab, count: Effect.Effect<number, E, R>) =>
+            mine(tab) ? count : Effect.succeed(null);
           // Two at a time, as `workQueues`: each takes its own connection.
           const [counts, boardCount, rollCount, palletCount] = yield* Effect.all(
             [
               toOrder.counts(),
-              mine("board") ? board.countToOrder() : Effect.succeed(null),
-              mine("rolls") ? rolls.countToOrder() : Effect.succeed(null),
-              mine("emptyPallets") ? pallets.countToOrder() : Effect.succeed(null),
+              ifMine("board", board.countToOrder()),
+              ifMine("rolls", rolls.countToOrder()),
+              ifMine("emptyPallets", pallets.countToOrder()),
             ],
             { concurrency: 2 },
           );
-          const all: ToOrderCounts = {
+          const visible: Record<ToOrderTab, number | null> = {
             ...counts,
             board: boardCount,
             rolls: rollCount,
             emptyPallets: palletCount,
           };
-          const visible = { ...all };
           for (const tab of toOrderTabs) if (!mine(tab)) visible[tab] = null;
           return visible;
         }),

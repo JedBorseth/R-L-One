@@ -23,6 +23,7 @@ import { afterCommit } from "../shared/afterCommit.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { checkRemarks, DeliveryRecords, receiptName } from "./DeliveryRecords.ts";
 import { STOP_DONE } from "./stopDeliveries.ts";
@@ -350,7 +351,7 @@ export class DriverService extends Context.Service<DriverService>()(
         const receiverName = input.receiverName.trim();
         const note = input.note.trim();
         const refuse = (message: string) => invalidState("Despatch", despatchNo, message);
-        const [bol] = yield* sql`
+        const bol = yield* sql`
             SELECT d.status, ${sql.literal(ON_OUR_TRUCK("d"))} AS "onOurTruck",
                    (SELECT ts.trip_no FROM trip_stops ts
                     WHERE ts.despatch_no = d.despatch_no AND ts.not_delivered_id IS NULL)
@@ -366,8 +367,8 @@ export class DriverService extends Context.Service<DriverService>()(
             tripNo: Schema.NullOr(Schema.Int),
             delivered: Schema.Boolean,
           }),
+          oneOr(notFound("Despatch", despatchNo)),
         );
-        if (!bol) return yield* notFound("Despatch", despatchNo);
         if (yield* records.seen(input.idempotencyKey)) return;
         if (bol.status !== "confirmed") return yield* refuse("The shipment is cancelled");
         if (bol.delivered)

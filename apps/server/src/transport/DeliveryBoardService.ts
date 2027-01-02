@@ -40,11 +40,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
-import { given } from "../shared/given.ts";
+import { onlyGiven } from "../shared/given.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { ON_OUR_TRUCK } from "../shared/ourTruck.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import {
   type BoardPlace,
   CollectionTripService,
@@ -543,11 +544,10 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
             return yield* invalid(`${tripLabel(tripNo)} goes on another day`);
         }
         if (courierTripId !== null) {
-          const [courier] = yield* sql<{ tripDate: string }>`
+          const courier = yield* sql<{ tripDate: string }>`
             SELECT trip_date::text AS "tripDate" FROM delivery_courier_trips
             WHERE id = ${courierTripId}
-          `.pipe(Effect.orDie);
-          if (!courier) return yield* notFound("Courier trip", courierTripId);
+          `.pipe(Effect.orDie, oneOr(notFound("Courier trip", courierTripId)));
           if (courier.tripDate !== date)
             return yield* invalid("That courier trip goes on another day");
         }
@@ -1022,7 +1022,7 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
         userId: string,
       ) {
         const { kind, description, address, contact, phone, notes, pallets, location } = input;
-        const details = given({
+        const details = onlyGiven({
           kind,
           description,
           address,
@@ -1143,10 +1143,10 @@ export class DeliveryBoardService extends Context.Service<DeliveryBoardService>(
           RETURNING id
         `.pipe(Effect.orDie);
         if (rows.length > 0) return;
-        const [other] = yield* sql`SELECT id FROM trip_pickups WHERE id = ${stopId}`.pipe(
+        const other = yield* sql`SELECT id FROM trip_pickups WHERE id = ${stopId}`.pipe(
           Effect.orDie,
+          oneOr(notFound("Stop", stopId)),
         );
-        if (!other) return yield* notFound("Stop", stopId);
         return yield* invalidState(
           "Stop",
           stopId,

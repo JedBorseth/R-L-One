@@ -34,6 +34,7 @@ import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readSends = rowsAs(OutworkSend);
 const SendRow = Schema.Struct({
@@ -254,7 +255,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
           `;
-        const [step] = yield* sql`
+        const step = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
                    o.completed_at IS NOT NULL AS complete, o.outside_process_code AS "processCode",
                    (SELECT count(*) FROM production_bookings b
@@ -281,10 +282,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             LEFT JOIN LATERAL job_design(p.spec_version_id, w.kept_design) v ON true
             WHERE o.id = ${input.operationId}
             FOR UPDATE OF w, o
-          `.pipe(readSteps);
-        if (!step) {
-          return yield* notFound("JobOperation", input.operationId);
-        }
+          `.pipe(readSteps, oneOr(notFound("JobOperation", input.operationId)));
         if (step.jobStatus === "complete" || step.jobStatus === "cancelled") {
           return yield* jobState(step.woNo, `job is ${step.jobStatus}`);
         }
@@ -413,7 +411,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         yield* sql`
             SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
           `;
-        const [line] = yield* sql`
+        const line = yield* sql`
             SELECT l.id, l.status, w.wo_no AS "woNo", w.status AS "jobStatus",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit",
                    (EXISTS (SELECT 1 FROM production_bookings b
@@ -439,10 +437,7 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
             LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
             WHERE l.id = ${input.salesOrderLineId}
             FOR UPDATE OF l
-          `.pipe(readLines);
-        if (!line) {
-          return yield* notFound("SalesOrderLine", input.salesOrderLineId);
-        }
+          `.pipe(readLines, oneOr(notFound("SalesOrderLine", input.salesOrderLineId)));
         if (line.status !== "open") return yield* lineState(`line is ${line.status}`);
         if (line.buyingPoNos.length > 0) {
           return yield* lineState(`the line is on PO ${line.buyingPoNos.join(", ")}`);
@@ -494,16 +489,13 @@ export class OutworkRepo extends Context.Service<OutworkRepo>()("rl-one/outwork/
         sql`SELECT ${sql.literal(SEND_COLUMNS)} FROM outwork_sends os WHERE ${where}`.pipe(
           readSends,
         );
-      const [line] = yield* sql`
+      const line = yield* sql`
             SELECT pol.id, pol.status, pol.works_order_no AS "woNo",
                    (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork
             FROM purchase_order_lines pol JOIN purchase_orders po ON po.po_no = pol.po_no
             WHERE pol.id = ${input.poLineId}
             FOR UPDATE OF pol
-          `.pipe(readPoLines);
-      if (!line) {
-        return yield* notFound("PurchaseOrderLine", input.poLineId);
-      }
+          `.pipe(readPoLines, oneOr(notFound("PurchaseOrderLine", input.poLineId)));
       if (input.idempotencyKey !== undefined) {
         const [existing] = yield* read(sql`os.idempotency_key = ${input.idempotencyKey}`);
         if (existing) return existing;

@@ -33,6 +33,7 @@ import { amountIn, isForeign } from "../sales/currency.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 /**
  * Freight on a despatch (docs/transport.md, "Freight"): the freight method and default
@@ -426,7 +427,7 @@ export class FreightService extends Context.Service<FreightService>()(
         customerCode: string,
         addressId: number | null,
       ) {
-        const [shipment] = yield* sql`
+        const shipment = yield* sql`
           SELECT c.apply_delivery_charge AS "applyDeliveryCharge", c.name AS "customerName",
                  (a.id IS NOT NULL) AS "addressFound",
                  CASE WHEN a.id IS NULL THEN c.delivery_code
@@ -438,8 +439,7 @@ export class FreightService extends Context.Service<FreightService>()(
           FROM customers c
           LEFT JOIN delivery_addresses a ON a.id = ${addressId} AND a.customer_code = c.code
           WHERE c.code = ${customerCode}
-        `.pipe(rowsAs(Shipment));
-        if (!shipment) return yield* notFound("Customer", customerCode);
+        `.pipe(rowsAs(Shipment), oneOr(notFound("Customer", customerCode)));
         if (addressId !== null && !shipment.addressFound) {
           return yield* notFound("DeliveryAddress", addressId);
         }
@@ -678,7 +678,7 @@ export class FreightService extends Context.Service<FreightService>()(
         freight: FreightLineInput | null | undefined,
         options: { readonly creating?: boolean; readonly reason?: string } = {},
       ) {
-        const [stored] = yield* sql`
+        const stored = yield* sql`
           SELECT d.status, d.customer_code AS "customerCode",
                  d.delivery_address_id AS "deliveryAddressId", d.pallet_count AS "palletCount",
                  d.gross_weight::float8 AS "grossWeight", d.volume::float8 AS volume,
@@ -699,8 +699,7 @@ export class FreightService extends Context.Service<FreightService>()(
                               AND i.status <> 'void'
           WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE OF d
-        `.pipe(rowsAs(StoredDespatch));
-        if (!stored) return yield* notFound("Despatch", despatchNo);
+        `.pipe(rowsAs(StoredDespatch), oneOr(notFound("Despatch", despatchNo)));
         const refuse = (message: string) =>
           options.creating
             ? Effect.void

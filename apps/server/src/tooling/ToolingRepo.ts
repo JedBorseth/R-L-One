@@ -23,6 +23,7 @@ import { toColumns } from "../estimating/sqlSupport.ts";
 import { ifGiven } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { lockToolingNumber } from "./toolingLines.ts";
 import {
@@ -231,8 +232,10 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     });
 
     const get = Effect.fn("ToolingRepo.get")(function* (id: number) {
-      const [tool] = yield* sql`${toolingSelect} WHERE t.id = ${id}`.pipe(readTooling);
-      if (!tool) return yield* notFound("Tooling", id);
+      const tool = yield* sql`${toolingSelect} WHERE t.id = ${id}`.pipe(
+        readTooling,
+        oneOr(notFound("Tooling", id)),
+      );
       return tool;
     });
 
@@ -373,11 +376,13 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
     }) {
       const tool = yield* get(input.id);
       const ref = sql.literal(tool.kind === "die" ? "die_ref" : "print_ref");
-      const [spec] = yield* sql`
+      const spec = yield* sql`
           SELECT v.id, coalesce(v.${ref}, '') AS ref
           FROM ${items} WHERE s.item_no = upper(${input.specNo.trim()})
-        `.pipe(rowsOf({ id: Schema.Int, ref: Schema.String }));
-      if (!spec) return yield* notFound("Item", input.specNo);
+        `.pipe(
+        rowsOf({ id: Schema.Int, ref: Schema.String }),
+        oneOr(notFound("Item", input.specNo)),
+      );
       const alreadyNamed = spec.ref.trim().toUpperCase() === tool.number.toUpperCase();
       if (input.linked) yield* checkInUse(tool, "naming it on an item");
       if (input.linked !== alreadyNamed) {
@@ -428,8 +433,10 @@ export class ToolingRepo extends Context.Service<ToolingRepo>()("rl-one/tooling/
       `;
 
     const getNeed = Effect.fn("ToolingRepo.getNeed")(function* (id: number) {
-      const [need] = yield* sql`${needSelect} WHERE n.id = ${id}`.pipe(readNeeds);
-      if (!need) return yield* notFound("ToolingNeed", id);
+      const need = yield* sql`${needSelect} WHERE n.id = ${id}`.pipe(
+        readNeeds,
+        oneOr(notFound("ToolingNeed", id)),
+      );
       return need;
     });
 

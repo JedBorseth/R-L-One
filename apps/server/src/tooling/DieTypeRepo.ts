@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 /**
  * Die types (Setup > Die types; Trello card 88): Flatbed, 66" Rotary, Pioneer and whatever
@@ -27,10 +28,9 @@ export const checkDieType = Effect.fn("DieTypes.check")(function* (
   current: string | null = null,
 ) {
   if (code === null || code === undefined || code === current) return;
-  const [type] = yield* sql`
+  const type = yield* sql`
     SELECT name, retired_at IS NOT NULL AS retired FROM die_types WHERE code = ${code}
-  `.pipe(readRetired);
-  if (!type) return yield* invalid(`There is no die type ${code}`);
+  `.pipe(readRetired, oneOr(invalid(`There is no die type ${code}`)));
   if (type.retired) {
     return yield* invalid(`The ${type.name} die type is retired: pick another`);
   }
@@ -60,8 +60,10 @@ export class DieTypeRepo extends Context.Service<DieTypeRepo>()("rl-one/tooling/
     );
 
     const get = Effect.fn("DieTypeRepo.get")(function* (code: string) {
-      const [type] = yield* sql`${select} WHERE d.code = ${code}`.pipe(readTypes);
-      if (!type) return yield* notFound("Die type", code);
+      const type = yield* sql`${select} WHERE d.code = ${code}`.pipe(
+        readTypes,
+        oneOr(notFound("Die type", code)),
+      );
       return type;
     });
 

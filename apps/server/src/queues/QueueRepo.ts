@@ -4,13 +4,14 @@ import {
   JobBoardStatus,
   type JobBoardStatusInput,
   JobWithoutRoute,
-  type WorkQueues,
+  WorkQueues,
 } from "@rl-one/domain";
 import { BOUGHT_TO_SIZE, UNROUTED, unroutedText } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { READY_TO_SHIP_COUNT } from "../despatch/DespatchService.ts";
 import { PROOF_MISSING } from "../despatch/proofStatus.ts";
@@ -58,56 +59,15 @@ import {
  * `RollStockRepo` works out from each job's best roll width, and the jobs `BoardPurchasing`
  * proposes board for.
  */
-export type QueueCounts = Omit<
-  WorkQueues,
-  "quotesToApprove" | "customerRequests" | "rollStockToOrder" | "jobsNeedingBoard"
->;
+const readCounts = rowsOf(
+  Struct.omit(WorkQueues.fields, [
+    "quotesToApprove",
+    "customerRequests",
+    "rollStockToOrder",
+    "jobsNeedingBoard",
+  ]),
+);
 
-const readCounts = rowsOf({
-  quotesToConvert: Schema.Int,
-  specsToApprove: Schema.Int,
-  quoteRequestsToPrice: Schema.Int,
-  quoteRequestsLate: Schema.Int,
-  ordersToAcknowledge: Schema.Int,
-  boardDecisionsAwaiting: Schema.Int,
-  boardDecisionsToProcess: Schema.Int,
-  boardDecisionsReturned: Schema.Int,
-  boughtInToOrder: Schema.Int,
-  stockBoardToReorder: Schema.Int,
-  inkToOrder: Schema.Int,
-  inkBelowMinimum: Schema.Int,
-  stockBoardOrdersToPrint: Schema.Int,
-  jobBoardOrdersToPrint: Schema.Int,
-  latePurchaseOrderLines: Schema.Int,
-  boardToIssue: Schema.Int,
-  jobsToBookToStock: Schema.Int,
-  linesReadyToShip: Schema.Int,
-  despatchesMissingProof: Schema.Int,
-  deliveriesWithProblem: Schema.Int,
-  returnsToCredit: Schema.Int,
-  palletsToCredit: Schema.Int,
-  ordersToPrepay: Schema.Int,
-  pickupsWaiting: Schema.Int,
-  myCrmTasksDue: Schema.Int,
-  quotesAwaitingReply: Schema.Int,
-  samplesToMake: Schema.Int,
-  samplesToSend: Schema.Int,
-  samplesAwaitingReply: Schema.Int,
-  planArrears: Schema.Int,
-  jobsWithoutRoute: Schema.Int,
-  goodsDueToday: Schema.Int,
-  supplierFollowUps: Schema.Int,
-  tripsToday: Schema.Int,
-  invoicesToIssue: Schema.Int,
-  invoicesToPost: Schema.Int,
-  billedNotShipped: Schema.Int,
-  supplierInvoicesToPost: Schema.Int,
-  toolingToOrder: Schema.Int,
-  toolingPosNotSent: Schema.Int,
-  toolingToRepair: Schema.Int,
-  sundryPosNotSent: Schema.Int,
-  floorProblemsOpen: Schema.Int,
-});
 /**
  * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
  * from a supplier on a back-to-back PO has no steps of our own to plan, and neither has a piece
@@ -132,9 +92,7 @@ const OFF_THE_PLAN_WHERE = `((${NO_ROUTE_WHERE})
 
 const readBoard = rowsAs(JobBoardStatus);
 const { machineToChoose: _, ...noRouteFields } = JobWithoutRoute.fields;
-const decodeNoRoute = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...noRouteFields, jobNotes: Schema.String })),
-);
+const readNoRoute = rowsOf({ ...noRouteFields, jobNotes: Schema.String });
 const readBoughtIn = rowsAs(BoughtInLineToOrder);
 
 /**
@@ -330,14 +288,13 @@ export class QueueRepo extends Context.Service<QueueRepo>()("rl-one/queues/Queue
           WHERE ${sql.literal(OFF_THE_PLAN_WHERE)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(
-        Effect.flatMap(decodeNoRoute),
+        readNoRoute,
         Effect.map((rows) =>
           rows.map(({ jobNotes, ...job }) => ({
             ...job,
             machineToChoose: unroutedText(jobNotes) ?? "",
           })),
         ),
-        Effect.orDie,
       );
     });
 

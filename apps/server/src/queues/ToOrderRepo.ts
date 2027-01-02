@@ -1,8 +1,8 @@
-import { PurchaseOrderNotSent } from "@rl-one/domain";
+import { PurchaseOrderNotSent, ToOrderCounts } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_ORDER_IS_JOB } from "../purchasing/boardOrderKind.ts";
 import { PO_SEND_STATE } from "../purchasing/sendState.ts";
@@ -40,24 +40,12 @@ export const PO_KIND = `(CASE
 const INK_TAB_COUNT = `(SELECT count(*)::int FROM ${INKS_FROM}
   WHERE ip.active AND (${INK_SHORT_FOR_JOBS} OR ${INK_BELOW_MIN}))`;
 
-const readCounts = rowsOf({
-  stockSheets: Schema.Int,
-  ink: Schema.Int,
-  tooling: Schema.Int,
-  notSent: Schema.Int,
-});
-const readNotSent = rowsAs(PurchaseOrderNotSent);
-
 /**
  * Every tab's count but Board, Rolls and Empty pallets, which `BoardPurchasing.countToOrder`,
  * `RollStockRepo.countToOrder` and `EmptyPalletRepo.countToOrder` work out the way their screens do.
  */
-export interface ToOrderSqlCounts {
-  readonly stockSheets: number;
-  readonly ink: number;
-  readonly tooling: number;
-  readonly notSent: number;
-}
+const readCounts = rowsOf(Struct.omit(ToOrderCounts.fields, ["board", "rolls", "emptyPallets"]));
+const readNotSent = rowsAs(PurchaseOrderNotSent);
 
 export class ToOrderRepo extends Context.Service<ToOrderRepo>()("rl-one/queues/ToOrderRepo", {
   make: Effect.gen(function* () {

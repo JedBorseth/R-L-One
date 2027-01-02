@@ -7,5 +7,5 @@ export const ifGiven = <A>(
 ): ReadonlyArray<Statement.Fragment> => (value === undefined ? [] : [where(value)]);
 
 /** The columns a save names, for `sql.update`: one left `undefined` stays as it is. */
-export const given = (columns: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+export const onlyGiven = (columns: Readonly<Record<string, unknown>>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined));

@@ -30,6 +30,7 @@ import type { PageBounds } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs } from "../shared/rows.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { toCollectSql } from "./collectionSql.ts";
 import { tripsToDrive } from "./earlierDays.ts";
 import { addressPin, estimatedWeight, pin, printedAddress } from "./planningSql.ts";
@@ -814,13 +815,12 @@ export class CollectionTripService extends Context.Service<CollectionTripService
         pickupId: number,
       ) {
         const trip = yield* lockPlanned(sql, "any", tripNo, "change its collection stops");
-        const [pickup] = yield* sql<{ collected: boolean; kind: string }>`
+        const pickup = yield* sql<{ collected: boolean; kind: string }>`
           SELECT EXISTS (SELECT 1 FROM trip_collections tc
                          WHERE tc.pickup_id = p.id AND tc.collected_qty IS NOT NULL) AS collected,
                  p.kind
           FROM trip_pickups p WHERE p.id = ${pickupId} AND p.trip_no = ${tripNo}
-        `;
-        if (!pickup) return yield* notFound("Collection stop", `${tripLabel(tripNo)} ${pickupId}`);
+        `.pipe(oneOr(notFound("Collection stop", `${tripLabel(tripNo)} ${pickupId}`)));
         if (pickup.collected) return yield* tripState(tripNo, COLLECTED_HERE);
         // A quick stop comes off the trip and waits on its day on the delivery board.
         if (pickup.kind !== "collect")

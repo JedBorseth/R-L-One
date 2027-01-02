@@ -60,6 +60,7 @@ import type { PageBounds } from "../shared/Paging.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { OWED_BOARD_MARKS } from "./boardMarks.ts";
 import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import { leftBefore, tripsToDrive } from "./earlierDays.ts";
@@ -588,8 +589,9 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
       tripsWhere(sql`r.driver_code = ${driverCode} AND ${tripsToDrive(sql, date, businessDate())}`);
 
     const get = Effect.fn("TripService.get")(function* (tripNo: number) {
-      const [trip] = yield* tripsWhere(sql`r.trip_no = ${tripNo}`);
-      if (!trip) return yield* notFound("Trip", tripLabel(tripNo));
+      const trip = yield* tripsWhere(sql`r.trip_no = ${tripNo}`).pipe(
+        oneOr(notFound("Trip", tripLabel(tripNo))),
+      );
       return trip;
     });
 
@@ -757,14 +759,13 @@ export class TripService extends Context.Service<TripService>()("rl-one/transpor
 
     const moveStop = Effect.fn("TripService.moveStop")(
       function* ({ despatchNo, tripNo: to }: MoveTripStopPayload) {
-        const [bol] = yield* sql<{ tripNo: number | null }>`
+        const bol = yield* sql<{ tripNo: number | null }>`
           SELECT ts.trip_no AS "tripNo" FROM despatch_notes d
           LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
                                  AND ts.not_delivered_id IS NULL
           WHERE d.despatch_no = ${despatchNo}
           FOR UPDATE OF d
-        `;
-        if (!bol) return yield* notFound("Despatch", despatchNo);
+        `.pipe(oneOr(notFound("Despatch", despatchNo)));
         const from = bol.tripNo;
         if (from === to) return;
         // Both trips, always the lower number first, so two moves can't wait on each other.

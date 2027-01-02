@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
-import { given, ifGiven } from "../shared/given.ts";
+import { ifGiven, onlyGiven } from "../shared/given.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
@@ -147,7 +147,7 @@ export const insertTrip = Effect.fn("insertTrip")(function* (
 
 /** Its truck, driver, leaving time and notes: those given. */
 export const updateTripHead = (sql: SqlClient.SqlClient, input: UpdateTripPayload) => {
-  const columns = given({
+  const columns = onlyGiven({
     truck_code: input.truckCode,
     driver_code: input.driverCode,
     depart_at: input.departAt,

@@ -4,9 +4,10 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { copyFilesSql } from "../attachments/drawingSql.ts";
 import { boardNameSql } from "../shared/boardName.ts";
-import { given } from "../shared/given.ts";
+import { onlyGiven } from "../shared/given.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { checkDieType } from "./DieTypeRepo.ts";
 import { CURRENT_ITEMS, NEED_STATE } from "./toolingSql.ts";
 
@@ -97,10 +98,9 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
   let number = (input.number ?? "").trim();
   let toolNumber = "";
   if (toolingId !== null) {
-    const [tool] = yield* sql`
+    const tool = yield* sql`
       SELECT id, kind, number FROM tooling WHERE id = ${toolingId}
-    `.pipe(readTools);
-    if (!tool) return yield* notFound("Tooling", toolingId);
+    `.pipe(readTools, oneOr(notFound("Tooling", toolingId)));
     if (tool.kind !== kind) {
       return yield* refuse(`${tool.number} is a ${label(tool.kind)}, not a ${label(kind)}`);
     }
@@ -240,7 +240,7 @@ export const resolveToolingLine = Effect.fn("toolingLines.resolve")(function* (
       tooling_colours: repair ? [] : allColours,
       tooling_spec_ids: specIds,
       ...facts,
-      ...given({
+      ...onlyGiven({
         tooling_number_up: input.numberUp,
         tooling_width_16ths: input.width16ths,
         tooling_length_16ths: input.length16ths,
@@ -414,7 +414,7 @@ export const receiveToolingLine = Effect.fn("toolingLines.receive")(
 
     // Renew the tool. A retired one comes back into use only if nothing else carries its number.
     const size = (value: number) => (!line.repair && value > 0 ? value : undefined);
-    const patch = given({
+    const patch = onlyGiven({
       // Whoever repairs a tool did not make it.
       maker: line.repair ? undefined : line.supplierName,
       condition_note: checkNote === "" ? note : `${note}: ${checkNote}`,

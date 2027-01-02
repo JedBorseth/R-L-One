@@ -24,6 +24,7 @@ import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import type { PageBounds } from "../shared/Paging.ts";
 import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import { estimatedPallets, estimatedWeight } from "./planningSql.ts";
 
 const readRows = rowsAs(ScheduleRow);
@@ -133,8 +134,8 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       from: string,
       to: string,
       filters: ReadonlyArray<Statement.Fragment>,
-      order: Statement.Fragment,
       overdue: boolean,
+      first: ReadonlyArray<Statement.Fragment> = [],
       page: PageBounds = {},
     ) =>
       sql`
@@ -144,7 +145,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
                  OR (${overdue} AND d.due_on < least(${from}::date, ${businessDate()}::date)))
           ) l
           WHERE ${sql.and(filters)}
-          ORDER BY ${order}
+          ORDER BY ${sql.csv([...first, sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`])}
           LIMIT ${page.limit ?? SCHEDULE_LIMIT} OFFSET ${page.offset ?? 0}
         `.pipe(readRows);
 
@@ -159,21 +160,20 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
         return yield* invalid(`A schedule covers at most ${SCHEDULE_MAX_DAYS} days`);
       const filters = [
         ...followed(input),
-        ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
-        ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
-        ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
-        ...(input.stock === "insufficient" ? [sql`NOT l.covered`] : []),
+        ...given(
+          input.planned === "planned" && sql`l."tripNo" IS NOT NULL`,
+          input.planned === "unplanned" && sql`l."tripNo" IS NULL`,
+          input.stock === "sufficient" && sql`l.covered`,
+          input.stock === "insufficient" && sql`NOT l.covered`,
+        ),
       ];
-      const then = sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`;
-      const order =
-        input.sortBy === "customer"
-          ? sql`l."customerCode", ${then}`
-          : input.sortBy === "zone"
-            ? sql`l."zoneCode" NULLS LAST, ${then}`
-            : input.sortBy === "trip"
-              ? sql`l."tripNo" NULLS LAST, ${then}`
-              : then;
-      return yield* rows(input.from, input.to, filters, order, input.overdue ?? false, input);
+      const first = {
+        customer: [sql`l."customerCode"`],
+        zone: [sql`l."zoneCode" NULLS LAST`],
+        trip: [sql`l."tripNo" NULLS LAST`],
+        due: [],
+      }[input.sortBy ?? "due"];
+      return yield* rows(input.from, input.to, filters, input.overdue ?? false, first, input);
     });
 
     /**
@@ -203,13 +203,7 @@ export class ScheduleRepo extends Context.Service<ScheduleRepo>()("rl-one/transp
       const last = next
         ? calendar[calendar.findIndex((d) => d.day === next) - 1]!.day
         : calendar[calendar.length - 1]!.day;
-      const found = yield* rows(
-        from,
-        last,
-        followed(input),
-        sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
-        input.overdue ?? false,
-      );
+      const found = yield* rows(from, last, followed(input), input.overdue ?? false);
       const overdue = found.filter((r) => r.dueOn < from);
       const due = found.filter((r) => r.dueOn >= from);
       return [

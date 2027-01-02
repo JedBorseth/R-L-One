@@ -21,6 +21,7 @@ import { collectEmptyPallets } from "../shared/EmptyPalletUse.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { DeliveryFollowUps } from "./DeliveryFollowUps.ts";
 
 /** What stands for a BOL: its delivery (`historyId` null), or the attempt it came back from. */
@@ -319,10 +320,9 @@ export class DeliveryRecords extends Context.Service<DeliveryRecords>()(
         const note = input.note.trim();
         const reason = input.reason?.trim() ?? "";
         yield* Effect.gen(function* () {
-          const [despatch] = yield* sql<{ status: string }>`
+          const despatch = yield* sql<{ status: string }>`
                 SELECT status FROM despatch_notes WHERE despatch_no = ${despatchNo} FOR UPDATE
-              `;
-          if (!despatch) return yield* notFound("Despatch", despatchNo);
+              `.pipe(oneOr(notFound("Despatch", despatchNo)));
           const [was] = yield* sql`
                 SELECT NULL::int AS "historyId", trip_no AS "tripNo", outcome,
                        receiver_name AS "receiverName", note, recorded_by AS "recordedBy",
