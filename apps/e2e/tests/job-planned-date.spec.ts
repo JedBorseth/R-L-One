@@ -1,6 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { press, says } from "./screen.ts";
 
 /**
  * A step's Planned cell on the job page opens a small calendar: pick or type a day, and the
@@ -62,13 +63,11 @@ test("plan a step from the job page, move the later step when asked, and open it
   const wanted = addDays(job.secondOn, 7);
   const picker = page.getByRole("dialog");
   await picker.getByPlaceholder("MM/DD/YY").fill(shownDate(wanted));
-  await expect(picker.getByRole("list", { name: "Warnings" })).toContainText(
-    "That is after the job is due",
-  );
-  await picker.getByRole("button", { name: "Save", exact: true }).click();
+  await says(picker.getByRole("list", { name: "Warnings" }), "That is after the job is due");
+  await press(picker, "Save", { exact: true });
   const ask = picker.getByRole("alertdialog", { name: "Move later steps?" });
   await expect(ask).toContainText(`step 20 (${job.second}, ${shownDate(job.secondOn)})`);
-  await ask.getByRole("button", { name: "Move later steps" }).click();
+  await press(ask, "Move later steps");
   await expect(page.getByText(`Step 10 planned on ${job.machineCode}`)).toBeVisible();
 
   const [first, last] = (await stepsOf(rpc, job.woNo)) as [Op, Op];
@@ -82,7 +81,7 @@ test("plan a step from the job page, move the later step when asked, and open it
   ).toBeVisible();
 
   // Open in Planning: the step's machine and day, the job picked out.
-  await steps.getByRole("button", { name: /Planned date for step 10/ }).click();
+  await press(steps, /Planned date for step 10/);
   await page.getByRole("dialog").getByRole("link", { name: "Open in Planning" }).click();
   await expect(page).toHaveURL(new RegExp(`/planning\\?.*job=${job.woNo}`));
   await expect(page.getByRole("status", { name: "Job picked out" })).toContainText(
@@ -105,7 +104,7 @@ test("plan a step from the job page, move the later step when asked, and open it
   });
   await expect(replanned).toBeVisible(CATCH_UP);
   await replanned.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Clear date" }).click();
+  await press(page.getByRole("dialog"), "Clear date");
   await expect(
     steps.getByRole("button", {
       name: `Planned date for step 10 (${job.machineCode}): No date yet`,
@@ -116,17 +115,11 @@ test("plan a step from the job page, move the later step when asked, and open it
 test("only this step: the later step keeps its day", async ({ page, rpc }) => {
   const job = await twoStepJob(rpc);
   await page.goto(`/production/${job.woNo}`);
-  await page
-    .getByRole("table", { name: "Job status" })
-    .getByRole("button", { name: /Planned date for step 10/ })
-    .click();
+  await press(page.getByRole("table", { name: "Job status" }), /Planned date for step 10/);
   const picker = page.getByRole("dialog");
   await picker.getByPlaceholder("MM/DD/YY").fill(shownDate(addDays(job.secondOn, 7)));
-  await picker.getByRole("button", { name: "Save", exact: true }).click();
-  await picker
-    .getByRole("alertdialog", { name: "Move later steps?" })
-    .getByRole("button", { name: "Only this step" })
-    .click();
+  await press(picker, "Save", { exact: true });
+  await press(picker.getByRole("alertdialog", { name: "Move later steps?" }), "Only this step");
   await expect(page.getByText(`Step 10 planned on ${job.machineCode}`)).toBeVisible();
   const [, last] = (await stepsOf(rpc, job.woNo)) as [Op, Op];
   expect(last.plannedOn).toBe(job.secondOn);
@@ -140,10 +133,7 @@ test.describe("on a laptop screen", () => {
   test("the calendar scrolls to its buttons where it doesn't fit", async ({ page, rpc }) => {
     const job = await twoStepJob(rpc);
     await page.goto(`/production/${job.woNo}`);
-    await page
-      .getByRole("table", { name: "Job status" })
-      .getByRole("button", { name: /Planned date for step 10/ })
-      .click();
+    await press(page.getByRole("table", { name: "Job status" }), /Planned date for step 10/);
     const picker = page.getByRole("dialog");
     await picker.getByPlaceholder("MM/DD/YY").fill(shownDate(addDays(job.secondOn, 7)));
     // A notice that loads above pushes the step off the screen: the calendar stays on it.
@@ -152,7 +142,7 @@ test.describe("on a laptop screen", () => {
       notice.style.height = "400px";
       table.before(notice);
     });
-    await picker.getByRole("button", { name: "Save", exact: true }).click();
+    await press(picker, "Save", { exact: true });
     await expect(picker.getByRole("alertdialog", { name: "Move later steps?" })).toBeVisible();
   });
 });

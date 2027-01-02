@@ -4,7 +4,7 @@ import { expect, rpcOf, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { orderItem } from "./records.ts";
-import { choose, openDialog } from "./screen.ts";
+import { choose, openDialog, press, says } from "./screen.ts";
 import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -79,12 +79,12 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   await restFollows(dialog, ref);
 
   // Half a row of the pallet breakdown is refused, not dropped, and the reason is in view.
-  await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
+  await press(dialog, "Pallet breakdown");
   await dialog.getByRole("spinbutton", { name: "Pallets in group 1" }).fill("2");
   await shipIt.click();
   await expect(dialog.getByRole("alert")).toContainText("enter the quantity on each pallet");
   await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
-  await dialog.getByRole("button", { name: "Remove pallet group 1" }).click();
+  await press(dialog, "Remove pallet group 1");
 
   // Half a pallet is named, not "Something went wrong".
   const pallets = dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` });
@@ -96,7 +96,7 @@ test("says what is wrong in view, and stays open until the shipment is saved", a
   // What was typed is not thrown away by Escape.
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await expect(pallets).toHaveValue("2");
 
   // While it saves, nothing closes the dialog or starts a second shipment.
@@ -262,9 +262,7 @@ test("gives stock two orders want to the one due first, and never ships more tha
   const ofB = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${b}` });
   await expect(ofA).toHaveValue("700");
   await expect(ofB).toHaveValue("");
-  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText(
-    `is left in stock for line ${b}`,
-  );
+  await says(dialog.getByTestId("despatch-blocked-reason"), `is left in stock for line ${b}`);
 
   const shipIt = dialog.getByRole("button", { name: "Ship and invoice" });
   await ofB.fill("300");

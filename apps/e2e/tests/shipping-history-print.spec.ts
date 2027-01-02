@@ -3,7 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
-import { rowWith } from "./screen.ts";
+import { contains, press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -42,7 +42,7 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
 
   // Export: every field of both lines, as a file Excel opens.
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   const file = await saved;
   expect(file.suggestedFilename()).toMatch(/^shipped-lines-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await file.path()) ?? "", "utf8");
@@ -63,11 +63,9 @@ test("shipping history exports and prints its lines, and prints their BOLs in on
   );
 
   // Print: the list as it stands, as a PDF.
-  await page.getByRole("button", { name: "Print list" }).click();
+  await press(page, "Print list");
   const pdf = await downloadPdf(page);
-  expect(pdf.text).toContain(`PO-${code}`);
-  expect(pdf.text).toContain(String(late.despatchNo));
-  expect(pdf.text).toContain(String(early.despatchNo));
+  contains(pdf.text, `PO-${code}`, String(late.despatchNo), String(early.despatchNo));
   await page.keyboard.press("Escape");
 
   // Batch reprint: both BOLs in one run, lowest number first, a page each.

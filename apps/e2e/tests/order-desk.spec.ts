@@ -2,7 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith, newTaxCode, priceAndApprove } from "./records.ts";
-import { openDialog, pickAction, rowWith } from "./screen.ts";
+import { linksTo, openDialog, pickAction, press, rowWith } from "./screen.ts";
 
 /**
  * The order desk's checks: a PO entered twice, a required PO that never came, prices typed by
@@ -43,10 +43,7 @@ test("order entry links to the order that already has the customer's PO", async 
   const po = page.getByLabel("Customer PO");
   await po.fill(`po-${code}`);
   const warning = page.getByRole("alert").filter({ hasText: "is already on order" });
-  await expect(warning.getByRole("link", { name: String(orderNo) })).toHaveAttribute(
-    "href",
-    `/orders/${orderNo}`,
-  );
+  await linksTo(warning, String(orderNo), `/orders/${orderNo}`);
   await po.fill(`PO-${code}-2`);
   await expect(warning).toHaveCount(0);
 });
@@ -107,7 +104,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
   await pickAction(page, "More order actions", "Hold for a price dispute…");
   const holding = page.getByRole("dialog", { name: `Hold order ${orderNo} for a price dispute` });
   await holding.getByLabel("What is in dispute?").fill("ZZ expected 1.40");
-  await holding.getByRole("button", { name: "Put on hold" }).click();
+  await press(holding, "Put on hold");
   await expect(hold).toContainText("ZZ expected 1.40");
 
   await page.goto(`/invoices?invoice=${invoiceNo}`);
@@ -118,7 +115,7 @@ test("an invoice waits for its order's price hold and the PO its customer requir
   await expect(confirm.getByRole("button", { name: "Issue", exact: true })).toBeDisabled();
 
   await page.goto(`/orders/${orderNo}`);
-  await hold.getByRole("button", { name: "Clear hold" }).click();
+  await press(hold, "Clear hold");
   await expect(hold).toHaveCount(0);
 
   // Without the PO it can still go out, but only with a reason.
@@ -156,7 +153,7 @@ test("cancels an order whole, with its jobs", async ({ page, rpc }) => {
   await pickAction(page, "More order actions", "Cancel order…");
   const dialog = page.getByRole("dialog", { name: `Cancel order ${orderNo}?` });
   await expect(dialog).toContainText("ZZ desk carton");
-  await dialog.getByRole("button", { name: "Cancel order", exact: true }).click();
+  await press(dialog, "Cancel order", { exact: true });
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Cancelled");
   await expect(page.getByText("1 line cancelled, $850.00 charges not billed")).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { rowWith, says } from "./screen.ts";
+import { press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -38,7 +38,7 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
   });
   await page.reload();
   await expect(row).toContainText(`3 at $12.50 from invoice ${invoiceNo}`);
-  await row.getByRole("button", { name: `Deal with pallets on BOL ${despatchNo}` }).click();
+  await press(row, `Deal with pallets on BOL ${despatchNo}`);
   const deal = page.getByRole("dialog", { name: `4 pallets back on BOL ${despatchNo}` });
   const due = deal.getByRole("region", { name: "Credit due" });
   await says(due, "$37.50 before tax", "No credit for the other 1");
@@ -49,6 +49,6 @@ test("accounts deals with the empty pallets collected on a BOL", async ({ page, 
 
   await page.goto(`/finance/pallets?customer=${code}&show=done`);
   await expect(row).toContainText("Not needed: ZZ never charged for");
-  await row.getByRole("button", { name: `Put back the pallets on BOL ${despatchNo}` }).click();
+  await press(row, `Put back the pallets on BOL ${despatchNo}`);
   await expect(page.getByText("No pallets collected.")).toBeVisible();
 });

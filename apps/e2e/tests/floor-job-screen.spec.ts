@@ -4,7 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, stubPrint } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, rowWith, says } from "./screen.ts";
+import { contains, openDialog, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -119,14 +119,14 @@ test("shows the job's details, its route, the CAD, the die, its flags and notes 
     const notes = page.getByRole("region", { name: "Notes for next time" });
     const dialog = await openDialog(notes, "Add a note");
     await dialog.getByRole("textbox", { name: "Note" }).fill("ZZ feed the sheets print side up");
-    await dialog.getByRole("button", { name: `${machineCode} only` }).click();
+    await press(dialog, `${machineCode} only`);
     await closeWith(dialog, "Save note");
     await page.reload();
     await openJob(page, woNo);
     const note = page.getByTestId("run-note").filter({ hasText: "ZZ feed the sheets" });
     await expect(note).toBeVisible();
-    await note.getByRole("button", { name: "Change or remove the note" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await press(note, "Change or remove the note");
+    await press(page.getByRole("dialog"), "Remove");
     await expect(page.getByTestId("run-note")).toHaveCount(0);
 
     // The job sheet names the flag too, and so does the despatch office's list.
@@ -150,9 +150,7 @@ test("a job with no die, plate or ink shows none, and says why it can't start", 
   await openJob(page, woNo);
   await expect(page.getByRole("region", { name: "Die and plates" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Ink" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Where the job goes" })).toContainText(
-    "Last step",
-  );
+  await says(page.getByRole("navigation", { name: "Where the job goes" }), "Last step");
   // Not printed yet: start anyway, but the operator is told who to see.
   await expect(page.getByText("See planning.").first()).toBeVisible();
 });
@@ -176,7 +174,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await page.goto(`/floor?machine=${machineCode}`);
   const list = toRun(page);
   await expect(list).toContainText(String(second.woNo));
-  await page.getByRole("button", { name: "Change order" }).click();
+  await press(page, "Change order");
   const arrange = page.getByRole("region", { name: "Change today's order" });
   const rows = arrange.getByTestId("arrange-row");
   await expect(rows).toHaveCount(2);
@@ -184,7 +182,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
     ? first.woNo
     : second.woNo;
   const bottom = top === first.woNo ? second.woNo : first.woNo;
-  await arrange.getByRole("button", { name: `Move job ${bottom} up` }).click();
+  await press(arrange, `Move job ${bottom} up`);
   await expect(rows.first()).toContainText(String(bottom));
   await closeWith(arrange, "Save order");
 
@@ -196,7 +194,7 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   // Skip for now sends the open job to the end of the day; the next two show as up next.
   await openJob(page, bottom);
   await expect(page.getByRole("region", { name: "Up next" })).toContainText(String(top));
-  await page.getByRole("button", { name: /Skip for now/ }).click();
+  await press(page, /Skip for now/);
   await expect
     .poll(async () => {
       const after = await rpc.floorMachine({ machineCode });
@@ -209,26 +207,23 @@ test("the operator changes today's order, skips a job, and prints the job sheet 
   await openJob(page, top);
   const tags = await openDialog(page, /Print production tag/, "Print production tags");
   await expect(tags).toContainText("changes no stock");
-  await tags.getByRole("button", { name: "One pallet more" }).click();
-  await tags.getByRole("button", { name: "One pallet more" }).click();
+  await press(tags, "One pallet more");
+  await press(tags, "One pallet more");
   await tags.getByLabel("On each pallet").fill("250");
-  await tags.getByRole("button", { name: "Print 3 tags" }).click();
+  await press(tags, "Print 3 tags");
   await expect(page).toHaveURL(new RegExp(`/production/${top}/tag`));
   const tagPdf = await downloadPdf(page);
   // One tag a page.
   expect(tagPdf.pages).toHaveLength(3);
   const tag = squashed(tagPdf.pages[1] ?? "");
-  expect(tag).toContain("PALLET2of3");
-  expect(tag).toContain(String(top));
-  expect(tag).toContain("250");
-  expect(tag).toContain("NOTFORSHIPPING");
+  contains(tag, "PALLET2of3", String(top), "250", "NOTFORSHIPPING");
   await expect.poll(() => printCount(page)).toBeGreaterThan(0);
   await page.getByRole("link", { name: "Back to the machine" }).click();
   await expect(page).toHaveURL(/\/floor/);
 
   // The job sheet from the job screen: straight to the print dialog, then back.
   await openJob(page, top);
-  await page.getByRole("button", { name: /Print job sheet/ }).click();
+  await press(page, /Print job sheet/);
   await expect(page).toHaveURL(new RegExp(`/production/${top}/print\\?from=floor`));
   expect(squashed((await downloadPdf(page)).text)).toContain(`Jobno.${top}`);
   await expect.poll(() => printCount(page)).toBeGreaterThan(1);
@@ -259,7 +254,7 @@ test("returns board left over at the machine to stock", async ({ page, rpc }) =>
   await openJob(page, woNo);
   const dialog = await openDialog(page, "Return board", "Return to stock");
   await dialog.getByLabel("Sheets returned").fill("50");
-  await dialog.getByRole("button", { name: "Return to stock" }).click();
+  await press(dialog, "Return to stock");
   await expect(dialog).toHaveCount(0);
 
   const { materialIssues } = await rpc.getWorksOrder({ woNo });

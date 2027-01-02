@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { closeWith } from "./records.ts";
-import { openDialog } from "./screen.ts";
+import { openDialog, openPage, press } from "./screen.ts";
 
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -11,8 +11,7 @@ test.describe.configure({ timeout: 120_000 });
  * despatch: they check the screen and that creating one asks for confirmation first.
  */
 async function openDespatch(page: Page) {
-  await page.goto("/despatch");
-  await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
+  await openPage(page, "/despatch", "Shipping");
   // The first load in a cold dev server compiles the page, so allow it some time.
   await expect(page.getByPlaceholder("Search lines…")).toBeVisible();
 }
@@ -59,6 +58,6 @@ test("asks before creating a shipment, since it also invoices", async ({ page })
   await expect(dialog.getByText("This also raises the invoice")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Ship and invoice" })).toBeEnabled();
   await closeWith(dialog, "Cancel");
-  await page.getByRole("button", { name: "Clear selection" }).click();
+  await press(page, "Clear selection");
   await expect(page.getByRole("button", { name: "Create shipment…" })).toBeHidden();
 });

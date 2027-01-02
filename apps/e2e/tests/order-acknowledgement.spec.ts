@@ -2,7 +2,17 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, isRefused, openDialog } from "./screen.ts";
+import {
+  contains,
+  fillIn,
+  isRefused,
+  linksTo,
+  openDialog,
+  openPage,
+  press,
+  says,
+  shows,
+} from "./screen.ts";
 
 /** A ZZ customer with an address and terms, and an order for 2,000 at 0.75 with no PO. */
 async function newOrder(rpc: Rpc) {
@@ -37,10 +47,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   rpc,
 }) => {
   const { code, orderNo } = await newOrder(rpc);
-  await page.goto(`/orders/${orderNo}`);
-  await expect(
-    page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
-  ).toBeVisible();
+  await openPage(page, `/orders/${orderNo}`, new RegExp(String(orderNo)));
   await expect(page.getByText("Not sent")).toBeVisible();
 
   // No PO yet: the acknowledgement asks for it.
@@ -49,18 +56,11 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   const first = await downloadPdf(page);
   expect(first.fileName).toBe(`Order acknowledgement ${orderNo}.pdf`);
   const doc = first.text;
-  expect(doc).toContain(`ZZ Ack ${code}`);
-  expect(doc).toContain("9 ZZ Box Lane");
-  expect(doc).toContain("Please send your PO number");
-  expect(doc).toContain("Net 30 · F.O.B. our plant");
-  expect(doc).toContain("ZZ shipper");
-  expect(doc).toContain("2,000");
-  expect(doc).toContain("1,500.00");
-  expect(doc).toContain("ZZ print plates");
+  contains(doc, `ZZ Ack ${code}`, "9 ZZ Box Lane", "Please send your PO number");
+  contains(doc, "Net 30 · F.O.B. our plant", "ZZ shipper", "2,000", "1,500.00", "ZZ print plates");
   expect(doc).toContain("One-time, billed on the first invoice");
   // 2,000 x 0.75 + 180 of plates; taxes extra; the over/under note.
-  expect(doc).toContain("1,680.00");
-  expect(doc).toContain("extra as applicable");
+  contains(doc, "1,680.00", "extra as applicable");
   expect(doc).toMatch(/Quantities may run [\d.]+% over or under/);
 
   // Their PO arrives: edit it on the order.
@@ -70,7 +70,7 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
     .click();
   const dialog = await openDialog(page, "Edit customer PO", `Customer PO for order ${orderNo}`);
   await dialog.getByRole("textbox", { name: "Customer PO" }).fill(`PO-${code}`);
-  await dialog.getByRole("button", { name: "Save PO" }).click();
+  await press(dialog, "Save PO");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(`PO-${code}`).first()).toBeVisible();
 
@@ -89,15 +89,12 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(email.getByTitle(`Preview of acknowledgement ${orderNo}`)).toBeVisible();
   await email.getByRole("textbox", { name: "To", exact: true }).fill("zz.buyer@example.com");
   await isRefused(email, "Send email", "Not sent: email isn't set up here");
-  await email.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.buyer@example.com",
-  );
+  await press(email, "Cancel");
+  await says(page.getByRole("list", { name: "Emails" }), "Email not sent: zz.buyer@example.com");
   await expect(page.getByText(/^Not sent yet\./)).toBeVisible();
 
-  await page.getByRole("button", { name: "Mark sent", exact: true }).click();
-  await expect(page.getByText(`Acknowledgement for order ${orderNo} marked sent`)).toBeVisible();
-  await expect(page.getByText(/^Sent .+ by /)).toBeVisible();
+  await press(page, "Mark sent", { exact: true });
+  await shows(page, `Acknowledgement for order ${orderNo} marked sent`, /^Sent .+ by /);
   await expect(page.getByRole("button", { name: "Mark sent again" })).toBeVisible();
 
   await page
@@ -134,9 +131,7 @@ test("an order from a quote names our quote on the acknowledgement", async ({ pa
   expect(orderNo).not.toBeNull();
   await page.goto(`/orders/${orderNo}/acknowledgement`);
   const { text } = await downloadPdf(page);
-  expect(text).toContain("Our quote");
-  expect(text).toContain(quote.reference);
-  expect(text).toContain(`PO-${code}`);
+  contains(text, "Our quote", quote.reference, `PO-${code}`);
 });
 
 test("prints acknowledgements for a range of orders and marks them all sent", async ({
@@ -151,7 +146,7 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   await page.getByRole("link", { name: "Print acknowledgements" }).click();
   await expect(page).toHaveURL(/\/orders\/acknowledgements$/);
   await fillIn(page, { "From order no.": String(low), "To order no.": String(high) });
-  await page.getByRole("button", { name: "Show acknowledgements" }).click();
+  await press(page, "Show acknowledgements");
   await expect(page).toHaveURL(new RegExp(`fromNo=${low}.*toNo=${high}`));
 
   // Other agents' orders may fall between the two; ours are both there, each from a new page.
@@ -159,12 +154,12 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   const pageOf = (orderNo: number) => batch.pages.findIndex((p) => names(orderNo).test(p));
   expect(pageOf(low)).toBeGreaterThanOrEqual(0);
   expect(pageOf(high)).toBeGreaterThan(pageOf(low));
-  await page.getByRole("button", { name: "Mark all sent" }).click();
+  await press(page, "Mark all sent");
   await expect(page.getByText(/^\d+ acknowledgements marked sent$/)).toBeVisible();
 
   // Only those awaiting: none of ours is left.
   await page.getByLabel("Only those not sent yet, or changed since").check();
-  await page.getByRole("button", { name: "Show acknowledgements" }).click();
+  await press(page, "Show acknowledgements");
   await expect(page).toHaveURL(/awaiting=true/);
   // Others' orders may still be waiting, and print; ours don't.
   const nothing = page.getByText("No orders are in this range.");
@@ -193,10 +188,7 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   }
   // Ticking opens nothing.
   await expect(page).toHaveURL(/\/orders\?/);
-  await page
-    .getByRole("toolbar", { name: "Selected orders" })
-    .getByRole("button", { name: "Email acknowledgements" })
-    .click();
+  await press(page.getByRole("toolbar", { name: "Selected orders" }), "Email acknowledgements");
   const email = page.getByRole("dialog", { name: `Email ZZ Ack ${code}` });
   await expect(email.getByRole("textbox", { name: "To", exact: true })).toHaveValue(
     "zz.office@example.com",
@@ -209,15 +201,13 @@ test("emails the orders ticked in the order book, a cancelled one among them", a
   );
   await expect(email.locator("iframe")).toBeVisible();
   await isRefused(email, "Send email", "Not sent: email isn't set up here");
-  await email.getByRole("button", { name: "Cancel" }).click();
+  await press(email, "Cancel");
 
   // The attempt is on each order, and a cancelled one's can be emailed or marked sent there too.
   await page.goto(`/orders/${cancelledNo}/acknowledgement`);
-  await expect(page.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.office@example.com",
-  );
+  await says(page.getByRole("list", { name: "Emails" }), "Email not sent: zz.office@example.com");
   await expect(page.getByRole("button", { name: "Email it" })).toBeVisible();
-  await page.getByRole("button", { name: "Mark sent", exact: true }).click();
+  await press(page, "Mark sent", { exact: true });
   await expect(page.getByText(/^Sent .+ by /)).toBeVisible();
 });
 
@@ -237,12 +227,8 @@ test("lists the spec documents to send with the acknowledgement, and prints them
   await page.goto(`/orders/${orderNo}/acknowledgement`);
   const reminder = page.getByRole("region", { name: "Send with this acknowledgement" });
   await expect(reminder).toBeVisible();
-  await expect(reminder.getByRole("link", { name: "ZZ artwork proof" })).toHaveAttribute(
-    "href",
-    "https://example.com/zz-proof.pdf",
-  );
+  await linksTo(reminder, "ZZ artwork proof", "https://example.com/zz-proof.pdf");
   await expect(reminder).toContainText("Sign and return");
   const { text } = await downloadPdf(page);
-  expect(text).toContain("ENCLOSED");
-  expect(text).toContain("ZZ artwork proof (line 1)");
+  contains(text, "ENCLOSED", "ZZ artwork proof (line 1)");
 });

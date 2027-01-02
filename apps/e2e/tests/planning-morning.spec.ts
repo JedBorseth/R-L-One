@@ -5,7 +5,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { pickAction, says } from "./screen.ts";
+import { contains, pickAction, press, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -107,7 +107,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await says(run, String(job.woNo), job.machineCode, "1,000");
 
   // Someone new, and the machine dragged onto them: its run order goes with it.
-  await page.getByRole("button", { name: "Add someone" }).click();
+  await press(page, "Add someone");
   const helper = `ZZ Helper ${job.code}`;
   await sheet.getByRole("combobox", { name: "Employee" }).last().fill(helper);
   const helperRows = sheet.getByRole("rowgroup", { name: helper });
@@ -117,7 +117,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(person.getByRole("combobox", { name: "Machine" })).toHaveValue("");
 
   // A temp, named Temp 1, 2, … until somebody knows their name.
-  await page.getByRole("button", { name: "Add temp" }).click();
+  await press(page, "Add temp");
   const tempName = sheet.getByRole("combobox", { name: "Employee" }).last();
   await expect(tempName).toHaveValue(/^Temp \d+$/);
   const temp = `ZZ Temp ${job.code}`;
@@ -139,7 +139,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
   await expect(jobsOf(tempRows)).toContainText(String(due.woNo));
   await expect(card).toHaveCount(0);
   // Taken off, it is due soon again; Add to plan puts it on a line without dragging.
-  await tempRows.getByRole("button", { name: `Take job ${due.woNo} off` }).click();
+  await press(tempRows, `Take job ${due.woNo} off`);
   await expect(card).toBeVisible();
   await pickAction(card, `Add job ${due.woNo} to the plan`, `${helper} · ${job.machineCode}`);
   await expect(jobsOf(helperRows)).toContainText(String(due.woNo));
@@ -147,10 +147,10 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
 
   // Free text anywhere, a note on a line and things to keep on track.
   await person.getByRole("combobox", { name: "Machine" }).fill("Yard");
-  await person.getByRole("button", { name: `Type the order for ${job.operator}` }).click();
+  await press(person, `Type the order for ${job.operator}`);
   await person.getByRole("textbox", { name: "Order" }).fill("Sweep the yard first");
   await helperRows.getByRole("textbox", { name: "Note" }).fill("+1 temp");
-  await page.getByRole("button", { name: "Add to keep on track" }).click();
+  await press(page, "Add to keep on track");
   await page
     .getByRole("list", { name: "Keep on track" })
     .getByRole("textbox")
@@ -170,13 +170,10 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
     `ZZ watch ${job.code}`,
   );
   // Printed: one page that says what the sheet says.
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   const pdf = await downloadPdf(page);
   expect(pdf.pages).toHaveLength(1);
-  expect(pdf.text).toContain("Daily tasks");
-  expect(pdf.text).toContain(job.operator);
-  expect(pdf.text).toContain("Sweep the yard first");
-  expect(pdf.text).toContain(String(due.woNo));
+  contains(pdf.text, "Daily tasks", job.operator, "Sweep the yard first", String(due.woNo));
   expect(pdf.text).toContain(`ZZ watch ${job.code}`);
   await page.keyboard.press("Escape");
 
@@ -190,7 +187,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
 
   // Back to what the plan says.
   await page.goto(`/planning/morning?day=${job.day}`);
-  await page.getByRole("button", { name: "Start again" }).click();
+  await press(page, "Start again");
   const ask = page.getByRole("alertdialog");
   await closeWith(ask, "Start again");
   await expect(helperRows).toHaveCount(0);
@@ -205,7 +202,7 @@ test("keeps a change made while the Day box is half typed", async ({ page, rpc }
   const sheet = page.getByRole("table", { name: "Who does what" });
   const people = [`ZZ Stays ${code}`, `ZZ Goes ${code}`];
   for (const name of people) {
-    await page.getByRole("button", { name: "Add someone" }).click();
+    await press(page, "Add someone");
     await sheet.getByRole("combobox", { name: "Employee" }).last().fill(name);
     await sheet
       .getByRole("rowgroup", { name })
@@ -219,7 +216,7 @@ test("keeps a change made while the Day box is half typed", async ({ page, rpc }
   const box = page.getByRole("textbox", { name: "Day", exact: true });
   await box.click();
   await page.keyboard.type("1/");
-  await sheet.getByRole("button", { name: `Remove Yard from ${people[1]}` }).click();
+  await press(sheet, `Remove Yard from ${people[1]}`);
   await expect(goes!).toHaveCount(0);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText("Check Day first")).toBeHidden();

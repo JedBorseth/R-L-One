@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { rowWith, says } from "./screen.ts";
+import { contains, openPage, press, rowWith, says } from "./screen.ts";
 
 /**
  * A job for a ZZ customer on a made-up machine (crew 2, 1000 an hour, 30 minutes setup,
@@ -52,8 +52,7 @@ test("the production report lists today's booking and downloads it as CSV", asyn
   rpc,
 }) => {
   const { code, woNo, machineCode } = await bookedJob(rpc);
-  await page.goto(`/reports/production?machine=${machineCode}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Production report" })).toBeVisible();
+  await openPage(page, `/reports/production?machine=${machineCode}`, "Production report");
 
   const row = jobRow(page, woNo);
   await says(row, machineCode, `ZZ Reports ${code}`);
@@ -63,7 +62,7 @@ test("the production report lists today's booking and downloads it as CSV", asyn
   await expect(page.getByRole("button", { name: "Print" })).toBeEnabled();
 
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(/^production-report-.*\.csv$/);
   const csv = await readFile((await download.path())!, "utf8");
@@ -138,8 +137,7 @@ test("a completed job's margin is on its page and in gross profit by job, with a
   await says(margin, "Selling value$1,500.00", "$136.00", "$1,364.00 · 90.9%");
 
   await rpc.completeWorksOrder({ woNo, reason: "ZZ e2e margin" });
-  await page.goto(`/reports/job-profit?customer=${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Gross profit by job" })).toBeVisible();
+  await openPage(page, `/reports/job-profit?customer=${code}`, "Gross profit by job");
   const row = jobRow(page, woNo);
   await says(row, "$1,500.00", "$1,364.00", "90.9%");
   // No board was issued to it: the report says its margin reads too high.
@@ -147,8 +145,7 @@ test("a completed job's margin is on its page and in gross profit by job, with a
   await expect(page.getByText(/^1 job looks\s+short of costs/)).toBeVisible();
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const csv = await readFile(await (await download).path(), "utf8");
-  expect(csv).toContain("Gross profit");
-  expect(csv).toContain(String(woNo));
+  contains(csv, "Gross profit", String(woNo));
 });

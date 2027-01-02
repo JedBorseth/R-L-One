@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith, newTaxCode } from "./records.ts";
-import { fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import { fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 
 /** What goes wrong when invoices are corrected in a hurry, or by two people at once. */
 
@@ -36,7 +36,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   await page.keyboard.press("Escape");
   const discard = page.getByRole("alertdialog");
   await expect(discard).toContainText("Discard changes?");
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await rpc.updatePendingInvoice({ invoiceNo, lines: [{ invoiceLineId: lineId, price: 2.75 }] });
   // The page behind the form has the new price; the form must not send the old one back.
   await expect(page.locator("main")).toContainText("2.75", { timeout: 25_000 });
@@ -52,7 +52,7 @@ test("editing an invoice keeps a colleague's change made meanwhile, and asks bef
   await amend.getByLabel("Reason for the amendment").fill("ZZ notes asked for");
   await page.keyboard.press("Escape");
   await expect(discard).toContainText("Discard changes?");
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await press(discard, "Keep editing");
   await rpc.amendIssuedInvoice({
     invoiceNo,
     reason: "ZZ price agreed",
@@ -72,7 +72,7 @@ test("a forgotten charge goes on a pending invoice, and comes off again", async 
   const editButton = page.getByRole("button", { name: "Edit", exact: true });
   await editButton.click();
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
-  await edit.getByRole("button", { name: "Add charge" }).click();
+  await press(edit, "Add charge");
   await isRefused(edit, "Save invoice", "New line 1 needs a description");
   await fillIn(edit, { "Description, new line 1": "ZZ rush charge", "Quantity, new line 1": "2" });
   await edit.getByLabel("Price, new line 1").fill("45");
@@ -81,7 +81,7 @@ test("a forgotten charge goes on a pending invoice, and comes off again", async 
   await says(page.locator("main"), "ZZ rush charge", "290.00");
 
   await editButton.click();
-  await edit.getByRole("button", { name: "Take off line 2" }).click();
+  await press(edit, "Take off line 2");
   await expect(edit.getByTestId("edit-invoice-total")).toContainText("200.00");
   await closeWith(edit, "Save invoice");
   await expect(page.locator("main")).not.toContainText("ZZ rush charge");
@@ -122,7 +122,7 @@ test("amending shows what the invoice will come to, and an error goes once it is
   await expect(total).toContainText("—");
   await price.fill("2.5");
   await expect(total).toContainText("$275.00");
-  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await press(amend, "Save amendment");
   await expect(amend.getByRole("alert")).toBeVisible();
   await amend.getByLabel("Reason for the amendment").fill("ZZ price agreed");
   await expect(amend.getByRole("alert")).toHaveCount(0);
@@ -153,7 +153,7 @@ test("a credit for the wrong customer is billed again to the right one", async (
   await expect(search).toBeHidden();
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ correction boxes");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("$210.00");
-  await dialog.getByRole("button", { name: "Create invoice" }).click();
+  await press(dialog, "Create invoice");
 
   // It opens the new invoice, which names the credit note and is named by it.
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -179,10 +179,10 @@ test("a credit shows the full unit price, and only the value earlier credits lef
   await page.goto(`/invoices/${invoiceNo}`);
   const dialog = await openDialog(page, "Raise credit note", "Raise credit note");
   await expect(dialog).toContainText("0.413");
-  await dialog.getByRole("button", { name: "Credit everything left" }).click();
+  await press(dialog, "Credit everything left");
   await expect(dialog.getByTestId("credit-total")).toContainText("31.30");
   await page.keyboard.press("Escape");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+  await press(page.getByRole("alertdialog"), "Discard");
   await expect(dialog).toBeHidden();
 
   // In the register a credit note counts below nothing: smallest total first puts it first.
@@ -211,7 +211,7 @@ test("an issued credit note is amended, then voided, with a reason", async ({ pa
   await rpc.issueInvoices({ invoiceNos: [creditNo] });
 
   await page.goto(`/invoices/${creditNo}`);
-  await page.getByRole("button", { name: "Amend", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Amend", { exact: true, timeout: 30_000 });
   const amend = page.getByRole("dialog", { name: `Amend credit note ${creditNo}` });
   await amend.getByLabel("Reason for the amendment").fill("ZZ miscounted");
   // More than the invoice has left to credit is refused, saying how much there is.
@@ -285,7 +285,7 @@ test("a percentage is credited on every line, and the credit names its replaceme
   await expect(dialog.getByLabel("Percentage to credit on line 1")).toHaveValue("15");
   await expect(dialog.getByTestId("credit-total")).toContainText("33.00");
   await dialog.getByLabel("Reason").fill("ZZ late delivery");
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await press(dialog, "Raise credit note");
   await expect(page).toHaveURL(/\/invoices\/9\d{5}$/);
   await expect(page.locator("main")).toContainText("(15% credited)");
 
@@ -315,14 +315,14 @@ test("tax charged by mistake is credited alone, on a posted invoice, and only on
 
   await page.goto(`/invoices/${invoiceNo}`);
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
-  await page.getByRole("button", { name: "Raise credit note" }).click();
+  await press(page, "Raise credit note");
   await dialog.getByRole("radio", { name: "Tax only" }).click();
   const tax = dialog.getByLabel("Tax to credit on line 1");
   await tax.fill("20.01");
   await dialog.getByLabel("Reason").fill("ZZ exempt customer");
   await expect(dialog.getByTestId("credit-unusable")).toContainText("only $20.00");
   await expect(dialog.getByRole("button", { name: "Raise credit note" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Credit everything left" }).click();
+  await press(dialog, "Credit everything left");
   await expect(tax).toHaveValue("20");
   await expect(dialog.getByTestId("credit-total")).toContainText("20.00");
   await closeWith(dialog, "Raise credit note");
@@ -332,7 +332,7 @@ test("tax charged by mistake is credited alone, on a posted invoice, and only on
 
   // The goods can still be credited, with no tax left to go with them.
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click();
-  await dialog.getByRole("button", { name: "Credit everything left" }).click();
+  await press(page, "Raise credit note");
+  await press(dialog, "Credit everything left");
   await expect(dialog.getByTestId("credit-total")).toContainText("200.00");
 });

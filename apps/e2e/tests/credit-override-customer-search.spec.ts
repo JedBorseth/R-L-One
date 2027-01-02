@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, rowWith, says } from "./screen.ts";
+import { openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -30,7 +30,7 @@ test("a credit override's customer is found by name, not typed as a code", async
   const customer = dialog.getByRole("combobox", { name: "Customer" });
   await expect(customer).toContainText("Choose a customer");
   await dialog.getByLabel("Reason").fill(`ZZ paid ${code}`);
-  await dialog.getByRole("button", { name: "Add override" }).click();
+  await press(dialog, "Add override");
   await expect(dialog.getByText("Choose the customer.")).toBeVisible();
 
   // Found by its name; the dialog then shows the name and the code.

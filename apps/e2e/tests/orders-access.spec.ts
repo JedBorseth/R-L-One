@@ -1,6 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { rowWith } from "./screen.ts";
+import { openPage, press, rowWith } from "./screen.ts";
 
 // The invoice register loads a year of invoices on a shared dev stack.
 test.setTimeout(60_000);
@@ -45,7 +45,7 @@ test("read-only staff see an order without prices or edit controls", async ({ rp
   await expect(page.getByText("Order value")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit customer PO" })).toHaveCount(0);
   // The line's menu opens the item and the job; nothing in it changes the order.
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await press(page, "Actions for line 1");
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: /^Open item/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "View job sheet" })).toBeVisible();
@@ -73,8 +73,7 @@ test("the shop floor sees shipments but no invoices, prices or shipping controls
   await expect(page.getByRole("heading", { name: "Invoices" })).toHaveCount(0);
   await expect(page.getByText("$1,500.00")).toHaveCount(0);
 
-  await page.goto("/despatch");
-  await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
+  await openPage(page, "/despatch", "Shipping");
   await expect(page.getByText("Pieces ready")).toBeVisible();
   await expect(page.getByText("Value ready")).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /^Select line/ })).toHaveCount(0);
@@ -90,8 +89,7 @@ test("read-only staff see invoices without amounts or accounting actions", async
     lines: [{ description: "ZZ access sundry", quantity: 1000, price: 0.55 }],
   });
   const page = await pageAs(["readonly"]);
-  await page.goto("/invoices");
-  await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+  await openPage(page, "/invoices", "Invoices");
   await expect(page.getByRole("table")).toBeVisible();
   await expect(page.getByRole("button", { name: "New manual invoice" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Invoiced by month" })).toHaveCount(0);

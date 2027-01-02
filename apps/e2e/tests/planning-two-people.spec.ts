@@ -3,7 +3,7 @@ import { addDays, businessDaysFromToday, shownDate as shown } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
-import { pickAction, rowWith } from "./screen.ts";
+import { pickAction, press, rowWith } from "./screen.ts";
 
 /**
  * Planning while somebody else works in the app: what comes in while a form is open is shown and
@@ -70,9 +70,7 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
   const later = await plannedJob(rpc, down, addDays(first.plannedOn, 7));
 
   await page.goto("/planning");
-  await lane(page, down)
-    .getByRole("button", { name: `Move ${down}'s steps on ${shown(first.plannedOn)}` })
-    .click();
+  await press(lane(page, down), `Move ${down}'s steps on ${shown(first.plannedOn)}`);
   const dialog = page.getByRole("dialog", { name: "Move steps" });
   const tick = (woNo: number) => dialog.getByRole("checkbox", { name: `Tick job ${woNo} step` });
   await expect(tick(first.woNo)).toBeChecked();
@@ -87,14 +85,14 @@ test("a machine down for a day: its steps move in a few clicks, what comes in st
 
   await dialog.getByLabel("Move to machine").click();
   await page.getByRole("option", { name: new RegExp(`^${spare} `) }).click();
-  await dialog.getByRole("button", { name: "Move 2 steps" }).click();
+  await press(dialog, "Move 2 steps");
   await expect(dialog).toHaveCount(0);
   await expect(card(page, spare, first.woNo)).toBeVisible(CATCH_UP);
   await expect(card(page, spare, second.woNo)).toBeVisible();
   await expect(card(page, down, arrived.woNo)).toBeVisible();
   await expect(card(page, down, later.woNo)).toBeVisible();
 
-  await page.getByRole("button", { name: "Undo" }).click();
+  await press(page, "Undo");
   await expect(page.getByText("2 steps are back where they were")).toBeVisible();
   await expect(card(page, down, first.woNo)).toBeVisible(CATCH_UP);
   expect(await stepOf(rpc, first.woNo)).toMatchObject({
@@ -126,9 +124,9 @@ test("a setup typed for one machine is not saved on the one a colleague moved th
   expect((await stepOf(rpc, woNo)).setupMinutes).toBe(45);
 
   // Meant for that one too: it is said, then saved there.
-  await notice.getByRole("button", { name: `Use what I typed on ${spare}` }).click();
+  await press(notice, `Use what I typed on ${spare}`);
   await expect(dialog.getByLabel("Setup (min)")).toHaveValue("47");
-  await dialog.getByRole("button", { name: "Save step" }).click();
+  await press(dialog, "Save step");
   await expect(dialog).toHaveCount(0);
   expect(await stepOf(rpc, woNo)).toMatchObject({ machineCode: spare, setupMinutes: 47 });
 });
@@ -149,10 +147,10 @@ test("job notes and a day two people change at once are asked about, not written
   await rpc.updateWorksOrder({ woNo, jobNotes: "ZZ theirs" });
   const clash = edit.getByRole("alert").filter({ hasText: "Someone else saved this" });
   await expect(clash).toContainText("Job notes: theirs is ZZ theirs", CATCH_UP);
-  await clash.getByRole("button", { name: "Use theirs" }).click();
+  await press(clash, "Use theirs");
   await expect(edit.getByLabel("Job notes")).toHaveValue("ZZ theirs");
   await edit.getByLabel("Job notes").fill("ZZ theirs, and mine");
-  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  await press(edit, "Save", { exact: true });
   await expect(edit).toHaveCount(0);
   expect(await notes()).toBe("ZZ theirs, and mine");
 
@@ -167,7 +165,7 @@ test("job notes and a day two people change at once are asked about, not written
   const moved = dialog.getByRole("alert").filter({ hasText: "Someone else moved this step" });
   await expect(moved).toContainText(shown(theirs), CATCH_UP);
   await expect(dialog.getByRole("button", { name: /^Plan on/ })).toBeDisabled();
-  await moved.getByRole("button", { name: "Leave it there" }).click();
+  await press(moved, "Leave it there");
   await expect(dialog).toHaveCount(0);
   expect((await stepOf(rpc, woNo)).plannedOn).toBe(theirs);
 });

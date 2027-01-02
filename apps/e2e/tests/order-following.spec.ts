@@ -4,7 +4,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem } from "./records.ts";
-import { choose, rowWith, says } from "./screen.ts";
+import { choose, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -44,9 +44,7 @@ async function repWithOrder(rpc: Rpc) {
 /** Links someone to a rep on Setup › Users and roles, as an admin does. */
 async function linkRep(page: Page, email: string, repName: string) {
   await page.goto("/setup/users");
-  await page
-    .getByRole("button", { name: `Preferences for ${email}` })
-    .click({ timeout: FIRST_LOAD });
+  await press(page, `Preferences for ${email}`, { timeout: FIRST_LOAD });
   const dialog = page.getByRole("dialog");
   await choose(dialog, "Sales rep", new RegExp(repName));
   await closeWith(dialog, "Save preferences");
@@ -116,10 +114,10 @@ test("a star on a list follows the order everywhere, and on the dashboard to del
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await page.goto("/");
   await expect(line).toHaveCount(1, { timeout: FIRST_LOAD });
-  await line.getByRole("button", { name: `Star order ${orderNo}` }).click();
+  await press(line, `Star order ${orderNo}`);
   await expect(page.getByText(`Stopped following order ${orderNo}`)).toBeVisible();
   await expect(line).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await press(page, "Undo");
   await expect(line).toHaveCount(1);
   await context.close();
 });
@@ -182,7 +180,7 @@ test("a rep narrows production and shipping to their own customers", async ({
 
   // With nothing of that rep's starred, Starred only leaves nothing; a star brings it in.
   await row(other.orderNo).click();
-  await page.getByRole("button", { name: "Starred only" }).click();
+  await press(page, "Starred only");
   await expect(rows).toHaveCount(1);
   await page.goto("/despatch?rep=mine&starred=true");
   await expect(page.getByText("None of these is ready to ship")).toBeVisible({

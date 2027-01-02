@@ -4,7 +4,7 @@ import { expect, rpcOf, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { openDialog, rowWith, says } from "./screen.ts";
+import { contains, openDialog, press, rowWith, says } from "./screen.ts";
 import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -36,7 +36,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
   await restFollows(dialog, ref);
-  await dialog.getByRole("button", { name: "Save as draft" }).click();
+  await press(dialog, "Save as draft");
 
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/);
   const draftNo = Number(page.url().split("/").pop());
@@ -58,11 +58,9 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   const draftPdf = await downloadPdf(page);
   // Shop-floor paperwork: one page.
   expect(draftPdf.pages).toHaveLength(1);
-  expect(draftPdf.text).toContain("Not a BOL");
-  expect(draftPdf.text).toContain(ref);
+  contains(draftPdf.text, "Not a BOL", ref);
   // The line's job, so the pickers can find its pallets: right after its order and line.
-  expect(draftPdf.text).toContain("Job #");
-  expect(draftPdf.text).toContain(`${ref} ${woNo} `);
+  contains(draftPdf.text, "Job #", `${ref} ${woNo} `);
   // And the pallet itself: which one, how many off it, and where it stands.
   expect(draftPdf.text).toMatch(/#\d+ × 400 \S+/);
 
@@ -77,7 +75,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
   await restChoice(confirm, ref)
     .getByRole("radio", { name: "Close the line 620 short: the rest never ships" })
     .click();
-  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(confirm, "Ship and invoice");
   await expect(page).toHaveURL(/\/despatches\/\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
   await expect(rowWith(page, ref)).toContainText("380");
@@ -114,7 +112,7 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   await rpc.markDraftDespatchPrinted({ draftNo: draft.draftNo });
 
   await page.goto(`/despatches/drafts/${draft.draftNo}`);
-  await page.getByRole("button", { name: "Confirm shipment…" }).click({ timeout: 30_000 });
+  await press(page, "Confirm shipment…", { timeout: 30_000 });
   const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });
   const from = (palletId: number) =>
     confirm.getByRole("spinbutton", { name: `Loaded from pallet ${palletId} for line ${ref}` });
@@ -122,7 +120,7 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
   await expect(from(picked.palletId)).toHaveValue("200");
   // Only another draft's pick list is worth a warning, not its own.
   await expect(confirm.getByText(/on D\d+'s pick list/)).toHaveCount(0);
-  await confirm.getByRole("button", { name: /other pallets?$/ }).click();
+  await press(confirm, /other pallets?$/);
   await from(picked.palletId).fill("");
   // 10 short, off the pallet that went.
   await from(other.id).fill("190");
@@ -130,7 +128,7 @@ test("ships the pallet that was loaded, not the one on the pick list", async ({ 
     confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }),
   ).toHaveValue("190");
   await restFollows(confirm, ref);
-  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(confirm, "Ship and invoice");
   await expect(page).toHaveURL(/\/despatches\/\d+$/);
 
   const left = new Map((await linePallets()).map((p) => [p.palletId, p.quantity]));
@@ -160,7 +158,7 @@ test("prints a balance list of what goes and what is still owed", async ({ page 
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
   await page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` }).fill("600");
-  await page.getByRole("button", { name: "Print balance list" }).click();
+  await press(page, "Print balance list");
   const pdf = await downloadPdf(page);
   expect(pdf.fileName).toMatch(new RegExp(`^balance-list-${code}-.*\\.pdf$`));
   expect(pdf.text).toContain(ref);

@@ -4,7 +4,7 @@ import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, openDialog, pickAction } from "./screen.ts";
+import { choose, fillIn, openDialog, pickAction, press } from "./screen.ts";
 
 /**
  * A ZZ customer's order line whose works order runs one step on `machineCode`. The spec is an
@@ -39,7 +39,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   await closeWith(dialog, "Save machine");
   await expect(page.getByText(`${code}'s standards carried over`)).toBeVisible();
 
-  await row.getByRole("button", { name: `Edit ${code}` }).click();
+  await press(row, `Edit ${code}`);
   await expect(dialog.getByLabel("Panel to")).toHaveValue("40.5");
   await expect(dialog.getByLabel("Cut length to")).toHaveValue("100");
   await expect(dialog.getByLabel("Extra operators")).toHaveValue("1");
@@ -77,7 +77,7 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
   await choose(move, "New machine", new RegExp(`^${small} · `));
   const check = move.getByRole("alert").filter({ hasText: "Outside machine tolerances" });
   await expect(check).toContainText(`Its panels are larger than 10" for ${small}.`);
-  await check.getByRole("button", { name: `Use ${roomy}` }).click();
+  await press(check, `Use ${roomy}`);
   await expect(move.getByRole("combobox", { name: "New machine" })).toContainText(roomy);
   await expect(check).toHaveCount(0);
   await closeWith(move, "Change machine");

@@ -1,6 +1,7 @@
 import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openPage } from "./screen.ts";
 
 // Wide enough for the planning week and its drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -48,8 +49,7 @@ test("the shop floor books jobs but can't change the route or the plan", async (
   await expect(page.getByRole("heading", { name: "Production bookings" })).toBeVisible();
 
   // The board is there to read: no dragging, crew picker or crew copying.
-  await page.goto(`/planning?layout=calendar&week=${nextMonday()}&all=true`);
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  await openPage(page, `/planning?layout=calendar&week=${nextMonday()}&all=true`, "Planning");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
   await expect(
@@ -81,8 +81,7 @@ test("read-only staff see a job with no booking or edit controls", async ({ rpc,
 
 test("the shop floor reads the die register but can't add or change dies", async ({ pageAs }) => {
   const page = await pageAs(["shopfloor"]);
-  await page.goto("/tooling/dies");
-  await expect(page.getByRole("heading", { name: "Dies", level: 1 })).toBeVisible();
+  await openPage(page, "/tooling/dies", "Dies");
   await expect(page.getByRole("searchbox").or(page.getByLabel("Search")).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "New die" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retire" })).toHaveCount(0);

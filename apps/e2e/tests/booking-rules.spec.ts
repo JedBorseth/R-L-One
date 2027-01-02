@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, openDialog, rowWith, says } from "./screen.ts";
+import { choose, openDialog, press, rowWith, says } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
@@ -82,7 +82,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   await issue.getByRole("spinbutton", { name: "Damaged" }).fill("3");
   await issue.getByRole("spinbutton", { name: "Short" }).fill("2");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ crushed corner");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
   await expect(notice).toBeHidden();
   const issues = page.getByRole("table").filter({ hasText: sheetNo });
@@ -105,7 +105,7 @@ test("issues board before booking, books with an operator and reason, and frees 
   // Six more than the machine made needs a reason.
   await stock.getByRole("spinbutton", { name: "Quantity to stock" }).fill("106");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ overs counted on the pallet");
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
   const booking = rowWith(page, machineCode).filter({ hasText: operator }).first();

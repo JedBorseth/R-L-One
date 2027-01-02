@@ -4,6 +4,7 @@ import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { addCode, CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
+import { openPage, press } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // Wide enough for the whole week and the drawer side by side.
@@ -83,8 +84,7 @@ test("plans jobs from the drawer by drag and drop, orders the day and unschedule
   const first = await newJob(rpc, machineCode);
   const second = await newJob(rpc, machineCode);
 
-  await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  await openPage(page, `/planning?layout=calendar&week=${nextMonday()}`, "Planning");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   const search = drawer.getByRole("textbox", { name: "Search unscheduled" });
   const row = machineRow(page, machineCode);
@@ -141,7 +141,7 @@ test("crews a machine for the week and copies it to the next", async ({ page, rp
   const week = nextMonday();
   await page.goto(`/planning?layout=calendar&week=${week}`);
   const row = machineRow(page, machineCode);
-  await row.getByRole("button", { name: `Crew for ${machineCode}` }).click();
+  await press(row, `Crew for ${machineCode}`);
   await page.getByRole("option", { name: new RegExp(`${operator} Tester`) }).click();
   await page.keyboard.press("Escape");
   await expect(row.getByText(operator, { exact: true })).toBeVisible();
@@ -149,13 +149,13 @@ test("crews a machine for the week and copies it to the next", async ({ page, rp
   await expect(row.getByRole("button", { name: `Crew for ${machineCode}` })).toHaveText("1/2");
 
   // The week after starts empty; copy this week's crew into it.
-  await page.getByRole("button", { name: "Next week" }).click();
+  await press(page, "Next week");
   await expect(page).toHaveURL(/week=/);
   const nextRow = machineRow(page, machineCode);
   await expect(nextRow.getByText(operator, { exact: true })).toHaveCount(0);
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("tab", { name: "Crew" }).click();
-  await drawer.getByRole("button", { name: "Copy last week" }).click();
+  await press(drawer, "Copy last week");
   // Another run may have crewed that week already: then it asks before replacing the crew.
   const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace crew" });
   const copied = nextRow.getByText(operator, { exact: true });

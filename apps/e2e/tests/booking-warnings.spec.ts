@@ -3,7 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, openDialog, says } from "./screen.ts";
+import { choose, openDialog, openPage, press, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -31,15 +31,13 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
   const book = page.getByRole("dialog", { name: "Book production" });
   await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
   // Said before Book is pressed.
-  await expect(book.getByTestId("booking-warning")).toContainText(
-    "Job sheet not printed: book anyway?",
-  );
+  await says(book.getByTestId("booking-warning"), "Job sheet not printed: book anyway?");
   await book.getByRole("spinbutton", { name: "Good" }).fill("100");
   await choose(book, "Operator", operator);
   // The stock is left for later here.
   await book.getByRole("spinbutton", { name: "Quantity to stock" }).fill("0");
   // One press books it: no second question.
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect.poll(async () => (await jobOf(rpc, woNo)).operations[0]!.bookedQty).toBe(100);
 });
@@ -54,12 +52,11 @@ test("batch bookings warn on a line nothing has reached yet, and book it", async
   await rpc.addJobOperation({ woNo, seq: 20, machineCode: second });
   await rpc.markJobSheetPrinted({ woNo });
 
-  await page.goto("/bookings/batch");
-  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible();
+  await openPage(page, "/bookings/batch", "Batch bookings");
   // The page renders on the server first: until React hydrates, typing is lost.
   await expect(async () => {
     await page.getByLabel("Job no.").fill(String(woNo));
-    await page.getByRole("button", { name: "Add job" }).click();
+    await press(page, "Add job");
     await expect(page.getByRole("textbox", { name: `Good, job ${woNo} step 20` })).toBeVisible({
       timeout: 3_000,
     });
@@ -78,7 +75,7 @@ test("batch bookings warn on a line nothing has reached yet, and book it", async
   await page.getByRole("combobox", { name: "Operator", exact: true }).click();
   await page.getByRole("option", { name: operator }).click();
   await expect(page.getByText("They are booked with the rest when you press Book.")).toBeVisible();
-  await page.getByRole("button", { name: "Book 1 line" }).click();
+  await press(page, "Book 1 line");
   await expect(page.getByText("Booked 1 line")).toBeVisible();
   const job = await jobOf(rpc, woNo);
   expect(job.operations[1]!.bookedQty).toBe(300);
@@ -124,19 +121,15 @@ test.describe("the tablet", () => {
 
     // Warned before starting, and it still starts.
     await expect(page.getByRole("heading", { name: "Ready to start" })).toBeVisible();
-    await expect(page.getByTestId("booking-warning")).toContainText(
-      "Job sheet not printed: start anyway?",
-    );
-    await page.getByRole("button", { name: "Start run" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: operator }).click();
+    await says(page.getByTestId("booking-warning"), "Job sheet not printed: start anyway?");
+    await press(page, "Start run");
+    await press(page.getByRole("dialog"), operator);
     const panel = page.getByRole("region", { name: "Running timer" });
     await expect(panel.getByRole("heading")).toHaveText("Run");
 
     // Warned again where the run is counted and booked, and it is booked.
     const stop = await openDialog(page, "Stop");
-    await expect(stop.getByTestId("booking-warning")).toContainText(
-      "Job sheet not printed: book anyway?",
-    );
+    await says(stop.getByTestId("booking-warning"), "Job sheet not printed: book anyway?");
     await stop.getByRole("textbox", { name: "Good" }).fill("250");
     await closeWith(stop, "Stop and book");
     const job = await jobOf(rpc, woNo);

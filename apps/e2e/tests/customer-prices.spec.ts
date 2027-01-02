@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
-import { fillIn, openDialog, rowWith, says } from "./screen.ts";
+import { contains, fillIn, linksTo, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -44,8 +44,7 @@ const priceListRow = (page: Page, code: string) =>
 const changes = (page: Page, reason: string) => rowWith(page, reason);
 
 async function openPrices(page: Page, code: string) {
-  await page.goto(`/prices?customer=${code}`);
-  await expect(page.getByRole("heading", { name: "Customer prices", level: 1 })).toBeVisible();
+  await openPage(page, `/prices?customer=${code}`, "Customer prices");
 }
 
 test("edits a customer's price bands and records why in the history", async ({ page, rpc }) => {
@@ -59,13 +58,11 @@ test("edits a customer's price bands and records why in the history", async ({ p
 
   // A reason is required before the prices can be saved.
   await dialog.getByLabel("Price each, band 2").fill("1.35");
-  await dialog.getByRole("button", { name: "Add band" }).click();
+  await press(dialog, "Add band");
   await fillIn(dialog, { "From quantity, band 3": "5000", "Price each, band 3": "1.2" });
   // Two bands cannot start at the same quantity.
   await dialog.getByLabel("From quantity, band 3").fill("1000");
-  await expect(dialog.getByRole("alert")).toContainText(
-    "Each band needs a different starting quantity",
-  );
+  await says(dialog.getByRole("alert"), "Each band needs a different starting quantity");
   await dialog.getByLabel("From quantity, band 3").fill("5000");
   await expect(dialog.getByRole("alert")).toBeHidden();
   await dialog.getByLabel("Reason").fill("ZZ annual review");
@@ -92,10 +89,7 @@ test("finds a price list by what the customer calls the part, with the customer'
   await page.getByLabel("Search", { exact: true }).fill(`cp-${code.toLowerCase()}`);
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 1,000: $1.50");
-  await expect(row.getByRole("link", { name: new RegExp(`^${code} ZZ `) })).toHaveAttribute(
-    "href",
-    `/customers/${code}`,
-  );
+  await linksTo(row, new RegExp(`^${code} ZZ `), `/customers/${code}`);
 });
 
 test("edits prices from the customer's record", async ({ page, rpc }) => {
@@ -106,7 +100,7 @@ test("edits prices from the customer's record", async ({ page, rpc }) => {
   const row = priceListRow(page, code);
   await expect(row).toContainText("from 0: $2.00");
   const dialog = await openDialog(row, `Edit prices for ${partNo}`, `Edit prices for ${partNo}`);
-  await dialog.getByRole("button", { name: "Remove band 2" }).click();
+  await press(dialog, "Remove band 2");
   await dialog.getByLabel("Live").uncheck();
   await dialog.getByLabel("Reason").fill("ZZ single price");
   await closeWith(dialog, "Save prices");
@@ -156,8 +150,7 @@ test("on a phone the prices fit the screen, and the exported file keeps every co
     const saving = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export CSV" }).first().click();
     const file = await readFile(await (await saving).path(), "utf8");
-    expect(file).toContain("Customer code,Customer,Part,Customer part,Deliver to");
-    expect(file).toContain(partNo);
+    contains(file, "Customer code,Customer,Part,Customer part,Deliver to", partNo);
   } finally {
     await rpc.undoPriceIncrease({ id });
   }

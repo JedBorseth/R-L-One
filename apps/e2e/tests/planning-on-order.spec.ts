@@ -4,7 +4,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { rowWith, says } from "./screen.ts";
+import { linksTo, press, rowWith, says } from "./screen.ts";
 
 /**
  * Stock on order on the planning page: the "On order" view lists what hasn't come in with the
@@ -102,10 +102,7 @@ test("lists stock on order until it has all come in", async ({ page, rpc }) => {
   await expect(line.getByRole("link", { name: String(job.poNo) })).toBeVisible();
   await says(line, `ZZ Mill ${job.mill}`, "37.625 × 46", `ZZ On order ${job.customer}`);
   await says(line, "350 sheets", job.machineCode, "Runs before its stock");
-  await expect(line.getByRole("link", { name: String(job.woNo), exact: true })).toHaveAttribute(
-    "href",
-    new RegExp(`/production/${job.woNo}`),
-  );
+  await linksTo(line, String(job.woNo), new RegExp(`/production/${job.woNo}`), { exact: true });
 
   // Part in: it stays, with what is still to come. The screen catches up by itself.
   await job.receive(100);
@@ -153,14 +150,14 @@ test("hides jobs waiting for stock from the board, and brings them back once it 
   // Kept through a reload and from week to week.
   await page.reload();
   await expect(cell.locator("[data-hidden-steps]")).toContainText("1 hidden", CATCH_UP);
-  await page.getByRole("button", { name: "Next week" }).click();
+  await press(page, "Next week");
   await expect(hide).toBeChecked();
-  await page.getByRole("button", { name: "Previous week" }).click();
+  await press(page, "Previous week");
   await expect(cell.locator("[data-hidden-steps]")).toContainText("1 hidden", CATCH_UP);
   await expect(card).toHaveCount(0);
 
   // Shown again from the notice.
-  await notice.getByRole("button", { name: "Show them" }).click();
+  await press(notice, "Show them");
   await expect(card).toBeVisible();
   await expect(hide).not.toBeChecked();
 

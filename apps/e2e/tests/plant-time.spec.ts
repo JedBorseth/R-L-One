@@ -2,7 +2,7 @@ import { fillMoment } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { openDialog, rowWith } from "./screen.ts";
+import { openDialog, press, rowWith } from "./screen.ts";
 
 /**
  * A tablet or office computer set to US Pacific time, an hour behind the plant in winter since
@@ -35,13 +35,13 @@ test("a device in another time zone shows and takes the plant's times", async ({
   const started = new Date(Math.floor((Date.now() - 3 * HOUR) / 60_000) * 60_000);
   const dialog = await openDialog(clock, "Correct");
   await fillMoment(dialog, "Started at", plant(started).slice(0, 16));
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await press(dialog, "Save");
   await expect(clock).toContainText(`since ${shown(started)}`);
   await expect(clock.getByRole("timer")).toHaveText(/^3:0\d:\d\d$/);
 
   // It stopped an hour and a half later, again typed.
   const stopped = new Date(started.getTime() + 1.5 * HOUR);
-  await clock.getByRole("button", { name: "Stop" }).click();
+  await press(clock, "Stop");
   await dialog.getByLabel("Good").fill("40");
   await fillMoment(dialog, "Stopped at", plant(stopped).slice(0, 16));
   // A part of the run, so the step is left open: a run stopped here completes it otherwise.
@@ -60,10 +60,7 @@ test("a device in another time zone shows and takes the plant's times", async ({
 
   // Taken back to nothing: the correction says who made it, and the step has not started.
   for (const { bookedAt } of bookings) {
-    await booked
-      .filter({ hasText: shown(new Date(bookedAt)) })
-      .getByRole("button", { name: /^Edit booking of/ })
-      .click();
+    await press(booked.filter({ hasText: shown(new Date(bookedAt)) }), /^Edit booking of/);
     await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
     await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0");
     await closeWith(dialog, "Save correction");

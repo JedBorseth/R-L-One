@@ -3,7 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { isRefused, openDialog, pickAction, says } from "./screen.ts";
+import { isRefused, linksTo, openDialog, pickAction, press, says } from "./screen.ts";
 import { delivery, dropShip, testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -54,12 +54,12 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   await expect(stops.first()).toContainText(/ETA \d\d:\d\d/);
 
   // Reorder by hand: the other stop first.
-  await trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` }).click();
+  await press(trip, `Move BOL ${anyTime.despatchNo} up`);
   await expect(stops.first()).toContainText(String(anyTime.despatchNo));
 
   // Planning again says which trip goes, and the driver who goes with it.
   const label = await trip.getAttribute("aria-label");
-  await page.getByRole("button", { name: "Plan the day" }).click();
+  await press(page, "Plan the day");
   await expect(plan.getByRole("region", { name: "Trips replaced" })).toContainText(
     `${label} · ${truckName} · ${driverName}`,
   );
@@ -75,12 +75,12 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   ).toBeLessThanOrEqual(0);
 
   // Out on the road it is locked.
-  await trip.getByRole("button", { name: "Truck has left" }).click();
+  await press(trip, "Truck has left");
   await expect(trip).toContainText("Out");
   await expect(trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` })).toHaveCount(
     0,
   );
-  await trip.getByRole("button", { name: "Truck is back" }).click();
+  await press(trip, "Truck is back");
   await expect(trip).toContainText("Done");
 });
 
@@ -116,10 +116,8 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   await yard
     .getByRole("textbox")
     .fill("https://www.google.com/maps/place/ZZ/@49.2,-122.3,15z/data=!3d49.2!4d-122.3");
-  await yard.getByRole("button", { name: "Save" }).click();
-  await expect(plan.getByRole("region", { name: "Planned trip 1" })).toContainText(
-    String(site.despatchNo),
-  );
+  await press(yard, "Save");
+  await says(plan.getByRole("region", { name: "Planned trip 1" }), String(site.despatchNo));
   await expect(yard).toHaveCount(0);
   // On the site it is for, not on the customer's own address.
   expect(await rpc.listDeliveryAddresses({ customerCode: site.code })).toMatchObject([
@@ -128,7 +126,7 @@ test("asks where an address is when Plan the day can't place it, and plans it th
   expect(await rpc.getCustomer({ code: site.code })).toMatchObject({ location: null });
 
   await unmapped.getByRole("textbox").fill("49.21, -122.31");
-  await unmapped.getByRole("button", { name: "Save" }).click();
+  await press(unmapped, "Save");
   await expect(unmapped).toHaveCount(0);
   await expect(plan).toContainText(String(lost.despatchNo));
   expect(await rpc.getCustomer({ code: lost.code })).toMatchObject({
@@ -192,7 +190,7 @@ test("an address that moves loses its old place on the map, and the trips board 
   await lost.getByRole("textbox").fill("https://maps.app.goo.gl/ZZzz");
   await isRefused(lost, "Save", "short link");
   await lost.getByRole("textbox").fill("49.9, -119.5");
-  await lost.getByRole("button", { name: "Save" }).click();
+  await press(lost, "Save");
   await expect(lost).toHaveCount(0);
   expect(await rpc.listDeliveryAddresses({ customerCode: stop.code })).toMatchObject([
     { city: "Othertown", location: { lat: 49.9, lng: -119.5 } },
@@ -242,16 +240,10 @@ test("a truck that has left keeps the address and the place it was sent to", asy
     .getByRole("listitem")
     .first();
   await expect(card).toContainText("Testville");
-  await expect(card.getByRole("link", { name: "Navigate" })).toHaveAttribute(
-    "href",
-    /destination=49\.100000,-122\.300000/,
-  );
+  await linksTo(card, "Navigate", /destination=49\.100000,-122\.300000/);
   await page.goto(`/trips?date=${date}`);
   await says(trip, km, "Testville");
-  await expect(trip.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
-    "href",
-    /49\.100000,-122\.300000/,
-  );
+  await linksTo(trip, "Open in Google Maps", /49\.100000,-122\.300000/);
 });
 
 test("one driver on two trucks at once is warned of, naming both trips", async ({
@@ -293,7 +285,7 @@ test("one driver on two trucks at once is warned of, naming both trips", async (
 
   const plan = await openDialog(page, "Plan the day", "Plan the day");
   await expect(plan.locator("label").filter({ hasText: other.truckCode })).toContainText(room);
-  await plan.getByRole("button", { name: "Cancel" }).click();
+  await press(plan, "Cancel");
 
   // The delivery board says so too.
   await page.goto(`/trips/schedule?view=trips&week=${date}`);
@@ -337,9 +329,7 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await page.goto("/");
   const { menu, input } = await openCommandMenu(page);
   await input.fill(`trip ${tripNo}`);
-  await expect(menu.getByRole("group", { name: "Trips", exact: true })).toContainText(
-    `RT-${tripNo}`,
-  );
+  await says(menu.getByRole("group", { name: "Trips", exact: true }), `RT-${tripNo}`);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/trips\\?.*date=${date}`));
 
@@ -355,13 +345,13 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await expect(spots).toHaveValue("2");
 
   // Deleting asks first.
-  await trip.getByRole("button", { name: /^Delete RT-/ }).click();
+  await press(trip, /^Delete RT-/);
   const sure = page.getByRole("alertdialog", { name: /^Delete RT-/ });
   await expect(sure).toContainText("Its 1 BOL goes back to Waiting for a trip.");
-  await sure.getByRole("button", { name: "Cancel" }).click();
+  await press(sure, "Cancel");
   await expect(trip).toBeVisible();
-  await trip.getByRole("button", { name: /^Delete RT-/ }).click();
-  await sure.getByRole("button", { name: "Delete trip" }).click();
+  await press(trip, /^Delete RT-/);
+  await press(sure, "Delete trip");
   await expect(trip).toBeHidden();
 });
 
@@ -443,7 +433,7 @@ test("keeps every press of a stop's arrow, and never undoes a colleague's change
     await held;
     await route.continue();
   });
-  await trip.getByRole("button", { name: `Move BOL ${b} up` }).click();
+  await press(trip, `Move BOL ${b} up`);
   await rpc.setTripStops({ tripNo, stops: [c, a, b, d].map((despatchNo) => ({ despatchNo })) });
   release();
   await expect(page.getByText(/Someone else has just changed its stops/)).toBeVisible();

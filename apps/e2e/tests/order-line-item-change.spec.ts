@@ -1,6 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { openDialog, pickAction, rowWith } from "./screen.ts";
+import { openDialog, pickAction, press, rowWith } from "./screen.ts";
 
 /** A customer's approved box, ordered with a job: the box was drawn 18 5/16" long. */
 async function orderedBox(rpc: Rpc) {
@@ -35,7 +35,7 @@ test("puts a line on the corrected version, and offers its job sheet", async ({ 
   await expect(done).toContainText("Its job moved with it.");
   await expect(done).toContainText(`Job ${woNo} is now for ${specNo}.1: print its job sheet.`);
   await expect(done.getByRole("link", { name: "Print job sheet" })).toBeVisible();
-  await done.getByRole("button", { name: "Done" }).click();
+  await press(done, "Done");
 
   await expect(rowWith(page, `${specNo}.1`)).toBeVisible();
 });

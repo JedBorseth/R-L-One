@@ -3,7 +3,7 @@ import { drawnRow } from "./long-table.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { fillIn, openDialog, says } from "./screen.ts";
+import { fillIn, openDialog, press, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -27,7 +27,7 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   const row = await drawnRow(page, code);
   await says(row, "ZZ test gluer", "1,500", "Gluer", "Self");
 
-  await row.getByRole("button", { name: `Edit ${code}` }).click();
+  await press(row, `Edit ${code}`);
   await expect(dialog.getByLabel("Run speed (/h)")).toHaveValue("1500");
   await fillIn(dialog, { "Run speed (/h)": "1750", "Setup (min)": "45" });
   await fillIn(dialog, { "Width from": "18", "Width to": "34" }, { exact: true });
@@ -35,7 +35,7 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await closeWith(dialog, "Save machine");
   await says(row, "1,750", "45", '18–34" × 35–94.5"');
 
-  await row.getByRole("button", { name: `Edit ${code}` }).click();
+  await press(row, `Edit ${code}`);
   await dialog.getByLabel("Active").uncheck();
   await closeWith(dialog, "Save machine");
   await expect(row).toHaveCount(0);
@@ -51,9 +51,9 @@ test("refuses a machine code that is taken, with the reason and the buttons in s
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const dialog = page.getByRole("dialog");
   for (const attempt of [1, 2]) {
-    await page.getByRole("button", { name: "New machine" }).click();
+    await press(page, "New machine");
     await fillIn(dialog, { Code: code, Description: `ZZ duplicate ${attempt}` });
-    await dialog.getByRole("button", { name: "Add machine" }).click();
+    await press(dialog, "Add machine");
   }
   const refusal = dialog.getByRole("alert").filter({ hasText: `Machine ${code} already exists` });
   const add = dialog.getByRole("button", { name: "Add machine" });
@@ -80,7 +80,7 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: "New machine" }).click();
+  await press(page, "New machine");
   await dialog.getByLabel("Description").fill("ZZ half-typed slotter");
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
 
@@ -90,10 +90,10 @@ test("asks before a click outside throws away a half-filled machine", async ({ p
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The form's own Cancel button is a deliberate choice: it closes without asking.
-  await page.getByRole("button", { name: "New machine" }).click();
+  await press(page, "New machine");
   await expect(dialog.getByLabel("Description")).toHaveValue("");
   await dialog.getByLabel("Description").fill("ZZ another slotter");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await press(dialog, "Cancel");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(discard).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf, pdfSaying, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, printCount, stubPrint, testCode } from "./print-helpers.ts";
-import { choose } from "./screen.ts";
+import { choose, contains, press } from "./screen.ts";
 
 test("prints a label for each pallet a job made", async ({ page, rpc }) => {
   const { code, woNo } = await newJob(rpc);
@@ -26,12 +26,8 @@ test("prints a label for each pallet a job made", async ({ page, rpc }) => {
     [612, 792],
   ]);
   const label = squashed(labels.pages[0] ?? "");
-  expect(label).toContain(squashed(`ZZ Print ${code}`));
-  expect(label).toContain(`PO-${code}`);
-  expect(label).toContain(String(woNo));
-  expect(label).toContain("QUANTITYONPALLET250");
-  expect(label).toContain("PALLET1of2");
-  expect(label).toContain(squashed("465 × 318 × 267 mm"));
+  contains(label, squashed(`ZZ Print ${code}`), `PO-${code}`, String(woNo), "QUANTITYONPALLET250");
+  contains(label, "PALLET1of2", squashed("465 × 318 × 267 mm"));
   expect(squashed(labels.pages[1] ?? "")).toContain("QUANTITYONPALLET150");
 
   // Leave the second pallet out and print two copies of the first.
@@ -42,7 +38,7 @@ test("prints a label for each pallet a job made", async ({ page, rpc }) => {
       (await downloadPdf(page)).pages.map((p) => squashed(p).includes("QUANTITYONPALLET250")),
     )
     .toEqual([true, true]);
-  await page.getByRole("button", { name: "Print 2 labels" }).click();
+  await press(page, "Print 2 labels");
   expect(await printCount(page)).toBe(1);
 });
 
@@ -72,14 +68,12 @@ test("prints blind labels without RL Packaging's logo or its own references", as
   }
   expect(blind).not.toMatch(/R&L|RL Packaging/);
   // The customer's own details and the quantity stay.
-  expect(squashed(blind)).toContain(squashed(`ZZ Print ${code}`));
-  expect(squashed(blind)).toContain(`PO-${code}`);
-  expect(squashed(blind)).toContain("QUANTITYONPALLET250");
+  contains(squashed(blind), squashed(`ZZ Print ${code}`), `PO-${code}`, "QUANTITYONPALLET250");
 
   // The choice survives a reload, so a blind run can be reprinted from its link.
   await page.reload();
   expect(squashed(await blindText())).toContain(squashed(`ZZ Print ${code}`));
-  await page.getByRole("button", { name: "Print 1 label" }).click();
+  await press(page, "Print 1 label");
   expect(await printCount(page)).toBe(1);
 });
 
@@ -120,14 +114,13 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   const blank = await pdfSaying(page, "DELIVER TO");
   // The customer PO and the quantity stay, and the label still fits its one page.
   expect(blank.pages).toHaveLength(1);
-  expect(squashed(blank.text)).toContain(`PO-${code}`);
-  expect(squashed(blank.text)).toContain("QUANTITYONPALLET250");
+  contains(squashed(blank.text), `PO-${code}`, "QUANTITYONPALLET250");
 
   // Both options survive a reload, so the run can be reprinted from its link.
   await page.reload();
   const reloaded = await pdfSaying(page, "DELIVER TO");
   expect(squashed(reloaded.text)).toContain(squashed(`SUPPLIER ZZ Supplier ${supplier}`));
-  await page.getByRole("button", { name: "Print 1 label" }).click();
+  await press(page, "Print 1 label");
   expect(await printCount(page)).toBe(1);
 });
 

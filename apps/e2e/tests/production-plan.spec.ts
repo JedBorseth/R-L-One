@@ -2,7 +2,7 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { millBoard, newJob, testCode } from "./print-helpers.ts";
-import { choose, rowWith, says } from "./screen.ts";
+import { choose, contains, openPage, press, rowWith, says } from "./screen.ts";
 
 /**
  * Each job's board on the planning screens (OrderlineBOX PCKe026, PCKe012, PCKt020,
@@ -35,8 +35,7 @@ const nextMonday = () => {
 
 test("the production plan shows each job's board, route and order line", async ({ page, rpc }) => {
   const job = await boardJob(rpc);
-  await page.goto(`/production/plan?to=${businessDaysFromToday(30)}`);
-  await expect(page.getByRole("heading", { name: "Production plan", level: 1 })).toBeVisible();
+  await openPage(page, `/production/plan?to=${businessDaysFromToday(30)}`, "Production plan");
 
   const table = page.getByRole("table", { name: "Production plan" });
   const row = rowWith(table, String(job.woNo));
@@ -53,7 +52,7 @@ test("the production plan shows each job's board, route and order line", async (
 
   // Export.
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   expect((await download).suggestedFilename()).toMatch(/^production-plan-to-.*\.csv$/);
 });
 
@@ -107,8 +106,7 @@ test("the planning board flags short board, shows ten days, prints the work-to l
     new Date(new Date(`${monday}T00:00:00Z`).getTime() + 8 * 86_400_000).toISOString().slice(0, 10),
   );
 
-  await page.goto(`/planning?layout=calendar&week=${monday}`);
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  await openPage(page, `/planning?layout=calendar&week=${monday}`, "Planning");
   const card = page.getByRole("button", {
     name: `Job ${job.woNo} on ${job.machineCode} ${shownDate(later)}`,
   });
@@ -121,17 +119,14 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 
   // The board as CSV.
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "CSV", exact: true }).click();
+  await press(page, "CSV", { exact: true });
   expect((await download).suggestedFilename()).toMatch(/^planning-.*\.csv$/);
 
   // The day's work-to list, from the day's heading.
   await page.locator(`a[aria-label^="Print the work-to list"][href*="day=${later}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/planning/work-to\\?day=${later}`));
   const { text } = await downloadPdf(page);
-  expect(text).toContain(`Work-to list ${job.machineCode}`);
-  expect(text).toContain(String(job.woNo));
-  expect(text).toContain(`PO-${job.code}`);
-  expect(text).toContain(job.ref);
+  contains(text, `Work-to list ${job.machineCode}`, String(job.woNo), `PO-${job.code}`, job.ref);
   expect(text).toContain("To order");
   await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
 });

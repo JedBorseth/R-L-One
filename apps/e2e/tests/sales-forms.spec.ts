@@ -5,7 +5,7 @@ import { pickCustomer } from "./pickers.ts";
 import { newJob } from "./print-helpers.ts";
 import { newCustomer, newQuote, openQuote, sendButton } from "./quotes-helpers.ts";
 import { closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, isRefused, openDialog, says } from "./screen.ts";
+import { fillIn, isRefused, openDialog, openPage, press, says } from "./screen.ts";
 
 test.setTimeout(120_000);
 
@@ -20,8 +20,7 @@ async function approvedItem(rpc: Rpc, customerCode: string) {
 }
 
 const openCustomer = async (page: Page, code: string, name: string) => {
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await openPage(page, `/customers/${code}`, name);
 };
 
 test("two people editing a customer and a contact keep each other's changes", async ({
@@ -38,8 +37,8 @@ test("two people editing a customer and a contact keep each other's changes", as
   // Both open Edit; one puts the account on stop, the other changes the phone number.
   const sheet = page.getByRole("dialog", { name: `Edit ${name}` });
   const theirs = other.getByRole("dialog", { name: `Edit ${name}` });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await other.getByRole("button", { name: "Edit", exact: true }).click();
+  await press(page, "Edit", { exact: true });
+  await press(other, "Edit", { exact: true });
   await theirs.getByLabel("Credit status").click();
   await other.getByRole("option", { name: "On stop" }).click();
   await closeWith(theirs, "Save");
@@ -52,7 +51,7 @@ test("two people editing a customer and a contact keep each other's changes", as
   // The same on a contact: one adds an email, the other a mobile number.
   const edit = async (on: Page) => {
     await on.getByRole("tab", { name: /Contacts/ }).click();
-    await on.getByRole("button", { name: "Actions for Zzshared" }).click();
+    await press(on, "Actions for Zzshared");
     await on.getByRole("menuitem", { name: "Edit" }).click();
     return on.getByRole("dialog", { name: "Edit contact" });
   };
@@ -78,7 +77,7 @@ test("a call-off schedule someone else has saved is not wiped, and ends with its
   const other = await context.newPage();
   const open = async (on: Page) => {
     await on.goto(`/orders/${orderNo}`);
-    await on.getByRole("button", { name: "Schedule call-offs" }).click({ timeout: 30_000 });
+    await press(on, "Schedule call-offs", { timeout: 30_000 });
     return on.getByRole("dialog", { name: "Call-offs for line 1" });
   };
   const mine = await open(page);
@@ -112,14 +111,14 @@ test("a customer's quantities are read as they wrote them, or not at all", async
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
   const dialog = await openDialog(panel, "New link", undefined, { timeout: 30_000 });
   await dialog.getByRole("checkbox", { name: "Let them send requests" }).check();
-  await dialog.getByRole("button", { name: "Create link" }).click();
+  await press(dialog, "Create link");
   const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
 
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   try {
     const view = await context.newPage();
     await view.goto(new URL(url, page.url()).toString());
-    await view.getByRole("button", { name: "Ask for a quote" }).click({ timeout: 30_000 });
+    await press(view, "Ask for a quote", { timeout: 30_000 });
     const quote = view.getByRole("form", { name: "Ask for a quote" });
     const quantities = quote.getByLabel("Quantities");
     await quantities.fill("2,500 and 5k");
@@ -131,7 +130,7 @@ test("a customer's quantities are read as they wrote them, or not at all", async
     await quantities.fill("2,500");
     await closeWith(quote, "Send quote request");
 
-    await view.getByRole("button", { name: "Order again" }).click();
+    await press(view, "Order again");
     const order = view.getByRole("form", { name: "Order again" });
     await order.getByLabel("Quantity", { exact: true }).fill("1000.5");
     await expect(order).toContainText("Give a whole quantity");
@@ -206,7 +205,7 @@ test("a box with no length is flagged and can't be sent", async ({ page, rpc }) 
   await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
   await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
-  await send.getByRole("button", { name: "Mark sent" }).click();
+  await press(send, "Mark sent");
   await expect(page.getByText("The box has no length.")).toBeVisible();
 });
 

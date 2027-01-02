@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { boardName, testCode } from "./print-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
-import { choose, says } from "./screen.ts";
+import { choose, press, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -66,13 +66,11 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("50");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ item board ran out");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
 
   // 50 at 1.25 and 50 at 2.05: 1.65 a sheet, 0.40 a box over plan.
   await expect(costing.getByTestId("board-issued")).toContainText("100 sheets at $1.65 = $165.00");
   await expect(costing.getByTestId("board-stock-cost")).toContainText("$1.30 each");
-  await expect(costing.getByTestId("board-stock-cost")).toContainText(
-    "cost price $0.90, board +$0.40 each",
-  );
+  await says(costing.getByTestId("board-stock-cost"), "cost price $0.90, board +$0.40 each");
 });

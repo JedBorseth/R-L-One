@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith, orderItem } from "./records.ts";
-import { openDialog, rowWith } from "./screen.ts";
+import { openDialog, press, rowWith, says, shows } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -42,10 +42,8 @@ test("ships over the order quantity up to the over/under allowance, no further",
   }
   const quantity = dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` });
   await quantity.fill(String(allowed + 1));
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
-  await expect(dialog.getByRole("alert")).toContainText(
-    `can ship at most ${allowed.toLocaleString("en-CA")}`,
-  );
+  await press(dialog, "Ship and invoice");
+  await says(dialog.getByRole("alert"), `can ship at most ${allowed.toLocaleString("en-CA")}`);
   await expect(dialog.getByRole("alert")).toContainText("over/under allowance");
 
   await quantity.fill(String(allowed));
@@ -83,8 +81,7 @@ test("stores a signed proof of delivery and lists shipments still without one", 
     mimeType: "image/png",
     buffer: PIXEL_PNG,
   });
-  await expect(page.getByText("zz-signed-bol.png")).toBeVisible();
-  await expect(page.getByText(/uploaded by .+ on /)).toBeVisible();
+  await shows(page, "zz-signed-bol.png", /uploaded by .+ on /);
 
   const viewer = await openDialog(page, "View proof of delivery", "Proof of delivery");
   await expect(viewer.getByRole("img", { name: "zz-signed-bol.png" })).toBeVisible();
@@ -124,7 +121,7 @@ test("clears many missing proofs at once: scans matched by name, and copies kept
   const scan = (name: string) => ({ name, mimeType: "image/png", buffer: PIXEL_PNG });
 
   await page.goto(`/despatches?customer=${code}&proof=missing`);
-  await page.getByRole("button", { name: "Upload signed BOLs…" }).click({ timeout: 30_000 });
+  await press(page, "Upload signed BOLs…", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Upload signed BOLs" });
   await dialog
     .getByLabel("Signed BOL files")
@@ -138,7 +135,7 @@ test("clears many missing proofs at once: scans matched by name, and copies kept
   await expect(row(named)).toHaveCount(0);
   await expect(row(typed)).toHaveCount(0);
   await page.getByRole("checkbox", { name: `Tick BOL ${onPaper}` }).check();
-  await page.getByRole("button", { name: "Signed copy on file (1)" }).click();
+  await press(page, "Signed copy on file (1)");
   await expect(page.getByText("No BOLs match.")).toBeVisible();
   await page.goto(`/despatches?customer=${code}`);
   await expect(row(onPaper)).toContainText("On paper");
@@ -185,12 +182,12 @@ test("picks lines for one delivery address per shipment, and blind only to a nam
   await expect(dialog).toContainText("Account address");
   // A blind note never names the customer, so it needs a named delivery address.
   await expect(dialog.getByRole("checkbox", { name: /Blind BOL/ })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Clear selection" }).click();
+  await press(dialog, "Cancel");
+  await press(page, "Clear selection");
 
   await page.getByRole("checkbox", { name: `Select line ${awayRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${homeRef}` })).toBeDisabled();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
+  await press(page, "Create shipment…");
   dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("ZZ Site · Othertown");
   await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();

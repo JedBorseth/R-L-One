@@ -1,6 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { isRefused, openDialog, rowWith } from "./screen.ts";
+import { isRefused, openDialog, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -27,7 +27,7 @@ async function orderedItem(rpc: Rpc) {
 test("receives the customer's own sheets on a labour-only job", async ({ page, rpc }) => {
   const { woNo } = await orderedItem(rpc);
   await page.goto(`/production/${woNo}`);
-  await page.getByRole("button", { name: "Receive sheets" }).click({ timeout: 30_000 });
+  await press(page, "Receive sheets", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Receive the customer's sheets" });
   await isRefused(dialog, "Receive sheets", "whole number above 0");
   await dialog.getByLabel("Sheets", { exact: true }).fill("250");
@@ -37,7 +37,7 @@ test("receives the customer's own sheets on a labour-only job", async ({ page, r
   const received = page.getByRole("list", { name: "Customer's sheets received" });
   await expect(received).toContainText("ZZ slip 7");
   await expect(page.getByText("250 sheets in")).toBeVisible();
-  await received.getByRole("button", { name: /^Take off the 250 sheets/ }).click();
+  await press(received, /^Take off the 250 sheets/);
   await expect(page.getByText("None in yet.")).toBeVisible();
 });
 
@@ -49,7 +49,7 @@ test("reviews finished stock against its levels and raises a stock job", async (
   await page.goto(`/stock/${part.id}`);
   const edit = await openDialog(page, "Edit part", undefined, { timeout: 30_000 });
   await edit.getByLabel("Maximum stock").fill("100");
-  await edit.getByRole("button", { name: "Save part" }).click();
+  await press(edit, "Save part");
   await expect(edit).toContainText("must be at least the minimum");
   await edit.getByLabel("Maximum stock").fill("500");
   await closeWith(edit, "Save part");
@@ -59,7 +59,7 @@ test("reviews finished stock against its levels and raises a stock job", async (
   await expect(row).toContainText("Below minimum");
   const job = await openDialog(row, `Raise a stock job for ${part.partNo}`, "New stock job");
   await expect(job.getByLabel("Quantity")).toHaveValue("500");
-  await job.getByRole("button", { name: "Raise job" }).click();
+  await press(job, "Raise job");
   await expect(page).toHaveURL(/\/production\/\d+/);
 
   // The stock job covers it: it leaves the review, and shows among every stocked item.

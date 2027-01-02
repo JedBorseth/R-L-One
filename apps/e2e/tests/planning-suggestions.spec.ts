@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, orderItem, priceAndApprove } from "./records.ts";
-import { says } from "./screen.ts";
+import { openPage, press, says } from "./screen.ts";
 
 // Wide enough for the week and the drawer side by side.
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -44,8 +44,7 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
   const machineCode = await newMachine(rpc);
   const woNo = await newJob(rpc, machineCode);
 
-  await page.goto("/planning?layout=calendar");
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  await openPage(page, "/planning?layout=calendar", "Planning");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
   const card = drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false });
@@ -54,7 +53,7 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
   await expect(bar).toContainText("Suggested");
   await expect(bar).not.toContainText("Behind");
 
-  await bar.getByRole("button", { name: `Plan job ${woNo} on its suggested days` }).click();
+  await press(bar, `Plan job ${woNo} on its suggested days`);
   await expect(page.getByText("Planned 1 operation of 1 job on suggested days")).toBeVisible();
   await expect(card).toHaveCount(0);
 });
@@ -77,7 +76,7 @@ test("warns when a job's sheet does not fit its machine and names one it fits", 
   await page.goto(`/production/${woNo}`);
   const warning = page.getByRole("alert").filter({ hasText: "sheet is" });
   await says(warning, `25" × 50" sheet is wider than 20" for ${small}`, `It fits ${big}.`);
-  await page.getByRole("button", { name: "Plan on suggested days" }).click();
+  await press(page, "Plan on suggested days");
   await expect(page.getByText("Planned 1 step on suggested days")).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);
 });

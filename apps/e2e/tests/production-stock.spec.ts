@@ -3,7 +3,7 @@ import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode, CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import { choose, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -88,7 +88,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   const toStock = book.getByRole("spinbutton", { name: "Quantity to stock" });
   await expect(toStock).toHaveValue("1000");
   await toStock.fill("0");
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
 
@@ -99,7 +99,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await row.click();
   const waiting = page.getByRole("status").filter({ hasText: "made and not booked to stock" });
   await expect(waiting).toContainText("1,000 made");
-  await waiting.getByRole("button", { name: "Book to stock" }).click();
+  await press(waiting, "Book to stock");
 
   // 600 is two full pallets of 250 and one of 100, as lines of the pallet breakdown; staff can
   // make them what they really are.
@@ -119,7 +119,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await says(total, "3 pallets", "590 of 600");
   // Not booked until it adds up.
   await isRefused(stock, "Book to stock", "The pallets add up to 590, not 600");
-  await stock.getByRole("button", { name: "Add line" }).click();
+  await press(stock, "Add line");
   await expect(pallets(3)).toHaveValue("1");
   await expect(each(3)).toHaveValue("10");
   await expect(total).toContainText("600 of 600");
@@ -136,9 +136,7 @@ test("asks why before booking more to stock than the job made", async ({ page, r
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await stock.getByRole("spinbutton", { name: "Quantity" }).fill("500");
-  await expect(stock.getByRole("status")).toContainText(
-    "Nothing has been booked off the last machine yet.",
-  );
+  await says(stock.getByRole("status"), "Nothing has been booked off the last machine yet.");
   await isRefused(stock, "Book to stock", "Say why this stock is going in.");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ counted on the floor");
   await closeWith(stock, "Book to stock");
@@ -174,9 +172,9 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   await says(received, "ZZ booked to the wrong job", "Reversed");
   await expect(page.getByRole("button", { name: "Reverse receipt of 100" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Reverse receipt of 200" }).click();
+  await press(page, "Reverse receipt of 200");
   await reverse.getByRole("textbox", { name: "Reason" }).fill("ZZ wrong job too");
-  await reverse.getByRole("button", { name: "Reverse receipt" }).click();
+  await press(reverse, "Reverse receipt");
   await expect(reverse.getByRole("alert")).toContainText(
     `Pallet ${moved.palletIds[0]} has been moved, split, allocated, adjusted or counted`,
   );
@@ -192,10 +190,10 @@ test("raises a job for stock from Production", async ({ page, rpc }) => {
   await expect(page.getByTestId("list-count")).toBeVisible();
   const dialog = await openDialog(page, "New stock job");
   await dialog.getByRole("textbox", { name: "Part" }).fill(partNo);
-  await dialog.getByRole("list", { name: "Parts" }).getByRole("button", { name: partNo }).click();
+  await press(dialog.getByRole("list", { name: "Parts" }), partNo);
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("750");
   await dialog.getByRole("textbox", { name: "Job notes" }).fill("ZZ top up the shelf");
-  await dialog.getByRole("button", { name: "Raise job" }).click();
+  await press(dialog, "Raise job");
   await expect(page).toHaveURL(/\/production\/\d+$/);
   const stockWoNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `Job ${stockWoNo}` })).toBeVisible();
@@ -293,7 +291,7 @@ test.describe("at the tablet", () => {
     // The job's board is the first line, by its size in inches; no pallet to choose.
     await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
     await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("120");
-    await issue.getByRole("button", { name: "Issue", exact: true }).click();
+    await press(issue, "Issue", { exact: true });
     await expect(issue).toBeHidden();
     // Stock board is to be issued with 5% more (105): beyond that is over.
     await expect(job).toContainText("100 needed + 5% = 105 sheets · 120 issued · 15 over");

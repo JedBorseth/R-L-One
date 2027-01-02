@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, testCode } from "./print-helpers.ts";
 import { addCode, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { choose, rowWith, says } from "./screen.ts";
+import { choose, press, rowWith, says } from "./screen.ts";
 
 /**
  * Picking the roll when planning a job (Trello card 99): 1,000 sheets 24" x 30" off a 48" roll
@@ -86,7 +86,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   const panel = page.getByTestId("job-roll");
   await expect(panel).toContainText("No roll picked yet");
   await expect(async () => {
-    await page.getByRole("button", { name: "Pick roll" }).click();
+    await press(page, "Pick roll");
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   const pick = page.getByRole("dialog", { name: `Pick the roll for job ${woNo}` });
@@ -98,7 +98,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await says(row, "1,250 lin ft", "Held");
 
   // The planner can change the feet.
-  await panel.getByRole("button", { name: `Change roll #${roll48.palletId}` }).click();
+  await press(panel, `Change roll #${roll48.palletId}`);
   const change = page.getByRole("dialog", {
     name: `Change roll #${roll48.palletId} for job ${woNo}`,
   });
@@ -120,7 +120,7 @@ test("picks the roll on a job with the linear feet filled in, and uses it when t
   await complete.click();
   await expect(complete).not.toBeChecked();
   await choose(book, "Operator", `ZZ Operator ${code}`);
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
   await expect(panel).toContainText(`Used 1,280 lin ft off 48" roll #${roll48.palletId}`);
 });

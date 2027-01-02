@@ -1,7 +1,7 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith, newTaxCode } from "./records.ts";
-import { choose, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import { choose, isRefused, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -48,16 +48,16 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await expect(page.getByText("ZZ logo too dark")).toBeVisible();
   const link = page.getByRole("dialog", { name: `Link to complaint ${complaintNo}` });
   const linkOne = async (what: string, no: number) => {
-    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await press(page, "Link", { exact: true });
     await choose(link, "What", what);
     await link.getByLabel("Number").fill(String(no));
-    await link.getByRole("button", { name: "Link", exact: true }).click();
+    await press(link, "Link", { exact: true });
   };
   await linkOne("Return", r.returnNo);
   await expect(link).toBeHidden();
   await linkOne("Redo order", r.orderNo + 1_000_000);
   await expect(link.getByRole("alert")).toContainText("not found");
-  await link.getByRole("button", { name: "Cancel" }).click();
+  await press(link, "Cancel");
   await linkOne("Redo job", r.woNo);
   await expect(link).toBeHidden();
   const linked = page.getByRole("table").first();
@@ -77,8 +77,7 @@ test("raises a complaint from a BOL, links the return and redo job, and closes i
   await entry.close();
 
   // The linked job is a redo, so it is in the redo cost report.
-  await page.goto(`/reports/redo-cost?customer=${r.code}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Redo cost" })).toBeVisible();
+  await openPage(page, `/reports/redo-cost?customer=${r.code}`, "Redo cost");
   const redo = page.getByRole("row").filter({
     has: page.getByRole("link", { name: String(r.woNo), exact: true }),
   });
@@ -126,16 +125,16 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   await page.keyboard.press("Enter");
   await expect(order).toContainText(String(r.orderNo));
   await choose(raise, "Reason", "Print fault");
-  await raise.getByRole("button", { name: "Raise complaint" }).click();
+  await press(raise, "Raise complaint");
   await expect(page).toHaveURL(/\/complaints\/\d+$/);
   const complaintNo = page.url().split("/").pop()!;
 
   // The return already on its BOL is offered.
-  await page.getByRole("button", { name: `Link return ${r.returnNo}` }).click();
+  await press(page, `Link return ${r.returnNo}`);
   await expect(rowWith(page, "Return").filter({ hasText: String(r.returnNo) })).toBeVisible();
 
   // Another one is recorded from here: the order's BOL is picked, and the return linked.
-  await page.getByRole("button", { name: "Record return" }).click();
+  await press(page, "Record return");
   const start = page.getByRole("dialog", { name: "Record a return", exact: true });
   await start.getByRole("combobox", { name: "BOL" }).click();
   await page
@@ -145,7 +144,7 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   const record = page.getByRole("dialog", { name: `Record a return on BOL ${r.despatchNo}` });
   await record.getByRole("spinbutton").first().fill("10");
   await choose(record, "Reason", "Quality fault");
-  await record.getByRole("button", { name: "Record return" }).click();
+  await press(record, "Record return");
   await expect(page).toHaveURL(/\/returns\/\d+$/);
   await expect(page.getByRole("link", { name: complaintNo, exact: true })).toBeVisible();
 
@@ -156,7 +155,7 @@ test("finds the order by the customer's PO, then starts its return and its redo 
   const line = page.getByRole("region", { name: "Line 1", exact: true });
   await expect(line.getByLabel("Quantity", { exact: true })).not.toHaveValue("");
   await page.getByLabel("Customer PO").fill(`${customerPo}-REDO`);
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   await expect(page.getByText("Linked as the redo for")).toBeVisible();
   await page.getByRole("link", { name: `complaint ${complaintNo}` }).click();
   await expect(rowWith(page, "Redo order")).toBeVisible();

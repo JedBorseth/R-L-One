@@ -5,7 +5,7 @@ import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
 import { scan } from "./scanner.ts";
-import { choose, isRefused, openDialog, pickAction, says } from "./screen.ts";
+import { choose, isRefused, openDialog, pickAction, press, says } from "./screen.ts";
 
 /**
  * The shop-floor tablet (owner's go-live questionnaire P2 and P3), at the size of a 10-inch
@@ -75,7 +75,7 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
 
   // First use: pick the machine. It is remembered on the device.
   await page.goto("/floor");
-  await page.getByRole("button", { name: machineCode }).click();
+  await press(page, machineCode);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
@@ -99,8 +99,8 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   // The account is linked to no operator, so starting asks who is running the machine.
-  await page.getByRole("button", { name: "Start setup" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: operator }).click();
+  await press(page, "Start setup");
+  await press(page.getByRole("dialog"), operator);
   const panel = page.getByRole("region", { name: "Running timer" });
   await expect(panel.getByRole("heading")).toHaveText("Setup");
   await expect(panel).toContainText(operator);
@@ -112,24 +112,24 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(page.getByRole("timer")).toHaveText(/^30:\d\d$/);
 
   // Setup straight into the run; the run into downtime, with a count so far; and back.
-  await page.getByRole("button", { name: "Start run" }).click();
+  await press(page, "Start run");
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await backdate(rpc, machineCode, 60);
   await page.reload();
   await expect(page.getByRole("timer")).toHaveText(/^1:00:\d\d$/);
   const down = await openDialog(page, "Downtime");
-  await down.getByRole("button", { name: "Add the count so far" }).click();
+  await press(down, "Add the count so far");
   for (const key of ["4", "0", "0"]) {
-    await down.getByRole("button", { name: key, exact: true }).click();
+    await press(down, key, { exact: true });
   }
   await expect(down.getByRole("textbox", { name: "Good" })).toHaveValue("400");
-  await down.getByRole("button", { name: "Next: the reason" }).click();
-  await down.getByRole("button", { name: "Waiting for forklift" }).click();
+  await press(down, "Next: the reason");
+  await press(down, "Waiting for forklift");
   await expect(panel.getByRole("heading")).toHaveText("Downtime: Waiting for forklift");
   await expect(panel).toContainText("400 of 1,000 booked");
   await backdate(rpc, machineCode, 15);
   await page.reload();
-  await page.getByRole("button", { name: "Back to run" }).click();
+  await press(page, "Back to run");
   await expect(panel.getByRole("heading")).toHaveText("Run");
 
   // Stopping asks what it made. A job number scanned into the quantity is questioned.
@@ -148,21 +148,21 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();
   await good.fill("100");
   await expect(stop.getByRole("radio", { name: "Part done" })).toBeChecked();
-  await stop.getByRole("button", { name: "All 600 left" }).click();
+  await press(stop, "All 600 left");
   await expect(good).toHaveValue("600");
   await expect(stop.getByRole("radio", { name: /^Done/ })).toBeChecked();
   await stop.getByRole("textbox", { name: "Scrap" }).fill("12");
-  await stop.getByRole("button", { name: "Set-up" }).click();
+  await press(stop, "Set-up");
   await closeWith(stop, "Stop and book");
   // Nothing is left to run here: the tablet offers the job's stock instead.
   const finished = page.getByRole("region", { name: `Job ${woNo} finished` });
   await expect(finished).toBeVisible();
   await expect(page.getByText("No timer is running")).toBeVisible();
   // Its tags stay one press away, for what was just booked.
-  await finished.getByRole("button", { name: /Print production tag/ }).click();
+  await press(finished, /Print production tag/);
   await expect(page.getByRole("dialog").getByLabel("On each pallet")).toHaveValue("600");
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "All jobs" }).click();
+  await press(page.getByRole("dialog"), "Cancel");
+  await press(page, "All jobs");
   await expect(page.getByText("Nothing is planned on this machine for today")).toBeVisible();
 
   // Each timer became an ordinary booking by the operator, and the last one finished the job.
@@ -196,7 +196,7 @@ test("hands the clock over at a shift change, and stops with nothing more to cou
 
   // A second person on the run: a press, the name, Save.
   const helpers = await openDialog(panel, "Add person", "Who else is on this job?");
-  await helpers.getByRole("button", { name: night }).click();
+  await press(helpers, night);
   await closeWith(helpers, "Save");
   await expect(panel).toContainText(`${job.operator} + ${night}`);
 
@@ -232,9 +232,7 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   await expect(page.locator("header")).toContainText(`With ${size.machineCode}`);
   const list = toRun(page);
   await expect(list.getByRole("button")).toHaveCount(2);
-  await expect(list.getByRole("button").filter({ hasText: String(size.woNo) })).toContainText(
-    size.machineCode,
-  );
+  await says(list.getByRole("button").filter({ hasText: String(size.woNo) }), size.machineCode);
   await expect(page.getByRole("region", { name: "Booked today" })).toContainText("Made");
 
   // Search, by its button and by Ctrl+K, finds the floor's jobs and nothing from the office.
@@ -250,10 +248,8 @@ test("a machine with sizes is one tablet, and search opens on it", async ({ page
   await expect(search.getByRole("region")).toHaveCount(1);
   await jobs.getByRole("button").first().click();
   await expect(search).toBeHidden();
-  await expect(page.getByRole("article", { name: `Job ${size.woNo}` })).toContainText(
-    `On ${size.machineCode}`,
-  );
-  await page.getByRole("button", { name: "All jobs" }).click();
+  await says(page.getByRole("article", { name: `Job ${size.woNo}` }), `On ${size.machineCode}`);
+  await press(page, "All jobs");
 
   // The machine picker lists the line once.
   await pickAction(page, "Menu", "Change machine");
@@ -280,18 +276,16 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   await dialog.getByRole("textbox", { name: "Good" }).fill("250");
   // A stray touch beside the dialog does not throw the count away.
   await page.mouse.click(5, 5);
-  await page.getByRole("button", { name: "Keep editing" }).click();
+  await press(page, "Keep editing");
   await expect(dialog.getByRole("textbox", { name: "Good" })).toHaveValue("250");
   await closeWith(dialog, "Book and keep running");
   await expect(panel.getByRole("heading")).toHaveText("Run");
   await expect(panel).toContainText("250 of 1,000 booked");
   await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
-  await expect(page.getByRole("region", { name: "Booked here" })).toContainText(
-    "250 good in 30 min run",
-  );
+  await says(page.getByRole("region", { name: "Booked here" }), "250 good in 30 min run");
 
   // The jobs can be looked through without touching the clock.
-  await page.getByRole("button", { name: "All jobs" }).click();
+  await press(page, "All jobs");
   await expect(toRun(page)).toContainText("Nothing else is planned");
   const find = await openDialog(page, "Search", undefined, { exact: true });
   await find.getByRole("searchbox").fill(String(woNo));
@@ -436,8 +430,8 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   // A timer started by mistake is thrown away without booking.
   await rpc.startTimer({ machineCode, operationId, kind: "setup", operatorCode });
   await page.reload();
-  await row.getByRole("button", { name: "Discard" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+  await press(row, "Discard");
+  await press(page.getByRole("dialog"), "Discard");
   await expect(row).toHaveCount(0);
   expect((await bookingsOf(rpc, woNo)).bookings).toHaveLength(bookings.length);
 });
@@ -454,7 +448,7 @@ test("stopping a run in the office completes the step, stopping a setup does not
   const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
   const stop = page.getByRole("dialog");
   const complete = stop.getByRole("checkbox", { name: "Operation complete" });
-  await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
+  await press(row, "Stop", { timeout: 30_000 });
   await expect(complete).not.toBeChecked();
   await closeWith(stop, "Stop and book");
   await expect(row).toHaveCount(0);
@@ -463,7 +457,7 @@ test("stopping a run in the office completes the step, stopping a setup does not
   await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await backdate(rpc, machineCode, 30);
   await page.reload();
-  await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
+  await press(row, "Stop", { timeout: 30_000 });
   await stop.getByRole("spinbutton", { name: "Good" }).fill("980");
   await expect(complete).toBeChecked();
   await expect(stop.getByText("20 short of the 1,000 planned.")).toBeVisible();
@@ -482,17 +476,15 @@ test("the shop floor role runs timers but does not correct them", async ({ rpc, 
   await expect(row.getByRole("button", { name: "Correct" })).toHaveCount(0);
   await page.goto(`/floor?machine=${machineCode}`);
   await expect(page.getByRole("button", { name: "Start run" })).toBeEnabled();
-  await page.getByRole("button", { name: "Started by mistake?" }).click();
-  await page.getByRole("button", { name: "Throw away" }).click();
+  await press(page, "Started by mistake?");
+  await press(page, "Throw away");
   await expect(page.getByRole("timer")).toHaveCount(0);
   await page.context().close();
 
   // Read-only staff can look, and start nothing.
   const viewer = await pageAs(["readonly"]);
   await viewer.goto(`/floor?machine=${machineCode}`);
-  await toRun(viewer)
-    .getByRole("button", { name: String(woNo) })
-    .click();
+  await press(toRun(viewer), String(woNo));
   await expect(viewer.getByText("your account can't book production")).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Start run" })).toHaveCount(0);
   await viewer.context().close();
@@ -517,20 +509,14 @@ test.describe("an operator's own account", () => {
     await page.reload();
     await expect(page.locator("header")).toContainText(operator);
     await expect(page.getByRole("button", { name: "Who is running it?" })).toHaveCount(0);
-    await toRun(page)
-      .getByRole("button", { name: String(woNo) })
-      .click();
-    await page.getByRole("button", { name: "Start run" }).click();
+    await press(toRun(page), String(woNo));
+    await press(page, "Start run");
     await expect(page.getByRole("region", { name: "Running timer" })).toContainText(operator);
 
     await page.goto("/setup/codes?kind=operator");
     const account = page.getByRole("combobox", { name: `Account of ${operator}` });
     await expect(account).toHaveValue(email);
-    await page
-      .getByRole("row")
-      .filter({ has: account })
-      .getByRole("button", { name: "Unlink" })
-      .click();
+    await press(page.getByRole("row").filter({ has: account }), "Unlink");
     await expect(account).toHaveValue("");
   });
 });
@@ -604,7 +590,7 @@ test("times multi-op steps beside each other on one machine", async ({ page, rpc
   await expect(
     together.getByRole("button", { name: new RegExp(`Job ${first.woNo}`) }),
   ).toHaveAttribute("aria-pressed", "true");
-  await together.getByRole("button", { name: new RegExp(`Job ${second.woNo}`) }).click();
+  await press(together, new RegExp(`Job ${second.woNo}`));
   await expect(
     together.getByRole("button", { name: new RegExp(`Job ${second.woNo}`) }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -623,8 +609,8 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await expect(running.getByRole("timer", { name: "Setup time" })).toHaveText(/^30:\d\d$/);
 
   // Pausing asks why. The clock stands still, and the tablet says for how long it has been paused.
-  await running.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lunch" }).click();
+  await press(running, "Pause");
+  await press(page.getByRole("dialog"), "Lunch");
   const paused = page.getByRole("region", { name: "Paused timer" });
   await expect(paused.getByRole("heading")).toHaveText("Paused: Lunch");
   const clock = paused.getByRole("timer", { name: "Setup time" });
@@ -635,12 +621,12 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await expect(clock).toHaveText(stood ?? "");
 
   // Resumed, paused again, and stopped and booked while paused.
-  await page.getByRole("button", { name: "Resume" }).click();
+  await press(page, "Resume");
   await expect(running.getByRole("heading")).toHaveText("Setup");
-  await running.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "No reason" }).click();
+  await press(running, "Pause");
+  await press(page.getByRole("dialog"), "No reason");
   await expect(paused.getByRole("heading")).toHaveText("Paused");
-  await page.getByRole("button", { name: "Stop & book" }).click();
+  await press(page, "Stop & book");
   await expect(page.getByRole("timer")).toHaveCount(0);
   const booked = await bookingsOf(rpc, woNo);
   expect(totalHours(booked.bookings, "setupHours")).toBeCloseTo(0.5, 1);
@@ -649,8 +635,8 @@ test("pauses the clock, resumes it, and books the time without the pauses", asyn
   await rpc.startTimer({ machineCode, operationId, kind: "run", operatorCode });
   await backdate(rpc, machineCode, 20);
   await page.reload();
-  await running.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop for now" }).click();
+  await press(running, "Pause");
+  await press(page.getByRole("dialog"), "Stop for now");
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByText("20 min stopped for now earlier")).toBeVisible();
   expect((await bookingsOf(rpc, woNo)).bookings).toHaveLength(booked.bookings.length);
@@ -665,12 +651,12 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   const send = page.getByRole("dialog");
   // The header is drawn before the page is live; press again until the dialog opens.
   await expect(async () => {
-    await page.getByRole("button", { name: /Notice to the floor/ }).click();
+    await press(page, /Notice to the floor/);
     await expect(send).toBeVisible({ timeout: 1000 });
   }).toPass();
   await send.getByRole("textbox", { name: "Message" }).fill(message);
-  await send.getByRole("button", { name: machineCode, exact: true }).click();
-  await send.getByRole("button", { name: `Send to ${machineCode}` }).click();
+  await press(send, machineCode, { exact: true });
+  await press(send, `Send to ${machineCode}`);
   await expect(send.getByRole("region", { name: "Showing on the floor" })).toContainText(
     `Closed on 0 of 1 tablets · still showing on ${machineCode}`,
   );
@@ -726,12 +712,12 @@ test("the tablet opens the CAD, finds dies, and shows the closed days", async ({
   await search.getByRole("searchbox").fill(die);
   await search.getByRole("region", { name: "Dies" }).getByRole("button").first().click();
   await expect(search.getByRole("article", { name: `Die ${die}` })).toContainText("ZZ shelf 4");
-  await search.getByRole("button", { name: "Close" }).click();
+  await press(search, "Close");
 
   // The day opens the month, closed days greyed.
   const calendar = await openDialog(page, /open the calendar/);
   await expect(calendar.getByRole("list")).toBeVisible();
   await expect(calendar.locator("li[data-closed]").first()).toContainText("Closed");
-  await calendar.getByRole("button", { name: "Next month" }).click();
+  await press(calendar, "Next month");
   await expect(calendar.locator("li[data-closed]").first()).toBeVisible();
 });

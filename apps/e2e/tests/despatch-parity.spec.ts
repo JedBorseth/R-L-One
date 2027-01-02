@@ -3,7 +3,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, rowWith, says } from "./screen.ts";
+import { choose, fillIn, openDialog, openPage, press, rowWith, says } from "./screen.ts";
 import { createShipment, restChoice, restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -49,9 +49,9 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("3");
   await dialog.getByLabel("BOL number").fill(String(despatchNo));
   await dialog.getByLabel("Pallets", { exact: true }).fill("3");
-  await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
+  await press(dialog, "Pallet breakdown");
   await fillIn(dialog, { "Pallets in group 1": "2", "Quantity per pallet in group 1": "250" });
-  await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
+  await press(dialog, "Pallet breakdown");
   await fillIn(dialog, { "Pallets in group 2": "1", "Quantity per pallet in group 2": "120" });
 
   // A date other than today has to be confirmed first.
@@ -152,12 +152,11 @@ test("reschedules delivery requirements and notes an order from the list", async
   expect(line.palletsRequired).toBe(4);
   const later = businessDaysFromToday(20);
 
-  await page.goto(
+  await openPage(
+    page,
     `/despatch/requirements?customer=${code}&from=${businessDaysFromToday(5)}&to=${businessDaysFromToday(15)}&value=true`,
+    "Delivery requirements",
   );
-  await expect(
-    page.getByRole("heading", { name: "Delivery requirements", level: 1 }),
-  ).toBeVisible();
   const row = rowWith(page, `PO-${code}`);
   await expect(row).toBeVisible();
   // 1,000 at 250 a pallet, worth $1,500.00.
@@ -183,7 +182,7 @@ test("reschedules delivery requirements and notes an order from the list", async
   await page.getByLabel("New due date").fill(later);
   // Later than promised: it asks why.
   await choose(page, "Why it moves", "Board late");
-  await page.getByRole("button", { name: "Reschedule" }).click();
+  await press(page, "Reschedule");
   await expect(page.getByText("1 line rescheduled")).toBeVisible();
   const [moved] = await rpc.listDespatchableLines({
     customerCode: code,

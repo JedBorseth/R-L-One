@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, customerNamed } from "./records.ts";
-import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
+import { choose, openDialog, openPage, pickAction, rowWith, says } from "./screen.ts";
 
 // Prince Edward Island starts with no tax code in Setup, and no other test delivers there.
 test.afterEach(async ({ rpc }) => {
@@ -23,8 +23,7 @@ test("the tax code set for a province is the one goods delivered there take", as
     await addCode(rpc, "tax_code", code, `ZZ tax ${ratePct}%`, { ratePct });
   }
 
-  await page.goto("/setup/tax-by-province");
-  await expect(page.getByRole("heading", { name: "Tax by province", level: 1 })).toBeVisible();
+  await openPage(page, "/setup/tax-by-province", "Tax by province");
   const select = page.getByRole("combobox", { name: "Tax code for Prince Edward Island" });
   await expect(select).toContainText("Not set");
   const save = page.getByRole("button", { name: "Save", exact: true });
@@ -77,9 +76,7 @@ test("the tax code set for a province is the one goods delivered there take", as
   const dialog = page.getByRole("dialog", { name: "New delivery address" });
   await dialog.getByLabel("Name", { exact: true }).fill("ZZ Island Yard");
   await dialog.getByLabel("Province").fill("prince edward island");
-  await expect(dialog).toContainText(
-    `Taxed at ${island} · ZZ tax 15%, the code for Prince Edward Island.`,
-  );
+  await says(dialog, `Taxed at ${island} · ZZ tax 15%, the code for Prince Edward Island.`);
   await closeWith(dialog, "Add address");
 
   // An invoice for goods sent there is raised at it, with nothing to warn about.
@@ -115,9 +112,7 @@ test("an invoice says why each tax is charged, and what it will print without", 
   await openManualInvoice(page);
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await chooseInvoiceCustomer(page, dialog, code);
-  await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
-    "the customer's tax code",
-  );
+  await says(dialog.getByRole("list", { name: "Why this tax" }), "the customer's tax code");
   await choose(dialog, "Delivered to", /ZZ BC Yard/);
   await expect(dialog.getByRole("list", { name: "Why this tax" })).toContainText(
     "the tax code for British Columbia, where the goods go, in place of the customer's, GE",
@@ -130,12 +125,8 @@ test("an invoice says why each tax is charged, and what it will print without", 
     lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
   });
   await page.goto(`/invoices/${invoiceNo}`);
-  await expect(page.getByRole("note", { name: "Tax warning" })).toContainText(
-    "Check that PST is due",
-  );
-  await expect(page.getByRole("list", { name: "Why this tax" })).toContainText(
-    "in place of the customer's, GE",
-  );
+  await says(page.getByRole("note", { name: "Tax warning" }), "Check that PST is due");
+  await says(page.getByRole("list", { name: "Why this tax" }), "in place of the customer's, GE");
   await expect(page.getByText("No payment terms, so this prints no terms")).toBeVisible();
 
   await page.goto(`/invoices?q=${code}`);

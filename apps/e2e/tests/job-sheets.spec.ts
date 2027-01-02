@@ -9,7 +9,7 @@ import {
   stubPrint,
 } from "./print-helpers.ts";
 import { orderItem } from "./records.ts";
-import { choose } from "./screen.ts";
+import { choose, contains, press, says } from "./screen.ts";
 
 test("prints a job sheet in inches and millimetres and records the print", async ({
   page,
@@ -26,12 +26,9 @@ test("prints a job sheet in inches and millimetres and records the print", async
   const sheet = squashed(pdf.text);
   expect(pdf.pages).toHaveLength(1);
   expect(pdf.fileName).toBe(`Job sheet ${woNo}.pdf`);
-  expect(sheet).toContain("BOXDOCKET");
-  expect(sheet).toContain(squashed(`ZZ Print ${code}`));
-  expect(sheet).toContain(`PO-${code}`);
+  contains(sheet, "BOXDOCKET", squashed(`ZZ Print ${code}`), `PO-${code}`);
   // 18.3125" x 12.5" x 10.5" in decimal inches, with millimetres under the sizes.
-  expect(sheet).toContain("18.3125″");
-  expect(sheet).toContain(squashed("465 × 318 × 267 mm"));
+  contains(sheet, "18.3125″", squashed("465 × 318 × 267 mm"));
   // Blank and scores.
   expect(sheet).toContain(squashed("23.5″ × 63.875″"));
   // Mill scores read top to bottom as drawn: the blank is turned, glue flap on the right.
@@ -40,14 +37,11 @@ test("prints a job sheet in inches and millimetres and records the print", async
   expect(sheet).toContain(squashed("18.3125 – 12.625 – 18.4375 – 12.625 – 1.875″"));
   // The glue tab is on the width panel, so nothing asks for the spec to be checked.
   expect(sheet).not.toContain(squashed("its glue tab is on a length panel"));
-  expect(sheet).toContain(squashed("165 – 267 – 165 mm"));
-  expect(sheet).toContain(squashed(`${machineCode} ZZ test press`));
+  contains(sheet, squashed("165 – 267 – 165 mm"), squashed(`${machineCode} ZZ test press`));
   // A box docket draws the finished box and its slotted blank, to scale.
-  expect(sheet).toContain(squashed("Finished box"));
-  expect(sheet).toContain(squashed("Flute direction"));
+  contains(sheet, squashed("Finished box"), squashed("Flute direction"));
   // A tiny sixteenths-to-decimals chart in the footer, 1/16 to 15/16 in lowest terms.
-  expect(sheet).toContain(squashed("1/16 .0625 1/8 .125"));
-  expect(sheet).toContain(squashed("15/16 .9375"));
+  contains(sheet, squashed("1/16 .0625 1/8 .125"), squashed("15/16 .9375"));
   // Addresses stay on screen; an empty notes box is left out.
   expect(sheet).not.toContain("Deliverto");
   expect(sheet).toContain(squashed("Good qty"));
@@ -67,7 +61,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   expect(squashed(laminated.text)).toContain(squashed("Inner (not on the item)"));
   expect(laminated.pages).toHaveLength(1);
 
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   await expect(page.getByText(`Job sheet for job ${woNo} marked printed`)).toBeVisible();
   expect(await printCount(page)).toBe(1);
 
@@ -125,16 +119,14 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   await page.goto(`/production/${woNo}/print`);
   const pdf = await downloadPdf(page);
   const sheet = squashed(pdf.text);
-  expect(sheet).toContain(squashed("Pieces per box 2"));
-  expect(sheet).toContain(squashed("Pieces to make 2,000"));
+  contains(sheet, squashed("Pieces per box 2"), squashed("Pieces to make 2,000"));
   expect(sheet).toContain(
     squashed("Each box is 2 of the piece drawn below, glued at the corners."),
   );
   // Two pieces a box, one up: 1,000 boxes take 2,000 sheets.
   expect(sheet).toContain(squashed("Sheets needed 2,000"));
   // Kraft board says so beside the product and on the board.
-  expect(sheet).toContain(squashed("· Kraft"));
-  expect(sheet).toContain(squashed("Liner KRAFT"));
+  contains(sheet, squashed("· Kraft"), squashed("Liner KRAFT"));
   // Room on the board box to write in the sheets as they come in.
   expect(sheet).toContain(squashed("Sheets received"));
   // A short docket is stretched to the page's height and still prints on one page.
@@ -155,13 +147,10 @@ test("a second component's blank and its sheets print on the job sheet", async (
   });
   await page.goto(`/production/${woNo}/print`);
   const band = squashed((await downloadPdf(page)).text);
-  expect(band).toContain(squashed("COMPONENT 2"));
-  expect(band).toContain(squashed("Blank (W × L) 12″ × 20″"));
-  expect(band).toContain(squashed("Number out (W × L) 2 × 1"));
-  expect(band).toContain(squashed("Sheet (W × L) 24″ × 20″"));
+  contains(band, squashed("COMPONENT 2"), squashed("Blank (W × L) 12″ × 20″"));
+  contains(band, squashed("Number out (W × L) 2 × 1"), squashed("Sheet (W × L) 24″ × 20″"));
   // Two ends a box, two up: 1,000 boxes take 2,000 ends on 1,000 sheets.
-  expect(band).toContain(squashed("Pieces to make 2,000"));
-  expect(band).toContain(squashed("Sheets 1,000"));
+  contains(band, squashed("Pieces to make 2,000"), squashed("Sheets 1,000"));
   // 1,000 sheets of 24" x 20": 3,333 ft².
   expect(band).toContain(squashed("MSF 3.33 MSF"));
 });
@@ -191,7 +180,7 @@ test("prints several job sheets in one run", async ({ page, rpc }) => {
   expect(pdf.pages).toHaveLength(2);
   expect(squashed(pdf.pages[0] ?? "")).toContain(`Jobno.${first.woNo}`);
   expect(squashed(pdf.pages[1] ?? "")).toContain(`Jobno.${second.woNo}`);
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   await expect(page.getByText("2 job sheets marked printed")).toBeVisible();
 });
 
@@ -234,9 +223,9 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Tooling", exact: true }) });
   await expect(tooling).toContainText(spec.dieRef);
-  await tooling.getByRole("button", { name: `Set where die ${spec.dieRef} is kept` }).click();
+  await press(tooling, `Set where die ${spec.dieRef} is kept`);
   await page.getByLabel("Location").fill(`Die rack ${code.slice(-2)}`);
-  await page.getByRole("button", { name: "Save location" }).click();
+  await press(page, "Save location");
   await expect(
     page.getByText(`${spec.dieRef} is kept at Die rack ${code.slice(-2)}`),
   ).toBeVisible();
@@ -244,22 +233,16 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
 
   await page.goto(`/production/${woNo}/print`);
   const sheet = squashed((await downloadPdf(page)).text);
-  expect(sheet).toContain("DIECUTDOCKET");
-  expect(sheet).toContain(spec.dieRef);
-  expect(sheet).toContain(squashed(`Die rack ${code.slice(-2)}`));
+  contains(sheet, "DIECUTDOCKET", spec.dieRef, squashed(`Die rack ${code.slice(-2)}`));
   expect(sheet).toContain(squashed("0.5″ perimeter all round"));
   // White board says so beside the product (this item has no style or flute to say first) and on
   // the board.
-  expect(sheet).toContain(squashed("ZZ printed carton White"));
-  expect(sheet).toContain(squashed("Liner WHITE"));
-  expect(sheet).toContain(spec.printRef);
-  expect(sheet).toContain(squashed("Location not recorded"));
-  expect(sheet).toContain(squashed("Black, PMS 286"));
+  contains(sheet, squashed("ZZ printed carton White"), squashed("Liner WHITE"), spec.printRef);
+  contains(sheet, squashed("Location not recorded"), squashed("Black, PMS 286"));
   expect(sheet).toContain(squashed("See the CAD for the print"));
   // The finished box says printed in its caption; the blank is stamped PRINTED.
   expect(sheet).toContain(squashed("Finished box · printed"));
-  expect(sheet).toContain(squashed(`Die ${spec.dieRef} inside the perimeter`));
-  expect(sheet).toContain("PRINTED");
+  contains(sheet, squashed(`Die ${spec.dieRef} inside the perimeter`), "PRINTED");
 
   // Before printing, the box drawing can give way to SEE CAD.
   await page.getByLabel("SEE CAD instead of the box drawing").check();
@@ -297,13 +280,9 @@ test("a die cut several out prints its die and sheet size, not a perimeter in ea
   const pdf = await downloadPdf(page);
   expect(pdf.pages).toHaveLength(1);
   const sheet = squashed(pdf.text);
-  expect(sheet).toContain(squashed(`${dieRef}, 4 out`));
-  expect(sheet).toContain(squashed("24″ × 40″"));
-  expect(sheet).toContain(squashed("Sheet size (1″ trim)"));
-  expect(sheet).toContain(squashed("25″ × 41″"));
-  expect(sheet).toContain(squashed("One piece"));
-  expect(sheet).toContain(squashed("Die 40″"));
-  expect(sheet).toContain(squashed("Sheet 41″"));
+  contains(sheet, squashed(`${dieRef}, 4 out`), squashed("24″ × 40″"));
+  contains(sheet, squashed("Sheet size (1″ trim)"), squashed("25″ × 41″"), squashed("One piece"));
+  contains(sheet, squashed("Die 40″"), squashed("Sheet 41″"));
   expect(sheet).not.toContain("perimeter");
 });
 
@@ -349,9 +328,7 @@ test("a die-cut job on a machine nobody has set up is checked before it is made"
   const check = page.getByRole("note", { name: `Check job ${woNo}` });
   for (const path of [`/production/${woNo}`, `/production/${woNo}/print`]) {
     await page.goto(path);
-    await expect(check).toContainText(
-      `nothing is filled in for what ${machineCode} can do (Setup, Machines)`,
-    );
+    await says(check, `nothing is filled in for what ${machineCode} can do (Setup, Machines)`);
   }
   const pdf = await downloadPdf(page);
   expect(squashed(pdf.text)).toContain(squashed("nothing is filled in for what"));

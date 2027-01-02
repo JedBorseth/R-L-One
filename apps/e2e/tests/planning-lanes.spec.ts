@@ -5,7 +5,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { pickAction, says } from "./screen.ts";
+import { contains, pickAction, press, says } from "./screen.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -91,7 +91,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   const dialog = page.getByRole("dialog", { name: `Plan job ${first} on ${machineCode}` });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Day").fill(asked);
-  await dialog.getByRole("button", { name: /^Plan on / }).click();
+  await press(dialog, /^Plan on /);
   await expect(page.getByText(`Job ${first} planned on ${machineCode}`)).toBeVisible();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first)]);
   // Read the day once the board holds the server's plan, not the move it showed at once.
@@ -117,7 +117,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   );
   const again = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await expect(again.getByLabel("Day")).toHaveValue(shownDate(day));
-  await again.getByRole("button", { name: /^Plan on / }).click();
+  await press(again, /^Plan on /);
   await expect.poll(() => jobsIn(lane)).toEqual([String(second), String(first)]);
 
   // A card's menu changes its day; the lane stays in day order.
@@ -125,7 +125,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, rpc })
   await pickAction(lane, `Actions: job ${second}`, "Change day…");
   const change = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await change.getByLabel("Day").fill(later);
-  await change.getByRole("button", { name: /^Plan on / }).click();
+  await press(change, /^Plan on /);
   await expect.poll(() => jobsIn(lane)).toEqual([String(first), String(second)]);
   await expect(days).toHaveCount(2);
 
@@ -176,12 +176,12 @@ test("says which later steps a move takes with it, and undoes it", async ({ page
   await dialog.getByLabel("Day").fill(dueOn);
   const also = dialog.getByRole("note", { name: "Later steps that move too" });
   await says(also, second, "after it is due");
-  await dialog.getByRole("button", { name: /^Plan on / }).click();
+  await press(dialog, /^Plan on /);
   const said = page.getByText(`Job ${woNo} planned on ${first}`);
   await expect(said).toBeVisible();
   await expect.poll(planned).not.toEqual(before);
 
-  await page.getByRole("button", { name: "Undo" }).click();
+  await press(page, "Undo");
   await expect(page.getByText("2 steps are back where they were")).toBeVisible();
   expect(await planned()).toEqual(before);
 });
@@ -197,6 +197,5 @@ test("prints overdue jobs first on today's work-to list", async ({ page, rpc }) 
   });
   await page.goto(`/planning/work-to?machine=${machineCode}`);
   const { text } = await downloadPdf(page);
-  expect(text).toContain(String(late));
-  expect(text).toContain("Overdue: planned");
+  contains(text, String(late), "Overdue: planned");
 });

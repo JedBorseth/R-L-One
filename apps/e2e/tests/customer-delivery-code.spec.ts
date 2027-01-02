@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith, customerNamed } from "./records.ts";
-import { openDialog } from "./screen.ts";
+import { openDialog, openPage, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -14,8 +14,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await addCode(rpc, "delivery_code", deliveryCode, "ZZ north run", { price: 25 });
   const code = await customerNamed(rpc, "ZZ Coded Co");
 
-  await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Coded Co ${code}` })).toBeVisible();
+  await openPage(page, `/customers/${code}?tab=details`, `ZZ Coded Co ${code}`);
   await expect(page.getByText("Delivery charge", { exact: true })).toBeVisible();
   await expect(page.getByText("Delivery code", { exact: true })).toHaveCount(0);
 
@@ -31,7 +30,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   // A code retired on Setup > Codes stays on the account through an unrelated edit.
   await rpc.setReferenceCodeActive({ kind: "delivery_code", code: deliveryCode, active: false });
   await page.reload();
-  await page.getByRole("button", { name: "Edit" }).click();
+  await press(page, "Edit");
   await expect(field).toContainText(deliveryCode);
   await sheet.getByLabel("Phone").fill("555-0142");
   await closeWith(sheet, "Save");
@@ -39,7 +38,7 @@ test("gives a customer a delivery code, and takes it off again", async ({ page, 
   await expect(page.getByText(deliveryCode, { exact: true })).toBeVisible();
 
   // And taken off.
-  await page.getByRole("button", { name: "Edit" }).click();
+  await press(page, "Edit");
   await expect(field).toContainText(deliveryCode);
   await field.click();
   await page.getByRole("option", { name: "None", exact: true }).click();

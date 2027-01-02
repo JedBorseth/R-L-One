@@ -9,7 +9,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { says } from "./screen.ts";
+import { press, says } from "./screen.ts";
 
 // Wide enough for every column of the job status table: a narrower screen leaves some out.
 test.use({ viewport: { width: 1680, height: 900 } });

@@ -3,6 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
+import { contains, press } from "./screen.ts";
 
 /**
  * A job of several steps shows on every machine it runs on: each place says which step it is and
@@ -78,8 +79,7 @@ test("the planning board marks the current step and moves on when it is finished
   // The printed list says it in words.
   await page.goto(`/planning/work-to?day=${day}&machine=${b}`);
   const { text } = await downloadPdf(page);
-  expect(text).toContain(`Work-to list ${b}`);
-  expect(text).toContain("Step 2/3, current step");
+  contains(text, `Work-to list ${b}`, "Step 2/3, current step");
 });
 
 test("the tablet says which step the machine has, and when it is its turn", async ({
@@ -104,7 +104,7 @@ test("the tablet says which step the machine has, and when it is its turn", asyn
     open.getByRole("region", { name: "Route" }).getByRole("listitem").filter({ hasText: a }),
   ).toContainText("runs before this machine");
   await expect(page.getByRole("heading", { name: "Not its turn yet" })).toBeVisible();
-  await open.getByRole("button", { name: "All jobs" }).click();
+  await press(open, "All jobs");
 
   await rpc.completeOperation({ operationId: ops[0] });
   await expect(job).toContainText("Step 2 of 3, the current step", CATCH_UP);

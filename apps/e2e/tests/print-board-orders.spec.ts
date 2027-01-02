@@ -3,7 +3,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { says } from "./screen.ts";
+import { contains, press, says } from "./screen.ts";
 
 /**
  * Print board orders (Trello cards 67 and 68; OrderlineBOX Board Orders, `PCKp005`): board
@@ -100,15 +100,13 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("1 order to print");
   const doc = (await downloadPdf(page)).text;
-  expect(doc).toContain(`Please quote PO ${stock.poNo} on`);
-  expect(doc).toContain("48 × 96 in");
+  contains(doc, `Please quote PO ${stock.poNo} on`, "48 × 96 in");
   // The line's MSF after its sheets, and the order's total.
-  expect(doc).toContain("120 sheets 3.84");
-  expect(doc).toContain("3.84 MSF");
+  contains(doc, "120 sheets 3.84", "3.84 MSF");
   expect(doc).not.toContain("ft²");
   expect(doc).not.toContain(" mm");
   expect(doc).not.toContain(sheet.partNo);
-  await page.getByRole("button", { name: "Mark 1 printed" }).click();
+  await press(page, "Mark 1 printed");
   await expect(page.getByText("1 order marked printed and locked")).toBeVisible();
 
   // Printed, it leaves the tab for Recently printed.
@@ -116,15 +114,13 @@ test("lists board orders to print on a stock board tab and a job orders tab", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Print board orders");
   await expect(page.getByTestId("board-orders-count-stock")).toBeVisible();
   await expect(row(page, stock.poNo)).toHaveCount(0);
-  await page.getByRole("button", { name: "Recently printed" }).click();
+  await press(page, "Recently printed");
   await expect(row(page, stock.poNo)).toBeVisible();
 
   // Marked printed from the list (sent another way), the job order leaves its tab too.
   await page.getByRole("tab", { name: /^Job orders/ }).click();
-  await page.getByRole("button", { name: "To print" }).click();
-  await row(page, job.poNo)
-    .getByRole("button", { name: `Mark PO ${job.poNo} printed` })
-    .click();
+  await press(page, "To print");
+  await press(row(page, job.poNo), `Mark PO ${job.poNo} printed`);
   await expect(page.getByText(`PO ${job.poNo} marked printed and locked`)).toBeVisible();
   await expect(row(page, job.poNo)).toHaveCount(0);
 });

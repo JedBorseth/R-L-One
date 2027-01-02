@@ -2,7 +2,16 @@ import type { Page } from "@playwright/test";
 import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { addCode, closeWith, customerNamed, newTaxCode } from "./records.ts";
-import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  fillIn,
+  openDialog,
+  openPage,
+  pickAction,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 /**
@@ -25,7 +34,7 @@ async function addCustomer(page: Page, code: string, name: string) {
   await expect(dialog.getByLabel("Code", { exact: true })).toHaveValue(code);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await choose(dialog, "Tax code", tax.label, { exact: true });
-  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await press(dialog, "Add customer");
   return dialog;
 }
 
@@ -131,18 +140,16 @@ test("lists where a customer is, finds it by street or city, and says it is on s
   await expect(page.getByRole("columnheader", { name: "Next follow-up" })).toBeVisible();
   // The whole address is there on hover when the column cuts it off.
   await expect(nearRow.getByTitle(address)).toHaveText(address);
-  await expect(rows.filter({ hasText: far })).toContainText(
-    `9 ZZ Street, ZZ Zedton ${tag}, WA 99999, US`,
-  );
+  await says(rows.filter({ hasText: far }), `9 ZZ Street, ZZ Zedton ${tag}, WA 99999, US`);
   await expect(nearRow).toContainText("On stop");
   await expect(rows.filter({ hasText: far })).not.toContainText("On stop");
 
   // The address sorts by city.
   const header = page.getByRole("columnheader", { name: "Address" });
-  await header.getByRole("button", { name: "Address" }).click();
+  await press(header, "Address");
   await expect(header).toHaveAttribute("aria-sort", "ascending");
   await expect(rows.first()).toContainText(near);
-  await header.getByRole("button", { name: "Address" }).click();
+  await press(header, "Address");
   await expect(header).toHaveAttribute("aria-sort", "descending");
   await expect(rows.first()).toContainText(far);
 
@@ -241,10 +248,7 @@ test("edits and deletes a contact with a position and fax", async ({ page, rpc }
 
   const gone = rowWith(page, "Zzgone");
   await pickAction(gone, "Actions for Zzgone", "Delete");
-  await page
-    .getByRole("dialog", { name: "Delete Zzgone?" })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  await press(page.getByRole("dialog", { name: "Delete Zzgone?" }), "Delete");
   await expect(gone).toHaveCount(0);
   await expect(keep).toHaveCount(1);
 });
@@ -252,8 +256,7 @@ test("edits and deletes a contact with a position and fax", async ({ page, rpc }
 test("flags an account as a cash account for export", async ({ page, rpc }) => {
   const code = testCode();
   await rpc.createCustomer({ code, name: "ZZ Flags Ltd" });
-  await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Flags Ltd" })).toBeVisible();
+  await openPage(page, `/customers/${code}?tab=details`, "ZZ Flags Ltd");
   await expect(page.getByText("Cash account", { exact: true })).toHaveCount(1);
 
   const sheet = await openDialog(page, "Edit", /Edit ZZ Flags Ltd/);
@@ -280,8 +283,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
     marginToPct: 30,
   });
   await rpc.createCustomer({ code, name: "ZZ Coded Ltd" });
-  await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Coded Ltd" })).toBeVisible();
+  await openPage(page, `/customers/${code}?tab=details`, "ZZ Coded Ltd");
 
   const sheet = await openDialog(page, "Edit", /Edit ZZ Coded Ltd/);
   await sheet.getByLabel("Alternate code").fill("ZZ-ALT-9");
@@ -298,7 +300,7 @@ test("sets an account's codes, email invoices and delivery restrictions", async 
   await expect(details).toContainText(`No further contact · ${lapsed}`);
 
   // The sheet opens on what was saved, and a code can be taken off again.
-  await page.getByRole("button", { name: "Edit" }).click();
+  await press(page, "Edit");
   await expect(sheet.getByLabel("No further contact")).toBeChecked();
   await sheet.getByLabel("No further contact").uncheck();
   await expect(sheet.getByLabel("Email invoices")).toBeChecked();
@@ -326,8 +328,7 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
     await addCode(rpc, kind, refCode, description);
   }
   await rpc.createCustomer({ code, name: "ZZ Sourced Ltd", accountType: "prospect" });
-  await page.goto(`/customers/${code}?tab=details`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Sourced Ltd" })).toBeVisible();
+  await openPage(page, `/customers/${code}?tab=details`, "ZZ Sourced Ltd");
 
   // A prospect has the same Edit window as a customer.
   const sheet = await openDialog(page, "Edit", /Edit ZZ Sourced Ltd/, { exact: true });
@@ -340,10 +341,8 @@ test("sets a prospect's area, sector and enquiry source", async ({ page, rpc }) 
   // The record shows them, and the sheet opens on what was saved.
   const details = page.getByRole("tabpanel", { name: "Details" });
   for (const { code: refCode } of tables) await expect(details).toContainText(refCode);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(sheet.getByRole("combobox", { name: "Enquiry source", exact: true })).toContainText(
-    source,
-  );
+  await press(page, "Edit", { exact: true });
+  await says(sheet.getByRole("combobox", { name: "Enquiry source", exact: true }), source);
 });
 
 test("changes an account's code and refuses one another account has", async ({ page, rpc }) => {
@@ -353,19 +352,18 @@ test("changes an account's code and refuses one another account has", async ({ p
   const [code, newCode, taken] = [...codes] as [string, string, string];
   await rpc.createCustomer({ code, name: "ZZ Miskeyed Ltd" });
   await rpc.createCustomer({ code: taken, name: "ZZ Taken Ltd" });
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
+  await openPage(page, `/customers/${code}`, "ZZ Miskeyed Ltd");
 
   const dialog = await openDialog(page, "Change code", "Change account code");
   const field = dialog.getByLabel("New account code");
   // Typed lower-case: the field upper-cases account codes as you type.
   await field.fill(taken.toLowerCase());
   await expect(field).toHaveValue(taken);
-  await dialog.getByRole("button", { name: "Change code" }).click();
+  await press(dialog, "Change code");
   await expect(dialog.getByText("That account code is already taken")).toBeVisible();
 
   await field.fill(newCode);
-  await dialog.getByRole("button", { name: "Change code" }).click();
+  await press(dialog, "Change code");
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Miskeyed Ltd" })).toBeVisible();
 });
@@ -385,16 +383,11 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(opening.getByText("Account opening")).toBeVisible();
 
   // Record the new customer form; the credit application is still missing.
-  await opening
-    .getByRole("listitem", { name: "New customer form" })
-    .getByRole("button", { name: "Mark received" })
-    .click();
+  await press(opening.getByRole("listitem", { name: "New customer form" }), "Mark received");
   const record = page.getByRole("dialog", { name: "New customer form received" });
   await record.getByLabel("Received on").fill(businessToday());
   await closeWith(record, "Record");
-  await expect(opening.getByRole("listitem", { name: "New customer form" })).toContainText(
-    "zz-e2e",
-  );
+  await says(opening.getByRole("listitem", { name: "New customer form" }), "zz-e2e");
 
   const convert = await openDialog(page, "Convert to customer", "Convert to customer");
   await expect(convert.getByRole("note")).toContainText("credit application isn't recorded");
@@ -402,11 +395,11 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await convert.getByLabel("Convert without them").check();
   await convert.getByLabel("New account code (optional)").fill(newCode.toLowerCase());
   // The prospect has no tax code yet: the customer account must have one.
-  await convert.getByRole("button", { name: "Convert" }).click();
+  await press(convert, "Convert");
   await expect(convert.getByText("Pick the customer's tax code")).toBeVisible();
   await choose(convert, "Tax code", tax.label, { exact: true });
   await choose(convert, "Currency", "USD · US dollar", { exact: true });
-  await convert.getByRole("button", { name: "Convert" }).click();
+  await press(convert, "Convert");
 
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
@@ -423,8 +416,7 @@ test("puts a prospect at a pipeline stage and finds it by stage on the list", as
   rpc,
 }) => {
   const code = await customerNamed(rpc, "ZZ Pipeline", { accountType: "prospect" });
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Pipeline ${code}` })).toBeVisible();
+  await openPage(page, `/customers/${code}`, `ZZ Pipeline ${code}`);
 
   const sheet = await openDialog(page, "Edit", /Edit ZZ Pipeline/);
   await choose(sheet, "Stage", "Quoted", { exact: true });
@@ -475,8 +467,7 @@ test("merges a customer entered twice, and the duplicate points at the one that 
   await rpc.createCustomer({ code: kept, name: `ZZ Kept ${kept}` });
   await rpc.createCustomer({ code: usd, name: `ZZ Dollars ${usd}`, currencyCode: "USD" });
   await rpc.createContact({ customerCode: twice, surname: "Zztwice" });
-  await page.goto(`/customers/${twice}`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Twice ${twice}` })).toBeVisible();
+  await openPage(page, `/customers/${twice}`, `ZZ Twice ${twice}`);
 
   const dialog = await openDialog(page, "Merge into…", /^Merge ZZ Twice/);
   const go = dialog.getByRole("button", { name: "Merge customers" });
@@ -518,7 +509,7 @@ test("filters customers by their analysis codes", async ({ page, rpc }) => {
   const row = (code: string) => rowWith(page, code);
   await expect(row(inArea)).toBeVisible();
   await expect(row(elsewhere)).toBeVisible();
-  await page.getByRole("button", { name: "Filter by Area" }).click();
+  await press(page, "Filter by Area");
   await page.getByRole("option", { name: new RegExp(area) }).click();
   await expect(row(elsewhere)).toHaveCount(0);
   await expect(row(inArea)).toBeVisible();

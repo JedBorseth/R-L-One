@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { isRefused, openDialog } from "./screen.ts";
+import { isRefused, openDialog, press } from "./screen.ts";
 
 /**
  * Counts typed on the shop floor and in the office are booked once and never lost: a dropped
@@ -42,7 +42,7 @@ async function batchLine(page: Page, woNo: number) {
   await page.goto("/bookings/batch");
   await expect(async () => {
     await page.getByLabel("Job no.").fill(String(woNo));
-    await page.getByRole("button", { name: "Add job" }).click();
+    await press(page, "Add job");
     await expect(page.getByRole("textbox", { name: `Good, job ${woNo} step 10` })).toBeVisible({
       timeout: 3_000,
     });

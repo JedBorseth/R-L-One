@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith, customerNamed } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, rowWith } from "./screen.ts";
+import { choose, fillIn, isRefused, openDialog, press, rowWith } from "./screen.ts";
 
 // Wide enough for every column: a narrower list leaves out its reference columns.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -44,7 +44,7 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await page.goto(`/prices?customer=${code}`);
   const defaultRow = listRow(page, partNo, "Default");
   await expect(defaultRow).toContainText("$2.000 at any quantity");
-  await defaultRow.getByRole("button", { name: `Deliver-to price for ${partNo}` }).click();
+  await press(defaultRow, `Deliver-to price for ${partNo}`);
 
   const dialog = page.getByRole("dialog", { name: `Deliver-to price for ${partNo}` });
   // It starts from the default bands; an address must be chosen.
@@ -62,7 +62,7 @@ test("sets a deliver-to price from the price list and edits it from the address"
   // The delivery address card opens the same lists.
   await page.goto(`/customers/${code}`);
   await page.getByRole("tab", { name: /Delivery addresses/ }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: `Deliver-to prices for address ${depot.number}` }).click();
+  await press(page, `Deliver-to prices for address ${depot.number}`);
   const prices = page.getByRole("dialog", { name: `Deliver-to prices for ${depotLabel}` });
   const row = rowWith(prices, partNo);
   await expect(row).toContainText("$2.400 at any quantity");
@@ -87,7 +87,7 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
   await page.goto(`/prices?customer=${code}`);
   const depotRow = listRow(page, partNo, depotLabel);
   await expect(depotRow).toContainText("$2.500 at any quantity");
-  await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
+  await press(depotRow, `Margins for ${partNo} ${depotLabel}`);
 
   const dialog = page.getByRole("dialog", { name: new RegExp(`^Margins for ${partNo}`) });
   const margins = dialog.getByRole("table", { name: "Deliver-to margins" });
@@ -97,6 +97,6 @@ test("sets and approves a deliver-to price from its margins (PCKt015a)", async (
   await expect(depotRow).toContainText("$2.600 at any quantity");
 
   // The approval is kept with the list.
-  await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
+  await press(depotRow, `Margins for ${partNo} ${depotLabel}`);
   await expect(dialog).toContainText(/Approved .+ by /);
 });

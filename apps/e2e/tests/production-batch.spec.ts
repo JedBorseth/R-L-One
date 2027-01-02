@@ -6,7 +6,7 @@ import { drawnRow } from "./long-table.ts";
 import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine, newJob, stubPrint } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, fillIn, openDialog } from "./screen.ts";
+import { choose, fillIn, openDialog, openPage, press, says, shows } from "./screen.ts";
 
 /**
  * Batch production bookings (PCKt033), amending a stock receipt (PCKt003), what-if and arrears
@@ -36,14 +36,13 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   const second = await newJob(rpc);
   const { operator } = await operatorFor(rpc, first.code);
 
-  await page.goto("/bookings/batch");
-  await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible();
+  await openPage(page, "/bookings/batch", "Batch bookings");
   // The page renders on the server first: until React hydrates, typing is lost. Adding a job
   // twice adds its lines once, so the first add is simply tried again.
   for (const woNo of [first.woNo, second.woNo]) {
     await expect(async () => {
       await page.getByLabel("Job no.").fill(String(woNo));
-      await page.getByRole("button", { name: "Add job" }).click();
+      await press(page, "Add job");
       await expect(page.getByRole("textbox", { name: `Good, job ${woNo} step 10` })).toBeVisible({
         timeout: 3_000,
       });
@@ -94,13 +93,13 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   expect(booked.status).toBe("in_progress");
 
   // The rest of it, left ticked, completes the step and its job.
-  await page.getByRole("button", { name: `Remove job ${second.woNo} step 10` }).click();
+  await press(page, `Remove job ${second.woNo} step 10`);
   await page.getByLabel("Job no.").fill(String(first.woNo));
-  await page.getByRole("button", { name: "Add job" }).click();
+  await press(page, "Add job");
   await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("550");
   await expect(complete).toBeChecked();
   await expect(page.getByText("50 short of the 1,000 planned.")).toBeVisible();
-  await page.getByRole("button", { name: "Book 1 line" }).click();
+  await press(page, "Book 1 line");
   await expect(page.getByText("Booked 1 line")).toBeVisible();
   expect((await jobOf(rpc, first.woNo)).status).toBe("complete");
 });
@@ -118,8 +117,7 @@ test("amends a stock receipt, and its pallet with it", async ({ page, rpc }) => 
   const dialog = await openDialog(page, "Amend receipt of 1,000");
   await fillIn(dialog, { "Quantity it should be": "940", Reason: "ZZ recount on the pallet" });
   await closeWith(dialog, "Amend receipt");
-  await expect(page.getByText("→ 940")).toBeVisible();
-  await expect(page.getByText(/Amends #\d+/)).toBeVisible();
+  await shows(page, "→ 940", /Amends #\d+/);
   // Amended, it is put right by amending again, not reversed.
   await expect(page.getByRole("button", { name: "Reverse receipt of 1,000" })).toHaveCount(0);
 });
@@ -135,7 +133,7 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   await fillIn(dialog, { Reference: "ZZ artwork v2", Link: "ftp://not-a-share" });
   await dialog.getByLabel("Notes").fill("check the colours");
   await dialog.getByLabel("Remind on job sheet").check();
-  await dialog.getByRole("button", { name: "Add document" }).click();
+  await press(dialog, "Add document");
   // Only web addresses and file shares are kept.
   await expect(dialog.getByRole("alert")).toContainText("the link must start with");
   await dialog.getByLabel("Link").fill("https://example.com/zz-artwork.pdf");
@@ -160,15 +158,13 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const row = await drawnRow(page, machine);
   const dialog = await openDialog(row, `Edit ${machine}`);
-  await dialog.getByRole("button", { name: "Add alternate" }).click();
+  await press(dialog, "Add alternate");
   await choose(dialog, "Alternate 1 machine", `${alternate} · ZZ alternate slotter`);
   await fillIn(dialog, { "Alternate 1 width from": "20", "Alternate 1 width to": "60 1/2" });
   await closeWith(dialog, "Save machine");
 
-  await row.getByRole("button", { name: `Edit ${machine}` }).click();
-  await expect(dialog.getByRole("combobox", { name: "Alternate 1 machine" })).toContainText(
-    alternate,
-  );
+  await press(row, `Edit ${machine}`);
+  await says(dialog.getByRole("combobox", { name: "Alternate 1 machine" }), alternate);
   await expect(dialog.getByLabel("Alternate 1 width to")).toHaveValue("60.5");
 });
 
@@ -200,15 +196,14 @@ async function drag(page: Page, source: Locator, target: Locator) {
 
 test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc }) => {
   const { woNo, machineCode } = await newJob(rpc);
-  await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
-  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  await openPage(page, `/planning?layout=calendar&week=${nextMonday()}`, "Planning");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   const row = page.locator(`tr[data-machine="${machineCode}"]`);
   await expect(row).toBeVisible();
   const cell = row.locator("td[data-day]").filter({ hasNotText: "Closed" }).nth(1);
   const card = cell.getByRole("button", { name: `Job ${woNo} on ${machineCode}`, exact: false });
 
-  await page.getByRole("button", { name: "What if" }).click();
+  await press(page, "What if");
   const banner = page.getByRole("status", { name: "What-if" });
   await expect(banner).toContainText("nothing is saved");
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
@@ -223,14 +218,14 @@ test("tries a move as a what-if, discards it, then saves it", async ({ page, rpc
   await closeWith(banner, "Discard");
   await expect(card).toHaveCount(0);
 
-  await page.getByRole("button", { name: "What if" }).click();
+  await press(page, "What if");
   await drag(
     page,
     drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }),
     cell,
   );
   await expect(banner).toContainText("1 move shown");
-  await banner.getByRole("button", { name: "Save moves" }).click();
+  await press(banner, "Save moves");
   await expect(page.getByText("Saved 1 move to the plan")).toBeVisible();
   await expect(banner).toBeHidden();
   await page.reload();

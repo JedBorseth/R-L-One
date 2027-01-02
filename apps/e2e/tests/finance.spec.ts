@@ -3,7 +3,17 @@ import { addDays, businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith, customerNamed, newTaxCode, priceAndApprove } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  isRefused,
+  openDialog,
+  openPage,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -61,15 +71,13 @@ test("downloads the invoice lines as a CSV file", async ({ page, rpc }) => {
   // Enabled once the page has hydrated: the file is made in the browser.
   await expect(page.getByRole("button", { name: "Download CSV" })).toBeEnabled();
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(/^invoice-lines-.*\.csv$/);
   const csv = await NodeFs.readFile(await download.path(), "utf8");
   expect(csv).toContain("Invoice No,Type,Status,Invoice Date");
   const row = csv.split("\r\n").find((line) => line.startsWith(`${invoiceNo},`));
-  expect(row).toContain(code);
-  expect(row).toContain("ZZ finance boxes");
-  expect(row).toContain("ZZ-PO-OLD");
+  contains(row, code, "ZZ finance boxes", "ZZ-PO-OLD");
 });
 
 test("an invoice posted by mistake is put back, with a reason that is kept", async ({
@@ -202,7 +210,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
     await choose(dialog, "First open period", "June 2010");
     const closes = dialog.getByRole("alert", { name: "Periods this closes" });
     await expect(closes).toContainText("Saving this closes 2 periods: April 2010, May 2010.");
-    await dialog.getByRole("button", { name: "Save and close 2 periods" }).click();
+    await press(dialog, "Save and close 2 periods");
     await expect(dialog.getByText("Type CLOSE to agree to closing")).toBeVisible();
     await dialog.getByLabel("Type CLOSE to agree").fill("close");
     await closeWith(dialog, "Save and close 2 periods");
@@ -252,11 +260,9 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   await page.reload();
   const current = page.getByTestId("current-period");
   await expect(current).toBeVisible();
-  await expect(page.getByTestId("month-end-list")).toContainText(
-    /[1-9][\d,]* pending sales invoice/,
-  );
+  await says(page.getByTestId("month-end-list"), /[1-9][\d,]* pending sales invoice/);
   const before = (await current.locator(".font-mono").first().textContent()) ?? "";
-  await page.getByRole("button", { name: `Close ${monthName(open!.startsOn)}` }).click();
+  await press(page, `Close ${monthName(open!.startsOn)}`);
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText(`Close ${monthName(open!.startsOn)}?`);
   // The pending invoice raised above would go into the next period: said before closing.
@@ -267,7 +273,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
 
   // Its date is in the closed month: the invoice is issued dated today, said before it is saved.
   await page.goto(`/invoices/${pending.invoiceNo}`);
-  await page.getByRole("button", { name: "Issue", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Issue", { exact: true, timeout: 30_000 });
   const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
   const moved = issue.getByRole("status", { name: "Dated in a closed month" });
   await expect(moved).toContainText(`Invoice ${pending.invoiceNo} is dated`);
@@ -275,7 +281,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   // A date typed in the closed month is refused, with the first one allowed.
   await issue.getByLabel("Invoice date").fill(open!.endsOn);
   await expect(issue.getByText("whose figures can't change: use")).toBeVisible();
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue.getByText("is in a closed accounting period")).toBeVisible();
   // One after the last account year has no period to go in, and the dialog says what to do.
   const noPeriod = issue.getByRole("status", { name: "No accounting period" });
@@ -297,7 +303,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
     `Account years up to ${farYear} are needed: create them in Accounting periods`,
   );
   await issue.getByLabel("Invoice date").fill("");
-  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await press(issue, "Issue", { exact: true });
   await expect(issue).toBeHidden();
   const issued = await rpc.getInvoice({ invoiceNo: pending.invoiceNo });
   expect(issued.status).toBe("issued");
@@ -309,7 +315,7 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
   const label = (await current.locator(".font-mono").first().textContent()) ?? "";
   const second = (await readCalendar()).current!;
   const { yearNo, periodNo } = second;
-  await page.getByRole("button", { name: `Close ${monthName(second.startsOn)}` }).click();
+  await press(page, `Close ${monthName(second.startsOn)}`);
   await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
   await rpc.closeAccountingPeriod({ yearNo, periodNo });
   await expect(page.locator('[data-testid="current-period"] .font-mono').first()).not.toHaveText(
@@ -321,13 +327,13 @@ test("makes the calendar, closes a period and opens it again", async ({ page, rp
     .first()
     .textContent();
   await expect(confirm).toContainText(`Close ${monthName(second.startsOn)}?`);
-  await confirm.getByRole("button", { name: "Close period" }).click();
+  await press(confirm, "Close period");
   await expect(confirm.getByRole("alert")).toBeVisible();
-  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await press(confirm, "Cancel");
   await expect(current.locator(".font-mono").first()).toHaveText(after ?? "");
 
   // An Admin opens the last one closed again, with a reason, which the page keeps.
-  await page.getByRole("button", { name: `Reopen ${monthName(second.startsOn)}` }).click();
+  await press(page, `Reopen ${monthName(second.startsOn)}`);
   const reopen = page.getByRole("dialog", { name: `Reopen ${monthName(second.startsOn)}?` });
   await isRefused(reopen, "Reopen period", "Say why");
   const why = `ZZ late freight bill ${customerCode}`;
@@ -351,8 +357,7 @@ test("adds up a period's sales tax, an invoice of two lines once", async ({ page
   await rpc.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
 
   const today = businessDaysFromToday(0);
-  await page.goto(`/finance/sales-tax?from=${today}&to=${today}`);
-  await expect(page.getByRole("heading", { name: "Sales tax", level: 1 })).toBeVisible();
+  await openPage(page, `/finance/sales-tax?from=${today}&to=${today}`, "Sales tax");
   // The tax code is this test's own, so its row is this invoice alone: 5% of $300, not of $600.
   const row = rowWith(page, tax.code);
   await says(row, "$300.00", "$15.00");
@@ -377,9 +382,9 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
 
   await page.goto("/setup/codes?kind=rep");
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await rowWith(page, `ZZ Rep ${rep}`).getByRole("button", { name: "Edit" }).click();
+  await press(rowWith(page, `ZZ Rep ${rep}`), "Edit");
   await page.getByLabel("Commission %").fill("5");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(rowWith(page, `ZZ Rep ${rep}`)).toContainText("Commission 5%");
 
   await page.goto("/reports/sales-by-rep");
@@ -390,7 +395,5 @@ test("shows what each rep sold and their commission, plates left out", async ({ 
   await says(totals, "$1,500.00", "$1,200.00", "5%", "$60.00");
   await totals.getByRole("link", { name: `ZZ Rep ${rep}` }).click();
   const invoices = page.getByRole("table", { name: "Invoices", exact: true });
-  await expect(rowWith(invoices, String(invoiceNo))).toContainText(
-    'ZZ print plates (word "plate")',
-  );
+  await says(rowWith(invoices, String(invoiceNo)), 'ZZ print plates (word "plate")');
 });

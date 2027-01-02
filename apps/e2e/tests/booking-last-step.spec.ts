@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
-import { choose, says } from "./screen.ts";
+import { choose, press, says } from "./screen.ts";
 
 // The job screen loads several RPCs; a cold dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
@@ -53,11 +53,11 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   // Three full pallets: the total no longer matches, and nothing is booked until it does.
   await pallets(1).fill("3");
   await expect(total).toContainText("750 of 1,000");
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book.getByRole("alert")).toContainText("The pallets add up to 750, not 1,000");
 
   // The rest on a second line: two pallets of 125.
-  await stock.getByRole("button", { name: "Add line" }).click();
+  await press(stock, "Add line");
   await expect(pallets(2)).toHaveValue("1");
   await expect(each(2)).toHaveValue("250");
   await pallets(2).fill("2");
@@ -74,7 +74,7 @@ test("books the last step and its goods into stock in one go, on a two-line pall
   if (!(await labels.isChecked())) await labels.click();
 
   // One press books both, then opens the labels for the pallets it made.
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels`));
 
   const job = await rpc.getWorksOrder({ woNo });
@@ -106,7 +106,7 @@ test("books the steps run together with the last one in the same go", async ({ p
   const stock = book.getByRole("region", { name: "Into stock" });
   await stock.getByRole("textbox", { name: "Last-off checked by" }).fill("ZZ");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ photo to follow");
-  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await press(book, "Book", { exact: true });
   await expect(book).toBeHidden();
 
   const job = await rpc.getWorksOrder({ woNo });

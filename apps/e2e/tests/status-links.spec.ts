@@ -1,7 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { customerNamed, priceAndApprove } from "./records.ts";
-import { openDialog, says } from "./screen.ts";
+import { openDialog, press, says } from "./screen.ts";
 
 /** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
 async function newOrder(rpc: Rpc) {
@@ -37,11 +37,11 @@ test("staff send a customer a status link, and revoking it closes the page", asy
 
   const dialog = await openDialog(panel, "New link");
   await expect(dialog).toContainText(`order ${orderNo}`);
-  await dialog.getByRole("button", { name: "Create link" }).click();
+  await press(dialog, "Create link");
   await expect(dialog.getByRole("heading", { name: "Copy the link now" })).toBeVisible();
   const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
   expect(url).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/);
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await press(dialog, "Done");
 
   const links = panel.getByRole("list", { name: "Status links" });
   await expect(links.getByRole("listitem")).toHaveCount(1);
@@ -68,8 +68,8 @@ test("staff send a customer a status link, and revoking it closes the page", asy
     await expect(view.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 
     // Staff revoke it; the customer's link stops working.
-    await panel.getByRole("button", { name: "Revoke" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Revoke link" }).click();
+    await press(panel, "Revoke");
+    await press(page.getByRole("dialog"), "Revoke link");
     await expect(links).toContainText("Revoked");
     await expect(panel.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 
@@ -173,8 +173,8 @@ test("a customer link can be made to never expire", async ({ page, rpc }) => {
   await expect(dialog).toContainText("this customer's open orders");
   await dialog.getByRole("combobox").click();
   await page.getByRole("option", { name: "Never expires" }).click();
-  await dialog.getByRole("button", { name: "Create link" }).click();
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await press(dialog, "Create link");
+  await press(dialog, "Done");
   await expect(panel).toContainText("No expiry");
 });
 
@@ -193,11 +193,9 @@ test("a lost link is replaced: the old one stops working and the new one can be 
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
   let dialog = await openDialog(customerPanel, "New link");
-  await dialog.getByRole("button", { name: "Create link" }).click();
-  await expect(dialog.getByRole("note")).toContainText(
-    "This is the only time the full link is shown",
-  );
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await press(dialog, "Create link");
+  await says(dialog.getByRole("note"), "This is the only time the full link is shown");
+  await press(dialog, "Done");
   const customerLinks = customerPanel.getByRole("list", { name: "Status links" });
   await expect(customerLinks.getByRole("button", { name: "Replace link" })).toBeVisible();
 
@@ -209,20 +207,20 @@ test("a lost link is replaced: the old one stops working and the new one can be 
   const links = panel.getByRole("list", { name: "Status links" });
   await expect(links.getByRole("listitem")).toHaveCount(1);
   await expect(links).toContainText(`/s/${oldToken.slice(0, 6)}`);
-  await links.getByRole("button", { name: "Replace link" }).click();
+  await press(links, "Replace link");
   dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Replace this link?" })).toBeVisible();
   await expect(dialog).toContainText("stops working straight away");
-  await dialog.getByRole("button", { name: "Replace link" }).click();
+  await press(dialog, "Replace link");
   await expect(dialog.getByRole("heading", { name: "Copy the link now" })).toBeVisible();
   await expect(dialog).toContainText("The old link has stopped working");
   const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
   expect(url).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/);
   expect(url).not.toContain(oldToken);
-  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await press(dialog, "Copy link");
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await press(dialog, "Done");
 
   await expect(links.getByRole("listitem")).toHaveCount(2);
   await expect(links.getByRole("listitem").nth(0)).toContainText("Active");

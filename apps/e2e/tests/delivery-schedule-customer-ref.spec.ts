@@ -3,7 +3,7 @@ import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { rowWith, says } from "./screen.ts";
+import { contains, press, rowWith, says } from "./screen.ts";
 
 // Wide enough for every column: a narrower screen leaves Customer ref out first.
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -33,17 +33,16 @@ test("the delivery schedule shows what the customer calls the item, on screen, p
 
   // The CSV keeps every column, whatever the screen had room for.
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const csv = (await readFile((await (await saved).path()) ?? "", "utf8")).replace(/^\uFEFF/, "");
   const lines = csv.trimEnd().split(/\r?\n/);
   expect(lines[0]).toContain(",Customer PO,Customer ref,Item,");
   expect(lines.filter((line) => line.includes(`,PO-${code},${customerRef},`))).toHaveLength(1);
 
   // So does the printed PDF.
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   const pdf = await downloadPdf(page);
-  expect(pdf.text).toContain("Customer ref");
-  expect(pdf.text).toContain(customerRef);
+  contains(pdf.text, "Customer ref", customerRef);
 });
 
 /** An order whose day has passed is what the shipping office most needs to see. */

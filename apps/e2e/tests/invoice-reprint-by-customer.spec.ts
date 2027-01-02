@@ -2,6 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { newTaxCode } from "./records.ts";
+import { contains, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -43,13 +44,11 @@ test("reprints one customer's invoices, on their own or inside a number range", 
   await page.getByPlaceholder("Search customer name or code…").fill(first.code);
   await page.getByRole("option", { name: new RegExp(first.code) }).click();
   await page.getByLabel('Reprint: mark every page "Copy"').check();
-  await page.getByRole("button", { name: "Show invoices" }).click();
+  await press(page, "Show invoices");
   await expect(page).toHaveURL(new RegExp(`customer=${first.code}`));
   await expect(page.getByRole("heading", { name: "1 document to print" })).toBeVisible();
   const doc = (await downloadPdf(page)).text;
-  expect(doc).toContain("ZZ first cartons");
-  expect(doc).toContain(`INVOICE (COPY)`);
-  expect(doc).toContain(`Invoice ${first.invoiceNo} ·`);
+  contains(doc, "ZZ first cartons", `INVOICE (COPY)`, `Invoice ${first.invoiceNo} ·`);
   expect(doc).not.toContain("ZZ second cartons");
 
   // The number range holds both customers' invoices (and anyone else's in between); the

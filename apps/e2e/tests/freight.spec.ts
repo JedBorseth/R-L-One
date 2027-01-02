@@ -3,7 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, rowWith, says } from "./screen.ts";
+import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -42,7 +42,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await expect(method).toContainText("No automatic freight");
     await method.click();
     await page.getByRole("option", { name: "Delivery code price" }).click();
-    await page.getByRole("button", { name: "Save freight settings" }).click();
+    await press(page, "Save freight settings");
     await expect(page.getByText("Freight settings saved")).toBeVisible();
 
     const dialog = await openDialog(page, "New post code", "New post code");
@@ -59,7 +59,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     const create = await openDialog(page, "Create shipment…", "Create BOL");
     const freight = create.getByTestId("despatch-freight");
     await says(freight, "Freight: ZZ freight run", "25.00", `Delivery code ${deliveryCode}`);
-    await freight.getByRole("button", { name: "Change freight" }).click();
+    await press(freight, "Change freight");
     await create.getByLabel("Freight amount").fill("30");
     await restFollows(create, ref);
     await closeWith(create, "Ship and invoice");
@@ -74,7 +74,7 @@ test("proposes freight from the delivery code, and the shipper changes or remove
     await closeWith(edit, "Remove freight");
     await expect(page.getByText("Freight removed")).toBeVisible();
 
-    await page.getByRole("button", { name: "Change freight" }).click();
+    await press(page, "Change freight");
     edit = page.getByRole("dialog", { name: `Freight on BOL ${despatch.despatchNo}` });
     await closeWith(edit, "Work out again");
     await expect(page.getByText("Freight: ZZ freight run · $25.00", { exact: true })).toBeVisible();
@@ -126,7 +126,7 @@ const zoneOnCard = async (page: Page, zone: string, city: string) => {
   const dialog = await openDialog(page, "New freight zone", "New freight zone");
   await choose(dialog, "Zone", `${zone} · ZZ north`);
   await fillIn(dialog, { Minimum: "90", "Standard, row 1": "40" });
-  await dialog.getByRole("button", { name: "Add row" }).click();
+  await press(dialog, "Add row");
   await fillIn(dialog, { "From pallets, row 2": "4", "Standard, row 2": "30", Cities: city });
   await closeWith(dialog, "Save freight zone");
 };
@@ -157,8 +157,8 @@ test("proposes freight on a quote and an order from the zone rate card", async (
       inputs: { ...inputs, piecesPerPallet: 500, columns: { mode: "qty", values: [1000, 2500] } },
     });
     await page.goto(`/quotes/${quote.quoteNo}`);
-    await page.getByRole("button", { name: /^Pallets and freight/ }).click();
-    await page.getByRole("button", { name: "Use this zone" }).click();
+    await press(page, /^Pallets and freight/);
+    await press(page, "Use this zone");
     await expect(page.getByRole("combobox", { name: "Freight zone" })).toHaveValue(zone);
     const freight = page.getByTestId("zone-freight");
     await says(freight, "1,000: $90.00, $0.090 each", "2,500: $150.00, $0.060 each");
@@ -168,18 +168,18 @@ test("proposes freight on a quote and an order from the zone rate card", async (
     const panel = page.locator("section").filter({
       has: page.getByRole("heading", { name: "Charges", exact: true }),
     });
-    await panel.getByRole("button", { name: "Edit charges" }).click({ timeout: 30_000 });
+    await press(panel, "Edit charges", { timeout: 30_000 });
     const charges = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
-    await charges.getByRole("button", { name: "Work out freight" }).click();
+    await press(charges, "Work out freight");
     await charges.getByLabel("Pallets").fill("3");
     // The order ships to the account's own address, which is in no zone.
     await expect(charges).toContainText(/no freight zone|no city or post code/);
     await rpc.updateCustomer({ code, city });
     await page.reload();
-    await panel.getByRole("button", { name: "Edit charges" }).click({ timeout: 30_000 });
-    await charges.getByRole("button", { name: "Work out freight" }).click();
+    await press(panel, "Edit charges", { timeout: 30_000 });
+    await press(charges, "Work out freight");
     await charges.getByLabel("Pallets").fill("3");
-    await charges.getByRole("button", { name: "Add $120.00 freight" }).click();
+    await press(charges, "Add $120.00 freight");
     await expect(charges.getByLabel("Charge 1 description")).toHaveValue("Freight: ZZ north");
     await expect(charges.getByLabel("Charge 1 value")).toHaveValue("120");
     await closeWith(charges, "Save charges");

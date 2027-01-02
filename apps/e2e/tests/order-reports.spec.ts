@@ -4,7 +4,7 @@ import { addDays, businessDaysFromToday, businessToday, shownDate } from "./date
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { rowWith, says } from "./screen.ts";
+import { contains, openPage, press, rowWith, says } from "./screen.ts";
 
 // Several RPCs and five screens; a cold dev server compiles each on its first visit.
 test.describe.configure({ timeout: 180_000 });
@@ -12,7 +12,7 @@ test.describe.configure({ timeout: 180_000 });
 /** Presses Download CSV and returns the file's name and text. */
 async function downloadCsv(page: Page) {
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download CSV" }).click();
+  await press(page, "Download CSV");
   const file = await download;
   return {
     name: file.suggestedFilename(),
@@ -34,13 +34,10 @@ test("outstanding order reports print and export, with routing and customer tota
   await expect(row).toBeVisible();
   await says(row, `ZZ Print ${job.code}`, "1,000", `10 ${job.machineCode}`);
 
-  await page.getByRole("button", { name: "Print" }).click();
+  await press(page, "Print");
   const pdf = await downloadPdf(page);
   expect(pdf.fileName).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.pdf$/);
-  expect(pdf.text).toContain("Outstanding orders");
-  expect(pdf.text).toContain(`PO-${job.code}`);
-  expect(pdf.text).toContain(`${job.orderNo}/1`);
-  expect(pdf.text).toContain("1,000");
+  contains(pdf.text, "Outstanding orders", `PO-${job.code}`, `${job.orderNo}/1`, "1,000");
   await page.keyboard.press("Escape");
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -48,12 +45,11 @@ test("outstanding order reports print and export, with routing and customer tota
   expect(csv.text).toContain(`,PO-${job.code},${job.orderNo}/1,${job.code},ZZ Print ${job.code},`);
   expect(csv.text).toContain(`10 ${job.machineCode}`);
 
-  await page.goto(
+  await openPage(
+    page,
     `/reports/outstanding-orders-by-customer?customerFrom=${job.code}&customerTo=${job.code}`,
+    "Outstanding orders by customer",
   );
-  await expect(
-    page.getByRole("heading", { name: "Outstanding orders by customer", level: 1 }),
-  ).toBeVisible();
   await expect(page.getByRole("cell", { name: `${job.code} ZZ Print ${job.code}` })).toBeVisible();
   // 1,000 at 1.50 outstanding.
   await expect(rowWith(page, /^Total/)).toContainText("1,500.00");
@@ -82,8 +78,7 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
 
   // Wide, so the price and value columns on the right are not folded away.
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.goto(`/po-lines?supplier=${supplier}&unacked=true`);
-  await expect(page.getByRole("heading", { name: "PO order book", level: 1 })).toBeVisible();
+  await openPage(page, `/po-lines?supplier=${supplier}&unacked=true`, "PO order book");
   const row = rowWith(page, line);
   await expect(row).toBeVisible();
   // The line's price, and what it is for.
@@ -126,8 +121,7 @@ test("orders due analysis sums what is due by machine and lists the deliveries b
 }) => {
   const job = await newJob(rpc);
 
-  await page.goto(`/reports/orders-due?customer=${job.code}&by=machine`);
-  await expect(page.getByRole("heading", { name: "Orders due", level: 1 })).toBeVisible();
+  await openPage(page, `/reports/orders-due?customer=${job.code}&by=machine`, "Orders due");
   const summary = page.getByRole("table", { name: "Orders due summary" });
   const machineRow = rowWith(summary, job.machineCode);
   await expect(machineRow).toBeVisible();
@@ -141,7 +135,7 @@ test("orders due analysis sums what is due by machine and lists the deliveries b
 
   // By customer, picking the customer's row lists its deliveries only.
   await page.getByRole("radio", { name: "Customer" }).click();
-  await summary.getByRole("button", { name: `${job.code} ZZ Print ${job.code}` }).click();
+  await press(summary, `${job.code} ZZ Print ${job.code}`);
   await expect(
     page.getByRole("heading", { name: new RegExp(`Deliveries due · ${job.code}`) }),
   ).toBeVisible();

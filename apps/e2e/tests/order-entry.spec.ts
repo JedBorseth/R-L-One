@@ -5,7 +5,17 @@ import { downloadPdf, squashed } from "./pdf-text.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { CARTON, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  contains,
+  fillIn,
+  linksTo,
+  openDialog,
+  pickAction,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 
 async function newAccount(rpc: Rpc, accountType = "customer") {
   const code = testCode();
@@ -39,7 +49,7 @@ const line = (page: Page, n: number) =>
 async function addLine(page: Page, search: string) {
   // The customer list hands focus back as it closes, which would close this one if it were open.
   await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page.getByPlaceholder("Item, part number, their reference or description…").fill(search);
   await page.getByRole("option").filter({ hasText: search }).first().click();
 }
@@ -50,7 +60,7 @@ async function fillLine(page: Page, n: number, quantity: number, dueOn: string) 
 
 /** Saves and returns the order as the server has it. */
 async function enterOrder(page: Page, rpc: Rpc) {
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
   await expect(heading).toBeVisible();
   const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
@@ -82,9 +92,7 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(line(page, 1)).toContainText("$1,500.00");
 
   // What the floor and the customer have to know of the line, and their PO as they sent it.
-  await line(page, 1)
-    .getByRole("button", { name: /price choices/ })
-    .click();
+  await press(line(page, 1), /price choices/);
   await line(page, 1).getByLabel("Exact quantity").check();
   await line(page, 1).getByLabel("Disposable pallets").check();
   await page.getByLabel("Customer's PO file").setInputFiles({
@@ -134,12 +142,10 @@ test("enters a two-line order with different due dates from the order book", asy
   const jobs = order.lines.map((l) => l.worksOrderNo);
 
   // Every line leads to its job, and their sheets print in one run.
-  await expect(page.getByRole("link", { name: String(jobs[0]), exact: true })).toHaveAttribute(
-    "href",
-    `/production/${jobs[0]}`,
-  );
-  await expect(page.getByRole("link", { name: "Print 2 job sheets" })).toHaveAttribute(
-    "href",
+  await linksTo(page, String(jobs[0]), `/production/${jobs[0]}`, { exact: true });
+  await linksTo(
+    page,
+    "Print 2 job sheets",
     new RegExp(`/production/print\\?wos=.*${jobs[0]}.*${jobs[1]}`),
   );
 
@@ -154,11 +160,10 @@ test("enters a two-line order with different due dates from the order book", asy
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
   const ack = (await downloadPdf(page)).text;
-  expect(ack).toContain("ZZPO-100");
-  expect(ack).toContain("Line 1 is for the exact quantity: we ship no more than ordered.");
+  contains(ack, "ZZPO-100", "Line 1 is for the exact quantity: we ship no more than ordered.");
   // Once it has gone out, the order is one press away.
   await expect(page.getByRole("link", { name: "Back to order" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Mark sent" }).click();
+  await press(page, "Mark sent");
   await page.getByRole("link", { name: "Back to order" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(page.getByRole("status", { name: "Next step" })).toContainText(
@@ -211,7 +216,7 @@ test("fills the price below the first break and says so, until one is typed", as
   await expect(line(page, 2).getByRole("note", { name: "Price note" })).toHaveText(
     "This item has no price on file: type one",
   );
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   await expect(line(page, 2).getByRole("alert")).toContainText("Enter a price");
   await line(page, 2).getByLabel("Price each").fill("3");
   const { order } = await enterOrder(page, rpc);
@@ -246,7 +251,7 @@ test("prices a repeat at the break its quantity falls in, and offers the last pr
     "Below the first break of 500: check the price",
   );
   // What it last sold for is there to pick.
-  await line(page, 1).getByRole("button", { name: "Use $1.500 ea" }).click();
+  await press(line(page, 1), "Use $1.500 ea");
   await expect(price).toHaveValue("1.5");
   await expect(line(page, 1)).toContainText("$180.00");
 
@@ -285,12 +290,8 @@ test("prices a repeat order from the customer's bands", async ({ page, rpc }) =>
   // A typed price is the line's own, and can be put back.
   await price.fill("1.3");
   await expect(line(page, 1)).toContainText("Typed price");
-  await line(page, 1)
-    .getByRole("button", { name: /price choices/ })
-    .click();
-  await line(page, 1)
-    .getByRole("button", { name: /Back to \$1\.35/ })
-    .click();
+  await press(line(page, 1), /price choices/);
+  await press(line(page, 1), /Back to \$1\.35/);
   await expect(price).toHaveValue("1.35");
 
   const { order } = await enterOrder(page, rpc);
@@ -317,7 +318,7 @@ test("takes a line below the minimum order value only once it is accepted", asyn
   }).toPass({ timeout: 30_000 });
   await minimum.fill("600");
   await page.getByRole("textbox", { name: "How often they order" }).fill("ZZ monthly");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(page.getByText(`Ordering saved for item ${specNo}`)).toBeVisible();
 
   // From the customer's record.
@@ -325,11 +326,9 @@ test("takes a line below the minimum order value only once it is accepted", asyn
   await page.getByRole("link", { name: "New order" }).click();
   await addLine(page, "ZZ small carton");
   await fillLine(page, 1, 500, businessDaysFromToday(10));
-  await expect(line(page, 1)).toContainText(
-    "$1,000.00 is below the $1,200.00 minimum order value at 500.",
-  );
+  await says(line(page, 1), "$1,000.00 is below the $1,200.00 minimum order value at 500.");
   await says(line(page, 1), "500 is under the item's minimum order of 600.", "Ordered: ZZ monthly");
-  await page.getByRole("button", { name: "Enter order" }).click();
+  await press(page, "Enter order");
   await expect(line(page, 1).getByRole("alert")).toContainText("below its minimum order value");
   await expect(page).toHaveURL(/\/orders\/new/);
 
@@ -372,17 +371,15 @@ test("converts a prospect on its first order and calls a line off", async ({ pag
   await expect(page.getByText(/Convert the prospect to a customer/)).toBeVisible();
   const dialog = await openDialog(page, "Convert to customer");
   await dialog.getByLabel("Convert without them").check();
-  await dialog.getByRole("button", { name: "Convert", exact: true }).click();
+  await press(dialog, "Convert", { exact: true });
   await expect(page.getByText(`${name} is now a customer`)).toBeVisible();
   await expect(page.getByText(/Convert the prospect to a customer/)).toHaveCount(0);
 
   await addLine(page, "ZZ first carton");
   await fillLine(page, 1, 1000, businessDaysFromToday(30));
-  await line(page, 1)
-    .getByRole("button", { name: /Call-offs, line PO/ })
-    .click();
+  await press(line(page, 1), /Call-offs, line PO/);
   const instalment = async (n: number, dueOn: string, quantity: number) => {
-    await line(page, 1).getByRole("button", { name: "Add instalment" }).click();
+    await press(line(page, 1), "Add instalment");
     await line(page, 1).getByLabel(`Due date, call-off ${n}`).fill(dueOn);
     await line(page, 1).getByLabel(`Quantity, call-off ${n}`).fill(String(quantity));
   };
@@ -466,39 +463,37 @@ test("adds lines and a charge to an open order in place, and edits its details",
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("option")).toHaveCount(0);
-  await form.getByRole("button", { name: "Cancel" }).click();
+  await press(form, "Cancel");
   await expect(form).toHaveCount(0);
 
   // Add line, at the foot of the lines, opens the items at once.
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await expect(form).toContainText("Customer PO ZZPO-7");
-  await expect(page.getByRole("option").filter({ hasText: "ZZ first box" })).toContainText(
-    "On this order",
-  );
+  await says(page.getByRole("option").filter({ hasText: "ZZ first box" }), "On this order");
   await page.getByRole("option").filter({ hasText: "ZZ second box" }).click();
   // Due when the rest of the order is.
   await expect(line(page, 2).getByLabel("Due date", { exact: true })).toHaveValue(shownDate(due));
   await fillLine(page, 2, 500, businessDaysFromToday(15));
   await addLine(page, "ZZ third box");
   await line(page, 3).getByLabel("Quantity", { exact: true }).fill("1000");
-  await page.getByRole("button", { name: "Add charge" }).click();
+  await press(page, "Add charge");
   await fillIn(page, { "Charge 1 description": "ZZ printing plate", "Charge 1 value": "120" });
   // 500 at 2.00, 1,000 at 1.50 and the plate.
   await expect(form.getByText("$2,620.00")).toBeVisible();
-  await page.getByRole("button", { name: "Add to order" }).click();
+  await press(page, "Add to order");
 
   await expect(form).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/orders/${order.orderNo}$`));
   await expect(rowWith(page, "ZZ second box")).toContainText("500");
   await expect(page.getByText("ZZ printing plate")).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit order date, delivery and instructions" }).click();
+  await press(page, "Edit order date, delivery and instructions");
   await choose(page, "Deliver to", /ZZ south depot/);
   await page.getByLabel("Special instructions").fill("ZZ use dock 3");
   const placed = businessDaysFromToday(-3);
   await page.getByRole("dialog").getByLabel("Order date").fill(placed);
   await expect(page.getByLabel(/^Re-price the lines as of/)).not.toBeChecked();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(/ZZ south depot/)).toBeVisible();
   await page.getByRole("tab", { name: "Notes, 1" }).click();
@@ -510,7 +505,7 @@ test("adds lines and a charge to an open order in place, and edits its details",
   // The line's flags (PCKt014 Exact Qty?, V on Flats?).
   await page.getByLabel("Exact quantity").check();
   await page.getByLabel("V on flats").check();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await press(page, "Save", { exact: true });
   const described = rowWith(page, "ZZ second box, printed");
   await expect(described).toBeVisible();
   await expect(described).toContainText("Exact quantity · V on flats");
@@ -626,9 +621,7 @@ test("orders the job's board with the order, due on the board required date", as
 
   await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   await fillLine(page, 1, 700, businessDaysFromToday(12));
-  await line(page, 1)
-    .getByRole("button", { name: /Call-offs, line PO, ship-to, board and job options/ })
-    .click();
+  await press(line(page, 1), /Call-offs, line PO, ship-to, board and job options/);
   await line(page, 1).getByLabel("Board required", { exact: true }).fill(boardOn);
   await orderBoardNow(page);
 
@@ -651,9 +644,7 @@ test("says the board ordered with the order has no price, and uses the last one 
   const enter = async () => {
     await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
     await fillLine(page, 1, 700, businessDaysFromToday(12));
-    await line(page, 1)
-      .getByRole("button", { name: /Call-offs, line PO, ship-to, board and job options/ })
-      .click();
+    await press(line(page, 1), /Call-offs, line PO, ship-to, board and job options/);
     await orderBoardNow(page);
     return enterOrder(page, rpc);
   };
@@ -733,7 +724,7 @@ test("dates new lines from the order date and makes a new item without leaving t
   const dialog = await openDialog(page, "New item", "New item");
   await fillIn(dialog, { Description: "ZZ brand new shipper", "Length (in)": "12" });
   await fillIn(dialog, { "Width (in)": "10", "Depth (in)": "8" });
-  await dialog.getByRole("button", { name: "Create item" }).click();
+  await press(dialog, "Create item");
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/orders\/new/);
   // It is set up beside the order, which stays as it was.
@@ -744,17 +735,14 @@ test("dates new lines from the order date and makes a new item without leaving t
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("new-items")).toContainText("is pending");
-  await page
-    .getByTestId("new-items")
-    .getByRole("button", { name: /^Set up / })
-    .click();
+  await press(page.getByTestId("new-items"), /^Set up /);
   const breaks = await openDialog(panel, "Edit price breaks", "Price breaks");
-  await breaks.getByRole("button", { name: "Add break" }).click();
+  await press(breaks, "Add break");
   await fillIn(breaks, { "Break 1 quantity": "250", "Break 1 price": "2.5" });
-  await breaks.getByRole("button", { name: "Save breaks" }).click();
+  await press(breaks, "Save breaks");
   await expect(breaks).toHaveCount(0);
-  await panel.getByRole("button", { name: "Approve" }).click();
-  await page.getByRole("button", { name: "Approve anyway" }).click();
+  await press(panel, "Approve");
+  await press(page, "Approve anyway");
   // Approved, it is the order's second line, ready for its quantity.
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId("new-items")).toHaveCount(0);
@@ -788,7 +776,7 @@ test("sets up a match that isn't approved yet, which then goes on the order", as
   });
 
   await page.goto(`/orders/new?customer=${code}`);
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page
     .getByPlaceholder("Item, part number, their reference or description…")
     .fill("ZZ waiting");
@@ -830,7 +818,7 @@ test("takes an item with Enter, and sells it from stock instead of making it", a
   await expect(line(page, 1)).toContainText("ZZ stocked carton");
   await fillLine(page, 1, 500, businessDaysFromToday(10));
   await expect(line(page, 1)).toContainText("1,000 in stock, held for no job");
-  await line(page, 1).getByRole("button", { name: "Sell from stock" }).click();
+  await press(line(page, 1), "Sell from stock");
   await expect(line(page, 1)).toContainText("no job is raised");
   const { order } = await enterOrder(page, rpc);
   expect(order.lines[0]?.worksOrderNo).toBeNull();

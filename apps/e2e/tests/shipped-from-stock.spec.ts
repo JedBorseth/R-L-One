@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { openDialog } from "./screen.ts";
+import { openDialog, press } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -37,7 +37,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   const next = page.getByRole("status", { name: "Next step" });
   await next.getByRole("link", { name: "Ship this order" }).click({ timeout: 30_000 });
   await expect(page.getByRole("checkbox", { name: `Select line ${orderNo}/1` })).toBeChecked();
-  await page.getByRole("button", { name: "Create shipment…" }).click();
+  await press(page, "Create shipment…");
 
   // Said before it ships, and only for a line that ships in full.
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
@@ -51,7 +51,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   await expect(warning).toHaveCount(0);
   await quantity.fill("1000");
   await expect(warning).toBeVisible();
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
 
   // Nothing is cancelled by itself: the BOL says so, and so do the order and Board to order.
   const bol = page.getByRole("dialog", { name: /^BOL \d+$/ });
@@ -64,7 +64,7 @@ test("shipping from stock says the job is still open, and the BOL cancels it", a
   await page.goto(`/orders/${orderNo}`);
   await expect(stillOpen).toContainText("its board has not been ordered");
   const cancel = await openDialog(stillOpen, `Cancel job ${woNo}`, `Cancel job ${woNo}?`);
-  await cancel.getByRole("button", { name: "Cancel job", exact: true }).click();
+  await press(cancel, "Cancel job", { exact: true });
   await expect(cancel).toBeHidden();
   await expect(stillOpen).toHaveCount(0);
 

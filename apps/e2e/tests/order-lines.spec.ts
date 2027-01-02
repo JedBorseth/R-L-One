@@ -3,7 +3,16 @@ import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine } from "./print-helpers.ts";
 import { CARTON, customerNamed, newTaxCode, orderItem, priceAndApprove } from "./records.ts";
-import { choose, fillIn, openDialog, pickAction, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  fillIn,
+  openDialog,
+  openPage,
+  pickAction,
+  press,
+  rowWith,
+  says,
+} from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -21,8 +30,7 @@ async function approvedSpec(rpc: Rpc, customerCode: string, name: string) {
 }
 
 async function openDespatch(page: Page, orderNo: number) {
-  await page.goto("/despatch");
-  await expect(page.getByRole("heading", { name: "Shipping", level: 1 })).toBeVisible();
+  await openPage(page, "/despatch", "Shipping");
   const search = page.getByPlaceholder("Search lines…");
   await expect(search).toBeVisible();
   await search.fill(String(orderNo));
@@ -51,7 +59,7 @@ async function despatch(
   if (date !== businessToday()) {
     await dialog.getByRole("checkbox", { name: `Use ${shownDate(date)} anyway` }).check();
   }
-  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
+  await press(dialog, "Ship and invoice");
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 }
 
@@ -159,7 +167,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   await reprice.check();
   await expect(dialog.getByText("The customer's price list is not changed.")).toBeVisible();
   await dialog.getByLabel("Reason").fill("ZZ customer cut the run");
-  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await press(dialog, "Save amendment");
 
   await expect(page.getByText("Line 1 amended")).toBeVisible();
   const line = rowWith(page, "ZZ amended carton");
@@ -198,7 +206,7 @@ test("closes the job of a line cut to what has shipped", async ({ page, rpc }) =
   // Fifty it made didn't ship: they go somewhere.
   await expect(dialog.getByRole("button", { name: "Save amendment" })).toBeDisabled();
   await dialog.getByRole("radio", { name: "Keep them as free stock" }).check();
-  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await press(dialog, "Save amendment");
   await expect(page.getByText(`Job ${woNo} was closed with it.`)).toBeVisible();
   const job = await rpc.getWorksOrder({ woNo });
   expect(job.status).toBe("complete");
@@ -217,14 +225,14 @@ test("lines for one item share its price break, and re-price together", async ({
 
   // Another 500 makes 1,000: the new line takes that break, and the first is offered it.
   await page.goto(`/orders/${orderNo}/add-lines`);
-  await page.getByRole("button", { name: "Add line" }).click();
+  await press(page, "Add line");
   await page.getByRole("option").filter({ hasText: "ZZ depot carton" }).click();
   const added = page.getByRole("region", { name: "Line 2", exact: true });
   await fillIn(added, { Quantity: "500", "Due date": due }, { exact: true });
   const others = page.getByRole("list", { name: "Other lines for the same item" });
   await expect(others).toContainText("Line 1 · 500: $2.000 ea → $1.500 ea");
   await expect(page.getByRole("radio", { name: "Re-price it too" })).toBeChecked();
-  await page.getByRole("button", { name: "Add to order" }).click();
+  await press(page, "Add to order");
   // The lines were typed on the order's own page: saved once the form is gone.
   await expect(page.getByRole("form", { name: "Add lines" })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
@@ -234,7 +242,7 @@ test("lines for one item share its price break, and re-price together", async ({
   await pickAction(page, "Actions for line 2", "Cancel line");
   const dialog = page.getByRole("dialog", { name: "Cancel line 2?" });
   await expect(dialog.getByRole("listitem")).toHaveText("Line 1 · 500: $1.500 ea → $2.000 ea");
-  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await press(dialog, "Cancel line");
   await expect(page.getByText("Line 1 was re-priced with it.")).toBeVisible();
   expect(await pricesOf()).toEqual([2]);
 });
@@ -253,12 +261,12 @@ test("opening a line's menu leaves the columns as they were", async ({ page, rpc
   const ordered = lines.getByRole("columnheader", { name: "Ordered" });
   await expect(lines.getByText(/Left out to fit the screen:.*Ordered/)).toBeVisible();
   await expect(ordered).toHaveCount(0);
-  await lines.getByRole("button", { name: "Show them" }).click();
+  await press(lines, "Show them");
   await expect(ordered).toBeVisible();
 
   // The menu draws the page again, which once fitted the table afresh: the column went, and the
   // rows moved under the pointer.
-  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await press(page, "Actions for line 1");
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);

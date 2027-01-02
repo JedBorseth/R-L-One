@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed, orderItem, priceAndApprove } from "./records.ts";
-import { rowWith, says } from "./screen.ts";
+import { press, rowWith, says } from "./screen.ts";
 
 /** A customer with one approved spec and one open order line due a week ago. */
 async function lateOrder(rpc: Rpc, customerPo?: string) {
@@ -82,7 +82,7 @@ test("the status filter and the All orders tab change what is listed", async ({ 
   await page.keyboard.press("Escape");
   await expect(row).toBeVisible();
 
-  await page.getByRole("button", { name: "Reset" }).click();
+  await press(page, "Reset");
   await page.getByRole("tab", { name: "All orders" }).click();
   await expect(page).toHaveURL(/view=all/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);

@@ -2,7 +2,17 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { closeWith, newTaxCode } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  fillIn,
+  isRefused,
+  linksTo,
+  openDialog,
+  press,
+  rowWith,
+  says,
+  shows,
+} from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,7 +49,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   expect((await despatchable(rpc, code))[0]?.outstanding).toBe(400);
 
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  await press(page, "Record return", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
   await expect(dialog).toContainText("600");
   // Nothing entered: refused.
@@ -55,8 +65,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await expect(page).toHaveURL(/\/returns\/\d+$/);
   const returnNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Return ${returnNo}`);
-  await expect(page.getByText("ZZ crushed on the truck")).toBeVisible();
-  await expect(page.getByText("Yes: the order lines reopened")).toBeVisible();
+  await shows(page, "ZZ crushed on the truck", "Yes: the order lines reopened");
   const lines = page.getByRole("table");
   await says(lines, "Back to stock", /#\d+/);
   expect((await despatchable(rpc, code))[0]?.outstanding).toBe(500);
@@ -75,12 +84,12 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await billedAgain.getByRole("link", { name: String(returnNo) }).click();
 
   // Marked as needing no credit, then put back.
-  await page.getByRole("button", { name: "No credit needed…" }).click({ timeout: 30_000 });
+  await press(page, "No credit needed…", { timeout: 30_000 });
   const waive = page.getByRole("dialog", { name: `No credit for return ${returnNo}?` });
   await waive.getByLabel("Why no credit is needed").fill("ZZ settled by phone");
-  await waive.getByRole("button", { name: "No credit needed" }).click();
+  await press(waive, "No credit needed");
   await expect(page.getByText("Not needed: ZZ settled by phone")).toBeVisible();
-  await page.getByRole("button", { name: "Needs a credit after all" }).click();
+  await press(page, "Needs a credit after all");
   await expect(page.getByText("The customer has not been credited")).toBeVisible();
 
   // Credited from the return, against the BOL's invoice.
@@ -107,9 +116,7 @@ test("records a return on a BOL, restocks it, reopens the line and credits it", 
   await stubPrint(page);
   await page.goto(`/returns/${returnNo}/print`);
   await expect(page.getByRole("article", { name: "Returns note" })).toContainText("Damaged");
-  await expect(page.getByRole("article", { name: "Pallet label 1" })).toContainText(
-    "Returned goods",
-  );
+  await says(page.getByRole("article", { name: "Pallet label 1" }), "Returned goods");
 });
 
 test("takes what came back off an invoice not issued yet, and puts it back", async ({
@@ -135,8 +142,9 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
 
   // No job booked the pallet in, so its new load tag is the pallet's own, not one of the job's.
   await page.goto(`/despatches/${despatchNo}`);
-  await expect(page.getByRole("link", { name: "Print its new load tag" })).toHaveAttribute(
-    "href",
+  await linksTo(
+    page,
+    "Print its new load tag",
     new RegExp(`^/stock/load-tags\\?pallets=(%22)?${lines[0]!.pallets[0]!.palletId}(%22)?$`),
   );
 
@@ -145,12 +153,12 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
   const quantity = edit.getByLabel("Quantity, line 1");
   const save = edit.getByRole("button", { name: "Save invoice" });
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Edit", { exact: true, timeout: 30_000 });
   await expect(edit).toContainText(`Goods came back on return ${returnNo}`);
   await quantity.fill("400");
   await save.click();
   await expect(edit.getByRole("alert")).toContainText("no fewer than 500");
-  await edit.getByRole("button", { name: "Take off what came back" }).click();
+  await press(edit, "Take off what came back");
   await expect(quantity).toHaveValue("500");
   await expect(edit.getByLabel("Why the quantity billed changed")).toHaveValue(
     `Goods came back on return ${returnNo}`,
@@ -172,7 +180,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
 
   // Lowered by mistake: put back up to what shipped, with why.
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Edit", { exact: true, timeout: 30_000 });
   await expect(quantity).toHaveValue("500");
   await quantity.fill("601");
   await save.click();
@@ -194,7 +202,7 @@ test("takes what came back off an invoice not issued yet, and puts it back", asy
 test("scraps returned goods, and cancels the return recorded by mistake", async ({ page, rpc }) => {
   const { code, despatchNo } = await shipped(rpc);
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  await press(page, "Record return", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
   await dialog.getByRole("spinbutton").first().fill("25");
   await dialog
@@ -222,7 +230,7 @@ test("scraps returned goods, and cancels the return recorded by mistake", async 
   await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByText("Return cancelled")).toBeVisible();
-  await page.getByRole("button", { name: "Record return" }).click();
+  await press(page, "Record return");
   await expect(dialog.getByRole("spinbutton").first()).toHaveAttribute("aria-valuemax", "600");
 });
 
@@ -234,7 +242,7 @@ test("raises a job to make scrapped goods again, with the return or after", asyn
   const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
   const scrap = async (quantity: string) => {
     await page.goto(`/despatches/${despatchNo}`);
-    await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+    await press(page, "Record return", { timeout: 30_000 });
     await dialog.getByRole("spinbutton").first().fill(quantity);
     await dialog
       .getByRole("combobox", { name: /What happens to/ })
@@ -295,7 +303,7 @@ test("a load that came back whole is credited with its charges", async ({ page, 
 
   // Refused at the door: nobody received it, so nobody has to be named.
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: "Record delivery" }).click({ timeout: 30_000 });
+  await press(page, "Record delivery", { timeout: 30_000 });
   const form = page.getByRole("dialog", { name: `Record the delivery of BOL ${despatchNo}` });
   await form.getByRole("radio", { name: "Refused" }).click();
   await expect(form.getByLabel("Refused by (optional)")).toBeVisible();
@@ -311,7 +319,7 @@ test("a load that came back whole is credited with its charges", async ({ page, 
     lines: [{ despatchLineId: bol.lines[0]!.id, quantity: 200, disposition: "restock" }],
   });
   await page.goto(`/returns/${returnNo}`);
-  await page.getByRole("button", { name: "Credit the return" }).click({ timeout: 30_000 });
+  await press(page, "Credit the return", { timeout: 30_000 });
   const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
   await expect(credit.getByLabel(/^ZZ pallets/)).toHaveValue("2");
   await closeWith(credit, "Raise credit note");
@@ -325,7 +333,7 @@ test("a credit for goods asks whether they came back, and records them scrapped"
 }) => {
   const { despatchNo, invoiceNo } = await shipped(rpc);
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Raise credit note" }).click({ timeout: 30_000 });
+  await press(page, "Raise credit note", { timeout: 30_000 });
   const dialog = page.getByRole("dialog", { name: "Raise credit note" });
   await fillIn(dialog, { "Quantity to credit on line 1": "40", Reason: "ZZ crushed corners" });
   await isRefused(dialog, "Raise credit note", "Say whether the goods came back");
@@ -336,6 +344,6 @@ test("a credit for goods asks whether they came back, and records them scrapped"
 
   // A return on its BOL can take only the rest.
   await page.goto(`/despatches/${despatchNo}`);
-  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  await press(page, "Record return", { timeout: 30_000 });
   await expect(page.getByRole("dialog")).toContainText("40 back on a credit note");
 });

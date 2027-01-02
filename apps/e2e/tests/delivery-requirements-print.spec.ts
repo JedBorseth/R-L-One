@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
-import { rowWith } from "./screen.ts";
+import { contains, press, rowWith } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -19,7 +19,7 @@ test("delivery requirements export as CSV and print as a PDF list", async ({ pag
 
   // Export: every field of the row, as a file Excel opens.
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await press(page, "Export CSV");
   const file = await saved;
   expect(file.suggestedFilename()).toMatch(/^delivery-requirements-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await file.path()) ?? "", "utf8");
@@ -37,7 +37,7 @@ test("delivery requirements export as CSV and print as a PDF list", async ({ pag
 
   // Print: a PDF of the list, every column of the old report, the order value and the filters
   // in words, with none of the screen's tick boxes or buttons.
-  await page.getByRole("button", { name: "Print list" }).click();
+  await press(page, "Print list");
   const pdf = await downloadPdf(page);
   expect(pdf.fileName).toMatch(/^delivery-requirements-\d{4}-\d{2}-\d{2}\.pdf$/);
   for (const heading of [
@@ -51,10 +51,6 @@ test("delivery requirements export as CSV and print as a PDF list", async ({ pag
   ]) {
     expect(pdf.text).toContain(heading);
   }
-  expect(pdf.text).toContain(`Customer: ${code}`);
-  expect(pdf.text).toContain(`${orderNo}/1`);
-  expect(pdf.text).toContain(`PO-${code}`);
-  expect(pdf.text).toContain("$1,500.00");
-  expect(pdf.text).toContain("1,000");
+  contains(pdf.text, `Customer: ${code}`, `${orderNo}/1`, `PO-${code}`, "$1,500.00", "1,000");
   expect(pdf.text).not.toContain("Print list");
 });

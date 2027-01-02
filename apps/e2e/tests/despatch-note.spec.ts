@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
+import { contains } from "./screen.ts";
 
 test("prints a BOL with both addresses, the pallets and signatures", async ({ page, rpc }) => {
   // A made-up ZZ customer's job, booked to stock on two pallets and shipped to a site.
@@ -44,30 +45,23 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   const { fileName, text, pages } = await downloadPdf(page);
   expect(fileName).toMatch(new RegExp(`BOL ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`));
   expect(pages).toHaveLength(1);
-  expect(text).toContain("Bill of lading · packing slip");
-  expect(text).toContain(`BOL no. ${no}`);
+  contains(text, "Bill of lading · packing slip", `BOL no. ${no}`);
   // Sold to the account address, shipped to the site.
   const soldTo = between(text, "SOLD TO", "SHIP TO");
-  expect(soldTo).toContain("1 ZZ Mill Road");
-  expect(soldTo).toContain("Testville BC");
+  contains(soldTo, "1 ZZ Mill Road", "Testville BC");
   const shipTo = between(text, "SHIP TO", "Delivery");
-  expect(shipTo).toContain("9 ZZ Yard");
-  expect(shipTo).toContain("Othertown AB");
+  contains(shipTo, "9 ZZ Yard", "Othertown AB");
   // Who to ask for at the site, and its phone; never their email.
-  expect(shipTo).toContain("Contact: ZZ Dana Dock");
-  expect(shipTo).toContain("Tel. 555-0142");
+  contains(shipTo, "Contact: ZZ Dana Dock", "Tel. 555-0142");
   expect(text).not.toContain("dana@zz-test.example");
-  expect(text).toContain("ZZ dock 4, mornings only");
-  expect(text).toContain("ZZ gate 2");
-  expect(text).toContain("ZZ Haulage");
+  contains(text, "ZZ dock 4, mornings only", "ZZ gate 2", "ZZ Haulage");
   // One line on the job (works order) it was made on: 1,000 ordered, 400 shipped as a part
   // delivery on two pallets.
   expect(text).toContain("JOB #");
   const row = between(text, `PO-${code}`, "Total");
   expect(row).toContain(String(woNo));
   expect(row.trim()).toMatch(/ 1,000 400 Part 600 to follow 2$/);
-  expect(text).toContain("RECEIVED BY");
-  expect(text).toContain("CARRIER");
+  contains(text, "RECEIVED BY", "CARRIER");
   // A despatch note carries no prices.
   expect(text).not.toContain("$");
 
@@ -145,8 +139,7 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   expect(text).not.toContain(`${line.orderNo}/`);
   expect(text).not.toContain("JOB #");
   // The goods, the customer's PO, where they go and the signatures stay.
-  expect(text).toContain("9 ZZ Yard");
-  expect(text).toContain("Contact: ZZ Dana Dock");
+  contains(text, "9 ZZ Yard", "Contact: ZZ Dana Dock");
   expect(text).not.toContain("Buyerson");
   expect(text).not.toContain("dana@zz-test.example");
   expect(between(text, `PO-${code}`, "Total")).toContain("300");

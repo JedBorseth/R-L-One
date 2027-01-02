@@ -11,14 +11,21 @@ const pageOf = (scope: Scope) => ("page" in scope ? scope.page() : scope);
 export const rowWith = (scope: Scope, text: Name) =>
   scope.getByRole("row").filter({ hasText: text });
 
+/** Presses a button. */
+export const press = (
+  scope: Scope,
+  button: Name,
+  { exact = false, ...click }: { exact?: boolean; timeout?: number } = {},
+) => scope.getByRole("button", { name: button, exact }).click(click);
+
 /** Presses `button` and returns the dialog it opens. */
 export async function openDialog(
   scope: Scope,
   button: Name,
   dialog?: Name,
-  { exact = false, ...click }: { exact?: boolean; timeout?: number } = {},
+  how?: Parameters<typeof press>[2],
 ) {
-  await scope.getByRole("button", { name: button, exact }).click(click);
+  await press(scope, button, how);
   return pageOf(scope).getByRole("dialog", dialog === undefined ? {} : { name: dialog });
 }
 
@@ -35,7 +42,7 @@ export async function choose(
 
 /** Opens the menu `button` has, and picks `item` in it. */
 export async function pickAction(scope: Scope, button: Name, item: Name) {
-  await scope.getByRole("button", { name: button }).click();
+  await press(scope, button);
   await pageOf(scope).getByRole("menuitem", { name: item }).click();
 }
 
@@ -52,11 +59,35 @@ export async function fillIn(
 
 /** Presses `button`, which is refused: the alert says `why`. */
 export async function isRefused(scope: Scope, button: Name, why: Name) {
-  await scope.getByRole("button", { name: button }).click();
+  await press(scope, button);
   await expect(scope.getByRole("alert")).toContainText(why);
 }
 
 /** What `part` of the screen says: each of these texts. */
 export async function says(part: Locator, ...texts: ReadonlyArray<Name>) {
   for (const text of texts) await expect(part).toContainText(text);
+}
+
+/** The texts `part` of the screen shows: each can be seen. */
+export async function shows(part: Scope, ...texts: ReadonlyArray<Name>) {
+  for (const text of texts) await expect(part.getByText(text)).toBeVisible();
+}
+
+/** Where a link leads. */
+export const linksTo = (
+  scope: Scope,
+  link: Name,
+  href: Name,
+  { exact = false }: { exact?: boolean } = {},
+) => expect(scope.getByRole("link", { name: link, exact })).toHaveAttribute("href", href);
+
+/** Opens a page and waits for its title. */
+export async function openPage(page: Page, path: string, title: Name) {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+}
+
+/** What a PDF, a CSV file or any other text holds: each of these. */
+export function contains(text: string | undefined, ...parts: ReadonlyArray<string>) {
+  for (const part of parts) expect(text).toContain(part);
 }

@@ -8,7 +8,7 @@ import {
   orderItem,
   priceAndApprove,
 } from "./records.ts";
-import { choose, openDialog, pickAction, rowWith, says } from "./screen.ts";
+import { choose, contains, openDialog, pickAction, press, rowWith, says, shows } from "./screen.ts";
 
 /** A made-up stock sheet with 500 on a pallet. */
 async function stockSheet(rpc: Rpc, code: string) {
@@ -92,7 +92,7 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await expect(panel.getByText("Not a kit")).toBeVisible();
   const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
-  await dialog.getByRole("button", { name: "Add component" }).click();
+  await press(dialog, "Add component");
   await dialog.getByRole("textbox", { name: "Component 2 item" }).fill(String(pad));
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
   await closeWith(dialog, "Save components");
@@ -142,14 +142,13 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await expect(each(1)).toHaveValue("30");
   await expect(pallets(2)).toHaveValue("1");
   await expect(each(2)).toHaveValue("10");
-  await assemble.getByRole("button", { name: "Remove line 2" }).click();
+  await press(assemble, "Remove line 2");
   // Two of 30 and one of 40.
   await pallets(1).fill("2");
-  await assemble.getByRole("button", { name: "Add line" }).click();
+  await press(assemble, "Add line");
   await expect(each(2)).toHaveValue("40");
-  await assemble.getByRole("button", { name: "Assemble" }).click();
-  await expect(page.getByText("Assembled 100 kits")).toBeVisible();
-  await expect(page.getByText(/3 pallets into stock/)).toBeVisible();
+  await press(assemble, "Assemble");
+  await shows(page, "Assembled 100 kits", /3 pallets into stock/);
   await expect(kitPanel).toContainText("100 of 100 kits assembled");
   await expect(page.getByRole("cell", { name: /^3 people/ }).first()).toBeVisible();
   // Every kit is assembled, so the job is complete.
@@ -186,7 +185,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   const dialog = await openDialog(panel, "Add components");
   await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
-  await dialog.getByRole("button", { name: "Add bought-in part" }).click();
+  await press(dialog, "Add bought-in part");
   await page
     .getByPlaceholder(/Search/)
     .last()
@@ -213,7 +212,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   const what = `${partNo} on job ${kitWoNo}`;
   await expect(page.getByRole("spinbutton", { name: `Quantity of ${what}` })).toHaveValue("200");
   await page.getByRole("checkbox", { name: `Order ${what}` }).click();
-  await page.getByRole("button", { name: "Order kit parts" }).click();
+  await press(page, "Order kit parts");
   const raised = page.getByRole("status").filter({ hasText: "Raised:" });
   await expect(raised).toContainText(supplierName);
   await expect(page.getByRole("checkbox", { name: `Order ${what}` })).toHaveCount(0);
@@ -225,8 +224,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await page.goto(`/production/${kitWoNo}/print`);
   const sheet = squashed((await downloadPdf(page)).text);
   // The sheet prints its headings in capitals.
-  expect(sheet).toContain(squashed("KIT COMPONENTS"));
-  expect(sheet).toContain(squashed(partNo));
+  contains(sheet, squashed("KIT COMPONENTS"), squashed(partNo));
   expect(sheet).toMatch(/PO\d+/);
 });
 
@@ -265,9 +263,7 @@ test("proposes a kit's bought-in part on its minimum order, overs and set-up", a
   const price = page.getByRole("spinbutton", { name: `Price of ${what}`, exact: true });
   await expect(quantity).toHaveValue("500");
   await expect(price).toHaveValue("0.33");
-  await expect(rowWith(page, partNo)).toContainText(
-    "Min. order 500 · 10% overs · $40.00 set-up in the price",
-  );
+  await says(rowWith(page, partNo), "Min. order 500 · 10% overs · $40.00 set-up in the price");
   // Buying more spreads the set-up thinner.
   await quantity.fill("1000");
   await expect(price).toHaveValue("0.29");

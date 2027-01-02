@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, closeWith, orderItem, priceAndApprove } from "./records.ts";
-import { fillIn, rowWith } from "./screen.ts";
+import { fillIn, openPage, press, rowWith } from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -41,14 +41,11 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   await settled(page);
   await page.getByLabel("Code", { exact: true }).fill(site);
   await fillIn(page, { Description: "ZZ e2e customer site", "Customer site of": code });
-  await page.getByRole("button", { name: "Save" }).click();
+  await press(page, "Save");
   await expect(rowWith(page, site)).toContainText(`At customer ${code}`);
 
   // Transfer 25 of the 30 to the site.
-  await page.goto(`/stock/customer-locations?customer=${code}`);
-  await expect(
-    page.getByRole("heading", { name: "Customer location inventory", level: 1 }),
-  ).toBeVisible();
+  await openPage(page, `/stock/customer-locations?customer=${code}`, "Customer location inventory");
   const warehouseRow = rowWith(page, "WHSE");
   await expect(warehouseRow).toContainText(partNo);
   const to = page.getByRole("combobox", { name: `Transfer ${partNo} from WHSE to` });
@@ -56,7 +53,7 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   await to.click();
   await page.getByRole("option", { name: new RegExp(`^${site}`) }).click();
   await page.getByLabel(`Quantity of ${partNo} to transfer from WHSE`).fill("25");
-  await page.getByRole("button", { name: "Transfer", exact: true }).click();
+  await press(page, "Transfer", { exact: true });
   const confirm = page.getByRole("alertdialog", { name: "Transfer stock?" });
   await expect(confirm).toContainText(`25 of ${partNo} from WHSE to ${site}`);
   await closeWith(confirm, "Transfer");

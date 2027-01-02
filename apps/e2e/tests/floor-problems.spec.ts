@@ -3,7 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
-import { says } from "./screen.ts";
+import { press, says } from "./screen.ts";
 
 /**
  * Problems from the shop floor (Trello card 118): with a machine's problems off its tablet is
@@ -76,12 +76,12 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await expect(toggle).not.toBeChecked();
     await toggle.click();
     await expect(toggle).toBeChecked();
-    await setup.getByRole("button", { name: "Change who Board alerts" }).click();
+    await press(setup, "Change who Board alerts");
     const who = setup.getByRole("dialog", { name: "Board problems" });
     await who.getByRole("combobox", { name: "Add a person" }).fill(buyerEmail);
-    await who.getByRole("button", { name: "Add", exact: true }).click();
+    await press(who, "Add", { exact: true });
     await expect(who.getByRole("list", { name: "People alerted" })).toBeVisible();
-    await who.getByRole("button", { name: "Save" }).click();
+    await press(who, "Save");
     await expect(who).toHaveCount(0);
     await expect(
       setup.getByRole("table", { name: "Who each kind of problem alerts" }).getByRole("row", {
@@ -95,20 +95,20 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     const clock = page.getByRole("region", { name: "Running timer" });
     await expect(clock.getByRole("heading")).toHaveText("Run");
     const problems = tablet.getByRole("region", { name: "Problems", exact: true });
-    await problems.getByRole("button", { name: "Problem", exact: true }).click({ timeout: 30_000 });
+    await press(problems, "Problem", { exact: true, timeout: 30_000 });
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText(String(woNo));
-    await dialog.getByRole("button", { name: /^Board/ }).click();
-    await dialog.getByRole("button", { name: "Stopped", exact: true }).click();
+    await press(dialog, /^Board/);
+    await press(dialog, "Stopped", { exact: true });
     await dialog
       .getByLabel("Photo of the problem")
       .setInputFiles({ name: "problem.png", mimeType: "image/png", buffer: PHOTO });
     await expect(dialog.getByRole("img", { name: "What will be sent" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Send to the office" }).click();
+    await press(dialog, "Send to the office");
     // The machine stopped: the run's clock is not left counting the breakdown.
     const down = page.getByRole("dialog", { name: "Why is the machine down?" });
     await expect(down).toContainText("The problem is sent.");
-    await down.getByRole("button", { name: "No reason" }).click();
+    await press(down, "No reason");
     await expect(dialog).toHaveCount(0);
     await expect(clock.getByRole("heading")).toContainText("Downtime");
     // The photo is the problem's, not a drawing to run the job from.
@@ -122,16 +122,14 @@ test("an operator reports a board problem with a photo and the buyer answers it"
     await expect(bell).toBeVisible();
     await bell.click();
     const alerts = buyer.getByRole("list", { name: "Notifications" });
-    await expect(alerts.getByRole("button").first()).toContainText(
-      `Problem reported on Job ${woNo}`,
-    );
+    await says(alerts.getByRole("button").first(), `Problem reported on Job ${woNo}`);
     await expect(alerts.getByRole("button").first()).toContainText("Board · machine stopped");
     await alerts.getByRole("button").first().click();
     await expect(buyer).toHaveURL(/\/floor-problems/);
     const answer = buyer.getByRole("dialog", { name: "Board · Machine stopped" });
     await expect(answer.getByRole("img", { name: "What the operator saw" })).toBeVisible();
-    await answer.getByRole("button", { name: "OK to run" }).click();
-    await answer.getByRole("button", { name: "Seen", exact: true }).click();
+    await press(answer, "OK to run");
+    await press(answer, "Seen", { exact: true });
     await expect(answer).toHaveCount(0);
 
     // The operator sees it was seen, by whom, and the reply.

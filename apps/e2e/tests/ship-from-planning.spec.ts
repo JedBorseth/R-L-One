@@ -3,7 +3,7 @@ import { businessToday } from "./dates.ts";
 import { expect, rpcOf, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { openDialog, rowWith, says } from "./screen.ts";
+import { linksTo, openDialog, press, rowWith, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -46,7 +46,7 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
     const trip = page.getByRole("article", { name: `RT-${tripNo}` });
     const planned = trip.getByRole("region", { name: `Order lines planned on RT-${tripNo}` });
     // The Ship button is on the line itself, not one per customer above the lines.
-    await planned.getByRole("button", { name: `Ship order ${ref}` }).click();
+    await press(planned, `Ship order ${ref}`);
 
     // One line to ship: straight to the BOL, with its quantity to change for a part load.
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
@@ -56,10 +56,7 @@ test("ships part of a trip's planned line from the trips day page, onto the trip
 
     // Its BOL opens over the day, which stays where it was.
     const sheet = page.getByRole("dialog", { name: /^BOL \d+$/ });
-    await expect(sheet.getByRole("link", { name: "Print BOL" })).toHaveAttribute(
-      "href",
-      /\/print\?back=%2Ftrips/,
-    );
+    await linksTo(sheet, "Print BOL", /\/print\?back=%2Ftrips/);
     await expect(page).toHaveURL(/\/trips\?/);
     await page.keyboard.press("Escape");
 
@@ -92,7 +89,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     const trip = page.getByRole("article", { name: `RT-${tripNo}` });
 
     // No stops yet: the warning lists the planned line, and the truck can't leave.
-    await trip.getByRole("button", { name: "Truck has left" }).click();
+    await press(trip, "Truck has left");
     const warning = page.getByRole("alertdialog", { name: `RT-${tripNo} has no stops` });
     const lines = warning.getByRole("table", { name: `Lines not shipped on RT-${tripNo}` });
     const row = rowWith(lines, ref);
@@ -102,8 +99,8 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await expect(trip).toContainText("Planned");
 
     // Ship part of it from the warning: the BOL becomes the trip's stop.
-    await trip.getByRole("button", { name: "Truck has left" }).click();
-    await row.getByRole("button", { name: `Ship order ${ref}` }).click();
+    await press(trip, "Truck has left");
+    await press(row, `Ship order ${ref}`);
     await expect(warning).toBeHidden();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
@@ -114,7 +111,7 @@ test("warns before Truck has left while a trip has no stops or lines not shipped
     await expect(trip.getByText("Shipped", { exact: true })).toBeVisible();
 
     // The rest is still not shipped: the warning says so, and the truck can leave anyway.
-    await trip.getByRole("button", { name: "Truck has left" }).click();
+    await press(trip, "Truck has left");
     const rest = page.getByRole("alertdialog", { name: `RT-${tripNo} has lines not shipped` });
     await expect(rowWith(rest, ref)).toContainText("600");
     await closeWith(rest, "Truck has left anyway");
@@ -161,7 +158,7 @@ test("confirms a delivery board card's printed BOL from its Ship button", async 
     has: page.getByRole("button", { name: new RegExp(`^Order ${ref} for `) }),
   });
   await expect(card).toContainText(`BOL D${draft.draftNo}`);
-  await card.getByRole("button", { name: `Ship order ${ref}` }).click();
+  await press(card, `Ship order ${ref}`);
 
   // On a printed BOL, Ship confirms that draft with what was loaded.
   const confirm = page.getByRole("dialog", { name: `Confirm D${draft.draftNo}` });

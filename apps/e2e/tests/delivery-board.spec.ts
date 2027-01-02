@@ -4,7 +4,7 @@ import { drop } from "./drag.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { stubPrint, testCode } from "./print-helpers.ts";
 import { CARTON, customerNamed, priceAndApprove } from "./records.ts";
-import { fillIn, openDialog, pickAction, says } from "./screen.ts";
+import { fillIn, linksTo, openDialog, pickAction, press, says } from "./screen.ts";
 
 test.use({ viewport: { width: 1800, height: 1100 } });
 
@@ -106,7 +106,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc, ne
   const ask = page.getByRole("dialog", { name: `Which trip on ${dayText(day)}?` });
   await expect(ask).toBeVisible();
   await ask.getByLabel(new RegExp(`^Trip \\d+ \\(RT-${trip.tripNo}\\) · `)).check();
-  await ask.getByRole("button", { name: "Move" }).click();
+  await press(ask, "Move");
   await expect(
     page.getByText(
       new RegExp(`^Order ${order} to ${dayText(day)}, Trip \\d+ \\(RT-${trip.tripNo}\\)$`),
@@ -125,7 +125,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc, ne
   const moveDialog = page.getByRole("dialog", { name: `Move order ${order}` });
   await moveDialog.getByLabel("Lane").click();
   await page.getByRole("option", { name: "Hold" }).click();
-  await moveDialog.getByRole("button", { name: "Move" }).click();
+  await press(moveDialog, "Move");
   const hold = page.locator('section[data-delivery-lane="hold"]');
   await expect(card(hold)).toBeVisible();
   await expect(card(onTrip)).toHaveCount(0);
@@ -134,7 +134,7 @@ test("plans a delivery by dragging it onto a day's trip", async ({ page, rpc, ne
   const text = `ZZ pickup 10am ish ${testCode()}`;
   const noteDialog = await openDialog(dayLane, "Add a note", `Note on ${dayText(day)}`);
   await noteDialog.getByLabel("Note").fill(text);
-  await noteDialog.getByRole("button", { name: "Save note" }).click();
+  await press(noteDialog, "Save note");
   const note = dayLane.locator("[data-delivery-note]").filter({ hasText: text });
   await expect(note).toBeVisible();
   await note.hover();
@@ -211,7 +211,7 @@ test("opens from the menu, and puts a waiting delivery on a far-off trip from it
   await expect(onto).toBeInViewport();
   await expect(waiting).toBeInViewport();
 
-  await unscheduled.getByRole("button", { name: `Add to trip: order ${order}` }).click();
+  await press(unscheduled, `Add to trip: order ${order}`);
   await page.getByRole("menuitem", { name: new RegExp(`\\(RT-${trip.tripNo}\\)`) }).click();
   await expect(onto.getByRole("button", { name })).toBeVisible();
   await expect(waiting).toHaveCount(0);
@@ -302,7 +302,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await expect(card).toBeVisible();
 
   // Tags from the list, ticked one right after another: each is saved, none lost to the next.
-  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await press(card, `Tags: order ${order}`);
   const tick = (name: string) => page.getByRole("menuitemcheckbox", { name, exact: true });
   await tick("Morning").click();
   await tick("Blind ship").click();
@@ -316,7 +316,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   await page.reload();
   await says(card, "Morning", "Blind ship");
   await expect(card).not.toContainText("Rush");
-  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await press(card, `Tags: order ${order}`);
   await tick("Blind ship").click();
   await page.keyboard.press("Escape");
   await expect(card).not.toContainText("Blind ship");
@@ -325,35 +325,35 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   const tagName = `ZZ Dock ${testCode()}`;
   const tagsDialog = await openDialog(page, "Tags", "Delivery board tags", { exact: true });
   await tagsDialog.getByLabel("New tag name").fill(tagName);
-  await tagsDialog.getByRole("button", { name: "Add tag" }).click();
+  await press(tagsDialog, "Add tag");
   await expect(tagsDialog.getByLabel(`Tag name: ${tagName}`)).toBeVisible();
-  await tagsDialog.getByRole("button", { name: "Done" }).click();
-  await card.getByRole("button", { name: `Tags: order ${order}` }).click();
+  await press(tagsDialog, "Done");
+  await press(card, `Tags: order ${order}`);
   await page.getByRole("menuitemcheckbox", { name: tagName }).click();
   await page.keyboard.press("Escape");
   await expect(card).toContainText(tagName);
-  await page.getByRole("button", { name: "Tags", exact: true }).click();
-  await tagsDialog.getByRole("button", { name: `Remove tag ${tagName}` }).click();
-  await tagsDialog.getByRole("button", { name: "Remove from every card" }).click();
+  await press(page, "Tags", { exact: true });
+  await press(tagsDialog, `Remove tag ${tagName}`);
+  await press(tagsDialog, "Remove from every card");
   await expect(tagsDialog.getByLabel(`Tag name: ${tagName}`)).toHaveCount(0);
-  await tagsDialog.getByRole("button", { name: "Done" }).click();
+  await press(tagsDialog, "Done");
   await expect(card).not.toContainText(tagName);
   await expect(card).toContainText("Morning");
 
   // A delivery window, with a note.
-  await card.getByRole("button", { name: `Appointment: order ${order}` }).click();
+  await press(card, `Appointment: order ${order}`);
   const appt = page.getByRole("dialog", { name: `Appointment for order ${order}` });
   await appt.getByLabel("Delivery window").click();
   await fillIn(appt, { From: "08:00", To: "12:00", Note: "ZZ dock 4" }, { exact: true });
-  await appt.getByRole("button", { name: "Save appointment" }).click();
+  await press(appt, "Save appointment");
   await says(card, "Appt 8:00–12:00", "ZZ dock 4");
 
   // Print BOL: makes the BOL (a draft note), opens it to print, and comes back to this board.
   const make = await openDialog(card, `Print BOL: order ${order}`, `Print BOL for order ${order}`);
-  await make.getByRole("button", { name: "Make BOL and print" }).click();
+  await press(make, "Make BOL and print");
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print\?back=/);
   await expect(page.getByRole("link", { name: "Delivery board" })).toBeVisible();
-  await page.getByRole("button", { name: "Print", exact: true }).click();
+  await press(page, "Print", { exact: true });
   await expect(page).toHaveURL(/\/trips\/schedule\?/);
   await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
   await expect(card.getByRole("button", { name: `Reprint BOL: order ${order}` })).toBeVisible();
@@ -381,7 +381,7 @@ test("tags a delivery, sets its delivery window, and prints its BOL back on the 
   expect(fit).toEqual({ outside: [], sideBySide: true, overflowing: false });
 
   // Reprint, then Back without printing: the same board again.
-  await card.getByRole("button", { name: `Reprint BOL: order ${order}` }).click();
+  await press(card, `Reprint BOL: order ${order}`);
   await expect(page).toHaveURL(/\/despatches\/drafts\/\d+\/print/);
   await page.getByRole("link", { name: "Delivery board" }).click();
   await expect(page).toHaveURL(new RegExp(`week=${nextWeek}`));
@@ -431,13 +431,13 @@ test("adds a trip and a courier trip to a day, picks a card's trip, and moves it
   await pickAction(courier, `Actions: ${courierName}`, "Carrier…");
   const carrierDialog = page.getByRole("dialog", { name: `${courierName} on ${dayText(day)}` });
   await carrierDialog.getByLabel("Carrier").fill(carrier);
-  await carrierDialog.getByRole("button", { name: "Save" }).click();
+  await press(carrierDialog, "Save");
   await expect(courier).toContainText(carrier);
 
   // The card's Trip picker: onto our trip without the move dialog, then onto the courier.
   const pickTrip = async (from: Locator, name: RegExp) => {
     await card(from).hover();
-    await from.getByRole("button", { name: `Actions: order ${order}` }).click();
+    await press(from, `Actions: order ${order}`);
     await page.getByRole("menuitemradio", { name }).click();
   };
   await pickTrip(page.locator('section[data-delivery-lane="unscheduled"]'), new RegExp(truckName));
@@ -519,7 +519,7 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   });
   await noteDialog.getByLabel("Note").fill(text);
   await noteDialog.getByRole("radio", { name: "Blue" }).check();
-  await noteDialog.getByRole("button", { name: "Save note" }).click();
+  await press(noteDialog, "Save note");
   const note = onTrip.locator("[data-delivery-note]").filter({ hasText: text });
   await expect(note).toHaveAttribute("data-note-colour", "blue");
   const order = () =>
@@ -543,13 +543,13 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
 
   // Recoloured from the note itself.
   await note.hover();
-  await note.getByRole("button", { name: "Actions: note" }).click();
+  await press(note, "Actions: note");
   await page.getByRole("menuitemradio", { name: "Green" }).click();
   await expect(note).toHaveAttribute("data-note-colour", "green");
 
   // Send to Google Maps: the plant, the trip's stop on the map, and the one with no address
   // named as skipped.
-  await onTrip.getByRole("button", { name: `Send ${tripName} to Google Maps` }).click();
+  await press(onTrip, `Send ${tripName} to Google Maps`);
   const maps = page.getByRole("menuitem", { name: "Open in Google Maps" });
   await expect(maps).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/);
   await expect(maps).toHaveAttribute("href", /49\.100000,-122\.300000/);
@@ -559,10 +559,7 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   // The trip's own page sends its planned lines too, not only the plant (Trello card 82).
   await page.goto(`/trips?date=${day}&trip=${trip.tripNo}`);
   const card = page.getByRole("article").filter({ hasText: `RT-${trip.tripNo}` });
-  await expect(card.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
-    "href",
-    /waypoints=49\.100000,-122\.300000/,
-  );
+  await linksTo(card, "Open in Google Maps", /waypoints=49\.100000,-122\.300000/);
   await expect(card.locator("[data-maps-skipped]")).toContainText(`ZZ Delivery ${second.code}`);
 
   // The Trips tab: the note sits in the trip's column, and one is added there too.
@@ -572,7 +569,7 @@ test("drags notes among a trip's cards, colours them, and sends the trip to Goog
   const secondNote = `ZZ ring ahead ${testCode()}`;
   const tabDialog = await openDialog(column, "Add a note", /^Note on /);
   await tabDialog.getByLabel("Note").fill(secondNote);
-  await tabDialog.getByRole("button", { name: "Save note" }).click();
+  await press(tabDialog, "Save note");
   const added = column.locator("[data-delivery-note]").filter({ hasText: secondNote });
   await expect(added).toHaveAttribute("data-note-colour", "yellow");
   await expect(

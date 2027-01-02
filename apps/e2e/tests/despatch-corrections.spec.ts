@@ -3,7 +3,7 @@ import { between, downloadPdf } from "./pdf-text.ts";
 import { newJob, stubPrint } from "./print-helpers.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { addCode, closeWith, newTaxCode } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import { choose, contains, fillIn, isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -72,7 +72,7 @@ test("explains that a shipment whose invoice is issued stands, and points to a c
   await expect(dialog).toContainText("Raise a credit note on the invoice");
   await expect(dialog.getByRole("link", { name: String(invoiceNo) })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel BOL" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await press(dialog, "Back", { exact: true });
   await expect(dialog).toBeHidden();
 });
 
@@ -89,26 +89,24 @@ test("adds and corrects an order's charges without adding a line", async ({ page
   await expect(panel).toContainText("No extra charges.");
 
   let dialog = await openDialog(panel, "Edit charges", `Charges on order ${orderNo}`);
-  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await press(dialog, "Add charge");
   await dialog.getByLabel("Charge 1 description").fill("ZZ print plates");
   await isRefused(dialog, "Save charges", 'Enter the value of "ZZ print plates"');
   await dialog.getByLabel("Charge 1 value").fill("120");
-  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await press(dialog, "Add charge");
   await fillIn(dialog, { "Charge 2 description": "ZZ pallets", "Charge 2 value": "15" });
   await dialog.getByLabel("Charge 2 every shipment").check();
   await closeWith(dialog, "Save charges");
   await says(panel, "ZZ print plates", "$120.00");
-  await expect(panel.getByRole("listitem").filter({ hasText: "ZZ pallets" })).toContainText(
-    "Every shipment",
-  );
+  await says(panel.getByRole("listitem").filter({ hasText: "ZZ pallets" }), "Every shipment");
 
   // Correct the plates and drop the pallets.
-  await panel.getByRole("button", { name: "Edit charges" }).click();
+  await press(panel, "Edit charges");
   dialog = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
   await dialog.getByLabel("Charge 1 value").fill("135.5");
-  await dialog.getByRole("button", { name: "Remove charge 2" }).click();
+  await press(dialog, "Remove charge 2");
   // A charge item fills its name and usual price.
-  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await press(dialog, "Add charge");
   await choose(dialog, "Charge 2 type", `ZZ die ${item}`);
   await expect(dialog.getByLabel("Charge 2 description")).toHaveValue(`ZZ die ${item}`);
   await expect(dialog.getByLabel("Charge 2 value")).toHaveValue("85");
@@ -216,7 +214,7 @@ test("prints each line's order and PO on a shipment of two orders, the due date 
   const instructions = `ZZ cheques payable to RL Packaging, ref ${job.code}`;
   await page.goto("/setup/company");
   await page.getByLabel("How to pay").fill(instructions);
-  await page.getByRole("button", { name: "Save company details" }).click();
+  await press(page, "Save company details");
   await expect(page.getByText("Company details saved")).toBeVisible();
   const company = { name: await page.getByLabel("Company name").inputValue() };
 
@@ -231,11 +229,9 @@ test("prints each line's order and PO on a shipment of two orders, the due date 
   const doc = (await downloadPdf(page)).text;
   // Each line names its own PO and order.
   expect(doc).toContain(`Your PO PO-${job.code} · Our order ${job.orderNo}`);
-  expect(doc).toContain(`Your PO ZZ-PO-TWO · Our order ${second.order.orderNo}`);
-  expect(doc).toContain("Due");
+  contains(doc, `Your PO ZZ-PO-TWO · Our order ${second.order.orderNo}`, "Due");
   const remit = between(doc, "REMIT TO", "Goods");
-  expect(remit).toContain(company.name);
-  expect(remit).toContain(instructions);
+  contains(remit, company.name, instructions);
   expect(remit).toMatch(/Payment due by .+, quoting invoice/);
 
   // The despatch note says where the goods came from.
@@ -264,5 +260,5 @@ test("warns before shipping to an account put on stop after the list loaded", as
   const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog.getByRole("alert").first()).toContainText("is on stop");
   await expect(dialog.getByRole("button", { name: "Ship and invoice" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await press(dialog, "Cancel");
 });

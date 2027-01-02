@@ -2,7 +2,7 @@ import { businessToday } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { isRefused, openDialog, rowWith, says } from "./screen.ts";
+import { isRefused, openDialog, press, rowWith, says } from "./screen.ts";
 import { testDate } from "./transport-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -28,24 +28,22 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   // Ready: marking it emails nobody. Someone sends the message, or copies it.
   await page.goto(`/despatches/${despatchNo}`);
   const pickup = page.getByRole("region", { name: "Customer pickup" });
-  await pickup.getByRole("button", { name: "Ready for pickup" }).click({ timeout: 30_000 });
+  await press(pickup, "Ready for pickup", { timeout: 30_000 });
   const message = page.getByRole("dialog", { name: /^Tell .+ it is ready$/ });
   await expect(message.getByLabel("Message")).toHaveValue(
     new RegExp(`is ready for pickup[\\s\\S]*Please quote BOL ${despatchNo}`),
   );
   await expect(message.getByRole("button", { name: "Copy message" })).toBeVisible();
   await message.getByRole("textbox", { name: "To", exact: true }).fill("zz.dock@example.com");
-  await message.getByRole("button", { name: "Send email" }).click();
+  await press(message, "Send email");
   // The browser tests have no mail keys (docs/email.md): the attempt is kept, and says so.
   await expect(message.getByRole("alert")).toContainText("Not sent: email isn't set up here");
   await closeWith(message, "Cancel");
   await expect(pickup).toContainText("Ready for pickup since");
-  await expect(pickup.getByRole("list", { name: "Emails" })).toContainText(
-    "Email not sent: zz.dock@example.com",
-  );
+  await says(pickup.getByRole("list", { name: "Emails" }), "Email not sent: zz.dock@example.com");
 
   // The customer signs on the screen for a load that is 50 short.
-  await page.getByRole("button", { name: "Record delivery" }).click();
+  await press(page, "Record delivery");
   const form = page.getByRole("dialog", { name: `Record the delivery of BOL ${despatchNo}` });
   await form.getByRole("radio", { name: "Short" }).click();
   await form.getByLabel("Received by").fill("ZZ Picker");
@@ -72,14 +70,12 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(rowWith(page, String(despatchNo))).toContainText("ZZ one bundle missing");
   await page.goto(`/invoices/${invoiceNo}`);
   const warning = page.getByRole("note", { name: "Delivery warning" });
-  await expect(warning).toContainText(
-    `BOL ${despatchNo} was delivered short: ZZ one bundle missing`,
-  );
+  await says(warning, `BOL ${despatchNo} was delivered short: ZZ one bundle missing`);
   await warning.getByRole("link", { name: `BOL ${despatchNo}` }).click();
 
   const problem = page.getByRole("region", { name: "Delivery problem" });
   // The customer complains of it: the complaint starts with what the delivery record says.
-  await problem.getByRole("button", { name: "Raise complaint" }).click({ timeout: 30_000 });
+  await press(problem, "Raise complaint", { timeout: 30_000 });
   const raise = page.getByRole("dialog", { name: "Raise a complaint" });
   await expect(raise.getByLabel("BOL")).toHaveValue(String(despatchNo));
   await expect(raise.getByLabel("Notes")).toHaveValue("Short: ZZ one bundle missing");
@@ -87,9 +83,9 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
   await expect(raise).toBeHidden();
   // The invoice isn't issued yet, so it is lowered to what was counted at the door.
   await page.goto(`/invoices/${invoiceNo}`);
-  await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 30_000 });
+  await press(page, "Edit", { exact: true, timeout: 30_000 });
   const edit = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
-  await edit.getByRole("button", { name: "Bill what arrived" }).click();
+  await press(edit, "Bill what arrived");
   await expect(edit.getByLabel("Quantity, line 1")).toHaveValue("200");
   await expect(edit.getByLabel("Why the quantity billed changed")).toHaveValue(
     /ZZ one bundle missing/,
@@ -107,10 +103,10 @@ test("a pickup is marked ready, signed for short, and warned about until it is d
     quantityReason: "ZZ the bundle turned up",
   });
   await page.reload();
-  await problem.getByRole("button", { name: "Nothing more needed…" }).click({ timeout: 30_000 });
+  await press(problem, "Nothing more needed…", { timeout: 30_000 });
   const close = page.getByRole("dialog", { name: `Nothing more needed for BOL ${despatchNo}?` });
   await close.getByLabel("Why no return or credit is needed").fill("ZZ bundle sent since");
-  await close.getByRole("button", { name: "Close the problem" }).click();
+  await press(close, "Close the problem");
   await expect(problem).toContainText("nothing more needed (ZZ bundle sent since)");
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(invoiceNo));
@@ -162,7 +158,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     );
     const issue = await openDialog(page, "Issue", undefined, { exact: true });
     await expect(issue).toContainText(`BOL ${despatchNo} was not delivered`);
-    await issue.getByRole("button", { name: "Cancel" }).click();
+    await press(issue, "Cancel");
 
     // Everything shipped and nothing arrived: the order says that, not that it is complete.
     await page.goto(`/orders/${orderNo}`);
@@ -170,9 +166,7 @@ test("a load that came back is warned about on its invoice, and its order says i
     await expect(owed).toContainText(
       `BOL ${despatchNo} was not delivered: 0 of 1,000 delivered, 1,000 outstanding.`,
     );
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(
-      "Shipped, not all delivered",
-    );
+    await says(page.getByRole("heading", { level: 1 }), "Shipped, not all delivered");
     await expect(page.getByText("100% shipped, 1,000 not delivered")).toBeVisible();
     // So does the order book.
     const listed = rowWith(page, String(orderNo));

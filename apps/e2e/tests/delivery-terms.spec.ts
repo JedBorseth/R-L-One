@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { downloadPdf } from "./pdf-text.ts";
 import { newJob } from "./print-helpers.ts";
 import { closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, says } from "./screen.ts";
+import { choose, contains, fillIn, openDialog, press, says } from "./screen.ts";
 import { restFollows } from "./shipping-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
@@ -40,7 +40,7 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   const dialog = await openDialog(page, "Create shipment…", "Create BOL");
   await expect(dialog).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
-  await dialog.getByRole("button", { name: "Change" }).click();
+  await press(dialog, "Change");
   await choose(dialog, "Delivery method", "Carrier", { exact: true });
   await dialog.getByRole("textbox", { name: "Carrier", exact: true }).fill("ZZ Freightways");
   await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
@@ -67,7 +67,6 @@ test("a customer's delivery terms go onto its shipment, which can go another way
   // The BOL prints how it goes, the freight terms and the call-ahead.
   await page.goto(`/despatches/${despatch!.despatchNo}/print`);
   const { text } = await downloadPdf(page);
-  expect(text).toContain("Delivery Customer pickup");
-  expect(text).toContain("Freight Collect");
+  contains(text, "Delivery Customer pickup", "Freight Collect");
   expect(text).toContain("Call ahead: Ring the ZZ dock 30 min out");
 });

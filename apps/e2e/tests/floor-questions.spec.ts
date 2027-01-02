@@ -3,7 +3,7 @@ import { fillMoment } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { choose, openDialog } from "./screen.ts";
+import { choose, contains, openDialog, press, says } from "./screen.ts";
 
 /**
  * What the machine's tablet asks before it books something that can't be right: a count past
@@ -58,19 +58,18 @@ test("a count above what came from the machine before is asked about, and booked
   // What came is offered once the route is read, which the question needs too.
   await expect(dialog.getByRole("button", { name: "All 46 that came" })).toBeVisible();
   await dialog.getByRole("textbox", { name: "Good" }).fill("60");
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await press(dialog, "Stop and book");
   await expect(dialog.getByRole("alert")).toContainText(
     `That makes 60 here, more than the 46 that came from ${first.machineCode}. Is it right?`,
   );
   // It does not book without an answer, and the answer and the buttons are all in reach.
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await press(dialog, "Stop and book");
   await expect(dialog.getByRole("alert")).toBeInViewport();
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(1);
-  await dialog.getByRole("button", { name: "The supervisor said yes" }).click();
+  await press(dialog, "The supervisor said yes");
   await closeWith(dialog, "Stop and book");
   const booked = (await jobOf(rpc, woNo)).bookings.find((b) => b.goodQty === 60);
-  expect(booked?.notes).toContain("more than the 46");
-  expect(booked?.notes).toContain("The supervisor said yes.");
+  contains(booked?.notes, "more than the 46", "The supervisor said yes.");
 });
 
 test("a setup clock left running is asked about before its time is booked", async ({
@@ -91,7 +90,7 @@ test("a setup clock left running is asked about before its time is booked", asyn
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(0);
 
   // Put right on the keypad: the first key starts each number over.
-  await dialog.getByRole("button", { name: "0", exact: true }).click();
+  await press(dialog, "0", { exact: true });
   const minutes = dialog.getByRole("textbox", { name: "Minutes" });
   await minutes.tap();
   // A real key and then the keypad are one number.
@@ -150,13 +149,13 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   const question = dialog.getByRole("alert");
 
   // A year back is no start at all; yesterday's might be.
-  await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
+  await press(row, "Correct", { timeout: 30_000 });
   await fillMoment(dialog, "Started at", typed(hoursAgo(365 * 24)));
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(question).toContainText("hours ago: check the date and the year");
   await fillMoment(dialog, "Started at", typed(hoursAgo(20)));
   await expect(dialog).toContainText(/The clock then reads 20 h/);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(question).toContainText(/That is 20 h.* of setup/);
   // The question is about that date: it goes with it, and so does the time the clock would read.
   await dialog.getByLabel("Started at").fill("13/45");
@@ -165,37 +164,33 @@ test("the office is asked before a clock is made, or booked, far too long", asyn
   await expect(dialog).not.toContainText("The clock then reads");
   await fillMoment(dialog, "Started at", typed(hoursAgo(20)));
   await expect(dialog).toContainText(/The clock then reads 20 h/);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(question).toContainText(/That is 20 h.* of setup/);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(dialog).toBeVisible();
-  await question.getByRole("button", { name: "Yes, save it" }).click();
+  await press(question, "Yes, save it");
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("left running?");
 
   // Stopping it says what it books, and asks; a stop next year is refused.
-  await row.getByRole("button", { name: "Stop" }).click();
-  await expect(dialog.getByRole("status", { name: "Time on the clock" })).toContainText(
-    /^Books 20 h/,
-  );
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await press(row, "Stop");
+  await says(dialog.getByRole("status", { name: "Time on the clock" }), /^Books 20 h/);
+  await press(dialog, "Stop and book");
   await expect(question).toContainText(/That is 20 h.* of setup/);
   await fillMoment(dialog, "Stopped at", typed(hoursAgo(-365 * 24)));
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await press(dialog, "Stop and book");
   await expect(question).toContainText("cannot stop in the future");
   // A date it can't read: what was said of the one before goes, and no time is shown for it.
   await dialog.getByLabel("Stopped at").fill("13/45");
   await expect(question).toBeHidden();
   await expect(dialog.getByRole("status", { name: "Time on the clock" })).toBeHidden();
-  await dialog.getByRole("button", { name: "Stop and book" }).click();
+  await press(dialog, "Stop and book");
   await expect(question).toContainText("There is no month 13");
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(0);
 
   // It really ended an hour after it started.
   await fillMoment(dialog, "Stopped at", typed(hoursAgo(19)));
-  await expect(dialog.getByRole("status", { name: "Time on the clock" })).toContainText(
-    /^Books 1 h/,
-  );
+  await says(dialog.getByRole("status", { name: "Time on the clock" }), /^Books 1 h/);
   await closeWith(dialog, "Stop and book");
   const { bookings } = await jobOf(rpc, woNo);
   expect(bookings.reduce((sum, b) => sum + b.setupHours, 0)).toBeCloseTo(1, 1);
@@ -214,9 +209,9 @@ test("a start put back over hours already booked there is asked about", async ({
   await page.goto(`/production/${woNo}`);
   const row = page.getByRole("listitem", { name: `${step.machineCode}, job ${woNo}` });
   const dialog = page.getByRole("dialog");
-  await row.getByRole("button", { name: "Correct" }).click({ timeout: 30_000 });
+  await press(row, "Correct", { timeout: 30_000 });
   await fillMoment(dialog, "Started at", typed(hoursAgo(1.5)));
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await press(dialog, "Save", { exact: true });
   await expect(dialog.getByRole("alert")).toContainText(
     `counted after that start, on job ${woNo}: those hours would be booked twice.`,
   );
@@ -238,14 +233,14 @@ test("work made before its job was raised, or for more than a day, is asked abou
   // A part of the run: nothing goes to stock with it.
   await dialog.getByRole("checkbox", { name: "Operation complete" }).click();
   await dialog.getByLabel("Made on").fill(typed(hoursAgo(365 * 24)).slice(0, 10));
-  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await press(dialog, "Book", { exact: true });
   await expect(dialog.getByRole("alert")).toContainText(`is before job ${woNo} was raised`);
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(0);
   // More than a day's hours is asked about too, once the day is right.
   await dialog.getByLabel("Made on").fill(typed(new Date()).slice(0, 10));
   await expect(dialog.getByRole("alert")).toBeHidden();
   await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("80");
-  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await press(dialog, "Book", { exact: true });
   await expect(dialog.getByRole("alert")).toContainText("80 hours is more than a day.");
   expect((await jobOf(rpc, woNo)).bookings).toHaveLength(0);
   await closeWith(dialog, "Yes, save it");
@@ -262,7 +257,7 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   const dialog = await openDialog(page, "Stop");
   await expect(dialog).toContainText("Did the run really take 20 h?");
   await expect(dialog.getByRole("button", { name: "Book", exact: true })).toBeDisabled();
-  await dialog.getByRole("button", { name: "1", exact: true }).click();
+  await press(dialog, "1", { exact: true });
   // Enter after the hours goes to the minutes, which would else be typed as the good count.
   await dialog.getByRole("textbox", { name: "Hours" }).press("Enter");
   await expect(dialog.getByRole("textbox", { name: "Minutes" })).toBeFocused();
@@ -270,9 +265,7 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
   await dialog.getByRole("textbox", { name: "Good" }).fill("36");
   await closeWith(dialog, "Stop and book");
   // The running job's controls make way for these once the page has the save: measured before, they go.
-  await expect(page.getByRole("complementary", { name: "Controls" })).toContainText(
-    "Ready to start",
-  );
+  await says(page.getByRole("complementary", { name: "Controls" }), "Ready to start");
 
   for (const viewport of [
     { width: 1180, height: 820 },
@@ -295,9 +288,6 @@ test("a clock on since yesterday has no time filled in, and what was booked is s
       expect(apart, `the notice covers ${other}`).toBe(true);
     }
   }
-  await page
-    .getByRole("status", { name: "Just done" })
-    .getByRole("button", { name: "Print tag" })
-    .click();
+  await press(page.getByRole("status", { name: "Just done" }), "Print tag");
   await expect(page.getByRole("dialog")).toBeVisible();
 });

@@ -2,7 +2,7 @@ import { expect, type Rpc, test } from "./fixtures.ts";
 import { between, downloadPdf } from "./pdf-text.ts";
 import { testCode } from "./print-helpers.ts";
 import { addCode, closeWith } from "./records.ts";
-import { openDialog } from "./screen.ts";
+import { contains, openDialog, shows } from "./screen.ts";
 import { delivery, testDate } from "./transport-helpers.ts";
 
 /** A ZZ customer in BC on a made-up GST + PST code, with a manual invoice of two lines. */
@@ -42,9 +42,7 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   const no = invoice.invoiceNo;
   await page.goto(`/invoices/${no}`);
   // The invoice page splits the tax as the printed invoice does, then gives the total.
-  await expect(page.getByText(`GST 5% (${taxCode})`)).toBeVisible();
-  await expect(page.getByText("$65.00 on $1,300.00")).toBeVisible();
-  await expect(page.getByText(`PST 7% (${taxCode})`)).toBeVisible();
+  await shows(page, `GST 5% (${taxCode})`, "$65.00 on $1,300.00", `PST 7% (${taxCode})`);
   await expect(page.getByText("$91.00 on $1,300.00")).toBeVisible();
   await expect(page.getByText("Total tax", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Print manual invoice" }).click();
@@ -56,11 +54,7 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
     new RegExp(`^PO-${code} - Invoice ${no} - \\d{4}-\\d{2}-\\d{2}\\.pdf$`),
   );
   const doc = pdf.text;
-  expect(doc).toContain(`ZZ Invoice ${code}`);
-  expect(doc).toContain("1 ZZ Mill Road");
-  expect(doc).toContain("Testville BC");
-  expect(doc).toContain(`PO-${code}`);
-  expect(doc).toContain("Net 30");
+  contains(doc, `ZZ Invoice ${code}`, "1 ZZ Mill Road", "Testville BC", `PO-${code}`, "Net 30");
   expect(doc).toContain("per 1,000");
   // Each line spells out the taxes its code charges.
   expect(between(doc, "ZZ cartons", "ZZ print plates")).toContain("GST 5% + PST 7%");
@@ -69,9 +63,7 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   expect(totals).toContain("1,300.00");
   expect(totals).toMatch(/GST 5% on 1,300.00 65.00/);
   expect(totals).toMatch(/PST 7% on 1,300.00 91.00/);
-  expect(doc).toContain("1,456.00 CAD");
-  expect(doc).toContain("GST registration no. ZZ0000 RT0001");
-  expect(doc).toContain("HAS NOT BEEN ISSUED YET");
+  contains(doc, "1,456.00 CAD", "GST registration no. ZZ0000 RT0001", "HAS NOT BEEN ISSUED YET");
   // Print prints the PDF once the viewer has it.
   await expect(page.getByTitle(`Invoice ${no} PDF`)).toBeVisible();
   // Printing is not issuing.
@@ -104,14 +96,9 @@ test("prints a credit note and several documents in one run", async ({ page, rpc
   expect(pdf.pages).toHaveLength(2);
   expect(pdf.pages[0]).toContain(`Invoice ${invoice.invoiceNo}`);
   const note = pdf.pages[1] ?? "";
-  expect(note).toContain("CREDIT NOTE");
-  expect(note).toContain(`Against invoice ${invoice.invoiceNo}`);
-  expect(note).toContain("ZZ damaged in transit");
+  contains(note, "CREDIT NOTE", `Against invoice ${invoice.invoiceNo}`, "ZZ damaged in transit");
   // 150.00 credited, with 7.50 GST and 10.50 PST: 168.00.
-  expect(note).toContain("7.50");
-  expect(note).toContain("10.50");
-  expect(note).toContain("168.00 CAD");
-  expect(note).toContain("Total credit");
+  contains(note, "7.50", "10.50", "168.00 CAD", "Total credit");
 });
 
 test("holds an invoice for the signed BOL, then prints the two as one PDF", async ({

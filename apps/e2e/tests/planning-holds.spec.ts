@@ -3,7 +3,7 @@ import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { createTestMachine, newJob, testCode } from "./print-helpers.ts";
 import { addCode } from "./records.ts";
-import { openDialog, pickAction } from "./screen.ts";
+import { openDialog, pickAction, press } from "./screen.ts";
 
 /**
  * What stops a job running, on the planning board: a hold with its reason, machines with no run
@@ -65,9 +65,7 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   const details = page.locator('[data-slot="tooltip-content"]');
   await card(page, machineCode, held.woNo).hover();
   await expect(details).toContainText(`Job ${held.woNo}`);
-  await lane(page, machineCode)
-    .getByRole("button", { name: `Actions: job ${held.woNo}` })
-    .click();
+  await press(lane(page, machineCode), `Actions: job ${held.woNo}`);
   await expect(page.getByRole("menuitem", { name: "Put job on hold…" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
@@ -78,7 +76,7 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   const dialog = page.getByRole("dialog", { name: "Put job on hold" });
   await expect(dialog.getByRole("button", { name: "Put on hold" })).toBeDisabled();
   await dialog.getByLabel("Reason").fill("ZZ waiting for the customer's artwork");
-  await dialog.getByRole("button", { name: "Put on hold" }).click();
+  await press(dialog, "Put on hold");
   await expect(dialog).toHaveCount(0);
   await expect(card(page, machineCode, held.woNo)).toContainText(
     "ZZ waiting for the customer's artwork",
@@ -91,17 +89,14 @@ test("a job put on hold says why on the board, drops out of the ready ones, and 
   await expect(card(page, machineCode, held.woNo)).toHaveCount(0, CATCH_UP);
   await expect(card(page, machineCode, ready.woNo)).toBeVisible();
   await expect(card(page, next, ready.woNo)).toHaveCount(0);
-  await page
-    .getByRole("status", { name: "Jobs hidden" })
-    .getByRole("button", { name: "Show every job" })
-    .click();
+  await press(page.getByRole("status", { name: "Jobs hidden" }), "Show every job");
   await expect(card(page, machineCode, held.woNo)).toBeVisible();
 
   // Its page says so too, and releases it.
   await page.goto(`/production/${held.woNo}`);
   const notice = page.getByRole("status", { name: "Job on hold" });
   await expect(notice).toContainText("ZZ waiting for the customer's artwork");
-  await notice.getByRole("button", { name: "Release job" }).click();
+  await press(notice, "Release job");
   await expect(notice).toHaveCount(0, CATCH_UP);
 });
 
@@ -122,7 +117,7 @@ test("a machine with no run speed is flagged on the plan, with the way to set it
   await expect(dialog.getByLabel("Run speed (/h)")).toBeVisible();
   await dialog.getByLabel("Run speed (/h)").fill("1200");
   await dialog.getByRole("checkbox", { name: /Update spec routes and open jobs/ }).click();
-  await dialog.getByRole("button", { name: "Save machine" }).click();
+  await press(dialog, "Save machine");
   await expect(dialog).toHaveCount(0);
 
   // The step took the speed, so its run counts.
@@ -151,10 +146,10 @@ test("moves every step of one machine to another in one go", async ({ page, rpc 
   await page.getByRole("option", { name: new RegExp(`^${spare} `) }).click();
   // Only the day picked, until more is asked for.
   await expect(dialog.getByText(`Nothing is planned on ${broken}`)).toBeVisible();
-  await dialog.getByRole("button", { name: "Everything from then on" }).click();
+  await press(dialog, "Everything from then on");
   await expect(dialog.getByRole("button", { name: "Move 3 steps" })).toBeEnabled();
   await dialog.getByRole("checkbox", { name: `Tick job ${stays.woNo} step 10` }).click();
-  await dialog.getByRole("button", { name: "Move 2 steps" }).click();
+  await press(dialog, "Move 2 steps");
   await expect(dialog).toHaveCount(0);
 
   await expect(card(page, spare, first.woNo)).toBeVisible(CATCH_UP);

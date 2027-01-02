@@ -1,5 +1,6 @@
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { CARTON, customerNamed } from "./records.ts";
+import { openPage } from "./screen.ts";
 
 /** An admin sets up a ZZ customer with a priced spec and a charge. */
 async function pricedSpec(rpc: Rpc) {
@@ -23,8 +24,7 @@ async function pricedSpec(rpc: Rpc) {
 test("read-only staff see a customer without edit buttons or prices", async ({ rpc, pageAs }) => {
   const { code } = await pricedSpec(rpc);
   const page = await pageAs(["readonly"]);
-  await page.goto(`/customers/${code}`);
-  await expect(page.getByRole("heading", { level: 1, name: `ZZ Access ${code}` })).toBeVisible();
+  await openPage(page, `/customers/${code}`, `ZZ Access ${code}`);
   await expect(page.getByRole("tab", { name: /Contacts/ })).toBeVisible();
   for (const name of ["Edit", "Add contact"]) {
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);

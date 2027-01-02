@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { testCode } from "./quotes-helpers.ts";
 import { closeWith } from "./records.ts";
-import { choose, fillIn, openDialog, rowWith, says } from "./screen.ts";
+import { choose, fillIn, openDialog, press, rowWith, says } from "./screen.ts";
 
 test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   // A ZZ machine and a day far ahead, so the plant's real calendar is never touched.
@@ -28,7 +28,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   await expect(row).toContainText(code);
   await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
 
-  await row.getByRole("button", { name: "Change" }).click();
+  await press(row, "Change");
   await fillIn(dialog, { Hours: "4.5", Note: "ZZ short day" });
   await closeWith(dialog, "Save day");
   const changed = rowWith(page, "ZZ short day");
@@ -36,7 +36,7 @@ test("sets, changes and removes a machine's day", async ({ page, rpc }) => {
   // Hours on a closed day make it a short day.
   await expect(changed).toContainText("Short day");
 
-  await changed.getByRole("button", { name: "Remove" }).click();
+  await press(changed, "Remove");
   const confirm = page.getByRole("alertdialog", { name: /Remove the exception/ });
   await closeWith(confirm, "Remove");
   await expect(changed).toHaveCount(0);
@@ -53,9 +53,7 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
   const monday = rowWith(page, "Monday");
   await says(monday, "Catch-up", "Company");
   await expect(rowWith(page, "Tuesday")).toContainText("9.5");
-  await expect(page.getByTestId("working-week-total")).toContainText(
-    "38 normal hours a week over 4 days",
-  );
+  await says(page.getByTestId("working-week-total"), "38 normal hours a week over 4 days");
 
   const dialog = await openDialog(page, "Change Monday");
   await expect(dialog.getByLabel("Catch-up day")).toBeChecked();
@@ -63,11 +61,11 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
   await closeWith(dialog, "Save Monday");
   await says(monday, "10", code);
 
-  await monday.getByRole("button", { name: "Use company hours" }).click();
+  await press(monday, "Use company hours");
   await expect(monday).toContainText("Company");
 
   // A Saturday overtime shift, marked catch-up.
-  await page.getByRole("button", { name: "Set a day" }).click();
+  await press(page, "Set a day");
   await dialog.getByLabel("Day", { exact: true }).fill(`${year}-06-07`);
   await dialog.getByLabel("Hours").fill("5");
   await choose(dialog, "Kind of day", "Catch-up or overtime");
@@ -104,7 +102,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   expect(fridays).toBeGreaterThanOrEqual(4);
 
   // A holiday on one day.
-  await page.getByRole("button", { name: "Set a day" }).click();
+  await press(page, "Set a day");
   await dialog.getByLabel("Day", { exact: true }).fill(`${year}-07-01`);
   await choose(dialog, "Kind of day", "Holiday");
   await dialog.getByLabel("Note").fill("ZZ holiday");
@@ -112,7 +110,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   await expect(rowWith(page, "ZZ holiday")).toContainText("Holiday");
 
   // Copying the calendar to every machine asks first.
-  await page.getByRole("button", { name: "Copy to every machine" }).click();
+  await press(page, "Copy to every machine");
   const confirm = page.getByRole("alertdialog", {
     name: `Copy ${code}'s calendar to every machine?`,
   });
@@ -120,7 +118,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
   await closeWith(confirm, "Cancel");
 
   // Clearing March puts the Fridays back on the working week.
-  await page.getByRole("button", { name: "Set a range" }).click();
+  await press(page, "Set a range");
   await fillIn(dialog, { From: `${year}-03-01`, To: `${year}-03-31` }, { exact: true });
   await closeWith(dialog, "Clear these days");
   await expect(rows).toHaveCount(0);

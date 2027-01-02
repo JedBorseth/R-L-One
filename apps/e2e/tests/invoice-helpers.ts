@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { press } from "./screen.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -10,7 +11,7 @@ export async function openManualInvoice(page: Page) {
   const dialog = page.getByRole("dialog", { name: "New manual invoice" });
   await expect(async () => {
     if (!(await dialog.isVisible())) {
-      await page.getByRole("button", { name: "New manual invoice" }).click({ timeout: 5_000 });
+      await press(page, "New manual invoice", { timeout: 5_000 });
     }
     await expect(dialog).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });

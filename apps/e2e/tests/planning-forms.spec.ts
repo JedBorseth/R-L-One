@@ -1,6 +1,7 @@
 import { businessDaysFromToday } from "./dates.ts";
 import { expect, type Rpc, test } from "./fixtures.ts";
 import { newJob } from "./print-helpers.ts";
+import { press } from "./screen.ts";
 
 /**
  * Planning keeps what people type: the daily tasks sheet with two planners on it, and labels printed only for quantities that can be read. Every record is a
@@ -41,7 +42,7 @@ test("two planners on one daily tasks sheet don't wipe each other's changes", as
   const refused = page.getByRole("alert").filter({ hasText: "changed the sheet" });
   await expect(refused).toBeVisible();
   expect((await keptOn(rpc, day)).sheet?.people[0]?.operator).toBe("ZZ Theirs");
-  await refused.getByRole("button", { name: "Keep mine" }).click();
+  await press(refused, "Keep mine");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect((await keptOn(rpc, day)).sheet?.people[0]?.operator).toBe("ZZ Mine");
   await rpc.clearDailyTasks({ day });

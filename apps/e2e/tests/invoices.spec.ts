@@ -3,7 +3,17 @@ import { canSeedSql, sql } from "./db.ts";
 import { expect, type Rpc, rpcOf, test } from "./fixtures.ts";
 import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { closeWith, customerNamed, newTaxCode } from "./records.ts";
-import { choose, fillIn, isRefused, openDialog, rowWith, says } from "./screen.ts";
+import {
+  choose,
+  fillIn,
+  isRefused,
+  openDialog,
+  openPage,
+  press,
+  rowWith,
+  says,
+  shows,
+} from "./screen.ts";
 import { testCode } from "./test-codes.ts";
 
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
@@ -38,8 +48,7 @@ async function makeInvoices(rpc: Rpc) {
 
 /** Opens the register and narrows it to one customer through the search box. */
 async function openRegister(page: Page, search: string, path = "/invoices") {
-  await page.goto(path);
-  await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+  await openPage(page, path, "Invoices");
   // The list renders in the browser only: once the table shows, React has hydrated.
   await expect(page.getByRole("table")).toBeVisible();
   await page.getByLabel("Search").fill(search);
@@ -72,10 +81,7 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   await rowOf(page, first).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible();
-  await expect(sheet.getByText("Bill to")).toBeVisible();
-  await expect(sheet.getByText("1 Test Lane")).toBeVisible();
-  await expect(sheet.getByText("ZZ test carton")).toBeVisible();
-  await expect(sheet.getByText("Waiting on accounting")).toBeVisible();
+  await shows(sheet, "Bill to", "1 Test Lane", "ZZ test carton", "Waiting on accounting");
   await expect(sheet.getByRole("button", { name: /email|send/i })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`invoice=${first}`));
 
@@ -107,14 +113,14 @@ test("issues a batch, then marks it posted to QuickBooks", async ({ page, rpc })
   await expect(bar).toBeHidden();
 
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
-  await bar.getByRole("button", { name: /Mark posted/ }).click();
+  await press(bar, /Mark posted/);
   await confirm.getByLabel("QuickBooks reference").fill(`ZZ-${code}`);
   await closeWith(confirm, "Mark posted");
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
 
   // Posted, but not yet sent to the customers: they can be picked once more, to mark them sent.
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
-  await bar.getByRole("button", { name: /Mark sent/ }).click();
+  await press(bar, /Mark sent/);
   await closeWith(confirm, "Mark sent");
 
   // Posted documents have no next step: they can only be printed or emailed again.
@@ -152,7 +158,7 @@ test("creates a manual invoice from the register", async ({ page, rpc }) => {
 
   await fillIn(dialog, { "Description, line 1": "ZZ cutting die", "Quantity, line 1": "1" });
   await dialog.getByLabel("Price, line 1").fill("125");
-  await dialog.getByRole("button", { name: "Add line" }).click();
+  await press(dialog, "Add line");
   await fillIn(dialog, { "Description, line 2": "ZZ printing plates", "Quantity, line 2": "2000" });
   await dialog.getByLabel("Price, line 2").fill("40");
   await choose(dialog, "Price per, line 2", "Per 1,000", { exact: true });
@@ -163,9 +169,7 @@ test("creates a manual invoice from the register", async ({ page, rpc }) => {
   await closeWith(dialog, "Create invoice");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible();
-  await expect(sheet.getByText("ZZ cutting die")).toBeVisible();
-  await expect(sheet.getByText("ZZ printing plates")).toBeVisible();
-  await expect(sheet.getByText(`ZZPO-${code}`)).toBeVisible();
+  await shows(sheet, "ZZ cutting die", "ZZ printing plates", `ZZPO-${code}`);
   await expect(page).toHaveURL(/invoice=7\d{5}/);
 });
 
@@ -276,7 +280,7 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await expect(dialog.getByTestId("credit-total")).toContainText("220.00");
   await isRefused(dialog, "Raise credit note", "Say why");
   await dialog.getByLabel("Reason").fill("ZZ 400 cartons damaged");
-  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await press(dialog, "Raise credit note");
 
   await expect(page).toHaveURL(/\/invoices\/9\d{5}$/);
   await expect(page.getByRole("heading", { name: /Credit note 9\d{5}/ })).toBeVisible();
@@ -297,7 +301,7 @@ test("raises credit notes against an issued invoice, never more than was invoice
   await expect(second.getByTestId("credit-unusable")).toContainText("only 600 left to credit");
   await expect(second.getByRole("button", { name: "Raise credit note" })).toBeDisabled();
 
-  await second.getByRole("button", { name: "Credit everything left" }).click();
+  await press(second, "Credit everything left");
   await expect(second.getByLabel("Quantity to credit on line 1")).toHaveValue("600");
   await expect(second.getByLabel("Quantity to credit on line 2")).toHaveValue("1");
   // 600 x 0.55 + 50 tooling.

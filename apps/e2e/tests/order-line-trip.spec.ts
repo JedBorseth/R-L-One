@@ -1,7 +1,7 @@
 import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { expect, test } from "./fixtures.ts";
 import { newJob, testCode } from "./print-helpers.ts";
-import { choose, pickAction, rowWith } from "./screen.ts";
+import { choose, pickAction, press, rowWith, says, shows } from "./screen.ts";
 
 // Wide enough for the line's Trip column: a narrower screen leaves it out.
 test.use({ viewport: { width: 1920, height: 900 } });
@@ -52,15 +52,12 @@ test("an order line shows its planned trip, and a new due date takes it off", as
     await takeOff.uncheck();
     await expect(dialog).toContainText(`The line stays on the trip for ${shownDate(due)}.`);
     await takeOff.check();
-    await dialog.getByRole("button", { name: "Save amendment" }).click();
+    await press(dialog, "Save amendment");
 
-    await expect(page.getByText("Line 1 amended")).toBeVisible();
-    await expect(page.getByText(`It was taken off ${label}.`)).toBeVisible();
+    await shows(page, "Line 1 amended", `It was taken off ${label}.`);
     await expect(line).toContainText(shownDate(newDue));
     await expect(line).not.toContainText("Planned on");
-    await expect(page.getByRole("list", { name: "Line changes" })).toContainText(
-      `Taken off ${label}`,
-    );
+    await says(page.getByRole("list", { name: "Line changes" }), `Taken off ${label}`);
   } finally {
     await rpc.deleteTrip({ tripNo: trip.tripNo });
     await rpc.setTruckActive({ code: truckCode, active: false });
