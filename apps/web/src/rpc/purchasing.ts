@@ -181,21 +181,13 @@ export const supplierRequestsList = (filter: {
     rowKey: (request) => request.requestNo,
   });
 export const supplierRequestAtom = (requestNo: number) =>
-  RlOneClient.query("getSupplierRequest", { requestNo }, { reactivityKeys: [supplierRequestsKey] });
+  queriesOf(supplierRequestsKey)("getSupplierRequest", { requestNo });
 /** The requests that went to several suppliers together, cancelled ones included. */
 export const requestGroupAtom = (groupNo: number) =>
-  RlOneClient.query(
-    "listSupplierRequests",
-    { groupNo, includeClosed: true },
-    { reactivityKeys: [supplierRequestsKey] },
-  );
+  queriesOf(supplierRequestsKey)("listSupplierRequests", { groupNo, includeClosed: true });
 /** What each price on a reply would order, and the kept prices it would change. */
 export const supplierRequestChoicesAtom = (requestNo: number) =>
-  RlOneClient.query(
-    "supplierRequestChoices",
-    { requestNo },
-    { reactivityKeys: [supplierRequestsKey, purchasingKey] },
-  );
+  queriesOf(supplierRequestsKey, purchasingKey)("supplierRequestChoices", { requestNo });
 export const askOtherSuppliersAtom = RlOneClient.mutation("askOtherSuppliers");
 export const keepSupplierRequestPricesAtom = RlOneClient.mutation("keepSupplierRequestPrices");
 export const raiseSupplierRequestOrderAtom = RlOneClient.mutation("raiseSupplierRequestOrder");

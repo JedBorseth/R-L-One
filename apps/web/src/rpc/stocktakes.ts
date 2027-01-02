@@ -37,11 +37,7 @@ export const lineCountsAtom = (stocktakeId: number, lineId: number) =>
  * changes an open stocktake's variance, so it follows the stock key too.
  */
 export const partStocktakesAtom = (partId: number, limit = 50) =>
-  RlOneClient.query(
-    "listPartStocktakes",
-    { partId, limit },
-    { reactivityKeys: stocktakeAndStockKeys },
-  );
+  queriesOf(...stocktakeAndStockKeys)("listPartStocktakes", { partId, limit });
 
 /** The pallets on a stocktake's lines, read when its count sheets are printed. */
 export const stocktakePalletsAtom = RlOneClient.lookup("listStocktakePallets");

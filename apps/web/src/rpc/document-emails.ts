@@ -1,5 +1,5 @@
 import type { EmailedDocument } from "@rl-one/domain";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 import { despatchKey } from "./despatch";
 import { invoicesKey } from "./invoices";
 import { salesOrdersKey } from "./orders";
@@ -40,11 +40,11 @@ export const documentEmailingAtom = (
   numbers: ReadonlyArray<number>,
   customerCode?: string,
 ) =>
-  RlOneClient.query(
-    "getDocumentEmailing",
-    { document, numbers, ...(customerCode === undefined ? {} : { customerCode }) },
-    { reactivityKeys: numbers.map((n) => emailsKey(document, n)) },
-  );
+  queriesOf(...numbers.map((n) => emailsKey(document, n)))("getDocumentEmailing", {
+    document,
+    numbers,
+    ...(customerCode === undefined ? {} : { customerCode }),
+  });
 
 export const emailInvoicesMutation = RlOneClient.mutation("emailInvoices");
 export const emailAcknowledgementsMutation = RlOneClient.mutation("emailOrderAcknowledgements");

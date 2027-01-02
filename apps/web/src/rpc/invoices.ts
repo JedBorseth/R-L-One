@@ -52,11 +52,7 @@ export const datedInvoicesQuery = (dates: { readonly from?: IsoDate; readonly to
   });
 
 export const invoiceAtom = (invoiceNo: number) =>
-  RlOneClient.query(
-    "getInvoice",
-    { invoiceNo },
-    { reactivityKeys: [invoicesKey, invoiceKey(invoiceNo)] },
-  );
+  queriesOf(invoicesKey, invoiceKey(invoiceNo))("getInvoice", { invoiceNo });
 
 /** The account record, for a manual invoice's defaults (its tax code and currency). */
 export const invoiceCustomerAtom = (code: string) =>
@@ -96,16 +92,14 @@ export const invoiceableOrdersAtom = (customerCode: string) =>
 
 /** An order's deposits. Shipping, closing or editing the order changes what is left to bill. */
 export const orderDepositsAtom = (salesOrderNo: number) =>
-  RlOneClient.query(
-    "orderDeposits",
-    { salesOrderNo },
-    { reactivityKeys: [invoicesKey, despatchKey, salesOrdersKey] },
-  );
+  queriesOf(invoicesKey, despatchKey, salesOrdersKey)("orderDeposits", { salesOrderNo });
 
 /** Goods and deposits billed for orders that will not ship them. */
-export const billedNotShippedAtom = RlOneClient.query("listBilledNotShipped", undefined, {
-  reactivityKeys: [invoicesKey, despatchKey, salesOrdersKey],
-});
+export const billedNotShippedAtom = queriesOf(
+  invoicesKey,
+  despatchKey,
+  salesOrdersKey,
+)("listBilledNotShipped", undefined);
 
 /** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
@@ -117,9 +111,7 @@ export const customerPartsAtom = (customerCode: string) =>
 
 export const companyKey = "company";
 /** RL Packaging's own details, for the letterhead and footer of printed invoices. */
-export const companySettingsAtom = RlOneClient.query("getCompanySettings", undefined, {
-  reactivityKeys: [companyKey],
-});
+export const companySettingsAtom = queriesOf(companyKey)("getCompanySettings", undefined);
 export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
 
 /**
@@ -132,12 +124,7 @@ export const invoiceRangeAtom = (range: {
   readonly from?: IsoDate;
   readonly to?: IsoDate;
   readonly customerCode?: CustomerCode;
-}) =>
-  RlOneClient.query(
-    "listInvoices",
-    { ...range, order: "invoiceNo", limit: 101 },
-    { reactivityKeys: [invoicesKey] },
-  );
+}) => queriesOf(invoicesKey)("listInvoices", { ...range, order: "invoiceNo", limit: 101 });
 
 /**
  * Every invoice and credit note with a line for one part, newest first (OrderlineBOX's invoice

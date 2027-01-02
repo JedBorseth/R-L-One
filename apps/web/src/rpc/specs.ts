@@ -23,9 +23,11 @@ export const specCataloguePaging = {
 
 /** Its US$ prices follow the customer's price list and the selling divisor. */
 export const specQuery = (specNo: string, versionNo?: number) =>
-  RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
-    reactivityKeys: [specsKey, customerPricesKey, quotingSetupKey],
-  });
+  queriesOf(
+    specsKey,
+    customerPricesKey,
+    quotingSetupKey,
+  )("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo });
 
 /**
  * Every order line of a spec, all versions: its order history. Fetched page by page, however
@@ -91,7 +93,7 @@ export const sendSpecSampleMutation = RlOneClient.mutation("sendSpecSample");
 
 /** A sent sample's packing slip. */
 export const samplePackingSlipQuery = (id: number) =>
-  RlOneClient.query("getSamplePackingSlip", { id }, { reactivityKeys: [specSamplesKey] });
+  queriesOf(specSamplesKey)("getSamplePackingSlip", { id });
 
 /** A spec's history: copies, moves, archiving and restoring. */
 export const specEventsQuery = (specNo: string) => query("listSpecEvents", { specNo });
@@ -114,9 +116,10 @@ export const setSpecPalletPriceMutation = RlOneClient.mutation("setSpecPalletPri
  * Existing items by their pallet charge against the default pallet price (Setup › Quoting rates
  * › Pallet prices › Apply to items).
  */
-export const itemPalletChargeCountsAtom = RlOneClient.query("countItemPalletCharges", undefined, {
-  reactivityKeys: [specsKey, quotingSetupKey],
-});
+export const itemPalletChargeCountsAtom = queriesOf(specsKey, quotingSetupKey)(
+  "countItemPalletCharges",
+  undefined,
+);
 
 /** Gives existing items the default pallet price: only those with none, or all of them. */
 export const applyItemPalletChargeMutation = RlOneClient.mutation("applyItemPalletCharge");
@@ -156,7 +159,7 @@ export const classificationsAtom = codesQuery("classification");
 export const specDocumentsKey = "spec-documents";
 
 export const specDocumentsQuery = (specNo: string) =>
-  RlOneClient.query("listSpecDocuments", { specNo }, { reactivityKeys: [specDocumentsKey] });
+  queriesOf(specDocumentsKey)("listSpecDocuments", { specNo });
 
 export const addSpecDocumentMutation = RlOneClient.mutation("addSpecDocument");
 export const updateSpecDocumentMutation = RlOneClient.mutation("updateSpecDocument");

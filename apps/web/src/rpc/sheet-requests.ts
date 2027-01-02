@@ -1,5 +1,5 @@
 import { floorKey } from "@/rpc/floor";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Sheet requests and the Forklift screen (docs/sheet-requests.md). The tablets and the forklift
@@ -17,9 +17,10 @@ export const machineSheetRequestsQuery = (machineCode: string) =>
 
 export const forkliftBoardAtom = RlOneClient.query("forkliftBoard", undefined, live);
 
-export const sheetRequestMachinesAtom = RlOneClient.query("sheetRequestMachines", undefined, {
-  reactivityKeys: [sheetRequestsKey],
-});
+export const sheetRequestMachinesAtom = queriesOf(sheetRequestsKey)(
+  "sheetRequestMachines",
+  undefined,
+);
 
 export const requestSheetsAtom = RlOneClient.mutation("requestSheets");
 export const cancelSheetRequestAtom = RlOneClient.mutation("cancelSheetRequest");

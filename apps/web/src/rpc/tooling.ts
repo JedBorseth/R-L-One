@@ -8,7 +8,7 @@ import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * The die and printing plate register. Every query registers `toolingKey` and every mutation
@@ -17,7 +17,7 @@ import { RlOneClient } from "@/rpc-client";
 export const toolingKey = "tooling";
 
 export const toolingListAtom = (query: ListToolingQuery) =>
-  RlOneClient.query("listTooling", query, { reactivityKeys: [toolingKey, purchasingKey] });
+  queriesOf(toolingKey, purchasingKey)("listTooling", query);
 
 export const createToolingAtom = RlOneClient.mutation("createTooling");
 export const updateToolingAtom = RlOneClient.mutation("updateTooling");
@@ -28,7 +28,7 @@ export const retireToolingAtom = RlOneClient.mutation("retireTooling");
  * cancelling its line move them, so they refresh with purchasing too.
  */
 export const toolingNeedsAtom = (query: ListToolingNeedsQuery) =>
-  RlOneClient.query("listToolingNeeds", query, { reactivityKeys: [toolingKey, purchasingKey] });
+  queriesOf(toolingKey, purchasingKey)("listToolingNeeds", query);
 
 export const dismissToolingNeedAtom = RlOneClient.mutation("dismissToolingNeed");
 export const restoreToolingNeedAtom = RlOneClient.mutation("restoreToolingNeed");
@@ -42,19 +42,15 @@ export const restoreToolingNeedAtom = RlOneClient.mutation("restoreToolingNeed")
 export const flagToolingRepairAtom = RlOneClient.mutation("flagToolingRepair");
 export const markToolingRepairedAtom = RlOneClient.mutation("markToolingRepaired");
 export const toolingRepairsAtom = (query: ListToolingRepairsQuery) =>
-  RlOneClient.query("listToolingRepairs", query, {
-    reactivityKeys: [toolingKey, purchasingKey, salesOrdersKey, productionKey],
-  });
+  queriesOf(toolingKey, purchasingKey, salesOrdersKey, productionKey)("listToolingRepairs", query);
 
 /** Die or plate numbers items name that the register doesn't have. */
 export const toolingGapsAtom = (kind: ToolingKind) =>
-  RlOneClient.query("listToolingGaps", { kind }, { reactivityKeys: [toolingKey, specsKey] });
+  queriesOf(toolingKey, specsKey)("listToolingGaps", { kind });
 
 /** How long an unused die or plate is kept (Setup > Die types): what the disposal list holds. */
 export const toolingSettingsKey = "toolingSettings";
-export const toolingSettingsAtom = RlOneClient.query("getToolingSettings", undefined, {
-  reactivityKeys: [toolingSettingsKey],
-});
+export const toolingSettingsAtom = queriesOf(toolingSettingsKey)("getToolingSettings", undefined);
 export const setToolingSettingsAtom = RlOneClient.mutation("setToolingSettings");
 
 /** Names a die or plate on an item, or takes it off. */
@@ -65,9 +61,7 @@ export const linkToolingSpecAtom = RlOneClient.mutation("linkToolingSpec");
  * them, retired ones only shown on the dies that have them.
  */
 export const dieTypesKey = "dieTypes";
-export const dieTypesAtom = RlOneClient.query("listDieTypes", undefined, {
-  reactivityKeys: [dieTypesKey],
-});
+export const dieTypesAtom = queriesOf(dieTypesKey)("listDieTypes", undefined);
 export const saveDieTypeAtom = RlOneClient.mutation("saveDieType");
 export const setDieTypeRetiredAtom = RlOneClient.mutation("setDieTypeRetired");
 export const reorderDieTypesAtom = RlOneClient.mutation("reorderDieTypes");

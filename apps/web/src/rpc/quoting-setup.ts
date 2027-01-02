@@ -12,11 +12,11 @@ import { machinesKey } from "./setup";
  */
 export const quotingSetupKey = "quotingSetup";
 
-export const quotingSetupAtom = RlOneClient.query("getQuotingSetup", undefined, {
-  // Rate rows read the machines they name.
-  reactivityKeys: [quotingSetupKey, machinesKey],
-  timeToLive: "10 minutes",
-});
+export const quotingSetupAtom = queriesOf(quotingSetupKey, machinesKey)(
+  "getQuotingSetup",
+  undefined,
+  { timeToLive: "10 minutes" },
+);
 
 /** `{ settings }`: top-level keys replace, omitted keys keep their value. */
 export const updateQuotingSettingsMutation = RlOneClient.mutation("updateQuotingSettings");

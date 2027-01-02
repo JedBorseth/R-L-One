@@ -26,29 +26,23 @@ import { queriesOf, RlOneClient } from "@/rpc-client";
  */
 
 export const workQueuesQuery = (today: string) =>
-  RlOneClient.query(
-    "workQueues",
-    { asOf: today as IsoDate },
-    {
-      reactivityKeys: [
-        customerRequestsKey,
-        quoteRequestsKey,
-        quotesKey,
-        specsKey,
-        salesOrdersKey,
-        productionKey,
-        purchasingKey,
-        stockKey,
-        despatchKey,
-        crmTasksKey,
-        specSamplesKey,
-        tripsKey,
-        collectionTripsKey,
-        invoicesKey,
-        boardDecisionsKey,
-      ],
-    },
-  );
+  queriesOf(
+    customerRequestsKey,
+    quoteRequestsKey,
+    quotesKey,
+    specsKey,
+    salesOrdersKey,
+    productionKey,
+    purchasingKey,
+    stockKey,
+    despatchKey,
+    crmTasksKey,
+    specSamplesKey,
+    tripsKey,
+    collectionTripsKey,
+    invoicesKey,
+    boardDecisionsKey,
+  )("workQueues", { asOf: today as IsoDate });
 
 const query = queriesOf(productionKey, purchasingKey, stockKey);
 
@@ -64,41 +58,26 @@ export const jobBoardStatusQuery = (today: string, woNo: number) =>
 export const stockOnOrderQuery = (today: string) =>
   query("stockOnOrder", { asOf: today as IsoDate }, { staleTime: "15 seconds" });
 
-export const jobsWithoutRouteAtom = RlOneClient.query(
-  "listJobsWithoutRoute",
-  {},
-  { reactivityKeys: [productionKey] },
-);
+export const jobsWithoutRouteAtom = queriesOf(productionKey)("listJobsWithoutRoute", {});
 
-export const boughtInLinesToOrderAtom = RlOneClient.query(
+export const boughtInLinesToOrderAtom = queriesOf(purchasingKey, salesOrdersKey)(
   "listBoughtInLinesToOrder",
   {},
-  { reactivityKeys: [purchasingKey, salesOrdersKey] },
 );
 
 export const raiseBoughtInPurchaseOrdersAtom = RlOneClient.mutation("raiseBoughtInPurchaseOrders");
 
 /** The "To order" page's tab counts (Trello card 117): anything raised or received moves them. */
-export const toOrderCountsAtom = RlOneClient.query(
-  "toOrderCounts",
-  {},
-  {
-    reactivityKeys: [
-      purchasingKey,
-      stockKey,
-      productionKey,
-      salesOrdersKey,
-      toolingKey,
-      inkKey,
-      rollStockKey,
-      emptyPalletKey,
-    ],
-  },
-);
+export const toOrderCountsAtom = queriesOf(
+  purchasingKey,
+  stockKey,
+  productionKey,
+  salesOrdersKey,
+  toolingKey,
+  inkKey,
+  rollStockKey,
+  emptyPalletKey,
+)("toOrderCounts", {});
 
 /** Open POs of every type not yet printed or marked as sent. */
-export const purchaseOrdersNotSentAtom = RlOneClient.query(
-  "listPurchaseOrdersNotSent",
-  {},
-  { reactivityKeys: [purchasingKey] },
-);
+export const purchaseOrdersNotSentAtom = queriesOf(purchasingKey)("listPurchaseOrdersNotSent", {});

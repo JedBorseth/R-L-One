@@ -1,4 +1,4 @@
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Setup > Supplier sheet limits (Trello card 101): each board supplier's smallest and largest
@@ -7,9 +7,7 @@ import { RlOneClient } from "@/rpc-client";
  */
 export const sheetSizesKey = "sheetSizes";
 
-export const sheetSizeSetupAtom = RlOneClient.query("getSheetSizeSetup", undefined, {
-  reactivityKeys: [sheetSizesKey],
-});
+export const sheetSizeSetupAtom = queriesOf(sheetSizesKey)("getSheetSizeSetup", undefined);
 
 export const saveSupplierSheetLimitMutation = RlOneClient.mutation("saveSupplierSheetLimit");
 export const removeSupplierSheetLimitMutation = RlOneClient.mutation("removeSupplierSheetLimit");

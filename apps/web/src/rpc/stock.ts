@@ -72,7 +72,7 @@ export const updatePartAtom = RlOneClient.mutation("updatePart");
 export const stockBoardAtom = (query: {
   readonly includeJobBoard?: boolean;
   readonly includeInactive?: boolean;
-}) => RlOneClient.query("listStockBoard", query, { reactivityKeys: [stockKey, purchasingKey] });
+}) => queriesOf(stockKey, purchasingKey)("listStockBoard", query);
 
 export const raiseStockBoardPurchaseOrdersAtom = RlOneClient.mutation(
   "raiseStockBoardPurchaseOrders",
@@ -91,10 +91,7 @@ export const stockBoardReviewAtom = (payload: {
   }>;
   readonly poNo?: number;
 }) =>
-  RlOneClient.query("reviewStockBoardOrder", payload, {
-    reactivityKeys: [stockKey, purchasingKey],
-    timeToLive: "1 minute",
-  });
+  queriesOf(stockKey, purchasingKey)("reviewStockBoardOrder", payload, { timeToLive: "1 minute" });
 
 export const setStockBoardSettingsAtom = RlOneClient.mutation("setStockBoardSettings");
 

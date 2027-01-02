@@ -1,5 +1,5 @@
 import type { ListOutworkInput } from "@rl-one/domain";
-import { editedCodesQuery, RlOneClient } from "@/rpc-client";
+import { editedCodesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
 import { purchasingKey } from "./purchasing";
@@ -11,17 +11,16 @@ import { purchasingKey } from "./purchasing";
 export const outworkKeys = [productionKey, purchasingKey, salesOrdersKey];
 
 export const outworkQuery = (input: ListOutworkInput) =>
-  RlOneClient.query("listOutwork", input, { reactivityKeys: outworkKeys });
+  queriesOf(...outworkKeys)("listOutwork", input);
 
 /** What suppliers do for us: printing, gluing, ... */
 export const outsideProcessesAtom = editedCodesQuery("outside_process");
 
 /** Who does each outside process, at what cost (Setup › Code tables › Outside processes). */
 export const contractsKey = "outsideProcessContracts";
-export const outsideProcessContractsAtom = RlOneClient.query(
+export const outsideProcessContractsAtom = queriesOf(contractsKey)(
   "listOutsideProcessContracts",
   {},
-  { reactivityKeys: [contractsKey] },
 );
 export const upsertContractAtom = RlOneClient.mutation("upsertOutsideProcessContract");
 export const deleteContractAtom = RlOneClient.mutation("deleteOutsideProcessContract");

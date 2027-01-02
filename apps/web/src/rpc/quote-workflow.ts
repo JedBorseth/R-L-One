@@ -2,7 +2,7 @@ import { estimatingKey } from "@/rpc/estimating";
 import { salesOrdersKey } from "@/rpc/orders";
 import { quoteKey, quoteKeys, quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
-import { codesQuery, RlOneClient } from "@/rpc-client";
+import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the quote workflow (docs/quoting.md: approval, lost, convert, the customer's
@@ -25,31 +25,22 @@ export const convertQuoteKeys = (quoteNo: number) => [
 
 /** What converting a quote will carry to the spec, and what the convert dialog must ask. */
 export const conversionPreviewQuery = (quoteNo: number, otherPrice = false) =>
-  RlOneClient.query(
-    "previewQuoteConversion",
-    { quoteNo, otherPrice },
-    { reactivityKeys: [quoteKey(quoteNo), estimatingKey] },
-  );
+  queriesOf(quoteKey(quoteNo), estimatingKey)("previewQuoteConversion", { quoteNo, otherPrice });
 
 /** What the items, bought-in parts and quoted parts of a kitted quote cost each. */
 export const kitPartCostsQuery = (
   itemNos: ReadonlyArray<string>,
   partIds: ReadonlyArray<number>,
   quoteNos: ReadonlyArray<number>,
-) =>
-  RlOneClient.query(
-    "getKitPartCosts",
-    { itemNos, partIds, quoteNos },
-    { reactivityKeys: [specsKey, quotesKey] },
-  );
+) => queriesOf(specsKey, quotesKey)("getKitPartCosts", { itemNos, partIds, quoteNos });
 
 /** The quote a spec was converted from (none for a spec made any other way). */
 export const specSourceQuoteQuery = (specNo: string) =>
-  RlOneClient.query("listQuotes", { specNo }, { reactivityKeys: [quotesKey] });
+  queriesOf(quotesKey)("listQuotes", { specNo });
 
 /** A customer's quotes, for adding more items to a combined customer copy. */
 export const customerQuotesQuery = (customerCode: string) =>
-  RlOneClient.query("listQuotes", { customerCode }, { reactivityKeys: [quotesKey] });
+  queriesOf(quotesKey)("listQuotes", { customerCode });
 
 /** Reasons a quote is lost (Setup → Codes, kind `lost_reason`). */
 export const lostReasonsAtom = codesQuery("lost_reason");

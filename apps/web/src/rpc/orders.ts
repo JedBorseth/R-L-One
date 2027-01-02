@@ -28,11 +28,7 @@ export const orderBookFirstPage = (payload: PagedPayload<"pageSalesOrders">) =>
  * outstanding, so it refetches on `despatchKey` too.
  */
 export const orderBookSummaryQuery = (asOf: string, months: number) =>
-  RlOneClient.query(
-    "orderBookSummary",
-    { asOf: asOf as IsoDate, months },
-    { reactivityKeys: [salesOrdersKey, despatchKey] },
-  );
+  queriesOf(salesOrdersKey, despatchKey)("orderBookSummary", { asOf: asOf as IsoDate, months });
 
 const query = queriesOf(salesOrdersKey);
 

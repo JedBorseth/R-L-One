@@ -1,14 +1,10 @@
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** The bell (docs/notifications.md). */
 export const notificationsKey = "notifications";
 
 /** The latest notifications and the unread count. Live updates refresh it when one arrives. */
-export const notificationsQuery = RlOneClient.query(
-  "listNotifications",
-  { limit: 30 },
-  { reactivityKeys: [notificationsKey] },
-);
+export const notificationsQuery = queriesOf(notificationsKey)("listNotifications", { limit: 30 });
 
 export const markNotificationsReadMutation = RlOneClient.mutation("markNotificationsRead");
 export const getPushSetupLookup = RlOneClient.lookup("getPushSetup");
@@ -18,14 +14,16 @@ export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");
 
 /** Alerts admins sent (Setup > Staff alerts). */
 export const staffAlertsKey = "staffAlerts";
-export const staffAlertsQuery = RlOneClient.query("listStaffAlerts", undefined, {
-  reactivityKeys: [staffAlertsKey, notificationsKey],
-});
+export const staffAlertsQuery = queriesOf(staffAlertsKey, notificationsKey)(
+  "listStaffAlerts",
+  undefined,
+);
 export const sendStaffAlertMutation = RlOneClient.mutation("sendStaffAlert");
 
 /** What the signed-in user is notified about, which they set for themselves. */
 export const notificationSettingsKey = "notificationSettings";
-export const notificationSettingsQuery = RlOneClient.query("getNotificationSettings", undefined, {
-  reactivityKeys: [notificationSettingsKey],
-});
+export const notificationSettingsQuery = queriesOf(notificationSettingsKey)(
+  "getNotificationSettings",
+  undefined,
+);
 export const setNotificationSettingsMutation = RlOneClient.mutation("setNotificationSettings");

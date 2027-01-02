@@ -6,7 +6,7 @@ import { productionKey } from "@/rpc/production";
 import { quoteKey, quoteKeys, quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /** "Rebuild from quote" (docs/quoting.md, "Rebuild an item from a quote"). */
 
@@ -15,11 +15,10 @@ import { RlOneClient } from "@/rpc-client";
  * use.
  */
 export const itemRebuildQuery = (specNo: string, versionNo?: number) =>
-  RlOneClient.query(
-    "getItemRebuild",
-    { specNo, ...(versionNo === undefined ? {} : { versionNo }) },
-    { reactivityKeys: [specsKey, quotesKey] },
-  );
+  queriesOf(specsKey, quotesKey)("getItemRebuild", {
+    specNo,
+    ...(versionNo === undefined ? {} : { versionNo }),
+  });
 
 export const startItemRebuildAtom = RlOneClient.mutation("startItemRebuild");
 
@@ -35,9 +34,7 @@ export const rebuildKeptAtom = Atom.family((_quoteNo: number) =>
 
 /** Old against new, for the choices made so far. */
 export const itemRebuildPreviewQuery = (payload: ApplyItemRebuildInput) =>
-  RlOneClient.query("previewItemRebuild", payload, {
-    reactivityKeys: [quoteKey(payload.quoteNo), specsKey, estimatingKey],
-  });
+  queriesOf(quoteKey(payload.quoteNo), specsKey, estimatingKey)("previewItemRebuild", payload);
 
 export const applyItemRebuildAtom = RlOneClient.mutation("applyItemRebuild");
 export const applyItemRebuildKeys = (quoteNo: number) => [

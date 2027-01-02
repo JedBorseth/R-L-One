@@ -35,11 +35,11 @@ export const worksOrderCountsQuery = (today: string) =>
 
 /** Finished parts whose part number or description contains `search`, for a stock job. */
 export const finishedPartsQuery = (search: string) =>
-  RlOneClient.query(
-    "listParts",
-    { kind: "finished", ...(search.trim() ? { search: search.trim() } : {}), limit: 30 },
-    { reactivityKeys: [stockKey] },
-  );
+  queriesOf(stockKey)("listParts", {
+    kind: "finished",
+    ...(search.trim() ? { search: search.trim() } : {}),
+    limit: 30,
+  });
 
 export const createStockWorksOrderAtom = RlOneClient.mutation("createStockWorksOrder");
 export const reverseJobReceiptAtom = RlOneClient.mutation("reverseJobReceipt");
@@ -60,11 +60,7 @@ export const machineDaysQuery = (machineCode: string, from: IsoDate, to: IsoDate
   scheduleQuery("machineSchedule", { machineCode, from, to });
 
 /** Active machines, for names and board order on the schedule and for a job's route. */
-export const machinesAtom = RlOneClient.query(
-  "listMachines",
-  {},
-  { reactivityKeys: [machinesKey] },
-);
+export const machinesAtom = queriesOf(machinesKey)("listMachines", {});
 
 /** Operations nobody has planned yet: the planning board's drawer. */
 export const unplannedOperationsAtom = query("unplannedOperations", undefined);
@@ -78,21 +74,19 @@ export const planOperationAtom = RlOneClient.mutation("planOperation");
 export const crewKey = "crew";
 
 /** Who runs which machine in the week that starts on Monday `weekOf`. */
-export const weekCrewQuery = (weekOf: IsoDate) =>
-  RlOneClient.query("weekCrew", { weekOf }, { reactivityKeys: [crewKey] });
+export const weekCrewQuery = (weekOf: IsoDate) => queriesOf(crewKey)("weekCrew", { weekOf });
 
 export const setMachineCrewAtom = RlOneClient.mutation("setMachineCrew");
 
 /** Each active operator's usual machine as of a day, for the daily tasks sheet. */
 export const usualMachinesQuery = (asOf: IsoDate) =>
-  RlOneClient.query("usualMachines", { asOf }, { reactivityKeys: [crewKey, productionKey] });
+  queriesOf(crewKey, productionKey)("usualMachines", { asOf });
 
 /** Mutations of the daily tasks sheet pass this key. */
 export const dailyTasksKey = "daily-tasks";
 
 /** A day's daily tasks sheet, if one was kept, and the latest kept before it. */
-export const dailyTasksQuery = (day: IsoDate) =>
-  RlOneClient.query("dailyTasks", { day }, { reactivityKeys: [dailyTasksKey] });
+export const dailyTasksQuery = (day: IsoDate) => queriesOf(dailyTasksKey)("dailyTasks", { day });
 
 /** Outstanding jobs due by `through`, overdue ones too: the daily tasks sheet's due soon. */
 export const upcomingJobsQuery = (through: IsoDate) => query("upcomingJobs", { through });
@@ -204,9 +198,12 @@ export const orderJobSheetQuery = (orderNo: number, woNo: number) =>
 
 /** Suggested plan days for unplanned operations: every job, or one job. */
 export const planSuggestionsQuery = (woNo?: number) =>
-  RlOneClient.query("planSuggestions", woNo === undefined ? {} : { woNo }, {
-    reactivityKeys: [productionKey, calendarKey, machinesKey, planningSettingsKey],
-  });
+  queriesOf(
+    productionKey,
+    calendarKey,
+    machinesKey,
+    planningSettingsKey,
+  )("planSuggestions", woNo === undefined ? {} : { woNo });
 export const acceptPlanSuggestionsAtom = RlOneClient.mutation("acceptPlanSuggestions");
 
 /** A labour-only job's receipts of the customer's own sheets. */

@@ -1,7 +1,7 @@
 import type { ListCollectionTripsPayload } from "@rl-one/domain";
 import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Collection trips and the collection status of PO lines (docs/transport.md, "Collection
@@ -17,7 +17,7 @@ export const collectionTripListAtom = (input: ListCollectionTripsPayload) =>
   });
 
 export const collectionTripAtom = (tripNo: number) =>
-  RlOneClient.query("getCollectionTrip", { tripNo }, { reactivityKeys: [collectionTripsKey] });
+  queriesOf(collectionTripsKey)("getCollectionTrip", { tripNo });
 
 export const createCollectionTripMutation = RlOneClient.mutation("createCollectionTrip");
 export const updateCollectionTripMutation = RlOneClient.mutation("updateCollectionTrip");

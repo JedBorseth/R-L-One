@@ -1,5 +1,5 @@
 import { attachmentsKey } from "@/rpc/attachments";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Problems reported from the shop floor tablets (docs/floor-problems.md). The tablets and the
@@ -22,9 +22,10 @@ export const floorProblemsQuery = (show: "open" | "fixed") =>
 export const jobFloorProblemsQuery = (woNo: number) =>
   RlOneClient.query("listFloorProblems", { woNo }, live);
 
-export const floorProblemSettingsAtom = RlOneClient.query("floorProblemSettings", undefined, {
-  reactivityKeys: [floorProblemsKey],
-});
+export const floorProblemSettingsAtom = queriesOf(floorProblemsKey)(
+  "floorProblemSettings",
+  undefined,
+);
 
 export const reportFloorProblemAtom = RlOneClient.mutation("reportFloorProblem");
 export const answerFloorProblemAtom = RlOneClient.mutation("answerFloorProblem");

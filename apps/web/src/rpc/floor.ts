@@ -1,5 +1,5 @@
 import { productionKey } from "@/rpc/production";
-import { keys, RlOneClient } from "@/rpc-client";
+import { keys, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * The shop-floor tablets and the timers they keep. A timer changes the job it times when it
@@ -22,13 +22,15 @@ export const floorMachineQuery = (machineCode: string) =>
 export const runningTimersAtom = RlOneClient.query("runningTimers", undefined, live);
 
 /** The operator the signed-in account is linked to. */
-export const floorOperatorAtom = RlOneClient.query("floorOperator", undefined, {
-  reactivityKeys: [operatorAccountsKey, keys.referenceCodes],
-});
+export const floorOperatorAtom = queriesOf(operatorAccountsKey, keys.referenceCodes)(
+  "floorOperator",
+  undefined,
+);
 
-export const operatorAccountsAtom = RlOneClient.query("listOperatorAccounts", undefined, {
-  reactivityKeys: [operatorAccountsKey, keys.referenceCodes],
-});
+export const operatorAccountsAtom = queriesOf(operatorAccountsKey, keys.referenceCodes)(
+  "listOperatorAccounts",
+  undefined,
+);
 
 export const operatorAccountKeys = [operatorAccountsKey];
 export const linkMyOperatorAtom = RlOneClient.mutation("linkMyOperator");
@@ -57,7 +59,7 @@ export const reorderFloorJobsAtom = RlOneClient.mutation("reorderFloorJobs");
 /** Notes for next time on an item (Trello card 102). */
 export const itemRunNotesKey = "itemRunNotes";
 export const itemRunNotesQuery = (specNo: string) =>
-  RlOneClient.query("itemRunNotes", { specNo }, { reactivityKeys: [itemRunNotesKey] });
+  queriesOf(itemRunNotesKey)("itemRunNotes", { specNo });
 export const addItemRunNoteAtom = RlOneClient.mutation("addItemRunNote");
 export const updateItemRunNoteAtom = RlOneClient.mutation("updateItemRunNote");
 export const deleteItemRunNoteAtom = RlOneClient.mutation("deleteItemRunNote");

@@ -2,7 +2,7 @@ import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { orderBookPaging } from "@/rpc/orders";
 import { provinceTaxKey } from "@/rpc/setup";
-import { codesQuery, RlOneClient } from "@/rpc-client";
+import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
@@ -42,46 +42,33 @@ export const customerListPaging = {
 export const customerListFirstPage = firstPageAtom("pageCustomers", {}, customerListPaging);
 
 /** The customer list's headline numbers, over every account. */
-export const customerListSummaryAtom = RlOneClient.query(
-  "customerListSummary",
-  {},
-  { reactivityKeys: [customersListKey] },
-);
+export const customerListSummaryAtom = queriesOf(customersListKey)("customerListSummary", {});
 
 /** Accounts whose name or code contains `search`, for lists longer than one page. */
 export const customerSearchAtom = (search: string) =>
-  RlOneClient.query(
-    "listCustomers",
-    { search, limit: 50 },
-    { reactivityKeys: [customersListKey], timeToLive: "1 minute" },
-  );
+  queriesOf(customersListKey)("listCustomers", { search, limit: 50 }, { timeToLive: "1 minute" });
 
 export const repCodesAtom = codesQuery("rep");
 
 export const customerAtom = (code: CustomerCode) =>
-  RlOneClient.query("getCustomer", { code }, { reactivityKeys: [customerKeys(code).record] });
+  queriesOf(customerKeys(code).record)("getCustomer", { code });
 
 export const contactsAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listContacts",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).contacts] },
-  );
+  queriesOf(customerKeys(code).contacts)("listContacts", { customerCode: code, limit: 500 });
 
 export const deliveryAddressesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listDeliveryAddresses",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).addresses] },
-  );
+  queriesOf(customerKeys(code).addresses)("listDeliveryAddresses", {
+    customerCode: code,
+    limit: 500,
+  });
 
 /** Every address of the account, deactivated ones too, for its record page. */
 export const allDeliveryAddressesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listDeliveryAddresses",
-    { customerCode: code, includeInactive: true, limit: 500 },
-    { reactivityKeys: [customerKeys(code).addresses] },
-  );
+  queriesOf(customerKeys(code).addresses)("listDeliveryAddresses", {
+    customerCode: code,
+    includeInactive: true,
+    limit: 500,
+  });
 
 /** Tax codes (Setup > Codes) a customer or delivery address can be given. */
 /**
@@ -94,11 +81,12 @@ export const shipToTaxAtom = (
   country: string,
   taxCode: string | null = null,
 ) =>
-  RlOneClient.query(
-    "taxForShipTo",
-    { customerCode, region, country, ...(taxCode === null ? {} : { taxCode }) },
-    { reactivityKeys: [provinceTaxKey, customerKeys(customerCode).record] },
-  );
+  queriesOf(provinceTaxKey, customerKeys(customerCode).record)("taxForShipTo", {
+    customerCode,
+    region,
+    country,
+    ...(taxCode === null ? {} : { taxCode }),
+  });
 
 export const taxCodeChoicesAtom = codesQuery("tax_code");
 
@@ -139,15 +127,14 @@ export const customerTasksAtom = (code: CustomerCode) =>
 
 /** The account's contact log, newest first. */
 export const customerActivitiesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listCustomerActivities",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).activities] },
-  );
+  queriesOf(customerKeys(code).activities)("listCustomerActivities", {
+    customerCode: code,
+    limit: 500,
+  });
 
 /** The letters the customer's next quote takes (its own, or ones picked for it). */
 export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
-  RlOneClient.query("suggestItemPrefix", { code }, { reactivityKeys: [customerKeys(code).record] });
+  queriesOf(customerKeys(code).record)("suggestItemPrefix", { code });
 
 export const crmTaskTypesAtom = codesQuery("crm_task_type");
 

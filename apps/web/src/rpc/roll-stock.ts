@@ -23,7 +23,7 @@ export const rollStockToOrderAtom = query("rollStockToOrder", {});
 
 /** A job's rolls (card 99): refetched by a change to roll stock or to the job's bookings. */
 export const jobRollsAtom = (woNo: number) =>
-  RlOneClient.query("jobRolls", { woNo }, { reactivityKeys: [...rollStockKeys, productionKey] });
+  queriesOf(...rollStockKeys, productionKey)("jobRolls", { woNo });
 export const planJobRollAtom = RlOneClient.mutation("planJobRoll");
 export const removeJobRollAtom = RlOneClient.mutation("removeJobRoll");
 export const setJobRollWasteAtom = RlOneClient.mutation("setJobRollWaste");

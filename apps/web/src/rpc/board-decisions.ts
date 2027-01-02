@@ -38,9 +38,7 @@ export const cancelBoardDecisionAtom = RlOneClient.mutation("cancelBoardDecision
  * `woNo`, whose own promised sheets count as free; null for no job (an item's production sheet).
  */
 export const stockBoardSheetsAtom = (woNo: number | null) =>
-  RlOneClient.query("listStockBoardSheets", woNo === null ? {} : { woNo }, {
-    reactivityKeys: [...boardDecisionKeys, stockKey],
-  });
+  queriesOf(...boardDecisionKeys, stockKey)("listStockBoardSheets", woNo === null ? {} : { woNo });
 
 /** Board to order's "Use stock board": decides stock sheets for a job in one step. */
 export const stockBoardForJobAtom = RlOneClient.mutation("useStockBoardForJob");

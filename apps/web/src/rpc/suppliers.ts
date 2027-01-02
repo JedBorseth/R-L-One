@@ -1,5 +1,5 @@
 import { wholeListAtom } from "@/lib/paged-list";
-import { codesQuery, RlOneClient } from "@/rpc-client";
+import { codesQuery, queriesOf, RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every supplier query. */
 export const suppliersKey = "suppliers";
@@ -15,21 +15,20 @@ export const suppliersAtom = wholeListAtom(
 export const supplierKey = (code: string) => `supplier:${code}`;
 
 export const supplierAtom = (code: string) =>
-  RlOneClient.query("getSupplier", { code }, { reactivityKeys: [suppliersKey, supplierKey(code)] });
+  queriesOf(suppliersKey, supplierKey(code))("getSupplier", { code });
 
 export const supplierContactsAtom = (supplierCode: string) =>
-  RlOneClient.query(
-    "listSupplierContacts",
-    { supplierCode, limit: 500 },
-    { reactivityKeys: [suppliersKey, supplierKey(supplierCode)] },
-  );
+  queriesOf(suppliersKey, supplierKey(supplierCode))("listSupplierContacts", {
+    supplierCode,
+    limit: 500,
+  });
 
 export const supplierAddressesAtom = (supplierCode: string) =>
-  RlOneClient.query(
-    "listSupplierAddresses",
-    { supplierCode, includeInactive: true, limit: 500 },
-    { reactivityKeys: [suppliersKey, supplierKey(supplierCode)] },
-  );
+  queriesOf(suppliersKey, supplierKey(supplierCode))("listSupplierAddresses", {
+    supplierCode,
+    includeInactive: true,
+    limit: 500,
+  });
 
 /** Reference codes the supplier forms offer. */
 export const currenciesAtom = codesQuery("currency");
