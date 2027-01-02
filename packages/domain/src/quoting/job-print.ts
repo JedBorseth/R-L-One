@@ -1,3 +1,4 @@
+import { isRecord } from "./common.ts";
 import {
   coloursText,
   INK_NAME_MAX,
@@ -12,9 +13,6 @@ import type { BaseInputs, JobPrint, QuoteEngine } from "./types.ts";
  * partitions, sheeted board and pads off a roll. The colours are recorded, for the customer's copy and the item;
  * what the printing costs is an extra on the quote, as on a Custom quote.
  */
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Tolerant read of a stored list of colours; undefined for a plain job. */
 export const readJobPrint = (raw: unknown): JobPrint | undefined => {

@@ -40,9 +40,6 @@ export interface QuoteBoard {
   readonly withBoard: (board: BoardSpec) => BaseInputs;
 }
 
-const replaceAt = <T>(list: ReadonlyArray<T>, i: number, x: T): ReadonlyArray<T> =>
-  list.map((was, j) => (j === i ? x : was));
-
 const sheetsOf =
   (match: (key: string) => boolean, msfOf: (col: CalcColumn) => number | null) =>
   (col: CalcColumn): CalcColumn => ({
@@ -51,6 +48,25 @@ const sheetsOf =
     msf: msfOf(col),
   });
 
+/** A piece or layer of a laminated product. */
+const pieceBoard = (
+  key: string,
+  label: string,
+  piece: { readonly board: BoardSpec; readonly msfOverride: number | null },
+  withBoard: QuoteBoard["withBoard"],
+): QuoteBoard => ({
+  key,
+  label,
+  board: piece.board,
+  ownPrice: num(piece.msfOverride) > 0,
+  shortSideFirst: false,
+  columnOf: sheetsOf(
+    (k) => k.startsWith(`${key}-`),
+    (col) => num(col.values[`${key}Msf`]),
+  ),
+  withBoard,
+});
+
 const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoard> => {
   switch (type) {
     case "sheeter":
@@ -58,18 +74,9 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
       return [];
     case "lamination": {
       const I = inputs as LaminationInputs;
-      return LAMINATION_PIECES.filter(({ key }) => !I[key].boardSupplied).map(({ key, label }) => ({
-        key,
-        label,
-        board: I[key].board,
-        ownPrice: num(I[key].msfOverride) > 0,
-        shortSideFirst: false,
-        columnOf: sheetsOf(
-          (k) => k.startsWith(`${key}-`),
-          (col) => num(col.values[`${key}Msf`]),
-        ),
-        withBoard: (board) => ({ ...I, [key]: { ...I[key], board } }),
-      }));
+      return LAMINATION_PIECES.filter(({ key }) => !I[key].boardSupplied).map(({ key, label }) =>
+        pieceBoard(key, label, I[key], (board) => ({ ...I, [key]: { ...I[key], board } })),
+      );
     }
     case "custom_lamination": {
       const I = inputs as CustomLaminationInputs;
@@ -77,21 +84,10 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
         l.boardSupplied
           ? []
           : [
-              {
-                key: `layer${i}`,
-                label: customLaminationLayerLabel(i),
-                board: l.board,
-                ownPrice: num(l.msfOverride) > 0,
-                shortSideFirst: false,
-                columnOf: sheetsOf(
-                  (k) => k.startsWith(`layer${i}-`),
-                  (col) => num(col.values[`layer${i}Msf`]),
-                ),
-                withBoard: (board: BoardSpec) => ({
-                  ...I,
-                  layers: replaceAt(I.layers, i, { ...l, board }),
-                }),
-              },
+              pieceBoard(`layer${i}`, customLaminationLayerLabel(i), l, (board) => ({
+                ...I,
+                layers: I.layers.with(i, { ...l, board }),
+              })),
             ],
       );
     }
@@ -112,7 +108,7 @@ const boardsOf = (type: QuoteTypeId, inputs: BaseInputs): ReadonlyArray<QuoteBoa
                 ),
                 withBoard: (board: BoardSpec) => ({
                   ...I,
-                  board: replaceAt(I.board, i, { ...ln, board }),
+                  board: I.board.with(i, { ...ln, board }),
                 }),
               },
             ]
@@ -165,8 +161,7 @@ const smallRunMsf = (type: QuoteTypeId, ctx: QuotingContext) =>
 
 /**
  * The quantity a little above a break's that takes one of the boards to its supplier's next
- * price, for each break within `settings.nearBreakPct` of it, as box quotes offer (rl-erp round
- * 9). `at` prices the quote at one quantity.
+ * price, for each break within `settings.nearBreakPct` of it, as box quotes offer.
  */
 const nearBreaksOf = <I extends BaseInputs>(
   engine: QuoteEngine<I>,

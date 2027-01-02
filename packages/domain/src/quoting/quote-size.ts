@@ -1,5 +1,5 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { num } from "./common.ts";
+import { isRecord, num } from "./common.ts";
 import { missingBoxSize } from "./types/boxes/geometry.ts";
 import { CUSTOM_BLANK_STYLES } from "./types/custom.ts";
 
@@ -7,9 +7,6 @@ import { CUSTOM_BLANK_STYLES } from "./types/custom.ts";
  * The sizes a quote cannot go out without (docs/quoting.md, "Sizes a quote needs"): a job with a
  * side at 0 is priced and described without it. Kitting is labour and has none.
  */
-
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The named sides that are not above 0: "length", "length and depth"; null with all of them. */
 const missingOf = (sides: Readonly<Record<string, unknown>>): string | null => {

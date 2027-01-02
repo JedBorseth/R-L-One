@@ -1,4 +1,4 @@
-import { num, r2, unpricedColumns } from "./common.ts";
+import { isRecord, num, r2, unpricedColumns } from "./common.ts";
 import type { QuoteDescription } from "./types.ts";
 
 /**
@@ -31,12 +31,10 @@ export const convertedDescription = (
  * one-time charge instead, and freight in the price is not here either.
  */
 export const freightEach = (result: unknown, breakSeq: number): number | null => {
-  if (typeof result !== "object" || result === null) return null;
-  const columns = (result as { readonly columns?: unknown }).columns;
+  const columns = isRecord(result) ? result.columns : undefined;
   const column: unknown = Array.isArray(columns) ? columns[breakSeq - 1] : undefined;
-  if (typeof column !== "object" || column === null) return null;
-  const { values } = column as { readonly values?: { readonly freightPc?: unknown } };
-  const each = num(values?.freightPc as number | undefined);
+  const values = isRecord(column) ? column.values : undefined;
+  const each = num(isRecord(values) ? values.freightPc : undefined);
   return each > 0 ? each : null;
 };
 
@@ -53,11 +51,8 @@ export interface QuoteFreight {
  * who don't see costs (`freight`). Empty when the quote has none beside its prices.
  */
 export const quoteFreight = (result: unknown): ReadonlyArray<QuoteFreight> => {
-  if (typeof result !== "object" || result === null) return [];
-  const { columns, freight } = result as {
-    readonly columns?: unknown;
-    readonly freight?: unknown;
-  };
+  if (!isRecord(result)) return [];
+  const { columns, freight } = result;
   if (Array.isArray(freight)) return freight as ReadonlyArray<QuoteFreight>;
   if (!Array.isArray(columns)) return [];
   return columns.flatMap((c: unknown, i) => {

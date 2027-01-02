@@ -1,3 +1,4 @@
+import { isRecord } from "./common.ts";
 import type { BaseInputs, QuoteEngine, QuotingContext } from "./types.ts";
 
 /**
@@ -14,9 +15,6 @@ import type { BaseInputs, QuoteEngine, QuotingContext } from "./types.ts";
 /** The Setup figures a quote's inputs were copied from, by the engine's own names for them. */
 export type SetupFigures = Readonly<Record<string, number>>;
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 /** Stored `setupFigures`, ready to spread; nothing on a quote saved before they were kept. */
 export const setupFiguresPart = (raw: unknown): { readonly setupFigures?: SetupFigures } => {
   const stored = isRecord(raw) ? raw.setupFigures : undefined;
@@ -30,7 +28,7 @@ export const setupFiguresPart = (raw: unknown): { readonly setupFigures?: SetupF
 };
 
 /** One figure as the quote has it and as Setup has it today. */
-export interface CopiedFigure {
+interface CopiedFigure {
   readonly onQuote: number;
   /** Undefined when Setup has no such figure (a stock not on its list): the quote's stays. */
   readonly today: number | undefined;

@@ -6,7 +6,7 @@ import {
   freightZoneText,
   zoneFreight,
 } from "../FreightRates.ts";
-import { num, r2 } from "./common.ts";
+import { isRecord, num, r2 } from "./common.ts";
 import { perPalletOfResult } from "./pallet-quantity.ts";
 import type { BaseInputs, CalcColumn, CalcResult, QuoteEngine } from "./types.ts";
 
@@ -22,9 +22,6 @@ export interface QuoteZoneFreight extends FreightZoneRates {
   /** Fuel on top of the rates, %. */
   readonly fuelPct: number;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const rateOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 

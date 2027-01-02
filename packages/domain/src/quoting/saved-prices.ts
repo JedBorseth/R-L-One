@@ -8,7 +8,7 @@ import type { CalcColumn, CalcResult } from "./types.ts";
  */
 
 /** A break as it was saved. */
-export interface SavedBreak {
+interface SavedBreak {
   readonly quantity: number;
   readonly unitCost: number | null;
   readonly calcUnitPrice: number | null;
@@ -20,7 +20,7 @@ export interface SavedBreak {
 }
 
 /** A break whose price today's costs would change. */
-export interface MovedPrice {
+interface MovedPrice {
   readonly quantity: number;
   readonly saved: number;
   readonly now: number;

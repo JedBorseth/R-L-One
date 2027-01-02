@@ -19,10 +19,12 @@ import { parseStockGrade } from "./stock-grades.ts";
 
 type BoardIdentity = Pick<AddBoardInput, "ect" | "wall" | "flute" | "liner">;
 
+const fluteOf = (b: BoardIdentity) => b.flute.trim().toUpperCase();
+
 /** The plain board a quote picks for it: no upgrades, no typed price. */
 export const boardSpecOf = (b: BoardIdentity, supplier = "auto"): BoardSpec => ({
   wall: b.wall,
-  flute: b.flute.trim().toUpperCase(),
+  flute: fluteOf(b),
   grade: `ECT${b.ect}`,
   liner: b.liner,
   upgrades: {},
@@ -55,7 +57,7 @@ export const isBoardMaterial = (
   return (
     read !== null &&
     read.grade === `ECT${b.ect}` &&
-    read.flute === b.flute.trim().toUpperCase() &&
+    read.flute === fluteOf(b) &&
     read.liner === b.liner
   );
 };
@@ -75,7 +77,7 @@ const quotedGrade = (body: PriceBookBody, input: AddBoardInput): PriceGrade => {
     key,
     label: boardMaterialName(input),
     wall: input.wall,
-    flutes: [input.flute.trim().toUpperCase()],
+    flutes: [fluteOf(input)],
     liner: input.liner,
     mediums: input.wall === "DW" ? 2 : 1,
     prices: body.tiers.map(() => input.perMSF),
@@ -108,48 +110,32 @@ export const withAnsweredPrice = (
     tiers.findLastIndex((t) => t.minMsf <= msf),
     0,
   );
-  const flute = input.flute.trim().toUpperCase();
   const row = book.body.grades.find(
     (g) =>
       g.quoted &&
       g.key === `ECT${input.ect}` &&
       g.wall === input.wall &&
       g.liner === input.liner &&
-      (g.flutes ?? []).includes(flute),
+      (g.flutes ?? []).includes(fluteOf(input)),
   );
-  const tier = tiers[at]!;
+  const withGrades = (grades: PriceBookBody["grades"]) => ({
+    tier: tiers[at]!,
+    body: { ...book.body, grades },
+  });
   if (row) {
+    // A new answer starts afresh: the day the old one ran out says nothing about it.
+    const { goodUntil: _, ...kept } = row;
     const prices = row.prices.map((price, i) => (i === at ? input.perMSF : price));
-    return {
-      tier,
-      body: {
-        ...book.body,
-        // A new answer starts afresh: the day the old one ran out says nothing about it.
-        grades: book.body.grades.map((g) => {
-          if (g !== row) return g;
-          const { goodUntil: _, ...kept } = g;
-          return { ...kept, prices };
-        }),
-      },
-    };
+    return withGrades(book.body.grades.map((g) => (g === row ? { ...kept, prices } : g)));
   }
   const pricer = makeBoardPricer([book], DEFAULT_SETTINGS);
   const listed = tiers.map((t) => {
     const now = pricer.resolve(boardSpecOf(input, book.code), t.minMsf);
     return now.ok ? now.perMSF : null;
   });
-  const quoted = quotedGrade(book.body, input);
-  return {
-    tier,
-    body: {
-      ...book.body,
-      grades: [
-        ...book.body.grades,
-        // Smaller orders stay at the list's price: this one was given for a bigger order.
-        { ...quoted, prices: listed.map((p, i) => (i < at ? (p ?? input.perMSF) : input.perMSF)) },
-      ],
-    },
-  };
+  // Smaller orders stay at the list's price: this one was given for a bigger order.
+  const prices = listed.map((p, i) => (i < at ? (p ?? input.perMSF) : input.perMSF));
+  return withGrades([...book.body.grades, { ...quotedGrade(book.body, input), prices }]);
 };
 
 /** A new book for a supplier that had none: one price, whatever the order size. */

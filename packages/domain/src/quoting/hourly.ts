@@ -1,4 +1,4 @@
-import { marginOf, num, numOr } from "./common.ts";
+import { isRecord, marginOf, num, numOr } from "./common.ts";
 import type { BaseInputs, CalcColumn, CalcRow, QuoteEngine } from "./types.ts";
 
 /**
@@ -7,9 +7,6 @@ import type { BaseInputs, CalcColumn, CalcRow, QuoteEngine } from "./types.ts";
  * of the margin: what is bought, at cost, plus the target for the hours.
  */
 export const MAX_TARGET_HOURLY = 10_000;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const RATE_ROW: CalcRow = {
   key: "perHour",
@@ -66,11 +63,7 @@ export const withHourlyRate = <I extends BaseInputs>(
       if (!columns.some((c) => c.values.perHour !== undefined)) return result;
       const target = num(inputs.targetHourly);
       const at = result.rows.findIndex((r) => r.key === "labourHrs");
-      const rows = [
-        ...result.rows.slice(0, at < 0 ? undefined : at + 1),
-        RATE_ROW,
-        ...(at < 0 ? [] : result.rows.slice(at + 1)),
-      ];
+      const rows = result.rows.toSpliced(at < 0 ? result.rows.length : at + 1, 0, RATE_ROW);
       if (!(target > 0)) return { ...result, columns, rows };
       return {
         ...result,

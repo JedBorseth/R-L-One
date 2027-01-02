@@ -1,5 +1,5 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { num, unitPriceText } from "./common.ts";
+import { isRecord, listIf, num, unitPriceText } from "./common.ts";
 import { COUNT_AND_BAND, extraFloorNotes } from "./route-notes.ts";
 import { machineCalc } from "./types/boxes/rates.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
@@ -12,15 +12,12 @@ import type { BaseInputs, PriceExtra, QuotingContext } from "./types.ts";
  * other type keeps its ticks in `BaseInputs.rateExtras`, priced by `withPriceExtras`.
  */
 
-export const BAND_EXTRA = "band";
+const BAND_EXTRA = "band";
 export const HAND_HOLES_EXTRA = "handholes";
 
 type Fields = Readonly<Record<string, unknown>>;
 
-const flagsOf = (inputs: Fields): Fields =>
-  typeof inputs.extras === "object" && inputs.extras !== null && !Array.isArray(inputs.extras)
-    ? (inputs.extras as Fields)
-    : {};
+const flagsOf = (inputs: Fields): Fields => (isRecord(inputs.extras) ? inputs.extras : {});
 
 /** The field a type's own calculation prices an extra from; null when it has none. */
 const ownField = (
@@ -28,19 +25,12 @@ const ownField = (
   key: string,
   inputs: Fields,
 ): "extras" | "band" | "handHoles" | null => {
-  switch (type) {
-    case "slotted":
-    case "tray":
-    case "wrap":
-    case "specialty":
-      return key === BAND_EXTRA ? null : "extras";
-    case "pad":
-      return key === BAND_EXTRA ? "band" : null;
-    case "lamination":
-      return key === HAND_HOLES_EXTRA && inputs.sizeBy !== "blank" ? "handHoles" : null;
-    default:
-      return null;
+  if (type === "pad") return key === BAND_EXTRA ? "band" : null;
+  if (type === "lamination") {
+    return key === HAND_HOLES_EXTRA && inputs.sizeBy !== "blank" ? "handHoles" : null;
   }
+  const priced = ["slotted", "tray", "wrap", "specialty"].includes(type);
+  return priced && key !== BAND_EXTRA ? "extras" : null;
 };
 
 /** Pieces of one product a hand hole goes through: both of a laminated box, each layer. */
@@ -115,8 +105,8 @@ export const rateExtraWords = (inputs: BaseInputs, ctx: QuotingContext): Readonl
   const R = boxesRatesOf(ctx);
   const named = ticked.flatMap((k) => (R.extras[k] ? [R.extras[k].label.toLowerCase()] : []));
   return [
-    ...(named.length > 0 ? [`With ${named.join(", ")}`] : []),
-    ...(ticked.includes(BAND_EXTRA) ? ["Counted and banded"] : []),
+    ...listIf(named.length > 0, `With ${named.join(", ")}`),
+    ...listIf(ticked.includes(BAND_EXTRA), "Counted and banded"),
   ];
 };
 
@@ -129,11 +119,11 @@ export const tickedFloorNotes = (
   ctx: QuotingContext,
 ): ReadonlyArray<string> => [
   ...extraFloorNotes((key) => ticked.includes(key), boxesRatesOf(ctx).extras),
-  ...(ticked.includes(BAND_EXTRA) ? [COUNT_AND_BAND] : []),
+  ...listIf(ticked.includes(BAND_EXTRA), COUNT_AND_BAND),
 ];
 
 /** One of the extras as the quote's form shows it. */
-export interface ExtraTick {
+interface ExtraTick {
   readonly key: string;
   readonly label: string;
   readonly on: boolean;

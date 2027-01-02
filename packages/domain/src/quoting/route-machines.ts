@@ -1,3 +1,4 @@
+import { isRecord } from "./common.ts";
 import { BOX_CENTRE, SETUP_CENTRE } from "./types/custom-centres.ts";
 
 /**
@@ -61,9 +62,8 @@ export const machineSlotOf = (ratesKey: string, machineKey: string): MachineSlot
   }
 };
 
-type Table = Readonly<Record<string, unknown>>;
-const isTable = (v: unknown): v is Table =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+const tableOf = (v: unknown): Readonly<Record<string, unknown>> => (isRecord(v) ? v : {});
+const listOf = (v: unknown): ReadonlyArray<unknown> => (Array.isArray(v) ? v : []);
 
 /**
  * The saved table with `code` on the rate at `slot`, when `replaces` says the code there now may
@@ -77,32 +77,28 @@ export const withRateMachine = (
   code: string,
   replaces: (now: string) => boolean,
 ): unknown => {
-  const table = isTable(saved) ? saved : {};
-  const used = isTable(inUse) ? inUse : {};
+  const table = tableOf(saved);
+  const used = tableOf(inUse)[slot.at];
   const text = (v: unknown) => (typeof v === "string" ? v.trim().toUpperCase() : "");
   if (slot.in === "field") {
     return replaces(text(table[slot.at])) ? { ...table, [slot.at]: code } : saved;
   }
   if (slot.in === "map") {
-    const rows = isTable(table[slot.at]) ? (table[slot.at] as Table) : {};
-    const row = rows[slot.key];
-    const known = isTable(used[slot.at]) && isTable((used[slot.at] as Table)[slot.key]);
-    if (!known || !replaces(isTable(row) ? text(row.machineCode) : "")) return saved;
-    return {
-      ...table,
-      [slot.at]: { ...rows, [slot.key]: { ...(isTable(row) ? row : {}), machineCode: code } },
-    };
+    const rows = tableOf(table[slot.at]);
+    const row = tableOf(rows[slot.key]);
+    if (!isRecord(tableOf(used)[slot.key]) || !replaces(text(row.machineCode))) return saved;
+    return { ...table, [slot.at]: { ...rows, [slot.key]: { ...row, machineCode: code } } };
   }
-  const listOf = (v: unknown) => (Array.isArray(v) ? (v as ReadonlyArray<unknown>) : []);
-  const isRow = (r: unknown): r is Table => isTable(r) && r.key === slot.key;
+  const isRow = (r: unknown) => isRecord(r) && r.key === slot.key;
   const rows = listOf(table[slot.at]);
-  const row = rows.find(isRow);
-  if (!listOf(used[slot.at]).some(isRow) || !replaces(text(row?.machineCode))) return saved;
+  const at = rows.findIndex(isRow);
+  const row = tableOf(rows[at]);
+  if (!listOf(used).some(isRow) || !replaces(text(row.machineCode))) return saved;
   return {
     ...table,
     [slot.at]:
-      row === undefined
+      at < 0
         ? [...rows, { key: slot.key, machineCode: code }]
-        : rows.map((r) => (r === row ? { ...row, machineCode: code } : r)),
+        : rows.with(at, { ...row, machineCode: code }),
   };
 };

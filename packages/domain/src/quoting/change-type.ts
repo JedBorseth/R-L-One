@@ -1,6 +1,6 @@
 import type { BoardSpec, QuoteMoveType, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec } from "./board.ts";
-import { dimsText, inchesText, intText, num, r2, r4 } from "./common.ts";
+import { dimsText, inchesText, intText, listIf, num, r2, r4 } from "./common.ts";
 import {
   isFreeTooling,
   MAX_ONE_TIME_CHARGES,
@@ -71,7 +71,7 @@ export const suggestedMove = (I: CustomInputs, title: string): QuoteMoveType | n
   return isDieCutJob(I) ? "diecut" : type;
 };
 
-export interface QuoteTypeMove {
+interface QuoteTypeMove {
   /** The new type's inputs, for its engine to normalize. */
   readonly inputs: Readonly<Record<string, unknown>>;
   /** What the new type has no place for, each named. */
@@ -128,6 +128,7 @@ const sheetPart = (
   if (!ln || !(ln.sheetW > 0 && ln.sheetL > 0)) return {};
   const up = Math.max(1, Math.round(ln.outs) || 1);
   const sheet = { auto: false, sheetW: ln.sheetW, sheetL: ln.sheetL, up };
+  const stockSheet = { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL };
   if (!BOX_STYLES[to].padSheet) {
     return { orderSheets: [{ ...sheet, ...(ln.stock ? { stock: true } : {}) }] };
   }
@@ -138,21 +139,14 @@ const sheetPart = (
     // finished size it was quoted at.
     const keep = boxesRatesOf(ctx).dcGutter > 0 && die.out > 1;
     return {
-      padSheet: ln.stock
-        ? { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL }
-        : { mode: "custom" },
+      padSheet: ln.stock ? stockSheet : { mode: "custom" },
       dieSheet: {
         ...ln.dieSheet,
         ...(keep ? { finishedW: die.finishedW, finishedL: die.finishedL } : {}),
       },
     };
   }
-  return {
-    orderSheets: [sheet],
-    padSheet: ln.stock
-      ? { mode: "stock", stockW: ln.sheetW, stockL: ln.sheetL }
-      : { mode: "manual" },
-  };
+  return { orderSheets: [sheet], padSheet: ln.stock ? stockSheet : { mode: "manual" } };
 };
 
 interface Sizes {
@@ -171,16 +165,21 @@ const sizesOf = (
 ): Sizes => {
   const { L, W, D } = I.dims;
   const inside = L > 0 && W > 0;
-  const blankText = I.blank ? `Blank ${inchesText(I.blank.w)} × ${inchesText(I.blank.l)}` : "";
   const loseBlank = () => {
-    if (I.blank) lost.push(`${blankText}: the new type works out its own from the size`);
+    if (!I.blank) return;
+    const size = `${inchesText(I.blank.w)} × ${inchesText(I.blank.l)}`;
+    lost.push(`Blank ${size}: the new type works out its own from the size`);
   };
+  const loseInside = () =>
+    lost.push(
+      `Inside size ${dimsText(...[L, W, D].filter((x) => x > 0))}: flat work is priced on its blank`,
+    );
   if (to === "tray" || to === "slotted") {
     loseBlank();
     const missing = [
-      ...(L > 0 ? [] : ["length"]),
-      ...(W > 0 ? [] : ["width"]),
-      ...(D > 0 ? [] : ["depth"]),
+      ...listIf(!(L > 0), "length"),
+      ...listIf(!(W > 0), "width"),
+      ...listIf(!(D > 0), "depth"),
     ];
     if (missing.length > 0) check.push(`Enter the ${missing.join(", ")}: the quote has none.`);
     return { L, W, D };
@@ -192,20 +191,17 @@ const sizesOf = (
   }
   const shape = to === "diecut" ? { dcShape: "flat" as const } : {};
   const flat = inside && !(D > 0);
-  const insideText = inside ? `Inside size ${dimsText(...[L, W, D].filter((x) => x > 0))}` : "";
   if (to === "pad" && inside) {
     loseBlank();
     if (D > 0) lost.push(`Depth ${inchesText(D)}`);
     return { L, W, D: 0 };
   }
   if (I.blank) {
-    if (inside && !(flat && L === I.blank.l && W === I.blank.w)) {
-      lost.push(`${insideText}: flat work is priced on its blank`);
-    }
+    if (inside && !(flat && L === I.blank.l && W === I.blank.w)) loseInside();
     return { L: I.blank.l, W: I.blank.w, D: 0, ...shape };
   }
   if (flat) return { L, W, D: 0, ...shape };
-  if (inside) lost.push(`${insideText}: flat work is priced on its blank`);
+  if (inside) loseInside();
   check.push("Enter the blank size from the CAD: the quote has none.");
   return { L: 0, W: 0, D: 0, ...shape };
 };
@@ -288,6 +284,10 @@ const chargesOf = (
     ...(t.toConfirm ? { toConfirm: true as const } : {}),
     ...(t.status ? { status: t.status } : {}),
   });
+  const addOneTime = (charge: OneTimeInput, name: string) => {
+    if (oneTime.length < MAX_ONE_TIME_CHARGES) oneTime.push(charge);
+    else lost.push(name);
+  };
   const addExtra = (extra: PriceExtra, name: string) => {
     if (extras.length < MAX_PRICE_EXTRAS && extra.cost >= 0) {
       extras.push({ ...extra, label: extra.label.slice(0, PRICE_EXTRA_LABEL_MAX) });
@@ -300,9 +300,12 @@ const chargesOf = (
       // The quote's die number is the die's, the new one charged for as much as one on file.
       if (to === "diecut" && oneTimeKind(label) === "die" && die === null) {
         die = { cost: t.cost, number: I.dieRef ?? "", ...says(t) };
-      } else if (oneTime.length < MAX_ONE_TIME_CHARGES) {
-        oneTime.push({ label: label.slice(0, ONE_TIME_LABEL_MAX), amount: t.cost, ...says(t) });
-      } else lost.push(`Tooling: ${label}, ${money(t.cost)}`);
+      } else {
+        addOneTime(
+          { label: label.slice(0, ONE_TIME_LABEL_MAX), amount: t.cost, ...says(t) },
+          `Tooling: ${label}, ${money(t.cost)}`,
+        );
+      }
     } else if (isFreeTooling(t.status) || !(t.cost > 0)) {
       lost.push(`Tooling: ${label}, nothing charged`);
     } else if (t.billing === "amortize") {
@@ -329,19 +332,16 @@ const chargesOf = (
   if (I.freight.cost > 0) {
     if (I.freight.billing === "include") {
       addExtra(
-        {
-          kind: "outside",
-          label: "Freight",
-          cost: I.freight.cost,
-          per: "order",
-          markup: false,
-        },
+        { kind: "outside", label: "Freight", cost: I.freight.cost, per: "order", markup: false },
         `Freight in the price, ${money(I.freight.cost)}`,
       );
-    } else if (oneTime.length < MAX_ONE_TIME_CHARGES) {
+    } else {
       // Its own words make it a freight charge on the order, as it is on a Custom quote.
-      oneTime.push({ label: "Freight, per delivery", amount: I.freight.cost });
-    } else lost.push(`Freight billed separately, ${money(I.freight.cost)} per delivery`);
+      addOneTime(
+        { label: "Freight, per delivery", amount: I.freight.cost },
+        `Freight billed separately, ${money(I.freight.cost)} per delivery`,
+      );
+    }
   }
   return { die, oneTimeCharges: oneTime, priceExtras: extras };
 };
@@ -402,8 +402,7 @@ export const moveCustomQuote = (
   const sizes = sizesOf(to, I, lost, check);
 
   // Board: the first line that says anything; the new type is one board.
-  const lines = board.filter((ln) => !isEmptyLine(ln));
-  const [first, ...more] = lines;
+  const [first, ...more] = board.filter((ln) => !isEmptyLine(ln));
   const picked = first?.board ?? startingBoard(first);
   if (!first?.board) {
     check.push(
@@ -454,10 +453,9 @@ export const moveCustomQuote = (
   if (overheadPct !== null) lost.push(`Overhead of ${overheadPct}% on labour`);
 
   const gpByQty = Object.fromEntries(
-    breaks.flatMap((c): ReadonlyArray<readonly [string, number]> => {
-      const gp = gpByCol?.[c.key];
-      return gp === undefined ? [] : [[`q${Math.round(c.qty)}`, gp]];
-    }),
+    breaks
+      .map((c) => [`q${Math.round(c.qty)}`, gpByCol?.[c.key]])
+      .filter(([, gp]) => gp !== undefined),
   );
   const flaps: FlapStyle = style === "HSC" || style === "FOL" ? style : "RSC";
 

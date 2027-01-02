@@ -1,5 +1,15 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { intText, marginOf, num, numOr, priceFromMargin, r2, unitPriceText } from "./common.ts";
+import {
+  intText,
+  isRecord,
+  listIf,
+  marginOf,
+  num,
+  numOr,
+  priceFromMargin,
+  r2,
+  unitPriceText,
+} from "./common.ts";
 import {
   HAND_HOLES_EXTRA,
   rateExtraLines,
@@ -31,7 +41,7 @@ import type {
 
 export const MAX_PRICE_EXTRAS = 16;
 /** Prices by quantity on one extra. */
-export const MAX_EXTRA_COSTS = 12;
+const MAX_EXTRA_COSTS = 12;
 export const PRICE_EXTRA_LABEL_MAX = 60;
 export const PRICE_EXTRA_SUPPLIER_MAX = 60;
 
@@ -46,9 +56,6 @@ export const PRICE_EXTRA_CHOICES: ReadonlyArray<
   { text: "Ink", kind: "bought_in", label: "Ink", per: "order" },
   { text: "Printed label", kind: "bought_in", label: "Printed label", per: "piece" },
 ];
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What an extra is called when nobody has named it. */
 export const priceExtraLabel = (extra: Pick<PriceExtra, "kind" | "label">): string =>
@@ -284,24 +291,18 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     };
   },
   calc: (inputs, ctx): CalcResult => {
-    const result = engine.calc(inputs, ctx);
     const priced = (x: PriceExtra) =>
       x.cost > 0 || x.costs?.some((c) => c.cost > 0) || num(x.shipping) > 0;
     // A row nobody has priced yet adds nothing, which is said until it has a cost.
     const free = (inputs.priceExtras ?? []).filter((x) => x.label.trim() !== "" && !priced(x));
-    const unpriced =
-      free.length === 0
-        ? []
-        : [
-            `${free.map(priceExtraLabel).join(", ")}: no cost is entered, so the price leaves it out. Type what it costs, or take it off.`,
-          ];
+    const worked = engine.calc(inputs, ctx);
+    const unpriced = `${free.map(priceExtraLabel).join(", ")}: no cost is entered, so the price leaves it out. Type what it costs, or take it off.`;
+    const result =
+      free.length === 0 ? worked : { ...worked, warnings: [...worked.warnings, unpriced] };
     const extras = [...rateExtraLines(engine.id, inputs, ctx), ...(inputs.priceExtras ?? [])]
       .filter(priced)
       .map((x) => inCad(x, ctx));
-    if (extras.length === 0)
-      return unpriced.length === 0
-        ? result
-        : { ...result, warnings: [...result.warnings, ...unpriced] };
+    if (extras.length === 0) return result;
     const columns = result.columns.map((c) => withExtras(c, extras));
     const byKey = new Map(columns.map((c) => [c.key, c]));
     const rows: ReadonlyArray<CalcRow> = [
@@ -321,7 +322,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
       ...result,
       columns,
       rows,
-      warnings: [...result.warnings, ...unpriced, ...costWarnings(extras, result.columns)],
+      warnings: [...result.warnings, ...costWarnings(extras, result.columns)],
       nearBreaks: result.nearBreaks.map((nb) => {
         const col = byKey.get(nb.columnKey);
         const price = nb.pricePerPc + addedAt(extras, nb.qty, col?.gpPct ?? 0).price;
@@ -348,7 +349,7 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
     const printed = extras.filter((x) => x.printed && priceExtraLabel(x) !== d.title);
     const words = [
       ...rateExtraWords(inputs, ctx),
-      ...(printed.length > 0 ? [`Includes: ${printed.map(priceExtraLabel).join(", ")}`] : []),
+      ...listIf(printed.length > 0, `Includes: ${printed.map(priceExtraLabel).join(", ")}`),
     ];
     return words.length === 0 ? d : { ...d, lines: [...d.lines, ...words] };
   },
@@ -368,9 +369,11 @@ export const withPriceExtras = <I extends BaseInputs>(engine: QuoteEngine<I>): Q
         : {}),
       jobNotes: [
         ...draft.jobNotes,
-        ...(extras.length > 0
-          ? ["Outside work and bought-in parts priced:", ...extras.map(noteOf)]
-          : []),
+        ...listIf(
+          extras.length > 0,
+          "Outside work and bought-in parts priced:",
+          ...extras.map(noteOf),
+        ),
       ],
       ...(extras.length > 0
         ? {

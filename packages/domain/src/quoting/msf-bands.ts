@@ -1,4 +1,13 @@
-import { ceilInt, clone, columnLabel, intText, normalizeColumns, num } from "./common.ts";
+import {
+  ceilInt,
+  clone,
+  columnLabel,
+  intText,
+  isRecord,
+  listIf,
+  normalizeColumns,
+  num,
+} from "./common.ts";
 import { quoteBoards } from "./quote-boards.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, CalcColumn, ColumnsInput, QuoteEngine, QuotingContext } from "./types.ts";
@@ -11,17 +20,14 @@ import type { BaseInputs, CalcColumn, ColumnsInput, QuoteEngine, QuotingContext 
  */
 
 /** A new quote's bands, from Setup: the small-run column and each band, in sq ft. */
-export const msfBandColumns = (ctx: QuotingContext): ColumnsInput => ({
+const msfBandColumns = (ctx: QuotingContext): ColumnsInput => ({
   mode: "sqft",
   values: [...ctx.settings.msfBands].sort((a, b) => a - b).map((msf) => Math.round(msf * 1000)),
   small: { show: true, qty: SMALL_RUN_QTY },
 });
 
 /** The quantity the small-run column starts at. */
-export const SMALL_RUN_QTY = 20;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+const SMALL_RUN_QTY = 20;
 
 /** Enough units that whole sheets round to almost nothing. */
 const PROBE_QTY = 100_000;
@@ -37,7 +43,7 @@ const mostMsf = <I extends BaseInputs>(
   return Math.max(0, ...priced, ...bought);
 };
 
-export interface MsfBandOptions<I> {
+interface MsfBandOptions<I> {
   /** Sq ft of board in one unit, on a type that buys none itself (a kit). */
   readonly sqftPerUnit?: (inputs: I) => number;
   /** What to enter when no board says how many units a band takes. */
@@ -91,7 +97,7 @@ export const withMsfBands = <I extends BaseInputs>(
         for (let i = 0; i < 5 && qty > 1 && reaches(qty - 1); i++) qty -= 1;
         return [{ key: `s${sqft}`, label: columnLabel("sqft", sqft), band: sqft, qty }];
       });
-    const plan = [...(small && small.show !== false ? [smallCol] : []), ...bands];
+    const plan = [...listIf(small && small.show !== false, smallCol), ...bands];
     const gpByCol: Record<string, number> = {};
     for (const p of plan) {
       const gp = inputs.gpByCol?.[p.key];

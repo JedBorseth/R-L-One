@@ -1,6 +1,6 @@
 import { inchesText } from "../Inches.ts";
 import type { QuotingMachine } from "../Quote.ts";
-import { num, round } from "./common.ts";
+import { isRecord, num, round } from "./common.ts";
 
 /**
  * Setup › Machines is the one machine rate table (docs/quoting.md, "Machine rates"). A rate row
@@ -14,8 +14,6 @@ import { num, round } from "./common.ts";
  */
 
 type Row = Readonly<Record<string, unknown>>;
-
-const isRecord = (v: unknown): v is Row => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What a machine costs and how it runs, as the quote types ask for it. */
 export interface MachineFigures {
@@ -102,116 +100,97 @@ export const machineLookup = (machines: ReadonlyArray<QuotingMachine>): MachineL
 const figure = (key: string, value: number | null): Row => (value === null ? {} : { [key]: value });
 const hours = (minutes: number | null) => (minutes === null ? null : round(minutes / 60, 4));
 
-/** A speed for double wall is a slower one, never faster than the machine now runs. */
-const slowerSpeed = (key: string, row: Row, runPerHr: number | null): Row =>
-  runPerHr !== null && num(row[key]) > runPerHr ? { [key]: runPerHr } : {};
+/** A box or partition machine; the two tables name the machine's own $/hr and its speed apart. */
+const stationFigures =
+  (machineKey: string, speedKey: string) =>
+  (m: MachineFigures, row: Row): Row => ({
+    wages: m.wages,
+    noBen: true,
+    [machineKey]: m.machine,
+    ...figure("setupHrs", hours(m.setupMin)),
+    ...figure(speedKey, m.runPerHr),
+    // A speed for double wall is a slower one, never faster than the machine now runs.
+    ...(m.runPerHr !== null && num(row[`${speedKey}DW`]) > m.runPerHr
+      ? { [`${speedKey}DW`]: m.runPerHr }
+      : {}),
+  });
+const boxFigures = stationFigures("hydro", "pcsPerHr");
+const partitionFigures = stationFigures("machine", "pcsHr");
 
-const boxRow = (row: Row, m: MachineFigures): Row => ({
-  ...row,
-  wages: m.wages,
-  noBen: true,
-  hydro: m.machine,
-  ...figure("setupHrs", hours(m.setupMin)),
-  ...figure("pcsPerHr", m.runPerHr),
-  ...slowerSpeed("pcsPerHrDW", row, m.runPerHr),
-});
+/** A row of a table with the figures of the machine it names; as it is while it names none. */
+const onMachine =
+  (machineOf: MachineLookup, fields: (m: MachineFigures, row: Row) => Row) =>
+  (row: unknown): unknown => {
+    const m = isRecord(row) ? machineOf(row.machineCode) : null;
+    return m === null ? row : { ...(row as Row), ...fields(m, row as Row) };
+  };
 
-const partitionRow = (row: Row, m: MachineFigures): Row => ({
-  ...row,
-  wages: m.wages,
-  noBen: true,
-  machine: m.machine,
-  // Set up at the machine's own wages.
-  setupRate: null,
-  ...figure("setupHrs", hours(m.setupMin)),
-  ...figure("pcsHr", m.runPerHr),
-  ...slowerSpeed("pcsHrDW", row, m.runPerHr),
-});
-
-const customRow = (row: Row, m: MachineFigures): Row => ({
-  ...row,
-  ratePerHr: m.hourly,
-  crew: m.crew,
-  ...figure("defaultSetupMin", m.setupMin),
-  ...figure("defaultRunPerHr", m.runPerHr),
-});
-
-/** The named fields of `table` from the machine in its `codeKey`; none while it names none. */
+/** The named fields of a table from the machine in its `code`; none while it names none. */
 const fromCode = (
-  table: Row,
-  codeKey: string,
+  code: unknown,
   machineOf: MachineLookup,
   fields: (m: MachineFigures) => Row,
 ): Row => {
-  const m = machineOf(table[codeKey]);
+  const m = machineOf(code);
   return m === null ? {} : fields(m);
 };
 
-/** How each rate table (by rates key) reads the machines its rows name. */
+/** What each rate table (by rates key) takes from the machines its rows name. */
 const TABLES: Readonly<Record<string, (table: Row, machineOf: MachineLookup) => Row>> = {
-  boxes: (table, machineOf) => ({
-    ...table,
-    ...(Array.isArray(table.machines)
-      ? {
-          machines: table.machines.map((row: unknown) => {
-            const m = isRecord(row) ? machineOf(row.machineCode) : null;
-            return m === null ? row : boxRow(row as Row, m);
-          }),
-        }
-      : {}),
-  }),
-  partition: (table, machineOf) => ({
-    ...table,
-    ...(isRecord(table.machines)
-      ? {
-          machines: Object.fromEntries(
-            Object.entries(table.machines).map(([key, row]) => {
-              const m = isRecord(row) ? machineOf(row.machineCode) : null;
-              return [key, m === null ? row : partitionRow(row as Row, m)];
-            }),
-          ),
-        }
-      : {}),
-    // Assembly is priced by the partition; its rate only turns those dollars into hours.
-    ...fromCode(table, "manualMachineCode", machineOf, (m) => ({ manualHourly: m.perPerson })),
-  }),
-  lamination: (table, machineOf) => ({
-    ...table,
-    ...fromCode(table, "machineCode", machineOf, (m) => ({
+  boxes: ({ machines }, machineOf) =>
+    Array.isArray(machines) ? { machines: machines.map(onMachine(machineOf, boxFigures)) } : {},
+  partition: ({ machines, manualMachineCode }, machineOf) => {
+    // Set up at the machine's own wages.
+    const onIts = onMachine(machineOf, (m, row) => ({
+      ...partitionFigures(m, row),
+      setupRate: null,
+    }));
+    return {
+      ...(isRecord(machines)
+        ? {
+            machines: Object.fromEntries(
+              Object.entries(machines).map(([key, row]) => [key, onIts(row)]),
+            ),
+          }
+        : {}),
+      // Assembly is priced by the partition; its rate only turns those dollars into hours.
+      ...fromCode(manualMachineCode, machineOf, (m) => ({ manualHourly: m.perPerson })),
+    };
+  },
+  lamination: ({ machineCode }, machineOf) =>
+    fromCode(machineCode, machineOf, (m) => ({
       crew: m.crew,
       ratePerPerson: m.perPerson,
       ...figure("setupMin", m.setupMin),
       ...figure("speed", m.runPerHr),
     })),
-  }),
-  sheeter: (table, machineOf) => ({
-    ...table,
+  sheeter: ({ sheeterMachineCode, laminatorMachineCode }, machineOf) => ({
     // The sheeter's own work is priced by the sheet; its set-up and speed say how long it takes.
-    ...fromCode(table, "sheeterMachineCode", machineOf, (m) => ({
+    ...fromCode(sheeterMachineCode, machineOf, (m) => ({
       ...figure("sheeterSetupHrs", hours(m.setupMin)),
       ...figure("sheeterRunPerHr", m.runPerHr),
     })),
-    ...fromCode(table, "laminatorMachineCode", machineOf, (m) => ({
+    ...fromCode(laminatorMachineCode, machineOf, (m) => ({
       lamHourly: m.hourly,
       ...figure("lamPcsHr", m.runPerHr),
     })),
   }),
-  kitting: (table, machineOf) => ({
-    ...table,
-    ...fromCode(table, "machineCode", machineOf, (m) => ({ ratePerPerson: m.perPerson })),
-  }),
-  custom: (table, machineOf) => ({
-    ...table,
-    ...(Array.isArray(table.workcenters)
-      ? {
-          workcenters: table.workcenters.map((row: unknown) => {
-            // Work a supplier does is charged at the supplier's rate, whatever step it lands on.
-            const m = isRecord(row) && row.kind !== "outside" ? machineOf(row.machineCode) : null;
-            return m === null ? row : customRow(row as Row, m);
-          }),
-        }
-      : {}),
-  }),
+  kitting: ({ machineCode }, machineOf) =>
+    fromCode(machineCode, machineOf, (m) => ({ ratePerPerson: m.perPerson })),
+  custom: ({ workcenters }, machineOf) => {
+    const onIts = onMachine(machineOf, (m, row) =>
+      // Work a supplier does is charged at the supplier's rate, whatever step it lands on.
+      row.kind === "outside"
+        ? {}
+        : {
+            ratePerHr: m.hourly,
+            crew: m.crew,
+            ...figure("defaultSetupMin", m.setupMin),
+            ...figure("defaultRunPerHr", m.runPerHr),
+          },
+    );
+    return Array.isArray(workcenters) ? { workcenters: workcenters.map(onIts) } : {};
+  },
 };
 
 /** A saved rate table with the figures of the machines its rows name. */
@@ -221,5 +200,5 @@ export const withMachineRates = (
   machineOf: MachineLookup,
 ): unknown => {
   const read = Object.hasOwn(TABLES, ratesKey) ? TABLES[ratesKey] : undefined;
-  return read !== undefined && isRecord(table) ? read(table, machineOf) : table;
+  return read !== undefined && isRecord(table) ? { ...table, ...read(table, machineOf) } : table;
 };
