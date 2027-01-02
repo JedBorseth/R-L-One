@@ -235,6 +235,10 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
 export const clone = <T>(v: T): T =>
   v === null || typeof v !== "object" ? v : (JSON.parse(JSON.stringify(v)) as T);
 
+/** `items` when `shown`, else none. */
+export const listIf = <T>(shown: unknown, ...items: ReadonlyArray<T>): ReadonlyArray<T> =>
+  shown ? items : [];
+
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 

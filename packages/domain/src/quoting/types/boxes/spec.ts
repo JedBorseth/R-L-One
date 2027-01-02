@@ -1,5 +1,5 @@
 import { CUSTOMER_BOARD_TEXT } from "../../board.ts";
-import { dimsText, inchesText, intText, num, sheetOrder } from "../../common.ts";
+import { dimsText, inchesText, intText, listIf, num, sheetOrder } from "../../common.ts";
 import { isFreeTooling } from "../../one-time.ts";
 import { COUNT_AND_BAND, extraFloorNotes, suppliedBoardNote } from "../../route-notes.ts";
 import type {
@@ -359,12 +359,12 @@ const floorNotesOf = (
 ): Pick<SpecDraft, "floorNotes"> => {
   const note = inp.scoreNote.trim();
   const floorNotes = [
-    ...(inp.boardSupplied ? [suppliedBoardNote(boardLabel)] : []),
-    ...(note ? [`${noteName(inp)}: ${note}`] : []),
+    ...listIf(inp.boardSupplied, suppliedBoardNote(boardLabel)),
+    ...listIf(note, `${noteName(inp)}: ${note}`),
     ...(BOX_STYLES[inp.style].extras
       ? extraFloorNotes((key) => inp.extras[key] === true, R.extras)
       : []),
-    ...(isBanded(inp) ? [COUNT_AND_BAND] : []),
+    ...listIf(isBanded(inp), COUNT_AND_BAND),
     ...(inp.boxType === "two-piece" && sl && blanks === 1
       ? [
           `Two pieces on one blank: cut apart at ${inchesText(sl.length / 2)} in, two pieces to a box`,

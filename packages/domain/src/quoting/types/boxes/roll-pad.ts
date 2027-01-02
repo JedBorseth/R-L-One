@@ -3,6 +3,7 @@ import {
   clamp,
   inchesText,
   intText,
+  listIf,
   num,
   round3,
   sheetOrder,
@@ -258,23 +259,15 @@ export const calcRollPad = (
       : []),
     { label: "Sq ft / pad", value: `${fixed(sqftPc, 3)} of roll, ${fixed(padSqft, 3)} of pad` },
     { label: "$/MSF", value: perMSF > 0 ? money(perMSF) : "no price" },
-    ...(dieCut
-      ? []
-      : [
-          {
-            label: "Beside a sheeter quote",
-            value:
-              "This price has the roll's trim, the sheeter's set-up and small-run handling in it; Sheeter & laminating charges none of them",
-          },
-        ]),
-    ...(perMSF > 0
-      ? [
-          {
-            label: "Material / pad",
-            value: unitPriceText(((perMSF * sqftPc) / 1000) * R.wasteNormal),
-          },
-        ]
-      : []),
+    ...listIf(!dieCut, {
+      label: "Beside a sheeter quote",
+      value:
+        "This price has the roll's trim, the sheeter's set-up and small-run handling in it; Sheeter & laminating charges none of them",
+    }),
+    ...listIf(perMSF > 0, {
+      label: "Material / pad",
+      value: unitPriceText(((perMSF * sqftPc) / 1000) * R.wasteNormal),
+    }),
   ];
   if (padSqft > 0) {
     const ships = palletSummary(pallet, BOX_STYLES.pad);
@@ -317,27 +310,22 @@ export const rollPadToSpec = (
   const small = column.key === "small" || qty * sqftPc < R.smallSqft;
   const { sheeter, cutter } = rollMachines(inp, stock, R, ctx);
   const cut = lay && dieCut ? sizeText(lay.rollW, lay.cutL) : sizeText(blank.w, blank.l);
-  const route: Array<SpecRouteDraft> = [
-    ...(sheeter
-      ? [
-          routeStep(
-            sheeter,
-            `Sheet ${grade || "roll stock"} to ${cut} in`,
-            dieCut ? "sheets" : "pieces",
-            small,
-          ),
-        ]
-      : []),
-    ...(cutter
-      ? [routeStep(cutter, `${DIE_CUTTER_LABELS[inp.dcMachine]} die cut`, "sheets", small)]
-      : []),
-    ...(cutter && strippedByHand(inp.dcMachine) && inp.stripDiff > 0 ? [stripStep(inp, R)] : []),
-  ];
+  const route: Array<SpecRouteDraft> = [];
+  if (sheeter) {
+    const label = `Sheet ${grade || "roll stock"} to ${cut} in`;
+    route.push(routeStep(sheeter, label, dieCut ? "sheets" : "pieces", small));
+  }
+  if (cutter) {
+    const label = `${DIE_CUTTER_LABELS[inp.dcMachine]} die cut`;
+    route.push(routeStep(cutter, label, "sheets", small));
+    if (strippedByHand(inp.dcMachine) && inp.stripDiff > 0) route.push(stripStep(inp, R));
+  }
   const order = lay && qty > 0 && grade !== "" ? rollOrder(inp, stock, lay, qty, ctx) : null;
   const pallet = boxPallet(inp, blank, R);
   const perPallet = Math.round(pallet.perPallet);
-  const scoreNote = inp.scoreNote.trim() ? [`Scores / slots: ${inp.scoreNote.trim()}`] : [];
-  const floorNotes = [...scoreNote, ...(inp.band ? [COUNT_AND_BAND] : [])];
+  const note = inp.scoreNote.trim();
+  const scoreNote = listIf(note, `Scores / slots: ${note}`);
+  const floorNotes = [...scoreNote, ...listIf(inp.band, COUNT_AND_BAND)];
   return {
     style: "Pad",
     description: [d.title, ...d.lines.slice(1)].join(", "),

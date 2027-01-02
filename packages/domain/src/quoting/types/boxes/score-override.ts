@@ -1,6 +1,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { dimsText, inchesText, round16 } from "../../common.ts";
+import { dimsText, inchesText, isRecord, round16 } from "../../common.ts";
 import type { Blank, ScoreLayout } from "./geometry.ts";
 
 /** As an item keeps (Edit item's score editor). */
@@ -64,10 +64,7 @@ export const withBlankOverride = (
  * unchanged. Takes any quote type's inputs as stored.
  */
 export const blankOverrideChange = (before: unknown, after: unknown): string | null => {
-  const read = (raw: unknown) =>
-    raw !== null && typeof raw === "object" && "blankOverride" in raw
-      ? readBlankOverride(raw.blankOverride)
-      : undefined;
+  const read = (raw: unknown) => (isRecord(raw) ? readBlankOverride(raw.blankOverride) : undefined);
   const was = read(before);
   const now = read(after);
   const text = (b: BoxBlankOverride) => dimsText(b.width, b.length);
@@ -78,7 +75,6 @@ export const blankOverrideChange = (before: unknown, after: unknown): string | n
 };
 
 const sixteenths = (inches: number) => Math.round(inches * 16);
-const total16 = (parts: ReadonlyArray<number>) => parts.reduce((sum, p) => sum + sixteenths(p), 0);
 
 /**
  * The override over the worked-out layout, whose size stays so the override can be checked against
@@ -108,8 +104,9 @@ export const withScoreOverride = (
 export const scoreOverrideMismatch = (sl: ScoreLayout | null): string | null => {
   if (!sl || !(sl.manual || sl.blankManual)) return null;
   const way = (name: string, parts: ReadonlyArray<number>, size: number, side: string) => {
-    const total = parts.length > 0 ? total16(parts) : sixteenths(size);
-    return { name, side, size, total: total / 16, off: total !== sixteenths(size) };
+    const whole = sixteenths(size);
+    const total = parts.length > 0 ? parts.reduce((sum, p) => sum + sixteenths(p), 0) : whole;
+    return { name, side, size, total: total / 16, off: total !== whole };
   };
   const mill = way("Mill", sl.corrugator, sl.width, "width");
   const cross = way("Cross", sl.panels, sl.length, "length");

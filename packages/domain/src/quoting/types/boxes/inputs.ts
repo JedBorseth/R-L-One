@@ -26,7 +26,6 @@ import {
   blanksUp,
   cutFromStock,
   DIE_CUTTERS,
-  FLAP_STYLES,
   isDw,
   padLayout,
 } from "./geometry.ts";
@@ -332,7 +331,7 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
   });
   let x = o;
   if (o.style === "slotted") {
-    x = { ...x, boxType: FLAP_STYLES[o.flaps][isDw(o) ? "DW" : "SW"] };
+    x = { ...x, boxType: `${isDw(o) ? "dw" : "sw"}-${o.flaps.toLowerCase()}` };
   } else if (o.style === "wrap") {
     x = { ...x, boxType: isDw(o) ? "5pw-dw" : "5pw-sw" };
   } else if (o.style === "diecut") {

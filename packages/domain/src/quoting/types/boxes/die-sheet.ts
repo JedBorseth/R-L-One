@@ -1,5 +1,6 @@
 import { dimsText, inchesText, isRecord, num, numOr } from "../../common.ts";
 import { SHEET_SLACK_IN } from "../../over-layout.ts";
+import type { Size2 } from "../../pallet.ts";
 
 /**
  * How a die and its sheet are sized (docs/quoting.md, "Finished size and sheet size"). The
@@ -72,11 +73,7 @@ export const readDieSheet = (raw: unknown, trim = DIE_TRIM_IN): DieSheet | undef
 
 export const numberOutOf = (sheet: DieSheet): number => sheet.across * sheet.along;
 
-export const dieSheetLayout = (
-  sheet: DieSheet,
-  piece: { readonly w: number; readonly l: number },
-  gutter = 0,
-): DieSheetLayout => {
+export const dieSheetLayout = (sheet: DieSheet, piece: Size2, gutter = 0): DieSheetLayout => {
   const turned = sheet.turned === true;
   const pieceW = num(turned ? piece.l : piece.w);
   const pieceL = num(turned ? piece.w : piece.l);
@@ -124,7 +121,7 @@ export const dieGoesOn = (lay: DieSheetLayout, sheetW: number, sheetL: number): 
 /** The same trim, with the most pieces that sheet gives; null when none fit. */
 export const mostOutOnSheet = (
   sheet: DieSheet,
-  piece: { readonly w: number; readonly l: number },
+  piece: Size2,
   sheetW: number,
   sheetL: number,
   gutter = 0,
@@ -153,11 +150,7 @@ export const mostOutOnSheet = (
 };
 
 /** Laid out as near square as the pieces allow. */
-export const withNumberOut = (
-  sheet: DieSheet,
-  out: number,
-  piece: { readonly w: number; readonly l: number },
-): DieSheet => {
+export const withNumberOut = (sheet: DieSheet, out: number, piece: Size2): DieSheet => {
   const n = outOf(out);
   if (n === numberOutOf(sheet)) return sheet;
   const turned = sheet.turned === true;
@@ -176,7 +169,7 @@ export const withNumberOut = (
 /** The trim takes up the difference; null = too small. */
 export const withSheetSize = (
   sheet: DieSheet,
-  piece: { readonly w: number; readonly l: number },
+  piece: Size2,
   size: { readonly sheetW?: number; readonly sheetL?: number },
   gutter = 0,
 ): DieSheet | null => {

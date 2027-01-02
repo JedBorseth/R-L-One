@@ -1,5 +1,5 @@
 import { hexThickness } from "../../board.ts";
-import { num, round3, round16 } from "../../common.ts";
+import { isRecord, num, round3, round16 } from "../../common.ts";
 import {
   type DieSheet,
   type DieSheetLayout,
@@ -102,46 +102,19 @@ export const boxType = (key: string): BoxType =>
 
 interface FlapSpec {
   readonly label: string;
-  readonly SW: string;
-  readonly DW: string;
+  /** Flaps across the blank, each with a score on the depth panel. */
   readonly flaps: number;
   /** As a fraction of W'. */
   readonly flapW: number;
-  /** On the depth panel; each takes half the depth allowance. */
-  readonly depthScores: number;
   /** Top + bottom, for OD depth. */
   readonly layers: number;
 }
 
 export const FLAP_STYLES: Readonly<Record<FlapStyle, FlapSpec>> = {
-  RSC: {
-    label: "RSC",
-    SW: "sw-rsc",
-    DW: "dw-rsc",
-    flaps: 2,
-    flapW: 0.5,
-    depthScores: 2,
-    layers: 4,
-  },
-  HSC: {
-    label: "HSC",
-    SW: "sw-hsc",
-    DW: "dw-hsc",
-    flaps: 1,
-    flapW: 0.5,
-    depthScores: 1,
-    layers: 2,
-  },
-  FOL: { label: "FOL", SW: "sw-fol", DW: "dw-fol", flaps: 2, flapW: 1, depthScores: 2, layers: 6 },
-  SLEEVE: {
-    label: "Sleeve",
-    SW: "sw-sleeve",
-    DW: "dw-sleeve",
-    flaps: 0,
-    flapW: 0,
-    depthScores: 0,
-    layers: 0,
-  },
+  RSC: { label: "RSC", flaps: 2, flapW: 0.5, layers: 4 },
+  HSC: { label: "HSC", flaps: 1, flapW: 0.5, layers: 2 },
+  FOL: { label: "FOL", flaps: 2, flapW: 1, layers: 6 },
+  SLEEVE: { label: "Sleeve", flaps: 0, flapW: 0, layers: 0 },
 };
 
 export interface BoxStyle {
@@ -340,8 +313,8 @@ export interface Dims {
  * Reads any JSON.
  */
 export const missingBoxSize = (inputs: unknown): string | null => {
-  if (typeof inputs !== "object" || inputs === null) return null;
-  const { boxType: key, L, W, D } = inputs as Readonly<Record<string, unknown>>;
+  if (!isRecord(inputs)) return null;
+  const { boxType: key, L, W, D } = inputs;
   const type = BOX_TYPES.find((t) => t.key === key);
   if (type === undefined) return null;
   const needs = { length: L, width: W, ...(type.uses === "LW" ? {} : { depth: D }) };
@@ -349,8 +322,11 @@ export const missingBoxSize = (inputs: unknown): string | null => {
   return missing.length === 0 ? null : missing.join(" and ");
 };
 
-const depthOf = (inp: BoxesInputs): Pick<FlapSpec, "depthScores" | "layers"> => {
-  if (inp.style === "slotted") return FLAP_STYLES[inp.flaps];
+const depthOf = (inp: BoxesInputs) => {
+  if (inp.style === "slotted") {
+    const { flaps, layers } = FLAP_STYLES[inp.flaps];
+    return { depthScores: flaps, layers };
+  }
   if (inp.style === "wrap") return { depthScores: 2, layers: 2 };
   return { depthScores: 1, layers: inp.style === "diecut" && inp.dcShape === "mailer" ? 2 : 1 };
 };

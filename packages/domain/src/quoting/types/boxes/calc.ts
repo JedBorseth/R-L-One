@@ -15,6 +15,7 @@ import {
   dimsText,
   inchesText,
   intText,
+  listIf,
   marginOf,
   num,
   round3,
@@ -512,18 +513,16 @@ export const priceRows = (
   const freight = num(inp.freight.truck) > 0;
   const setups = machines.filter((m) => m.setup > 0).map((m) => `${m.label} ${money(m.setup)}`);
   return [
-    ...(own.anySmall
-      ? [tableRow("handling", `Small-run handling (${money(handling)} a run)`)]
-      : []),
+    ...listIf(own.anySmall, tableRow("handling", `Small-run handling (${money(handling)} a run)`)),
     ...machines.map((m, i) =>
       tableRow(`m_${m.key}`, own.machineLabel(m), "money4", {
         ...(i === 0 ? { section: "Production" } : {}),
         ...(m.hourly > 0 ? {} : { hint: "no rate" }),
       }),
     ),
-    ...(stripDiff > 0 ? [tableRow("strip", `Hand stripping (difficulty ${stripDiff})`)] : []),
+    ...listIf(stripDiff > 0, tableRow("strip", `Hand stripping (difficulty ${stripDiff})`)),
     ...(own.ink ?? []),
-    ...(isBanded(inp) ? [tableRow("band", "Count & band (added to price)")] : []),
+    ...listIf(isBanded(inp), tableRow("band", "Count & band (added to price)")),
     ...(own.extras ?? []),
     tableRow("setup", `Set-up charge${setups.length ? ` (${setups.join(", ")} a run)` : ""}`),
     ...(own.customInk ?? []),
@@ -532,19 +531,18 @@ export const priceRows = (
     tableRow("gp", "Gross profit", "pct"),
     ...(own.printAdd ?? []),
     tableRow("pricePerPc", "Selling price", "money4", { strong: true }),
-    ...(freight ? [tableRow("priceFreight", "Including freight")] : []),
+    ...listIf(freight, tableRow("priceFreight", "Including freight")),
     tableRow("usd", "US$ selling price"),
-    ...(freight ? [tableRow("usdFreight", "US$ incl. freight")] : []),
+    ...listIf(freight, tableRow("usdFreight", "US$ incl. freight")),
     tableRow("total", "Total $", "money", { strong: true }),
     tableRow("labourHrs", "Labour hrs", "num"),
-    ...(pallet.perPallet > 0 && !own.noPallets
-      ? [
-          tableRow("pallets", `Pallets (${intText(pallet.perPallet)} per pallet)`, "int", {
-            section: "Shipping",
-          }),
-          tableRow("truckLoads", `Truck loads (${intText(pallet.perTruck)} a truck)`, "num"),
-        ]
-      : []),
+    ...listIf(
+      pallet.perPallet > 0 && !own.noPallets,
+      tableRow("pallets", `Pallets (${intText(pallet.perPallet)} per pallet)`, "int", {
+        section: "Shipping",
+      }),
+      tableRow("truckLoads", `Truck loads (${intText(pallet.perTruck)} a truck)`, "num"),
+    ),
   ];
 };
 
@@ -576,11 +574,6 @@ export const palletSummary = (
   };
 };
 
-interface Built {
-  readonly result: CalcResult;
-  readonly geometry: BoxGeometry;
-}
-
 /** `res` is the price book's answer it is priced on. */
 interface BuiltColumn {
   readonly col: CalcColumn;
@@ -598,7 +591,7 @@ export const calcBoxes = (
     /** A piece of a laminated box: not what ships, so no pallet is worked out for it. */
     readonly part?: boolean;
   } = {},
-): Built => {
+): { readonly result: CalcResult; readonly geometry: BoxGeometry } => {
   const boardLabel = ctx.board.label(inputs.board);
   const g = boxGeometry(inputs, R, ctx.settings, boardLabel);
   const { inp, blank, blanks, sqftBlank, sqftBox, actualSqft, smallLine, layout } = g;
@@ -750,6 +743,10 @@ export const calcBoxes = (
     const smallSheet =
       (res?.adders ?? []).reduce((sum, a) => sum + (a.size ? num(a.perMSF) : 0), 0) *
       (num(res?.perMSF) > 0 ? bp.perMSF / num(res?.perMSF) : 1);
+    const extrasCost = extrasCut.reduce(
+      (a, [, x]) => a + num(x.perPc) + perRun((num(x.setupMin) / 60) * jumboWages),
+      0,
+    );
     const os = sheetOrder(actual ?? oline, qty);
     const col = pricedColumn(job, c, {
       sqftPc,
@@ -760,14 +757,7 @@ export const calcBoxes = (
       insertOf: (boardCost) => (bp.ok ? insertChargeOf(res, boardCost) : 0),
       also: {
         ...(pr ? { ink: (sqftPc / 1000) * num(R.inkPerMSF) * colours * (coverage / 100) } : {}),
-        ...(extrasCut.length
-          ? {
-              extras: extrasCut.reduce(
-                (a, [, x]) => a + num(x.perPc) + perRun((num(x.setupMin) / 60) * jumboWages),
-                0,
-              ),
-            }
-          : {}),
+        ...(extrasCut.length ? { extras: extrasCost } : {}),
       },
       customInk: perRun(customInkRun),
       printPct: print ? num(R.printMaterialPct) : 0,
@@ -804,14 +794,16 @@ export const calcBoxes = (
       ? [tableRow("os_small", `Sheets to order, small run: ${orderLineText(smallLine)}`, "int")]
       : []),
     tableRow("perMSF", "Material $/MSF", "money", { section: "Material" }),
-    ...(columns.some((c) => c.values.boardRule)
-      ? [tableRow("boardRule", "Small-run board price", "text")]
-      : []),
+    ...listIf(
+      columns.some((c) => c.values.boardRule),
+      tableRow("boardRule", "Small-run board price", "text"),
+    ),
     tableRow("material", `Material / ${one}${custom ? ` (sheet ÷ ${oline.up} up)` : ""}`),
     ...materialPartRows(columns),
-    ...(columns.some((c) => c.values.insertCharge)
-      ? [tableRow("insertCharge", INSERT_CHARGE_TEXT)]
-      : []),
+    ...listIf(
+      columns.some((c) => c.values.insertCharge),
+      tableRow("insertCharge", INSERT_CHARGE_TEXT),
+    ),
     ...priceRows(job, {
       anySmall,
       machineLabel: (m) =>
@@ -821,27 +813,22 @@ export const calcBoxes = (
         (dc && m.key === inp.dcMachine
           ? ` (${intText(m.pcsPerHr)} sheets/hr ÷ ${oline.up} up${print ? `, ${printLabel}` : ""})`
           : ""),
-      ink: pr ? [tableRow("ink", `Ink (${fixed(coverage, 1)}% coverage)`)] : [],
-      extras: extrasCut.length
-        ? [tableRow("extras", extrasCut.map(([k, x]) => x.label ?? k).join(", "))]
-        : [],
-      customInk:
-        customInkRun > 0
-          ? [
-              tableRow(
-                "customInk",
-                `Custom ink set-up (${customInkCount} × ${money(num(R.customInkSetup))})`,
-              ),
-            ]
-          : [],
-      printAdd: print
-        ? [
-            tableRow(
-              "printAdd",
-              `Printing add-on (${fixed(num(R.printMaterialPct), 2)}% of material)`,
-            ),
-          ]
-        : [],
+      ink: listIf(pr, tableRow("ink", `Ink (${fixed(coverage, 1)}% coverage)`)),
+      extras: listIf(
+        extrasCut.length,
+        tableRow("extras", extrasCut.map(([k, x]) => x.label ?? k).join(", ")),
+      ),
+      customInk: listIf(
+        customInkRun > 0,
+        tableRow(
+          "customInk",
+          `Custom ink set-up (${customInkCount} × ${money(num(R.customInkSetup))})`,
+        ),
+      ),
+      printAdd: listIf(
+        print,
+        tableRow("printAdd", `Printing add-on (${fixed(num(R.printMaterialPct), 2)}% of material)`),
+      ),
       noPallets: opts.part === true,
     }),
   ];
