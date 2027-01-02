@@ -1,30 +1,23 @@
 /**
- * `pnpm import:quotes --input <prepared dir> [--dry-run]`: load what was read from RL
- * Packaging's old quote letters and dockets (tools/quote-import, docs/quote-import.md) as
- * AI-converted quotes, each waiting for a person to check it. Prints what was created and what
- * was skipped and why, and writes `load-report.csv` and `unmatched-customers.csv` beside the
- * input.
- *
- * `customer-matches.csv` in the input directory (columns `folder,code`), when there, names the
- * customer for a folder by hand, ahead of every rule.
- *
- * The database is DATABASE_URL, or this checkout's database on the shared dev server. Any
- * other server than this machine's is refused unless `--confirm-remote <host>` names it.
+ * `pnpm import:quotes --input <prepared dir> [--dry-run]`: load what was read from RL Packaging's
+ * old quote letters and dockets (tools/quote-import, docs/quote-import.md) as quotes that each wait
+ * for a person to check them, and write `load-report.csv` and `unmatched-customers.csv` beside the
+ * input. `customer-matches.csv` in the input directory (columns `folder,code`), when there, names
+ * the customer for a folder by hand, ahead of every rule. The database is DATABASE_URL, or this
+ * checkout's; one not on this machine needs `--confirm-remote <host>`.
  */
 
 import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { PgClient } from "@effect/sql-pg";
 import { CurrentUser, staffUserWithRoles } from "@rl-one/domain";
 import * as Console from "effect/Console";
 import { Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { historySession } from "./history/session.ts";
-import { databaseFor, explain, csvField as field, fromCwd, Refused } from "./quote-import/cli.ts";
+import { confirmRemoteFlag, csv, databaseAs, dryRunFlag, reportHeading } from "./import-command.ts";
+import { databaseFor, explain, fromCwd, Refused } from "./quote-import/cli.ts";
 import { IMPORT_USER } from "./quote-import/importUser.ts";
 import {
   type ItemResult,
@@ -61,47 +54,48 @@ const readMatches = (file: string): Map<string, string> => {
 };
 
 const writeReports = (dir: string, report: QuoteImportReport) => {
-  const rows = report.results.map((r: ItemResult) =>
-    [r.itemNo, r.outcome, r.customerCode, r.folder, r.detail].map(field).join(","),
-  );
   NodeFs.writeFileSync(
     NodePath.join(dir, "load-report.csv"),
-    `${["item_no,outcome,customer,folder,detail", ...rows].join("\n")}\n`,
+    csv(
+      "item_no,outcome,customer,folder,detail",
+      report.results.map((r) => [r.itemNo, r.outcome, r.customerCode, r.folder, r.detail]),
+    ),
   );
   NodeFs.writeFileSync(
     NodePath.join(dir, "unmatched-customers.csv"),
-    `${["folder,code", ...report.unmatchedFolders.map((f) => `${field(f.folder)},`)].join("\n")}\n`,
+    csv(
+      "folder,code",
+      report.unmatchedFolders.map((f) => [f.folder, ""]),
+    ),
   );
 };
 
-const printReport = (report: QuoteImportReport, host: string, dir: string) =>
-  Effect.gen(function* () {
-    yield* Console.log(
-      report.dryRun
-        ? `\nDRY RUN against ${host}: everything below was rolled back.`
-        : `\nImported into ${host}.`,
-    );
+const reportText = (report: QuoteImportReport, host: string, dir: string) => {
+  const counted = (values: ReadonlyArray<string>) => {
     const counts = new Map<string, number>();
-    for (const r of report.results) counts.set(r.outcome, (counts.get(r.outcome) ?? 0) + 1);
-    yield* Console.log(`\n${report.results.length} items`);
-    for (const [outcome, n] of counts) yield* Console.log(`  ${outcome.padEnd(36)}${n}`);
-    const types = new Map<string, number>();
-    for (const r of report.results.filter((x) => x.outcome === "created"))
-      types.set(r.detail, (types.get(r.detail) ?? 0) + 1);
-    if (types.size > 0) {
-      yield* Console.log("\nQuotes by type (custom: its style, size or board was not all read)");
-      for (const [type, n] of types) yield* Console.log(`  ${type.padEnd(36)}${n}`);
-    }
-    const failed = report.results.filter((r) => r.outcome === "failed");
-    for (const r of failed.slice(0, 10)) yield* Console.log(`  failed ${r.itemNo}: ${r.detail}`);
-    if (report.unmatchedFolders.length > 0)
-      yield* Console.log(
-        `\n${report.unmatchedFolders.length} customer folders not matched: name each one's ` +
-          `account code in ${NodePath.join(dir, "customer-matches.csv")} ` +
-          `(start from unmatched-customers.csv) and run again.`,
-      );
-    yield* Console.log(`\nEvery item: ${NodePath.join(dir, "load-report.csv")}`);
-  });
+    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return [...counts].map(([value, n]) => `  ${value.padEnd(36)}${n}`);
+  };
+  const having = (outcome: ItemResult["outcome"]) =>
+    report.results.filter((r) => r.outcome === outcome);
+  const out = [
+    reportHeading(report.dryRun, host),
+    `\n${report.results.length} items`,
+    ...counted(report.results.map((r) => r.outcome)),
+  ];
+  const types = counted(having("created").map((r) => r.detail));
+  if (types.length > 0)
+    out.push("\nQuotes by type (custom: its style, size or board was not all read)", ...types);
+  for (const r of having("failed").slice(0, 10)) out.push(`  failed ${r.itemNo}: ${r.detail}`);
+  if (report.unmatchedFolders.length > 0)
+    out.push(
+      `\n${report.unmatchedFolders.length} customer folders not matched: name each one's ` +
+        `account code in ${NodePath.join(dir, "customer-matches.csv")} ` +
+        `(start from unmatched-customers.csv) and run again.`,
+    );
+  out.push(`\nEvery item: ${NodePath.join(dir, "load-report.csv")}`);
+  return out.join("\n");
+};
 
 const importUser = staffUserWithRoles(IMPORT_USER, ["admin"]);
 
@@ -111,14 +105,8 @@ const importQuotes = Command.make(
     input: Flag.Directory("input", { mustExist: true }).pipe(
       Flag.withDescription("The directory prepare.py wrote (records.jsonl)"),
     ),
-    dryRun: Flag.Boolean("dry-run").pipe(
-      Flag.withDescription("Load everything, report, then roll it all back"),
-      Flag.withDefault(false),
-    ),
-    confirmRemote: Flag.String("confirm-remote").pipe(
-      Flag.withDescription("Allow a database not on this machine: give its host name"),
-      Flag.optional,
-    ),
+    dryRun: dryRunFlag(),
+    confirmRemote: confirmRemoteFlag,
   },
   Effect.fn("importQuotes")(function* ({ input, dryRun, confirmRemote }) {
     const { url, host } = yield* databaseFor(confirmRemote);
@@ -130,17 +118,12 @@ const importQuotes = Command.make(
       Effect.provide(
         QuoteImport.layer.pipe(
           Layer.provide(SharedLive),
-          Layer.provide(
-            PgClient.layer({
-              url: Redacted.make(url),
-              startupParameters: historySession(IMPORT_USER.id),
-            }),
-          ),
+          Layer.provide(databaseAs(IMPORT_USER, url)),
         ),
       ),
     );
     writeReports(dir, report);
-    yield* printReport(report, host, dir);
+    yield* Console.log(reportText(report, host, dir));
   }),
 ).pipe(Command.withDescription("Load what was read from old quote letters into RL One, as quotes"));
 
