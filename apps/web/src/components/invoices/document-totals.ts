@@ -55,9 +55,6 @@ export const documentTotals = (
   };
 };
 
-/** A money total for display: null, a dash, while it can't be worked out. */
-export const known = (value: number) => (Number.isNaN(value) ? null : value);
-
 /**
  * What a line bills at another quantity or price, as the server works it out (`priced_value`): a
  * charge is its quantity times its price, none of a lot is nothing, and a lot's price is its

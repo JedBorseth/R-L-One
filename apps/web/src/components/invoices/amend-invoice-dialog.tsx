@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type InvoiceDetail,
   type InvoiceLine,
@@ -11,50 +11,46 @@ import {
   unitChoice,
   unitsOnce,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { ClosedDateNote, ClosedDocumentNote, NoPeriodNote } from "@/components/finance/closed-date";
-import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
-import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
-import { fillColumn, OneLine } from "@/components/one-line";
-import { PriceInput } from "@/components/price-input";
+import { ClosedDocumentNote } from "@/components/finance/closed-date";
 import { Refusal } from "@/components/refusal";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
 import { formatMoneyIn } from "@/lib/format";
-import { cadTwin } from "@/lib/price-twin";
-import { cn } from "@/lib/utils";
+import { useSave } from "@/lib/use-save";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
+import { creditedQuantitiesAtom, invoiceKey, invoicesKey } from "@/rpc/invoices";
+import { DayNotes, isDay, usePriceUnits, useTaxCodes } from "./document-form";
+import { billedGoods, documentTotals } from "./document-totals";
 import {
-  creditedQuantitiesAtom,
-  invoiceKey,
-  invoicesKey,
-  invoiceTaxCodesAtom,
-  priceUnitsAtom,
-} from "@/rpc/invoices";
-import { DepositRow } from "./deposit-row";
-import { billedGoods, documentTotals, known } from "./document-totals";
+  AccountCell,
+  DepositRow,
+  DraftRow,
+  DraftTable,
+  type LineDraft,
+  LineFacts,
+  LineTaxCell,
+  lineChange,
+  NO_TAX,
+  NumberInCell,
+  PoCell,
+  readNumber,
+  unusable,
+  useInvoiceDraft,
+} from "./line-drafts";
+import { taxCodeRate } from "./tax-codes";
 
 /** What of a credit note's line follows the invoice line it credits, so isn't amended. */
-const lockedOn = (line: InvoiceDetail["lines"][number]) => {
+const lockedOn = (line: InvoiceLine) => {
   const credits = line.creditedLineId !== null;
   return {
     unitAndTax: credits,
@@ -63,22 +59,6 @@ const lockedOn = (line: InvoiceDetail["lines"][number]) => {
     quantity: line.taxCredit || (credits && line.pallets.length > 0),
   };
 };
-
-interface LineDraft {
-  quantity: string;
-  price: string;
-  priceUnitCode: string;
-  taxCode: string;
-  costPrice: string;
-  customerPo: string;
-  /** "" = no account (a line raised before there were accounts). */
-  incomeAccount: string;
-}
-
-const NO_TAX = "__none__";
-/** A box's number; NaN while it is blank or can't be read. */
-const readNumber = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
-const numberText = (n: number | null) => (n === null ? "" : String(n));
 
 export function AmendInvoiceDialog({
   invoice,
@@ -133,55 +113,32 @@ function AmendForm({
   // types; comparing with that would send every untouched field back to its old value.
   const [invoice] = useState(live);
   const document = invoice.type === "credit_note" ? "credit note" : "invoice";
-  const amend = useAtomSet(amendIssuedInvoiceMutation, { mode: "promiseExit" });
-  const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
-  const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
-  const accounts = useIncomeAccounts();
-  const [customerPo, setCustomerPo] = useState(invoice.customerPo);
-  const [narrative, setNarrative] = useState(invoice.narrative);
+  const save = useSave(amendIssuedInvoiceMutation, [
+    invoicesKey,
+    invoiceKey(invoice.invoiceNo),
+    amendmentsKey(invoice.invoiceNo),
+  ]);
+  const taxCodes = useTaxCodes();
+  const units = usePriceUnits();
+  const typed = useInvoiceDraft(invoice);
+  const { setLine } = typed;
   const [invoiceDate, setInvoiceDate] = useState<string>(invoice.invoiceDate);
   const [reason, setReason] = useState("");
   const [accountDetails, setAccountDetails] = useState(false);
-  const [opened] = useState<Record<number, LineDraft>>(() =>
-    Object.fromEntries(
-      invoice.lines.map((l) => [
-        l.id,
-        {
-          quantity: numberText(l.quantity),
-          price: numberText(l.price),
-          priceUnitCode: l.priceUnitCode,
-          taxCode: l.taxCode ?? NO_TAX,
-          costPrice: numberText(l.costPrice),
-          customerPo: l.customerPo,
-          incomeAccount: l.incomeAccount ?? "",
-        },
-      ]),
-    ),
-  );
-  const [lines, setLines] = useState(opened);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const setLine = (id: number, change: Partial<LineDraft>) =>
-    setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
   const credited = AsyncResult.getOrElse(
     useAtomValue(creditedQuantitiesAtom(invoice.invoiceNo)),
     () => null,
   );
 
   useDirtyDialog(
-    reason !== "" ||
-      accountDetails ||
-      customerPo !== invoice.customerPo ||
-      narrative !== invoice.narrative ||
-      invoiceDate !== invoice.invoiceDate ||
-      JSON.stringify(lines) !== JSON.stringify(opened),
+    reason !== "" || accountDetails || typed.changed || invoiceDate !== invoice.invoiceDate,
   );
 
   /**
    * The units a line's price can be typed in: those that count pieces, and for an item also per
    * area, weight or pallet, which the server saves as a price per 1,000.
    */
-  const unitsFor = (line: InvoiceDetail["lines"][number]) =>
+  const unitsFor = (line: InvoiceLine) =>
     unitsOnce(units, line.priceUnitCode).filter((row) => {
       const unit = priceUnitOf(row);
       return (
@@ -221,13 +178,13 @@ function AmendForm({
     return billedGoods(line, quantity, price, perValue);
   };
   const changed = invoice.lines.some(
-    (line) => line.depositInvoiceNo === null && revalued(line, lines[line.id]!),
+    (line) => line.depositInvoiceNo === null && revalued(line, typed.draft(line)),
   );
   const totals = changed
     ? documentTotals(
         taxCodes,
         invoice.lines.map((line) => {
-          const draft = lines[line.id]!;
+          const draft = typed.draft(line);
           const keeps = line.depositInvoiceNo !== null || credited?.has(line.id);
           return {
             goods: goodsOf(line, draft),
@@ -242,101 +199,58 @@ function AmendForm({
       )
     : { goods: invoice.goodsTotal ?? Number.NaN, tax: invoice.taxTotal ?? Number.NaN };
 
+  /** What is wrong with what was typed, or null. */
+  const findProblem = (own: ReadonlyArray<InvoiceLine>): string | null => {
+    if (reason.trim() === "") return `Say why the ${document} is amended.`;
+    if (!isDay(invoiceDate)) return `Enter the ${document} date.`;
+    for (const line of own) {
+      const { quantity, price, costPrice } = typed.draft(line);
+      const needs = (what: string) => `Line ${line.lineNo} needs a ${what} of 0 or more.`;
+      if (unusable(quantity)) return needs("quantity");
+      if (unusable(price)) return needs("price");
+      // A cost box left blank is a cost of 0.
+      if (line.costPrice !== null && costPrice.trim() !== "" && unusable(costPrice))
+        return needs("cost");
+    }
+    return null;
+  };
+
   const submit = async () => {
-    setError(null);
-    if (reason.trim() === "") {
-      setError(`Say why the ${document} is amended.`);
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
-      setError(`Enter the ${document} date.`);
-      return;
-    }
-    const changes = [];
-    for (const line of invoice.lines) {
-      if (line.depositInvoiceNo !== null) continue;
-      const draft = lines[line.id]!;
-      const quantity = Number(draft.quantity);
-      const price = Number(draft.price);
-      const cost = Number(draft.costPrice);
-      if (draft.quantity.trim() === "" || !Number.isFinite(quantity) || quantity < 0) {
-        setError(`Line ${line.lineNo} needs a quantity of 0 or more.`);
-        return;
-      }
-      if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
-        setError(`Line ${line.lineNo} needs a price of 0 or more.`);
-        return;
-      }
-      if (line.costPrice !== null && (!Number.isFinite(cost) || cost < 0)) {
-        setError(`Line ${line.lineNo} needs a cost of 0 or more.`);
-        return;
-      }
-      const change = {
-        invoiceLineId: line.id,
-        ...(quantity !== line.quantity ? { quantity } : {}),
-        ...(price !== line.price ? { price } : {}),
-        ...(draft.priceUnitCode !== line.priceUnitCode
-          ? { priceUnitCode: draft.priceUnitCode }
-          : {}),
-        ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
-          ? { taxCode: draft.taxCode }
-          : {}),
-        ...(line.costPrice !== null && cost !== line.costPrice ? { costPrice: cost } : {}),
-        ...(draft.customerPo.trim() !== line.customerPo
-          ? { customerPo: draft.customerPo.trim() }
-          : {}),
-        ...(draft.incomeAccount !== "" && draft.incomeAccount !== (line.incomeAccount ?? "")
-          ? { incomeAccount: draft.incomeAccount }
-          : {}),
-      };
-      if (Object.keys(change).length > 1) changes.push(change);
-    }
-    setBusy(true);
-    const exit = await amend({
-      payload: {
-        invoiceNo: invoice.invoiceNo,
-        reason: reason.trim(),
-        ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
-        ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
-        ...(invoiceDate !== invoice.invoiceDate ? { invoiceDate: invoiceDate as IsoDate } : {}),
-        ...(accountDetails ? { accountDetails } : {}),
-        ...(changes.length > 0 ? { lines: changes } : {}),
-      },
-      reactivityKeys: [
-        invoicesKey,
-        invoiceKey(invoice.invoiceNo),
-        amendmentsKey(invoice.invoiceNo),
-      ],
+    const own = invoice.lines.filter((line) => line.depositInvoiceNo === null);
+    const problem = findProblem(own);
+    if (problem !== null) return save.refuse(problem);
+    const changes = own.flatMap((line) => lineChange(line, typed.draft(line)) ?? []);
+    const saved = await save.run({
+      invoiceNo: invoice.invoiceNo,
+      reason: reason.trim(),
+      ...typed.header,
+      ...(invoiceDate !== invoice.invoiceDate ? { invoiceDate: invoiceDate as IsoDate } : {}),
+      ...(accountDetails ? { accountDetails } : {}),
+      ...(changes.length > 0 ? { lines: changes } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(
-        `${document === "invoice" ? "Invoice" : "Credit note"} ${invoice.invoiceNo} amended`,
-        {
-          description: `Total ${formatMoneyIn(exit.value.total, exit.value)}`,
-        },
-      );
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(
+      `${document === "invoice" ? "Invoice" : "Credit note"} ${invoice.invoiceNo} amended`,
+      { description: `Total ${formatMoneyIn(saved.value.total, saved.value)}` },
+    );
+    onDone();
   };
 
   return (
     <form
       noValidate
       className="grid gap-4"
-      onChange={() => setError(null)}
+      onChange={() => save.refuse(null)}
       onSubmit={submits(submit)}
     >
       <div className="grid gap-4 sm:grid-cols-3">
         <Labelled id="amend-customer-po" label="Customer PO">
           <Input
             id="amend-customer-po"
-            value={customerPo}
+            value={typed.customerPo}
             maxLength={60}
             autoComplete="off"
-            onChange={(e) => setCustomerPo(e.target.value)}
+            onChange={(e) => typed.setCustomerPo(e.target.value)}
           />
         </Labelled>
         <Labelled
@@ -349,193 +263,105 @@ function AmendForm({
             value={invoiceDate}
             onChange={(e) => setInvoiceDate(e.target.value)}
           />
-          {invoiceDate !== invoice.invoiceDate && <ClosedDateNote date={invoiceDate} />}
-          {invoiceDate !== invoice.invoiceDate && <NoPeriodNote dates={[invoiceDate]} />}
+          {invoiceDate !== invoice.invoiceDate && <DayNotes day={invoiceDate} />}
         </Labelled>
         <Labelled id="amend-notes" label="Notes">
           <Textarea
             id="amend-notes"
             rows={2}
-            value={narrative}
-            onChange={(e) => setNarrative(e.target.value)}
+            value={typed.narrative}
+            onChange={(e) => typed.setNarrative(e.target.value)}
           />
         </Labelled>
       </div>
 
-      <div className="max-h-[40vh] overflow-auto rounded-lg border">
-        <table data-many-lines="" className={cn("w-full min-w-[64rem] text-sm", condensedTable)}>
-          <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-              <th className="text-right">Line</th>
-              <th className="text-left">Item</th>
-              <th className={cn(fillColumn, "text-left")}>Description</th>
-              <th className="text-left">Income account</th>
-              <th className="text-right">Quantity</th>
-              <th className="text-right">Price</th>
-              <th className="text-left">Per</th>
-              <th className="text-left">Tax code</th>
-              <th className="text-right">Cost</th>
-              <th className="text-left">PO</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.lines.map((line) => {
-              const draft = lines[line.id]!;
-              const locked = lockedOn(line);
-              if (line.depositInvoiceNo !== null) {
-                return (
-                  <DepositRow
-                    currency={invoice}
-                    key={line.id}
-                    line={line}
-                    columns={10}
-                    amount={line.goodsValue}
+      <DraftTable
+        className="max-h-[40vh]"
+        tableClass="min-w-[64rem]"
+        head={
+          <>
+            <th className="text-left">Income account</th>
+            <th className="text-right">Quantity</th>
+            <th className="text-right">Price</th>
+            <th className="text-left">Per</th>
+            <th className="text-left">Tax code</th>
+            <th className="text-right">Cost</th>
+            <th className="text-left">PO</th>
+          </>
+        }
+      >
+        {invoice.lines.map((line) => {
+          if (line.depositInvoiceNo !== null)
+            return <DepositRow currency={invoice} key={line.id} line={line} columns={10} />;
+          const draft = typed.draft(line);
+          const locked = lockedOn(line);
+          const box = (key: Exclude<keyof LineDraft, "spaceBefore">) => ({
+            name: `line ${line.lineNo}`,
+            value: draft[key],
+            onChange: (value: string) => setLine(line.id, { [key]: value }),
+          });
+          return (
+            <DraftRow key={line.id}>
+              <LineFacts
+                line={line}
+                kind={
+                  line.taxCredit
+                    ? "Tax only: void it to change it"
+                    : line.priceCredit && "Price credit"
+                }
+              />
+              <AccountCell {...box("incomeAccount")} />
+              <td>
+                <NumberInCell box="Quantity" disabled={locked.quantity} {...box("quantity")} />
+              </td>
+              <td>
+                <NumberInCell
+                  box="Price"
+                  currency={invoice}
+                  disabled={locked.price}
+                  {...box("price")}
+                />
+              </td>
+              <td>
+                {line.isCharge ? (
+                  // A charge is its quantity times its price, whatever the unit.
+                  <span className="text-muted-foreground">{unitChoice(line.priceUnitCode)}</span>
+                ) : (
+                  <Choice
+                    value={draft.priceUnitCode}
+                    onChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
+                    options={[
+                      !units.some((u) => u.code === line.priceUnitCode) && [
+                        line.priceUnitCode,
+                        unitChoice(line.priceUnitCode),
+                      ],
+                      ...unitsFor(line).map((u) => [u.code, unitChoice(u)] as const),
+                    ]}
+                    disabled={locked.unitAndTax}
+                    aria-label={`Per, line ${line.lineNo}`}
+                    size="sm"
+                    className="w-24"
                   />
-                );
-              }
-              return (
-                <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
-                  <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
-                  <td className="text-muted-foreground">
-                    <OneLine className="max-w-40">
-                      {[
-                        line.partNo,
-                        line.isCharge && "Charge",
-                        line.taxCredit
-                          ? "Tax only: void it to change it"
-                          : line.priceCredit && "Price credit",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </OneLine>
-                  </td>
-                  <td>
-                    <OneLine fill>{line.description}</OneLine>
-                  </td>
-                  <td>
-                    <IncomeAccountSelect
-                      className="h-8 w-44 text-xs"
-                      label={`Income account, line ${line.lineNo}`}
-                      accounts={accounts}
-                      value={draft.incomeAccount}
-                      onChange={(incomeAccount) => setLine(line.id, { incomeAccount })}
-                    />
-                  </td>
-                  <td>
-                    <Input
-                      aria-label={`Quantity, line ${line.lineNo}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="h-8 w-24 text-right tabular"
-                      value={draft.quantity}
-                      disabled={locked.quantity}
-                      onChange={(e) => setLine(line.id, { quantity: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <PriceInput
-                      twin={cadTwin(invoice)}
-                      aria-label={`Price, line ${line.lineNo}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="h-8 w-24 text-right tabular"
-                      value={draft.price}
-                      disabled={locked.price}
-                      onChange={(e) => setLine(line.id, { price: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    {line.isCharge ? (
-                      // A charge is its quantity times its price, whatever the unit.
-                      <span className="text-muted-foreground">
-                        {unitChoice(line.priceUnitCode)}
-                      </span>
-                    ) : (
-                      <Choice
-                        value={draft.priceUnitCode}
-                        onChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
-                        options={[
-                          !units.some((u) => u.code === line.priceUnitCode) && [
-                            line.priceUnitCode,
-                            unitChoice(line.priceUnitCode),
-                          ],
-                          ...unitsFor(line).map((u) => [u.code, unitChoice(u)] as const),
-                        ]}
-                        disabled={locked.unitAndTax}
-                        aria-label={`Per, line ${line.lineNo}`}
-                        size="sm"
-                        className="w-24"
-                      />
-                    )}
-                  </td>
-                  <td>
-                    <Select
-                      value={draft.taxCode}
-                      disabled={locked.unitAndTax}
-                      onValueChange={(taxCode) => setLine(line.id, { taxCode })}
-                    >
-                      <SelectTrigger
-                        aria-label={`Tax code, line ${line.lineNo}`}
-                        size="sm"
-                        className="w-36"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {line.taxCode === null && (
-                          <SelectItem value={NO_TAX} disabled>
-                            No tax code
-                          </SelectItem>
-                        )}
-                        {line.taxCode !== null &&
-                          !taxCodes.some((t) => t.code === line.taxCode) && (
-                            <SelectItem value={line.taxCode}>{line.taxCode}</SelectItem>
-                          )}
-                        {taxCodes
-                          .filter((t) => t.active || t.code === line.taxCode)
-                          .map((t) => (
-                            <SelectItem key={t.code} value={t.code}>
-                              {taxCodeLabel(taxCodes, t.code)}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </td>
-                  <td>
-                    {line.costPrice === null ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <Input
-                        aria-label={`Cost, line ${line.lineNo}`}
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="any"
-                        className="h-8 w-24 text-right tabular"
-                        value={draft.costPrice}
-                        onChange={(e) => setLine(line.id, { costPrice: e.target.value })}
-                      />
-                    )}
-                  </td>
-                  <td>
-                    <Input
-                      aria-label={`PO, line ${line.lineNo}`}
-                      className="h-8 w-32"
-                      maxLength={60}
-                      value={draft.customerPo}
-                      onChange={(e) => setLine(line.id, { customerPo: e.target.value })}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                )}
+              </td>
+              <LineTaxCell
+                line={line}
+                taxCodes={taxCodes}
+                disabled={locked.unitAndTax}
+                {...box("taxCode")}
+              />
+              <td>
+                {line.costPrice === null ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : (
+                  <NumberInCell box="Cost" {...box("costPrice")} />
+                )}
+              </td>
+              <PoCell {...box("customerPo")} />
+            </DraftRow>
+          );
+        })}
+      </DraftTable>
 
       <dl className="ml-auto grid min-w-64 gap-1 text-sm">
         {(
@@ -553,7 +379,7 @@ function AmendForm({
                   {formatMoneyIn(before, invoice)}
                 </span>
               )}
-              {formatMoneyIn(known(value), invoice)}
+              {formatMoneyIn(value, invoice)}
             </dd>
           </div>
         ))}
@@ -588,8 +414,8 @@ function AmendForm({
         />
       </Labelled>
 
-      <Refusal message={error} />
-      <DialogButtons onCancel={onDone} locked={busy} save="Save amendment" busy={busy} />
+      <Refusal message={save.error} />
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save amendment" busy={save.busy} />
     </form>
   );
 }

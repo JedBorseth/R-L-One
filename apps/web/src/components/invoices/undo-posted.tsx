@@ -33,18 +33,12 @@ export function UndoPostedButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
-    if (reason.trim() === "") {
-      setError("Say why the posting is undone.");
-      return;
-    }
+    if (reason.trim() === "") return setError("Say why the posting is undone.");
     setBusy(true);
     setError(null);
     const problem = await undo(reason.trim());
     setBusy(false);
-    if (problem !== null) {
-      setError(problem);
-      return;
-    }
+    if (problem !== null) return setError(problem);
     toast.success(`Posting of ${document} undone`);
     setReason("");
     setOpen(false);

@@ -16,15 +16,10 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
-import { SetupGaps } from "@/components/finance/setup-gaps";
-import { ChangedSinceExportNote } from "@/components/invoices/changed-since-export";
-import { DepositsNotIssued } from "@/components/invoices/deposit-not-issued";
 import { EmailInvoiceButton, InvoiceEmails } from "@/components/invoices/email-invoice";
 import { IncomeAccount } from "@/components/invoices/income-account";
-import { InvoiceActions, WhoCorrectsInvoice } from "@/components/invoices/invoice-actions";
+import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { HandOffButton } from "@/components/invoices/invoice-batch";
-import { InvoiceChecks } from "@/components/invoices/invoice-checks";
-import { InvoiceDeliveryWarning } from "@/components/invoices/invoice-delivery-warning";
 import {
   goodsBackLabel,
   invoiceTaxLabel,
@@ -33,13 +28,10 @@ import {
   shipmentFacts,
   taxedGoods,
 } from "@/components/invoices/invoice-meta";
+import { InvoiceNotes } from "@/components/invoices/invoice-notes";
 import { InvoiceTaxReasons } from "@/components/invoices/invoice-tax-reasons";
-import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
-import { InvoiceTermsNote } from "@/components/invoices/invoice-terms-note";
 import { printedTaxes } from "@/components/invoices/invoice-wording";
 import { sendText } from "@/components/invoices/mark-sent";
-import { NotDeliveredNote } from "@/components/invoices/not-delivered-note";
-import { SignedBolNote } from "@/components/invoices/signed-bol";
 import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
@@ -325,22 +317,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
-          <ChangedSinceExportNote invoice={inv} />
-          <SetupGaps
-            show={[
-              ...(inv.taxes.some((t) => t.ratePct > 0) ? (["gst"] as const) : []),
-              ...(inv.type === "credit_note" ? [] : (["postcode", "howToPay"] as const)),
-            ]}
-            gstPrinted={inv.taxes.some((t) => t.registrationNo !== "")}
-          />
-          <InvoiceChecks invoice={inv} />
-          <SignedBolNote invoice={inv} />
-          <InvoiceTaxWarning invoice={inv} />
-          <InvoiceTermsNote invoice={inv} />
-          <DepositsNotIssued rows={[inv]} />
-          <WhoCorrectsInvoice invoice={inv} />
-          <InvoiceDeliveryWarning invoice={inv} />
-          <NotDeliveredNote rows={[inv]} supplierOnly />
+          <InvoiceNotes invoice={inv} page />
           <RecordTabs
             kind="invoice"
             recordKey={inv.invoiceNo}

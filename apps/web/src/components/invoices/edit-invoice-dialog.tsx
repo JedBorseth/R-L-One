@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type InvoiceDetail,
   type InvoiceLine,
@@ -8,60 +8,52 @@ import {
   roundMoney,
   unitPer,
 } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { useDirtyDialog } from "@/components/confirm";
-import { condensedTable } from "@/components/data-table/condensed";
 import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
-import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
-import { fillColumn, OneLine } from "@/components/one-line";
-import { PriceInput } from "@/components/price-input";
+import { OneLine } from "@/components/one-line";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { describeExit } from "@/lib/errors";
-import { formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
+import { formatMoneyIn, formatNumber } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
-import { cadTwin } from "@/lib/price-twin";
-import { cn } from "@/lib/utils";
+import { useSave } from "@/lib/use-save";
 import { customerReturnsKey } from "@/rpc/customer-returns";
 import { despatchKey } from "@/rpc/despatch";
 import {
   chargeItemsAtom,
   invoiceKey,
   invoicesKey,
-  invoiceTaxCodesAtom,
   updatePendingInvoiceMutation,
 } from "@/rpc/invoices";
 import { deliveryCount, fewestBilled } from "./billed-quantity";
-import { DepositRow } from "./deposit-row";
-import { billedGoods, documentTotals, known } from "./document-totals";
-
-interface LineDraft {
-  quantity: string;
-  price: string;
-  taxCode: string;
-  customerPo: string;
-  spaceBefore: boolean;
-  /** "" = no account (a line raised before there were accounts). */
-  incomeAccount: string;
-}
+import { TotalRow, useTaxCodes } from "./document-form";
+import { billedGoods, documentTotals } from "./document-totals";
+import {
+  AccountCell,
+  DepositRow,
+  DraftRow,
+  DraftTable,
+  type LineDraft,
+  LineFacts,
+  LineTaxCell,
+  lineChange,
+  NO_TAX,
+  NumberInCell,
+  PoCell,
+  readNumber,
+  unusable,
+  useInvoiceDraft,
+} from "./line-drafts";
+import { taxCodeLabel, taxCodeRate } from "./tax-codes";
 
 /** A line to add: a charge item (Setup > Codes), or one typed. */
 interface NewLine {
@@ -77,7 +69,6 @@ interface NewLine {
 
 /** A line one of whose boxes can't be read. */
 const UNREAD = { goods: Number.NaN, ratePct: 0 };
-const NO_TAX = "__none__";
 /** Select value for a new line that is typed, not a charge item. */
 const TYPED = "__typed__";
 
@@ -105,6 +96,56 @@ export function EditInvoiceDialog({
   );
 }
 
+/** The first thing wrong with any of these, or null. */
+const firstOf = <T,>(
+  items: ReadonlyArray<T>,
+  problem: (item: T, index: number) => string | null,
+): string | null => {
+  for (const [index, item] of items.entries()) {
+    const found = problem(item, index);
+    if (found !== null) return found;
+  }
+  return null;
+};
+
+/** Goods billed that the customer has not got, and a button that lowers their quantities to what it has. */
+const LowerTo = ({
+  counts,
+  setLine,
+  button,
+  children,
+}: {
+  readonly counts: ReadonlyArray<{ readonly line: InvoiceLine; readonly count: number }>;
+  readonly setLine: (id: number, change: Partial<LineDraft>) => void;
+  readonly button: string;
+  readonly children: ReactNode;
+}) => (
+  <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
+    <p>{children}</p>
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        for (const { line, count } of counts) setLine(line.id, { quantity: String(count) });
+      }}
+    >
+      {button}
+    </Button>
+  </div>
+);
+
+const TakeOff = ({ name, onClick }: { readonly name: string; readonly onClick: () => void }) => (
+  <Button
+    variant="ghost"
+    size="icon"
+    className="size-8"
+    aria-label={`Take off ${name}`}
+    onClick={onClick}
+  >
+    <XIcon />
+  </Button>
+);
+
 function EditInvoiceForm({
   invoice: live,
   onDone,
@@ -115,33 +156,21 @@ function EditInvoiceForm({
   // The invoice as it was when the form opened. Live updates replace the prop while someone
   // types; comparing with that would send every untouched field back to its old value.
   const [invoice] = useState(live);
-  const update = useAtomSet(updatePendingInvoiceMutation, { mode: "promiseExit" });
-  const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
-  const accounts = useIncomeAccounts();
-  const [customerPo, setCustomerPo] = useState(invoice.customerPo);
-  const [narrative, setNarrative] = useState(invoice.narrative);
-  const [opened] = useState<Record<number, LineDraft>>(() =>
-    Object.fromEntries(
-      invoice.lines.map((l) => [
-        l.id,
-        {
-          quantity: String(l.quantity),
-          price: l.price === null ? "" : String(l.price),
-          taxCode: l.taxCode ?? NO_TAX,
-          customerPo: l.customerPo,
-          spaceBefore: l.spaceBefore,
-          incomeAccount: l.incomeAccount ?? "",
-        },
-      ]),
-    ),
-  );
-  const [lines, setLines] = useState(opened);
+  // Goods taken off settle their return, and the delivery problem with it.
+  const save = useSave(updatePendingInvoiceMutation, [
+    invoicesKey,
+    invoiceKey(invoice.invoiceNo),
+    customerReturnsKey,
+    despatchKey,
+  ]);
+  const taxCodes = useTaxCodes();
+  const typed = useInvoiceDraft(invoice);
+  const { setLine } = typed;
   const recorded =
     invoiceDeliveryWarning(invoice) ??
     (invoice.notDelivered?.kind === "supplier_part" ? notDeliveredText(invoice.notDelivered) : "");
   const { noneArrived, arrived } = deliveryCount(invoice);
   const fewest = (line: InvoiceLine) => fewestBilled(line, invoice);
-  const canChangeQuantity = (line: InvoiceLine) => line.isCharge || fewest(line) !== null;
   /** The lines counted short at the door, or not taken, that this invoice still bills for more. */
   const billedShort = invoice.lines.flatMap((line) => {
     const count = arrived(line);
@@ -163,15 +192,13 @@ function EditInvoiceForm({
     recorded !== "" ? recorded : cameBack.length > 0 ? returned : "",
   );
   const requantified = invoice.lines.some(
-    (line) => fewest(line) !== null && Number(lines[line.id]!.quantity) !== line.quantity,
+    (line) => fewest(line) !== null && Number(typed.draft(line).quantity) !== line.quantity,
   );
   const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
   const [added, setAdded] = useState<ReadonlyArray<NewLine>>([]);
   /** Lines added here before and now taken off. */
   const [removed, setRemoved] = useState<ReadonlySet<number>>(new Set());
   const kept = invoice.lines.filter((line) => !removed.has(line.id));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const per = new Map(invoice.priceUnits.map((u) => [u.code, u.perValue]));
   const rateOf = (code: string, line: InvoiceLine) => {
     if (code === NO_TAX) return 0;
@@ -194,8 +221,8 @@ function EditInvoiceForm({
     if (!repriced && !retaxed && line.goodsValue !== null && line.taxValue !== null) {
       return { goods: line.goodsValue, ratePct };
     }
-    if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
-    if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;
+    if (!Number.isFinite(readNumber(draft.price))) return null;
+    if (!Number.isFinite(readNumber(draft.quantity))) return null;
     const goods =
       repriced || line.goodsValue === null
         ? billedGoods(line, quantity, price, per.get(line.priceUnitCode) ?? 1)
@@ -203,9 +230,8 @@ function EditInvoiceForm({
     return { goods, ratePct };
   };
   const newLineValue = (line: NewLine) => {
-    const quantity = Number(line.quantity);
-    const price = roundLinePrice(Number(line.price));
-    if (line.quantity.trim() === "" || line.price.trim() === "") return null;
+    const quantity = readNumber(line.quantity);
+    const price = roundLinePrice(readNumber(line.price));
     if (!Number.isFinite(quantity) || !Number.isFinite(price)) return null;
     const goods = roundMoney(roundMoney(quantity) * price);
     const ratePct = line.taxCode === NO_TAX ? 0 : (taxCodeRate(taxCodes, line.taxCode) ?? 0);
@@ -214,8 +240,8 @@ function EditInvoiceForm({
   const codeOf = (code: string) => (code === NO_TAX ? null : code);
   const totals = documentTotals(taxCodes, [
     ...kept.map((line) => ({
-      ...(lineValue(line, lines[line.id]!) ?? UNREAD),
-      taxCode: codeOf(lines[line.id]!.taxCode),
+      ...(lineValue(line, typed.draft(line)) ?? UNREAD),
+      taxCode: codeOf(typed.draft(line).taxCode),
       fixedTax: line.depositInvoiceNo === null ? undefined : (line.taxValue ?? 0),
     })),
     // One with no price yet bills nothing yet.
@@ -223,9 +249,6 @@ function EditInvoiceForm({
       .filter((line) => line.price.trim() !== "" && line.quantity.trim() !== "")
       .map((line) => ({ ...(newLineValue(line) ?? UNREAD), taxCode: codeOf(line.taxCode) })),
   ]);
-
-  const setLine = (id: number, change: Partial<LineDraft>) =>
-    setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
 
   // A new line starts at the tax code of the invoice's other lines: they go to the same place.
   const usualTax = invoice.lines[0]?.taxCode ?? NO_TAX;
@@ -249,10 +272,7 @@ function EditInvoiceForm({
   /** A charge item fills in what it is set up with; every value stays editable. */
   const pickCharge = (key: number, code: string) => {
     const charge = charges.find((c) => c.code === code);
-    if (!charge) {
-      setNew(key, { chargeType: "" });
-      return;
-    }
+    if (!charge) return setNew(key, { chargeType: "" });
     const { price, taxCode, incomeAccount } = charge.attributes;
     // Its price is in Canadian dollars.
     const rate = invoice.currencyCode === "CAD" ? null : invoice.exchangeRate;
@@ -266,116 +286,62 @@ function EditInvoiceForm({
     });
   };
 
-  useDirtyDialog(
-    added.length > 0 ||
-      removed.size > 0 ||
-      customerPo !== invoice.customerPo ||
-      narrative !== invoice.narrative ||
-      JSON.stringify(lines) !== JSON.stringify(opened),
-  );
+  useDirtyDialog(added.length > 0 || removed.size > 0 || typed.changed);
+
+  /** What is wrong with a line the invoice has, or null. */
+  const problemOf = (line: InvoiceLine): string | null => {
+    const { price, quantity } = typed.draft(line);
+    if (unusable(price)) return `Line ${line.lineNo} needs a price of 0 or more.`;
+    if (unusable(quantity)) return `Line ${line.lineNo} needs a quantity of 0 or more.`;
+    const least = fewest(line);
+    if (least === null || Number(quantity) === line.quantity) return null;
+    if (Number(quantity) > line.raisedQuantity)
+      return `Line ${line.lineNo} can bill no more than the ${formatNumber(line.raisedQuantity)} that shipped.`;
+    return Number(quantity) < least
+      ? `Line ${line.lineNo} can bill no fewer than ${formatNumber(least)}, which is what the customer kept.`
+      : null;
+  };
+  const problemOfNew = (line: NewLine, index: number): string | null => {
+    const name = `New line ${index + 1}`;
+    if (line.description.trim() === "") return `${name} needs a description.`;
+    if (unusable(line.quantity) || Number(line.quantity) === 0)
+      return `${name} needs a quantity over 0.`;
+    return unusable(line.price) ? `${name} needs a price of 0 or more.` : null;
+  };
 
   const submit = async () => {
-    setError(null);
-    const changes = [];
-    for (const line of kept) {
-      // Worked out again from what the other lines come to once they are saved.
-      if (line.depositInvoiceNo !== null) continue;
-      const draft = lines[line.id]!;
-      const price = Number(draft.price);
-      if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
-        setError(`Line ${line.lineNo} needs a price of 0 or more.`);
-        return;
-      }
-      const quantity = Number(draft.quantity);
-      if (draft.quantity.trim() === "" || !Number.isFinite(quantity) || quantity < 0) {
-        setError(`Line ${line.lineNo} needs a quantity of 0 or more.`);
-        return;
-      }
-      const least = fewest(line);
-      if (least !== null && quantity !== line.quantity) {
-        if (quantity > line.raisedQuantity) {
-          setError(
-            `Line ${line.lineNo} can bill no more than the ${formatNumber(line.raisedQuantity)} that shipped.`,
-          );
-          return;
-        }
-        if (quantity < least) {
-          setError(
-            `Line ${line.lineNo} can bill no fewer than ${formatNumber(least)}, which is what the customer kept.`,
-          );
-          return;
-        }
-      }
-      const change = {
-        invoiceLineId: line.id,
-        ...(canChangeQuantity(line) && quantity !== line.quantity ? { quantity } : {}),
-        ...(price !== line.price ? { price } : {}),
-        ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
-          ? { taxCode: draft.taxCode }
-          : {}),
-        ...(draft.customerPo.trim() !== line.customerPo
-          ? { customerPo: draft.customerPo.trim() }
-          : {}),
-        ...(draft.spaceBefore !== line.spaceBefore ? { spaceBefore: draft.spaceBefore } : {}),
-        ...(draft.incomeAccount !== "" && draft.incomeAccount !== (line.incomeAccount ?? "")
-          ? { incomeAccount: draft.incomeAccount }
-          : {}),
-      };
-      if (Object.keys(change).length > 1) changes.push(change);
-    }
-    if (requantified && quantityReason.trim() === "") {
-      setError("Say why the quantity billed changed.");
-      return;
-    }
-    const addLines = [];
-    for (const [index, line] of added.entries()) {
-      const name = `New line ${index + 1}`;
-      const quantity = Number(line.quantity);
-      const price = Number(line.price);
-      if (line.description.trim() === "") {
-        setError(`${name} needs a description.`);
-        return;
-      }
-      if (line.quantity.trim() === "" || !Number.isFinite(quantity) || quantity <= 0) {
-        setError(`${name} needs a quantity over 0.`);
-        return;
-      }
-      if (line.price.trim() === "" || !Number.isFinite(price) || price < 0) {
-        setError(`${name} needs a price of 0 or more.`);
-        return;
-      }
-      addLines.push({
-        ...(line.chargeType === "" ? {} : { chargeType: line.chargeType }),
-        description: line.description.trim(),
-        quantity,
-        price,
-        ...(line.taxCode === NO_TAX ? {} : { taxCode: line.taxCode }),
-        ...(line.incomeAccount === "" ? {} : { incomeAccount: line.incomeAccount }),
-      });
-    }
-    setBusy(true);
-    const exit = await update({
-      payload: {
-        invoiceNo: invoice.invoiceNo,
-        ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
-        ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
-        lines: changes,
-        ...(requantified ? { quantityReason: quantityReason.trim() } : {}),
-        ...(addLines.length > 0 ? { addLines } : {}),
-        ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
-      },
-      // Goods taken off settle their return, and the delivery problem with it.
-      reactivityKeys: [invoicesKey, invoiceKey(invoice.invoiceNo), customerReturnsKey, despatchKey],
+    // A deposit is worked out again from what the other lines come to once they are saved.
+    const own = kept.filter((line) => line.depositInvoiceNo === null);
+    const problem =
+      firstOf(own, problemOf) ??
+      (requantified && quantityReason.trim() === ""
+        ? "Say why the quantity billed changed."
+        : firstOf(added, problemOfNew));
+    if (problem !== null) return save.refuse(problem);
+    const saved = await save.run({
+      invoiceNo: invoice.invoiceNo,
+      ...typed.header,
+      lines: own.flatMap((line) => lineChange(line, typed.draft(line)) ?? []),
+      ...(requantified ? { quantityReason: quantityReason.trim() } : {}),
+      ...(added.length > 0
+        ? {
+            addLines: added.map((line) => ({
+              ...(line.chargeType === "" ? {} : { chargeType: line.chargeType }),
+              description: line.description.trim(),
+              quantity: Number(line.quantity),
+              price: Number(line.price),
+              ...(line.taxCode === NO_TAX ? {} : { taxCode: line.taxCode }),
+              ...(line.incomeAccount === "" ? {} : { incomeAccount: line.incomeAccount }),
+            })),
+          }
+        : {}),
+      ...(removed.size > 0 ? { removeLineIds: [...removed] } : {}),
     });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Invoice ${invoice.invoiceNo} saved`, {
-        description: `Total ${formatMoneyIn(exit.value.total, exit.value)}`,
-      });
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    if (!saved) return;
+    toast.success(`Invoice ${invoice.invoiceNo} saved`, {
+      description: `Total ${formatMoneyIn(saved.value.total, saved.value)}`,
+    });
+    onDone();
   };
 
   const someOrders = invoice.lines.some((line) => line.orderNo !== null);
@@ -389,8 +355,8 @@ function EditInvoiceForm({
         <Labelled id="invoice-customer-po" label="Customer PO">
           <Input
             id="invoice-customer-po"
-            value={customerPo}
-            onChange={(e) => setCustomerPo(e.target.value)}
+            value={typed.customerPo}
+            onChange={(e) => typed.setCustomerPo(e.target.value)}
             maxLength={60}
             autoComplete="off"
             placeholder={invoice.salesOrderNo === null ? "Each line has its own" : ""}
@@ -399,354 +365,227 @@ function EditInvoiceForm({
         <Labelled id="invoice-notes" label="Notes">
           <Textarea
             id="invoice-notes"
-            value={narrative}
-            onChange={(e) => setNarrative(e.target.value)}
+            value={typed.narrative}
+            onChange={(e) => typed.setNarrative(e.target.value)}
             rows={2}
           />
         </Labelled>
       </div>
 
       {billedShort.length > 0 && (
-        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
-          <p>
-            {recorded}.{" "}
-            {noneArrived
-              ? "Its goods are still billed; check its charges too."
-              : `${invoice.deliveryProblem === null ? "The supplier has delivered" : "Counted at the door"}: ${billedShort
-                  .map(
-                    ({ line, count }) =>
-                      `line ${line.lineNo}, ${formatNumber(count)} of ${formatNumber(line.quantity)}`,
-                  )
-                  .join("; ")}.`}
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              for (const { line, count } of billedShort)
-                setLine(line.id, { quantity: String(count) });
-            }}
-          >
-            {noneArrived ? "Bill none of the goods" : "Bill what arrived"}
-          </Button>
-        </div>
+        <LowerTo
+          counts={billedShort}
+          setLine={setLine}
+          button={noneArrived ? "Bill none of the goods" : "Bill what arrived"}
+        >
+          {recorded}.{" "}
+          {noneArrived
+            ? "Its goods are still billed; check its charges too."
+            : `${invoice.deliveryProblem === null ? "The supplier has delivered" : "Counted at the door"}: ${billedShort
+                .map(
+                  ({ line, count }) =>
+                    `line ${line.lineNo}, ${formatNumber(count)} of ${formatNumber(line.quantity)}`,
+                )
+                .join("; ")}.`}
+        </LowerTo>
       )}
 
       {cameBack.length > 0 && (
-        <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm">
-          <p>
-            {returned}, and this invoice still bills them:{" "}
-            {cameBack
-              .map(
-                ({ line, count }) =>
-                  `line ${line.lineNo}, ${formatNumber(roundMoney(line.quantity - count))} of ${formatNumber(line.quantity)}`,
-              )
-              .join("; ")}
-            . Taking them off settles the return.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              for (const { line, count } of cameBack) setLine(line.id, { quantity: String(count) });
-            }}
-          >
-            Take off what came back
-          </Button>
-        </div>
+        <LowerTo counts={cameBack} setLine={setLine} button="Take off what came back">
+          {returned}, and this invoice still bills them:{" "}
+          {cameBack
+            .map(
+              ({ line, count }) =>
+                `line ${line.lineNo}, ${formatNumber(roundMoney(line.quantity - count))} of ${formatNumber(line.quantity)}`,
+            )
+            .join("; ")}
+          . Taking them off settles the return.
+        </LowerTo>
       )}
 
-      <div className="max-h-[45vh] overflow-auto rounded-lg border">
-        <table data-many-lines="" className={cn("w-full min-w-[68rem] text-sm", condensedTable)}>
-          <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr className="sm:[&>th]:whitespace-nowrap [&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-              <th className="text-right">Line</th>
-              <th className="text-left">Item</th>
-              <th className={cn(fillColumn, "text-left")}>Description</th>
-              {someOrders && <th className="text-left">Order</th>}
-              {someGaps && <th className="text-center">Gap above</th>}
-              <th className="text-left">Income account</th>
-              <th className="text-right">Quantity</th>
-              <th className="text-right">Price</th>
-              <th className="text-left">Per</th>
-              <th className="text-left">Tax code</th>
-              <th className="text-left">PO</th>
-              <th className="text-right">Goods</th>
-              {someTakeOff && (
-                <th>
-                  <span className="sr-only">Take off</span>
-                </th>
+      <DraftTable
+        className="max-h-[45vh]"
+        tableClass="min-w-[68rem]"
+        head={
+          <>
+            {someOrders && <th className="text-left">Order</th>}
+            {someGaps && <th className="text-center">Gap above</th>}
+            <th className="text-left">Income account</th>
+            <th className="text-right">Quantity</th>
+            <th className="text-right">Price</th>
+            <th className="text-left">Per</th>
+            <th className="text-left">Tax code</th>
+            <th className="text-left">PO</th>
+            <th className="text-right">Goods</th>
+            {someTakeOff && (
+              <th>
+                <span className="sr-only">Take off</span>
+              </th>
+            )}
+          </>
+        }
+      >
+        {kept.map((line, index) => {
+          if (line.depositInvoiceNo !== null) {
+            return (
+              <DepositRow
+                currency={invoice}
+                key={line.id}
+                line={line}
+                columns={10 + Number(someOrders) + Number(someGaps)}
+              />
+            );
+          }
+          const draft = typed.draft(line);
+          const box = (key: "quantity" | "price" | "taxCode" | "customerPo" | "incomeAccount") => ({
+            name: `line ${line.lineNo}`,
+            value: draft[key],
+            onChange: (value: string) => setLine(line.id, { [key]: value }),
+          });
+          return (
+            <DraftRow key={line.id}>
+              <LineFacts line={line} />
+              {someOrders && (
+                <td className="text-muted-foreground">
+                  <OneLine className="max-w-40">
+                    {line.orderNo === null
+                      ? null
+                      : orderText({ customerPo: line.customerPo, orderNo: line.orderNo })}
+                  </OneLine>
+                </td>
               )}
-            </tr>
-          </thead>
-          <tbody>
-            {kept.map((line, index) => {
-              const draft = lines[line.id]!;
-              const value = lineValue(line, draft);
-              if (line.depositInvoiceNo !== null) {
-                return (
-                  <DepositRow
-                    currency={invoice}
-                    key={line.id}
-                    line={line}
-                    columns={10 + (someOrders ? 1 : 0) + (invoice.lines.length > 1 ? 1 : 0)}
-                    amount={line.goodsValue}
-                  />
-                );
-              }
-              return (
-                <tr key={line.id} className="border-t [&>td]:px-2 [&>td]:py-1.5">
-                  <td className="text-muted-foreground text-right tabular">{line.lineNo}</td>
-                  <td className="text-muted-foreground">
-                    <OneLine className="max-w-40">
-                      {[line.partNo, line.isCharge && "Charge"].filter(Boolean).join(" · ")}
-                    </OneLine>
-                  </td>
-                  <td>
-                    <OneLine fill>{line.description}</OneLine>
-                  </td>
-                  {someOrders && (
-                    <td className="text-muted-foreground">
-                      <OneLine className="max-w-40">
-                        {line.orderNo === null
-                          ? null
-                          : orderText({ customerPo: line.customerPo, orderNo: line.orderNo })}
-                      </OneLine>
-                    </td>
-                  )}
-                  {/* Nothing prints above the first line, so it has no gap to set. */}
-                  {someGaps && (
-                    <td className="text-center">
-                      {index > 0 && (
-                        <Checkbox
-                          aria-label={`Gap above line ${line.lineNo}`}
-                          checked={draft.spaceBefore}
-                          onCheckedChange={(checked) =>
-                            setLine(line.id, { spaceBefore: checked === true })
-                          }
-                        />
-                      )}
-                    </td>
-                  )}
-                  <td>
-                    <IncomeAccountSelect
-                      className="h-8 w-44 text-xs"
-                      label={`Income account, line ${line.lineNo}`}
-                      accounts={accounts}
-                      value={draft.incomeAccount}
-                      onChange={(incomeAccount) => setLine(line.id, { incomeAccount })}
-                    />
-                  </td>
-                  <td className="text-muted-foreground text-right tabular">
-                    {/* Goods bill what shipped, or fewer when they did not all arrive or some came
-                        back; a charge (the pallets) can be recounted. */}
-                    {canChangeQuantity(line) ? (
-                      <Input
-                        aria-label={`Quantity, line ${line.lineNo}`}
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="any"
-                        className="text-foreground ml-auto h-8 w-20 text-right tabular"
-                        value={draft.quantity}
-                        onChange={(e) => setLine(line.id, { quantity: e.target.value })}
-                      />
-                    ) : (
-                      formatNumber(line.quantity)
-                    )}
-                  </td>
-                  <td>
-                    <PriceInput
-                      twin={cadTwin(invoice)}
-                      aria-label={`Price, line ${line.lineNo}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="h-8 w-24 text-right tabular"
-                      value={draft.price}
-                      onChange={(e) => setLine(line.id, { price: e.target.value })}
-                    />
-                  </td>
-                  <td className="text-muted-foreground whitespace-nowrap">
-                    {unitPer(line.priceUnitCode)}
-                  </td>
-                  <td>
-                    <Select
-                      value={draft.taxCode}
-                      onValueChange={(taxCode) => setLine(line.id, { taxCode })}
-                    >
-                      <SelectTrigger
-                        aria-label={`Tax code, line ${line.lineNo}`}
-                        size="sm"
-                        className="w-36"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {line.taxCode === null && (
-                          <SelectItem value={NO_TAX} disabled>
-                            No tax code
-                          </SelectItem>
-                        )}
-                        {taxCodes
-                          .filter((t) => t.active || t.code === line.taxCode)
-                          .map((t) => (
-                            <SelectItem key={t.code} value={t.code}>
-                              {taxCodeLabel(taxCodes, t.code)}
-                            </SelectItem>
-                          ))}
-                        {line.taxCode !== null &&
-                          !taxCodes.some((t) => t.code === line.taxCode) && (
-                            <SelectItem value={line.taxCode}>
-                              {line.taxCode} · {formatRate(line.taxRatePct)}%
-                            </SelectItem>
-                          )}
-                      </SelectContent>
-                    </Select>
-                  </td>
-                  <td>
-                    <Input
-                      aria-label={`PO, line ${line.lineNo}`}
-                      className="h-8 w-32"
-                      maxLength={60}
-                      value={draft.customerPo}
-                      onChange={(e) => setLine(line.id, { customerPo: e.target.value })}
-                    />
-                  </td>
-                  <td className="text-right tabular">
-                    {value === null ? "—" : formatMoneyIn(value.goods, invoice)}
-                  </td>
-                  {someTakeOff && (
-                    <td>
-                      {line.addedByHand && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label={`Take off line ${line.lineNo}`}
-                          onClick={() => setRemoved((current) => new Set([...current, line.id]))}
-                        >
-                          <XIcon />
-                        </Button>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-            {added.map((line, index) => {
-              const value = newLineValue(line);
-              const name = `new line ${index + 1}`;
-              return (
-                <tr key={`new-${line.key}`} className="border-t [&>td]:px-2 [&>td]:py-1.5">
-                  <td />
-                  <td>
-                    {charges.length > 0 && (
-                      <Choice
-                        value={line.chargeType || TYPED}
-                        onChange={(code) => pickCharge(line.key, code)}
-                        options={[
-                          [TYPED, "Typed"],
-                          ...charges.map(
-                            (c) =>
-                              [
-                                c.code,
-                                c.description ? `${c.code} · ${c.description}` : c.code,
-                              ] as const,
-                          ),
-                        ]}
-                        aria-label={`Charge item, ${name}`}
-                        size="sm"
-                        className="w-40"
-                      />
-                    )}
-                  </td>
-                  <td>
-                    <Input
-                      aria-label={`Description, ${name}`}
-                      className="h-8 min-w-48"
-                      maxLength={500}
-                      placeholder="What it is for"
-                      value={line.description}
-                      onChange={(e) => setNew(line.key, { description: e.target.value })}
-                    />
-                  </td>
-                  {someOrders && <td />}
-                  {someGaps && <td />}
-                  <td>
-                    <IncomeAccountSelect
-                      className="h-8 w-44 text-xs"
-                      label={`Income account, ${name}`}
-                      accounts={accounts}
-                      value={line.incomeAccount}
-                      onChange={(incomeAccount) => setNew(line.key, { incomeAccount })}
-                    />
-                  </td>
-                  <td>
-                    <Input
-                      aria-label={`Quantity, ${name}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="ml-auto h-8 w-20 text-right tabular"
-                      value={line.quantity}
-                      onChange={(e) => setNew(line.key, { quantity: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <PriceInput
-                      twin={cadTwin(invoice)}
-                      aria-label={`Price, ${name}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      className="h-8 w-24 text-right tabular"
-                      value={line.price}
-                      onChange={(e) => setNew(line.key, { price: e.target.value })}
-                    />
-                  </td>
-                  <td />
-                  <td>
-                    <Choice
-                      value={line.taxCode}
-                      onChange={(taxCode) => setNew(line.key, { taxCode })}
-                      options={[
-                        line.taxCode === NO_TAX && [NO_TAX, "The customer's"],
-                        ...taxCodes
-                          .filter((t) => t.active || t.code === line.taxCode)
-                          .map((t) => [t.code, taxCodeLabel(taxCodes, t.code)] as const),
-                      ]}
-                      aria-label={`Tax code, ${name}`}
-                      size="sm"
-                      className="w-36"
-                    />
-                  </td>
-                  <td />
-                  <td className="text-right tabular">
-                    {value === null ? "—" : formatMoneyIn(value.goods, invoice)}
-                  </td>
-                  <td>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      aria-label={`Take off ${name}`}
-                      onClick={() =>
-                        setAdded((current) => current.filter((l) => l.key !== line.key))
+              {/* Nothing prints above the first line, so it has no gap to set. */}
+              {someGaps && (
+                <td className="text-center">
+                  {index > 0 && (
+                    <Checkbox
+                      aria-label={`Gap above line ${line.lineNo}`}
+                      checked={draft.spaceBefore}
+                      onCheckedChange={(checked) =>
+                        setLine(line.id, { spaceBefore: checked === true })
                       }
-                    >
-                      <XIcon />
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                    />
+                  )}
+                </td>
+              )}
+              <AccountCell {...box("incomeAccount")} />
+              <td className="text-muted-foreground text-right tabular">
+                {/* Goods bill what shipped, or fewer when they did not all arrive or some came
+                    back; a charge (the pallets) can be recounted. */}
+                {line.isCharge || fewest(line) !== null ? (
+                  <NumberInCell
+                    box="Quantity"
+                    className="text-foreground ml-auto w-20"
+                    {...box("quantity")}
+                  />
+                ) : (
+                  formatNumber(line.quantity)
+                )}
+              </td>
+              <td>
+                <NumberInCell box="Price" currency={invoice} {...box("price")} />
+              </td>
+              <td className="text-muted-foreground whitespace-nowrap">
+                {unitPer(line.priceUnitCode)}
+              </td>
+              <LineTaxCell line={line} taxCodes={taxCodes} withRate {...box("taxCode")} />
+              <PoCell {...box("customerPo")} />
+              <td className="text-right tabular">
+                {formatMoneyIn(lineValue(line, draft)?.goods, invoice)}
+              </td>
+              {someTakeOff && (
+                <td>
+                  {line.addedByHand && (
+                    <TakeOff
+                      name={`line ${line.lineNo}`}
+                      onClick={() => setRemoved((current) => new Set([...current, line.id]))}
+                    />
+                  )}
+                </td>
+              )}
+            </DraftRow>
+          );
+        })}
+        {added.map((line, index) => {
+          const name = `new line ${index + 1}`;
+          const box = (key: "quantity" | "price" | "taxCode" | "incomeAccount") => ({
+            name,
+            value: line[key],
+            onChange: (value: string) => setNew(line.key, { [key]: value }),
+          });
+          return (
+            <DraftRow key={`new-${line.key}`}>
+              <td />
+              <td>
+                {charges.length > 0 && (
+                  <Choice
+                    value={line.chargeType || TYPED}
+                    onChange={(code) => pickCharge(line.key, code)}
+                    options={[
+                      [TYPED, "Typed"],
+                      ...charges.map(
+                        (c) =>
+                          [
+                            c.code,
+                            c.description ? `${c.code} · ${c.description}` : c.code,
+                          ] as const,
+                      ),
+                    ]}
+                    aria-label={`Charge item, ${name}`}
+                    size="sm"
+                    className="w-40"
+                  />
+                )}
+              </td>
+              <td>
+                <Input
+                  aria-label={`Description, ${name}`}
+                  className="h-8 min-w-48"
+                  maxLength={500}
+                  placeholder="What it is for"
+                  value={line.description}
+                  onChange={(e) => setNew(line.key, { description: e.target.value })}
+                />
+              </td>
+              {someOrders && <td />}
+              {someGaps && <td />}
+              <AccountCell {...box("incomeAccount")} />
+              <td>
+                <NumberInCell box="Quantity" className="ml-auto w-20" {...box("quantity")} />
+              </td>
+              <td>
+                <NumberInCell box="Price" currency={invoice} {...box("price")} />
+              </td>
+              <td />
+              <td>
+                <Choice
+                  value={line.taxCode}
+                  onChange={(taxCode) => setNew(line.key, { taxCode })}
+                  options={[
+                    line.taxCode === NO_TAX && [NO_TAX, "The customer's"],
+                    ...taxCodes
+                      .filter((t) => t.active || t.code === line.taxCode)
+                      .map((t) => [t.code, taxCodeLabel(taxCodes, t.code)] as const),
+                  ]}
+                  aria-label={`Tax code, ${name}`}
+                  size="sm"
+                  className="w-36"
+                />
+              </td>
+              <td />
+              <td className="text-right tabular">
+                {formatMoneyIn(newLineValue(line)?.goods, invoice)}
+              </td>
+              <td>
+                <TakeOff
+                  name={name}
+                  onClick={() => setAdded((current) => current.filter((l) => l.key !== line.key))}
+                />
+              </td>
+            </DraftRow>
+          );
+        })}
+      </DraftTable>
       {/* All of a deposit's invoice comes off later ones, so it bills nothing else. */}
       {invoice.depositOrderNo === null && (
         <Button variant="outline" size="sm" className="justify-self-start" onClick={addLine}>
@@ -756,20 +595,11 @@ function EditInvoiceForm({
       )}
 
       <dl className="ml-auto grid min-w-64 gap-1 text-sm">
-        <div className="flex justify-between">
-          <dt className="text-muted-foreground">Goods</dt>
-          <dd className="tabular">{formatMoneyIn(known(totals.goods), invoice)}</dd>
-        </div>
-        <div className="flex justify-between">
-          <dt className="text-muted-foreground">Tax</dt>
-          <dd className="tabular">{formatMoneyIn(known(totals.tax), invoice)}</dd>
-        </div>
-        <div className="flex justify-between font-medium">
-          <dt>Total</dt>
-          <dd className="tabular" data-testid="edit-invoice-total">
-            {formatMoneyIn(known(totals.goods + totals.tax), invoice)}
-          </dd>
-        </div>
+        <TotalRow label="Goods">{formatMoneyIn(totals.goods, invoice)}</TotalRow>
+        <TotalRow label="Tax">{formatMoneyIn(totals.tax, invoice)}</TotalRow>
+        <TotalRow bold label="Total" testId="edit-invoice-total">
+          {formatMoneyIn(totals.goods + totals.tax, invoice)}
+        </TotalRow>
       </dl>
 
       {requantified && (
@@ -789,9 +619,9 @@ function EditInvoiceForm({
         </Labelled>
       )}
 
-      <Refusal message={error} />
+      <Refusal message={save.error} />
 
-      <DialogButtons onCancel={onDone} locked={busy} save="Save invoice" busy={busy} />
+      <DialogButtons onCancel={onDone} locked={save.busy} save="Save invoice" busy={save.busy} />
     </form>
   );
 }

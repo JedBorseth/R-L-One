@@ -34,12 +34,8 @@ import { describeCause } from "@/lib/errors";
 import { dateTime, formatDate, formatMoneyIn, formatNumber, formatRate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom } from "@/rpc/invoices";
-import { ChangedSinceExportNote } from "./changed-since-export";
-import { DepositsNotIssued } from "./deposit-not-issued";
 import { InvoiceActions } from "./invoice-actions";
 import { HandOffButton } from "./invoice-batch";
-import { InvoiceChecks } from "./invoice-checks";
-import { InvoiceDeliveryWarning } from "./invoice-delivery-warning";
 import {
   goodsBackLabel,
   InvoiceStatusBadge,
@@ -52,12 +48,9 @@ import {
   taxedGoods,
   typeMeta,
 } from "./invoice-meta";
-import { InvoiceTaxWarning } from "./invoice-tax-warning";
-import { TermsMissing } from "./invoice-terms-note";
+import { InvoiceNotes } from "./invoice-notes";
 import { invoiceOriginMarks, palletsMatch, printedTaxes } from "./invoice-wording";
 import { sendText } from "./mark-sent";
-import { NotDeliveredNote } from "./not-delivered-note";
-import { SignedBolNote } from "./signed-bol";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
@@ -186,14 +179,7 @@ function InvoiceView({
       </div>
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
-        <ChangedSinceExportNote invoice={invoice} />
-        <InvoiceChecks invoice={invoice} />
-        <SignedBolNote invoice={invoice} />
-        <InvoiceTaxWarning invoice={invoice} />
-        <TermsMissing rows={[invoice]} />
-        <DepositsNotIssued rows={[invoice]} />
-        <InvoiceDeliveryWarning invoice={invoice} />
-        <NotDeliveredNote rows={[invoice]} supplierOnly />
+        <InvoiceNotes invoice={invoice} />
 
         {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">
