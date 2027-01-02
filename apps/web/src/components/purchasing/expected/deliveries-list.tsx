@@ -46,11 +46,6 @@ const EtaHistoryDialog = openedLater(() => import("./dialogs").then((m) => m.Eta
 const EtaDialog = openedLater(() => import("./dialogs").then((m) => m.EtaDialog));
 const DetailsDialog = openedLater(() => import("./dialogs").then((m) => m.DetailsDialog));
 
-/**
- * Expected deliveries as a table: one row per PO line still to come, under a heading per day
- * with late ones at the top. The office ticks lines to move them together, or clicks a line's
- * ETA to change it; everyone else sees the same table without the controls.
- */
 export function DeliveriesList({
   rows,
   sort,

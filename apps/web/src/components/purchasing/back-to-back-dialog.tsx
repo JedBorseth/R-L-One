@@ -54,11 +54,8 @@ import { deliverToLabel } from "./po-meta";
 import { appendNote, StandardNotePicker } from "./standard-note-picker";
 
 /**
- * A back-to-back order (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's
- * PO for the same items, entered together. Each item is sold on sales line n and bought on PO
- * line n; nothing is saved unless both are. The order goes to one of the customer's delivery
- * addresses or the account's own, and the supplier delivers to our works, to that address
- * (OrderlineBOX `podeladdress` D), or as arranged.
+ * A back-to-back order (OrderlineBOX `PCKt018`): the customer's sales order and the supplier's PO
+ * for the same items. Each is sold on sales line n and bought on PO line n; both are saved or none.
  */
 
 const enterBackToBackOrderAtom = RlOneClient.mutation("enterBackToBackOrder");
@@ -73,7 +70,6 @@ const noParts = Atom.make(AsyncResult.initial<ReadonlyArray<PurchasablePart>>())
 
 interface ItemDraft {
   readonly key: string;
-  /** Null until one is picked. */
   readonly item: OrderItem | null;
   readonly quantity: string;
   readonly sellPrice: string;
@@ -160,7 +156,6 @@ function BackToBackForm({ onDone }: { readonly onDone: () => void }) {
   );
   useSavingDialog(save.busy);
 
-  /** An item on a line is this customer's, at this customer's price. */
   const anyItem = items.some((i) => i.item !== null);
   const taken = new Set(items.flatMap((i) => (i.item ? [i.item.partNo] : [])));
 
@@ -480,7 +475,6 @@ function BackToBackLine({
         : terms.supplierPrice === null
           ? "The supplier's price on file."
           : `${units.unitPrice(terms.supplierPrice, terms.supplierUnitCode ?? terms.unitCode, buyIn)} on file`;
-  /** A box of the line: what it is called, and what is typed in it. */
   const box = (field: TypedField, name: string) => ({
     "aria-label": `${name}, line ${n}`,
     value: draft[field],
@@ -596,7 +590,6 @@ function BackToBackLine({
   );
 }
 
-/** A small labelled box of a line, with what is on file under it. */
 function Cell({
   label,
   note,

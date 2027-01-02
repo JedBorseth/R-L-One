@@ -17,11 +17,10 @@ import { acceptReceivedBoardAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 
 /**
- * Board that came as another size or grade than its PO asked for is set aside: it covers no job
- * and is not offered from stock until somebody who buys or decides board accepts it.
+ * Board that is not what its PO asked for covers no job, and is not offered from stock, until
+ * somebody who buys or decides board accepts it.
  */
 
-/** Accepts one receipt line's set-aside sheets, after saying what that means. */
 export function AcceptBoardButton({
   grnLineId,
   sheets,

@@ -80,7 +80,6 @@ export const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:
 export const groupKey = (d: ExpectedDelivery, today: string) =>
   d.etaOn === null ? "none" : d.etaOn < today ? "late" : d.etaOn;
 
-/** What a day group sorts by, in that order. */
 export const dayRank = (key: string) => (key === "late" ? "0" : key === "none" ? "2" : `1${key}`);
 
 export const groupTitle = (key: string, today: string, tomorrow: string) =>
@@ -90,7 +89,6 @@ export const groupTitle = (key: string, today: string, tomorrow: string) =>
       ? "No date"
       : `${key === today ? "Today, " : key === tomorrow ? "Tomorrow, " : ""}${weekdayOf(key)} ${date(key)}`;
 
-/** Totals for a set of lines: sheets (board lines' quantity), pallets and lines. */
 export const totals = (rows: ReadonlyArray<ExpectedDelivery>) => ({
   lines: rows.length,
   sheets: rows.filter((r) => r.kind === "sheets").reduce((s, r) => s + r.outstandingQty, 0),
@@ -179,7 +177,6 @@ const csvColumns: ReadonlyArray<CsvColumn<ExpectedDelivery>> = [
 /** The list as CSV, for Excel: every column the screen has, each in its own. */
 export const deliveriesCsv = (rows: ReadonlyArray<ExpectedDelivery>) => csvOf(csvColumns, rows);
 
-/** Monday of the week `iso` is in. */
 export const mondayOf = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   const back = (d.getUTCDay() + 6) % 7;

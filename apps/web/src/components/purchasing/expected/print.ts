@@ -20,11 +20,6 @@ import {
   whatText,
 } from "./model";
 
-/**
- * Expected deliveries as their PDF prints them: the list's columns as words, without the tick
- * boxes and menus, under a heading per day with late ones first (the list's own order).
- */
-
 const columns: ReadonlyArray<ReportColumn<ExpectedDelivery>> = [
   { header: "ETA", value: etaText },
   { header: "Status", value: (d) => statusLabel(d.status) },

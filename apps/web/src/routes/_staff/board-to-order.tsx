@@ -59,6 +59,7 @@ import {
   BoardDecisionStatusBadge,
   decisionText,
   NeededBy,
+  sheetsCovered,
 } from "@/components/purchasing/board-decisions";
 import { BoardPricesButton } from "@/components/purchasing/board-prices-button";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
@@ -165,13 +166,8 @@ interface Draft {
   readonly withMillScores: boolean;
 }
 
-/**
- * A proposal's key: its job, and its component (a spec's second component and a laminated
- * item's inner sleeve have their own).
- */
 const keyOf = (p: BoardProposal) => `${p.worksOrderNo}/${p.component}`;
 
-/** The component a proposal is for, as its badge says: null for the first. */
 const componentLabel = (p: BoardProposal) =>
   p.component === 1
     ? null
@@ -179,7 +175,7 @@ const componentLabel = (p: BoardProposal) =>
       ? "Inner sleeve"
       : `Component ${p.component}`;
 
-/** How a proposal is named in labels: "job 123", "job 123 component 2", "job 123 inner sleeve". */
+/** "job 123", "job 123 component 2", "job 123 inner sleeve". */
 const nameOf = (p: BoardProposal) => {
   const label = componentLabel(p);
   return label === null ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} ${label.toLowerCase()}`;
@@ -233,10 +229,7 @@ function DueRangeFilter() {
   );
 }
 
-/**
- * Board stock, on order, what open jobs need and what is left, per board part (OrderlineBOX's
- * Material Stock List, `PCKp015`, offered on Board Shortages): the stock report's board rows.
- */
+/** OrderlineBOX's Material Stock List (`PCKp015`), offered on Board Shortages. */
 function BoardStockPanel() {
   const canList = useAccess().canCall("materialStockList");
   const [stockBoardOnly, setStockBoardOnly] = useState(false);
@@ -390,7 +383,6 @@ function JobsWithoutBoardList() {
   );
 }
 
-/** What a job is for, on both lists of jobs. */
 const itemColumns = <T,>(
   jobOf: (row: T) => Pick<JobWithoutBoard, "specNo" | "versionNo" | "description" | "jobQuantity">,
 ): ReadonlyArray<Column<T>> => [
@@ -491,7 +483,6 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     setDrafts((m) => new Map(m).set(keyOf(p), { ...draft(p), ...patch }));
   const jobCount = new Set(proposals.map((p) => p.worksOrderNo)).size;
 
-  /** Each ticked line's MSF and value, by supplier: what each PO will be. */
   const lines = useMemo<ReadonlyArray<ProposalLine>>(
     () =>
       proposals.map((p) => {
@@ -515,7 +506,6 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     [proposals, drafts],
   );
   const ticked = lines.filter(isOrdered);
-  /** The MSF of the other ticked lines on the PO a ticked line is for. */
   const otherMsf = (l: ProposalLine) =>
     l.draft.ticked
       ? ticked
@@ -666,7 +656,6 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   );
 }
 
-/** Sheets already on order, held or issued for the job. */
 const covered = (p: BoardProposal) => p.orderedSheets + p.heldSheets + p.issuedSheets;
 
 const inks = {
@@ -675,10 +664,7 @@ const inks = {
   success: "text-success-ink",
 };
 
-/**
- * A hint's colour, and the word or two of it on the row. The shipping tolerance is on every line,
- * so the row has none.
- */
+/** A hint on its row. The shipping tolerance is on every line, so it has none. */
 const hintBadge: Record<
   BoardHint["kind"],
   { readonly tone: keyof typeof inks; readonly text: string } | null
@@ -694,7 +680,6 @@ const hintBadge: Record<
 /** The hints that stop an order or cost money first. */
 const urgency: ReadonlyArray<Tone> = ["critical", "warning", "success", "info", "neutral"];
 
-/** A proposal with what the buyer has made of it, and what that comes to. */
 interface ProposalLine {
   readonly proposal: BoardProposal;
   readonly draft: Draft;
@@ -706,7 +691,6 @@ interface ProposalLine {
   readonly value: number | null;
 }
 
-/** Ticked, and something to order. */
 const isOrdered = (l: ProposalLine) => l.draft.ticked && canOrder(l.proposal);
 
 interface HintedLine extends ProposalLine {
@@ -743,7 +727,6 @@ const tagOf = (p: BoardProposal) =>
       ? `${p.worksOrderNo}-sleeve`
       : `${p.worksOrderNo}-${p.component}`;
 
-/** A supplier's prices are in its own currency. */
 const moneyOf = (l: ProposalLine, v: number) => formatMoneyIn(v, l.option ?? HOME_PRICE_CURRENCY);
 
 interface FieldProps {
@@ -795,28 +778,18 @@ function DueField({
   );
 }
 
-/** What a job has of its board already, and how many sheets it is still short. */
 function CoveredText({ proposal: p }: { readonly proposal: BoardProposal }) {
   return (
     <span data-testid={`cover-${tagOf(p)}`} className="tabular">
-      {[
-        p.orderedSheets > 0 && `${qty(p.orderedSheets)} on order`,
-        p.heldSheets > 0 && `${qty(p.heldSheets)} held`,
-        p.issuedSheets > 0 && `${qty(p.issuedSheets)} issued`,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      : <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
+      {sheetsCovered(p.orderedSheets, p.heldSheets, p.issuedSheets)}:{" "}
+      <span className="text-warning-ink font-medium">{qty(p.sheets + p.freeSheets)} short</span>
     </span>
   );
 }
 
 /**
- * The board RL One proposes, one row a line: what the job needs, what the buyer orders of it, and
- * in "Check" what to look at first. It is worked through, not looked up in, and has more on a row
- * than any screen is wide: its cells have two lines (the job over its order, the customer over
- * their PO, the board over its sheet size), the one list whose rows do (docs/ui.md). A row opens to the hints in full, with their buttons,
- * whether its sheets are ordered with mill scores, and on a laptop its price and due date.
+ * Worked through, not looked up in, and more on a row than any screen is wide: the one list whose
+ * cells have two lines (docs/ui.md). A row opens to what it is too short for.
  */
 function ProposalTable({
   lines,
@@ -824,7 +797,6 @@ function ProposalTable({
   onChange,
 }: {
   readonly lines: ReadonlyArray<HintedLine>;
-  /** The open board decisions, by job. */
   readonly decisions: ReadonlyMap<number, BoardDecision>;
   readonly onChange: (proposal: BoardProposal, patch: Partial<Draft>) => void;
 }) {
@@ -1124,7 +1096,6 @@ const checkRank = (line: HintedLine) => {
   return first ? urgency.indexOf(first.tone) : null;
 };
 
-/** What to look at before ordering a line, in a few words each; the row opens to them in full. */
 function Checks({
   line,
   decision,
@@ -1174,7 +1145,6 @@ function Labelled({ text, children }: { readonly text: string; readonly children
   );
 }
 
-/** What a line's row is too short for: the sheet, the open decision, mill scores and the hints. */
 function ProposalDetail({
   line,
   decision,
@@ -1341,10 +1311,6 @@ const refusalOf = (exit: Exit.Exit<unknown, unknown>) => {
   return e?.message;
 };
 
-/**
- * Puts free sheets of the job's own size, left over from other jobs, aside for it: they come off
- * what is ordered.
- */
 function HoldFreeSheets({ proposal: p }: { readonly proposal: BoardProposal }) {
   const hold = useAtomSet(holdFreeBoardForJobAtom, { mode: "promiseExit" });
   const canHold = useAccess().canCall("holdFreeBoardForJob");
@@ -1377,11 +1343,7 @@ function HoldFreeSheets({ proposal: p }: { readonly proposal: BoardProposal }) {
   );
 }
 
-/**
- * "Use stock board" on a Board to order line: the stock board picker for the job, and the
- * sheets it takes. Saving decides stock sheets for the job (a board decision, as on Board
- * decisions), so it leaves Board to order and its job sheet prints the stock sheet.
- */
+/** Saving is a board decision for stock sheets, so the job leaves Board to order. */
 function UseStockBoardDialog({
   proposal: p,
   onClose,

@@ -55,9 +55,8 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
 /**
- * Receive by supplier (OrderlineBOX `PCKt025` / `PCKt029`): a supplier's lines still to come,
- * across all its POs, with the job or sales order each is for. One delivery note that covers
- * lines of several POs is booked in one go: a GRN per PO, each with the delivery note number.
+ * Receive by supplier (OrderlineBOX `PCKt025` / `PCKt029`): one delivery note that covers lines of
+ * several POs is booked in one go, a GRN per PO.
  */
 
 export const Route = createFileRoute("/_staff/goods-in/by-supplier")({
@@ -144,7 +143,6 @@ type Entry = {
   readonly row: PurchaseOrderBookLine;
 };
 
-/** As refusals name a line. */
 const nameOf = (row: PurchaseOrderBookLine) => `PO ${row.poNo}/${row.lineNo}`;
 
 const isTyped = (entry: Entry | undefined) =>

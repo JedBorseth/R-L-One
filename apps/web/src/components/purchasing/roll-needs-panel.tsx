@@ -46,13 +46,7 @@ type Source = { readonly quoteNo: number } | { readonly specNo: string };
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/**
- * The rolls a won chipboard partition or sheeter quote needs (rl-erp round 22, "Create roll PO"): each roll's
- * width (the one the quote's engine found wastes least), the MSF and linear feet the job
- * takes, and that converted to pounds and tons at the roll's basis weight. One button raises
- * the board PO for them, priced per ton, for general stock. Shows nothing when the quote or
- * spec needs no rolls.
- */
+/** The rolls a won chipboard partition or sheeter quote needs (rl-erp round 22, "Create roll PO"). */
 export function RollNeedsPanel({ source }: { readonly source: Source }) {
   const [breakSeq, setBreakSeq] = useState<number | undefined>(undefined);
   const result = useAtomValue(rollNeedsAtom(source, breakSeq));

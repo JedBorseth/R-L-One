@@ -24,7 +24,6 @@ const EtaDialog = openedLater(() => import("./dialogs").then((m) => m.EtaDialog)
 
 export type CalendarView = "week" | "month";
 
-/** One supplier's lines expected on one day: a delivery, moved as one. */
 type Delivery = {
   readonly key: string;
   readonly day: string;
@@ -53,12 +52,7 @@ const deliveriesOf = (
     }),
   );
 
-/**
- * Expected deliveries on a week or month calendar: per day, each supplier's delivery with its
- * sheets and pallets. The office drags a delivery to another day to change its ETA (the ETA
- * dialog opens on that day for a note); late deliveries and those with no date wait above the
- * calendar to be dragged onto a day.
- */
+/** The office drags a delivery to another day to change its ETA. */
 export function DeliveriesCalendar({
   rows,
   view,

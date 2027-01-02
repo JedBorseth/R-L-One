@@ -152,7 +152,6 @@ const worth = <T,>(
   quantity = line.quantity,
 ) => (hasNoPrice(line) && value === 0 && quantity > 0 ? NO_PRICE : show(value));
 
-/** A narrow column of what a line has come to so far, its heading explained when pointed at. */
 const amountColumn = (
   header: string,
   hint: string,
@@ -304,7 +303,6 @@ const columnsFor = (
   },
 ];
 
-/** The order book as CSV (OrderlineBOX `Export`): values only for staff who see costs. */
 const csvColumns = (showCosts: boolean): ReadonlyArray<CsvColumn<PurchaseOrderBookLine>> => [
   { header: "PO", value: (l) => l.poNo },
   { header: "Line", value: (l) => l.lineNo },

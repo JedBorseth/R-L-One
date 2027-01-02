@@ -69,12 +69,6 @@ const ProcessDecisionDialog = openedLater(() =>
   import("@/components/purchasing/process-decision").then((m) => m.ProcessDecisionDialog),
 );
 
-/**
- * Board sourcing decisions (domain BoardDecision.ts): the office sends a job that needs board,
- * the decider chooses stock sheets or an order (or sends it back with a question), and the
- * office processes it: raises the board PO, or prints the job sheet with the stock sheet.
- */
-
 const statuses: Record<BoardDecisionStatus, readonly [text: string, tone: Tone]> = {
   awaiting_decision: ["Waiting for a decision", "warning"],
   decided: ["Decided, to process", "info"],
@@ -98,10 +92,7 @@ export function BoardDecisionStatusBadge({
   );
 }
 
-/**
- * The decision in words, the sheet size first: "Stock sheets: 175 of 48 × 96 in, 4 up
- * (ECT 32 C-48x96)", "Order 350 sheets of 37.625 × 46 in, 2 up, from …".
- */
+/** "Stock sheets: 175 of 48 × 96 in, 4 up (ECT 32 C-48x96)". */
 export const decisionText = (d: BoardDecision, currency = HOME_PRICE_CURRENCY): string => {
   const others = d.withOtherComponents ? "; its other components' board is ordered too" : "";
   const size =
@@ -128,7 +119,6 @@ const actionText: Record<BoardDecision["events"][number]["action"], string> = {
   cancelled: "Cancelled",
 };
 
-/** Who did what, and when, oldest first. */
 export function BoardDecisionHistory({ decision }: { readonly decision: BoardDecision }) {
   return (
     <ol
@@ -152,20 +142,19 @@ export function BoardDecisionHistory({ decision }: { readonly decision: BoardDec
   );
 }
 
-/** Sheets covering the job already, in words; empty when none. */
-const coverText = (d: BoardDecision) =>
+/** The sheets a job has already, in words; empty for none. */
+export const sheetsCovered = (onOrder: number, held: number, issued: number) =>
   [
-    d.boardOnOrder > 0 && `${qty(d.boardOnOrder)} on order`,
-    d.boardHeld > 0 && `${qty(d.boardHeld)} held`,
-    d.boardIssued > 0 && `${qty(d.boardIssued)} issued`,
+    onOrder > 0 && `${qty(onOrder)} on order`,
+    held > 0 && `${qty(held)} held`,
+    issued > 0 && `${qty(issued)} issued`,
   ]
     .filter(Boolean)
     .join(", ");
 
-/**
- * Whether the job's sheet (docket) is printed, so nobody has to ask. The decider doesn't wait for
- * it: a job on stock sheets prints them, so its sheet comes after the decision.
- */
+const coverText = (d: BoardDecision) => sheetsCovered(d.boardOnOrder, d.boardHeld, d.boardIssued);
+
+/** The decider doesn't wait for the job sheet: one on stock sheets prints them, so it comes after. */
 function JobSheetState({ decision: d }: { readonly decision: BoardDecision }) {
   if (d.jobSheetPrintedAt !== null) return <>Printed {dateTime(d.jobSheetPrintedAt)}</>;
   if (d.jobSheetVoidNote !== "") {
@@ -186,14 +175,9 @@ function JobSheetState({ decision: d }: { readonly decision: BoardDecision }) {
   );
 }
 
-/** Whether a decision's job sheet is printed, in order: void first, then not printed. */
 const jobSheetOrder = (d: BoardDecision) =>
   d.jobSheetPrintedAt !== null ? d.jobSheetPrintedAt.getTime() : d.jobSheetVoidNote ? 0 : 1;
 
-/**
- * When a job's board is needed, the same on Board decisions and Board to order: marked an
- * estimate when nothing is planned and the order gave no board date.
- */
 export function NeededBy({ on, estimated }: { readonly on: string; readonly estimated: boolean }) {
   return (
     <span data-testid="board-needed-by">
@@ -211,10 +195,7 @@ export function NeededBy({ on, estimated }: { readonly on: string; readonly esti
   );
 }
 
-/**
- * The decider's questions and the office's answers on one decision, oldest first: each time
- * it was sent back, and the note the office sent it again with. Empty when it never came back.
- */
+/** Each time a decision was sent back, and the note it was sent again with, oldest first. */
 export const questionsAndAnswers = (d: BoardDecision) => {
   const first = d.events.findIndex((e) => e.action === "returned");
   if (first < 0) return [];
@@ -227,7 +208,6 @@ export const questionsAndAnswers = (d: BoardDecision) => {
     }));
 };
 
-/** The questions and answers on a decision (`questionsAndAnswers`), as a thread. */
 export function BoardDecisionQuestions({ decision: d }: { readonly decision: BoardDecision }) {
   const thread = questionsAndAnswers(d);
   if (thread.length === 0) return null;
@@ -262,11 +242,7 @@ export function BoardDecisionQuestions({ decision: d }: { readonly decision: Boa
 
 type DecisionAction = "process" | "decide" | "sendBack" | "sendAgain" | "cancel" | "print";
 
-/**
- * What the signed-in user can do next with a decision, the main thing first: raise the PO or
- * print the job sheet (purchasing), decide or send back (the decider), send again or cancel
- * (the office).
- */
+/** What the signed-in user can do next with a decision, the main thing first. */
 function useDecisionActions() {
   const { user, canCall } = useAccess();
   const canDecide = canCall("decideBoardSourcing");
@@ -286,7 +262,6 @@ function useDecisionActions() {
   };
 }
 
-/** What the button or menu item of an action says, and its icon. */
 const faceOf = (action: DecisionAction, d: BoardDecision): readonly [string, LucideIcon] => {
   const faces: Record<DecisionAction, readonly [string, LucideIcon]> = {
     process:
@@ -303,16 +278,14 @@ const faceOf = (action: DecisionAction, d: BoardDecision): readonly [string, Luc
 };
 
 interface DecisionActing {
-  /** Opens what the action asks, or does it when it asks nothing. */
   readonly act: (action: Exclude<DecisionAction, "print">, decision: BoardDecision) => void;
   /** The decision being processed without a question. */
   readonly busyId: number | null;
 }
 
 /**
- * Carries out decisions' actions, with their dialogs in one place above the list: a row leaves
- * its list as soon as somebody else decides, and a dialog of its own would go with it.
- * `decisions` are the ones on screen now, so an open dialog sees them change.
+ * Decisions' actions, with their dialogs above the list: a row leaves it as soon as somebody else
+ * decides, and a dialog of its own would go with it.
  */
 function useDecisionActing(
   decisions: ReadonlyArray<BoardDecision>,
@@ -401,7 +374,6 @@ function ActionButton({
   readonly action: DecisionAction;
   readonly decision: BoardDecision;
   readonly acting: DecisionActing;
-  /** The main thing to do next. */
   readonly main: boolean;
 }) {
   const [label, Icon] = faceOf(action, d);
@@ -429,12 +401,10 @@ function ActionButton({
   );
 }
 
-/** `decisionText`, its price in the supplier's currency. */
 function DecisionText({ decision }: { readonly decision: BoardDecision }) {
   return decisionText(decision, useSupplierCurrency(decision.supplierCode)) || "—";
 }
 
-/** Who did something, and when: "Dana · 12/11/26 2:05 p.m.". */
 const byAt = (name: string | null, at: Date | null) => `${name ?? "—"} · ${dateTime(at)}`;
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -446,13 +416,11 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
   );
 }
 
-/** What somebody wrote, on a line of its own; nothing when they wrote nothing. */
 function Quote({ text }: { readonly text: string }) {
   if (!text) return null;
   return <span className="text-muted-foreground block whitespace-pre-wrap">“{text}”</span>;
 }
 
-/** One decision on its job's page, with what the signed-in user can do next and its history. */
 function BoardDecisionCard({
   decision: d,
   acting,
@@ -526,7 +494,6 @@ function BoardDecisionCard({
   );
 }
 
-/** What became of a decision processed or cancelled, who did it and when. */
 function Outcome({ decision: d }: { readonly decision: BoardDecision }) {
   const processed = d.status === "processed";
   if (!processed && d.status !== "cancelled") return null;
@@ -549,17 +516,12 @@ function Outcome({ decision: d }: { readonly decision: BoardDecision }) {
   );
 }
 
-/** What the office wrote when it sent the job, and the decider when they decided it. */
 const notesOf = (d: BoardDecision) =>
   [
     { from: "Office", note: d.sendNote },
     { from: "Decider", note: d.decisionNote },
   ].filter(({ note }) => note !== "");
 
-/**
- * Board decisions, one row each: the job and its order, when its board is needed, what was
- * decided and asked, and what the signed-in user can do next. A row opens to its history.
- */
 export function BoardDecisionTable({
   decisions,
   label,
@@ -570,7 +532,6 @@ export function BoardDecisionTable({
   readonly label: string;
   /** For a list of decisions in any state: what state each is in, and what became of it. */
   readonly withStatus: boolean;
-  /** Shown for no decisions; an open dialog stays, though its row was the last. */
   readonly empty: ReactNode;
 }) {
   const acting = useDecisionActing(decisions);
@@ -763,7 +724,6 @@ export function BoardDecisionTable({
   );
 }
 
-/** The job sheet to look at, the main thing to do next as a button, and the rest in a menu. */
 function RowActions({
   decision: d,
   actions,
@@ -822,23 +782,18 @@ function RowActions({
   );
 }
 
-/**
- * The office's reply box on a decision sent back: the answer to the decider's question, and the
- * job goes back to them to decide. The answer stays with the question on the decision.
- */
-export function AnswerBoardDecisionDialog({
-  decision: d,
-  open,
-  onOpenChange,
-}: {
-  readonly decision: BoardDecision;
+interface AskProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function AnswerBoardDecisionDialog({
+  decision: d,
+  ...dialog
+}: AskProps & { readonly decision: BoardDecision }) {
   return (
     <NoteDialog
-      open={open}
-      onOpenChange={onOpenChange}
+      {...dialog}
       title={`Answer and send job ${d.woNo} for a board decision again?`}
       description={
         d.returnNote ? `${d.returnedByName ?? "The decider"} asked: “${d.returnNote}”` : undefined
@@ -852,20 +807,13 @@ export function AnswerBoardDecisionDialog({
   );
 }
 
-/** Sends a job for a board decision, with a note for the decider. */
 export function SendForBoardDecisionDialog({
   woNo,
-  open,
-  onOpenChange,
-}: {
-  readonly woNo: number;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
+  ...dialog
+}: AskProps & { readonly woNo: number }) {
   return (
     <NoteDialog
-      open={open}
-      onOpenChange={onOpenChange}
+      {...dialog}
       title={`Send job ${woNo} for a board decision?`}
       description="Whoever decides board sourcing chooses stock sheets or an order, and from which supplier. It then comes back to the office to raise the PO or print the job sheet."
       noteLabel="Note for the decider"
@@ -889,9 +837,7 @@ function NoteDialog<P>({
   atom,
   payload,
   success,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+}: AskProps & {
   readonly title: string;
   readonly description?: ReactNode;
   readonly noteLabel: string;
@@ -958,10 +904,6 @@ function NoteDialog<P>({
   );
 }
 
-/**
- * A job's board decisions on its page: the open one with what can be done next, and the
- * history of every decision, oldest first. Hidden while the job has none.
- */
 export function JobBoardDecisions({
   woNo,
   canSend = false,

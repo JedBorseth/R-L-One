@@ -12,9 +12,8 @@ const ReceiveGoodsDialog = openedLater(() =>
 );
 
 /**
- * Receive: books goods in against the line's purchase order, in the same dialog as the
- * purchase order's own Receive goods. Show it only to staff with `goods.receive`, or, on a PO that
- * delivers to the customer, who may call `receiveGoods`.
+ * Show it only to staff with `goods.receive`, or, on a PO that delivers to the customer, who may
+ * call `receiveGoods`.
  */
 export function ReceiveButton({
   poNo,

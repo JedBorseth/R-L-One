@@ -33,7 +33,6 @@ const errorText = {
   UnknownReference: () => "That machine isn't set up.",
 };
 
-/** What the ETA dialog says of a line: an expected delivery, or a line of the PO chase list. */
 export type EtaLine = Pick<
   ExpectedDelivery,
   | "poLineId"
@@ -54,10 +53,7 @@ export type EtaLine = Pick<
   readonly jobRunOn: string | null;
 };
 
-/**
- * Change the ETA of one line or several at once: the day, morning or afternoon, whether the
- * supplier confirmed it, and a short note. The PO's due date is not touched.
- */
+/** Changes the ETA of one line or several. The PO's due date is not touched. */
 export function EtaDialog({
   lines,
   day,
@@ -189,7 +185,6 @@ function EtaForm({ lines, day, onClose, onSaved }: ComponentProps<typeof EtaDial
   );
 }
 
-/** Every change of a line's ETA: from what to what, who, when and the note. */
 export function EtaHistoryDialog({
   line,
   onClose,
@@ -264,7 +259,6 @@ function EtaHistory({ poLineId }: { readonly poLineId: number }) {
 const NOT_SET = "__none";
 const STAGING = "__staging";
 
-/** Where a line is unloaded (staging or a machine) and the pallets coming. */
 export function DetailsDialog({
   line,
   onClose,

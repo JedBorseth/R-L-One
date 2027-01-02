@@ -66,7 +66,6 @@ interface Line {
   /** Outside work and bought-in parts: every price the supplier gave, each at its own quantity. */
   readonly every: boolean;
   readonly use: PriceUse | "skip";
-  /** What the cost is called on the quote. */
   readonly name: string;
   readonly markup: boolean;
   /** The sheet a board price is for, in inches, when it is not per MSF. */
@@ -118,20 +117,15 @@ const breakOf = (request: SupplierRequest, { seq }: Line) => {
   };
 };
 
-/** The sheet typed on a line; null until both sizes are. */
 const sheetOf = (line: Line) =>
   line.width !== null && line.length !== null && line.width > 0 && line.length > 0
     ? { width: line.width, length: line.length }
     : null;
 
-/** What the line's stock weighs: as typed, else as the quote has it. */
 const weightOf = (line: Line, roll: QuoteRoll | null) =>
   line.lbPerMsf === undefined ? (roll?.lbPerMsf ?? null) : line.lbPerMsf;
 
-/**
- * How the job comes off the line's roll; null without a width or a sheet, when it can't, or when
- * the quote prices the trim itself.
- */
+/** How the job comes off the line's roll; null too when the quote prices the trim itself. */
 const fitOf = (line: Line, roll: QuoteRoll | null) => {
   if (roll?.pricesTrim) return null;
   const sheet = sheetOf(line) ?? roll?.sheet ?? null;
@@ -140,10 +134,7 @@ const fitOf = (line: Line, roll: QuoteRoll | null) => {
     : null;
 };
 
-/**
- * A board or roll line's price per MSF, in the supplier's currency, with the trim off the roll
- * in it; null until it can be worked out.
- */
+/** A board or roll line's price per MSF, trim included, in the supplier's currency. */
 const msfOf = (
   request: SupplierRequest,
   line: Line,
@@ -155,7 +146,6 @@ const msfOf = (
     trim: fitOf(line, roll)?.wastePct ?? 0,
   });
 
-/** Every price the supplier gave for the line's item. */
 const pricesOf = (request: SupplierRequest, line: Line) =>
   request.breaks.flatMap((b) =>
     b.itemSeq === line.itemSeq && b.price !== null
@@ -170,7 +160,6 @@ const everyCostOf = (request: SupplierRequest, line: Line, cadPer: number): Supp
   return cost?.costs ? cost : null;
 };
 
-/** Any other line's cost in CAD. */
 const costOf = (request: SupplierRequest, line: Line, cadPer: number): SupplierCost | null =>
   line.use === "board" || line.use === "roll" || line.use === "skip"
     ? null
@@ -185,10 +174,8 @@ interface Boards {
 }
 
 /**
- * "Use these prices" on a supplier's reply: puts everything the supplier priced on a draft
- * quote at once, each as a board price, outside work, a bought-in part or a one-time charge. A
- * board price is checked on the quote's own "Add a board" form first, and can go on the board
- * list for everyone instead (staff who may change the list).
+ * "Use these prices" on a supplier's reply. A board price is checked on the quote's own
+ * "Add a board" form first.
  */
 export function UsePricesDialog({
   request,
@@ -220,7 +207,7 @@ export function UsePricesDialog({
   const quote: Quote | undefined = AsyncResult.isSuccess(quoteResult)
     ? (quoteResult.value ?? undefined)
     : undefined;
-  /** The quote is on its way, or the rates are (a chipboard's weight is there), and with them what its stock weighs. */
+  // The rates have a chipboard's weight.
   const quoteComing =
     mayQuote && quoteNo > 0 && (AsyncResult.isInitial(quoteResult) || AsyncResult.isInitial(setup));
   const roll = quote ? quoteRoll(quote, partitionRates(ctx).chipRoll.lbPerMSF) : null;
@@ -476,7 +463,6 @@ function LineFields({
   readonly line: Line;
   readonly many: boolean;
   readonly mayQuote: boolean;
-  /** The quote the price is to go on. */
   readonly on: {
     readonly quote: Quote | undefined;
     readonly quoteComing: boolean;

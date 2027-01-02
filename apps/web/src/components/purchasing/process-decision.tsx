@@ -25,7 +25,6 @@ import { worksOrderQuery } from "@/rpc/production";
 import { boardLotsAtom } from "@/rpc/stock";
 import { useProcessDecision } from "./use-process-decision";
 
-/** Processes a decision from its dialog, which closes unless it was refused; `doing` is which button. */
 function useProcessing<How extends string>(d: BoardDecision, onClose: () => void) {
   const process = useProcessDecision();
   const [doing, setDoing] = useState<How | null>(null);
@@ -79,10 +78,7 @@ function AddToOpenOrderDialog({
   );
 }
 
-/**
- * Processing a stock sheet decision: issue its board to the job first, so the docket prints the
- * sheets issued, or print the docket without. A job with board already issued shows that instead.
- */
+/** Issuing first, the docket prints the sheets issued. */
 export function ProcessDecisionDialog({
   decision: d,
   changed,

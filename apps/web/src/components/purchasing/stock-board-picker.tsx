@@ -23,13 +23,7 @@ import { describePart, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 
-/**
- * The stock board picker (Board decisions' Decide dialog and Board to order's "Use stock
- * board"): every stock board sheet with free stock, of any grade, with how many of the job's
- * blanks each takes, the % of the sheet they use and the sheets the job needs of it. Filters
- * narrow it by grade (ECT), flute and liner; a sheet whose board is not the item's says how
- * it differs.
- */
+/** Every stock sheet with free stock, of any grade, on Board decisions and Board to order. */
 
 /** The job a stock sheet is picked for: its blank, whether it may turn, and its board. */
 export interface StockBoardJob {
@@ -42,13 +36,10 @@ export interface StockBoardJob {
   readonly rotate: boolean;
   /** A partition's pieces: they say how many of it a sheet gives, not the blank. */
   readonly partition: SpecPartition | null;
-  /** Blanks the job still needs. */
   readonly blanks: number;
-  /** The board the item names. */
   readonly board: BoardGradeText;
 }
 
-/** A sheet with what it gives the job. */
 export interface StockSheetUse {
   readonly sheet: StockBoardSheet;
   readonly up: number;
@@ -78,7 +69,6 @@ export const stockSheetUse = (job: StockBoardJob, sheet: StockBoardSheet): Stock
   };
 };
 
-/** Enough free sheets for the whole job. */
 const isEnough = (u: StockSheetUse) => u.needed !== null && u.needed <= u.sheet.free;
 
 /**
@@ -96,13 +86,8 @@ const pct = (v: number) => `${v.toFixed(1)}%`;
 
 interface Picker {
   readonly job: StockBoardJob;
-  /** The chosen sheet's part id. */
   readonly value: number | null;
-  /**
-   * A sheet was chosen, with the sheets the job needs of it. Also called once when the list
-   * loads and nothing is chosen yet, with the best fitting sheet of the item's own board that
-   * has enough free for the job.
-   */
+  /** Also called once when the list loads, with the best fitting sheet of the item's own board. */
   readonly onChange: (use: StockSheetUse) => void;
   readonly label?: string;
 }

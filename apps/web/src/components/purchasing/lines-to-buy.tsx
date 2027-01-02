@@ -20,7 +20,6 @@ import type { Save } from "@/lib/use-save";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** What the buyer has made of one line. */
 export interface BuyDraft {
   readonly ticked: boolean;
   readonly supplierCode: string;
@@ -32,7 +31,6 @@ export interface BuyDraft {
 
 type Asked = Pick<ConfirmedBoughtInLine, "supplierCode" | "quantity" | "price" | "dueOn">;
 
-/** The POs just raised, each with its link and what it comes to. */
 export function RaisedOrders({
   orders,
   worth,
@@ -94,12 +92,10 @@ export function LinesToBuy<
   readonly canRaise: boolean;
   readonly button: string;
   readonly keyOf: (line: L) => string | number;
-  /** A line in the labels of its boxes and in refusals. */
   readonly nameOf: (line: L) => string;
   readonly draftOf: (line: L) => D;
   readonly lineOf: (line: L, draft: D, asked: Asked) => P;
   readonly part: (line: L) => ReactNode;
-  /** The columns between the description and the quantity. */
   readonly columns: (
     lines: ReadonlyArray<L>,
     draft: (line: L) => D,
@@ -108,7 +104,6 @@ export function LinesToBuy<
   readonly price: {
     readonly header: string;
     readonly currency: (line: L, draft: D) => PriceCurrency;
-    /** The price of a line nobody has typed one for. */
     readonly onFile?: (line: L, draft: D) => string;
     readonly around?: (box: ReactNode, line: L, draft: D) => ReactNode;
   };

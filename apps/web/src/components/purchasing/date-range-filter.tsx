@@ -6,7 +6,6 @@ interface Range {
   readonly to: string | undefined;
 }
 
-/** A list's From and To boxes, and the period that fills in or clears both. */
 export function DateRangeFilter({
   label,
   from,

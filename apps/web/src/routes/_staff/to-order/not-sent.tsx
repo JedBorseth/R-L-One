@@ -28,11 +28,8 @@ const MarkSentDialog = openedLater(() =>
 );
 
 /**
- * POs not sent (Trello card 117): one list of every open PO raised and not yet printed or
- * marked as sent to the supplier, whatever it buys, on the "To order" page. Filter by what it
- * buys (`?kind=`) or by PO number and supplier (`?q=`), print one or all shown, or mark one
- * as sent; either takes it off the list.
- * POs brought over from OrderlineBOX are left out: the old system sent them.
+ * Every open PO not yet printed or marked as sent (Trello card 117). POs brought over from
+ * OrderlineBOX are left out: the old system sent them.
  */
 export const Route = createFileRoute("/_staff/to-order/not-sent")({
   validateSearch: searchParams({ kind: literal(purchaseOrderKinds), q: string }),
