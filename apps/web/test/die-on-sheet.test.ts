@@ -20,6 +20,32 @@ import * as fx from "../scripts/pdf/production-fixtures.ts";
 
 const four = fx.dieCutFourOut;
 
+/** `sheet` with its partition changed. */
+const withPartition = (
+  sheet: JobSheet,
+  change: (p: NonNullable<JobSheet["partition"]>) => Partial<NonNullable<JobSheet["partition"]>>,
+  over: Partial<JobSheet> = {},
+) => {
+  const p = sheet.partition!;
+  return new JobSheet({ ...sheet, ...over, partition: { ...p, ...change(p) } });
+};
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+const within = (a: Box, b: Box, slack: number) =>
+  a.x >= b.x - slack &&
+  a.y >= b.y - slack &&
+  a.x + a.w <= b.x + b.w + slack &&
+  a.y + a.h <= b.y + b.h + slack;
+
+/** What the screen's copy of a job sheet draws. */
+const html = (sheet: JobSheet) =>
+  renderToStaticMarkup(createElement(DocketDrawings, { sheet, docket: sheet.docketType }));
+
 describe("a die cut on its sheet", () => {
   it("gives the finished size and the sheet size with its trim", () => {
     expect(dieSheetFacts(four)).toMatchObject([
@@ -35,15 +61,10 @@ describe("a die cut on its sheet", () => {
       const d = dieSheetDrawing(sheet);
       if (!d) throw new Error(`no drawing for job ${sheet.woNo}`);
       expect(d.pieces).toHaveLength(sheet.numberOutDeckle * sheet.numberOutChop);
-      const within = (a: typeof d.sheet, b: typeof d.sheet) =>
-        a.x >= b.x - 0.01 &&
-        a.y >= b.y - 0.01 &&
-        a.x + a.w <= b.x + b.w + 0.01 &&
-        a.y + a.h <= b.y + b.h + 0.01;
       const { die } = d;
       if (!die) throw new Error(`no die for job ${sheet.woNo}`);
-      expect(within(die, d.sheet)).toBe(true);
-      expect(d.pieces.every((p) => within(p, die))).toBe(true);
+      expect(within(die, d.sheet, 0.01)).toBe(true);
+      expect(d.pieces.every((p) => within(p, die, 0.01))).toBe(true);
     }
   });
 
@@ -78,16 +99,10 @@ describe("a die cut on its sheet", () => {
   });
 
   it("takes a partition's die size from the sheets it cuts", () => {
-    const p = fx.partition.partition;
-    if (!p) throw new Error("the partition has its pieces");
-    const cut = (dies: ReadonlyArray<readonly [number, number]>) =>
-      new JobSheet({
-        ...fx.partition,
-        dieCut: true,
-        dieRef: "ZZD-9",
-        die: null,
-        partition: {
-          ...p,
+    const cut = (...dies: ReadonlyArray<readonly [number, number]>) =>
+      withPartition(
+        fx.partition,
+        (p) => ({
           sheets: dies.map(([dieWidthIn, dieLengthIn], i) => ({
             ...p.sheets[0]!,
             key: i === 0 ? "long" : "short",
@@ -95,20 +110,16 @@ describe("a die cut on its sheet", () => {
             dieWidthIn,
             dieLengthIn,
           })),
-        },
-      });
-    expect(dieSheetFacts(cut([[39.375, 50.875]]))[0]).toMatchObject({
+        }),
+        { dieCut: true, dieRef: "ZZD-9", die: null },
+      );
+    expect(dieSheetFacts(cut([39.375, 50.875]))[0]).toMatchObject({
       label: "Die size (W × L)",
       value: "39.375 × 50.875″",
     });
-    expect(
-      dieSheetFacts(
-        cut([
-          [39, 50],
-          [20, 30],
-        ]),
-      )[0]?.value,
-    ).toBe("long pieces 39 × 50″, short pieces 20 × 30″");
+    expect(dieSheetFacts(cut([39, 50], [20, 30]))[0]?.value).toBe(
+      "long pieces 39 × 50″, short pieces 20 × 30″",
+    );
   });
 });
 
@@ -138,8 +149,6 @@ describe("the sheet's layout on a job sheet", () => {
   });
 
   it("is on the screen's copy too", () => {
-    const html = (sheet: JobSheet) =>
-      renderToStaticMarkup(createElement(DocketDrawings, { sheet, docket: sheet.docketType }));
     expect(html(fx.partition)).toContain("8 long a sheet; 10 short a sheet");
     expect(html(fx.partitionTogether)).toContain("4 partitions a sheet, long pieces shaded");
     expect(html(fx.partitionDieCut)).toContain("3 partitions a sheet, long pieces shaded");
@@ -162,8 +171,7 @@ describe("the sheet's layout on a job sheet", () => {
     for (const d of [slotted!, dieCut!]) {
       const edge = d.die ?? d.sheet;
       d.pieces.forEach((a, i) => {
-        expect(a.x >= edge.x - 0.5 && a.x + a.w <= edge.x + edge.w + 0.5).toBe(true);
-        expect(a.y >= edge.y - 0.5 && a.y + a.h <= edge.y + edge.h + 0.5).toBe(true);
+        expect(within(a, edge, 0.5)).toBe(true);
         for (const b of d.pieces.slice(i + 1)) {
           const apart =
             a.x + a.w <= b.x + 0.01 ||
@@ -177,11 +185,9 @@ describe("the sheet's layout on a job sheet", () => {
   });
 
   it("is left out when that many do not fit as the item lists them", () => {
-    const p = fx.partitionTogether.partition!;
-    const tooMany = new JobSheet({
-      ...fx.partitionTogether,
-      partition: { ...p, sheets: p.sheets.map((s) => ({ ...s, up: 9 })) },
-    });
+    const tooMany = withPartition(fx.partitionTogether, (p) => ({
+      sheets: p.sheets.map((s) => ({ ...s, up: 9 })),
+    }));
     expect(partitionSheetDrawings(tooMany)).toEqual([]);
   });
 });
@@ -190,33 +196,21 @@ describe("the sheet's layout on a job sheet", () => {
 const separate = (
   high: number,
   ...sheets: ReadonlyArray<readonly [w: number, l: number, up: number]>
-) => {
-  const p = fx.partition.partition!;
-  return new JobSheet({
-    ...fx.partition,
-    partition: {
-      ...p,
-      pieces: p.pieces.map((x) => ({
-        ...x,
-        label: `${x.label} pieces`,
-        heightIn: high,
-        lengthIn: x.key === "long" ? 12 : 9,
-      })),
-      sheets: p.sheets.map((s, i) => ({
-        ...s,
-        label: `${s.label} pieces`,
-        widthIn: sheets[i]![0],
-        lengthIn: sheets[i]![1],
-        up: sheets[i]![2],
-      })),
-    },
-  });
-};
+) =>
+  withPartition(fx.partition, (p) => ({
+    pieces: p.pieces.map((x) => ({
+      ...x,
+      label: `${x.label} pieces`,
+      heightIn: high,
+      lengthIn: x.key === "long" ? 12 : 9,
+    })),
+    sheets: p.sheets.map((s, i) => {
+      const [widthIn, lengthIn, up] = sheets[i]!;
+      return { ...s, label: `${s.label} pieces`, widthIn, lengthIn, up };
+    }),
+  }));
 
 describe("the flutes on a partition's drawings", () => {
-  const html = (sheet: JobSheet) =>
-    renderToStaticMarkup(createElement(DocketDrawings, { sheet, docket: sheet.docketType }));
-
   it("run the way the sheet's layout lays each piece, on its own drawing too", () => {
     // Long pieces 12 across the width, short ones with their height across it.
     const turned = separate(10, [48, 20, 8], [20, 36, 8]);
@@ -254,15 +248,10 @@ describe("the flutes on a partition's drawings", () => {
   });
 
   it("keys whole partitions by the shade of their long pieces", () => {
-    const p = fx.partitionTogether.partition!;
-    const tiny = new JobSheet({
-      ...fx.partitionTogether,
-      partition: {
-        ...p,
-        pieces: p.pieces.map((x) => ({ ...x, heightIn: 2, lengthIn: x.key === "long" ? 12 : 10 })),
-        sheets: p.sheets.map((s) => ({ ...s, up: 20 })),
-      },
-    });
+    const tiny = withPartition(fx.partitionTogether, (p) => ({
+      pieces: p.pieces.map((x) => ({ ...x, heightIn: 2, lengthIn: x.key === "long" ? 12 : 10 })),
+      sheets: p.sheets.map((s) => ({ ...s, up: 20 })),
+    }));
     const [d] = partitionSheetDrawings(tiny);
     expect(d!.key.map((k) => [k.text, k.swatch?.shaded])).toEqual([
       ["Long", true],

@@ -82,17 +82,25 @@ describe("orderStops", () => {
 describe("planTrips", () => {
   const truck = { code: "ZZT", floorSpots: 4, maxWeightLb: 1000 };
 
+  const plan = (
+    stops: ReadonlyArray<PlanStop>,
+    trucks: Parameters<typeof planTrips>[0]["trucks"] = [truck],
+    over: Partial<Parameters<typeof planTrips>[0]> = {},
+  ) => planTrips({ stops, trucks, timing, startMin: 450, ...over });
+  /** Each planned trip as its truck and stops. */
+  const planned = (...args: Parameters<typeof plan>) =>
+    plan(...args).trips.map((t) => [t.truckCode, t.stopIds]);
+
   it("packs into the fewest trips by spots", () => {
-    const stops = [
+    const { trips } = plan([
       stop(1, 49.1, -122, { spots: 3 }),
       stop(2, 49.1, -121.9, { spots: 2 }),
       stop(3, 49.1, -121.8, { spots: 1 }),
       stop(4, 49.1, -121.7, { spots: 2 }),
-    ];
-    const plan = planTrips({ stops, trucks: [truck], timing, startMin: 450 });
-    expect(plan.trips).toHaveLength(2);
+    ]);
+    expect(trips).toHaveLength(2);
     // One truck: the second trip leaves when the first is back and reloaded.
-    expect(plan.trips[1]!.startMin).toBe(plan.trips[0]!.timeline.endMin + 20);
+    expect(trips[1]!.startMin).toBe(trips[0]!.timeline.endMin + 20);
   });
 
   it("puts morning stops on the first trips", () => {
@@ -100,21 +108,14 @@ describe("planTrips", () => {
       stop(1, 49.1, -122, { spots: 4 }),
       stop(2, 48.9, -122, { spots: 4, window: [0, 11 * 60] }),
     ];
-    const plan = planTrips({ stops, trucks: [truck], timing, startMin: 450 });
-    expect(plan.trips.map((t) => t.stopIds)).toEqual([[2], [1]]);
+    expect(plan(stops).trips.map((t) => t.stopIds)).toEqual([[2], [1]]);
   });
 
   it("shares the day between trucks and starts a busy one when it is back", () => {
     const other = { code: "ZZU", floorSpots: 4, maxWeightLb: 1000 };
     const stops = [stop(1, 49.1, -122, { spots: 4 }), stop(2, 48.9, -122, { spots: 4 })];
-    const plan = planTrips({
-      stops,
-      trucks: [truck, other],
-      timing,
-      startMin: 450,
-      freeAt: { ZZU: 600 },
-    });
-    expect(plan.trips.map((t) => [t.truckCode, t.startMin])).toEqual([
+    const { trips } = plan(stops, [truck, other], { freeAt: { ZZU: 600 } });
+    expect(trips.map((t) => [t.truckCode, t.startMin])).toEqual([
       ["ZZT", 450],
       ["ZZU", 600],
     ]);
@@ -125,16 +126,10 @@ describe("planTrips", () => {
     const small = { code: "ZZB", floorSpots: 6, maxWeightLb: 8000 };
     const load = (id: number, lat: number, spots: number, extra: Partial<PlanStop> = {}) =>
       stop(id, lat, -122, { spots, weightLb: spots * 900, ...extra });
-    /** Each planned trip as its truck and stops. */
-    const planned = (stops: ReadonlyArray<PlanStop>, trucks = [big, small]) =>
-      planTrips({ stops, trucks, timing, startMin: 450 }).trips.map((t) => [
-        t.truckCode,
-        t.stopIds,
-      ]);
 
     it("keeps the big load on the big truck when the small one is for the morning", () => {
       const stops = [load(1, 49.2, 10), load(2, 48.9, 5, { window: [0, 12 * 60] })];
-      expect(planned(stops)).toEqual([
+      expect(planned(stops, [big, small])).toEqual([
         ["ZZB", [2]],
         ["ZZA", [1]],
       ]);
@@ -148,11 +143,6 @@ describe("planTrips", () => {
   describe("with trucks of two kinds", () => {
     const lift = { code: "ZZL", floorSpots: 8, maxWeightLb: 20_000, tailLift: true };
     const plain = { code: "ZZP", floorSpots: 12, maxWeightLb: 20_000 };
-    const planned = (stops: ReadonlyArray<PlanStop>, trucks: Array<typeof lift | typeof plain>) =>
-      planTrips({ stops, trucks, timing, startMin: 450 }).trips.map((t) => [
-        t.truckCode,
-        t.stopIds.slice().sort(),
-      ]);
 
     it("makes no more trips with a small truck running than with the big one alone", () => {
       // 24 spots: two full loads of the big truck. Starting one on each truck needed three.
@@ -178,20 +168,18 @@ describe("planTrips", () => {
         ["ZZL", [2]],
       ]);
       // With no such truck running it still goes, for the caller to say what the site won't get.
-      expect(planned(stops, [plain])).toEqual([["ZZP", [1, 2]]]);
+      const [only, ...more] = plan(stops, [plain]).trips;
+      expect([only!.truckCode, [...only!.stopIds].sort(), more]).toEqual(["ZZP", [1, 2], []]);
     });
   });
 
   it("uses the truck that is back sooner when sharing would run past the end of the day", () => {
     const other = { ...truck, code: "ZZU" };
     const stops = [stop(1, 49.1, -122, { spots: 4 }), stop(2, 48.9, -122, { spots: 4 })];
-    const day = { stops, trucks: [truck, other], timing, startMin: 450, freeAt: { ZZU: 990 } };
-    const trucksUsed = (endMin?: number) =>
-      planTrips({ ...day, ...(endMin === undefined ? {} : { endMin }) }).trips.map(
-        (t) => t.truckCode,
-      );
+    const trucksUsed = (end: { endMin?: number } = {}) =>
+      plan(stops, [truck, other], { freeAt: { ZZU: 990 }, ...end }).trips.map((t) => t.truckCode);
     expect(trucksUsed()).toEqual(["ZZT", "ZZU"]);
-    expect(trucksUsed(17 * 60)).toEqual(["ZZT", "ZZT"]);
+    expect(trucksUsed({ endMin: 17 * 60 })).toEqual(["ZZT", "ZZT"]);
   });
 
   it("never overloads a truck, and plans every stop once or says why not", async () => {
@@ -233,8 +221,8 @@ describe("planTrips", () => {
           }),
         );
         const trucks = made.trucks.map((t, i) => ({ ...t, code: `ZZ${i}` }));
-        const plan = planTrips({ stops, trucks, timing, startMin: 450 });
-        const within = plan.trips.every((trip) => {
+        const { trips, notPlanned } = plan(stops, trucks);
+        const within = trips.every((trip) => {
           const on = trucks.find((t) => t.code === trip.truckCode)!;
           const sum = (of: "spots" | "weightLb") =>
             trip.stopIds.reduce((n, id) => n + stops[id]![of], 0);
@@ -247,10 +235,9 @@ describe("planTrips", () => {
           });
           return lifted && sum("spots") <= on.floorSpots && sum("weightLb") <= on.maxWeightLb;
         });
-        const accounted = [
-          ...plan.trips.flatMap((t) => t.stopIds),
-          ...plan.notPlanned.map((s) => s.id),
-        ].sort((a, b) => a - b);
+        const accounted = [...trips.flatMap((t) => t.stopIds), ...notPlanned.map((s) => s.id)].sort(
+          (a, b) => a - b,
+        );
         return within && accounted.join() === stops.map((s) => s.id).join();
       }),
     );
@@ -258,16 +245,15 @@ describe("planTrips", () => {
   });
 
   it("leaves out stops with no location or too big for any truck", () => {
-    const plan = planTrips({
-      stops: [{ ...stop(1, 0), location: null }, stop(2, 49.1, -122, { spots: 9 }), stop(3, 49.1)],
-      trucks: [truck],
-      timing,
-      startMin: 450,
-    });
-    expect(plan.notPlanned).toEqual([
+    const made = plan([
+      { ...stop(1, 0), location: null },
+      stop(2, 49.1, -122, { spots: 9 }),
+      stop(3, 49.1),
+    ]);
+    expect(made.notPlanned).toEqual([
       { id: 1, reason: "no_location" },
       { id: 2, reason: "too_big" },
     ]);
-    expect(plan.trips.map((t) => t.stopIds)).toEqual([[3]]);
+    expect(made.trips.map((t) => t.stopIds)).toEqual([[3]]);
   });
 });
