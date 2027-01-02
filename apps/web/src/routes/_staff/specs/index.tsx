@@ -14,15 +14,16 @@ import { useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordNav } from "@/components/app/record-nav";
+import { titled } from "@/components/customers/record-table";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
@@ -77,30 +78,32 @@ import { itemNo, onlyParams } from "@/lib/search-params";
 import { specCataloguePaging, specQuery } from "@/rpc/specs";
 
 interface SpecsSearch extends TableSearch {
-  /** The spec open in the quick-look sheet. */
   readonly spec?: string;
   readonly archived?: true;
   /** `awaiting`: only specs waiting for approval (pending or unapproved), the dashboard's queue. */
   readonly status?: "awaiting";
   /** Only specs with finished stock on hand (OrderlineBOX "Specs With Stock"). */
   readonly stocked?: true;
-  /** Only items converted by AI that nobody has checked yet. */
   readonly ai?: true;
   /** Only items converted by AI without their original quote files: to attach by hand. */
   readonly noquote?: true;
 }
 
+type Tick = "archived" | "stocked" | "ai" | "noquote";
+
 export const Route = createFileRoute("/_staff/specs/")({
   validateSearch: onlyParams((search: Record<string, unknown>): SpecsSearch => {
     const spec = itemNo(search.spec);
+    const ticked = (key: Tick) =>
+      search[key] === true || search[key] === "true" ? { [key]: true } : {};
     return {
       ...tableSearch(search),
       ...(spec ? { spec } : {}),
-      ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
+      ...ticked("archived"),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
-      ...(search.stocked === true || search.stocked === "true" ? { stocked: true } : {}),
-      ...(search.ai === true || search.ai === "true" ? { ai: true } : {}),
-      ...(search.noquote === true || search.noquote === "true" ? { noquote: true } : {}),
+      ...ticked("stocked"),
+      ...ticked("ai"),
+      ...ticked("noquote"),
     };
   }),
   component: SpecsPage,
@@ -136,96 +139,67 @@ function SpecsPage() {
 
 const columnHelper = createDataTableColumns<SpecSummary>();
 
+const none = <span className="text-muted-foreground/50">—</span>;
+const figure = (text: string) => <span className="tabular">{text}</span>;
+
 const columns = columnHelper.columns([
   columnHelper.accessor("specNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>
         <ItemFlags ids={info.row.original.flagIds} />
       </span>
     ),
-    meta: { label: "Item" },
+    ...titled("Item"),
   }),
   columnHelper.accessor("customerName", {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) => <NameAndCode name={info.getValue()} code={info.row.original.customerCode} />,
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
+    ...titled("Customer", { facet: {} }),
   }),
   columnHelper.accessor("customerRef", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer ref" />,
     cell: (info) => <OneLine>{info.getValue()}</OneLine>,
-    meta: { priority: 2, label: "Customer ref" },
+    ...titled("Customer ref", { priority: 2 }),
   }),
   columnHelper.accessor("description", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
     cell: (info) => <OneLine fill>{info.getValue()}</OneLine>,
-    meta: { label: "Description", cellClassName: fillColumn },
+    ...titled("Description", { cellClassName: fillColumn }),
   }),
   columnHelper.accessor((row) => row.styleNo ?? "", {
     id: "style",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Style" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <Code>{info.getValue()}</Code>
-      ) : (
-        <span className="text-muted-foreground/50">—</span>
-      ),
+    cell: (info) => (info.getValue() ? <Code>{info.getValue()}</Code> : none),
     filterFn: "oneOf",
-    meta: { priority: 1, label: "Style", facet: {} },
+    ...titled("Style", { priority: 1, facet: {} }),
   }),
   columnHelper.accessor((row) => row.fluteCode ?? "", {
     id: "flute",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
     cell: (info) => <BoardCell grade={info.row.original.grade} flute={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { priority: 0, label: "Flute", facet: {} },
+    ...titled("Board", { priority: 0, label: "Flute", facet: {} }),
   }),
   columnHelper.accessor((row) => row.length16ths * 1e6 + row.width16ths * 1e3 + row.depth16ths, {
     id: "size",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Size (L × W × D)" />,
-    cell: (info) => {
-      const r = info.row.original;
-      return (
-        <span className="tabular">
-          {formatDimensions(r.length16ths, r.width16ths, r.depth16ths)}
-        </span>
-      );
-    },
+    cell: ({ row: { original: r } }) =>
+      figure(formatDimensions(r.length16ths, r.width16ths, r.depth16ths)),
     enableGlobalFilter: false,
-    meta: { label: "Size" },
+    ...titled("Size (L × W × D)", { label: "Size" }),
   }),
   columnHelper.accessor((row) => row.blankLength16ths * 1e3 + row.blankWidth16ths, {
     id: "blank",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Blank (L × W)" />,
-    cell: (info) => {
-      const r = info.row.original;
-      return r.blankLength16ths > 0 || r.blankWidth16ths > 0 ? (
-        <span className="tabular">
-          {formatDimensions(r.blankLength16ths, r.blankWidth16ths, 0)}
-        </span>
-      ) : (
-        <span className="text-muted-foreground/50">—</span>
-      );
-    },
+    cell: ({ row: { original: r } }) =>
+      r.blankLength16ths > 0 || r.blankWidth16ths > 0
+        ? figure(formatDimensions(r.blankLength16ths, r.blankWidth16ths, 0))
+        : none,
     enableGlobalFilter: false,
-    meta: { label: "Blank size" },
+    ...titled("Blank (L × W)", { label: "Blank size" }),
   }),
   columnHelper.accessor("stock", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Stock" />,
-    cell: (info) =>
-      info.getValue() > 0 ? (
-        <span className="tabular">{formatNumber(info.getValue())}</span>
-      ) : (
-        <span className="text-muted-foreground/50">—</span>
-      ),
+    cell: (info) => (info.getValue() > 0 ? figure(formatNumber(info.getValue())) : none),
     enableGlobalFilter: false,
-    meta: { label: "Stock", align: "right" },
+    ...titled("Stock", { align: "right" }),
   }),
   columnHelper.accessor("status", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => (
       <div className="flex items-center gap-1.5">
         <SpecStatusBadge status={info.getValue()} />
@@ -233,41 +207,37 @@ const columns = columnHelper.columns([
       </div>
     ),
     filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: specStatusOptions } },
+    ...titled("Status", { facet: { options: specStatusOptions } }),
   }),
   columnHelper.accessor((row) => row.potentialValue ?? -1, {
     id: "potentialValue",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Potential / yr" />,
-    cell: (info) => {
-      const v = info.row.original.potentialValue;
-      return v === null ? (
-        <span className="text-muted-foreground/50">—</span>
-      ) : (
-        <span className="tabular">{formatMoneyWhole(v)}</span>
-      );
-    },
+    cell: ({ row: { original: r } }) =>
+      r.potentialValue === null ? none : figure(formatMoneyWhole(r.potentialValue)),
     enableGlobalFilter: false,
-    meta: { priority: 3, label: "Potential value", align: "right" },
+    ...titled("Potential / yr", { priority: 3, label: "Potential value", align: "right" }),
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
     cell: (info) => (
       <span className="text-muted-foreground tabular">
         {formatDate(info.row.original.createdAt)}
       </span>
     ),
     enableGlobalFilter: false,
-    meta: { priority: 3, label: "Created", align: "right" },
+    ...titled("Created", { priority: 3, align: "right" }),
   }),
 ]);
 
-/** The catalogue's columns the server can sort by. */
 const serverSorts: ReadonlyArray<string> = specSorts;
 
 function SpecCatalogue() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const tick = (key: Tick, on: boolean) =>
+    navigate({
+      search: ({ [key]: _, ...s }) => (on ? { ...s, [key]: true } : s),
+      replace: true,
+    });
   const archived = search.archived === true;
   const stocked = search.stocked === true;
   const aiOnly = search.ai === true;
@@ -302,7 +272,7 @@ function SpecCatalogue() {
     server: { sorts: serverSorts, list },
     data: rows,
     columns,
-    getRowId: (r) => String(r.specNo),
+    getRowId: (r) => r.specNo,
     initialState: {
       columnVisibility: { potentialValue: showPrices, blank: search.status === "awaiting" },
       columnFilters: startFilters,
@@ -326,13 +296,7 @@ function SpecCatalogue() {
           <div className="flex flex-wrap items-center gap-4">
             <Tabs
               value={archived ? "archived" : "current"}
-              onValueChange={(v) =>
-                navigate({
-                  search: ({ archived: _, ...s }) =>
-                    v === "archived" ? { ...s, archived: true as const } : s,
-                  replace: true,
-                })
-              }
+              onValueChange={(v) => tick("archived", v === "archived")}
             >
               <TabsList className="h-8">
                 <TabsTrigger value="current" className="px-3 text-[13px]">
@@ -346,35 +310,18 @@ function SpecCatalogue() {
             <CheckboxFilter
               label="With stock only"
               checked={stocked}
-              onChange={(checked) =>
-                navigate({
-                  search: ({ stocked: _, ...s }) =>
-                    checked ? { ...s, stocked: true as const } : s,
-                  replace: true,
-                })
-              }
+              onChange={(checked) => tick("stocked", checked)}
             />
             <CheckboxFilter
               label="AI, not checked"
               checked={aiOnly}
-              onChange={(checked) =>
-                navigate({
-                  search: ({ ai: _, ...s }) => (checked ? { ...s, ai: true as const } : s),
-                  replace: true,
-                })
-              }
+              onChange={(checked) => tick("ai", checked)}
             />
             {seesOriginals && (
               <CheckboxFilter
                 label="No original quote"
                 checked={noQuote}
-                onChange={(checked) =>
-                  navigate({
-                    search: ({ noquote: _, ...s }) =>
-                      checked ? { ...s, noquote: true as const } : s,
-                    replace: true,
-                  })
-                }
+                onChange={(checked) => tick("noquote", checked)}
               />
             )}
           </div>
@@ -496,14 +443,17 @@ function SpecQuickLook({
   const result = useAtomValue(specQuery(specNo, version));
   const showPrices = useAccess().can("prices.view");
   const canEditDesign = useCanEditDesign();
+  const head = (state: string) => (
+    <SheetHeader className="border-b p-5">
+      <SheetTitle className="font-mono">{specNo}</SheetTitle>
+      <SheetDescription>{state}</SheetDescription>
+    </SheetHeader>
+  );
 
   return AsyncResult.builder(result)
     .onInitial(() => (
       <>
-        <SheetHeader className="border-b p-5">
-          <SheetTitle className="font-mono">{specNo}</SheetTitle>
-          <SheetDescription>Loading…</SheetDescription>
-        </SheetHeader>
+        {head("Loading…")}
         <div className="space-y-4 p-5">
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-32 w-full" />
@@ -513,10 +463,7 @@ function SpecQuickLook({
     ))
     .onFailure((cause) => (
       <>
-        <SheetHeader className="border-b p-5">
-          <SheetTitle className="font-mono">{specNo}</SheetTitle>
-          <SheetDescription>Not available</SheetDescription>
-        </SheetHeader>
+        {head("Not available")}
         <EmptyMessage
           icon={RulerIcon}
           title={`Item ${specNo} couldn't be loaded`}
@@ -582,7 +529,7 @@ function SpecQuickLook({
         <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">
           {spec.archived && <RestoreSpecButton specNo={spec.specNo} />}
           <Button asChild>
-            <Link to="/specs/$specNo" params={{ specNo: String(spec.specNo) }}>
+            <Link to="/specs/$specNo" params={{ specNo: spec.specNo }}>
               Open full item
               <ArrowUpRightIcon />
             </Link>
