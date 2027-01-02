@@ -1,9 +1,16 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { freshGrade, material, priceBook, withQuoting } from "./quote-conversion.suite.ts";
+import {
+  freshGrade,
+  material,
+  priceBook,
+  setRates,
+  soldBoard,
+  withQuoting,
+} from "./quote-conversion.suite.ts";
 import { convertQuote, getQuote, getSpec, raiseVersion, saveQuote } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
-import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+import { asRoles, day, firstId, fixtures, insert, refusedAs, rpc, sql, suite } from "./support.ts";
 
 /**
  * Rebuilding an old item from a quote of it (docs/quoting.md, "Rebuild an item from a quote"),
@@ -11,18 +18,11 @@ import { asRoles, firstId, fixtures, refusedAs, rpc, sql, suite, zz } from "./su
  * conversion tests, whose shared settings and rate tables these change too.
  */
 
-const machine = fixtures.machine();
+/** How most of these put a rebuild on the item: at its own prices, approved, its stock left. */
+const about = { prices: "item", approve: true, moveStock: false } as const;
 
-/** Points the Boxes rate table's rows at `codes`, until `withQuoting` puts the table back. */
-const machinesAre = (codes: Readonly<Record<string, string>>) =>
-  Effect.gen(function* () {
-    const machines = Object.entries(codes).map(([key, machineCode]) => ({ key, machineCode }));
-    yield* sql`
-      INSERT INTO quoting_rates (rates_key, value)
-      VALUES ('boxes', ${JSON.stringify({ machines })}::jsonb)
-      ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value
-    `;
-  });
+const orderThousand = (specNo: string) =>
+  rpc.createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2030-01-15") });
 
 /**
  * An old die cut: its route is one guillotine step, its die number and references are kept as
@@ -35,38 +35,36 @@ const oldDieCut = Effect.gen(function* () {
   const priced = yield* fixtures.supplier();
   yield* priceBook(grade, priced);
   const board = yield* material(`${grade} C`, [mill]);
-  const [guillotine, rotary, sheeter] = [yield* machine, yield* machine, yield* machine];
-  yield* machinesAre({ guillotine, rotary, sheeter });
-  yield* sql`UPDATE machines SET description = 'ZZ Guillotine' WHERE code = ${guillotine}`;
-  const item = yield* newSpec({ machines: [guillotine] });
-  yield* sql`
-    UPDATE spec_versions SET
-      description = 'ZZ old tray', joint = 'none', die_cut = true, die_ref = 'ZZ-D7',
-      blank_width_16ths = 320, blank_length_16ths = 480,
-      supplier_material_id = ${board.supplierMaterialIds[0]!},
-      customer_ref = 'ZZ-REF 9', job_notes = 'ZZ stack face down',
-      special_requirements = 'ZZ no print marks', pallet_qty = 600
-    WHERE id = ${item.specVersionId}
-  `;
-  const { line } = yield* rpc.createOrderFromSpec({
-    specNo: item.specNo,
-    quantity: 1000,
-    dueOn: "2030-01-15" as never,
+  const supplierMaterialId = board.supplierMaterialIds[0]!;
+  const guillotine = yield* fixtures.machineWith({ description: "ZZ Guillotine" });
+  const rotary = yield* fixtures.machine();
+  // Until `withQuoting` puts the table back.
+  const linked = { guillotine, rotary, sheeter: yield* fixtures.machine() };
+  const machines = Object.entries(linked).map(([key, machineCode]) => ({ key, machineCode }));
+  yield* setRates("boxes", { machines });
+  const item = yield* newSpec({
+    machines: [guillotine],
+    version: {
+      description: "ZZ old tray",
+      joint: "none",
+      dieCut: true,
+      dieRef: "ZZ-D7",
+      blankWidth16ths: 320,
+      blankLength16ths: 480,
+      supplierMaterialId,
+      customerRef: "ZZ-REF 9",
+      jobNotes: "ZZ stack face down",
+      specialRequirements: "ZZ no print marks",
+      palletQty: 600,
+    },
   });
+  const { line } = yield* orderThousand(item.specNo);
   const partId = yield* firstId(sql`
     SELECT id FROM parts WHERE spec_version_id = ${item.specVersionId} AND kind = 'finished'
   `);
-  yield* sql`INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${partId}, 400, 0.5)`;
-  return {
-    ...item,
-    specNo: item.specNo,
-    woNo: line.worksOrderNo!,
-    rotary,
-    guillotine,
-    priced,
-    supplierMaterialId: board.supplierMaterialIds[0]!,
-  };
-}).pipe(Effect.orDie);
+  yield* insert("pallets", { partId, quantity: 400, unitCost: 0.5 });
+  return { ...item, woNo: line.worksOrderNo!, rotary, guillotine, priced, supplierMaterialId };
+});
 
 export const itemRebuildSuite = () =>
   suite("rebuilding an item from a quote", (it) => {
@@ -78,7 +76,8 @@ export const itemRebuildSuite = () =>
 
       const start = yield* rpc.getItemRebuild({ specNo });
       expect(start).toMatchObject({ versionNo: 1, quoteType: "diecut", open: null });
-      const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
+      const begin = { specNo, versionNo: 1, quoteType: "diecut" } as const;
+      const quote = yield* rpc.startItemRebuild(begin);
       expect(quote.rebuild).toMatchObject({ specNo, versionNo: 1 });
       expect(quote.customerCode).toBe((yield* getSpec(specNo)).customerCode);
       const seeded = quote.inputs as {
@@ -95,14 +94,12 @@ export const itemRebuildSuite = () =>
       expect(converts.boards.find((b) => b.id === item.supplierMaterialId)?.matches).toBe(true);
 
       // One rebuild at a time, and it is not a quote to make a new item of.
-      const again = yield* rpc
-        .startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" })
-        .pipe(Effect.flip);
+      const again = yield* rpc.startItemRebuild(begin).pipe(Effect.flip);
       expect(again.message).toContain(quote.reference);
       yield* convertQuote(quote).pipe(refusedAs("InvalidState"));
 
-      const keep = { quoteNo: quote.quoteNo, prices: "item", approve: true } as const;
-      const preview = yield* rpc.previewItemRebuild({ ...keep, moveStock: false });
+      const keep = { ...about, quoteNo: quote.quoteNo };
+      const preview = yield* rpc.previewItemRebuild(keep);
       expect(preview).toMatchObject({
         refusal: null,
         fromVersionNo: 1,
@@ -121,18 +118,17 @@ export const itemRebuildSuite = () =>
       expect(row("Customer ref")).toMatchObject({ before: "ZZ-REF 9", state: "same" });
       expect(row("Price each")).toMatchObject({ state: "same" });
       // The item's own prices beside what it would cost now, for who sees both.
-      const sells = preview.breaks;
-      expect(sells.map((b) => b.quantity)).toEqual([500, 1000]);
-      expect(sells.every((b) => b.priceEach !== null && b.totalCostPer1000! > 0)).toBe(true);
+      expect(preview.breaks.map((b) => b.quantity)).toEqual([500, 1000]);
+      expect(preview.breaks.every((b) => b.priceEach !== null && b.totalCostPer1000! > 0)).toBe(
+        true,
+      );
       expect(row("Sheet")).toMatchObject({ before: "", state: "added" });
       expect(row("Steps, set-up and speed")?.state).toBe("changed");
       // Looking saved nothing.
       expect((yield* getSpec(specNo)).versions).toHaveLength(1);
 
       // Approving is for those who may, as on the item page.
-      yield* rpc
-        .applyItemRebuild({ ...keep, moveStock: false })
-        .pipe(asRoles(["sales"]), refusedAs("Forbidden"));
+      yield* rpc.applyItemRebuild(keep).pipe(asRoles(["sales"]), refusedAs("Forbidden"));
 
       const applied = yield* rpc.applyItemRebuild({ ...keep, moveStock: true });
       expect(applied).toMatchObject({ specNo, versionNo: 2, jobsToStart: [item.woNo] });
@@ -173,11 +169,7 @@ export const itemRebuildSuite = () =>
       // The order is still the item's, and its job can be switched to the new version.
       const [line] = yield* rpc.listOutdatedOrderLines({ specNo });
       expect(line).toMatchObject({ woNo: item.woNo, lockedReason: null });
-      yield* rpc.changeOrderLineItem({
-        lineId: line!.lineId,
-        specNo,
-        versionNo: 2,
-      });
+      yield* rpc.changeOrderLineItem({ lineId: line!.lineId, specNo, versionNo: 2 });
       const sheet = yield* rpc.getJobSheet({ woNo: item.woNo });
       expect(sheet.operations.map((op) => op.machineCode)).toEqual(steps);
 
@@ -185,33 +177,29 @@ export const itemRebuildSuite = () =>
         `Rebuilt from ${item.specNo} with quote ${quote.reference}`,
       );
       // Order entry knows it for an item they have ordered, though not this version.
-      const [listed] = yield* rpc.listOrderItems({
-        customerCode: now.customerCode,
-        specNo,
-      });
+      const [listed] = yield* rpc.listOrderItems({ customerCode: now.customerCode, specNo });
       expect(listed).toMatchObject({ versionNo: 2 });
       expect(listed!.lastOrderedOn).not.toBeNull();
 
       // A quote is applied once.
-      yield* rpc.applyItemRebuild({ ...keep, moveStock: false }).pipe(refusedAs("InvalidState"));
+      yield* rpc.applyItemRebuild(keep).pipe(refusedAs("InvalidState"));
       expect((yield* rpc.getItemRebuild({ specNo })).open).toBeNull();
     }, 60_000);
 
     test("a partition held as one cell gets its piece list and the sheets its jobs need", function* () {
-      const grade = freshGrade();
-      const mill = yield* fixtures.supplier();
-      const book = yield* priceBook(grade, mill);
-      const board = yield* material(`${grade} C`, [mill]);
-      const { specNo: made, specVersionId } = yield* newSpec();
-      const specNo = made;
+      const { book, supplierMaterialId } = yield* soldBoard();
       // One small square, one out of a sheet: a job for 1,000 asks for 1,000 small squares.
-      yield* sql`
-        UPDATE spec_versions SET
-          description = 'ZZ 12 cell partition', length_16ths = 48, width_16ths = 48,
-          depth_16ths = 160, blank_width_16ths = 48, blank_length_16ths = 48,
-          supplier_material_id = ${board.supplierMaterialIds[0]!}
-        WHERE id = ${specVersionId}
-      `;
+      const { specNo } = yield* newSpec({
+        version: {
+          description: "ZZ 12 cell partition",
+          length16ths: 48,
+          width16ths: 48,
+          depth16ths: 160,
+          blankWidth16ths: 48,
+          blankLength16ths: 48,
+          supplierMaterialId,
+        },
+      });
       expect(yield* rpc.getItemRebuild({ specNo })).toMatchObject({ quoteType: "partition" });
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "partition" });
       expect(quote.rebuild!.notes.join(" ")).toContain("is one cell");
@@ -232,20 +220,11 @@ export const itemRebuildSuite = () =>
           },
         },
       });
-      const preview = yield* rpc.previewItemRebuild({
-        quoteNo: quote.quoteNo,
-        prices: "item",
-        approve: true,
-        moveStock: false,
-      });
+      const { quoteNo } = quote;
+      const preview = yield* rpc.previewItemRebuild({ ...about, quoteNo });
       // Its pieces slot together: a joint is nothing it could lose.
       expect(preview.rows.map((r) => r.label)).not.toContain("Joint");
-      const applied = yield* rpc.applyItemRebuild({
-        quoteNo: quote.quoteNo,
-        prices: "quote",
-        approve: true,
-        moveStock: false,
-      });
+      const applied = yield* rpc.applyItemRebuild({ ...about, quoteNo, prices: "quote" });
       expect(applied).toMatchObject({ specNo, versionNo: 2 });
       const now = yield* getSpec(specNo);
       expect(now.partitionPieces?.pieces.map((p) => [p.key, p.perUnit])).toEqual([
@@ -256,11 +235,7 @@ export const itemRebuildSuite = () =>
       const saved = yield* getQuote(quote);
       expect(now.qtyBreaks.map((b) => b.priceEach)).toEqual(saved.breaks.map((b) => b.unitPrice));
 
-      const { line } = yield* rpc.createOrderFromSpec({
-        specNo,
-        quantity: 1000,
-        dueOn: "2030-01-15" as never,
-      });
+      const { line } = yield* orderThousand(specNo);
       const sheet = yield* rpc.getJobSheet({ woNo: line.worksOrderNo! });
       expect(sheet.partition?.pieces).toHaveLength(2);
       // 2,000 long pieces 6 out, 3,000 short pieces 8 out.
@@ -288,18 +263,15 @@ export const itemRebuildSuite = () =>
       // Rebuilt from the pending one, the stock asked about is the approved one's.
       expect((yield* rpc.getItemRebuild({ specNo, versionNo: 2 })).newer).toEqual([]);
       const pending = yield* rpc.startItemRebuild({ ...begin, versionNo: 2 });
-      const choices = {
-        quoteNo: pending.quoteNo,
-        prices: "item",
-        approve: true,
-        moveStock: true,
-      } as const;
-      expect(yield* rpc.previewItemRebuild(choices)).toMatchObject({
-        refusal: null,
-        fromVersionNo: 2,
-        stockVersionNo: 1,
-        freeStock: 400,
-      });
+      const choices = { ...about, moveStock: true };
+      expect(yield* rpc.previewItemRebuild({ ...choices, quoteNo: pending.quoteNo })).toMatchObject(
+        {
+          refusal: null,
+          fromVersionNo: 2,
+          stockVersionNo: 1,
+          freeStock: 400,
+        },
+      );
       yield* rpc.deleteQuote({ quoteNo: pending.quoteNo });
 
       // Discarded, it is marked dead and the quote has nothing to say of it.
@@ -312,10 +284,7 @@ export const itemRebuildSuite = () =>
     }, 60_000);
 
     test("an old slotted box or pad whose style is keyed by hand opens as one, and keeps its style", function* () {
-      const grade = freshGrade();
-      const mill = yield* fixtures.supplier();
-      yield* priceBook(grade, mill);
-      const board = yield* material(`${grade} C`, [mill]);
+      const { supplierMaterialId } = yield* soldBoard();
       const customerCode = yield* fixtures.customer();
       for (const [styleNo, quoteType, depth] of [
         ["0201", "slotted", 160],
@@ -329,25 +298,23 @@ export const itemRebuildSuite = () =>
           ON CONFLICT (style_no, flute_code) DO UPDATE SET description = styles.description
           RETURNING id
         `);
-        const { specNo: made, specVersionId } = yield* fixtures.spec(customerCode);
-        const specNo = made;
-        yield* sql`
-          UPDATE spec_versions SET
-            description = 'ZZ old item', style_id = ${styleId}, joint = 'internal',
-            length_16ths = 320, width_16ths = 240, depth_16ths = ${depth},
-            blank_width_16ths = 400, blank_length_16ths = 1146,
-            supplier_material_id = ${board.supplierMaterialIds[0]!}
-          WHERE id = ${specVersionId}
-        `;
+        const { specNo } = yield* fixtures.spec(customerCode, {
+          version: {
+            description: "ZZ old item",
+            styleId,
+            joint: "internal",
+            length16ths: 320,
+            width16ths: 240,
+            depth16ths: depth,
+            blankWidth16ths: 400,
+            blankLength16ths: 1146,
+            supplierMaterialId,
+          },
+        });
         expect((yield* rpc.getItemRebuild({ specNo })).quoteType).toBe(quoteType);
         const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType });
         expect(quote.inputs).toMatchObject({ L: 20, W: 15 });
-        const { versionNo } = yield* rpc.applyItemRebuild({
-          quoteNo: quote.quoteNo,
-          prices: "item",
-          approve: true,
-          moveStock: false,
-        });
+        const { versionNo } = yield* rpc.applyItemRebuild({ ...about, quoteNo: quote.quoteNo });
         expect((yield* getSpec(specNo, { versionNo })).styleId).toBe(styleId);
       }
     }, 60_000);
@@ -355,7 +322,6 @@ export const itemRebuildSuite = () =>
     test("what somebody corrected by hand is filled in, and can be kept over the quote's", function* () {
       const item = yield* oldDieCut;
       const { specNo, guillotine } = item;
-      const about = { prices: "item", approve: true, moveStock: false } as const;
       const first = yield* rpc.startItemRebuild({ specNo, versionNo: 1, quoteType: "diecut" });
       yield* rpc.applyItemRebuild({ ...about, quoteNo: first.quoteNo });
       const costed = yield* getSpec(specNo);
@@ -368,10 +334,8 @@ export const itemRebuildSuite = () =>
         FROM specs s WHERE s.id = v.spec_id AND s.item_no = ${specNo} AND v.version_no = 2
         RETURNING v.id
       `);
-      yield* sql`
-        INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
-        VALUES (${versionId}, 5, ${guillotine}, 7, 900, 1)
-      `;
+      const byHand = { seq: 5, machineCode: guillotine, setupMinutes: 7, runSpeed: 900 };
+      yield* insert("spec_route_ops", { specVersionId: versionId, ...byHand, operators: 1 });
       const old = yield* getSpec(specNo);
 
       const quote = yield* rpc.startItemRebuild({ specNo, versionNo: 2, quoteType: "diecut" });
@@ -415,25 +379,18 @@ export const itemRebuildSuite = () =>
     }, 60_000);
 
     test("an item that is archived or bought in is not rebuilt, and one is not moved to another customer", function* () {
-      const { customerCode, ...bought } = yield* newSpec({ boughtIn: true });
-      const about = yield* rpc.getItemRebuild({ specNo: bought.specNo });
-      expect(about.refusal).toContain("bought in");
+      const { customerCode, specNo } = yield* newSpec({ boughtIn: true });
+      const { refusal } = yield* rpc.getItemRebuild({ specNo });
+      expect(refusal).toContain("bought in");
       const refused = yield* rpc
-        .startItemRebuild({
-          specNo: bought.specNo,
-          versionNo: 1,
-          quoteType: "custom",
-        })
+        .startItemRebuild({ specNo, versionNo: 1, quoteType: "custom" })
         .pipe(Effect.flip);
-      expect(refused.message).toBe(about.refusal);
+      expect(refused.message).toBe(refusal);
 
       const item = yield* fixtures.spec(customerCode);
-      const quote = yield* rpc.startItemRebuild({
-        specNo: item.specNo,
-        versionNo: 1,
-        quoteType: "slotted",
-      });
-      const other = yield* fixtures.customer(zz("C"));
+      const begin = { specNo: item.specNo, versionNo: 1, quoteType: "slotted" } as const;
+      const quote = yield* rpc.startItemRebuild(begin);
+      const other = yield* fixtures.customer();
       yield* saveQuote(quote, { customerCode: other }).pipe(refusedAs("ValidationFailed"));
     }, 60_000);
   });

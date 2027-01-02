@@ -1,7 +1,14 @@
 import { expect } from "@effect/vitest";
 import type { Quote, QuoteTypeId } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { convertQuote, markQuote, newQuote, requoteQuote, saveQuote } from "./quoting-records.ts";
+import {
+  approvalRules,
+  convertQuote,
+  markQuote,
+  newQuote,
+  requoteQuote,
+  saveQuote,
+} from "./quoting-records.ts";
 import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 
 /**
@@ -15,13 +22,7 @@ import { fixtures, rpc, sql, suite, zz } from "./support.ts";
 /** No approval and no overs, a minimum order value, and the rates given over the placeholders. */
 const quoting = (options: { minimum?: number; rates?: Readonly<Record<string, object>> } = {}) =>
   Effect.gen(function* () {
-    yield* rpc.updateQuotingSettings({
-      settings: {
-        approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
-        minBreakValue: options.minimum ?? 0,
-        oversPct: 0,
-      },
-    });
+    yield* approvalRules({}, { minBreakValue: options.minimum ?? 0, oversPct: 0 });
     for (const [ratesKey, value] of Object.entries(options.rates ?? {})) {
       yield* rpc.setQuotingRates({ ratesKey, value });
     }

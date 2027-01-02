@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import {
+  addBook,
   applyIncrease,
   customerIncrease,
   deleteIncrease,
@@ -67,13 +68,8 @@ const bookBody = {
   zzExtra: "kept",
 };
 
-const priceBook = (supplierCode: string | null = null, body = bookBody) => {
-  const code = zz("B");
-  return sql`
-    INSERT INTO board_price_books (code, name, supplier_code, effective_date, body)
-    VALUES (${code}, 'ZZ test book', ${supplierCode}, '2026-01-01', ${JSON.stringify(body)}::jsonb)
-  `.pipe(Effect.as(code));
-};
+const priceBook = (supplierCode: string | null = null, body: object = bookBody) =>
+  addBook(body, { supplierCode, effectiveDate: "2026-01-01" });
 
 const bookState = (code: string) =>
   sql<{ body: typeof bookBody; effectiveDate: string }>`
@@ -591,7 +587,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
         { ...bookBody.grades[0]!, id: "g2", label: "ZZ 44", prices: [120, null] },
       ],
     };
-    const code = yield* priceBook(null, body as unknown as typeof bookBody);
+    const code = yield* priceBook(null, body);
 
     yield* millIncrease(code, 5, { name: "ZZ", gradeIds: ["nope"] }).pipe(
       refusedAs("UnknownReference", { field: "gradeIds" }),

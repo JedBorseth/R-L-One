@@ -5,29 +5,13 @@ import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../src/quoting/QuotingSetupRepo.ts";
 import { RatesSchedule } from "../src/quoting/RatesSchedule.ts";
+import { bookOf } from "./quoting-records.ts";
 import { countStatements, fixtures, layer, sql, testLayer, zz } from "./support.ts";
 
 /** Figures a price must keep to the last digit. */
-const body = {
+const body = bookOf("ECT9998", [100.12345678901234], {
   tiers: [{ key: "t1", label: "0-10 MSF", minMsf: 0.1 }],
-  grades: [
-    {
-      id: "g1",
-      key: "ECT9998",
-      label: "ZZ board",
-      wall: "SW",
-      flutes: ["C"],
-      liner: "kraft",
-      top: "35",
-      mediums: 1,
-      prices: [100.12345678901234],
-    },
-  ],
-  adders: [],
-  surcharges: [],
-  sizeAdders: [],
-  setup: [],
-};
+});
 
 const saveBook = Effect.fnUntraced(function* (
   code: string,

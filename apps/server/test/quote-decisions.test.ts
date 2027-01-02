@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import { RpcHandlers } from "../src/handlers.ts";
 import { SupplierRequestNotices } from "../src/purchasing/SupplierRequestNotices.ts";
 import {
+  approvalRules,
   convertQuote,
   decideQuote,
   getQuote,
@@ -30,10 +31,6 @@ import {
 
 /** Quotes won before there is an item, approved price by price, in parts, and their terms. */
 
-const approval = (required: "all" | "off", approvers: ReadonlyArray<string> = []) => ({
-  approval: { required, approvers, autoApproveUnder: 0, minMarginPct: 0 },
-});
-
 /** A partition quote for `customerCode` priced as given: `{ 500: 2 }` is $2 each for 500. */
 const priced = (customerCode: string, prices: Readonly<Record<number, number>>) =>
   Effect.gen(function* () {
@@ -53,7 +50,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
     const test = it.rolledBack;
 
     test("holds a won quote until it is converted, and gives its item the samples", function* () {
-      yield* rpc.updateQuotingSettings({ settings: approval("off") });
+      yield* approvalRules();
       const customerCode = (yield* fixtures.customer()) as CustomerCode;
       const { quoteNo } = yield* priced(customerCode, { 500: 2 });
       yield* saveQuote(quoteNo, {
@@ -80,7 +77,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
     test("approves a quote price by price, and lets an approver take it back", function* () {
       const rep = yield* staffNamed("ZZ Rep", ["sales"]);
       const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-      yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
+      yield* approvalRules({ required: "all", approvers: [boss.email] });
       const { quoteNo } = yield* priced(yield* fixtures.customer(), { 500: 2, 1000: 1.8 });
       yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
       const decided = yield* decideQuote(quoteNo, "approved", {
@@ -112,7 +109,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
     });
 
     test("sends the parts of a multi-part quote together, or none of them", function* () {
-      yield* rpc.updateQuotingSettings({ settings: approval("off") });
+      yield* approvalRules();
       const customerCode = yield* fixtures.customer();
       const box = yield* priced(customerCode, { 500: 2 });
       const lid = yield* priced(customerCode, { 500: 0.5 });
@@ -164,8 +161,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, SupplierRequestNotices.layer)), { ti
     });
 
     test("keeps the terms a quote was sent with, its own or Setup's of the day", function* () {
-      const setup = (terms: string) =>
-        rpc.updateQuotingSettings({ settings: { ...approval("off"), terms } });
+      const setup = (terms: string) => approvalRules({}, { terms });
       yield* setup("ZZ first terms");
       const customerCode = yield* fixtures.customer();
       const quotes = [

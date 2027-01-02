@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
-import { forbidden } from "./quoting-records.ts";
+import { bookOf, forbidden } from "./quoting-records.ts";
 import {
   asRoles,
   day,
@@ -21,6 +21,7 @@ import {
   sql,
   testLayer,
   testUser,
+  update,
   ZZ_GRADE,
   zz,
 } from "./support.ts";
@@ -36,30 +37,11 @@ const PriceBookHandlers = QuoteRpcs.toLayer(
 ).pipe(Layer.provide(PriceBooksLive));
 
 /** A made-up two-tier book with invented round prices. */
-const body = (base = 100): PriceBookBody => ({
-  notes: "ZZ test list",
-  tiers: [
-    { key: "t1", label: "0–10 MSF", minMsf: 0 },
-    { key: "t2", label: "10+ MSF", minMsf: 10 },
-  ],
-  grades: [
-    {
-      id: "g1",
-      key: ZZ_GRADE,
-      label: "ZZ 32",
-      wall: "SW",
-      flutes: ["C"],
-      liner: "kraft",
-      top: "35",
-      mediums: 1,
-      prices: [base, base - 10],
-    },
-  ],
-  adders: [{ id: "a1", label: "ZZ white", on: "white", perMSF: 10 }],
-  surcharges: [],
-  sizeAdders: [],
-  setup: [{ label: "ZZ setup", amount: 50, tiers: ["t1"] }],
-});
+const body = (base = 100) =>
+  bookOf(ZZ_GRADE, [base, base - 10], {
+    adders: [{ id: "a1", label: "ZZ white", on: "white", perMSF: 10 }],
+    setup: [{ label: "ZZ setup", amount: 50, tiers: ["t1"] }],
+  });
 
 const book = (code: string, over: Partial<UpsertPriceBookInput> = {}): UpsertPriceBookInput => ({
   code,
@@ -70,13 +52,19 @@ const book = (code: string, over: Partial<UpsertPriceBookInput> = {}): UpsertPri
   ...over,
 });
 
+/** Saves a `book` under this code. */
+const saveBook = (code: string, over: Partial<UpsertPriceBookInput> = {}) =>
+  rpc.upsertPriceBook(book(code, over));
+
+const invalid = refusedAs("ValidationFailed");
+
 layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
   const test = it.rolledBack;
 
   it("creates, lists and updates a book, keeping the previous version", function* () {
     const code = zz("PB");
     const supplierCode = yield* fixtures.supplier();
-    const created = yield* rpc.upsertPriceBook(book(code, { supplierCode }));
+    const created = yield* saveBook(code, { supplierCode });
     expect(created).toMatchObject({
       code,
       supplierCode,
@@ -87,7 +75,7 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     });
     expect(created.body.grades[0]?.prices).toEqual([100, 90]);
     // Saving the same book again keeps no history.
-    yield* rpc.upsertPriceBook({ ...book(code), reason: "ZZ no change" });
+    yield* saveBook(code, { reason: "ZZ no change" });
     expect(yield* rpc.listPriceBookHistory({ code })).toEqual([]);
 
     const updated = yield* rpc.upsertPriceBook({
@@ -121,36 +109,27 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       ...body(),
       grades: body().grades.map((g) => ({ ...g, flutes: [...flutes] })),
     });
-    yield* rpc
-      .upsertPriceBook(book(code, { body: withFlutes("C", "CC9") }))
-      .pipe(refusedAs("ValidationFailed", "CC9 is not a flute in Setup"));
-    yield* rpc.upsertPriceBook(book(code));
-    yield* sql`
-      UPDATE board_price_books SET body = ${JSON.stringify(withFlutes("C", "CC9"))}::jsonb
-      WHERE code = ${code}
-    `;
-    const saved = yield* rpc.upsertPriceBook(book(code, { body: withFlutes("CC9", "B") }));
+    yield* saveBook(code, { body: withFlutes("C", "CC9") }).pipe(
+      refusedAs("ValidationFailed", "CC9 is not a flute in Setup"),
+    );
+    yield* saveBook(code);
+    const old = JSON.stringify(withFlutes("C", "CC9"));
+    yield* update("board_price_books", { code }, { body: old });
+    const saved = yield* saveBook(code, { body: withFlutes("CC9", "B") });
     expect(saved.body.grades[0]?.flutes).toEqual(["CC9", "B"]);
   });
 
   it("refuses an edit started before someone else saved the book", function* () {
     const code = zz("PB");
-    const opened = yield* rpc.upsertPriceBook(book(code));
-    const theirs = yield* rpc.upsertPriceBook({
-      ...book(code, { body: body(222) }),
-      seenUpdatedAt: opened.updatedAt,
-    });
-    const mine = { ...book(code, { body: body(111) }), seenUpdatedAt: opened.updatedAt };
-    expect(yield* Effect.flip(rpc.upsertPriceBook(mine))).toMatchObject({
-      _tag: "InvalidState",
-      key: code,
-    });
+    const opened = yield* saveBook(code);
+    const seen = { seenUpdatedAt: opened.updatedAt };
+    const theirs = yield* saveBook(code, { body: body(222), ...seen });
+    yield* saveBook(code, { body: body(111), ...seen }).pipe(
+      refusedAs("InvalidState", { key: code }),
+    );
     // The same save again (its answer was lost) is not somebody else's.
-    yield* rpc.upsertPriceBook({
-      ...book(code, { body: body(222) }),
-      seenUpdatedAt: opened.updatedAt,
-    });
-    yield* rpc.upsertPriceBook({ ...mine, seenUpdatedAt: theirs.updatedAt });
+    yield* saveBook(code, { body: body(222), ...seen });
+    yield* saveBook(code, { body: body(111), seenUpdatedAt: theirs.updatedAt });
     const saved = (yield* rpc.listPriceBooks({})).find((b) => b.code === code);
     expect(saved?.body.grades[0]?.prices).toEqual([111, 101]);
     expect(yield* rpc.listPriceBookHistory({ code })).toHaveLength(2);
@@ -158,8 +137,8 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
 
   it("deactivates a book: hidden unless inactive books are asked for", function* () {
     const code = zz("PB");
-    yield* rpc.upsertPriceBook(book(code));
-    yield* rpc.upsertPriceBook({ ...book(code), active: false, reason: "Deactivated" });
+    yield* saveBook(code);
+    yield* saveBook(code, { active: false, reason: "Deactivated" });
     const active = yield* rpc.listPriceBooks({});
     expect(active.map((b) => b.code)).not.toContain(code);
     const all = yield* rpc.listPriceBooks({ includeInactive: true });
@@ -168,8 +147,8 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
 
   it("restores a version, keeping the current one in the history", function* () {
     const code = zz("PB");
-    yield* rpc.upsertPriceBook(book(code));
-    yield* rpc.upsertPriceBook({ ...book(code), body: body(150), reason: "ZZ mistake" });
+    yield* saveBook(code);
+    yield* saveBook(code, { body: body(150), reason: "ZZ mistake" });
     const [mistake] = yield* rpc.listPriceBookHistory({ code });
     const restored = yield* rpc.restorePriceBook({ code, versionId: mistake!.id });
     expect(restored.body.grades[0]?.prices).toEqual([100, 90]);
@@ -192,30 +171,22 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
   it("rejects broken books and unknown suppliers", function* () {
     const code = zz("PB");
     const b = body();
-    const fail = (over: Partial<PriceBookBody>) =>
-      rpc.upsertPriceBook(book(code, { body: { ...b, ...over } })).pipe(Effect.flip);
+    const [tier, above] = b.tiers;
+    const [grade] = b.grades;
+    const refused = (over: Partial<PriceBookBody>, saying = "") =>
+      saveBook(code, { body: { ...b, ...over } }).pipe(refusedAs("ValidationFailed", saying));
 
-    const dupTier = yield* fail({ tiers: [b.tiers[0]!, { ...b.tiers[1]!, key: "t1" }] });
-    expect(dupTier).toMatchObject({ _tag: "ValidationFailed" });
-    expect((dupTier as { message: string }).message).toContain("t1");
+    yield* refused({ tiers: [tier!, { ...above!, key: "t1" }] }, "t1");
+    // A grade with fewer prices than there are tiers.
+    yield* refused({ grades: [{ ...grade!, prices: [100] }] });
+    yield* refused({ grades: [grade!, { ...grade!, label: "copy" }] });
+    yield* refused({ adders: [b.adders[0]!, b.adders[0]!] });
+    yield* refused({ setup: [{ label: "x", amount: 1, tiers: ["nope"] }] });
+    yield* saveBook(code, { name: "   " }).pipe(invalid);
 
-    const shortGrade = yield* fail({ grades: [{ ...b.grades[0]!, prices: [100] }] });
-    expect(shortGrade._tag).toBe("ValidationFailed");
-
-    const dupGrade = yield* fail({ grades: [b.grades[0]!, { ...b.grades[0]!, label: "copy" }] });
-    expect(dupGrade._tag).toBe("ValidationFailed");
-
-    const dupAdder = yield* fail({ adders: [b.adders[0]!, b.adders[0]!] });
-    expect(dupAdder._tag).toBe("ValidationFailed");
-
-    const badSetupTier = yield* fail({ setup: [{ label: "x", amount: 1, tiers: ["nope"] }] });
-    expect(badSetupTier._tag).toBe("ValidationFailed");
-
-    yield* rpc.upsertPriceBook(book(code, { name: "   " })).pipe(refusedAs("ValidationFailed"));
-
-    yield* rpc
-      .upsertPriceBook(book(code, { supplierCode: "ZZNONE" }))
-      .pipe(refusedAs("UnknownReference", { field: "supplierCode", value: "ZZNONE" }));
+    yield* saveBook(code, { supplierCode: "ZZNONE" }).pipe(
+      refusedAs("UnknownReference", { field: "supplierCode", value: "ZZNONE" }),
+    );
     // Nothing was written.
     const all = yield* rpc.listPriceBooks({ includeInactive: true });
     expect(all.map((x) => x.code)).not.toContain(code);
@@ -223,15 +194,13 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
 
   it("shows price books only with costs.view and changes them only with setup.edit", function* () {
     const code = zz("PB");
-    yield* rpc.upsertPriceBook(book(code));
+    yield* saveBook(code);
     yield* rpc.listPriceBooks({}).pipe(forbidden("sales", "costs.view"));
     const seen = yield* rpc.listPriceBooks({}).pipe(asRoles(["estimating"]));
     expect(seen.map((b) => b.code)).toContain(code);
     // Quoting keeps the price books; a buyer sees them and changes nothing.
-    yield* rpc.upsertPriceBook(book(code, { body: body(110) })).pipe(asRoles(["estimating"]));
-    yield* rpc
-      .upsertPriceBook(book(code, { body: body(120) }))
-      .pipe(forbidden("purchasing", "rates.edit"));
+    yield* saveBook(code, { body: body(110) }).pipe(asRoles(["estimating"]));
+    yield* saveBook(code, { body: body(120) }).pipe(forbidden("purchasing", "rates.edit"));
   });
 
   // "Also add it to the board list for everyone" (docs/quoting.md). Rolled back: a board and
@@ -263,7 +232,7 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
         FROM supplier_materials sm JOIN materials m ON m.id = sm.material_id
         WHERE sm.supplier_code = ${supplierCode} ORDER BY m.id`;
       return { books, prices };
-    }).pipe(Effect.orDie);
+    });
 
   const boardOf = (supplierCode: string, ect: number, over: Partial<AddBoardInput> = {}) =>
     ({
@@ -316,10 +285,9 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     const ect = yield* freeEct;
     const first = yield* rpc.addBoard(boardOf(supplier, ect));
     const before = yield* listed(supplier);
-    const again = yield* Effect.flip(
-      rpc.addBoard(boardOf(supplier, ect, { flute: "bc", perMSF: 99 })),
-    );
-    expect(again).toMatchObject({ _tag: "AlreadyExists" });
+    yield* rpc
+      .addBoard(boardOf(supplier, ect, { flute: "bc", perMSF: 99 }))
+      .pipe(refusedAs("AlreadyExists"));
     expect(yield* listed(supplier)).toEqual(before);
     // Converting a quote asks only for what is missing: nothing is, so nothing changes.
     expect(yield* rpc.addBoard(boardOf(supplier, ect, { onlyMissing: true, perMSF: 99 }))).toEqual(
@@ -330,7 +298,7 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     // Another supplier's price for it: the same grade, in that supplier's own book.
     const other = yield* fixtures.supplier();
     const code = zz("PB");
-    yield* rpc.upsertPriceBook(book(code, { supplierCode: other }));
+    yield* saveBook(code, { supplierCode: other });
     const second = yield* rpc.addBoard(boardOf(other, ect, { perMSF: 250 }));
     expect(second).toMatchObject({ bookCode: code, materialId: first.materialId });
     const theirs = yield* listed(other);
@@ -346,16 +314,15 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
 
   test("gives a grade the board's linerboard combination, and never overwrites one", function* () {
     const ect = yield* freeEct;
-    const plies = (outside: number) => [
-      { weightLbs: outside, paper: "kraft" as const, flute: null },
-      { weightLbs: 23, paper: null, flute: "B" },
-      { weightLbs: 35, paper: null, flute: null },
-      { weightLbs: 23, paper: null, flute: "C" },
-      { weightLbs: 56, paper: "kraft" as const, flute: null },
-    ];
     const combination = (outside: number) => ({
       wall: "double" as const,
-      plies: plies(outside),
+      plies: [
+        { weightLbs: outside, paper: "kraft" as const, flute: null },
+        { weightLbs: 23, paper: null, flute: "B" },
+        { weightLbs: 35, paper: null, flute: null },
+        { weightLbs: 23, paper: null, flute: "C" },
+        { weightLbs: 56, paper: "kraft" as const, flute: null },
+      ],
       note: "",
     });
     const makeUp = (materialId: number) =>
@@ -363,7 +330,6 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
             SELECT (board_combination->'plies'->0->>'weightLbs')::int AS outside
             FROM materials WHERE id = ${materialId}`.pipe(
         Effect.map((rows) => rows[0]?.outside ?? null),
-        Effect.orDie,
       );
     // A board without a make-up adds a grade without one; the next board with one gives it.
     const first = yield* rpc.addBoard(boardOf(yield* fixtures.supplier(), ect));
@@ -385,32 +351,24 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     yield* sql`UPDATE supplier_materials SET active = false WHERE id = ${added.supplierMaterialId}`;
     yield* sql`DELETE FROM board_price_books WHERE supplier_code = ${supplier}`;
     // The book would be written first; the inactive price then refuses the whole of it.
-    expect(yield* Effect.flip(rpc.addBoard(boardOf(supplier, ect)))).toMatchObject({
-      _tag: "ValidationFailed",
-    });
+    yield* rpc.addBoard(boardOf(supplier, ect)).pipe(invalid);
     expect((yield* listed(supplier)).books).toEqual([]);
 
     const usd = yield* fixtures.supplier();
-    yield* rpc.upsertPriceBook(book(zz("PB"), { supplierCode: usd, currency: "USD" }));
-    const wrongCurrency = yield* Effect.flip(rpc.addBoard(boardOf(usd, ect)));
-    expect(wrongCurrency).toMatchObject({ _tag: "ValidationFailed" });
+    yield* saveBook(zz("PB"), { supplierCode: usd, currency: "USD" });
+    // Its price would be in the wrong currency.
+    yield* rpc.addBoard(boardOf(usd, ect)).pipe(invalid);
     expect((yield* listed(usd)).prices).toEqual([]);
 
     for (const bad of [{ flute: "C" }, { flute: "ZZ" }, { wall: "SW" as const }])
-      expect(yield* Effect.flip(rpc.addBoard(boardOf(supplier, ect, bad)))).toMatchObject({
-        _tag: "ValidationFailed",
-      });
-    expect(yield* Effect.flip(rpc.addBoard(boardOf(zz("NO"), ect)))).toMatchObject({
-      _tag: "UnknownReference",
-    });
+      yield* rpc.addBoard(boardOf(supplier, ect, bad)).pipe(invalid);
+    yield* rpc.addBoard(boardOf(zz("NO"), ect)).pipe(refusedAs("UnknownReference"));
   });
 
   it("only staff who may change the board list can add to it", function* () {
     const supplier = yield* fixtures.supplier();
     for (const role of ["sales", "purchasing", "readonly"] as const) {
-      expect(
-        yield* Effect.flip(rpc.addBoard(boardOf(supplier, 93)).pipe(asRoles([role]))),
-      ).toMatchObject({ _tag: "Forbidden" });
+      yield* rpc.addBoard(boardOf(supplier, 93)).pipe(asRoles([role]), refusedAs("Forbidden"));
     }
     expect(yield* listed(supplier)).toEqual({ books: [], prices: [] });
   });

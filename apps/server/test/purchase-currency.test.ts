@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest";
 import type { IsoDate, PurchaseOrder } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import { markQuote, newQuote } from "./quoting-records.ts";
+import { approvalRules, markQuote, newQuote } from "./quoting-records.ts";
 import { newSpec } from "./records.ts";
 import { fixtures, freeEct, rpc, sql, suite, zz } from "./support.ts";
 
@@ -256,11 +256,7 @@ suite("Canadian costs on a US supplier's PO", (it) => {
 
   test("a won partition's chipboard rolls are ordered at the quote's price a ton", function* () {
     yield* exchangeRate;
-    yield* rpc.updateQuotingSettings({
-      settings: {
-        approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
-      },
-    });
+    yield* approvalRules();
     yield* rpc.setQuotingRates({ ratesKey: "partition", value: { chipRoll: { perTon: 690 } } });
     const quote = yield* newQuote("partition", {
       customerCode: yield* fixtures.customer(),

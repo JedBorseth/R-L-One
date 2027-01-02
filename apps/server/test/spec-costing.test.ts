@@ -8,10 +8,27 @@ import { asRoles, countStatements, fixtures, refusedAs, rpc, sql, suite, zz } fr
 const code6 = () => zz().slice(0, 6);
 
 /** The flute the allowance chart knows as B (1/8" per panel, 1/8" caliper). */
-const fluteB = Effect.gen(function* () {
-  yield* rpc.upsertFlute({ code: "B" });
-  return "B";
-});
+const fluteB = Effect.as(rpc.upsertFlute({ code: "B" }), "B");
+
+const newFlute = (more: Omit<Parameters<typeof rpc.upsertFlute>[0], "code"> = {}) =>
+  Effect.map(rpc.upsertFlute({ code: code6(), ...more }), (flute) => flute.code);
+
+/** A style in this flute, with a number of its own. */
+const styleIn = (
+  fluteCode: string,
+  more: Omit<Parameters<typeof rpc.createStyle>[0], "styleNo" | "fluteCode"> = {},
+) => rpc.createStyle({ styleNo: code6(), fluteCode, ...more });
+
+/** An item in this style, 12 x 10 x 8 inside, for a new customer. */
+const itemIn = (
+  style: { readonly id: number },
+  more: Partial<Parameters<typeof rpc.createSpec>[0]> = {},
+) =>
+  Effect.gen(function* () {
+    const size = { length16ths: 192, width16ths: 160, depth16ths: 128 };
+    const customerCode = yield* fixtures.customer();
+    return yield* rpc.createSpec({ customerCode, styleId: style.id, ...size, ...more });
+  });
 
 /** The quoting context the server costs with, read from the database (no price books). */
 const serverContext = Effect.gen(function* () {
@@ -27,7 +44,7 @@ const serverContext = Effect.gen(function* () {
     },
     "2026-12-15",
   );
-}).pipe(Effect.orDie);
+});
 
 suite("styles, flutes and spec costing", (it) => {
   it("keeps a flute's board flutes, take-up and end cell difference", function* () {
@@ -45,10 +62,17 @@ suite("styles, flutes and spec costing", (it) => {
   });
 
   it("stores a style's flags, components and route conditions, and clones it", function* () {
-    const flute = code6();
-    yield* rpc.upsertFlute({ code: flute });
     const machine = yield* fixtures.machine();
     const centre = yield* fixtures.referenceCode("cost_centre", "ZZC");
+    const glued = {
+      joinCondition: "glued",
+      printColours: 2,
+      handHoles: true,
+      componentNo: 1,
+      stockBoard: "no",
+      dieCut: "yes",
+      caseMaker: "no",
+    } as const;
     const typed = {
       dimsMode: "manual_scores",
       blankLayout: "rsc",
@@ -60,7 +84,7 @@ suite("styles, flutes and spec costing", (it) => {
     const style = yield* rpc.createStyle({
       ...typed,
       styleNo: "2201",
-      fluteCode: flute,
+      fluteCode: yield* newFlute(),
       description: "ZZ two-piece RSC",
       multiDepth: true,
       divisions: true,
@@ -70,17 +94,7 @@ suite("styles, flutes and spec costing", (it) => {
       components: [{ description: "Half box", quantity: 2 }],
       route: [
         { seq: 10, machineCode: machine, costCentreCode: centre },
-        {
-          seq: 20,
-          machineCode: machine,
-          joinCondition: "glued",
-          printColours: 2,
-          handHoles: true,
-          componentNo: 1,
-          stockBoard: "no",
-          dieCut: "yes",
-          caseMaker: "no",
-        },
+        { seq: 20, machineCode: machine, ...glued },
       ],
     });
     expect(style).toMatchObject({
@@ -95,15 +109,7 @@ suite("styles, flutes and spec costing", (it) => {
       componentNo: null,
       stockBoard: "any",
     });
-    expect(style.route[1]).toMatchObject({
-      joinCondition: "glued",
-      printColours: 2,
-      handHoles: true,
-      componentNo: 1,
-      stockBoard: "no",
-      dieCut: "yes",
-      caseMaker: "no",
-    });
+    expect(style.route[1]).toMatchObject(glued);
 
     // The old boolean still sets the mode, and the mode sets it.
     const manual = yield* rpc.updateStyle({ id: style.id, manualDimensions: true });
@@ -122,9 +128,9 @@ suite("styles, flutes and spec costing", (it) => {
       [2, "Lid"],
     ]);
 
-    const other = code6();
-    yield* rpc.upsertFlute({ code: other });
-    const clone = yield* rpc.cloneStyle({ id: style.id, styleNo: "2201", fluteCode: other });
+    const other = yield* newFlute();
+    const again = { id: style.id, styleNo: "2201", fluteCode: other };
+    const clone = yield* rpc.cloneStyle(again);
     expect(clone.id).not.toBe(style.id);
     expect(clone).toMatchObject({
       styleNo: "2201",
@@ -139,20 +145,14 @@ suite("styles, flutes and spec costing", (it) => {
       [10, "any", centre],
       [20, "glued", null],
     ]);
-    yield* rpc
-      .cloneStyle({ id: style.id, styleNo: "2201", fluteCode: other })
-      .pipe(refusedAs("AlreadyExists"));
-    yield* rpc
-      .cloneStyle({ id: 999_999_999, styleNo: "1", fluteCode: other })
-      .pipe(refusedAs("NotFound"));
+    yield* rpc.cloneStyle(again).pipe(refusedAs("AlreadyExists"));
+    yield* rpc.cloneStyle({ ...again, id: 999_999_999 }).pipe(refusedAs("NotFound"));
   });
 
   it("gives a new spec its style's glue flap, blank, scores and matching route", function* () {
     const flute = yield* fluteB;
     const machine = yield* fixtures.machine();
-    const style = yield* rpc.createStyle({
-      styleNo: code6(),
-      fluteCode: flute,
+    const style = yield* styleIn(flute, {
       blankLayout: "rsc",
       route: [
         { seq: 10, machineCode: machine },
@@ -164,19 +164,11 @@ suite("styles, flutes and spec costing", (it) => {
         { seq: 70, machineCode: machine, printColours: 1 },
       ],
     });
-    const customer = yield* fixtures.customer();
     // An inside 12 x 10 x 8 RSC in B flute with a 1 5/8" glue tab: panels 12 1/8 and
     // 10 1/8, depth 8 1/4, flaps half the width panel (5 1/16): the blank is 18 3/8" by
     // 46" (the closing panel 1/8" short).
-    const spec = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: style.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      glueFlap16ths: 26,
-      closure: "glue",
-    });
+    const tabbed = { glueFlap16ths: 26, closure: "glue" } as const;
+    const spec = yield* itemIn(style, tabbed);
     expect(spec).toMatchObject({
       blankWidth16ths: 294,
       blankLength16ths: 736,
@@ -186,100 +178,49 @@ suite("styles, flutes and spec costing", (it) => {
     expect(spec.route.map((op) => op.seq)).toEqual([10, 20, 40]);
 
     // Hand holes of any kind bring in the hand-hole step.
-    const holed = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: style.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      glueFlap16ths: 26,
-      closure: "glue",
-      handHoles: "cut_and_creased",
-    });
+    const holed = yield* itemIn(style, { ...tabbed, handHoles: "cut_and_creased" });
     expect(holed.handHoles).toBe("cut_and_creased");
     expect(holed.route.map((op) => op.seq)).toEqual([10, 20, 40, 60]);
 
     // A keyed blank is kept; the route is the one given.
-    const keyed = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: style.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      blankWidth16ths: 300,
-      blankLength16ths: 740,
-      route: [{ seq: 10, machineCode: machine }],
-    });
-    expect(keyed).toMatchObject({ blankWidth16ths: 300, blankLength16ths: 740 });
-    expect(keyed.millScores16ths).toEqual([]);
+    const blank = { blankWidth16ths: 300, blankLength16ths: 740 };
+    const keyed = yield* itemIn(style, { ...blank, route: [{ seq: 10, machineCode: machine }] });
+    expect(keyed).toMatchObject({ ...blank, millScores16ths: [] });
     expect(keyed.route.map((op) => op.seq)).toEqual([10]);
 
     // Manual scores: the blank is worked out, the scores are keyed.
-    const scored = yield* rpc.createStyle({
-      styleNo: code6(),
-      fluteCode: flute,
-      blankLayout: "rsc",
-      dimsMode: "manual_scores",
+    const scored = yield* styleIn(flute, { blankLayout: "rsc", dimsMode: "manual_scores" });
+    const manual = yield* itemIn(scored, { glueFlap16ths: 26 });
+    expect(manual).toMatchObject({
+      blankWidth16ths: 294,
+      blankLength16ths: 736,
+      millScores16ths: [],
     });
-    const manual = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: scored.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      glueFlap16ths: 26,
-    });
-    expect(manual).toMatchObject({ blankWidth16ths: 294, blankLength16ths: 736 });
-    expect(manual.millScores16ths).toEqual([]);
   });
 
   it("defaults a new spec's glue flap from its flute", function* () {
-    const flute = code6();
-    yield* rpc.upsertFlute({ code: flute, glueFlap16ths: 28 });
-    const tabbed = yield* rpc.createStyle({
-      styleNo: code6(),
-      fluteCode: flute,
-      flapRequired: true,
-    });
-    const flat = yield* rpc.createStyle({ styleNo: code6(), fluteCode: flute, blankLayout: "pad" });
-    const customer = yield* fixtures.customer();
-    const box = yield* rpc.createSpec({ customerCode: customer, styleId: tabbed.id });
-    expect(box.glueFlap16ths).toBe(28);
-    const given = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: tabbed.id,
-      glueFlap16ths: 24,
-    });
-    expect(given.glueFlap16ths).toBe(24);
-    const pad = yield* rpc.createSpec({ customerCode: customer, styleId: flat.id });
-    expect(pad.glueFlap16ths).toBe(0);
+    const flute = yield* newFlute({ glueFlap16ths: 28 });
+    const tabbed = yield* styleIn(flute, { flapRequired: true });
+    const flat = yield* styleIn(flute, { blankLayout: "pad" });
+    const customerCode = yield* fixtures.customer();
+    const flap = (styleId: number, given: { glueFlap16ths?: number } = {}) =>
+      Effect.map(rpc.createSpec({ customerCode, styleId, ...given }), (spec) => spec.glueFlap16ths);
+    expect(yield* flap(tabbed.id)).toBe(28);
+    expect(yield* flap(tabbed.id, { glueFlap16ths: 24 })).toBe(24);
+    expect(yield* flap(flat.id)).toBe(0);
   });
 
   it("costs a spec made without a quote on the box quote engine", function* () {
-    const flute = yield* fluteB;
-    const style = yield* rpc.createStyle({
-      styleNo: code6(),
-      fluteCode: flute,
-      blankLayout: "rsc",
-    });
-    const customer = yield* fixtures.customer();
-    const spec = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: style.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      glueFlap16ths: 26,
-    });
+    const style = yield* styleIn(yield* fluteB, { blankLayout: "rsc" });
+    const spec = yield* itemIn(style, { glueFlap16ths: 26 });
+    const { specNo } = spec;
     yield* setBreaks(spec, [
       { quantity: 500, totalCostPer1000: 1, markupPct: 10 },
       { quantity: 1000, priceEach: 9.99, priceFixed: true, minOrderValue: 50 },
     ]);
 
     // The item, whether it is ordered or costed, its style, the quoting setup and its board.
-    const { value: seeded, statements } = yield* countStatements(
-      rpc.getSpecCosting({ specNo: spec.specNo }),
-    );
+    const { value: seeded, statements } = yield* countStatements(rpc.getSpecCosting({ specNo }));
     expect(statements).toBe(5);
     expect(seeded).toMatchObject({ quoteType: "slotted", saved: false, editable: true });
     expect(seeded.inputs).toMatchObject({
@@ -296,21 +237,17 @@ suite("styles, flutes and spec costing", (it) => {
 
     // With no price for the board the cost would leave it out: nothing goes on the item.
     // (A grade no book lists: a book's wall price holds for any flute, B included.)
+    const cost = (inputs: object) => rpc.costSpec({ specNo, quoteType: "slotted", inputs });
     const seededInputs = seeded.inputs as Record<string, unknown>;
     const unlisted = {
       ...seededInputs,
       board: { ...(seededInputs.board as Record<string, unknown>), grade: "ECT9997" },
     };
-    const unpriced = yield* rpc
-      .costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs: unlisted })
-      .pipe(refusedAs("ValidationFailed"));
-    expect(String((unpriced as { message?: string }).message)).toContain(
-      "The material has no price",
-    );
+    yield* cost(unlisted).pipe(refusedAs("ValidationFailed", "The material has no price"));
 
     // The board priced by hand at a made-up $100/MSF.
     const inputs = {
-      ...(seeded.inputs as Record<string, unknown>),
+      ...seededInputs,
       msfOverride: 100,
       columns: { mode: "qty", values: [500, 1000, 2500] },
     };
@@ -319,15 +256,7 @@ suite("styles, flutes and spec costing", (it) => {
     const sql = yield* SqlClient.SqlClient;
     const [costed, context] = yield* sql`
       LOCK TABLE quoting_settings, quoting_rates IN SHARE MODE
-    `.pipe(
-      Effect.andThen(
-        Effect.all([
-          rpc.costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs }),
-          serverContext,
-        ]),
-      ),
-      sql.withTransaction,
-    );
+    `.pipe(Effect.andThen(Effect.all([cost(inputs), serverContext])), sql.withTransaction);
     const expected = runSpecCosting(QUOTE_ENGINES.slotted, inputs, context);
     expect(costed.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000, 2500]);
     const [b500, b1000, b2500] = costed.qtyBreaks;
@@ -345,56 +274,44 @@ suite("styles, flutes and spec costing", (it) => {
     expect(costed).toMatchObject({ blankWidth16ths: 294, blankLength16ths: 736 });
 
     const { value: saved, statements: savedStatements } = yield* countStatements(
-      rpc.getSpecCosting({ specNo: spec.specNo }),
+      rpc.getSpecCosting({ specNo }),
     );
     expect(savedStatements).toBe(2);
     expect(saved).toMatchObject({ saved: true, quoteType: "slotted" });
     expect(saved.inputs).toMatchObject({ msfOverride: 100 });
     expect(saved.costedAt).not.toBeNull();
-    const fresh = yield* rpc.getSpecCosting({ specNo: spec.specNo, fresh: true });
+    const fresh = yield* rpc.getSpecCosting({ specNo, fresh: true });
     expect(fresh.saved).toBe(false);
 
     // A new version carries the costing.
     yield* setSpecStatus(spec, "approved");
-    yield* rpc
-      .costSpec({ specNo: spec.specNo, quoteType: "slotted", inputs })
-      .pipe(refusedAs("InvalidState"));
-    expect((yield* rpc.getSpecCosting({ specNo: spec.specNo })).editable).toBe(false);
+    yield* cost(inputs).pipe(refusedAs("InvalidState"));
+    expect((yield* rpc.getSpecCosting({ specNo })).editable).toBe(false);
     const raised = yield* raiseVersion(spec, "ZZ");
-    const carried = yield* rpc.getSpecCosting({ specNo: spec.specNo, versionNo: raised.versionNo });
+    const carried = yield* rpc.getSpecCosting({ specNo, versionNo: raised.versionNo });
     expect(carried).toMatchObject({ saved: true, editable: true });
 
     // Staff who may not see a quote's workings get no inputs.
-    const hidden = yield* rpc.getSpecCosting({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+    const hidden = yield* rpc.getSpecCosting({ specNo }).pipe(asRoles(["shopfloor"]));
     expect(hidden.inputs).toBeNull();
   });
 
   it("costs a style with no layout from its keyed blank", function* () {
-    const flute = yield* fluteB;
-    const style = yield* rpc.createStyle({ styleNo: code6(), fluteCode: flute });
-    const customer = yield* fixtures.customer();
-    const spec = yield* rpc.createSpec({
-      customerCode: customer,
-      styleId: style.id,
-      length16ths: 192,
-      width16ths: 160,
-      depth16ths: 128,
-      blankWidth16ths: 320,
-      blankLength16ths: 800,
-    });
-    const seeded = yield* rpc.getSpecCosting({ specNo: spec.specNo });
+    const blank = { blankWidth16ths: 320, blankLength16ths: 800 };
+    const { specNo } = yield* itemIn(yield* styleIn(yield* fluteB), blank);
+    const seeded = yield* rpc.getSpecCosting({ specNo });
     expect(seeded.quoteType).toBe("specialty");
     expect(seeded.inputs).toMatchObject({ boxType: "manual", L: 50, W: 20 });
     const costed = yield* rpc.costSpec({
-      specNo: spec.specNo,
+      specNo,
       quoteType: "specialty",
       inputs: { ...(seeded.inputs as object), msfOverride: 100 },
     });
     // A keyed blank stays as it was.
-    expect(costed).toMatchObject({ blankWidth16ths: 320, blankLength16ths: 800 });
+    expect(costed).toMatchObject(blank);
     expect(costed.qtyBreaks.length).toBeGreaterThan(0);
     yield* rpc
-      .costSpec({ specNo: spec.specNo, quoteType: "partition", inputs: {} })
+      .costSpec({ specNo, quoteType: "partition", inputs: {} })
       .pipe(refusedAs("ValidationFailed"));
   });
 });

@@ -12,7 +12,7 @@ import {
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../src/quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../src/quoting/QuotingSetupRepo.ts";
-import { fixtures, layer, sql, testLayer, testUser, zz } from "./support.ts";
+import { fixtures, insert, layer, sql, testLayer, testUser, update, zz } from "./support.ts";
 
 /** A made-up item as prepare.py writes it. */
 const prepared = (over: Partial<PreparedItem> = {}): PreparedItem => ({
@@ -93,7 +93,6 @@ describe("mapping what the files say", () => {
 
 /** A customer with its own letters. */
 const setUp = Effect.gen(function* () {
-  const customer = yield* fixtures.customer(zz("C"), { name: `ZZ Widgets ${zz()}` });
   // Five letters nobody has yet (tests never clean up, so draw until one is free).
   let letters = "";
   for (;;) {
@@ -105,9 +104,18 @@ const setUp = Effect.gen(function* () {
     `;
     if (taken.length === 0) break;
   }
-  yield* sql`UPDATE customers SET item_prefix = ${letters} WHERE code = ${customer}`;
-  return { letters, customer };
-}).pipe(Effect.orDie);
+  const widgets = { name: `ZZ Widgets ${zz()}`, itemPrefix: letters };
+  return { letters, customer: yield* fixtures.customer(zz("C"), widgets) };
+});
+
+/** Loads these items, and matches these folders to customers by hand. */
+const load = (
+  items: ReadonlyArray<PreparedItem>,
+  { dryRun = false, matches = {} }: { dryRun?: boolean; matches?: Record<string, string> } = {},
+) => QuoteImport.use((s) => s.run({ items, matches: new Map(Object.entries(matches)), dryRun }));
+
+const moveToQuotes = (itemNos: ReadonlyArray<string>, dryRun = false) =>
+  ItemsToQuotes.use((s) => s.run({ dryRun, itemNos }));
 
 /** The quote an old number became, as staff who see everything read it. */
 const quoteOf = (itemNo: string) =>
@@ -116,7 +124,7 @@ const quoteOf = (itemNo: string) =>
       SELECT quote_no AS "quoteNo" FROM quotes WHERE item_no = ${itemNo}
     `;
     return row === undefined ? undefined : yield* QuoteRepo.use((q) => q.get(row.quoteNo));
-  }).pipe(Effect.orDie);
+  });
 
 const TestLive = testLayer(
   Layer.mergeAll(QuoteImport.layer, ItemsToQuotes.layer, QuoteRepo.layer).pipe(
@@ -129,9 +137,7 @@ layer(TestLive)("loading old quotes", (it) => {
   it("makes an unchecked quote under its old number, with its prices and history", function* () {
     const { letters, customer } = yield* setUp;
     const itemNo = `${letters}101`;
-    const report = yield* QuoteImport.use((s) =>
-      s.run({ items: [prepared({ item_no: itemNo })], matches: new Map(), dryRun: false }),
-    );
+    const report = yield* load([prepared({ item_no: itemNo })]);
     expect(report.results.map((r) => [r.itemNo, r.outcome, r.customerCode, r.detail])).toEqual([
       [itemNo, "created", customer, "slotted"],
     ]);
@@ -170,7 +176,7 @@ layer(TestLive)("loading old quotes", (it) => {
   it("leaves a number already in RL One alone, and runs again without change", function* () {
     const { letters } = yield* setUp;
     const item = prepared({ item_no: `${letters}102` });
-    const run = QuoteImport.use((s) => s.run({ items: [item], matches: new Map(), dryRun: false }));
+    const run = load([item]);
     expect((yield* run).results[0]?.outcome).toBe("created");
     expect((yield* run).results[0]?.outcome).toBe("exists");
   });
@@ -182,23 +188,20 @@ layer(TestLive)("loading old quotes", (it) => {
       customer_folder: "ZZ Nobody - 2026",
       customer_name: "ZZ Nobody At All",
     });
-    const unmatched = yield* QuoteImport.use((s) =>
-      s.run({ items: [orphan], matches: new Map(), dryRun: true }),
-    );
+    const unmatched = yield* load([orphan], { dryRun: true });
     expect(unmatched.results[0]?.outcome).toBe("no customer");
     expect(unmatched.unmatchedFolders).toEqual([{ folder: "ZZ Nobody - 2026", items: 1 }]);
-    const matched = yield* QuoteImport.use((s) =>
-      s.run({ items: [orphan], matches: new Map([["ZZ Nobody - 2026", customer]]), dryRun: true }),
-    );
+    const matched = yield* load([orphan], {
+      dryRun: true,
+      matches: { "ZZ Nobody - 2026": customer },
+    });
     expect(matched.results[0]).toMatchObject({ outcome: "created", customerCode: customer });
   });
 
   it("rolls a dry run back", function* () {
     const { letters } = yield* setUp;
     const itemNo = `${letters}103`;
-    const report = yield* QuoteImport.use((s) =>
-      s.run({ items: [prepared({ item_no: itemNo })], matches: new Map(), dryRun: true }),
-    );
+    const report = yield* load([prepared({ item_no: itemNo })], { dryRun: true });
     expect(report.dryRun).toBe(true);
     expect(report.results[0]?.outcome).toBe("created");
     expect(yield* quoteOf(itemNo)).toBeUndefined();
@@ -207,13 +210,10 @@ layer(TestLive)("loading old quotes", (it) => {
   it("skips an item whose letters are another customer's", function* () {
     const first = yield* setUp;
     const second = yield* setUp;
-    const report = yield* QuoteImport.use((s) =>
-      s.run({
-        items: [prepared({ item_no: `${second.letters}104` })],
-        matches: new Map([["ZZ Test Widgets - 2026", first.customer]]),
-        dryRun: true,
-      }),
-    );
+    const report = yield* load([prepared({ item_no: `${second.letters}104` })], {
+      dryRun: true,
+      matches: { "ZZ Test Widgets - 2026": first.customer },
+    });
     expect(report.results[0]).toMatchObject({
       outcome: "letters belong to another customer",
       customerCode: first.customer,
@@ -223,27 +223,9 @@ layer(TestLive)("loading old quotes", (it) => {
   it("leaves prices in US dollars off the quote, but keeps them in its history", function* () {
     const { letters } = yield* setUp;
     const itemNo = `${letters}105`;
-    yield* QuoteImport.use((s) =>
-      s.run({
-        items: [
-          prepared({
-            item_no: itemNo,
-            breaks: [{ quantity: 500, price: 1.5, currency: "USD" }],
-            history: [
-              {
-                priced_on: "2026-11-03",
-                quantity: 500,
-                price: 1.5,
-                currency: "USD",
-                increase_pct: null,
-              },
-            ],
-          }),
-        ],
-        matches: new Map(),
-        dryRun: false,
-      }),
-    );
+    const usd = { quantity: 500, price: 1.5, currency: "USD" };
+    const history = [{ priced_on: "2026-11-03", ...usd, increase_pct: null }];
+    yield* load([prepared({ item_no: itemNo, breaks: [usd], history })]);
     const quote = yield* quoteOf(itemNo);
     expect(quote?.priceOverrides).toEqual({});
     expect(quote?.aiConversion?.notes).toContain("not what the customer was quoted");
@@ -251,41 +233,39 @@ layer(TestLive)("loading old quotes", (it) => {
   });
 
   /** An item as the import first loaded them: AI-read, unchecked, with prices and history. */
-  const loadedItem = (itemNo: string, customer: string) =>
+  const loadedItem = (itemNo: string, customerCode: string) =>
     Effect.gen(function* () {
-      const [spec] = yield* sql<{ id: number }>`
-        INSERT INTO specs (item_no, customer_code, ai_source_file, ai_converted_at, ai_confidence,
-                           ai_notes)
-        VALUES (${itemNo}, ${customer}, ${`04 Quotes/Z/ZZ/${itemNo} Docket.xlsx`},
-                '2026-12-17T12:00:00Z', 'medium',
-                ${`Quote letter ${itemNo} dated 2026-05-06\nNot matched: board ECT 32 B`})
-        RETURNING id
-      `;
-      const [version] = yield* sql<{ id: number }>`
-        INSERT INTO spec_versions (spec_id, version_no, description, length_16ths, width_16ths,
-                                   depth_16ths)
-        VALUES (${spec!.id}, 1, 'ZZ corrected by hand', 160, 128, 96) RETURNING id
-      `;
-      yield* sql`
-        INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, price_each)
-        VALUES (${version!.id}, 1, 250, 2.3456)
-      `;
-      yield* sql`
-        INSERT INTO spec_price_history (spec_id, priced_on, quantity, price)
-        VALUES (${spec!.id}, '2026-05-06', 250, 2.3456)
-      `;
+      const sourcePath = `04 Quotes/Z/ZZ/${itemNo} Docket.xlsx`;
+      const specId = yield* insert("specs", {
+        itemNo,
+        customerCode,
+        aiSourceFile: sourcePath,
+        aiConvertedAt: "2026-12-17T12:00:00Z",
+        aiConfidence: "medium",
+        aiNotes: `Quote letter ${itemNo} dated 2026-05-06\nNot matched: board ECT 32 B`,
+      });
+      const specVersionId = yield* insert("spec_versions", {
+        specId,
+        versionNo: 1,
+        description: "ZZ corrected by hand",
+        length16ths: 160,
+        width16ths: 128,
+        depth16ths: 96,
+      });
+      const quantity = 250;
+      yield* insert("spec_qty_breaks", { specVersionId, seq: 1, quantity, priceEach: 2.3456 });
+      const priced = { pricedOn: "2026-05-06", quantity, price: 2.3456 };
+      yield* insert("spec_price_history", { specId, ...priced });
       yield* sql`
         INSERT INTO attachments (spec_id, file_name, content_type, size_bytes, content,
                                  original_quote, source_path)
-        VALUES (${spec!.id}, 'ZZ Docket.xlsx', 'application/zip', 2, '\\x5a5a'::bytea, true,
-                ${`04 Quotes/Z/ZZ/${itemNo} Docket.xlsx`})
+        VALUES (${specId}, 'ZZ Docket.xlsx', 'application/zip', 2, '\\x5a5a'::bytea, true,
+                ${sourcePath})
       `;
-      yield* sql`
-        INSERT INTO comments (record_kind, record_key, author_id, body)
-        VALUES ('spec', ${itemNo}, ${testUser.id}, 'ZZ is this the new die?')
-      `;
-      return spec!.id;
-    }).pipe(Effect.orDie);
+      const onItem = { recordKind: "spec", recordKey: itemNo, authorId: testUser.id };
+      yield* insert("comments", { ...onItem, body: "ZZ is this the new die?" });
+      return specId;
+    });
 
   it("moves an item loaded before to a quote, with all that is on it", function* () {
     const { letters, customer } = yield* setUp;
@@ -293,12 +273,12 @@ layer(TestLive)("loading old quotes", (it) => {
     const specId = yield* loadedItem(itemNo, customer);
 
     // A dry run says what would happen and leaves the item.
-    const dry = yield* ItemsToQuotes.use((s) => s.run({ dryRun: true, itemNos: [itemNo] }));
+    const dry = yield* moveToQuotes([itemNo], true);
     expect(dry).toEqual([{ itemNo, customerCode: customer, outcome: "moved", detail: "custom" }]);
     expect(yield* sql`SELECT 1 FROM specs WHERE id = ${specId}`).toHaveLength(1);
     expect(yield* quoteOf(itemNo)).toBeUndefined();
 
-    const moved = yield* ItemsToQuotes.use((s) => s.run({ dryRun: false, itemNos: [itemNo] }));
+    const moved = yield* moveToQuotes([itemNo]);
     expect(moved[0]?.outcome).toBe("moved");
     const quote = yield* quoteOf(itemNo);
     expect(quote).toMatchObject({
@@ -325,9 +305,7 @@ layer(TestLive)("loading old quotes", (it) => {
     `;
     expect(said.map((c) => c.body)).toEqual(["ZZ is this the new die?"]);
     // Run again, there is nothing left to move.
-    expect(yield* ItemsToQuotes.use((s) => s.run({ dryRun: false, itemNos: [itemNo] }))).toEqual(
-      [],
-    );
+    expect(yield* moveToQuotes([itemNo])).toEqual([]);
   });
 
   it("leaves an item someone has checked or worked on", function* () {
@@ -339,11 +317,9 @@ layer(TestLive)("loading old quotes", (it) => {
       UPDATE specs SET ai_reviewed_at = now(), ai_reviewed_by = ${testUser.id}
       WHERE id = ${checkedId}
     `;
-    yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${chargedId}, 2)`;
-    yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${chargedId}`;
-    const run = yield* ItemsToQuotes.use((s) =>
-      s.run({ dryRun: false, itemNos: [checked, charged] }),
-    );
+    yield* insert("spec_versions", { specId: chargedId, versionNo: 2 });
+    yield* update("specs", { id: chargedId }, { latestVersion: 2 });
+    const run = yield* moveToQuotes([checked, charged]);
     expect(run.map((r) => [r.outcome, r.detail])).toEqual([
       ["left as an item", "a person has checked it"],
       ["left as an item", "it has more than one version"],

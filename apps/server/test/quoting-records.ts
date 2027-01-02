@@ -1,6 +1,7 @@
-import type { Permission, Role } from "@rl-one/domain";
-import type * as Effect from "effect/Effect";
-import { asRoles, day, refusedAs, rpc } from "./support.ts";
+import { businessDate, type Permission, type PriceBookBody, type Role } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { addDays } from "../src/production/Calendar.ts";
+import { asRoles, type Columns, day, insert, refusedAs, rpc, zz } from "./support.ts";
 
 /**
  * A quote or an item, and what staff do with it. Each call takes the quote or item itself, or its
@@ -156,3 +157,55 @@ export const forbidden =
   (role: Role, permission: Permission) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(asRoles([role]), refusedAs("Forbidden", { permission }));
+
+/** `days` from today, business time. */
+export const inDays = (days: number) => addDays(businessDate(), days);
+
+/** Sets who must approve quotes, nobody unless `rules` says otherwise, and any `other` settings. */
+export const approvalRules = (rules: object = {}, other: object = {}) => {
+  const off = { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 };
+  return rpc.updateQuotingSettings({ settings: { approval: { ...off, ...rules }, ...other } });
+};
+
+/**
+ * What a made-up price book says: one single-wall C flute kraft grade, at a price per MSF for each of
+ * its tiers, the first from 0 MSF, the next from 10 and so on.
+ */
+export const bookOf = (
+  gradeKey: string,
+  prices: ReadonlyArray<number>,
+  more: Partial<PriceBookBody> = {},
+): PriceBookBody => ({
+  notes: "ZZ test list",
+  tiers: prices.map((_, i) => ({ key: `t${i + 1}`, label: `${10 * i}+ MSF`, minMsf: 10 * i })),
+  grades: [
+    {
+      id: "g1",
+      key: gradeKey,
+      label: `ZZ ${gradeKey}`,
+      wall: "SW",
+      flutes: ["C"],
+      liner: "kraft",
+      top: "35",
+      mediums: 1,
+      prices,
+    },
+  ],
+  adders: [],
+  surcharges: [],
+  sizeAdders: [],
+  setup: [],
+  ...more,
+});
+
+/** Puts a price book straight on file, whatever its `body` says; gives its code. */
+export const addBook = (
+  body: object,
+  { code = zz("PB"), ...more }: Columns & { code?: string } = {},
+) =>
+  insert("board_price_books", {
+    code,
+    name: `ZZ Board ${code}`,
+    body: JSON.stringify(body),
+    ...more,
+  }).pipe(Effect.as(code));

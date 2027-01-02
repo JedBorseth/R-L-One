@@ -3,7 +3,14 @@ import type { CustomerCode, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { IMPORT_USER } from "../src/quote-import/importUser.ts";
 import { ApprovalNotices } from "../src/quoting/ApprovalNotices.ts";
-import { decideQuote, getQuote, markQuote, newQuote, saveQuote } from "./quoting-records.ts";
+import {
+  approvalRules,
+  decideQuote,
+  getQuote,
+  markQuote,
+  newQuote,
+  saveQuote,
+} from "./quoting-records.ts";
 import { as, fixtures, rpc, sql, staffNamed, suite, zz } from "./support.ts";
 
 /**
@@ -21,16 +28,7 @@ const setUp = Effect.gen(function* () {
     other: yield* staffNamed("ZZ Other", ["sales"]),
   };
   const name = (approvers: ReadonlyArray<StaffUser>) =>
-    rpc.updateQuotingSettings({
-      settings: {
-        approval: {
-          required: "all",
-          approvers: approvers.map((a) => a.email),
-          autoApproveUnder: 0,
-          minMarginPct: 0,
-        },
-      },
-    });
+    approvalRules({ required: "all", approvers: approvers.map((a) => a.email) });
   yield* name([people.mike, people.dana, people.unable]);
   const customerCode = (yield* fixtures.customer(zz("QA"), {
     name: "ZZ Approval Co",

@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import { businessDate, type CustomerCode, type IsoDate, StaffUser } from "@rl-one/domain";
+import { businessDate, type IsoDate, StaffUser } from "@rl-one/domain";
 import { KITTING_DEFAULT_RATES } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,9 +7,11 @@ import { RpcHandlers } from "../src/handlers.ts";
 import { QuoteRequestNotices } from "../src/quote-requests/QuoteRequestNotices.ts";
 import { DuePrices } from "../src/quoting/DuePrices.ts";
 import {
+  approvalRules,
   decideQuote,
   duplicateQuote,
   getQuote,
+  inDays,
   markQuote,
   newQuote,
   requoteQuote,
@@ -20,6 +22,7 @@ import {
   as,
   asRoles,
   fixtures,
+  insert,
   layer,
   refusedAs,
   rpc,
@@ -32,38 +35,26 @@ import {
 
 /** What follows a quote through its versions, its request and the rates it is priced from. */
 
-const inDays = (days: number) => {
-  const d = new Date(`${businessDate()}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10) as IsoDate;
-};
-
 /** A file on quote `quoteNo`; an original quote file when it has a source path. */
-const attach = (quoteNo: number, name: string, sourcePath: string | null = null) =>
-  Effect.gen(function* () {
-    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
-    yield* sql`
-      INSERT INTO attachments (quote_id, file_name, content_type, size_bytes, content,
-                               original_quote, source_path)
-      SELECT id, ${name}, 'application/pdf', ${bytes.byteLength}, ${bytes},
-             ${sourcePath !== null}, ${sourcePath}
-      FROM quotes WHERE quote_no = ${quoteNo}
-    `;
-  });
+const attach = (quoteNo: number, name: string, sourcePath: string | null = null) => {
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+  return sql`
+    INSERT INTO attachments (quote_id, file_name, content_type, size_bytes, content,
+                             original_quote, source_path)
+    SELECT id, ${name}, 'application/pdf', ${pdf.byteLength}, ${pdf},
+           ${sourcePath !== null}, ${sourcePath}
+    FROM quotes WHERE quote_no = ${quoteNo}
+  `;
+};
 const filesOf = (quoteNo: number) =>
-  Effect.gen(function* () {
-    const files = yield* rpc.listAttachments({ kind: "quote", key: String(quoteNo) });
-    return files.map((f) => f.fileName).sort();
-  });
+  Effect.map(rpc.listAttachments({ kind: "quote", key: String(quoteNo) }), (files) =>
+    files.map((file) => file.fileName).sort(),
+  );
 
 /** A quote for a new customer that has gone to them, with no approval in the way. */
 const sentQuote = Effect.gen(function* () {
-  yield* rpc.updateQuotingSettings({
-    settings: {
-      approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
-    },
-  });
-  const customerCode = (yield* fixtures.customer()) as CustomerCode;
+  yield* approvalRules();
+  const customerCode = yield* fixtures.customer();
   const { quoteNo } = yield* newQuote("partition", { customerCode });
   yield* markQuote(quoteNo, "sent");
   return { customerCode, quoteNo };
@@ -84,7 +75,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     const copy = yield* duplicateQuote(quoteNo);
     expect(yield* filesOf(copy.quoteNo)).toEqual(files);
     // Another customer's artwork is not theirs to have.
-    const other = (yield* fixtures.customer()) as CustomerCode;
+    const other = yield* fixtures.customer();
     const theirs = yield* duplicateQuote(quoteNo, { customerCode: other });
     expect(yield* filesOf(theirs.quoteNo)).toEqual([]);
   });
@@ -111,17 +102,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   test("sends an approved quote back for approval when its pallet price changes", function* () {
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-    yield* rpc.updateQuotingSettings({
-      settings: {
-        approval: {
-          required: "all",
-          approvers: [boss.email],
-          autoApproveUnder: 0,
-          minMarginPct: 0,
-        },
-      },
-    });
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    yield* approvalRules({ required: "all", approvers: [boss.email] });
+    const customerCode = yield* fixtures.customer();
     const { quoteNo } = yield* newQuote("partition", { customerCode }).pipe(as(rep));
     yield* saveQuote(quoteNo, { copy: { palletPrice: 12 } }).pipe(as(rep));
     yield* rpc.submitQuote({ quoteNo }).pipe(as(rep));
@@ -135,19 +117,10 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   test("asks for approval of a quote under the minimum margin, however small", function* () {
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-    const rules = (minMarginPct: number) =>
-      rpc.updateQuotingSettings({
-        settings: {
-          approval: {
-            required: "all",
-            approvers: [boss.email],
-            autoApproveUnder: 1_000_000,
-            minMarginPct,
-          },
-        },
-      });
+    const large = { required: "all", approvers: [boss.email], autoApproveUnder: 1_000_000 };
+    const rules = (minMarginPct: number) => approvalRules({ ...large, minMarginPct });
     yield* rules(0);
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    const customerCode = yield* fixtures.customer();
     const { quoteNo, breaks } = yield* newQuote("partition", { customerCode }).pipe(as(rep));
     const margins = breaks.map((b) => b.marginPct ?? 0);
     const needs = getQuote(quoteNo).pipe(Effect.map((q) => q.needsApproval));
@@ -172,15 +145,13 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
   });
 
   test("finds a quote by its die, its notes and, for who may see it, its contact", function* () {
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    const customerCode = yield* fixtures.customer();
     const word = zz("W");
-    const [contact] = yield* sql<{ id: number }>`
-      INSERT INTO contacts (customer_code, forename, surname)
-      VALUES (${customerCode}, 'Robin', ${`Q${word}`}) RETURNING id
-    `;
+    const robin = { customerCode, forename: "Robin", surname: `Q${word}` };
+    const contactId = yield* insert("contacts", robin);
     // A second one, so neither is picked for the quotes that name nobody.
-    yield* sql`INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'Other')`;
-    const byContact = yield* newQuote("slotted", { customerCode, contactId: contact!.id });
+    yield* insert("contacts", { customerCode, surname: "Other" });
+    const byContact = yield* newQuote("slotted", { customerCode, contactId });
     const byDie = yield* newQuote("custom", { customerCode });
     yield* saveQuote(byDie, { inputs: { ...(byDie.inputs as object), dieRef: `D${word}` } });
     const byNote = yield* newQuote("slotted", { customerCode });
@@ -198,11 +169,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
 
   test("tells the quoting people, and whoever logged a request, what happens to it", function* () {
     const { remindDue } = yield* QuoteRequestNotices;
-    yield* rpc.updateQuotingSettings({
-      settings: {
-        approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
-      },
-    });
+    yield* approvalRules();
     // Only the people made here.
     yield* sql`DELETE FROM staff_roles`;
     yield* sql`UPDATE quote_requests SET reminded_due_on = due_on`;
@@ -215,7 +182,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
         as(user),
         Effect.map((page) => page.notifications.map((n) => `${n.kind}: ${n.excerpt}`)),
       );
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    const customerCode = yield* fixtures.customer();
     const today = businessDate();
     const { requestNo } = yield* rpc
       .createQuoteRequest({ title: "ZZ tray", customerCode, dueOn: today })
@@ -265,7 +232,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     yield* sql`DELETE FROM quoting_rates_scheduled`;
     yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'kitting'`;
     const ratesKey = "kitting";
-    const customerCode = (yield* fixtures.customer()) as CustomerCode;
+    const customerCode = yield* fixtures.customer();
     const { quoteNo } = yield* newQuote("kitting", { customerCode });
     const saved = Effect.map(rpc.getQuotingSetup(), (s) => s.rates[ratesKey]);
     const table = { ...KITTING_DEFAULT_RATES, ratePerPerson: 60 };
@@ -280,18 +247,16 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     const [row] = mine(yield* impact({ value: table }));
     expect(row).toBeDefined();
 
-    yield* rpc.setQuotingRates({ ratesKey, value: table, seen: null, effectiveDate: first });
+    const rates = (value: object, more: { seen?: null; effectiveDate?: IsoDate }) =>
+      rpc.setQuotingRates({ ratesKey, value, ...more });
+    yield* rates(table, { seen: null, effectiveDate: first });
     expect(yield* saved).toBeUndefined();
-    yield* rpc
-      .setQuotingRates({
-        ratesKey,
-        value: { ...table, ratePerPerson: 61 },
-        effectiveDate: first,
-      })
-      .pipe(refusedAs("InvalidState"));
-    yield* rpc
-      .setQuotingRates({ ratesKey, value: KITTING_DEFAULT_RATES, effectiveDate: second })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* rates({ ...table, ratePerPerson: 61 }, { effectiveDate: first }).pipe(
+      refusedAs("InvalidState"),
+    );
+    yield* rates(KITTING_DEFAULT_RATES, { effectiveDate: second }).pipe(
+      refusedAs("ValidationFailed"),
+    );
     const [waiting] = yield* rpc.listScheduledQuotingRates({});
     expect(waiting).toMatchObject({
       ratesKey,
@@ -301,11 +266,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     expect(mine(yield* impact({ scheduledId: waiting!.id }))).toEqual([row]);
 
     // A margin saved meanwhile stays when the waiting labour rate goes in.
-    yield* rpc.setQuotingRates({
-      ratesKey,
-      value: { ...KITTING_DEFAULT_RATES, marginPct: 44 },
-      seen: null,
-    });
+    yield* rates({ ...KITTING_DEFAULT_RATES, marginPct: 44 }, { seen: null });
     const due = yield* DuePrices;
     yield* due.apply(inDays(9));
     expect(yield* saved).toMatchObject({ ratePerPerson: 30, marginPct: 44 });
@@ -317,11 +278,7 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     expect(mine(last)).toEqual([row]);
     yield* impact({}).pipe(asRoles(["purchasing"]), refusedAs("Forbidden"));
 
-    yield* rpc.setQuotingRates({
-      ratesKey,
-      value: { ...table, ratePerPerson: 70 },
-      effectiveDate: second,
-    });
+    yield* rates({ ...table, ratePerPerson: 70 }, { effectiveDate: second });
     const [next] = yield* rpc.listScheduledQuotingRates({});
     yield* rpc.cancelScheduledQuotingRates({ id: next!.id });
     expect(yield* rpc.listScheduledQuotingRates({})).toEqual([]);
@@ -332,12 +289,8 @@ layer(testLayer(Layer.mergeAll(RpcHandlers, DuePrices.live, QuoteRequestNotices.
     const supplierCode = yield* fixtures.supplier();
     const { quoteNo } = yield* newQuote("slotted");
     yield* attach(quoteNo, "zz-drawing.pdf");
-    const { requestNo } = yield* rpc.createSupplierRequest({
-      supplierCode,
-      description: "ZZ die",
-      breaks: [{ quantity: 1 }],
-      quoteNo,
-    });
+    const die = { supplierCode, description: "ZZ die", breaks: [{ quantity: 1 }] };
+    const { requestNo } = yield* rpc.createSupplierRequest({ ...die, quoteNo });
     const [file] = yield* rpc.listAttachments({ kind: "quote", key: String(quoteNo) });
     const record = { kind: "supplierRequest" as const, key: String(requestNo) };
     const copied = yield* rpc.copyAttachments({ ...record, ids: [file!.id] }).pipe(estimator);

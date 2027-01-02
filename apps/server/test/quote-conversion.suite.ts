@@ -30,6 +30,8 @@ import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { RollStockHandlers } from "../src/stock/rollStockHandlers.ts";
 import {
+  addBook,
+  bookOf,
   convertQuote,
   duplicateQuote,
   getQuote,
@@ -103,47 +105,30 @@ export const priceBook = (
   grade: string,
   supplierCode: string | null,
   byMsf: ReadonlyArray<readonly [from: number, perMSF: number]> = [[0, 100]],
-) =>
-  Effect.gen(function* () {
-    const code = zz("B");
-    const body = {
-      source: "ZZ test list",
-      tiers: byMsf.map(([minMsf], i) => ({ key: `t${i + 1}`, label: `From ${minMsf}`, minMsf })),
-      grades: [
-        {
-          id: "sw",
-          key: grade,
-          label: `${grade} SW`,
-          wall: "SW",
-          flutes: ["B", "C", "E"],
-          liner: "kraft",
-          top: "35",
-          mediums: 1,
-          prices: byMsf.map(([, perMSF]) => perMSF),
-        },
-        {
-          id: "dw",
-          key: grade,
-          label: `${grade} DW`,
-          wall: "DW",
-          flutes: ["BC", "EB"],
-          liner: "kraft",
-          top: "42",
-          mediums: 2,
-          prices: byMsf.map(([, perMSF]) => perMSF * 1.8),
-        },
-      ],
-      adders: [],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-    };
-    yield* sql`
-      INSERT INTO board_price_books (code, name, supplier_code, currency, body)
-      VALUES (${code}, ${`ZZ book ${code}`}, ${supplierCode}, 'CAD', ${JSON.stringify(body)}::jsonb)
-    `;
-    return code;
-  });
+) => {
+  const single = bookOf(
+    grade,
+    byMsf.map(([, perMSF]) => perMSF),
+  );
+  const [sw] = single.grades;
+  const body = {
+    ...single,
+    tiers: byMsf.map(([minMsf], i) => ({ key: `t${i + 1}`, label: `From ${minMsf}`, minMsf })),
+    grades: [
+      { ...sw!, flutes: ["B", "C", "E"] },
+      {
+        ...sw!,
+        id: "dw",
+        wall: "DW",
+        flutes: ["BC", "EB"],
+        top: "42",
+        mediums: 2,
+        prices: byMsf.map(([, perMSF]) => perMSF * 1.8),
+      },
+    ],
+  };
+  return addBook(body, { supplierCode });
+};
 
 /** A board material named `text` and the supplier materials for it. */
 export const material = (text: string, supplierCodes: ReadonlyArray<string>) =>
@@ -182,7 +167,7 @@ const pricedBoard = Effect.gen(function* () {
 });
 
 /** A `pricedBoard` RL One has the grade of, and buys from that mill. */
-const soldBoard = (flute = "C") =>
+export const soldBoard = (flute = "C") =>
   Effect.gen(function* () {
     const priced = yield* pricedBoard;
     const { materialId, supplierMaterialIds } = yield* material(`${priced.grade} ${flute}`, [
@@ -214,7 +199,7 @@ const boxesRates = sql<{ value: Record<string, unknown> }>`
   SELECT value FROM quoting_rates WHERE rates_key = 'boxes'
 `;
 
-const setRates = (ratesKey: string, rates: object) => sql`
+export const setRates = (ratesKey: string, rates: object) => sql`
   INSERT INTO quoting_rates (rates_key, value)
   VALUES (${ratesKey}, ${JSON.stringify(rates)}::jsonb)
   ON CONFLICT (rates_key) DO UPDATE SET value = excluded.value

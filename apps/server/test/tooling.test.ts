@@ -2,27 +2,34 @@ import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { VERSION_NAMES_TOOL } from "../src/tooling/toolingSql.ts";
-import { forbidden } from "./quoting-records.ts";
-import { newSpec } from "./records.ts";
-import { fixtures, insert, refusedAs, rpc, sql, suite, update, zz } from "./support.ts";
+import { archiveSpec, forbidden } from "./quoting-records.ts";
+import { jobWithoutSteps, newItem, newOperator, newSpec } from "./records.ts";
+import { fixtures, insert, refusedAs, rpc, sql, suite, zz } from "./support.ts";
+
+/** A die or plate on the register, under a new number unless `more` has one. */
+const newTool = (
+  kind: "die" | "plate",
+  more: Partial<Parameters<typeof rpc.createTooling>[0]> = {},
+) => rpc.createTooling({ kind, number: zz(kind === "die" ? "D" : "P"), ...more });
+
+/** A job of this part, as it stands; gives its number. */
+const jobFor = (partId: number, status: string, completedAt: unknown = null) =>
+  jobWithoutSteps(partId, { status, completedAt });
 
 suite("tooling RPCs", (it) => {
   it("adds a die, edits it and finds it by search and condition", function* () {
     const number = `${zz("D")}-0`;
-    const typed = {
-      kind: "die",
+    const typed = { dieType: "flatbed", numberUp: 2, location: "Shelf 3 B" } as const;
+    const size = { length16ths: 768, width16ths: 1280 };
+    const die = yield* newTool("die", {
       number,
-      dieType: "flatbed",
-      numberUp: 2,
-      location: "Shelf 3 B",
-    } as const;
-    const die = yield* rpc.createTooling({
       ...typed,
+      ...size,
       description: "  ZZ test RSC die ",
-      length16ths: 768,
-      width16ths: 1280,
     });
     expect(die).toMatchObject({
+      kind: "die",
+      number,
       ...typed,
       description: "ZZ test RSC die",
       colours: [],
@@ -49,32 +56,28 @@ suite("tooling RPCs", (it) => {
 
   it("refuses a number already in use, ignoring case, per kind", function* () {
     const number = zz("D");
-    yield* rpc.createTooling({ kind: "die", number });
-    yield* rpc
-      .createTooling({ kind: "die", number: number.toLowerCase() })
-      .pipe(refusedAs("AlreadyExists", { entity: "Die" }));
+    yield* newTool("die", { number });
+    yield* newTool("die", { number: number.toLowerCase() }).pipe(
+      refusedAs("AlreadyExists", { entity: "Die" }),
+    );
     // A plate may share a die's number.
-    const plate = yield* rpc.createTooling({ kind: "plate", number, colours: ["Black"] });
+    const plate = yield* newTool("plate", { number, colours: ["Black"] });
     expect(plate).toMatchObject({ kind: "plate", colours: ["Black"], dieType: null });
 
-    const other = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
+    const other = yield* newTool("plate");
     yield* rpc
       .updateTooling({ id: other.id, number })
       .pipe(refusedAs("AlreadyExists", { entity: "Printing plate" }));
   });
 
   it("keeps die fields off plates and colours off dies", function* () {
-    yield* rpc
-      .createTooling({ kind: "plate", number: zz("P"), dieType: "rotary" })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createTooling({ kind: "die", number: zz("D"), colours: ["Red"] })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* newTool("plate", { dieType: "rotary" }).pipe(refusedAs("ValidationFailed"));
+    yield* newTool("die", { colours: ["Red"] }).pipe(refusedAs("ValidationFailed"));
   });
 
   it("retires a tool, frees its number and puts it back in use", function* () {
     const number = zz("D");
-    const die = yield* rpc.createTooling({ kind: "die", number, conditionNote: "Fine" });
+    const die = yield* newTool("die", { number, conditionNote: "Fine" });
     const retired = yield* rpc.retireTooling({ id: die.id, note: "Rule broken, scrapped" });
     expect(retired).toMatchObject({ condition: "retired", conditionNote: "Rule broken, scrapped" });
     expect(retired.retiredOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -86,7 +89,7 @@ suite("tooling RPCs", (it) => {
     expect(retiredOnly.map((t) => t.id)).toEqual([die.id]);
 
     // A remade die takes the old number; the retired one can then not come back.
-    const remade = yield* rpc.createTooling({ kind: "die", number });
+    const remade = yield* newTool("die", { number });
     yield* rpc.updateTooling({ id: die.id, condition: "good" }).pipe(refusedAs("AlreadyExists"));
     yield* rpc.retireTooling({ id: remade.id });
     const reinstated = yield* rpc.updateTooling({ id: die.id, condition: "good" });
@@ -97,16 +100,11 @@ suite("tooling RPCs", (it) => {
 
   it("keeps a tool retired when a form opened before then is saved", function* () {
     const number = zz("D");
-    const opened = yield* rpc.createTooling({ kind: "die", number });
+    const opened = yield* newTool("die", { number });
     yield* rpc.retireTooling({ id: opened.id, note: "Rule broken, scrapped" });
-    yield* rpc
-      .updateTooling({
-        id: opened.id,
-        seenUpdatedAt: opened.updatedAt,
-        location: "Shelf 1",
-        condition: "good",
-      })
-      .pipe(refusedAs("InvalidState"));
+    const { id } = opened;
+    const before = { id, seenUpdatedAt: opened.updatedAt, location: "Shelf 1" };
+    yield* rpc.updateTooling({ ...before, condition: "good" }).pipe(refusedAs("InvalidState"));
     const [kept] = yield* rpc.listTooling({ search: number, includeRetired: true });
     expect(kept).toMatchObject({
       condition: "retired",
@@ -115,7 +113,7 @@ suite("tooling RPCs", (it) => {
     });
     // Opened retired, picking a condition puts it back.
     const back = yield* rpc.updateTooling({
-      id: opened.id,
+      id,
       seenUpdatedAt: kept!.updatedAt,
       condition: "worn",
     });
@@ -123,17 +121,12 @@ suite("tooling RPCs", (it) => {
   });
 
   it("lists the items whose current version names the die or plate", function* () {
-    const { customerCode: customer, ...first } = yield* newSpec();
-    const second = yield* fixtures.spec(customer);
     const dieNumber = zz("D");
     const plateNumber = zz("P");
-    yield* sql`
-      UPDATE spec_versions SET die_ref = ${` ${dieNumber.toLowerCase()} `},
-                               print_ref = ${plateNumber}
-      WHERE id IN (${first.specVersionId}, ${second.specVersionId})
-    `;
+    const version = { dieRef: ` ${dieNumber.toLowerCase()} `, printRef: plateNumber };
+    const first = yield* newSpec({ version });
     // An archived spec does not count.
-    yield* sql`UPDATE specs SET archived = true WHERE id = ${second.specId}`;
+    yield* archiveSpec(yield* newSpec({ customerCode: first.customerCode, version }));
 
     // Until it is on the register, it is listed as missing with the item that names it.
     const missing = (kind: "die" | "plate", number: string) =>
@@ -145,67 +138,51 @@ suite("tooling RPCs", (it) => {
     expect(yield* missing("die", dieNumber)).toMatchObject([{ specNos: [first.specNo] }]);
     expect(yield* missing("plate", dieNumber)).toEqual([]);
 
-    const die = yield* rpc.createTooling({ kind: "die", number: dieNumber });
+    const die = yield* newTool("die", { number: dieNumber });
     expect(die.specNos).toEqual([first.specNo]);
     expect(yield* missing("die", dieNumber)).toEqual([]);
     expect(yield* missing("plate", plateNumber)).toMatchObject([{ specNos: [first.specNo] }]);
-    const plate = yield* rpc.createTooling({ kind: "plate", number: plateNumber });
+    const plate = yield* newTool("plate", { number: plateNumber });
     expect(plate.specNos).toEqual([first.specNo]);
   });
 
   it("shows each item's customer, style and grade, and when a job last used the tool", function* () {
-    const customer = yield* fixtures.customer(zz("C"), { name: "ZZ Tooling Customer" });
-    const spec = yield* fixtures.spec(customer);
-    const { partId: boardPartId } = yield* fixtures.boardPart();
+    const { partId: stockBoardPartId } = yield* fixtures.boardPart();
     const dieNumber = zz("D");
-    yield* sql`
-      UPDATE spec_versions SET die_ref = ${dieNumber}, stock_board_part_id = ${boardPartId}
-      WHERE id = ${spec.specVersionId}
-    `;
+    const { customerCode, specNo, partId } = yield* newItem({
+      customer: { name: "ZZ Tooling Customer" },
+      version: { dieRef: dieNumber, stockBoardPartId },
+    });
 
-    const unused = yield* rpc.createTooling({ kind: "die", number: dieNumber });
+    const unused = yield* newTool("die", { number: dieNumber });
     expect(unused.lastUsedOn).toBeNull();
     expect(unused.specs).toEqual([
       expect.objectContaining({
-        specNo: spec.specNo,
-        customerCode: customer,
+        specNo,
+        customerCode,
         customerName: "ZZ Tooling Customer",
         styleNo: null,
       }),
     ]);
     expect(unused.specs[0]!.grade).toMatch(/^ZZ/);
 
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
-    const job = (status: string, completedAt: string | null) =>
-      sql<{ woNo: number }>`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
-        VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', ${status},
-                ${completedAt}::timestamptz)
-        RETURNING wo_no AS "woNo"
-      `.pipe(
-        Effect.orDie,
-        Effect.map((rows) => rows[0]!.woNo),
-      );
     // A completed job with no bookings counts by its completion date.
-    yield* job("complete", "2033-02-10T12:00:00Z");
+    yield* jobFor(partId, "complete", "2033-02-10T12:00:00Z");
+    const machineCode = yield* fixtures.machine();
+    const operatorCode = yield* newOperator;
+    const bookedJob = (status: string, bookedAt: string) =>
+      Effect.gen(function* () {
+        const woNo = yield* jobFor(partId, status);
+        const jobOperationId = yield* insert("job_operations", { woNo, seq: 10, machineCode });
+        const booked = { goodQty: 10, bookedAt, operatorCode };
+        yield* insert("production_bookings", { jobOperationId, ...booked });
+      });
     // A cancelled job never counts, whatever it booked.
-    const cancelled = yield* job("cancelled", null);
-    const machine = yield* fixtures.machine();
-    const operator = yield* fixtures.referenceCode("operator", "ZZOPT");
-    yield* insert("job_operations", { woNo: cancelled, seq: 10, machineCode: machine });
-    yield* sql`
-      INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
-      SELECT id, 10, '2033-09-01T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${cancelled}
-    `;
+    yield* bookedJob("cancelled", "2033-09-01T12:00:00Z");
     expect((yield* rpc.getTooling({ id: unused.id })).lastUsedOn).toBe("2033-02-10");
 
     // A booking on a running job of the tool's spec is a later use.
-    const running = yield* job("in_progress", null);
-    yield* insert("job_operations", { woNo: running, seq: 10, machineCode: machine });
-    yield* sql`
-      INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
-      SELECT id, 10, '2033-03-05T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${running}
-    `;
+    yield* bookedJob("in_progress", "2033-03-05T12:00:00Z");
     const [listed] = yield* rpc.listTooling({ kind: "die", search: dieNumber });
     expect(listed?.lastUsedOn).toBe("2033-03-05");
     // The completed job and the running one; not the cancelled one.
@@ -214,12 +191,7 @@ suite("tooling RPCs", (it) => {
 
   it("finds a die by its own size or by the inside size of an item it makes", function* () {
     const number = zz("D");
-    const die = yield* rpc.createTooling({
-      kind: "die",
-      number,
-      width16ths: 60 * 16,
-      length16ths: 40 * 16,
-    });
+    const die = yield* newTool("die", { number, width16ths: 60 * 16, length16ths: 40 * 16 });
     const finds = (...inches: ReadonlyArray<number>) =>
       rpc
         .listTooling({ kind: "die", search: number, size16ths: inches.map((i) => i * 16) })
@@ -231,8 +203,7 @@ suite("tooling RPCs", (it) => {
 
     // Its item is 12 × 10 × 8 inside.
     expect(yield* finds(12, 10)).toBe(false);
-    const spec = yield* newSpec();
-    yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`;
+    yield* newSpec({ version: { dieRef: number } });
     expect(yield* finds(10, 12)).toBe(true);
     expect(yield* finds(12, 10, 8)).toBe(true);
     expect(yield* finds(12, 10, 5)).toBe(false);
@@ -252,9 +223,8 @@ suite("tooling RPCs", (it) => {
   );
 
   it("lists dies nothing has run on for months, unless an open job needs them", function* () {
-    const { customerCode: customer, ...spec } = yield* newSpec();
     const number = zz("D");
-    const die = yield* rpc.createTooling({ kind: "die", number });
+    const die = yield* newTool("die", { number });
     const listed = (unusedMonths: number) =>
       rpc
         .listTooling({ kind: "die", search: number, unusedMonths })
@@ -264,42 +234,31 @@ suite("tooling RPCs", (it) => {
     yield* sql`UPDATE tooling SET created_at = now() - interval '5 years' WHERE id = ${die.id}`;
     expect(yield* listed(24)).toEqual([die.id]);
 
-    yield* sql`UPDATE spec_versions SET die_ref = ${number} WHERE id = ${spec.specVersionId}`;
-    const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
-    const job = (status: string, monthsAgo: number | null) =>
-      sql`
-        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
-        VALUES (next_number('sales_order'), ${partId}, 100, current_date, ${status},
-                now() - make_interval(months => ${monthsAgo}::int))
-      `;
-    yield* job("complete", 30);
+    const { partId } = yield* newItem({ version: { dieRef: number } });
+    const thirtyMonthsAgo = new Date();
+    thirtyMonthsAgo.setUTCMonth(thirtyMonthsAgo.getUTCMonth() - 30);
+    yield* jobFor(partId, "complete", thirtyMonthsAgo);
     expect(yield* listed(24)).toEqual([die.id]);
     expect(yield* listed(36)).toEqual([]);
     // A job still to run needs it.
-    yield* job("open", null);
+    yield* jobFor(partId, "open");
     expect(yield* listed(24)).toEqual([]);
   });
 
   it("finds the items and last use of a tool named with stray spaces and mixed case", function* () {
-    const customer = yield* fixtures.customer();
+    const customerCode = yield* fixtures.customer();
     // A die and a plate share the number: each is matched on its own reference only.
     const number = `${zz("T")}-Ab`;
-    const die = yield* rpc.createTooling({ kind: "die", number });
-    const plate = yield* rpc.createTooling({ kind: "plate", number });
+    const die = yield* newTool("die", { number });
+    const plate = yield* newTool("plate", { number });
 
     /** An item with these references and a job of it completed on `day`. */
     const item = (dieRef: string, printRef: string, day: string) =>
       Effect.gen(function* () {
-        const spec = yield* fixtures.spec(customer);
-        yield* update("spec_versions", { id: spec.specVersionId }, { dieRef, printRef });
-        const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
-        yield* sql`
-          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
-          VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', 'complete',
-                  ${`${day}T20:00:00Z`}::timestamptz)
-        `;
-        return spec.specNo;
-      }).pipe(Effect.orDie);
+        const { specNo, partId } = yield* newItem({ customerCode, version: { dieRef, printRef } });
+        yield* jobFor(partId, "complete", `${day}T20:00:00Z`);
+        return specNo;
+      });
     const dieItem = yield* item(`  ${number.toLowerCase()} `, "", "2033-02-10");
     const plateItem = yield* item("   ", ` ${number.toUpperCase()}   `, "2033-03-05");
     yield* item("", "  ", "2033-04-01");
@@ -350,38 +309,36 @@ suite("tooling RPCs", (it) => {
   });
 
   it("names a tool on an item and takes it off, and finds an item's tools", function* () {
-    const spec = yield* newSpec();
-    const die = yield* rpc.createTooling({ kind: "die", number: zz("D") });
-    const plate = yield* rpc.createTooling({ kind: "plate", number: zz("P") });
+    const { specNo, specVersionId } = yield* newSpec();
+    const die = yield* newTool("die");
+    const plate = yield* newTool("plate");
 
-    const linked = yield* rpc.linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: true });
-    expect(linked.specNos).toEqual([spec.specNo]);
-    yield* rpc.linkToolingSpec({ id: plate.id, specNo: spec.specNo, linked: true });
+    const link = (tool: { readonly id: number }, specNo: string, linked = true) =>
+      rpc.linkToolingSpec({ id: tool.id, specNo, linked });
+    const linked = yield* link(die, specNo);
+    expect(linked.specNos).toEqual([specNo]);
+    yield* link(plate, specNo);
     const [row] = yield* sql<{ dieRef: string; printRef: string }>`
       SELECT die_ref AS "dieRef", print_ref AS "printRef" FROM spec_versions
-      WHERE id = ${spec.specVersionId}
+      WHERE id = ${specVersionId}
     `;
     expect(row).toEqual({ dieRef: die.number, printRef: plate.number });
 
-    const tools = yield* rpc.listTooling({ specNo: spec.specNo });
+    const tools = yield* rpc.listTooling({ specNo });
     expect(tools.map((t) => t.id).sort()).toEqual([die.id, plate.id].sort());
 
     // Unlinking another tool leaves the item's reference alone.
-    const other = yield* rpc.createTooling({ kind: "die", number: zz("D") });
-    yield* rpc.linkToolingSpec({ id: other.id, specNo: spec.specNo, linked: false });
-    expect((yield* rpc.getTooling({ id: die.id })).specNos).toEqual([spec.specNo]);
+    const other = yield* newTool("die");
+    yield* link(other, specNo, false);
+    expect((yield* rpc.getTooling({ id: die.id })).specNos).toEqual([specNo]);
 
-    const unlinked = yield* rpc.linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: false });
+    const unlinked = yield* link(die, specNo, false);
     expect(unlinked.specNos).toEqual([]);
-    expect(yield* rpc.listTooling({ specNo: spec.specNo })).toHaveLength(1);
+    expect(yield* rpc.listTooling({ specNo })).toHaveLength(1);
 
-    yield* rpc
-      .linkToolingSpec({ id: die.id, specNo: "ZZ999999", linked: true })
-      .pipe(refusedAs("NotFound"));
+    yield* link(die, "ZZ999999").pipe(refusedAs("NotFound"));
     yield* rpc.retireTooling({ id: die.id });
-    yield* rpc
-      .linkToolingSpec({ id: die.id, specNo: spec.specNo, linked: true })
-      .pipe(refusedAs("InvalidState"));
+    yield* link(die, specNo).pipe(refusedAs("InvalidState"));
   });
 
   it("keeps die types: seeded, added, renamed, reordered and retired", function* () {
@@ -395,7 +352,7 @@ suite("tooling RPCs", (it) => {
     const renamed = yield* rpc.saveDieType({ code: added.code, name: `${name} B` });
     expect(renamed).toMatchObject({ code: added.code, name: `${name} B` });
 
-    const die = yield* rpc.createTooling({ kind: "die", number: zz("D"), dieType: added.code });
+    const die = yield* newTool("die", { dieType: added.code });
     expect(die).toMatchObject({ dieType: added.code, dieTypeName: `${name} B` });
     expect((yield* rpc.listDieTypes()).find((t) => t.code === added.code)?.dieCount).toBe(1);
 
@@ -410,15 +367,9 @@ suite("tooling RPCs", (it) => {
     // A die keeps a retired type, but no die can be given it.
     const kept = yield* rpc.updateTooling({ id: die.id, dieType: added.code, location: "ZZ" });
     expect(kept.dieType).toBe(added.code);
-    yield* rpc
-      .createTooling({ kind: "die", number: zz("D"), dieType: added.code })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createTooling({ kind: "die", number: zz("D"), dieType: "jumbo" })
-      .pipe(refusedAs("ValidationFailed"));
-    yield* rpc
-      .createTooling({ kind: "die", number: zz("D"), dieType: "zz_no_such_type" })
-      .pipe(refusedAs("ValidationFailed"));
+    yield* newTool("die", { dieType: added.code }).pipe(refusedAs("ValidationFailed"));
+    yield* newTool("die", { dieType: "jumbo" }).pipe(refusedAs("ValidationFailed"));
+    yield* newTool("die", { dieType: "zz_no_such_type" }).pipe(refusedAs("ValidationFailed"));
     const back = yield* rpc.setDieTypeRetired({ code: added.code, retired: false });
     expect(back.retired).toBe(false);
     yield* rpc.setDieTypeRetired({ code: added.code, retired: true });

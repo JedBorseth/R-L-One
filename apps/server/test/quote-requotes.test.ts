@@ -3,6 +3,7 @@ import type { CustomerCode, Quote, StaffUser } from "@rl-one/domain";
 import type { CalcResult } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import {
+  approvalRules,
   convertQuote,
   decideQuote,
   duplicateQuote,
@@ -20,9 +21,8 @@ import { as, fixtures, refusedAs, rpc, staffNamed, suite } from "./support.ts";
  * customer, the approver and the rep (docs/quoting.md).
  */
 
-const approval = (required: "all" | "off", approvers: ReadonlyArray<string> = []) => ({
-  approval: { required, approvers, autoApproveUnder: 0, minMarginPct: 20 },
-});
+/** Who must approve, as Setup has it: nobody unless `rules` says so, with a margin of 20% at least. */
+const setApproval = (rules: object = {}) => approvalRules({ minMarginPct: 20, ...rules });
 
 const oneTime = (quote: Quote) =>
   (quote.results as unknown as CalcResult).oneTime.map((c) => [c.kind, c.amount, c.status]);
@@ -57,7 +57,7 @@ suite("requotes and approvals", (it) => {
   const test = it.rolledBack;
 
   test("bills a die and plates once: a requote or copy of an ordered item says so", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const customerCode = yield* newCustomer;
     const quote = yield* withTooling(customerCode);
     expect(oneTime(quote).map(([kind, amount]) => [kind, amount])).toEqual([
@@ -94,7 +94,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("bills a die once when the requote was started before the original was ordered", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const quote = yield* withTooling(yield* newCustomer);
     const { quoteNo } = quote;
     const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
@@ -129,7 +129,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("sends and converts a requote nobody saved since without the paid die", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const quote = yield* withTooling(yield* newCustomer);
     const { quoteNo } = quote;
     const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
@@ -141,7 +141,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("bills the tooling again when the order that was to pay is cancelled", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const quote = yield* withTooling(yield* newCustomer);
     const { quoteNo } = quote;
     const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
@@ -175,7 +175,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("leaves a requote already ordered alone, and the cancelled order says who can bill", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const quote = yield* withTooling(yield* newCustomer);
     const { quoteNo } = quote;
     const breakSeq = quote.breaks.find((b) => b.quantity === 500)!.seq;
@@ -211,7 +211,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("keeps charging for a die set back to New", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const quote = yield* withTooling(yield* newCustomer);
     const { quoteNo } = quote;
     yield* markQuote(quoteNo, "sent");
@@ -236,7 +236,7 @@ suite("requotes and approvals", (it) => {
   test("never approves a quote with no board price without saying its margin is unknown", function* () {
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-    yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
+    yield* setApproval({ required: "all", approvers: [boss.email] });
     const customerCode = yield* newCustomer;
     const { quoteNo, inputs } = yield* newQuote("slotted", { customerCode }).pipe(as(rep));
     const saved = yield* saveQuote(quoteNo, {
@@ -265,7 +265,7 @@ suite("requotes and approvals", (it) => {
   });
 
   test("leaves the version the customer holds open until its requote is sent", function* () {
-    yield* rpc.updateQuotingSettings({ settings: approval("off") });
+    yield* setApproval();
     const { quoteNo } = yield* withTooling(yield* newCustomer);
     yield* markQuote(quoteNo, "sent");
     yield* requoteQuote(quoteNo, "pricing", { prices: "today" });
@@ -279,7 +279,7 @@ suite("requotes and approvals", (it) => {
     const rep = yield* staffNamed("ZZ Rep", ["sales"]);
     const pricer = yield* staffNamed("ZZ Pricer", ["estimating"]);
     const boss = yield* staffNamed("ZZ Boss", ["estimating"]);
-    yield* rpc.updateQuotingSettings({ settings: approval("all", [boss.email]) });
+    yield* setApproval({ required: "all", approvers: [boss.email] });
     const customerCode = yield* newCustomer;
     const { requestNo } = yield* rpc
       .createQuoteRequest({ title: "ZZ shipper", customerCode })
