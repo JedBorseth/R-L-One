@@ -6,6 +6,7 @@ import { InvalidState, IsoDate, NotFound, RowId } from "./Common.ts";
 import { MachineCode } from "./Estimating.ts";
 import { EtaPart } from "./ExpectedDelivery.ts";
 import { TimerKind } from "./Floor.ts";
+import { AT_LINE, LINE_SWITCH } from "./FloorProblem.ts";
 import { JobBoard } from "./JobBoard.ts";
 
 /**
@@ -60,16 +61,7 @@ export type SheetRequestLead = typeof SheetRequestLead.Type;
 export class SheetRequest extends Schema.Class<SheetRequest>("SheetRequest")({
   id: RowId,
   kind: SheetRequestKind,
-  /** The planning line's own: the tablet that asked. */
-  machineCode: Schema.String,
-  machineDescription: Schema.String,
-  /** On a line of several (the Jumbo's sizes); else the line's. */
-  stepMachineCode: Schema.NullOr(Schema.String),
-  operationId: Schema.NullOr(RowId),
-  woNo: Schema.NullOr(Schema.Int),
-  customerName: Schema.NullOr(Schema.String),
-  partNo: Schema.NullOr(Schema.String),
-  description: Schema.NullOr(Schema.String),
+  ...AT_LINE,
   /** Setup › Item flags. */
   flagIds: Schema.Array(RowId),
   /**
@@ -108,13 +100,9 @@ export class MachineSheetRequests extends Schema.Class<MachineSheetRequests>(
   requests: Schema.Array(SheetRequest),
 }) {}
 
-export class SheetRequestMachine extends Schema.Class<SheetRequestMachine>("SheetRequestMachine")({
-  machineCode: Schema.String,
-  description: Schema.String,
-  on: Schema.Boolean,
-  turnedOnAt: Schema.NullOr(Schema.Date),
-  turnedOnByName: Schema.NullOr(Schema.String),
-}) {}
+export class SheetRequestMachine extends Schema.Class<SheetRequestMachine>("SheetRequestMachine")(
+  LINE_SWITCH,
+) {}
 
 /** Purchasing › Expected deliveries. */
 export const BoardEta = Schema.Struct({

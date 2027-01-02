@@ -24,10 +24,7 @@ export const useSaid = () => {
   return { said, say: setSaid, clear: useCallback(() => setSaid(null), []) };
 };
 
-/**
- * Said under the list or the job, in a place of its own: a toast lay over the clock and Search,
- * or over the buttons, for as long as it was up.
- */
+/** Said in a place of its own: a toast lay over the clock, Search or the buttons. */
 export function SaidNotice({
   said,
   onDismiss,

@@ -1,4 +1,4 @@
-import type { PdfMade } from "@/components/pdf/kit/print-view";
+import type { MadePdf } from "@/components/pdf/pdf-view";
 import type * as FilesModule from "./pdf/production-pdf-files";
 
 /** The production paperwork PDFs: react-pdf and the documents load only when one is made. */
@@ -7,7 +7,7 @@ type Files = typeof FilesModule;
 
 const lazily =
   <Args extends ReadonlyArray<unknown>>(
-    pick: (files: Files) => (...args: Args) => Promise<PdfMade>,
+    pick: (files: Files) => (...args: Args) => Promise<MadePdf>,
   ) =>
   async (...args: Args) =>
     pick((await import("./pdf/render-production-pdf")).productionPdfFiles())(...args);

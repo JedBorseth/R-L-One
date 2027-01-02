@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   itemNumber,
   partitionEntryDesign,
@@ -8,25 +8,24 @@ import {
   specChanges,
 } from "@rl-one/domain";
 import { partitionSetsOnSheet } from "@rl-one/domain/quoting";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { fillsBox } from "@/lib/fills-box";
 import { formatInteger } from "@/lib/format";
 import { inchText } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { stockBoardSheetsAtom } from "@/rpc/board-decisions";
 import { productionKey } from "@/rpc/production";
 import { specsKey, updateSpecVersionMutation } from "@/rpc/specs";
+import { type SpecFormProps, specDialog } from "./spec-dialog";
 import { parseSixteenths, sixteenthsText } from "./spec-format";
 import { InPlaceNotice } from "./spec-in-place";
 
@@ -36,27 +35,11 @@ import { InPlaceNotice } from "./spec-in-place";
  * (domain `partitionEntryDesign`). The pieces follow the cells until typed over, and the
  * partitions a sheet are the most that fit it.
  */
-export function PartitionEntryDialog({
-  spec,
-  open,
-  onOpenChange,
-}: {
-  readonly spec: SpecDetail;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHead title="Partition pieces">
-          What the job sheet draws and the board is worked out from. All the pieces of a partition
-          are cut from one sheet here; quote the item again when each piece has its own.
-        </DialogHead>
-        {open && <PartitionEntryForm spec={spec} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const PartitionEntryDialog = specDialog(PartitionEntryForm, {
+  className: "max-h-[92dvh] overflow-y-auto sm:max-w-2xl",
+  title: "Partition pieces",
+  hint: "What the job sheet draws and the board is worked out from. All the pieces of a partition are cut from one sheet here; quote the item again when each piece has its own.",
+});
 
 const whole = (text: string, min: number) => {
   const n = Number(text.trim());
@@ -71,20 +54,18 @@ const inches = (text: string) => {
 const before = (spec: SpecDetail, after: SpecDesignPatch): SpecDesignPatch =>
   Object.fromEntries(Object.keys(after).map((k) => [k, spec[k as keyof SpecDesignPatch]]));
 
-function PartitionEntryForm({
-  spec,
-  onDone,
-}: {
-  readonly spec: SpecDetail;
-  readonly onDone: () => void;
-}) {
+function PartitionEntryForm({ spec, onDone }: SpecFormProps) {
   const id = useId();
   const { canCall } = useAccess();
-  const save = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
+  const { run, busy, error, refuse } = useSave(updateSpecVersionMutation, [
+    specsKey,
+    productionKey,
+  ]);
   const [seen] = useState(spec.revisions.design);
   const onFile = spec.partitionPieces;
   const long = onFile?.pieces.find((p) => p.key === "long");
   const short = onFile?.pieces.find((p) => p.key === "short");
+  const textOf = (n: number | undefined) => (n === undefined ? "" : String(n));
 
   const [along, setAlong] = useState(long ? String(long.slots + 1) : "");
   const [across, setAcross] = useState(short ? String(short.slots + 1) : "");
@@ -94,10 +75,10 @@ function PartitionEntryForm({
   const [height, setHeight] = useState(sixteenthsText(spec.depth16ths));
   /** Counts typed over the cells' own; "" follows the cells. */
   const [typed, setTyped] = useState({
-    longPer: long ? String(long.perUnit) : "",
-    longSlots: long ? String(long.slots) : "",
-    shortPer: short ? String(short.perUnit) : "",
-    shortSlots: short ? String(short.slots) : "",
+    longPer: textOf(long?.perUnit),
+    longSlots: textOf(long?.slots),
+    shortPer: textOf(short?.perUnit),
+    shortSlots: textOf(short?.slots),
   });
   const stockSheets = AsyncResult.getOrElse(
     useAtomValue(
@@ -110,10 +91,8 @@ function PartitionEntryForm({
   const stockSheet = stockSheets?.find((s) => s.partId === spec.stockBoardPartId);
   const [sheetW, setSheetW] = useState<string | null>(null);
   const [sheetL, setSheetL] = useState<string | null>(null);
-  const [perSheet, setPerSheet] = useState(onFile ? String(onFile.sheets[0]?.up ?? "") : "");
+  const [perSheet, setPerSheet] = useState(textOf(onFile?.sheets[0]?.up));
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   useDirtyDialog(touched);
 
@@ -201,31 +180,13 @@ function PartitionEntryForm({
   const quantity = spec.qtyBreaks[0]?.quantity ?? 0;
 
   const submit = async () => {
-    if (design === null) {
-      setError(problem);
-      return;
-    }
-    if (asks && reason.trim() === "") {
-      setError("Give a reason: the item has been ordered.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    const exit = await save({
-      payload: {
-        specNo: spec.specNo,
-        versionNo: spec.versionNo,
-        seen,
-        ...(asks ? { reason: reason.trim() } : {}),
-        ...design,
-      },
-      reactivityKeys: [specsKey, productionKey],
-    });
-    setPending(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Pieces saved on ${itemNumber(spec.specNo, spec.versionNo)}`);
-      onDone();
-    } else setError(describeExit(exit));
+    if (design === null) return refuse(problem);
+    if (asks && reason.trim() === "") return refuse("Give a reason: the item has been ordered.");
+    const { specNo, versionNo } = spec;
+    const why = asks ? { reason: reason.trim() } : {};
+    if (!(await run({ specNo, versionNo, seen, ...why, ...design }))) return;
+    toast.success(`Pieces saved on ${itemNumber(specNo, versionNo)}`);
+    onDone();
   };
 
   const count = (key: keyof typeof typed, label: string, follows: number | undefined) => (
@@ -234,7 +195,7 @@ function PartitionEntryForm({
       inputMode="numeric"
       autoComplete="off"
       className="w-20 text-right tabular"
-      placeholder={follows === undefined ? "" : String(follows)}
+      placeholder={textOf(follows)}
       value={typed[key]}
       onChange={(e) => setTyped((t) => ({ ...t, [key]: e.target.value }))}
     />
@@ -355,9 +316,9 @@ function PartitionEntryForm({
       <DialogButtons
         quiet
         onCancel={onDone}
-        locked={pending}
-        save={pending ? "Saving…" : "Save pieces"}
-        disabled={pending}
+        locked={busy}
+        save={busy ? "Saving…" : "Save pieces"}
+        disabled={busy}
       />
     </form>
   );

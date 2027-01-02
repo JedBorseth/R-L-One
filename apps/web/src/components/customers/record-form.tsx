@@ -42,6 +42,7 @@ interface FieldProps {
 
 interface LooseForm {
   readonly store: AppForm["store"];
+  readonly getFieldValue: (name: string) => unknown;
   readonly setFieldValue: (name: string, value: unknown) => void;
   readonly AppField: ComponentType<FieldProps & { readonly children: (field: Kit) => ReactNode }>;
 }

@@ -9,9 +9,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { invalid } from "../shared/refusals.ts";
-import { rowsAs } from "../shared/rows.ts";
+import { rowsOf } from "../shared/rows.ts";
 
-/** The design fields a partition's sheet count follows from. */
 const FOLLOWS: ReadonlyArray<keyof SpecDesignPatch> = [
   "partitionPieces",
   "stockBoardPartId",
@@ -25,7 +24,7 @@ const FOLLOWS: ReadonlyArray<keyof SpecDesignPatch> = [
   "numberOutChop2",
 ];
 
-const Row = Schema.Struct({
+const readRows = rowsOf({
   partition: SpecPartition,
   onStock: Schema.Boolean,
   stockDeckle: Schema.Int,
@@ -43,17 +42,14 @@ const Row = Schema.Struct({
   outDeckle2: Schema.Int,
   outChop2: Schema.Int,
 });
-const readRows = rowsAs(Row);
 
 const to16ths = (inches: number) => Math.round(inches * 16);
 const nearly = (a: number, b: number) => Math.abs(a - b) <= 1;
 
 /**
- * Keeps a partition's number out right after a write to its design: works it out from the piece
- * list on the item's own sheet (`partitionNumberOut`), so Board to order, a board decision, the
- * job sheet and the board to issue all count sheets of whole partitions, not one sheet a
- * partition. An item brought over from the old system holds its sheet as its blank; once it has
- * a piece list, that becomes its sheet and a long piece its blank.
+ * Works a partition's number out from its piece list on the item's own sheet
+ * (`partitionNumberOut`), so everything that counts board counts sheets of whole partitions, not
+ * one sheet each.
  */
 export const settlePartition = Effect.fn("settlePartition")(function* (
   sql: SqlClient.SqlClient,
@@ -106,7 +102,7 @@ export const settlePartition = Effect.fn("settlePartition")(function* (
   // No sheet on file: it is the blank times the number out, so that number stands.
   if (deckle <= 0 || chop <= 0) return;
 
-  // A number typed on the item; one that came with a list that names no sheet is only a default.
+  // One that came with a list that names no sheet is only a default.
   const askedFor = (key: string | undefined, typed: boolean, out: number) =>
     typed && !(listGiven && !p.sheets.some((s) => s.key === key)) ? out : undefined;
   const first: PartitionItemSheet = {
@@ -148,10 +144,11 @@ export const settlePartition = Effect.fn("settlePartition")(function* (
       partition_pieces: JSON.stringify(out.partition),
       number_out_deckle: outDeckle,
       number_out_chop: outChop,
-      ...(blankIsSheet ? { sheet_deckle_16ths: deckle, sheet_chop_16ths: chop } : {}),
-      ...(blankIsSheet || (listGiven && !blankIsPiece && input.blankWidth16ths === undefined)
-        ? { blank_width_16ths: firstW, blank_length_16ths: firstL }
-        : {}),
+      ...(blankIsSheet && { sheet_deckle_16ths: deckle, sheet_chop_16ths: chop }),
+      ...((blankIsSheet || (listGiven && !blankIsPiece && input.blankWidth16ths === undefined)) && {
+        blank_width_16ths: firstW,
+        blank_length_16ths: firstL,
+      }),
       // Cut together, a sheet's number out is whole partitions; apart, pieces of one kind.
       pieces_per_unit: keys[0] === "set" ? 1 : firstPiece.perUnit,
       ...(secondPiece && out.second
@@ -159,13 +156,11 @@ export const settlePartition = Effect.fn("settlePartition")(function* (
             pieces2_per_unit: secondPiece.perUnit,
             number_out_deckle2: rowsFor([v.outDeckle2, v.outChop2], out.second)[0],
             number_out_chop2: rowsFor([v.outDeckle2, v.outChop2], out.second)[1],
-            ...(own2 ? {} : { sheet2_deckle_16ths: deckle, sheet2_chop_16ths: chop }),
-            ...(isPiece(v.blank2Width, v.blank2Length, secondPiece)
-              ? {}
-              : {
-                  blank2_width_16ths: pieceSize(secondPiece)[0],
-                  blank2_length_16ths: pieceSize(secondPiece)[1],
-                }),
+            ...(!own2 && { sheet2_deckle_16ths: deckle, sheet2_chop_16ths: chop }),
+            ...(!isPiece(v.blank2Width, v.blank2Length, secondPiece) && {
+              blank2_width_16ths: pieceSize(secondPiece)[0],
+              blank2_length_16ths: pieceSize(secondPiece)[1],
+            }),
           }
         : {
             pieces2_per_unit: 0,

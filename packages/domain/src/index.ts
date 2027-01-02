@@ -3,6 +3,7 @@ export * from "./AcknowledgementChanges.ts";
 export * from "./AiConversion.ts";
 export * from "./Attachment.ts";
 export * from "./Auth.ts";
+export * from "./Base64.ts";
 export * from "./BoardCombination.ts";
 export * from "./BoardDecision.ts";
 export * from "./BoardGrades.ts";

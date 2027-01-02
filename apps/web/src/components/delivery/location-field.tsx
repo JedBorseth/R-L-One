@@ -26,8 +26,7 @@ export const LocationText = Schema.String.check(
 );
 
 /**
- * Why a pasted link gave no place. Google's Share button gives a short link with no place in it, so
- * that one is opened first and copied from the address bar.
+ * Why a pasted link gave no place. Google's Share button gives a short link with no place in it.
  */
 export const locationHelp = (text: string) =>
   /goo\.gl/i.test(text)
@@ -69,9 +68,8 @@ export const movedPin = (
     : { location: value.location === opened.location ? null : locationOf(value.location) };
 
 /**
- * Where a ship-to (or the plant) is: paste a Google Maps link or type "lat, lng". Trip
- * planning measures distances from it; RL One calls no map service. In a form with the address, it
- * says when the place is still the old address's: saving clears it, unless staff keep it.
+ * Where a ship-to (or the plant) is. In a form with the address, it says when the place is still
+ * the old address's: saving clears it, unless staff keep it.
  */
 export function LocationField({ label = "Location on the map" }: { readonly label?: string }) {
   const field = useFieldContext<string>();

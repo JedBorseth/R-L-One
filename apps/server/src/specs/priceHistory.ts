@@ -8,14 +8,12 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { rowsAs } from "../shared/rows.ts";
 
 const readHistory = rowsAs(SpecPriceHistoryRow);
-/** The rows `priceHistoryJson` selects. */
 export const decodeJsonPriceHistory = decodeJsonRows(SpecPriceHistoryRow);
 
 const COLUMNS = `h.priced_on::text AS "pricedOn", h.quantity, h.price::float8 AS price,
   h.price_unit_code AS "priceUnitCode", h.currency_code AS "currencyCode",
   h.increase_pct::float8 AS "increasePct", h.source`;
 
-/** An old quote's prices as a JSON column, for the statement that reads the quote. */
 export const priceHistoryJson = (quoteId: string) =>
   jsonRows(
     `SELECT ${COLUMNS} FROM spec_price_history h WHERE h.quote_id = ${quoteId}`,
@@ -23,14 +21,10 @@ export const priceHistoryJson = (quoteId: string) =>
   );
 
 /**
- * The prices an item was given at, with `lastPricedOf` them. Three sources, read where each is
- * kept, so undoing an increase or deleting a quote takes its prices with it:
- *  - `spec_price_history`: the dated prices of old quote letters;
- *  - `quote_sends`: every quote of the item sent from RL One, on the quote's date;
- *  - `price_increase_changes`: the prices each applied customer increase (a price letter) put on
- *    the item, on the date it takes effect. A date still to come does not count yet.
- * Where two give a price for the same day and quantity, the quote sent last wins, then the
- * increase, then the letter.
+ * Three sources, read where each is kept, so undoing an increase or deleting a quote takes its
+ * prices with it: the dated prices of old quote letters, every quote sent from RL One, and each
+ * applied customer increase from the day it takes effect. For the same day and quantity the quote
+ * sent last wins, then the increase, then the letter.
  */
 export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
   sql: SqlClient.SqlClient,
@@ -79,9 +73,8 @@ export const priceHistoryOf = Effect.fn("priceHistoryOf")(function* (
 });
 
 /**
- * The latest date's prices of a history (oldest date first, then by quantity), with the
- * customer's increases since (`compoundedSince`, as the last order). A USD price stays
- * USD. Null for an empty history.
+ * The latest date's prices, with the customer's increases since (`compoundedSince`, as the last
+ * order). A USD price stays USD.
  */
 export const lastPricedOf = (
   rows: ReadonlyArray<SpecPriceHistoryRow>,

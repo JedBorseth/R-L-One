@@ -15,14 +15,10 @@ import { canOpen, staffWhere } from "../notifications/recipients.ts";
 export const designerIds = (sql: SqlClient.SqlClient) =>
   sql`SELECT user_id FROM staff_roles WHERE role IN ${sql.in(OUTSIDE_ROLES)}`;
 
-/** The ids of whoever sent request `key`. */
 export const requesterId = (sql: SqlClient.SqlClient, key: string) =>
   sql`SELECT created_by FROM design_requests WHERE id = ${Number(key)}`;
 
-/**
- * Design requests on the bell (docs/notifications.md, "Design requests"). Only the latest news of
- * a request stays unread, so ten changes are not ten notices.
- */
+/** Only the latest news of a request stays unread, so ten changes are not ten notices. */
 export class DesignRequestNotices extends Context.Service<DesignRequestNotices>()(
   "rl-one/design-requests/DesignRequestNotices",
   {
@@ -66,7 +62,6 @@ export class DesignRequestNotices extends Context.Service<DesignRequestNotices>(
       });
 
       return {
-        /** Tells the designers `what` happened, unless they did it. Joins the transaction. */
         tellDesigners: (request: DesignRequest, what: string) =>
           tell(request, what, designerIds(sql)),
         /** Tells everyone on the request: the designers, who sent it, and who commented or watches. */

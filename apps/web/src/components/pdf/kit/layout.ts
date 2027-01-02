@@ -103,6 +103,7 @@ export const readPages = (doc: LaidOutNode): ReadonlyArray<PageLayout> =>
 /** A document's PDF and its pages, as react-pdf set them. */
 export interface Rendered {
   readonly blob: Blob;
+  readonly pageCount: number;
   readonly pages: ReadonlyArray<PageLayout>;
 }
 
@@ -111,15 +112,16 @@ export interface Rendered {
  * `PdfDocument`.
  */
 export const renderPdf = async (doc: (onLayout: OnLayout) => ReactElement): Promise<Rendered> => {
-  let pages: ReadonlyArray<PageLayout> | null = null;
+  const layouts: Array<ReadonlyArray<PageLayout>> = [];
   const made = pdf(
     doc((layout) => {
-      pages = readPages(layout);
+      layouts.push(readPages(layout));
     }) as Parameters<typeof pdf>[0],
   );
   const { document } = made.container as { readonly document: Parameters<typeof makePrintable>[0] };
   makePrintable(document);
   const blob = await made.toBlob();
-  if (pages === null) throw new Error("The PDF document was not given onLayout");
-  return { blob, pages };
+  const pages = layouts.at(-1);
+  if (pages === undefined) throw new Error("The PDF document was not given onLayout");
+  return { blob, pages, pageCount: pages.length };
 };

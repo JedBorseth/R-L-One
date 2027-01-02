@@ -1,9 +1,8 @@
-import { num, numOr } from "../common.ts";
+import { isRecord, num, numOr, round3 as r3 } from "../common.ts";
 
 /** Small helpers the quote types in this folder share. */
 
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+export { isRecord, r3 };
 
 /** `v`, or an empty record when it is anything else. */
 export const recordOf = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
@@ -45,7 +44,6 @@ export const flagIf = <K extends string>(
 export const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 
 /** To 0.001 (an exact half goes up, unlike `round`). */
-export const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Whole pieces along a span. */
 export const fit = (span: number, piece: number) =>

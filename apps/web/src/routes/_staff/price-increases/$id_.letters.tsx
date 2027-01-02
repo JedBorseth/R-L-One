@@ -12,7 +12,7 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
-import { usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { usePdfViewer } from "@/components/pdf/pdf-view";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import {
   EmailLettersButton,

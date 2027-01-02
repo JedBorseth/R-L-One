@@ -2,8 +2,8 @@ import type { JobStep } from "@rl-one/domain";
 
 /**
  * A job's step in words, for every screen and printed list that shows one. The server decides
- * which step is current (domain `JobStep`); this only says it. All of them say nothing for a
- * job of one step, which is always the one to run.
+ * which step is current (domain `JobStep`). All say nothing for a job of one step, which is always
+ * the one to run.
  */
 
 /** The step, when its job has more than one. */
@@ -31,10 +31,7 @@ export const stepStatus = (step: JobStep): string => {
   }
 };
 
-/**
- * `stepStatus` for a narrow column, beside a tooltip that says it whole: "Current", "After JLP".
- * The number of the step it waits for is left to the tooltip.
- */
+/** For a narrow column, beside a tooltip that says it whole: "Current", "After JLP". */
 export const stepStatusShort = (step: JobStep): string => {
   if (step.state === "current") return "Current";
   return step.state === "later" && step.waitsFor !== null

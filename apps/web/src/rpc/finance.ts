@@ -2,21 +2,20 @@ import type { InvoiceExportPayload, IsoDate, SalesByRepPayload } from "@rl-one/d
 import { wholeListAtom } from "@/lib/paged-list";
 import { invoicesKey } from "@/rpc/invoices";
 import { purchasingKey } from "@/rpc/purchasing";
-import { keys, RlOneClient } from "@/rpc-client";
+import { keys, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the finance routines: the accounting calendar and period end, credit-check
- * overrides, amending issued invoices and the invoice export (docs/finance.md).
- */
+/** Finance routines (docs/finance.md). */
 
 export const calendarKey = "accountingCalendar";
 export const creditOverridesKey = "creditOverrides";
 export const amendmentsKey = (invoiceNo: number) => `invoiceAmendments:${invoiceNo}`;
 
 /** Issuing, posting and supplier invoices change the counts of what a period has left to do. */
-export const accountingCalendarAtom = RlOneClient.query("getAccountingCalendar", undefined, {
-  reactivityKeys: [calendarKey, invoicesKey, purchasingKey],
-});
+export const accountingCalendarAtom = queriesOf(
+  calendarKey,
+  invoicesKey,
+  purchasingKey,
+)("getAccountingCalendar");
 
 export const createAccountingYearMutation = RlOneClient.mutation("createAccountingYear");
 export const updateAccountingYearMutation = RlOneClient.mutation("updateAccountingYear");
@@ -29,58 +28,43 @@ export const exportInvoiceLinesLookup = RlOneClient.lookup("exportInvoiceLines")
 
 /** What those lines come to by day, account and tax code, and the documents to look at first. */
 export const postingTotalsAtom = (payload: InvoiceExportPayload) =>
-  RlOneClient.query("getPostingTotals", payload, { reactivityKeys: [invoicesKey] });
+  queriesOf(invoicesKey)("getPostingTotals", payload);
 
 /** What accounting was given and what of it changed since: both sides' documents. */
-export const accountingExportsAtom = RlOneClient.query(
+export const accountingExportsAtom = queriesOf(invoicesKey, purchasingKey)(
   "listAccountingExports",
   { limit: 100 },
-  { reactivityKeys: [invoicesKey, purchasingKey] },
 );
 
-/** GST, PST and the other taxes charged on invoices dated in a filing period. */
 export const salesTaxAtom = (from: IsoDate, to: IsoDate) =>
-  RlOneClient.query(
-    "getSalesTaxSummary",
-    { from, to },
-    {
-      reactivityKeys: [invoicesKey, purchasingKey],
-    },
-  );
+  queriesOf(invoicesKey, purchasingKey)("getSalesTaxSummary", { from, to });
 
 export const incomeAccountRulesKey = "incomeAccountRules";
 /** Which income account each style, and each line that is not an item, is charged to. */
-export const incomeAccountRulesAtom = RlOneClient.query("listIncomeAccountRules", undefined, {
-  reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
-});
+export const incomeAccountRulesAtom = queriesOf(
+  incomeAccountRulesKey,
+  keys.referenceCodes,
+)("listIncomeAccountRules");
 export const setIncomeAccountRuleAtom = RlOneClient.mutation("setIncomeAccountRule");
 /** Items and stock parts with accounts of their own, those unlike their style's first. */
-export const itemAccountsAtom = RlOneClient.query("listItemAccounts", undefined, {
-  reactivityKeys: [incomeAccountRulesKey, keys.referenceCodes],
-});
+export const itemAccountsAtom = queriesOf(
+  incomeAccountRulesKey,
+  keys.referenceCodes,
+)("listItemAccounts");
 export const setItemAccountsAtom = RlOneClient.mutation("setItemAccounts");
-/** Void invoice and credit note numbers dated from/to, with why. */
 export const voidInvoicesAtom = (range: { readonly from?: IsoDate; readonly to?: IsoDate }) =>
-  RlOneClient.query("listVoidInvoices", range, { reactivityKeys: [invoicesKey] });
+  queriesOf(invoicesKey)("listVoidInvoices", range);
 
 /** Sales by rep changes with the invoices, a rep's name or percentage, and the words left out. */
 export const commissionSettingsKey = "commissionSettings";
 export const salesByRepQuery = (input: SalesByRepPayload) =>
-  RlOneClient.query("salesByRep", input, {
-    reactivityKeys: [invoicesKey, keys.referenceCodes, commissionSettingsKey],
-  });
-export const commissionSettingsAtom = RlOneClient.query("getCommissionSettings", undefined, {
-  reactivityKeys: [commissionSettingsKey],
-});
+  queriesOf(invoicesKey, keys.referenceCodes, commissionSettingsKey)("salesByRep", input);
+export const commissionSettingsAtom = queriesOf(commissionSettingsKey)("getCommissionSettings");
 export const setCommissionSettingsMutation = RlOneClient.mutation("setCommissionSettings");
 
 export const amendIssuedInvoiceMutation = RlOneClient.mutation("amendIssuedInvoice");
 export const invoiceAmendmentsAtom = (invoiceNo: number) =>
-  RlOneClient.query(
-    "listInvoiceAmendments",
-    { invoiceNo },
-    { reactivityKeys: [invoicesKey, amendmentsKey(invoiceNo)] },
-  );
+  queriesOf(invoicesKey, amendmentsKey(invoiceNo))("listInvoiceAmendments", { invoiceNo });
 
 export const creditOverridesAtom = (customerCode?: string) =>
   wholeListAtom("pageCreditOverrides", customerCode ? { customerCode } : {}, {
@@ -88,13 +72,8 @@ export const creditOverridesAtom = (customerCode?: string) =>
     rowKey: (override) => override.id,
   });
 
-/** The customer's unused overrides, for order entry and despatch. */
 export const openCreditOverridesAtom = (customerCode: string) =>
-  RlOneClient.query(
-    "listCreditOverrides",
-    { customerCode, status: "open" },
-    { reactivityKeys: [creditOverridesKey] },
-  );
+  queriesOf(creditOverridesKey)("listCreditOverrides", { customerCode, status: "open" });
 
 export const createCreditOverrideMutation = RlOneClient.mutation("createCreditOverride");
 export const cancelCreditOverrideMutation = RlOneClient.mutation("cancelCreditOverride");

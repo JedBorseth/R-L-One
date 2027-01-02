@@ -1,15 +1,13 @@
 /** Where the browser's PostHog calls go: same-origin, so ad blockers leave them alone. */
 export const INGEST_PATH = "/ingest";
 
-/** PostHog's US cloud, where the project lives: events, and the SDK's own scripts. */
 const API_HOST = "https://us.i.posthog.com";
 const ASSET_HOST = "https://us-assets.i.posthog.com";
 
 /**
- * Passes a browser's PostHog call (`/ingest/…`) on to PostHog (docs/analytics.md). The browser
- * then only ever talks to RL One. Cookies stay behind: PostHog needs none of RL One's, least of
- * all the session. The person's address goes on as `X-Forwarded-For`, which PostHog uses for
- * the rough location it shows, as it would if the browser called it directly.
+ * Passes a browser's PostHog call on (docs/analytics.md). Cookies stay behind: PostHog needs none
+ * of RL One's, least of all the session. The address goes on as `X-Forwarded-For`, for the rough
+ * location it shows.
  */
 export const forwardToPostHog = async (request: Request): Promise<Response> => {
   const url = new URL(request.url);

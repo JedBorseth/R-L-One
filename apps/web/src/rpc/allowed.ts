@@ -7,13 +7,8 @@ const notAllowedAtom: Atom.Atom<AsyncResult.AsyncResult<null, never>> = Atom.mak
 );
 
 /**
- * `query()` when the user may call its RPC (`allowed`, from `useAccess().canCall`), else an
- * atom that succeeds with `null`, so a screen can always call `useAtomValue` and leave out
- * the panel the user can't see instead of showing a `Forbidden` error.
- *
- * ```tsx
- * const orders = useAtomValue(queryIf(canCall("listSalesOrders"), () => ordersAtom));
- * ```
+ * `query()` when the user may call its RPC (`allowed`, from `useAccess().canCall`), else an atom
+ * that succeeds with `null`, so a screen leaves out the panel instead of showing `Forbidden`.
  */
 export const queryIf = <A, E>(
   allowed: boolean,

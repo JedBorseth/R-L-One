@@ -1,4 +1,4 @@
-import { BUSINESS_TIME_ZONE, CurrentUser } from "@rl-one/domain";
+import { BUSINESS_TIME_ZONE, CurrentUser, type StaffUser } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,6 +12,7 @@ import {
 import { canOpen, staffWhere } from "../notifications/recipients.ts";
 import { dayName } from "../notifications/TaskNotices.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
+import { atomic, rowsOf } from "../shared/rows.ts";
 import {
   type ApprovalRules,
   approversUnder,
@@ -19,28 +20,22 @@ import {
   readApprovalRules,
 } from "./approval.ts";
 
-/** What the notices say of a quote. */
 interface NoticeQuote {
   readonly quoteNo: number;
   readonly reference: string;
   readonly customerName: string | null;
 }
 
-const WaitingRow = Schema.Struct({
+const readWaiting = rowsOf({
   quoteNo: Schema.Int,
   reference: Schema.String,
   customerName: Schema.NullOr(Schema.String),
   submittedOn: Schema.String,
 });
-const decodeWaiting = Schema.decodeUnknownEffect(Schema.Array(WaitingRow));
-const decodeUsers = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ userId: Schema.String })),
-);
+const readUsers = rowsOf({ userId: Schema.String });
 
-/** The most quotes a reminder names. */
 const NAMED = 4;
 
-/** Quotes → Needs my approval. */
 const QUEUE_PATH = "/quotes?tab=approval";
 
 const recordOf = (quote: NoticeQuote) => ({
@@ -51,11 +46,25 @@ const recordOf = (quote: NoticeQuote) => ({
   commentId: null,
 });
 
+const noticesFrom = (
+  user: StaffUser,
+  quote: NoticeQuote,
+  kind: "approval" | "request",
+  people: ReadonlyArray<{ readonly id: string }>,
+  what: string,
+) =>
+  people.map((person) => ({
+    ...recordOf(quote),
+    userId: person.id,
+    kind,
+    actorId: user.id,
+    actorName: user.name || user.email,
+    excerpt: excerptOf(what),
+  }));
+
 /**
- * Quote approvals on the bell (docs/notifications.md, "Quote approvals"): the approvers hear of
- * a quote submitted to them, and each working morning of those still waiting; whoever wrote,
- * priced or submitted it hears the answer. A quote that leaves approval, or gets an answer,
- * takes its unread notices back (`quote_approval_notices_follow`, in the database).
+ * docs/notifications.md, "Quote approvals". A quote that leaves approval, or gets an answer, takes
+ * its unread notices back (`quote_approval_notices_follow`, in the database).
  */
 export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
   "rl-one/quoting/ApprovalNotices",
@@ -68,29 +77,15 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
       const waitedFor = (rules: ApprovalRules) =>
         rules.approvers.length === 0 ? Effect.succeed([]) : approversUnder(sql, rules);
 
-      /** Tells everyone who can approve `quote` that the signed-in user submitted it. */
       const submitted = Effect.fn("ApprovalNotices.submitted")(function* (
         quote: NoticeQuote,
         rules: ApprovalRules,
         note: string,
       ) {
         const user = yield* CurrentUser;
-        const name = user.name || user.email;
-        const people = yield* waitedFor(rules);
-        yield* notifications.notify(
-          people
-            .filter((person) => person.id !== user.id)
-            .map((person) => ({
-              ...recordOf(quote),
-              userId: person.id,
-              kind: "approval",
-              actorId: user.id,
-              actorName: name,
-              excerpt: excerptOf(
-                `${name} submitted it for your approval${note ? `: ${note}` : ""}`,
-              ),
-            })),
-        );
+        const people = (yield* waitedFor(rules)).filter((person) => person.id !== user.id);
+        const what = `${user.name || user.email} submitted it for your approval${note ? `: ${note}` : ""}`;
+        yield* notifications.notify(noticesFrom(user, quote, "approval", people, what));
       });
 
       const tell = Effect.fn("ApprovalNotices.tell")(function* (
@@ -103,30 +98,14 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
         const ids = [...new Set(people)].filter((id) => id !== null && id !== user.id);
         if (ids.length === 0) return;
         const staff = yield* staffWhere(sql, sql`u.id IN ${sql.in(ids)}`);
-        yield* notifications.notify(
-          staff
-            .filter((person) => canOpen("quote", person))
-            .map((person) => ({
-              ...recordOf(quote),
-              userId: person.id,
-              kind,
-              actorId: user.id,
-              actorName: user.name || user.email,
-              excerpt: excerptOf(what),
-            })),
-        );
+        const openers = staff.filter((person) => canOpen("quote", person));
+        yield* notifications.notify(noticesFrom(user, quote, kind, openers, what));
       });
 
-      /**
-       * Tells `people` (user ids; repeats and nulls are fine) what became of their quote's
-       * approval: "Approved by ZZ Mike". Not the signed-in user, nor anyone who can't open quotes.
-       */
+      /** Not the signed-in user, nor anyone who can't open quotes. */
       const answered = (quote: NoticeQuote, people: ReadonlyArray<string | null>, what: string) =>
         tell("approval", quote, people, what);
-      /**
-       * Tells whoever logged the request `quote` answers that a colleague has priced it. News of
-       * its own, not of the approval: submitting or approving the quote doesn't take it back.
-       */
+      /** News of its own: submitting or approving the quote doesn't take it back. */
       const priced = (quote: NoticeQuote, asker: string | null, what: string) =>
         tell("request", quote, [asker], what);
 
@@ -136,10 +115,7 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
       /** The reminders: nobody's doing, unlike a submission or an answer. */
       const reminders = sql`n.kind = 'approval' AND n.actor_id IS NULL`;
 
-      /**
-       * Reminds each approver, once a day, of the quotes submitted before today that still wait:
-       * one notification for them all, in place of the last one they did not read.
-       */
+      /** One notification for them all, in place of the last one they did not read. */
       const remindWaiting = Effect.gen(function* () {
         // One run at a time, so two at once can't both remind.
         yield* sql`SELECT pg_advisory_xact_lock(hashtext('quote_approval.reminders'))`;
@@ -161,15 +137,15 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
           WHERE q.approval_status = 'submitted' AND ${needsApprovalSql(sql, rules)}
             AND ${dayOf("s.at")} < ${today}
           ORDER BY s.at, q.id
-        `.pipe(Effect.flatMap(decodeWaiting));
-        const oldest = waiting[0];
+        `.pipe(readWaiting);
+        const [oldest] = waiting;
         if (oldest === undefined) return { reminded: 0 };
         // A retried run sends nothing twice.
         const told = new Set(
           (yield* sql`
             SELECT n.user_id AS "userId" FROM notifications n
             WHERE ${reminders} AND ${dayOf("n.created_at")} = ${today}
-          `.pipe(Effect.flatMap(decodeUsers))).map((row) => row.userId),
+          `.pipe(readUsers)).map((row) => row.userId),
         );
         const people = (yield* waitedFor(rules)).filter((person) => !told.has(person.id));
         const names = waiting
@@ -179,9 +155,8 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
         const since = `Waiting for your approval since ${dayName(oldest.submittedOn)}`;
         const notice =
           waiting.length === 1
-            ? { ...recordOf(oldest), excerpt: since }
+            ? { excerpt: since }
             : {
-                ...recordOf(oldest),
                 recordLabel: `${waiting.length} quotes`,
                 path: QUEUE_PATH,
                 excerpt: excerptOf(
@@ -193,6 +168,7 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
         yield* notifications.notify(
           people.map(
             (person): NewNotification => ({
+              ...recordOf(oldest),
               ...notice,
               userId: person.id,
               kind: "approval",
@@ -202,12 +178,7 @@ export class ApprovalNotices extends Context.Service<ApprovalNotices>()(
           ),
         );
         return { reminded: people.length };
-      }).pipe(
-        sql.withTransaction,
-        Effect.orDie,
-        runAfterCommit,
-        Effect.withSpan("ApprovalNotices.remindWaiting"),
-      );
+      }).pipe(atomic(sql), runAfterCommit, Effect.withSpan("ApprovalNotices.remindWaiting"));
 
       return { submitted, answered, priced, remindWaiting };
     }),

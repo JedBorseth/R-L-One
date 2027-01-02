@@ -2,13 +2,11 @@
 export type JobStep = "print" | "issue" | "book" | "stock" | "ship" | "complete";
 
 export interface JobProgress {
-  /** Open or in progress. */
   readonly outstanding: boolean;
   readonly sheetPrinted: boolean;
   /** Something has been booked on the job, so it is on the floor whatever its sheet says. */
   readonly started: boolean;
   readonly boardMissing: boolean;
-  /** A route step still to do. */
   readonly stepsLeft: boolean;
   /** Made and not booked to stock yet, or for a kit job, kits still to assemble. */
   readonly stockWaiting: boolean;
@@ -19,8 +17,8 @@ export interface JobProgress {
 }
 
 /**
- * The next step of a job, of those the viewer `may` do; null when nothing is waiting. In the
- * order the work goes: sheet, board, production, stock, shipping, completing.
+ * Of the steps the viewer `may` do, in the order the work goes: sheet, board, production, stock,
+ * shipping, completing. Null when nothing is waiting.
  */
 export const nextJobStep = (
   job: JobProgress,

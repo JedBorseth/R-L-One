@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
+import { bestFirst } from "@/lib/best-match";
 import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
@@ -52,13 +53,6 @@ export const boardText = (b: ConversionBoard) =>
           : (b.partNo ?? "sheet")
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
-
-/** A stock sheet's size as staff type it: "48 x 96" or "48x96". */
-const sizeKeywords = (b: ConversionBoard): string[] => {
-  if (b.sheetW === null || b.sheetL === null) return [];
-  const [width, length] = [inchesText(b.sheetW), inchesText(b.sheetL)];
-  return [`${width} x ${length}`, `${width}x${length}`];
-};
 
 /** Why a job cut from a roll has no roll grade to pick yet, and what that costs it. */
 export function RollGradeNote({
@@ -156,38 +150,39 @@ function MissingBoard({
   );
 }
 
-/** A row of a list to search: what it says, and what typing looks through (its value, and keywords). */
+/** A row of a list to search. */
 interface Row<K> {
   /** What picking it gives; null for the one that picks nothing. */
   readonly key: K | null;
   readonly text: string;
+  /** Its own in the list, and what typing looks through unless the list has its own search. */
   readonly value: string;
-  readonly keywords?: Array<string>;
+}
+
+interface Searched<K> {
+  readonly picked: K | null;
+  /** The row the button shows, which can be one nobody has picked yet; else `empty`. */
+  readonly selected: Row<K> | undefined;
+  readonly placeholder: string;
+  /** What is said when nothing matches what is typed. */
+  readonly none: string;
+  readonly groups: ReadonlyArray<readonly [heading: string, rows: ReadonlyArray<Row<K>>]>;
+  /** The list's own search: the rows for what is typed, best first. */
+  readonly find?: (typed: string) => ReadonlyArray<Row<K>>;
+  readonly onPick: (key: K | null) => void;
 }
 
 /** A button that opens a list to search, in groups, some with a heading. */
 function PickFrom<K>({
   id,
   invalid = false,
-  picked,
-  selected,
   empty,
-  placeholder,
-  none,
-  groups,
   onPick,
-}: {
+  ...list
+}: Searched<K> & {
   readonly id: string;
   readonly invalid?: boolean;
-  readonly picked: K | null;
-  /** The row the button shows, which can be one nobody has picked yet; else `empty`. */
-  readonly selected: Row<K> | undefined;
   readonly empty: ReactNode;
-  readonly placeholder: string;
-  /** What is said when nothing matches what is typed. */
-  readonly none: string;
-  readonly groups: ReadonlyArray<readonly [heading: string, rows: ReadonlyArray<Row<K>>]>;
-  readonly onPick: (key: K | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -201,51 +196,68 @@ function PickFrom<K>({
           aria-invalid={invalid || undefined}
           className="h-9 w-full min-w-0 justify-between px-3 font-normal"
         >
-          {selected ? <span className="truncate">{selected.text}</span> : empty}
+          {list.selected ? <span className="truncate">{list.selected.text}</span> : empty}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
-        <Command picked={picked === null ? undefined : selected?.value}>
-          <CommandInput placeholder={placeholder} />
-          <CommandList>
-            <CommandEmpty>{none}</CommandEmpty>
-            {groups.map(([heading, rows]) =>
-              rows.length === 0 ? null : (
-                <CommandGroup key={heading} heading={heading || undefined}>
-                  {rows.map(({ key, text, ...row }) => (
-                    <CommandItem
-                      key={row.value}
-                      {...row}
-                      onSelect={() => {
-                        if (key === null || key !== picked) onPick(key);
-                        setOpen(false);
-                      }}
-                    >
-                      <CheckIcon
-                        className={cn("size-4", key === picked ? "opacity-100" : "opacity-0")}
-                      />
-                      <span className={key === null ? "text-muted-foreground" : "truncate"}>
-                        {text}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              ),
-            )}
-          </CommandList>
-        </Command>
+        <PickList
+          {...list}
+          onPick={(key) => {
+            if (key === null || key !== list.picked) onPick(key);
+            setOpen(false);
+          }}
+        />
       </PopoverContent>
     </Popover>
   );
 }
 
-const boardRow = (b: ConversionBoard): Row<string> => ({
-  key: boardKey(b),
-  text: boardText(b),
-  value: `${boardKey(b)} ${boardText(b)} ${b.partNo ?? ""}`,
-  keywords: sizeKeywords(b),
-});
+/** The open list. What is typed in it goes when it closes. */
+function PickList<K>({ picked, selected, placeholder, none, groups, find, onPick }: Searched<K>) {
+  const [search, setSearch] = useState("");
+  const shown = find && search.trim() !== "" ? [["", find(search)] as const] : groups;
+  return (
+    <Command shouldFilter={!find} picked={picked === null ? undefined : selected?.value}>
+      <CommandInput placeholder={placeholder} value={search} onValueChange={setSearch} />
+      <CommandList>
+        <CommandEmpty>{none}</CommandEmpty>
+        {shown.map(([heading, rows]) =>
+          rows.length === 0 ? null : (
+            <CommandGroup key={heading} heading={heading || undefined}>
+              {rows.map(({ key, text, value }) => (
+                <CommandItem key={value} value={value} onSelect={() => onPick(key)}>
+                  <CheckIcon
+                    className={cn("size-4", key === picked ? "opacity-100" : "opacity-0")}
+                  />
+                  <span className={key === null ? "text-muted-foreground" : "truncate"}>
+                    {text}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ),
+        )}
+      </CommandList>
+    </Command>
+  );
+}
+
+/** What typing in the list of boards looks through. */
+const searchTexts = (b: ConversionBoard) => [
+  b.grade,
+  b.kind === "stock" ? "stock sheet" : b.supplierName,
+  b.supplierCode,
+  b.partNo,
+  b.sheetW === null || b.sheetL === null
+    ? null
+    : `${inchesText(b.sheetW)} x ${inchesText(b.sheetL)}`,
+];
+
+const boardRow = (b: ConversionBoard): Row<string> => {
+  const key = boardKey(b);
+  return { key, text: boardText(b), value: key };
+};
 
 /** A board to pick, and what is different about it from the one quoted. */
 export function BoardField({
@@ -285,21 +297,24 @@ export function BoardField({
   readonly onChange: (value: string | null) => void;
 }) {
   const selected = boards.find((b) => boardKey(b) === value);
+  const matching = boards.filter(isMatch);
+  const others = boards.filter((b) => !isMatch(b));
   return (
     <Labelled tight id={id} label={label} className={className}>
       <PickFrom
         id={id}
         invalid={invalid}
-        picked={value}
+        picked={selected ? value : null}
         selected={selected && boardRow(selected)}
         empty={<span className="text-muted-foreground">{empty}</span>}
         placeholder="Search grade, supplier or part…"
         none="No boards match."
         groups={[
-          ["", required ? [] : [{ key: null, text: "No board", value: "__none no board" }]],
-          ["Matches the quote", boards.filter(isMatch).map(boardRow)],
-          ["Other boards", boards.filter((b) => !isMatch(b)).map(boardRow)],
+          ["", required ? [] : [{ key: null, text: "No board", value: "none" }]],
+          ["Matches the quote", matching.map(boardRow)],
+          ["Other boards", others.map(boardRow)],
         ]}
+        find={(typed) => bestFirst([...matching, ...others], typed, searchTexts).map(boardRow)}
         onPick={onChange}
       />
       {children}

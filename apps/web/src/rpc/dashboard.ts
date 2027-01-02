@@ -9,15 +9,9 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
 import { stockKey } from "@/rpc/stock";
 import { watchesKey } from "@/rpc/watching";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf } from "@/rpc-client";
 
-/**
- * Queries behind the dashboard that only it uses. The daily figures (late jobs and order
- * lines, orders taken, the open book, jobs in production) come in one `dashboardSummary`
- * call; the charts from the summaries the order book and the invoice register share
- * (`orderBookSummaryQuery`, `invoiceSummaryAtom`), and the on-stop customers from the
- * customer list, narrowed by the server (`onStopCustomersAtom`).
- */
+/** What only the dashboard asks; it shares the order book's and invoice register's summaries. */
 
 /** Active customers on stop, newest account first: every page, so the count is right. */
 export const onStopCustomersAtom = wholeListAtom(
@@ -27,70 +21,54 @@ export const onStopCustomersAtom = wholeListAtom(
 );
 
 export const dashboardSummaryQuery = (today: string) =>
-  RlOneClient.query(
-    "dashboardSummary",
-    { asOf: today as IsoDate },
-    { reactivityKeys: [salesOrdersKey, productionKey, despatchKey] },
-  );
+  queriesOf(
+    salesOrdersKey,
+    productionKey,
+    despatchKey,
+  )("dashboardSummary", { asOf: today as IsoDate });
 
 /** The newest orders dated up to today (orders keyed ahead by mistake are not "recent"). */
 export const recentOrdersAtom = (today: string) =>
-  RlOneClient.query(
-    "listSalesOrders",
-    { toDate: today as IsoDate, limit: 8 },
-    { reactivityKeys: [salesOrdersKey] },
-  );
+  queriesOf(salesOrdersKey)("listSalesOrders", { toDate: today as IsoDate, limit: 8 });
 
-export const dashboardMinimumStockAtom = RlOneClient.query(
-  "minimumStockList",
-  {},
-  { reactivityKeys: [stockKey] },
-);
+export const dashboardMinimumStockAtom = queriesOf(stockKey)("minimumStockList", {});
 
 /**
- * The owner's morning numbers: despatches, bookings, quotes and invoices move them. They cover
- * days and weeks, so other people's changes refetch them at most every 30 seconds
+ * It covers days and weeks, so others' changes refetch it at most every 30 seconds
  * (docs/live-updates.md).
  */
 export const morningNumbersQuery = (today: string) =>
-  RlOneClient.query(
-    "morningNumbers",
-    { asOf: today as IsoDate },
-    {
-      reactivityKeys: [productionKey, despatchKey, invoicesKey, quotesKey, companyKey],
-      staleTime: "5 minutes",
-    },
-  );
+  queriesOf(
+    productionKey,
+    despatchKey,
+    invoicesKey,
+    quotesKey,
+    companyKey,
+  )("morningNumbers", { asOf: today as IsoDate }, { staleTime: "5 minutes" });
 
 /** The deliveries its on-time shipping counts: orders and despatches move them. */
 export const onTimeDeliveriesQuery = (input: OnTimeDeliveriesInput) =>
-  RlOneClient.query("onTimeDeliveries", input, {
-    reactivityKeys: [salesOrdersKey, despatchKey],
-  });
+  queriesOf(salesOrdersKey, despatchKey)("onTimeDeliveries", input);
 
 /** Open orders by stage: orders, jobs, board in and on order, stock and despatches move it. */
-export const ordersByStageAtom = RlOneClient.query(
-  "ordersByStage",
-  {},
-  { reactivityKeys: [salesOrdersKey, productionKey, purchasingKey, stockKey, despatchKey] },
-);
+export const ordersByStageAtom = queriesOf(
+  salesOrdersKey,
+  productionKey,
+  purchasingKey,
+  stockKey,
+  despatchKey,
+)("ordersByStage", {});
 
 /** How many lines "Orders I'm following" shows before its link to the rest. */
 export const FOLLOWED_SHOWN = 10;
 
 /** The order lines the user starred, or those of their customers, from PO to delivery. */
 export const followedLinesQuery = (today: string, show: ListFollowedLinesInput["show"]) =>
-  RlOneClient.query(
-    "listFollowedLines",
-    { asOf: today as IsoDate, show, limit: FOLLOWED_SHOWN },
-    {
-      reactivityKeys: [
-        watchesKey,
-        salesOrdersKey,
-        productionKey,
-        purchasingKey,
-        stockKey,
-        despatchKey,
-      ],
-    },
-  );
+  queriesOf(
+    watchesKey,
+    salesOrdersKey,
+    productionKey,
+    purchasingKey,
+    stockKey,
+    despatchKey,
+  )("listFollowedLines", { asOf: today as IsoDate, show, limit: FOLLOWED_SHOWN });

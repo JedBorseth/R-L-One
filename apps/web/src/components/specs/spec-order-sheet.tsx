@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   checkSheet,
   type OrderLayout,
@@ -10,16 +9,15 @@ import {
   sheetLimitMissText,
   suggestOrderLayouts,
 } from "@rl-one/domain";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangleIcon, CheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
+import { useLoaded } from "@/lib/use-loaded";
 import { sheetSizeSetupAtom } from "@/rpc/sheet-sizes";
 import { formatSixteenths } from "./spec-format";
 
 /** The supplier sheet limits and target order sheet, once loaded; null until then. */
-export const useSheetSizeSetup = (): SheetSizeSetup | null =>
-  AsyncResult.getOrElse(useAtomValue(sheetSizeSetupAtom), () => null);
+export const useSheetSizeSetup = (): SheetSizeSetup | null => useLoaded(sheetSizeSetupAtom);
 
 const sizeText = (sheet: SheetDims) =>
   `${formatSixteenths(sheet.width16ths)} × ${formatSixteenths(sheet.length16ths)}`;

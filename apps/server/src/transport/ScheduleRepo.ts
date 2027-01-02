@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
+import { daysBetween } from "../production/Calendar.ts";
 import { pieceMeasures } from "../production/pieceMeasures.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
@@ -40,9 +41,6 @@ export type AtRiskRow = typeof AtRiskRow.Type;
 const readAtRisk = rowsAs(AtRiskRow);
 
 const readDays = rowsOf({ day: IsoDate, working: Schema.Boolean });
-
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
  * A row per delivery still owed: a call-off line has one per instalment. Free pallets go to the

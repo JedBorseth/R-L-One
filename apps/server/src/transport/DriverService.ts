@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ProofEmails } from "../despatch/ProofEmails.ts";
+import { isJpeg, ProofEmails } from "../despatch/ProofEmails.ts";
 import { forgetOnError, keepBytes } from "../files/FileStorage.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { afterCommit } from "../shared/afterCommit.ts";
@@ -48,8 +48,6 @@ export const happenedAt = (
   sentAt === undefined
     ? capturedAt
     : new Date(now.getTime() - Math.max(0, sentAt.getTime() - capturedAt.getTime()));
-
-const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 /**
  * A driver (`deliveries.drive`) reaches the trips they drive, found by their work email; despatch

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   type IsoDate,
   longHours,
@@ -7,24 +7,24 @@ import {
   type WorksOrder,
 } from "@rl-one/domain";
 import { useStore } from "@tanstack/react-form";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogFor, DialogHead } from "@/components/dialog-parts";
 import { countDoubt, countOver } from "@/components/floor/count-check";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { issuedQty, issueUnit } from "@/components/production/issue-units";
-import { Refusal } from "@/components/refusal";
+import { SaveDialog } from "@/components/save-dialog";
+import { FormFrame, NumberBox, TextareaBox, TextBox } from "@/components/setup/form-parts";
 import { useSharedEdit } from "@/components/shared-edit";
 import { useSure } from "@/components/sure";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger } from "@/lib/format";
+import { dateTime, formatDate, formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { describePartNo } from "@/lib/units";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 import {
@@ -34,99 +34,58 @@ import {
   reverseMaterialIssueAtom,
   updateWorksOrderAtom,
 } from "@/rpc/production";
-import { formatDateTime } from "./job-detail-tables";
+import { FormDialog, type JobDialogProps, JobLine } from "./job-dialog";
 import { describeFailure } from "./status";
 
-/**
- * Putting a job's mistakes right from its page: reopening a complete job, editing the job,
- * correcting a booking and returning board issued to it.
- */
-
-function JobLine({ job }: { readonly job: WorksOrder }) {
-  return (
-    <>
-      Job {job.woNo} · {job.customerName ?? "Stock job"} · {job.partNo}
-    </>
-  );
-}
+/** Putting a job's mistakes right from its page. */
 
 /** Rounds away float noise in quantities and hours (both kept to 2 decimals). */
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/* Reopen ------------------------------------------------------------------------------------- */
-
 /** "Reopen job": a complete job back in progress, to book overs or put a mistake right. */
-export function ReopenJobDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const reopen = useAtomSet(reopenWorksOrderAtom, { mode: "promiseExit" });
-  const [busy, setBusy] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+export function ReopenJobDialog({ job, ...dialog }: JobDialogProps) {
+  const reopen = useSave(reopenWorksOrderAtom, [productionKey], describeFailure);
   const lineClosed = job.orderLineStatus === "complete";
 
   const onConfirm = async () => {
-    setBusy(true);
-    setServerError(null);
-    const exit = await reopen({ payload: { woNo: job.woNo }, reactivityKeys: [productionKey] });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Job ${job.woNo} reopened`);
-      onOpenChange(false);
-    } else {
-      setServerError(describeFailure(exit));
-    }
+    if (!(await reopen.run({ woNo: job.woNo }))) return;
+    toast.success(`Job ${job.woNo} reopened`);
+    dialog.onOpenChange(false);
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setServerError(null);
-        onOpenChange(next);
-      }}
+    <SaveDialog
+      {...dialog}
+      className="sm:max-w-[480px]"
+      title="Reopen job"
+      intro={<JobLine job={job} />}
+      save={reopen}
+      cancel="Cancel"
+      action="Reopen job"
+      onSave={onConfirm}
     >
-      <DialogContent className="sm:max-w-[480px]">
-        <DialogHead title="Reopen job">
-          <JobLine job={job} />
-        </DialogHead>
-        <div className="grid gap-3 text-sm">
-          <p>
-            The job goes back in progress. Its last step, and any step completing the job ticked, is
-            unticked, so board can be issued and production, overs and stock booked again.
+      <div className="grid gap-3 text-sm">
+        <p>
+          The job goes back in progress. Its last step, and any step completing the job ticked, is
+          unticked, so board can be issued and production, overs and stock booked again.
+        </p>
+        {(job.leftovers.length > 0 || lineClosed) && (
+          <p className="text-muted-foreground">
+            {job.leftovers.length > 0 && "Leftover stock already cleared stays where it went. "}
+            {lineClosed &&
+              job.orderNo !== null &&
+              `The line on ${orderText({ ...job, orderNo: job.orderNo })} stays closed; anything more made goes to the job's pallets.`}
           </p>
-          {(job.leftovers.length > 0 || lineClosed) && (
-            <p className="text-muted-foreground">
-              {job.leftovers.length > 0 && "Leftover stock already cleared stays where it went. "}
-              {lineClosed &&
-                job.orderNo !== null &&
-                `The line on ${orderText({ ...job, orderNo: job.orderNo })} stays closed; anything more made goes to the job's pallets.`}
-            </p>
-          )}
-          {job.completionReason && (
-            <p className="text-muted-foreground">
-              It was completed because: “{job.completionReason}”
-            </p>
-          )}
-        </div>
-        <Refusal message={serverError} />
-        <DialogButtons
-          onCancel={() => onOpenChange(false)}
-          save="Reopen job"
-          busy={busy}
-          onSave={onConfirm}
-        />
-      </DialogContent>
-    </Dialog>
+        )}
+        {job.completionReason && (
+          <p className="text-muted-foreground">
+            It was completed because: “{job.completionReason}”
+          </p>
+        )}
+      </div>
+    </SaveDialog>
   );
 }
-
-/* Edit job ----------------------------------------------------------------------------------- */
 
 /** A job for more than this is a slipped digit; customer requests stop here too. */
 export const MAX_JOB_QUANTITY = 10_000_000;
@@ -164,53 +123,31 @@ const jobValues = (job: WorksOrder): EditJobValues => ({
   specialRequirements: job.specialRequirements,
 });
 
-/** "Edit job": its quantity, due date, notes and special requirements. */
-export function EditJobDialog({
-  job,
-  open,
-  onOpenChange,
-}: {
-  readonly job: WorksOrder;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
-        {open && <EditJobForm job={job} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
+export const EditJobDialog = ({ job, ...dialog }: JobDialogProps) => (
+  <FormDialog {...dialog} className="sm:max-w-[520px]">
+    {(close) => <EditJobForm job={job} onDone={close} />}
+  </FormDialog>
+);
 
 function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone: () => void }) {
-  const update = useAtomSet(updateWorksOrderAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const save = useSave(updateWorksOrderAtom, [productionKey], describeFailure);
   const [schema] = useState(() => Schema.toStandardSchemaV1(editJobSchema(job)));
   const form = useAppForm({
     defaultValues: jobValues(job),
     validators: { onChange: schema },
     onSubmit: async () => {
-      setServerError(null);
+      save.refuse(null);
       const { opened, ...changes } = shared.changes((v: EditJobValues) => ({
+        ...v,
         quantity: v.quantity ?? job.quantity,
         dueOn: v.dueOn as IsoDate,
-        jobNotes: v.jobNotes,
-        specialRequirements: v.specialRequirements,
       }));
-      if (Object.keys(changes).length === 0) {
-        onDone();
-        return;
-      }
-      const payload = { woNo: job.woNo, ...changes, opened };
-      const exit = await update({ payload, reactivityKeys: [productionKey] });
-      if (Exit.isSuccess(exit)) {
+      if (Object.keys(changes).length > 0) {
+        const saved = await save.run({ woNo: job.woNo, ...changes, opened });
+        if (!saved) return shared.refused();
         toast.success(`Job ${job.woNo} saved`);
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-        shared.refused();
       }
+      onDone();
     },
   });
   const values = useStore(form.store, (state) => state.values);
@@ -233,45 +170,37 @@ function EditJobForm({ job, onDone }: { readonly job: WorksOrder; readonly onDon
 
   useDirtyDialog(shared.dirty);
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title="Edit job">
-        <JobLine job={job} />
-      </DialogHead>
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title="Edit job">
+          <JobLine job={job} />
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save="Save"
+    >
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-4">
-          <form.AppField name="quantity">
-            {(f) => (
-              <f.NumberField
-                label="Quantity"
-                min={0}
-                step="any"
-                description="Steps not yet complete plan for this many."
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="dueOn">
-            {(f) => <f.TextField label="Due" type="date" />}
-          </form.AppField>
+          <NumberBox
+            of={form}
+            name="quantity"
+            label="Quantity"
+            min={0}
+            step="any"
+            description="Steps not yet complete plan for this many."
+          />
+          <TextBox of={form} name="dueOn" label="Due" type="date" />
         </div>
-        <form.AppField name="specialRequirements">
-          {(f) => <f.TextareaField label="Special requirements" rows={2} />}
-        </form.AppField>
-        <form.AppField name="jobNotes">
-          {(f) => <f.TextareaField label="Job notes" rows={3} />}
-        </form.AppField>
+        <TextareaBox of={form} name="specialRequirements" label="Special requirements" rows={2} />
+        <TextareaBox of={form} name="jobNotes" label="Job notes" rows={3} />
       </div>
       {shared.notice}
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
-
-/* Edit booking ------------------------------------------------------------------------------- */
 
 const nonNegative = (message: string) =>
   Schema.UndefinedOr(
@@ -297,14 +226,8 @@ const EditBookingSchema = Schema.Struct({
   notes: Schema.String,
 });
 
-type Figure = "goodQty" | "scrapQty" | "setupHours" | "runHours" | "downHours";
-const FIGURES: ReadonlyArray<Figure> = [
-  "goodQty",
-  "scrapQty",
-  "setupHours",
-  "runHours",
-  "downHours",
-];
+const FIGURES = ["goodQty", "scrapQty", "setupHours", "runHours", "downHours"] as const;
+type Figure = (typeof FIGURES)[number];
 
 type EditBookingValues = Record<Figure, number | undefined> & { notes: string };
 
@@ -314,14 +237,9 @@ const netBooking = (
   bookings: ReadonlyArray<ProductionBooking>,
 ): Record<Figure, number> => {
   const rows = [booking, ...bookings.filter((b) => b.correctsId === booking.id)];
-  const sum = (figure: Figure) => round2(rows.reduce((total, b) => total + b[figure], 0));
-  return {
-    goodQty: sum("goodQty"),
-    scrapQty: sum("scrapQty"),
-    setupHours: sum("setupHours"),
-    runHours: sum("runHours"),
-    downHours: sum("downHours"),
-  };
+  return Object.fromEntries(
+    FIGURES.map((figure) => [figure, round2(rows.reduce((total, b) => total + b[figure], 0))]),
+  ) as Record<Figure, number>;
 };
 
 /** Why a corrected booking looks wrong: what a new booking of the same figures is asked. */
@@ -366,10 +284,7 @@ export const correctionDoubt = (
   );
 };
 
-/**
- * "Edit booking": the figures a booking should have had. The difference is booked as a
- * correction, so the original stays on record.
- */
+/** The difference is booked as a correction, so the original stays on record. */
 export function EditBookingDialog({
   job,
   booking,
@@ -380,13 +295,9 @@ export function EditBookingDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={booking !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
-        {booking !== null && (
-          <EditBookingForm job={job} booking={booking} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={booking} onClose={() => onOpenChange(false)} className="sm:max-w-[520px]">
+      {(shown) => <EditBookingForm job={job} booking={shown} onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
@@ -399,69 +310,65 @@ function EditBookingForm({
   readonly booking: ProductionBooking;
   readonly onDone: () => void;
 }) {
-  const correct = useAtomSet(correctBookingAtom, { mode: "promiseExit" });
-  const [serverError, setServerError] = useState<string | null>(null);
+  const save = useSave(correctBookingAtom, [productionKey], describeFailure);
   // As the form opened: only what is changed from here is sent, and the server refuses it when
   // somebody else has corrected the booking since.
   const [was] = useState(() => netBooking(booking, job.bookings));
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const crew = booking.crewSize !== null;
   const { canCall } = useAccess();
   const facts = AsyncResult.getOrElse(
     useAtomValue(queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(job.woNo))),
     () => null,
   );
   const sure = useSure();
-  const defaultValues: EditBookingValues = { ...was, notes: "" };
   const form = useAppForm({
-    defaultValues,
+    defaultValues: { ...was, notes: "" } as EditBookingValues,
     validators: { onChange: Schema.toStandardSchemaV1(EditBookingSchema) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
+      save.refuse(null);
       const deltas: Partial<Record<Figure, number>> = {};
       for (const figure of FIGURES) {
         const delta = round2((value[figure] ?? 0) - was[figure]);
         if (delta !== 0) deltas[figure] = delta;
       }
-      if (Object.keys(deltas).length === 0) {
-        setServerError("Change at least one figure.");
-        return;
-      }
+      if (Object.keys(deltas).length === 0) return save.refuse("Change at least one figure.");
       if (!sure.ask(correctionDoubt(job, booking, was, value, facts))) return;
-      const exit = await correct({
-        payload: {
-          bookingId: booking.id,
-          ...deltas,
-          was,
-          idempotencyKey,
-          ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
-        },
-        reactivityKeys: [productionKey],
+      const notes = value.notes.trim();
+      const saved = await save.run({
+        bookingId: booking.id,
+        ...deltas,
+        was,
+        idempotencyKey,
+        ...(notes ? { notes } : {}),
       });
-      if (Exit.isSuccess(exit)) {
-        toast.success("Booking corrected", {
-          description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode}): now ${formatInteger(value.goodQty ?? 0)} good, ${formatInteger(value.scrapQty ?? 0)} scrap`,
-        });
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!saved) return;
+      toast.success("Booking corrected", {
+        description: `Job ${job.woNo}, step ${booking.seq} (${booking.machineCode}): now ${formatInteger(value.goodQty ?? 0)} good, ${formatInteger(value.scrapQty ?? 0)} scrap`,
+      });
+      onDone();
     },
   });
 
-  const field = (name: Figure, label: ReactNode) => (
-    <form.AppField name={name}>
-      {(f) => <f.NumberField label={label} min={0} step="any" placeholder="0" />}
-    </form.AppField>
+  const field = (name: Figure, label: string) => (
+    <NumberBox of={form} name={name} label={label} min={0} step="any" placeholder="0" />
   );
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title="Edit booking">
-        Step {booking.seq} on {booking.machineCode} · booked {formatDateTime(booking.bookedAt)}
-        {booking.operatorCode ? ` by ${booking.operatorCode}` : ""}
-      </DialogHead>
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title="Edit booking">
+          Step {booking.seq} on {booking.machineCode} · booked {dateTime(booking.bookedAt)}
+          {booking.operatorCode ? ` by ${booking.operatorCode}` : ""}
+        </DialogHead>
+      }
+      error={save.error}
+      notice={sure.notice}
+      onCancel={onDone}
+      save="Save correction"
+    >
       <div className="grid gap-4">
         <p className="text-muted-foreground text-sm">
           Enter what the booking should have been. The difference is booked as a correction and the
@@ -471,29 +378,24 @@ function EditBookingForm({
           {field("goodQty", "Good")}
           {field("scrapQty", "Scrap")}
         </div>
-        {!crew && (
+        {booking.crewSize === null && (
           <div className="grid grid-cols-3 gap-4">
             {field("setupHours", "Setup hours")}
             {field("runHours", "Run hours")}
             {field("downHours", "Down hours")}
           </div>
         )}
-        <form.AppField name="notes">
-          {(f) => <f.TextareaField label="Why" rows={2} placeholder="Miscounted, wrong job…" />}
-        </form.AppField>
+        <TextareaBox
+          of={form}
+          name="notes"
+          label="Why"
+          rows={2}
+          placeholder="Miscounted, wrong job…"
+        />
       </div>
-      <Refusal message={serverError} />
-      {sure.notice}
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Save correction</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }
-
-/* Return to stock ---------------------------------------------------------------------------- */
 
 /** "Return to stock": board issued to the job goes back to stock (onto the pallet it came off). */
 export function ReturnIssueDialog({
@@ -506,13 +408,9 @@ export function ReturnIssueDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={issue !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
-        {issue !== null && (
-          <ReturnIssueForm job={job} issue={issue} onDone={() => onOpenChange(false)} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogFor on={issue} onClose={() => onOpenChange(false)} className="sm:max-w-[440px]">
+      {(shown) => <ReturnIssueForm job={job} issue={shown} onDone={() => onOpenChange(false)} />}
+    </DialogFor>
   );
 }
 
@@ -525,9 +423,8 @@ function ReturnIssueForm({
   readonly issue: MaterialIssue;
   readonly onDone: () => void;
 }) {
-  const reverse = useAtomSet(reverseMaterialIssueAtom, { mode: "promiseExit" });
+  const save = useSave(reverseMaterialIssueAtom, [productionKey], describeFailure);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [serverError, setServerError] = useState<string | null>(null);
   const most = issue.returnableQty;
   const unit = issueUnit(issue);
   const whole = issue.isBoard && Number.isInteger(most);
@@ -540,56 +437,45 @@ function ReturnIssueForm({
       ...(whole ? [Schema.isInt({ message: "Enter whole sheets" })] : []),
     ),
   });
-  const defaultValues: { quantity: number | undefined } = { quantity: most };
   const form = useAppForm({
-    defaultValues,
+    defaultValues: { quantity: most } as { quantity: number | undefined },
     validators: { onChange: Schema.toStandardSchemaV1(schema) },
     onSubmit: async ({ value }) => {
-      setServerError(null);
       const quantity = value.quantity ?? most;
-      const exit = await reverse({
-        payload: { issueId: issue.id, quantity, idempotencyKey },
-        reactivityKeys: [productionKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(
-          `Returned ${issuedQty(issue, quantity)} of ${describePartNo(issue.partNo)} to stock`,
-          {
-            description: `Job ${job.woNo}`,
-          },
-        );
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
-      }
+      if (!(await save.run({ issueId: issue.id, quantity, idempotencyKey }))) return;
+      toast.success(
+        `Returned ${issuedQty(issue, quantity)} of ${describePartNo(issue.partNo)} to stock`,
+        { description: `Job ${job.woNo}` },
+      );
+      onDone();
     },
   });
 
   useDirtyDialog(useFormDirty(form));
   return (
-    <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
-      <DialogHead title="Return to stock">
-        {describePartNo(issue.partNo)}, issued {formatDateTime(issue.issuedAt)}
-      </DialogHead>
+    <FormFrame
+      form={form}
+      className="grid gap-5"
+      head={
+        <DialogHead title="Return to stock">
+          {describePartNo(issue.partNo)}, issued {dateTime(issue.issuedAt)}
+        </DialogHead>
+      }
+      error={save.error}
+      onCancel={onDone}
+      save="Return to stock"
+    >
       <div className="grid gap-3">
-        <form.AppField name="quantity">
-          {(f) => (
-            <f.NumberField
-              label={`${unit} returned`}
-              min={0}
-              max={most}
-              step="any"
-              description={`Up to ${issuedQty(issue, most)}. This goes back to stock.`}
-            />
-          )}
-        </form.AppField>
+        <NumberBox
+          of={form}
+          name="quantity"
+          label={`${unit} returned`}
+          min={0}
+          max={most}
+          step="any"
+          description={`Up to ${issuedQty(issue, most)}. This goes back to stock.`}
+        />
       </div>
-      <Refusal message={serverError} />
-      <DialogButtons onCancel={onDone}>
-        <form.AppForm>
-          <form.SubmitButton>Return to stock</form.SubmitButton>
-        </form.AppForm>
-      </DialogButtons>
-    </form>
+    </FormFrame>
   );
 }

@@ -3,7 +3,7 @@ import type { CompanySettings, JobSheet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useMemo, useState } from "react";
 import { Choice } from "@/components/choice";
-import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/kit/print-view";
+import { DownloadPdf, PdfFrame, usePdf, usePdfFrame } from "@/components/pdf/pdf-view";
 import {
   type AddressLike,
   DocumentSkeleton,

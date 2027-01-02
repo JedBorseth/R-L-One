@@ -1,17 +1,15 @@
 import { addDays } from "../../../lib/format.ts";
-import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
+import { type McpTool, readTool, writeTool } from "../tool.ts";
 
 /** Fewer than `PAGE`: a PO line is over 1,200 characters, with all the order book shows. */
 const PO_LINES = 30;
 
-/** Suppliers and their prices, purchase orders, board to order, and goods in (stock: stock.ts). */
 export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listSuppliers", {
     title: "Find suppliers",
     description:
       "Search supplier accounts by code, name or postcode (contains, any case). Use it to " +
       "turn a supplier's name into the account code the other tools take.",
-    defaults: { limit: PAGE },
   }),
   readTool("supplierOnTime", {
     title: "Check supplier on-time deliveries",
@@ -48,9 +46,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "it covers and keeps the old and new bands in the price history. Not idempotent: applying " +
       "+3% twice raises prices twice. Pass seen (each preview line's supplierMaterialId and " +
       "oldBands): it is then refused if a price has moved since. Only apply after previewSupplierPriceChange with the " +
-      "same arguments and the person's go-ahead on that preview." +
-      CONFIRM,
-    destructive: true,
+      "same arguments and the person's go-ahead on that preview.",
     idempotent: false,
   }),
   readTool("listSupplierPriceChanges", {
@@ -74,7 +70,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "order. supplierCode is the account code " +
       "(listSuppliers), which also gives the supplier's own phone and purchase order email, for " +
       "a supplier with no contacts entered.",
-    defaults: { limit: PAGE },
   }),
   readTool("pagePurchaseOrders", {
     title: "Find purchase orders",
@@ -89,7 +84,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "something still to come. Rows have no due dates or items: use pagePurchaseOrderLines for " +
       "what is late or what was bought, and getPurchaseOrder for one order in full. next is the " +
       "cursor to pass as after for more; null means that was all.",
-    defaults: { limit: PAGE },
   }),
   readTool("getPurchaseOrder", {
     title: "Get a purchase order",
@@ -122,10 +116,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "clears that (false), which loses who recorded it and when. id is the line's id from " +
       "pagePurchaseOrderLines or getPurchaseOrder, not the PO or line number. It works on a " +
       "printed (locked) order, and changes no date: if the supplier gave another date, that is " +
-      "setPurchaseOrderLineDueDate." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "setPurchaseOrderLineDueDate.",
   }),
   writeTool("updatePurchaseOrderLine", {
     name: "setPurchaseOrderLineDueDate",
@@ -136,11 +127,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "Refused while the order is locked (printedAt set on getPurchaseOrder: it was printed or " +
       "marked sent): someone must unlock it on its page first, and print or send it again after. " +
       "Also refused on a cancelled line. The supplier is told nothing. It changes no quantity or " +
-      "price." +
-      CONFIRM,
+      "price.",
     only: ["id", "dueOn"],
-    destructive: true,
-    idempotent: true,
   }),
   readTool("listJobsWithoutBoard", {
     title: "List jobs whose item has no board",
@@ -191,7 +179,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "(billed_not_received; it goes by itself when they come): ask for credit; or a line closed " +
       "short: ask them to send the rest. Each has the PO line, quantity and note. Open ones only unless you pass openOnly: false, which adds " +
       "those cleared, with who cleared them and how. Narrow by supplierCode or poNo.",
-    defaults: { openOnly: true, limit: PAGE },
+    defaults: { openOnly: true },
   }),
   writeTool("clearPurchaseFollowUp", {
     title: "Clear a supplier follow-up",
@@ -199,10 +187,7 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "Marks a supplier follow-up as dealt with, under the person's name, with an optional note " +
       "of how (credit note received, the rest arrives Friday). id comes from " +
       "listPurchaseFollowUps. It can't be reopened afterwards, so only clear one the person says " +
-      "is settled; one already cleared is refused." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "is settled; one already cleared is refused.",
   }),
   readTool("listGoodsReceipts", {
     title: "List goods receipts",
@@ -212,7 +197,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "receivedFrom and receivedTo, supplierCode, poNo or partId. Rows don't name the items: " +
       "getPurchaseOrder shows what is on the PO. One with cancelledAt set was booked by mistake " +
       "and counts for nothing.",
-    defaults: { limit: PAGE },
   }),
   readTool("listSupplierReturns", {
     title: "List returns to suppliers",
@@ -221,7 +205,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "price, and whether they are to send it again (expectReplacement) or the goods stayed in " +
       "stock and only a credit is claimed (retainStock). Filter by supplierCode, poNo, grnNo, " +
       "returnedFrom and returnedTo. cancelled: false leaves out the ones recorded by mistake.",
-    defaults: { limit: PAGE },
   }),
   readTool("listSupplierRequests", {
     title: "List supplier quote requests",
@@ -246,7 +229,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "invoicedFrom, invoicedTo, dueBy (what is due by a day, soonest first), or search for part of " +
       "the invoice number. RL One does not record " +
       "whether an invoice has been paid.",
-    defaults: { limit: PAGE },
   }),
   readTool("listPurchaseVariances", {
     title: "List supplier price differences",
@@ -265,7 +247,6 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "quantity and value at the PO price (homeValue is in CAD). Use it for what suppliers have " +
       "still to bill us; homeValue is null on a PO in another currency with no exchange rate. Narrow by supplierCode or poNo. asOf gives the position at the end of " +
       "a past day, such as a month end; leave it out for now.",
-    defaults: { limit: PAGE },
   }),
   readTool("getSupplier", {
     title: "Get a supplier",

@@ -1,10 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, JobBoardStatus, JobOperation, WorksOrder } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { landsOn } from "@/components/planning/model";
 import { ShiftList, shiftsOf, usePlanSaved } from "@/components/planning/plan-shifts";
@@ -15,9 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PopoverContent } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, formatNumber, todayIso } from "@/lib/format";
 import { readDate } from "@/lib/typed-date";
+import { useSave } from "@/lib/use-save";
 import { queryIf } from "@/rpc/allowed";
 import {
   machineDaysQuery,
@@ -28,6 +27,7 @@ import {
 } from "@/rpc/production";
 import { jobBoardStatusQuery } from "@/rpc/queues";
 import { laterSteps, planningLink } from "./planned-date-picker";
+import { toldAs } from "./told-as";
 
 /** The calendar works in local dates; the plan in ISO days. */
 const toLocal = (iso: string) => {
@@ -42,24 +42,16 @@ const stepList = (ops: ReadonlyArray<JobOperation>) =>
   ops.map((o) => `step ${o.seq} (${o.machineCode}, ${formatDate(o.plannedOn)})`).join(", ");
 
 /** What is worth knowing about a day before planning the step on it; none of it stops it. */
-const dayWarnings = ({
-  job,
-  op,
-  day,
-  today,
-  load,
-  lands,
-  board,
-}: {
-  readonly job: WorksOrder;
-  readonly op: JobOperation;
-  readonly day: string;
-  readonly today: string;
-  readonly load: { readonly plannedHours: number; readonly capacityHours: number } | undefined;
+const dayWarnings = (
+  job: WorksOrder,
+  op: JobOperation,
+  day: string,
+  today: string,
+  load: { readonly plannedHours: number; readonly capacityHours: number } | undefined,
   /** The day it goes on instead when its machine is closed; null when not known. */
-  readonly lands: string | null;
-  readonly board: JobBoardStatus | undefined;
-}): ReadonlyArray<string> => {
+  lands: string | null,
+  board: JobBoardStatus | undefined,
+): ReadonlyArray<string> => {
   const notes: Array<string> = [];
   if (load?.capacityHours === 0) {
     notes.push(
@@ -98,9 +90,8 @@ interface PlanFormProps {
 }
 
 /**
- * What opens on a step's planned date. Taller than the room above or below the cell on a short screen, or with the cell
- * mid-screen: it scrolls in that room, so Save is never off the screen, nor when a notice loads
- * and pushes the cell off it (`useOnScreenAnchor`).
+ * Scrolls in the room it has, so Save is never off the screen, nor when a notice loads and pushes
+ * the cell off it (`useOnScreenAnchor`).
  */
 export function PlanStepPopover({ open, ...form }: PlanFormProps & { readonly open: boolean }) {
   return (
@@ -116,17 +107,18 @@ export function PlanStepPopover({ open, ...form }: PlanFormProps & { readonly op
 function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
   const today = todayIso();
   const { canCall } = useAccess();
-  const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
+  const plan = useSave(planOperationAtom, [productionKey], toldAs("Couldn't plan the step"));
   const saved = usePlanSaved();
-  const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
+  const unplan = useSave(unplanOperationAtom, [productionKey], toldAs("Couldn't clear the date"));
+  const saving = plan.busy || unplan.busy;
   const [day, setDay] = useState<string | null>(op.plannedOn);
   const [typed, setTyped] = useState(op.plannedOn ? formatDate(op.plannedOn) : "");
   const [month, setMonth] = useState(() => toLocal(op.plannedOn ?? today));
   const [locked, setLocked] = useState(op.dateLocked);
   const [asking, setAsking] = useState(false);
-  const [saving, setSaving] = useState(false);
   /** Where the step was when the picker opened, or when the planner last looked. */
-  const [seen, setSeen] = useState({ plannedOn: op.plannedOn, machineCode: op.machineCode });
+  const place = { plannedOn: op.plannedOn, machineCode: op.machineCode };
+  const [seen, setSeen] = useState(place);
   const movedSince = seen.plannedOn !== op.plannedOn || seen.machineCode !== op.machineCode;
 
   // The machine's days around the month shown: closed and full days, and the day picked.
@@ -149,22 +141,15 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
   const pick = (iso: string | null) => {
     setDay(iso);
     setAsking(false);
-    if (iso !== null) {
-      setTyped(formatDate(iso));
-      setMonth(toLocal(iso));
-    }
+    if (iso !== null) setMonth(toLocal(iso));
   };
   const typedDate = readDate(typed, today);
   const typedDay = typedDate?.iso ?? null;
   const typedBad = typedDate?.problem ?? null;
   const onTyped = (text: string) => {
     setTyped(text);
-    const parsed = readDate(text, today)?.iso;
-    if (parsed != null) {
-      setDay(parsed);
-      setAsking(false);
-      setMonth(toLocal(parsed));
-    }
+    const iso = readDate(text, today)?.iso;
+    if (iso != null) pick(iso);
   };
 
   const changed = !movedSince && day !== null && (day !== op.plannedOn || locked !== op.dateLocked);
@@ -172,17 +157,8 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
   const warnings =
     day === null
       ? []
-      : dayWarnings({
-          job,
-          op,
-          day,
-          today,
-          load: loadOf.get(day),
-          lands: landsOn(loadOf, day),
-          board,
-        });
+      : dayWarnings(job, op, day, today, loadOf.get(day), landsOn(loadOf, day), board);
 
-  // Where they would go, said before anything is saved.
   const preview = useAtomValue(
     queryIf(asking && day !== null && canCall("previewPlanMoves"), () =>
       planMovesPreviewQuery([{ operationId: op.id, plannedOn: day as IsoDate }]),
@@ -194,33 +170,25 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
 
   const save = async (pushLater: boolean) => {
     if (day === null) return;
-    setSaving(true);
-    const exit = await plan({
-      payload: {
-        operationId: op.id,
-        plannedOn: day as IsoDate,
-        lock: locked,
-        pushLater,
-        was: seen,
-      },
-      reactivityKeys: [productionKey],
+    const planned = await plan.run({
+      operationId: op.id,
+      plannedOn: day as IsoDate,
+      lock: locked,
+      pushLater,
+      was: seen,
     });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      const landed = exit.value.find((o) => o.id === op.id)?.plannedOn ?? day;
-      const moved = shiftsOf(ops, exit.value, job.dueOn);
-      saved(`Step ${op.seq} planned on ${op.machineCode}, ${formatDate(landed)}`, {
-        followed: moved.filter((s) => s.operationId !== op.id),
-        undo: moved,
-        note:
-          landed !== day
-            ? `${formatDate(day)} is closed, so it went on the next working day.`
-            : undefined,
-      });
-      onDone();
-    } else {
-      toast.error("Couldn't plan the step", { description: describeExit(exit) ?? undefined });
-    }
+    if (!planned) return;
+    const landed = planned.value.find((o) => o.id === op.id)?.plannedOn ?? day;
+    const moved = shiftsOf(ops, planned.value, job.dueOn);
+    saved(`Step ${op.seq} planned on ${op.machineCode}, ${formatDate(landed)}`, {
+      followed: moved.filter((s) => s.operationId !== op.id),
+      undo: moved,
+      note:
+        landed !== day
+          ? `${formatDate(day)} is closed, so it went on the next working day.`
+          : undefined,
+    });
+    onDone();
   };
 
   const onSave = () => {
@@ -229,18 +197,9 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
   };
 
   const onClear = async () => {
-    setSaving(true);
-    const exit = await unplan({
-      payload: { operationId: op.id, was: seen },
-      reactivityKeys: [productionKey],
-    });
-    setSaving(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Step ${op.seq} has no date now`);
-      onDone();
-    } else {
-      toast.error("Couldn't clear the date", { description: describeExit(exit) ?? undefined });
-    }
+    if (!(await unplan.run({ operationId: op.id, was: seen }))) return;
+    toast.success(`Step ${op.seq} has no date now`);
+    onDone();
   };
 
   return (
@@ -274,7 +233,11 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
         mode="single"
         today={toLocal(todayIso())}
         selected={day === null ? undefined : toLocal(day)}
-        onSelect={(date) => pick(date ? toIso(date) : null)}
+        onSelect={(date) => {
+          const iso = date ? toIso(date) : null;
+          pick(iso);
+          if (iso !== null) setTyped(formatDate(iso));
+        }}
         month={month}
         onMonthChange={setMonth}
         modifiers={{ closed, full }}
@@ -317,17 +280,8 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
               {op.plannedOn ? formatDate(op.plannedOn) : "with no day"}.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7"
-                onClick={() => setSeen({ plannedOn: op.plannedOn, machineCode: op.machineCode })}
-              >
-                Keep what I picked
-              </Button>
-              <Button size="sm" variant="outline" className="h-7" onClick={onDone}>
-                Leave it there
-              </Button>
+              <SmallButton onClick={() => setSeen(place)}>Keep what I picked</SmallButton>
+              <SmallButton onClick={onDone}>Leave it there</SmallButton>
             </div>
           </div>
         )}
@@ -358,27 +312,15 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
             </p>
             {pushed.length > 0 && <ShiftList shifts={pushed} />}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" className="h-7" disabled={saving} onClick={() => void save(true)}>
+              <SmallButton variant="default" disabled={saving} onClick={() => void save(true)}>
                 Move later steps
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-7"
-                disabled={saving}
-                onClick={() => void save(false)}
-              >
+              </SmallButton>
+              <SmallButton disabled={saving} onClick={() => void save(false)}>
                 Only this step
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7"
-                disabled={saving}
-                onClick={() => setAsking(false)}
-              >
+              </SmallButton>
+              <SmallButton variant="ghost" disabled={saving} onClick={() => setAsking(false)}>
                 Cancel
-              </Button>
+              </SmallButton>
             </div>
           </div>
         ) : (
@@ -409,6 +351,10 @@ function PlanForm({ job, op, ops, onDone }: PlanFormProps) {
     </div>
   );
 }
+
+const SmallButton = (button: ComponentProps<typeof Button>) => (
+  <Button size="sm" variant="outline" className="h-7" {...button} />
+);
 
 function Note({ children }: { readonly children: ReactNode }) {
   return (

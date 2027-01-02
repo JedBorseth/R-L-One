@@ -1,7 +1,8 @@
 import type { FloorJob } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import { MinusIcon, PlusIcon, PrinterIcon, TagIcon } from "lucide-react";
-import { useState } from "react";
+import { type LucideIcon, MinusIcon, PlusIcon, PrinterIcon, TagIcon } from "lucide-react";
+import { type ComponentProps, useState } from "react";
+import { submits } from "@/components/dialog-parts";
 import { MAX_TAGS } from "@/components/production/tag-limit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,26 +13,20 @@ import { preferredPrinter, setPreferredPrinter } from "@/lib/printers";
 import { cn } from "@/lib/utils";
 import { bigButton, FloorDialog } from "./touch";
 
-/**
- * Printing from the job screen (Trello cards 102 and 103): the job sheet, and production tags
- * for the pallets coming off the machine. A press opens the page and its print window at once,
- * with the tablet's printer named to pick (a web page can't pick the printer itself; a tablet
- * set up for kiosk printing prints straight to its default printer).
- *
- * The first print of a job sheet releases the job to the floor, which only planning may do
- * (Trello card 89): an operator reprints a released job, which changes nothing on it.
- */
-export function PrintJobSheetButton({
-  job,
+/** One of the job's buttons: what it does, and a line on where that goes. */
+export function JobButton({
+  icon: Icon,
+  label,
+  detail,
+  detailClass,
   className,
-}: {
-  readonly job: FloorJob;
-  readonly className?: string;
+  ...props
+}: Omit<ComponentProps<typeof Button>, "children"> & {
+  readonly icon: LucideIcon;
+  readonly label: string;
+  readonly detail: string;
+  readonly detailClass?: string;
 }) {
-  const navigate = useNavigate();
-  const canRelease = useAccess().canCall("markJobSheetPrinted");
-  const printer = preferredPrinter("jobSheet");
-  const allowed = job.jobSheetPrinted || canRelease;
   return (
     <Button
       variant="outline"
@@ -40,6 +35,38 @@ export function PrintJobSheetButton({
         "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2",
         className,
       )}
+      {...props}
+    >
+      <span className="flex items-center gap-2">
+        <Icon />
+        {label}
+      </span>
+      <span className={cn("text-muted-foreground text-sm font-normal", detailClass)}>{detail}</span>
+    </Button>
+  );
+}
+
+/**
+ * The tablet's printer is named to pick, as a web page can't pick it itself. The first print of a
+ * job sheet releases the job, which only planning may do: an operator reprints a released job.
+ */
+export function PrintJobSheetButton({ job }: { readonly job: FloorJob }) {
+  const navigate = useNavigate();
+  const canRelease = useAccess().canCall("markJobSheetPrinted");
+  const printer = preferredPrinter("jobSheet");
+  const allowed = job.jobSheetPrinted || canRelease;
+  return (
+    <JobButton
+      icon={PrinterIcon}
+      label={job.jobSheetPrinted ? "Reprint job sheet" : "Print job sheet"}
+      detail={
+        !allowed
+          ? "Not released yet: planning prints it first"
+          : printer
+            ? `To ${printer}`
+            : "Pick the printer in the print window"
+      }
+      detailClass="whitespace-normal"
       disabled={!allowed}
       title={allowed ? undefined : "Not released yet: planning prints the first job sheet"}
       onClick={() =>
@@ -49,19 +76,7 @@ export function PrintJobSheetButton({
           search: { from: "floor" },
         })
       }
-    >
-      <span className="flex items-center gap-2">
-        <PrinterIcon />
-        {job.jobSheetPrinted ? "Reprint job sheet" : "Print job sheet"}
-      </span>
-      <span className="text-muted-foreground text-sm font-normal whitespace-normal">
-        {!allowed
-          ? "Not released yet: planning prints it first"
-          : printer
-            ? `To ${printer}`
-            : "Pick the printer in the print window"}
-      </span>
-    </Button>
+    />
   );
 }
 
@@ -82,23 +97,36 @@ export function PrintTagButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button
-        variant="outline"
-        className={cn(
-          bigButton,
-          "bg-card h-auto min-h-16 flex-col items-start gap-0 py-2 text-left whitespace-normal",
-          className,
-        )}
+      <JobButton
+        icon={TagIcon}
+        label="Print production tag"
+        detail="For the pallets going on"
+        className={cn("text-left whitespace-normal", className)}
         onClick={() => setOpen(true)}
-      >
-        <span className="flex items-center gap-2">
-          <TagIcon />
-          Print production tag
-        </span>
-        <span className="text-muted-foreground text-sm font-normal">For the pallets going on</span>
-      </Button>
+      />
       {open && <TagDialog job={job} quantity={quantity} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+const StepButton = (props: ComponentProps<typeof Button>) => (
+  <Button variant="outline" className="size-16 rounded-xl" {...props} />
+);
+
+function Field({
+  label,
+  className,
+  children,
+  ...input
+}: ComponentProps<typeof Input> & { readonly id: string; readonly label: string }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={input.id} className="block text-lg font-medium">
+        {label}
+      </Label>
+      <Input className={cn("select-text", className)} {...input} />
+      {children}
+    </div>
   );
 }
 
@@ -134,83 +162,70 @@ export function TagDialog({
     >
       <form
         className="space-y-5"
-        onSubmit={(event) => {
-          event.preventDefault();
+        onSubmit={submits(() => {
           setPreferredPrinter("tag", printer);
           void navigate({
             to: "/production/$woNo/tag",
             params: { woNo: String(job.woNo) },
             search: {
               pallets,
-              ...(valid(eachQty) ? { each: eachQty } : {}),
-              ...(valid(lastQty) && pallets > 1 ? { last: lastQty } : {}),
+              ...(valid(eachQty) && { each: eachQty }),
+              ...(valid(lastQty) && pallets > 1 && { last: lastQty }),
               seq: job.seq,
               from: "floor",
             },
           });
-        }}
+        })}
       >
         <div className="flex items-center justify-between gap-4">
           <span id="tag-pallets" className="text-xl font-semibold">
             Pallets
           </span>
           <fieldset className="flex items-center gap-3" aria-labelledby="tag-pallets">
-            <Button
-              variant="outline"
-              className="size-16 rounded-xl"
+            <StepButton
               aria-label="One pallet fewer"
               disabled={pallets <= 1}
               onClick={() => setPallets((p) => Math.max(1, p - 1))}
             >
               <MinusIcon className="size-7" />
-            </Button>
+            </StepButton>
             <output
               aria-label="Pallets"
               className="w-14 text-center text-4xl font-semibold tabular"
             >
               {pallets}
             </output>
-            <Button
-              variant="outline"
-              className="size-16 rounded-xl"
+            <StepButton
               aria-label="One pallet more"
               disabled={pallets >= MAX_TAGS}
               onClick={() => setPallets((p) => Math.min(MAX_TAGS, p + 1))}
             >
               <PlusIcon className="size-7" />
-            </Button>
+            </StepButton>
           </fieldset>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="tag-each" className="block text-lg font-medium">
-              On each pallet
-            </Label>
-            <Input
-              id="tag-each"
+          <Field
+            id="tag-each"
+            label="On each pallet"
+            reads="whole"
+            inputMode="numeric"
+            value={each}
+            placeholder="Leave empty to write in"
+            className="h-16 text-2xl tabular"
+            onChange={(e) => setEach(e.target.value)}
+          />
+          {pallets > 1 && (
+            <Field
+              id="tag-last"
+              label="On the last pallet"
               reads="whole"
               inputMode="numeric"
-              value={each}
-              placeholder="Leave empty to write in"
-              className="h-16 text-2xl tabular select-text"
-              onChange={(e) => setEach(e.target.value)}
+              value={last}
+              placeholder="Same"
+              className="h-16 text-2xl tabular"
+              onChange={(e) => setLast(e.target.value)}
             />
-          </div>
-          {pallets > 1 && (
-            <div className="space-y-1.5">
-              <Label htmlFor="tag-last" className="block text-lg font-medium">
-                On the last pallet
-              </Label>
-              <Input
-                id="tag-last"
-                reads="whole"
-                inputMode="numeric"
-                value={last}
-                placeholder="Same"
-                className="h-16 text-2xl tabular select-text"
-                onChange={(e) => setLast(e.target.value)}
-              />
-            </div>
           )}
         </div>
         {total !== null && (
@@ -225,22 +240,19 @@ export function TagDialog({
             )}
           </p>
         )}
-        <div className="space-y-1.5">
-          <Label htmlFor="tag-printer" className="block text-lg font-medium">
-            This tablet's tag printer
-          </Label>
-          <Input
-            id="tag-printer"
-            value={printer}
-            maxLength={80}
-            placeholder="As the print window names it"
-            className="h-14 text-lg select-text"
-            onChange={(e) => setPrinter(e.target.value)}
-          />
+        <Field
+          id="tag-printer"
+          label="This tablet's tag printer"
+          value={printer}
+          maxLength={80}
+          placeholder="As the print window names it"
+          className="h-14 text-lg"
+          onChange={(e) => setPrinter(e.target.value)}
+        >
           <span className="text-muted-foreground block text-base">
             Remembered on this tablet. Pick it in the print window.
           </span>
-        </div>
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Button variant="outline" className={bigButton} onClick={onClose}>
             Cancel

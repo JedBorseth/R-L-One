@@ -1,11 +1,12 @@
 import {
   autoTableWidths,
   measureText,
+  minContentWidth,
   type PdfFont,
   wrappedLines,
 } from "@/components/pdf/kit/measure";
 import { INLINE_GAP } from "@/components/pdf/kit/text";
-import type { PdfItem, QuotePdfData } from "./quote-pdf-data";
+import type { PdfItem, PdfRow, QuotePdfData } from "./quote-pdf-data";
 
 /**
  * The item table's column widths, worked out the way Chrome lays out an HTML
@@ -25,18 +26,8 @@ export const CELL_PAD = 6;
 /** The index before a title in a several-quote copy ("1."), and the gap after it. */
 export const indexText = (index: string) => `${index}${INLINE_GAP}`;
 
-export type ColumnKey =
-  | "ref"
-  | "product"
-  | "join"
-  | "printed"
-  | "quantity"
-  | "price"
-  | "delivered"
-  | "usd"
-  | "unit"
-  | "total"
-  | "totalUsd";
+type PriceKey = "quantity" | "price" | "delivered" | "usd" | "unit" | "total" | "totalUsd";
+export type ColumnKey = "ref" | "product" | "join" | "printed" | PriceKey;
 
 export interface Column {
   readonly key: ColumnKey;
@@ -47,7 +38,7 @@ export interface Column {
   readonly width: number;
 }
 
-const HEADS: Record<ColumnKey, { head: string; align: "left" | "right" }> = {
+const HEADS: Record<ColumnKey, Pick<Column, "head" | "align">> = {
   ref: { head: "Our ref /\nYour ref", align: "left" },
   product: { head: "Product", align: "left" },
   join: { head: "Join", align: "left" },
@@ -71,6 +62,33 @@ interface Run {
 /** One line (as a browser would set it unbroken) made of runs. */
 type Line = ReadonlyArray<Run>;
 
+/** What `row` prints under each price column. */
+export const priceCells = (row: PdfRow): Partial<Record<ColumnKey, string>> => {
+  switch (row.kind) {
+    case "break":
+      return row;
+    case "pallet":
+      return { quantity: row.label, price: row.price, usd: row.usd };
+    case "oneTime":
+      return row.price === null
+        ? { quantity: row.label }
+        : {
+            quantity: row.label,
+            price: row.price,
+            usd: row.usd,
+            unit: "lot",
+            total: row.price,
+            totalUsd: row.usd,
+          };
+    default:
+      return {};
+  }
+};
+
+/** After the label of a charge, muted. */
+export const chargeNote = (row: PdfRow) =>
+  row.kind === "pallet" ? "(extra)" : row.kind === "oneTime" ? "(one-time)" : null;
+
 const cellLines = (item: PdfItem, key: ColumnKey): ReadonlyArray<Line> => {
   const plain = (text: string, font = BODY): Line => [{ text, font }];
   switch (key) {
@@ -85,76 +103,40 @@ const cellLines = (item: PdfItem, key: ColumnKey): ReadonlyArray<Line> => {
           ...(item.index ? [{ text: indexText(item.index), font: BODY_BOLD, nowrap: true }] : []),
           { text: item.title, font: BODY_BOLD },
         ],
-        ...item.lines.map((l) => plain(l)),
-        ...item.customerNotes.split("\n").map((l) => plain(l)),
+        ...[...item.lines, ...item.customerNotes.split("\n")].map((l) => plain(l)),
       ];
     case "join":
-      return [plain(item.join)];
     case "printed":
-      return [plain(item.printed)];
+      return [plain(item[key])];
     default:
-      return item.rows.flatMap((r): ReadonlyArray<Line> => {
-        if (r.kind === "break") {
-          const v = {
-            quantity: r.quantity,
-            price: r.price,
-            delivered: r.delivered,
-            usd: r.usd,
-            unit: r.unit,
-            total: r.total,
-            totalUsd: r.totalUsd,
-          }[key as "quantity"];
-          if (v === undefined) return [];
-          // "per M" never breaks (Chrome would break it in a narrow table).
-          return key === "unit" ? [[{ text: v, font: BODY, nowrap: true }]] : [plain(v)];
-        }
-        if (r.kind === "pallet") {
-          if (key === "quantity")
-            return [
+      return item.rows.flatMap((row): ReadonlyArray<Line> => {
+        const text = priceCells(row)[key];
+        const note = key === "quantity" ? chargeNote(row) : null;
+        if (text === undefined) return [];
+        return note === null
+          ? // "per M" never breaks (Chrome would break it in a narrow table).
+            [[{ text, font: BODY, nowrap: key === "unit" }]]
+          : [
               [
-                { text: `${r.label} `, font: BODY },
-                { text: "(extra)", font: BODY, nowrap: true },
+                { text: `${text} `, font: BODY },
+                { text: note, font: BODY, nowrap: true },
               ],
             ];
-          if (key === "price") return [plain(r.price)];
-          if (key === "usd") return [plain(r.usd)];
-          return [];
-        }
-        if (r.kind === "oneTime") {
-          if (key === "quantity")
-            return [
-              [
-                { text: `${r.label} `, font: BODY },
-                { text: "(one-time)", font: BODY, nowrap: true },
-              ],
-            ];
-          if (r.price === null) return [];
-          if (key === "price" || key === "total") return [plain(r.price)];
-          if (key === "usd" || key === "totalUsd") return [plain(r.usd)];
-          if (key === "unit") return [plain("lot")];
-          return [];
-        }
-        return [];
       });
   }
 };
 
 /** Max-content (the longest line unbroken) and min-content (the widest unbreakable piece). */
-const contentWidths = (lines: ReadonlyArray<Line>) => {
-  let max = 0;
-  let min = 0;
-  for (const line of lines) {
-    max = Math.max(
-      max,
-      line.reduce((w, r) => w + measureText(r.text, r.font), 0),
-    );
-    for (const r of line) {
-      const pieces = r.nowrap ? [r.text.trim()] : r.text.split(/\s+/);
-      for (const p of pieces) if (p !== "") min = Math.max(min, measureText(p, r.font));
-    }
-  }
-  return { min, max };
-};
+const contentWidths = (lines: ReadonlyArray<Line>) => ({
+  max: Math.max(...lines.map((line) => line.reduce((w, r) => w + measureText(r.text, r.font), 0))),
+  min: Math.max(
+    ...lines
+      .flat()
+      .map((r) =>
+        r.nowrap ? measureText(r.text.trim(), r.font) : minContentWidth(r.text, r.font),
+      ),
+  ),
+});
 
 /** The table's columns, at the widths Chrome would give them across `width` points. */
 export const tableColumns = (
@@ -177,9 +159,10 @@ export const tableColumns = (
   const sized = keys.map((key, i) => {
     const pad = i === keys.length - 1 ? 0 : CELL_PAD;
     const head = HEADS[key];
-    const lines: Array<Line> = head.head.split("\n").map((t) => [{ text: t, font: HEAD }]);
-    for (const item of data.items) lines.push(...cellLines(item, key));
-    const { min, max } = contentWidths(lines);
+    const { min, max } = contentWidths([
+      ...head.head.split("\n").map((text) => [{ text, font: HEAD }]),
+      ...data.items.flatMap((item) => cellLines(item, key)),
+    ]);
     return { key, ...head, min: min + pad, max: max + pad };
   });
   const widths = autoTableWidths(sized, width);
@@ -227,15 +210,13 @@ export const tableStartHeight = (
   );
   const rows = item.rows.slice(0, rowsBeforeSplit ?? undefined).reduce((h, row) => {
     const label =
-      row.kind === "pallet"
-        ? lines(`${row.label} (extra)`, "quantity")
-        : row.kind === "oneTime"
-          ? lines(`${row.label} (one-time)`, "quantity")
-          : row.kind === "palletCounts"
-            ? Math.ceil(row.counts.length / 2)
-            : row.kind === "freight"
-              ? wrappedLines(row.text, BODY, rowWidth)
-              : 1;
+      row.kind === "pallet" || row.kind === "oneTime"
+        ? lines(`${row.label} ${chargeNote(row)}`, "quantity")
+        : row.kind === "palletCounts"
+          ? Math.ceil(row.counts.length / 2)
+          : row.kind === "freight"
+            ? wrappedLines(row.text, BODY, rowWidth)
+            : 1;
     return h + label * TABLE_LINE + (row.kind === "palletCounts" ? CELL_Y / 2 : CELL_Y);
   }, 0);
   return (header + Math.max(lead * TABLE_LINE + CELL_Y, rows)) * 1.1;

@@ -758,6 +758,57 @@ test("converting says when the board is another supplier's than the one priced, 
   expect(spec.supplierMaterialId).toBe(supplierMaterialId);
 });
 
+test("the board typed and taken with Enter is the order's, not the quote's own with the same letters in it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // The quote's board is "… C · ZZ Mill … Board": the grade typed below, "… B", is scattered in it.
+  const { grade, book } = await boardOnFile(request, undefined, " Board");
+  const other = testCode(10);
+  await rpc(request, "createSupplier", { code: other, name: `ZZ Other ${other}` });
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${grade} B`,
+    description: "ZZ e2e board",
+  });
+  const wanted = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: material.id,
+    supplierCode: other,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
+  });
+  const customer = await newCustomer(request);
+  const quote = await slottedQuote(request, customer.code, book, grade);
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an order` });
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  const picker = dialog.getByRole("combobox", { name: "Board" });
+  await expect(picker).toContainText(`${grade} C`);
+
+  // Nothing typed: the quote's own board is highlighted, under its heading.
+  await picker.click();
+  const highlighted = page.locator('[data-slot="command-item"][data-selected="true"]');
+  await expect(page.getByText("Matches the quote", { exact: true })).toBeVisible();
+  await expect(highlighted).toContainText(`${grade} C`);
+  await page.keyboard.press("Escape");
+
+  // Typed on the closed list, as by hand.
+  await picker.focus();
+  await page.keyboard.type(`${grade} B`, { delay: 60 });
+  await expect(page.getByPlaceholder("Search grade, supplier or part…")).toHaveValue(`${grade} B`);
+  await expect(highlighted).toHaveText(`${grade} B · ZZ Other ${other}`);
+  await page.keyboard.press("Enter");
+  await expect(picker).toContainText(`${grade} B · ZZ Other ${other}`);
+
+  await dialog.getByRole("button", { name: "Create order" }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  const { specNo } = await rpc<{ specNo: string }>(request, "getQuote", { quoteNo: quote.quoteNo });
+  const spec = await rpc<{ supplierMaterialId: number }>(request, "getSpec", { specNo });
+  expect(spec.supplierMaterialId).toBe(wanted.id);
+});
+
 test("the convert dialog keeps its width when it asks for the board, however long the mill's name", async ({
   page,
   request,

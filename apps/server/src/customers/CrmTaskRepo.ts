@@ -17,17 +17,15 @@ import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { accountRepEmail } from "../shared/reps.ts";
-import { rowsOf } from "../shared/rows.ts";
+import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 
-const decodeTasks = Schema.decodeUnknownEffect(Schema.Array(CrmTask));
+const readTasks = rowsAs(CrmTask);
 const readSpecs = rowsOf({ id: Schema.Int, customerCode: Schema.String });
 
-/**
- * CRM follow-up tasks on an account or one of its specs. Completed tasks are read-only. A
- * task given to someone other than the person saving it notifies them (`TaskNotices`).
- */
+/** CRM follow-up tasks. One given to somebody else notifies them (`TaskNotices`). */
 export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -51,46 +49,36 @@ export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskR
         LEFT JOIN reference_codes tt ON tt.kind = 'crm_task_type' AND tt.code = t.task_type_code
       `;
 
-    const find = (id: number) =>
-      sql`${select} WHERE t.id = ${id}`.pipe(
-        Effect.flatMap(decodeTasks),
-        Effect.map((rows) => rows[0]),
-        Effect.orDie,
-      );
+    const get = (id: number) =>
+      sql`${select} WHERE t.id = ${id}`.pipe(readTasks, oneOr(notFound("CrmTask", id)));
+    const saved = (id: number) => Effect.orDie(get(id));
 
-    /** Read a task and lock it for the rest of the transaction. */
-    const lockTask = Effect.fn("CrmTaskRepo.lockTask")(function* (id: number) {
+    const lockOpen = Effect.fn("CrmTaskRepo.lockOpen")(function* (id: number) {
       yield* sql`SELECT id FROM crm_tasks WHERE id = ${id} FOR UPDATE`.pipe(Effect.orDie);
-      const task = yield* find(id);
-      if (!task) return yield* notFound("CrmTask", id);
-      return task;
+      const task = yield* get(id);
+      if (task.completedAt === null) return task;
+      return yield* invalidState("CrmTask", id, "The task is completed and read-only");
     });
-
-    const readOnly = (task: CrmTask) =>
-      invalidState("CrmTask", task.id, "The task is completed and read-only");
 
     const list = Effect.fn("CrmTaskRepo.list")(function* (input: ListCrmTasksInput) {
       const { limit, offset } = pageOf(input);
-      const where = [];
       const status = input.status ?? (input.id === undefined ? "open" : "all");
-      if (input.id !== undefined) where.push(sql`t.id = ${input.id}`);
-      if (status === "open") where.push(sql`t.completed_at IS NULL`);
-      if (status === "completed") where.push(sql`t.completed_at IS NOT NULL`);
-      if (input.customerCode) where.push(sql`t.customer_code = ${input.customerCode}`);
-      if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
-      if (input.assignedTo !== undefined) where.push(sql`t.assigned_to = ${input.assignedTo}`);
-      if (input.dueOnOrBefore) where.push(sql`t.due_on <= ${input.dueOnOrBefore}::date`);
+      const where = given(
+        input.id !== undefined && sql`t.id = ${input.id}`,
+        status === "open" && sql`t.completed_at IS NULL`,
+        status === "completed" && sql`t.completed_at IS NOT NULL`,
+        input.customerCode && sql`t.customer_code = ${input.customerCode}`,
+        input.specNo !== undefined && sql`s.item_no = ${input.specNo}`,
+        input.assignedTo !== undefined && sql`t.assigned_to = ${input.assignedTo}`,
+        input.dueOnOrBefore && sql`t.due_on <= ${input.dueOnOrBefore}::date`,
+      );
       return yield* sql`
           ${select}
           WHERE ${sql.and(where)}
           ORDER BY t.due_on, t.id
           LIMIT ${limit} OFFSET ${offset}
-        `.pipe(Effect.flatMap(decodeTasks), Effect.orDie);
+        `.pipe(readTasks);
     });
-
-    /** Insert a task (inside the caller's transaction) and return its id. */
-    const insert = (row: Record<string, unknown>) =>
-      firstId(sql`INSERT INTO crm_tasks ${sql.insert(row)} RETURNING id`).pipe(Effect.orDie);
 
     /** Joins the caller's transaction. Assigned to the signed-in user unless the input says. */
     const create = Effect.fn("CrmTaskRepo.create")(function* (input: CreateCrmTaskInput) {
@@ -98,105 +86,86 @@ export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskR
       yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
       let specId: number | null = null;
       if (input.specNo !== undefined) {
-        const [spec] = yield* sql`
+        const spec = yield* sql`
             SELECT id, customer_code AS "customerCode" FROM specs WHERE item_no = ${input.specNo}
-          `.pipe(readSpecs);
-        if (!spec) return yield* notFound("Spec", input.specNo);
+          `.pipe(readSpecs, oneOr(notFound("Spec", input.specNo)));
         if (spec.customerCode !== input.customerCode) {
           return yield* invalid(`Item ${input.specNo} belongs to another customer`);
         }
         specId = spec.id;
       }
-      const id = yield* insert({
+      const columns = {
         ...columnsOf(input, ["specNo", "assignedTo"]),
         assigned_to: input.assignedTo === undefined ? yield* actorEmail : input.assignedTo,
         spec_id: specId,
         created_by: yield* actorId,
-      });
+      };
+      const id = yield* firstId(sql`INSERT INTO crm_tasks ${sql.insert(columns)} RETURNING id`);
       yield* notices.assigned([id]);
-      return (yield* find(id))!;
+      return yield* saved(id);
     });
 
-    const update = Effect.fn("CrmTaskRepo.update")(
-      function* (input: UpdateCrmTaskInput) {
-        const task = yield* lockTask(input.id);
-        if (task.completedAt !== null) return yield* readOnly(task);
-        yield* refuseChanged({ entity: "CrmTask", key: String(input.id) }, input, task);
-        yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
-        const columns = columnsOf(input, ["id", "opened"]);
-        if (Object.keys(columns).length === 0) return task;
-        yield* sql`UPDATE crm_tasks SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
-          Effect.orDie,
-        );
-        const saved = (yield* find(input.id))!;
-        if (saved.assignedTo !== task.assignedTo) yield* notices.assigned([input.id]);
-        return saved;
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+    const update = Effect.fn("CrmTaskRepo.update")(function* (input: UpdateCrmTaskInput) {
+      const task = yield* lockOpen(input.id);
+      yield* refuseChanged({ entity: "CrmTask", key: String(input.id) }, input, task);
+      yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
+      const columns = columnsOf(input, ["id", "opened"]);
+      if (Object.keys(columns).length === 0) return task;
+      yield* sql`UPDATE crm_tasks SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
+        Effect.orDie,
+      );
+      const changed = yield* saved(input.id);
+      if (changed.assignedTo !== task.assignedTo) yield* notices.assigned([input.id]);
+      return changed;
+    }, atomic(sql));
 
-    const complete = Effect.fn("CrmTaskRepo.complete")(
-      function* (input: CompleteCrmTaskInput) {
-        const task = yield* lockTask(input.id);
-        if (task.completedAt !== null) return yield* readOnly(task);
-        yield* sql`
+    const complete = Effect.fn("CrmTaskRepo.complete")(function* (input: CompleteCrmTaskInput) {
+      const task = yield* lockOpen(input.id);
+      yield* sql`
             UPDATE crm_tasks
             SET completed_at = now(), completion_note = ${input.completionNote ?? ""}
             WHERE id = ${input.id}
           `.pipe(Effect.orDie);
-        let followUp: CrmTask | null = null;
-        if (input.followUp) {
-          const next = input.followUp;
-          yield* references.check("followUp.taskTypeCode", "crm_task_type", next.taskTypeCode);
-          // The next task stays on the same account and spec, and keeps the rating.
-          const assignedTo = next.assignedTo === undefined ? task.assignedTo : next.assignedTo;
-          const createdBy = yield* actorId;
-          const id = yield* firstId(sql`
+      let followUp: CrmTask | null = null;
+      if (input.followUp) {
+        const next = input.followUp;
+        yield* references.check("followUp.taskTypeCode", "crm_task_type", next.taskTypeCode);
+        const assignedTo = next.assignedTo === undefined ? task.assignedTo : next.assignedTo;
+        // The next task stays on the same account and spec, and keeps the rating.
+        const id = yield* firstId(sql`
               INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
                                      notes, rating_pct, created_by)
-              SELECT customer_code, spec_id, ${next.taskTypeCode},
-                     ${assignedTo}, ${next.dueOn}::date,
-                     ${next.notes ?? ""}, rating_pct, ${createdBy}
+              SELECT customer_code, spec_id, ${next.taskTypeCode}, ${assignedTo},
+                     ${next.dueOn}::date, ${next.notes ?? ""}, rating_pct, ${yield* actorId}
               FROM crm_tasks WHERE id = ${input.id}
               RETURNING id
-            `).pipe(Effect.orDie);
-          followUp = (yield* find(id))!;
-          yield* notices.assigned([id]);
-        }
-        return new CrmTaskCompletion({
-          completed: (yield* find(input.id))!,
-          followUp,
-          specStatus: null,
-          quoteStatus: null,
-        });
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+            `);
+        followUp = yield* saved(id);
+        yield* notices.assigned([id]);
+      }
+      return new CrmTaskCompletion({
+        completed: yield* saved(input.id),
+        followUp,
+        specStatus: null,
+        quoteStatus: null,
+      });
+    }, atomic(sql));
 
-    /** Deletes an open task that is not a quote's follow-up; its notifications go with it. */
-    const remove = Effect.fn("CrmTaskRepo.remove")(
-      function* (id: number) {
-        const task = yield* lockTask(id);
-        if (task.completedAt !== null) return yield* readOnly(task);
-        if (task.quoteNo !== null) {
-          return yield* invalidState(
-            "CrmTask",
-            id,
-            `The task is the follow-up of quote ${task.quoteReference ?? task.quoteNo}: it closes with the quote`,
-          );
-        }
-        yield* sql`DELETE FROM crm_tasks WHERE id = ${id}`.pipe(Effect.orDie);
-      },
-      sql.withTransaction,
-      Effect.catchTag("SqlError", Effect.die),
-    );
+    const remove = Effect.fn("CrmTaskRepo.remove")(function* (id: number) {
+      const task = yield* lockOpen(id);
+      if (task.quoteNo !== null) {
+        return yield* invalidState(
+          "CrmTask",
+          id,
+          `The task is the follow-up of quote ${task.quoteReference ?? task.quoteNo}: it closes with the quote`,
+        );
+      }
+      yield* sql`DELETE FROM crm_tasks WHERE id = ${id}`.pipe(Effect.orDie);
+    }, atomic(sql));
 
     /**
-     * Gives the account's rep its open quote follow-ups, and the other open tasks on it that
-     * whoever is `oldRepCode` holds. Joins the caller's transaction, once the account has its
-     * new rep. Refused when nobody who can sign in is that rep.
+     * Its open quote follow-ups, and what `oldRepCode` holds. Joins the caller's transaction, once
+     * the account has its new rep.
      */
     const moveToRep = Effect.fn("CrmTaskRepo.moveToRep")(function* (
       customerCode: string,

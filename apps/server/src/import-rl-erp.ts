@@ -29,7 +29,7 @@ import * as NodePath from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
 import { QuotingSettingsValue, UpsertPriceBookInput } from "@rl-one/domain";
-import { quoteEngines, quotingSettings } from "@rl-one/domain/quoting";
+import { isRecord, quoteEngines, quotingSettings } from "@rl-one/domain/quoting";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import { Command, Flag } from "effect/cli";
@@ -62,7 +62,6 @@ class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema
 // Mapping (pure): an rl-erp book → UpsertPriceBookInput
 
 type Raw = Record<string, unknown>;
-const isRecord = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const numOrUndefined = (v: unknown) =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;

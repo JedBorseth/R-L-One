@@ -1,16 +1,9 @@
 import type { DespatchableLine } from "@rl-one/domain";
 import { deliverToLabel } from "@/components/despatch/model";
-import type { OnLayout } from "@/components/pdf/kit/layout";
-import { type PdfColumn, rowItems } from "@/components/pdf/kit/report-table";
+import { bold, mono, muted, type PdfColumn, rowItems } from "@/components/pdf/kit/report-table";
 import { timesSigns } from "@/components/pdf/kit/text";
 import { formatDate, qty } from "@/lib/format";
-import { ListSheetPdf } from "./sheet-pdf";
-
-/**
- * Shipping › Balance list as a PDF: the lines ticked, what goes now against each and what is
- * still owed after it, under the letterhead. Letter portrait; a long list runs onto more pages
- * with its headers repeated.
- */
+import type { ListSheets } from "./sheet-pdf";
 
 export interface BalanceListLine {
   readonly key: string;
@@ -39,51 +32,39 @@ const columns: ReadonlyArray<PdfColumn<BalanceListLine>> = [
   {
     header: "Item",
     wrap: "wrap",
-    cell: ({ line }) => [
-      { text: line.partNo, mono: true },
-      { text: timesSigns(line.description), muted: true },
-    ],
+    cell: ({ line }) => [mono(line.partNo), muted(timesSigns(line.description))],
   },
   { header: "Required", align: "right", cell: ({ line }) => qty(line.outstanding) },
   { header: "Ship", align: "right", cell: ({ despatch }) => qty(despatch) },
   {
     header: "Balance",
     align: "right",
-    cell: ({ line, despatch }) => [
-      { text: qty(Math.max(0, line.outstanding - despatch)), weight: 600 },
-    ],
+    cell: ({ line, despatch }) => [bold(qty(Math.max(0, line.outstanding - despatch)))],
   },
 ];
 
-export function BalanceListPdf({
-  print,
-  onLayout,
-}: {
-  readonly print: BalanceListPrint;
-  readonly onLayout?: OnLayout | undefined;
-}) {
+/** Shipping › Balance list as a PDF, under the letterhead. */
+export const balanceListSheets = (print: BalanceListPrint): ListSheets<BalanceListLine> => {
   const places = [...new Set(print.lines.map((l) => deliverToLabel(l.line)))];
-  return (
-    <ListSheetPdf
-      title={`Balance list ${print.customerCode}`}
-      orientation="portrait"
-      onLayout={onLayout}
-      sheets={[
-        {
-          key: print.customerCode,
-          title: "Balance list",
-          subtitle: "What goes now and what is still owed after it.",
-          label: `Balance list ${print.customerCode}`,
-          facts: [
-            ["Customer", `${print.customerName} (${print.customerCode})`],
-            ["Deliver to", places.length === 1 ? (places[0] ?? "") : "Several addresses"],
-            ["Due by", formatDate(print.dueBy)],
-            ["Printed", print.printedOn],
-          ],
-          columns,
-          items: rowItems(print.lines, (l) => l.key),
-        },
-      ]}
-    />
-  );
-}
+  const title = `Balance list ${print.customerCode}`;
+  return {
+    title,
+    orientation: "portrait",
+    sheets: [
+      {
+        key: print.customerCode,
+        title: "Balance list",
+        subtitle: "What goes now and what is still owed after it.",
+        label: title,
+        facts: [
+          ["Customer", `${print.customerName} (${print.customerCode})`],
+          ["Deliver to", places.length === 1 ? (places[0] ?? "") : "Several addresses"],
+          ["Due by", formatDate(print.dueBy)],
+          ["Printed", print.printedOn],
+        ],
+        columns,
+        items: rowItems(print.lines, (l) => l.key),
+      },
+    ],
+  };
+};

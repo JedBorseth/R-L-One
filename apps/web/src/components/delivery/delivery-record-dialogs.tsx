@@ -11,9 +11,9 @@ import {
   tripLabel,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, type DialogProps } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
@@ -21,12 +21,14 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { useSave } from "@/lib/use-save";
 import {
   changeDeliveryMutation,
   deliveryRecordKeys,
   recordNotDeliveredMutation,
 } from "@/rpc/trips";
 import {
+  type Counts,
   countLines,
   EmptyPalletFields,
   type PalletSizeChoice,
@@ -36,13 +38,188 @@ import {
 } from "./delivery-counts";
 
 /**
- * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing
- * a delivery"): on the driver's phone, on a trip and on the BOL. Sized for a phone first.
+ * What became of a BOL, recorded or put right (docs/transport.md, "Not delivered" and "Changing a
+ * delivery"). Sized for a phone first.
  */
 
 /** Whose name is asked for: nobody receives a load they refuse. */
 export const receiverLabel = (outcome: DeliveryOutcome) =>
   outcome === "refused" ? "Refused by" : "Received by";
+
+/** What happened to the load, one of `outcomes`. */
+export function OutcomeButtons<T extends DeliveryOutcome>({
+  outcomes,
+  outcome,
+  onPick,
+  className,
+  ...group
+}: {
+  readonly outcomes: ReadonlyArray<T>;
+  readonly outcome: T;
+  readonly onPick: (outcome: T) => void;
+  /** Each button's. */
+  readonly className?: string;
+  readonly "aria-label"?: string;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" {...group}>
+      {outcomes.map((o) => (
+        <Button
+          key={o}
+          role="radio"
+          aria-checked={outcome === o}
+          variant={outcome === o ? (o === "delivered" ? "default" : "destructive") : "outline"}
+          className={className}
+          onClick={() => onPick(o)}
+        >
+          {DELIVERY_OUTCOME_LABELS[o]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Who took the load, or refused it; the other props are the box's. */
+export function ReceiverField({
+  id,
+  outcome,
+  onType,
+  ...input
+}: {
+  readonly id: string;
+  readonly outcome: DeliveryOutcome;
+  readonly onType: (name: string) => void;
+} & Omit<ComponentProps<typeof Input>, "id" | "onChange">) {
+  return (
+    <Labelled
+      id={id}
+      label={`${receiverLabel(outcome)}${receiverNeeded(outcome) ? "" : " (optional)"}`}
+    >
+      <Input
+        id={id}
+        autoComplete="off"
+        maxLength={RECEIVER_NAME_MAX}
+        onChange={(e) => onType(e.currentTarget.value)}
+        {...input}
+      />
+    </Labelled>
+  );
+}
+
+export function NoteField({
+  id,
+  label,
+  onType,
+  ...box
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly onType: (note: string) => void;
+} & Omit<ComponentProps<typeof Textarea>, "id" | "onChange">) {
+  return (
+    <Labelled id={id} label={label}>
+      <Textarea
+        id={id}
+        rows={2}
+        maxLength={RECEIPT_NOTE_MAX}
+        onChange={(e) => onType(e.currentTarget.value)}
+        {...box}
+      />
+    </Labelled>
+  );
+}
+
+/** What the office says became of a BOL, starting from what was recorded before. */
+export function useOutcome(was?: StopDelivery) {
+  const [outcome, setOutcome] = useState<DeliveryOutcome>(was?.outcome ?? "delivered");
+  const [receiver, setReceiver] = useState(was?.receiverName ?? "");
+  const [note, setNote] = useState(was?.note ?? "");
+  return {
+    outcome,
+    setOutcome,
+    receiver,
+    setReceiver,
+    note,
+    setNote,
+    counting: useDeliveryCounts(was),
+    /** It reached the customer, who took it or refused it. */
+    signed: outcome !== "not_delivered",
+  };
+}
+type OutcomeState = ReturnType<typeof useOutcome>;
+
+/** What was counted (nothing of a load that came back), or what is missing or wrong in the fields. */
+export const readOutcome = (
+  { outcome, receiver, note, counting, signed }: OutcomeState,
+  lines: ReadonlyArray<StopLine>,
+): Counts | string => {
+  if (receiverNeeded(outcome) && receiver.trim() === "") return "Enter who received the load.";
+  if (outcome !== "delivered" && note.trim() === "")
+    return signed ? "Say what was wrong with the load." : "Say why it was not delivered.";
+  return signed
+    ? readCounts(counting, lines, outcome === "short")
+    : { shortLines: [], emptyPallets: [] };
+};
+
+export function OutcomeFields({
+  id,
+  state,
+  lines,
+  sizes,
+  boxClass,
+  when,
+  unsigned,
+}: {
+  /** What the boxes' ids start with. */
+  readonly id: string;
+  readonly state: OutcomeState;
+  readonly lines: ReadonlyArray<StopLine>;
+  readonly sizes: ReadonlyArray<PalletSizeChoice>;
+  readonly boxClass?: string;
+  /** Under the outcome. */
+  readonly when?: ReactNode;
+  /** In place of who received it, of a load that came back. */
+  readonly unsigned?: ReactNode;
+}) {
+  const { outcome, counting, signed } = state;
+  return (
+    <>
+      <OutcomeButtons
+        aria-label="What happened to the load"
+        outcomes={DeliveryOutcome.literals}
+        outcome={outcome}
+        onPick={state.setOutcome}
+      />
+      {when}
+      {signed ? (
+        <ReceiverField
+          id={`${id}-receiver`}
+          className={boxClass}
+          outcome={outcome}
+          value={state.receiver}
+          onType={state.setReceiver}
+        />
+      ) : (
+        unsigned
+      )}
+      <NoteField
+        id={`${id}-note`}
+        className={boxClass}
+        label={
+          !signed
+            ? "Why it was not delivered"
+            : outcome === "delivered"
+              ? "Note (optional)"
+              : "What was wrong"
+        }
+        value={state.note}
+        onType={state.setNote}
+      />
+      {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
+      {signed && <EmptyPalletFields sizes={sizes} state={counting} />}
+    </>
+  );
+}
 
 /** Why a load came back: a usual reason to tap, or any other typed. */
 export function NotDeliveredDialog({
@@ -96,23 +273,20 @@ export function NotDeliveredDialog({
             </Button>
           ))}
         </div>
-        <Labelled id="not-delivered-reason" label="Why it was not delivered">
-          <Textarea
-            id="not-delivered-reason"
-            rows={2}
-            className="text-base"
-            maxLength={RECEIPT_NOTE_MAX}
-            value={reason}
-            onChange={(e) => setReason(e.currentTarget.value)}
-          />
-        </Labelled>
+        <NoteField
+          id="not-delivered-reason"
+          label="Why it was not delivered"
+          className="text-base"
+          value={reason}
+          onType={setReason}
+        />
         <Refusal message={error} plain />
         <DialogButtons
           onCancel={close}
           locked={busy}
           save="Save as not delivered"
           busy={busy}
-          onSave={() => void save()}
+          onSave={save}
         />
       </DialogContent>
     </Dialog>
@@ -158,26 +332,35 @@ export function NotDeliveredButton({
             },
             reactivityKeys: deliveryRecordKeys,
           });
-          if (Exit.isFailure(exit)) return describeExit(exit) ?? "Could not save it";
-          toast.success(`BOL ${despatchNo} came back: it waits for another trip`);
-          return null;
+          if (Exit.isSuccess(exit))
+            toast.success(`BOL ${despatchNo} came back: it waits for another trip`);
+          return describeExit(exit);
         }}
       />
     </>
   );
 }
 
-const OUTCOMES = DeliveryOutcome.literals;
-
 /** Put right what was recorded for a BOL. The signature and the times stay as they were. */
 export function ChangeDeliveryDialog({
-  despatchNo,
-  delivery,
-  lines,
-  sizes,
-  emailed = false,
   open,
   onOpenChange,
+  ...change
+}: DialogProps & Omit<ComponentProps<typeof ChangeDeliveryForm>, "onDone">) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open && <ChangeDeliveryForm {...change} onDone={() => onOpenChange(false)} />}
+    </Dialog>
+  );
+}
+
+function ChangeDeliveryForm({
+  despatchNo,
+  delivery,
+  lines = [],
+  sizes = [],
+  emailed = false,
+  onDone,
 }: {
   readonly despatchNo: number;
   readonly delivery: StopDelivery;
@@ -186,91 +369,35 @@ export function ChangeDeliveryDialog({
   readonly sizes: ReadonlyArray<PalletSizeChoice> | undefined;
   /** The customer has been emailed this delivery. */
   readonly emailed?: boolean;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && (
-        <ChangeDeliveryForm
-          despatchNo={despatchNo}
-          delivery={delivery}
-          lines={lines ?? []}
-          sizes={sizes ?? []}
-          emailed={emailed}
-          onDone={() => onOpenChange(false)}
-        />
-      )}
-    </Dialog>
-  );
-}
-
-function ChangeDeliveryForm({
-  despatchNo,
-  delivery,
-  lines,
-  sizes,
-  emailed,
-  onDone,
-}: {
-  readonly despatchNo: number;
-  readonly delivery: StopDelivery;
-  readonly lines: ReadonlyArray<StopLine>;
-  readonly sizes: ReadonlyArray<PalletSizeChoice>;
-  readonly emailed: boolean;
   readonly onDone: () => void;
 }) {
-  const change = useAtomSet(changeDeliveryMutation, { mode: "promiseExit" });
-  const [outcome, setOutcome] = useState<DeliveryOutcome>(delivery.outcome);
-  const [receiver, setReceiver] = useState(delivery.receiverName);
-  const [note, setNote] = useState(delivery.note);
+  const change = useSave(changeDeliveryMutation, deliveryRecordKeys);
+  const state = useOutcome(delivery);
+  const { outcome, receiver, note, signed } = state;
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const signed = outcome !== "not_delivered";
-  const counting = useDeliveryCounts(delivery);
-  const counts = readCounts(counting, lines, outcome === "short");
-  const before = {
-    shortLines: delivery.shortLines ?? [],
-    emptyPallets: delivery.emptyPallets ?? [],
-  };
+  const counts = readCounts(state.counting, lines, outcome === "short");
   const changed =
     outcome !== delivery.outcome ||
     receiver !== delivery.receiverName ||
     note !== delivery.note ||
     typeof counts === "string" ||
     // Counts as text: the same ones read the same.
-    countLines(counts, lines, sizes).join() !== countLines(before, lines, sizes).join();
+    countLines(counts, lines, sizes).join() !== countLines(delivery, lines, sizes).join();
 
   const save = async () => {
-    if (receiverNeeded(outcome) && receiver.trim() === "")
-      return setError("Enter who received the load.");
-    if (outcome !== "delivered" && note.trim() === "")
-      return setError(
-        signed ? "Say what was wrong with the load." : "Say why it was not delivered.",
-      );
-    if (signed && typeof counts === "string") return setError(counts);
-    setBusy(true);
-    setError(null);
-    const exit = await change({
-      payload: {
-        despatchNo,
-        outcome,
-        receiverName: signed ? receiver : "",
-        note,
-        // Without the BOL's lines (a day kept on a phone), its short lines stay as they were.
-        ...(signed && typeof counts !== "string"
-          ? {
-              emptyPallets: counts.emptyPallets,
-              ...(lines.length === 0 ? {} : { shortLines: counts.shortLines }),
-            }
-          : {}),
-        ...(reason.trim() === "" ? {} : { reason }),
-      },
-      reactivityKeys: deliveryRecordKeys,
+    const counted = readOutcome(state, lines);
+    if (typeof counted === "string") return change.refuse(counted);
+    const saved = await change.run({
+      despatchNo,
+      outcome,
+      receiverName: signed ? receiver : "",
+      note,
+      ...(signed && { emptyPallets: counted.emptyPallets }),
+      // Without the BOL's lines (a day kept on a phone), its short lines stay as they were.
+      ...(signed && lines.length > 0 && { shortLines: counted.shortLines }),
+      ...(reason.trim() !== "" && { reason }),
     });
-    setBusy(false);
-    if (Exit.isFailure(exit)) return setError(describeExit(exit) ?? "Could not change it");
+    if (!saved) return;
     toast.success(`Delivery of BOL ${despatchNo} changed`);
     onDone();
   };
@@ -282,72 +409,22 @@ function ChangeDeliveryForm({
         {delivery.tripNo !== null && ` on ${tripLabel(delivery.tripNo)}`}. The record as it was is
         kept on the BOL.
       </DialogHead>
-      <div
-        className="grid grid-cols-2 gap-2"
-        role="radiogroup"
-        aria-label="What happened to the load"
-      >
-        {OUTCOMES.map((o) => (
-          <Button
-            key={o}
-            role="radio"
-            aria-checked={outcome === o}
-            variant={outcome === o ? (o === "delivered" ? "default" : "destructive") : "outline"}
-            onClick={() => setOutcome(o)}
-          >
-            {DELIVERY_OUTCOME_LABELS[o]}
-          </Button>
-        ))}
-      </div>
-      {signed ? (
-        <Labelled
-          id="change-receiver"
-          label={
-            <>
-              {receiverLabel(outcome)}
-              {!receiverNeeded(outcome) && " (optional)"}
-            </>
-          }
-        >
-          <Input
-            id="change-receiver"
-            className="text-base"
-            autoComplete="off"
-            maxLength={RECEIVER_NAME_MAX}
-            value={receiver}
-            onChange={(e) => setReceiver(e.currentTarget.value)}
-          />
-        </Labelled>
-      ) : (
-        delivery.outcome !== "not_delivered" && (
-          <p className="text-muted-foreground text-sm">
-            The BOL will wait for another trip, and empty pallets counted come back off stock. A
-            receipt signed in driver mode is kept with the old record, and is no longer its proof of
-            delivery.
-          </p>
-        )
-      )}
-      <Labelled
-        id="change-note"
-        label={
-          !signed
-            ? "Why it was not delivered"
-            : outcome === "delivered"
-              ? "Note (optional)"
-              : "What was wrong"
+      <OutcomeFields
+        id="change"
+        state={state}
+        lines={lines}
+        sizes={sizes}
+        boxClass="text-base"
+        unsigned={
+          delivery.outcome !== "not_delivered" && (
+            <p className="text-muted-foreground text-sm">
+              The BOL will wait for another trip, and empty pallets counted come back off stock. A
+              receipt signed in driver mode is kept with the old record, and is no longer its proof
+              of delivery.
+            </p>
+          )
         }
-      >
-        <Textarea
-          id="change-note"
-          rows={2}
-          className="text-base"
-          maxLength={RECEIPT_NOTE_MAX}
-          value={note}
-          onChange={(e) => setNote(e.currentTarget.value)}
-        />
-      </Labelled>
-      {outcome === "short" && <ShortLineFields lines={lines} state={counting} />}
-      {signed && <EmptyPalletFields sizes={sizes} state={counting} />}
+      />
       <Labelled id="change-reason" label="Why change it? (optional)">
         <Input
           id="change-reason"
@@ -364,14 +441,14 @@ function ChangeDeliveryForm({
           yourself.
         </p>
       )}
-      <Refusal message={error} plain />
+      <Refusal message={change.error} plain />
       <DialogButtons
         onCancel={onDone}
-        locked={busy}
+        locked={change.busy}
         save="Save change"
-        busy={busy}
+        busy={change.busy}
         disabled={!changed}
-        onSave={() => void save()}
+        onSave={save}
       />
     </DialogContent>
   );

@@ -1,12 +1,7 @@
-import {
-  CurrentUser,
-  EstimatingRpcs,
-  type StaffUser,
-  type Style,
-  type StyleDetail,
-} from "@rl-one/domain";
+import { EstimatingRpcs, type Style, type StyleDetail } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { eachShownBy, shownBy } from "../shared/Contacts.ts";
 import { EstimatingRepo } from "./EstimatingRepo.ts";
 import { RouteOps } from "./RouteOps.ts";
 import { redactMachine, redactStyle, redactSupplierMaterial } from "./redact.ts";
@@ -14,35 +9,16 @@ import { redactMachine, redactStyle, redactSupplierMaterial } from "./redact.ts"
 /** Estimating master data. Requires `SqlClient` and `References`. */
 export const EstimatingLive = EstimatingRepo.layer.pipe(Layer.provideMerge(RouteOps.layer));
 
-/** Runs `effect` and passes its result through `redact` for the signed-in user. */
-const seen =
-  <A>(redact: (user: StaffUser, a: A) => A) =>
-  <E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const a = yield* effect;
-      return redact(yield* CurrentUser, a);
-    });
-
-/** `seen` for a list. */
-const seenAll =
-  <A>(redact: (user: StaffUser, a: A) => A) =>
-  <E, R>(effect: Effect.Effect<ReadonlyArray<A>, E, R>) =>
-    Effect.gen(function* () {
-      const rows = yield* effect;
-      const user = yield* CurrentUser;
-      return rows.map((row) => redact(user, row));
-    });
-
 export const EstimatingHandlers = EstimatingRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* EstimatingRepo;
-    const style = seen<StyleDetail>(redactStyle);
-    const machine = seen(redactMachine);
-    const supplierMaterial = seen(redactSupplierMaterial);
+    const style = shownBy<StyleDetail>(redactStyle);
+    const machine = shownBy(redactMachine);
+    const supplierMaterial = shownBy(redactSupplierMaterial);
     return {
       listFlutes: ({ includeInactive }) => repo.listFlutes(includeInactive ?? false),
       upsertFlute: (input) => repo.upsertFlute(input),
-      listStyles: (query) => seenAll<Style>(redactStyle)(repo.listStyles(query)),
+      listStyles: (query) => eachShownBy<Style>(redactStyle)(repo.listStyles(query)),
       getStyle: ({ id }) => style(repo.getStyle(id)),
       createStyle: (input) => style(repo.createStyle(input)),
       updateStyle: (input) => style(repo.updateStyle(input)),
@@ -53,10 +29,10 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       updateMaterial: (input) => repo.updateMaterial(input),
       addStandardMaterials: (input) => repo.addStandardMaterials(input),
       listSupplierMaterials: (query) =>
-        seenAll(redactSupplierMaterial)(repo.listSupplierMaterials(query)),
+        eachShownBy(redactSupplierMaterial)(repo.listSupplierMaterials(query)),
       upsertSupplierMaterial: (input) => supplierMaterial(repo.upsertSupplierMaterial(input)),
       deleteSupplierMaterial: ({ id }) => repo.deleteSupplierMaterial(id),
-      listMachines: (query) => seenAll(redactMachine)(repo.listMachines(query)),
+      listMachines: (query) => eachShownBy(redactMachine)(repo.listMachines(query)),
       getMachine: ({ code }) => machine(repo.getMachine(code)),
       createMachine: (input) => machine(repo.createMachine(input)),
       updateMachine: (input) => machine(repo.updateMachine(input)),

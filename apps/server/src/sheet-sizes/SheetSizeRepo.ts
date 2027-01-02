@@ -8,64 +8,56 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
-import { decodeRows } from "../estimating/sqlSupport.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
+import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
- * Setup > Supplier sheet limits (Trello card 101; docs/sheet-sizes.md): the smallest and largest
- * sheet each board supplier makes, the order sheet to aim for and the trim a full die cut starts
- * with. Rows start empty; staff add, change and remove them. Each row and the settings record
- * who last changed them and when (a user id with no `auth_user` row is left unrecorded).
+ * Setup > Supplier sheet limits (Trello card 101; docs/sheet-sizes.md). Who last changed a row is
+ * left unrecorded when the user id has no `auth_user` row.
  */
 
-const Settings = Schema.Struct({
-  targetWidth16ths: Schema.Int,
-  targetLength16ths: Schema.Int,
-  dieTrim16ths: Schema.Int,
-  updatedBy: Schema.NullOr(Schema.String),
-  updatedAt: Schema.String,
-});
+const readLimits = rowsAs(SupplierSheetLimit);
+const readSettings = rowsOf(Struct.omit(SheetSizeSetup.fields, ["limits"]));
+
+const UPDATED = (alias: string) => `u.name AS "updatedBy",
+  to_char(${alias}.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt"`;
 
 export class SheetSizeRepo extends Context.Service<SheetSizeRepo>()(
   "rl-one/sheet-sizes/SheetSizeRepo",
   {
     make: Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const decodeLimits = decodeRows(SupplierSheetLimit);
-      const decodeSettings = decodeRows(Settings);
 
       const setup = Effect.gen(function* () {
-        const limits = yield* decodeLimits(sql`
+        const limits = yield* sql`
           SELECT l.supplier_code AS "supplierCode", s.name AS "supplierName",
                  l.min_width_16ths AS "minWidth16ths", l.min_length_16ths AS "minLength16ths",
                  l.max_width_16ths AS "maxWidth16ths", l.max_length_16ths AS "maxLength16ths",
-                 u.name AS "updatedBy",
-                 to_char(l.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-                   AS "updatedAt"
+                 ${sql.literal(UPDATED("l"))}
           FROM supplier_sheet_limits l
           JOIN suppliers s ON s.code = l.supplier_code
           LEFT JOIN auth_user u ON u.id = l.updated_by
           ORDER BY upper(s.name), l.supplier_code
-        `);
-        const [settings] = yield* decodeSettings(sql`
+        `.pipe(readLimits);
+        const [settings] = yield* sql`
           SELECT st.target_width_16ths AS "targetWidth16ths",
                  st.target_length_16ths AS "targetLength16ths",
                  st.die_trim_16ths AS "dieTrim16ths",
-                 u.name AS "updatedBy",
-                 to_char(st.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-                   AS "updatedAt"
+                 ${sql.literal(UPDATED("st"))}
           FROM sheet_size_settings st
           LEFT JOIN auth_user u ON u.id = st.updated_by
-        `);
+        `.pipe(readSettings);
         return new SheetSizeSetup({
           limits,
-          targetWidth16ths: settings?.targetWidth16ths ?? 640,
-          targetLength16ths: settings?.targetLength16ths ?? 768,
-          dieTrim16ths: settings?.dieTrim16ths ?? 16,
-          updatedBy: settings?.updatedBy ?? null,
-          updatedAt: settings?.updatedAt ?? new Date(0).toISOString(),
+          ...(settings ?? {
+            targetWidth16ths: 640,
+            targetLength16ths: 768,
+            dieTrim16ths: 16,
+            updatedBy: null,
+            updatedAt: new Date(0).toISOString(),
+          }),
         });
       }).pipe(Effect.withSpan("SheetSizeRepo.setup"));
 

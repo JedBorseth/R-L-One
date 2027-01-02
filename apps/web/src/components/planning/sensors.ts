@@ -10,9 +10,9 @@ import {
 import { planningKeyboardCoordinates } from "./dnd";
 
 /**
- * How cards are picked up on Planning and the delivery board: with a mouse at once, with a finger
- * by holding the card for a moment, so that a swipe that starts on a card scrolls the board. No
- * `PointerSensor`: it would take a finger's first few pixels as a drag.
+ * With a mouse at once, with a finger by holding the card for a moment, so that a swipe that starts
+ * on a card scrolls the board. No `PointerSensor`: it would take a finger's first few pixels as a
+ * drag.
  */
 export const useCardSensors = () =>
   useSensors(
@@ -29,10 +29,9 @@ export const grabCard =
   "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing";
 
 /**
- * How the boards scroll under a card held near an edge. Only near the very edge: a card carried in
- * from the drawer crosses the board's right edge and should not drag the week sideways on its way.
- * The board before the page around it (dnd-kit's own order is the page first, which scrolled the
- * board away while the lanes or machines the card was going to stayed out of sight).
+ * Only near the very edge: a card carried in from the drawer crosses the board's right edge and
+ * should not drag the week sideways on its way. The board before the page around it: dnd-kit's own
+ * order, the page first, scrolled away the board the card was going to.
  */
 export const boardAutoScroll: AutoScrollOptions = {
   threshold: { x: 0.04, y: 0.1 },

@@ -1,16 +1,14 @@
-import { useAtomSet } from "@effect/atom-react";
 import type { JobHold } from "@rl-one/domain";
-import * as Exit from "effect/Exit";
 import { CirclePauseIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { productionKey, releaseWorksOrderAtom } from "@/rpc/production";
 import { holdText } from "./job-hold-text";
-import { describeFailure } from "./status";
+import { JobNotice } from "./job-notice";
+import { useToldChange } from "./use-told-change";
 
 /** What the dialog and the banner need of a job. */
 export interface HoldableJob {
@@ -43,12 +41,8 @@ export function HoldLine({
 
 /** Takes a job off hold, and says so. */
 export function useReleaseJob() {
-  const release = useAtomSet(releaseWorksOrderAtom, { mode: "promiseExit" });
-  return async (woNo: number) => {
-    const exit = await release({ payload: { woNo }, reactivityKeys: [productionKey] });
-    if (Exit.isSuccess(exit)) toast.success(`Job ${woNo} is off hold`);
-    else toast.error("Couldn't release the job", { description: describeFailure(exit) });
-  };
+  const release = useToldChange(releaseWorksOrderAtom, [productionKey], "Couldn't release the job");
+  return (woNo: number) => release({ woNo }, `Job ${woNo} is off hold`);
 }
 
 /** On a held job's page: why, since when, and the button that releases it. */
@@ -57,35 +51,35 @@ export function JobHoldNotice({ job }: { readonly job: HoldableJob }) {
   const [busy, setBusy] = useState(false);
   const canRelease = useAccess().canCall("releaseWorksOrder");
   if (!job.hold) return null;
+  const { heldBy, heldOn } = job.hold;
   return (
-    <div
-      role="status"
+    <JobNotice
+      tone="critical"
+      icon={CirclePauseIcon}
       aria-label="Job on hold"
-      className="bg-critical-soft text-critical-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+      action={
+        canRelease && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await release(job.woNo);
+              setBusy(false);
+            }}
+          >
+            {busy && <Loader2Icon className="animate-spin" />}
+            Release job
+          </Button>
+        )
+      }
     >
-      <CirclePauseIcon className="size-4 shrink-0" />
-      <span className="flex-1">
-        <span className="font-medium">{holdText(job.hold)}</span>
-        <span className="block">
-          Held {job.hold.heldBy ? `by ${job.hold.heldBy} ` : ""}on {formatDate(job.hold.heldOn)}. It
-          can't be started on the tablets until it is released.
-        </span>
+      <span className="font-medium">{holdText(job.hold)}</span>
+      <span className="block">
+        Held {heldBy ? `by ${heldBy} ` : ""}on {formatDate(heldOn)}. It can't be started on the
+        tablets until it is released.
       </span>
-      {canRelease && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await release(job.woNo);
-            setBusy(false);
-          }}
-        >
-          {busy && <Loader2Icon className="animate-spin" />}
-          Release job
-        </Button>
-      )}
-    </div>
+    </JobNotice>
   );
 }

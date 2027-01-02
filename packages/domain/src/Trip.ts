@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { PalletCount, TripCollection } from "./CollectionTrip.ts";
+import { NEW_TRIP, PalletCount, TRIP_CHANGE, TripCollection } from "./CollectionTrip.ts";
 import {
   AccountCode,
   InvalidState,
@@ -397,25 +397,14 @@ export const TripBoard = Schema.Struct({
 export type TripBoard = typeof TripBoard.Type;
 
 export const CreateTripPayload = Schema.Struct({
-  tripDate: IsoDate,
-  truckCode: TransportCode,
-  /** Defaults to the truck's usual driver; null for none yet. */
-  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
-  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
-  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  ...NEW_TRIP,
   /** In order. */
   despatchNos: Schema.optionalKey(Schema.Array(RowId)),
 });
 export type CreateTripPayload = typeof CreateTripPayload.Type;
 
 /** Only a planned trip changes. */
-export const UpdateTripPayload = Schema.Struct({
-  tripNo: TripNo,
-  truckCode: Schema.optionalKey(TransportCode),
-  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
-  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
-  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
-});
+export const UpdateTripPayload = Schema.Struct({ tripNo: TripNo, ...TRIP_CHANGE });
 export type UpdateTripPayload = typeof UpdateTripPayload.Type;
 
 export const TripStopInput = Schema.Struct({

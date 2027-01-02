@@ -6,6 +6,7 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { ShippedJobsNotice } from "@/components/production/shipped-jobs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { given } from "@/lib/given";
 import { openedLater } from "@/lib/preloadable";
 import { boolean, code, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
@@ -13,10 +14,7 @@ const NewStockJobDialog = openedLater(() =>
   import("@/components/production/new-stock-job-dialog").then((m) => m.NewStockJobDialog),
 );
 
-/**
- * `list` picks which jobs show (outstanding by default), `q` searches them and `machine` keeps
- * the jobs on one current machine, all on the server. `late` is the dashboard's older link to the late jobs.
- */
+/** All worked out on the server. `late` is the dashboard's older link to the late jobs. */
 const productionSearch = searchParams({
   list: literal([
     "outstanding",
@@ -94,17 +92,17 @@ function ProductionPage() {
         <JobsView
           state={state}
           onChange={(next) => {
-            // The search box applies after a pause. If a row was clicked in that pause the router
-            // is already on its way to the job, and this must not pull it back to the list.
+            // A row clicked in the pause before the search applies is already on its way to the
+            // job: this must not pull it back to the list.
             if (router.state.location.pathname !== "/production") return;
             void navigate({
-              search: {
-                ...(next.view === "outstanding" ? {} : { list: next.view }),
-                ...(next.search ? { q: next.search } : {}),
-                ...(next.machine ? { machine: next.machine } : {}),
-                ...(next.follow.rep ? { rep: next.follow.rep } : {}),
-                ...(next.follow.starred ? { starred: true } : {}),
-              },
+              search: given({
+                list: next.view === "outstanding" ? undefined : next.view,
+                q: next.search || undefined,
+                machine: next.machine || undefined,
+                rep: next.follow.rep || undefined,
+                starred: next.follow.starred || undefined,
+              }),
               replace: true,
             });
           }}

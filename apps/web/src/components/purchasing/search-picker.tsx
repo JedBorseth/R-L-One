@@ -18,6 +18,8 @@ export function SearchPicker<T>({
   keyOf,
   selected,
   onPick,
+  listName,
+  below,
   children,
 }: {
   readonly label: string;
@@ -33,6 +35,10 @@ export function SearchPicker<T>({
   readonly keyOf: (found: T) => number;
   readonly selected: number | undefined;
   readonly onPick: (found: T) => void;
+  /** The list's name for a screen reader. */
+  readonly listName?: string;
+  /** Under the list: what is picked. */
+  readonly below?: ReactNode;
   readonly children: (found: T) => ReactNode;
 }) {
   const id = useId();
@@ -64,7 +70,7 @@ export function SearchPicker<T>({
             rows.length === 0 ? (
               quiet(none)
             ) : (
-              <ul>
+              <ul aria-label={listName}>
                 {rows.map((row) => (
                   <li key={keyOf(row)}>
                     <button
@@ -85,6 +91,7 @@ export function SearchPicker<T>({
           )
           .render()}
       </div>
+      {below}
     </FieldBox>
   );
 }

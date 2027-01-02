@@ -1,8 +1,4 @@
-/**
- * The proof of delivery the phone draws: one JPEG with the despatch, who signed and when, how
- * it went, the signature, the photo and where the phone was. It is stored as the despatch's
- * proof of delivery, so the office opens it like an uploaded scan.
- */
+/** The proof of delivery the phone draws: one JPEG, opened in the office like an uploaded scan. */
 export interface ReceiptInput {
   readonly title: string;
   readonly lines: ReadonlyArray<string>;

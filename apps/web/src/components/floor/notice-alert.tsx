@@ -1,6 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
 import { businessFormat, type FloorNotice } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { MegaphoneIcon } from "lucide-react";
 import { useState } from "react";
@@ -14,23 +13,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { closeFloorNoticeAtom, floorKey } from "@/rpc/floor";
+import { refusedAs } from "./refused-as";
 import { Alert, bigButton } from "./touch";
 
-const isNotFound = (failure: unknown) =>
-  typeof failure === "object" &&
-  failure !== null &&
-  "_tag" in failure &&
-  failure._tag === "NotFound";
-
-const sentAt = businessFormat("en-CA", {
-  weekday: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
+const sentAt = businessFormat("en-CA", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * A notice from planning, over everything on the tablet until somebody presses Got it: a
- * touch outside or Escape does not close it. The oldest shows first, one at a time.
+ * A notice from planning, up until somebody presses Got it: a touch outside or Escape does not
+ * close it. The oldest first.
  */
 export function NoticeAlert({
   notices,
@@ -59,13 +49,13 @@ export function NoticeAlert({
       payload: {
         noticeId: notice.id,
         machineCode,
-        ...(operatorCode !== null ? { operatorCode } : {}),
+        ...(operatorCode !== null && { operatorCode }),
       },
       reactivityKeys: [floorKey],
     });
     setBusy(false);
     // Withdrawn meanwhile: it is gone anyway.
-    if (Exit.isSuccess(exit) || isNotFound(Cause.squash(exit.cause))) {
+    if (Exit.isSuccess(exit) || refusedAs(exit, "NotFound")) {
       setClosed((ids) => new Set([...ids, notice.id]));
     } else setError(describeFailure(exit));
   };
