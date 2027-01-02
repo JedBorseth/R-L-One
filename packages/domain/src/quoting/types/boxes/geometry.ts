@@ -14,18 +14,16 @@ import type { BoxesRates, FluteAllowance } from "./rates.ts";
 import { withBlankOverride } from "./score-override.ts";
 
 /**
- * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js: box
- * types and their blank formulas, the quote-type styles, flute allowances with ID/OD, the
- * corrugator score and slotter panel layout for the order, and the number-up layout on a sheet.
- * Blank `w` is across the flaps (the corrugator direction), `l` is around the box.
+ * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js. A blank's `w` is across the flaps
+ * (the corrugator direction), `l` is around the box.
  */
 
 interface BoxType {
   readonly key: string;
   readonly label: string;
-  /** Free-text style for the spec. */
+  /** On the item. */
   readonly style: string;
-  /** Which sizes the formula reads: L, W, D, T (glue tab). */
+  /** The sizes the formula reads; T is the glue tab. */
   readonly uses: "LW" | "LWD" | "LWDT";
   readonly f: (L: number, W: number, D: number, T: number) => { l: number; w: number };
 }
@@ -38,10 +36,9 @@ const typeOf = (
   f: BoxType["f"],
 ): BoxType => ({ key, label, style, uses, f });
 
-/** The blank is the sizes typed. */
 const asTyped: BoxType["f"] = (L, W) => ({ l: L, w: W });
 
-/** All round the box with its glue tab and `extra`, by `across` the flaps. */
+/** `extra` is added around the box. */
 const slotted = (
   key: string,
   label: string,
@@ -54,7 +51,7 @@ const slotted = (
     w: across(W, D),
   }));
 
-/** rl-erp BOX_TYPES (the jumbo.xlsm blank formulas), used where a style has no allowances. */
+/** The jumbo.xlsm blank formulas, used where a style has no allowances. */
 export const BOX_TYPES: ReadonlyArray<BoxType> = [
   typeOf("pad", "Pad", "Pad", "LW", asTyped),
   typeOf("diecut", "Die cut", "Die-cut", "LW", asTyped),
@@ -107,13 +104,12 @@ interface FlapSpec {
   readonly label: string;
   readonly SW: string;
   readonly DW: string;
-  /** Flaps across the blank. */
   readonly flaps: number;
-  /** Flap length as a fraction of W'. */
+  /** As a fraction of W'. */
   readonly flapW: number;
-  /** Scores on the depth panel (each takes half the depth allowance). */
+  /** On the depth panel; each takes half the depth allowance. */
   readonly depthScores: number;
-  /** Board layers top + bottom, for OD depth. */
+  /** Top + bottom, for OD depth. */
   readonly layers: number;
 }
 
@@ -150,29 +146,24 @@ export const FLAP_STYLES: Readonly<Record<FlapStyle, FlapSpec>> = {
 
 export interface BoxStyle {
   readonly id: BoxStyleId;
-  /** Box types the style may use (the first is the default). */
+  /** The first is the default. */
   readonly types: ReadonlyArray<string>;
   /** Sizes are inside sizes plus the flute allowances. */
   readonly allowance: boolean;
-  /** Has the print card (colours, coverage, plates). */
   readonly print: boolean;
-  /** Has the extras (handholes). */
   readonly extras: boolean;
-  /** Cut several up from a stock / custom sheet. */
+  /** Cut several up from a stock or custom sheet. */
   readonly padSheet: boolean;
   readonly dieCut: boolean;
-  /** Machines the form offers; null = every machine in the rate table. */
+  /** null = every machine in the rate table. */
   readonly machineKeys: ReadonlyArray<string> | null;
-  /** Those of them most jobs don't run on: the form keeps these behind "More". */
+  /** The form keeps these behind "More". */
   readonly lessUsedMachineKeys?: ReadonlyArray<string>;
-  /** The quote type's title, for the job ticket. */
   readonly title: string;
-  /** Singular and plural unit words: "box" / "boxes". */
   readonly one: string;
   readonly many: string;
 }
 
-/** What the made-up boxes share; the styles below say where they differ. */
 const MADE_UP = {
   allowance: true,
   print: true,
@@ -260,18 +251,18 @@ export const DIE_CUTTER_LABELS: Readonly<Record<DieCutter, string>> = {
   handfed: "Handfed",
 };
 
-/** The waste is stripped by hand, and it prints nothing. */
+/** These print nothing. */
 export const strippedByHand = (cutter: DieCutter): boolean =>
   cutter === "flatbed" || cutter === "handfed";
 
 /**
- * It prices its colours, ink and plates: a specialty box only when its quote says so, as those
- * saved before RL One could price it keep the price they were given.
+ * A specialty box prices its print only when its quote says so, as those saved before RL One could
+ * keep the price they were given.
  */
 export const pricesPrint = (inp: Pick<BoxesInputs, "style" | "pricedPrint">): boolean =>
   BOX_STYLES[inp.style].print || (inp.style === "specialty" && inp.pricedPrint === true);
 
-/** It is printed: a die cut on its cutter, anything else on the Jumbo. */
+/** A die cut on its cutter, anything else on the Jumbo. */
 export const isPrinted = (
   inp: Pick<BoxesInputs, "style" | "dcPrinted" | "dcMachine" | "machines">,
 ): boolean =>
@@ -279,14 +270,13 @@ export const isPrinted = (
     ? inp.dcPrinted && !strippedByHand(inp.dcMachine)
     : inp.machines.jumboprint === true;
 
-/** Pads alone are counted and banded. */
+/** Pads alone are. */
 export const isBanded = (inp: Pick<BoxesInputs, "style" | "band">): boolean =>
   inp.style === "pad" && inp.band;
 
 /**
- * A box too big for one sheet, joined from two equal pieces: a slotted or specialty box, or a
- * laminated product's flat piece (a pad on a sheet set by hand). Pads, trays, wraps and die
- * cuts are one piece.
+ * Two equal pieces joined, when a box is too big for one sheet. A laminated product's flat piece is
+ * a pad on a sheet set by hand.
  */
 export const canBeTwoSheets = (inp: Pick<BoxesInputs, "style" | "padSheet">): boolean =>
   inp.style === "slotted" ||
@@ -299,20 +289,20 @@ export const blanksPerBox = (inp: Pick<BoxesInputs, "style" | "padSheet" | "twoS
 export const isDw = (inp: Pick<BoxesInputs, "board">) =>
   String(inp.board.wall).toUpperCase() === "DW";
 
-/** The table's row for a flute, written either way round on double wall (CB is BC); else null. */
+/** Double wall may be written either way round (CB is BC). */
 const allowanceRow = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string | null => {
   const f = String(inp.board.flute ?? "").toUpperCase();
   const turned = [...f].reverse().join("");
   return R.allow[f] ? f : R.allow[turned] ? turned : null;
 };
 
-/** The allowance row for the board's flute (else C, or BC on double wall: `fluteNotListed`). */
+/** The row used when the flute has none is another's (`fluteNotListed`). */
 const fluteKey = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): string =>
   allowanceRow(inp, R) ?? (isDw(inp) ? "BC" : "C");
 
 /**
- * What to say when the board's flute has no row in the allowance table, so another flute's
- * figures are used; null when it has one, or the board has no flute to look up (hex).
+ * What to say when another flute's allowances are used; null when the board's has a row, or the
+ * board has no flute to look up (hex).
  */
 export const fluteNotListed = (
   inp: Pick<BoxesInputs, "board">,
@@ -326,14 +316,14 @@ export const fluteNotListed = (
   return `${flute} flute isn't in the flute allowances: ${what} uses ${fluteKey(inp, R)}'s. Add it on Quoting rates, under Boxes, or check the size.`;
 };
 
-/** Hex has no flute: it is as thick as its grade says, with no allowance. */
+/** Hex is as thick as its grade says, with no allowance. */
 export const allowanceOf = (inp: Pick<BoxesInputs, "board">, R: BoxesRates): FluteAllowance => {
   const hex = hexThickness(inp.board.grade);
   if (hex !== null) return { l: 0, w: 0, d: 0, cal: hex };
   return R.allow[fluteKey(inp, R)] ?? { l: 0, w: 0, d: 0, cal: 0 };
 };
 
-/** Sizes are inside sizes plus flute allowances (die cut: only mailers and roll-over trays). */
+/** Of die cut, only mailers and roll-over trays. */
 export const usesAllow = (inp: BoxesInputs): boolean => {
   const st = BOX_STYLES[inp.style];
   return st.allowance && !(st.dieCut && inp.dcShape === "flat");
@@ -346,9 +336,8 @@ export interface Dims {
 }
 
 /**
- * The sizes a box quote needs that are not above 0 ("length", "length and depth"); null when
- * it has them all, and for the inputs of another kind of quote. Reads stored inputs
- * tolerantly (`unknown` JSON).
+ * "length", "length and depth"; null when none is missing, and for another kind of quote's inputs.
+ * Reads any JSON.
  */
 export const missingBoxSize = (inputs: unknown): string | null => {
   if (typeof inputs !== "object" || inputs === null) return null;
@@ -360,14 +349,13 @@ export const missingBoxSize = (inputs: unknown): string | null => {
   return missing.length === 0 ? null : missing.join(" and ");
 };
 
-/** The scores on the depth panel and the board layers under it, for a style with allowances. */
 const depthOf = (inp: BoxesInputs): Pick<FlapSpec, "depthScores" | "layers"> => {
   if (inp.style === "slotted") return FLAP_STYLES[inp.flaps];
   if (inp.style === "wrap") return { depthScores: 2, layers: 2 };
   return { depthScores: 1, layers: inp.style === "diecut" && inp.dcShape === "mailer" ? 2 : 1 };
 };
 
-/** Inside and outside sizes from what was typed (`dimsAre`). OD = ID + 2 calipers (L, W), + layers × caliper (D). */
+/** OD = ID + 2 calipers (L, W), + layers × caliper (D). */
 export const dimsOf = (
   inp: BoxesInputs,
   R: BoxesRates,
@@ -387,48 +375,44 @@ export const dimsOf = (
 };
 
 export interface Blank {
-  /** Across the flaps (corrugator direction), inches. */
+  /** Across the flaps, inches. */
   readonly w: number;
   /** Around the box, inches. */
   readonly l: number;
-  /** Panel sizes with allowances, when the blank came from them. */
+  /** With allowances, when the blank came from them. */
   readonly panels: {
     readonly L: number;
     readonly W: number;
     readonly D: number;
     readonly flap: number;
     /**
-     * How much shorter the closing panel (the last, glued to the glue tab) is than the
-     * others: the board's caliper on a glued slotted box, so the joint closes square.
+     * How much shorter the closing panel (the last, glued to the tab) is than the others: the
+     * board's caliper, so the joint closes square.
      */
     readonly closeShort: number;
   } | null;
   readonly kind: "slotted" | "tray" | "wrap" | "dieCut" | "formula";
-  /** A box laid out by formula that is still scored and slotted: its parts (`formulaParts`). */
+  /** For a box sized by formula that is still scored and slotted. */
   readonly parts?: FormulaParts;
-  /**
-   * The size was set by hand on the quote (`BoxesInputs.blankOverride`): the worked-out
-   * `w` and `l` it replaced. Absent when the blank is worked out.
-   */
+  /** The worked-out size, when one was set by hand over it (`blankOverride`). */
   readonly manual?: { readonly w: number; readonly l: number };
 }
 
-/** The parts of a scored box whose blank is a formula, inches. */
+/** Inches. */
 interface FormulaParts {
   readonly corrugator: ReadonlyArray<number>;
   readonly panels: ReadonlyArray<number>;
   readonly panelsAre: string;
 }
 
-/** The glue tab on each piece in the two-piece formula (its "+ 1.5" and half its "+ 2.875"). */
+/** Each piece's, in the two-piece formula (its "+ 1.5" and half its "+ 2.875"). */
 const TWO_PIECE_TAB = 1.5;
 
 /**
- * Scores and panels of the specialty boxes the formulas size: the two piece box (both pieces on
- * its one blank) and FOL top RSC bottom. The formula says only how big the blank is, so the
- * width panels and flaps carry the flute's allowance, as a slotted box's do, and the depth and
- * the closing length panel take what is left: the parts always add up to the blank quoted.
- * Undefined for a type that has none, or when the sizes leave no room for them.
+ * Scores and panels of the specialty boxes sized by formula. The formula says only how big the
+ * blank is, so the width panels and flaps carry the flute's allowance, and the depth and the
+ * closing length panel take what is left: the parts always add up to the blank quoted. Undefined
+ * when the sizes leave no room for them.
  */
 const formulaParts = (inp: BoxesInputs, R: BoxesRates, w: number, l: number) => {
   const half = blanksPerBox(inp) === 2;
@@ -467,10 +451,7 @@ const formulaParts = (inp: BoxesInputs, R: BoxesRates, w: number, l: number) => 
   return undefined;
 };
 
-/**
- * The blank: from inside sizes and allowances where the style uses them, else the type's formula.
- * A box of two sheets has a blank half way round: one glue tab, one width and one length panel.
- */
+/** A box of two sheets has a blank half way round: one glue tab, one width and one length panel. */
 export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const blank = blankSize(inp, R);
   const parts = blank.kind === "formula" ? formulaParts(inp, R, blank.w, blank.l) : undefined;
@@ -517,22 +498,18 @@ const wholeBlank = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const { flaps, flapW } = FLAP_STYLES[inp.flaps];
   const flap = W * flapW;
   const tab = num(inp.glueTab);
-  // The closing panel glues over the tab, so it is a board's thickness short (OrderlineBOX's
-  // style formulas do the same: one end panel carries less allowance than the rest).
+  // It glues over the tab, so it is a board's thickness short, as in OrderlineBOX's style formulas.
   const closeShort = tab > 0 ? num(a.cal) : 0;
   return sized("slotted", tab + 2 * L + 2 * W - closeShort, D + flaps * flap, flap, closeShort);
 };
 
-/**
- * The blank in use: worked out (`blankOf`), or the size set by hand on the quote over it
- * (`BoxesInputs.blankOverride`, only on a blank whose scores are worked out).
- */
+/** Worked out, or the size set by hand over it. */
 export const blankInUse = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const worked = blankOf(inp, R);
   return withBlankOverride(worked, inp.blankOverride, hasScoreLayout(inp, worked));
 };
 
-/** How many blanks a sheet gives, the blank's width across the sheet's (it may not turn). */
+/** The blank may not turn. */
 export const blanksUp = (
   blank: { readonly w: number; readonly l: number },
   sheetW: number,
@@ -543,8 +520,8 @@ export const blanksUp = (
     : 0;
 
 /**
- * The ordered sheet is a stock sheet (`BoxOrderLine.stock`). Not on pads and die cut that lay
- * out on `padSheet`; a laminated product's flat piece is a pad with its sheet set by hand.
+ * Not pads and die cut laid out on `padSheet`; a laminated product's flat piece is a pad with its
+ * sheet set by hand.
  */
 export const cutFromStock = (inp: BoxesInputs): boolean => {
   const line = inp.orderSheets[0];
@@ -556,8 +533,8 @@ export const cutFromStock = (inp: BoxesInputs): boolean => {
 };
 
 /**
- * The box is joined on a glue tab (a manufacturer's joint): a slotted box or sleeve, or a
- * specialty type whose blank formula takes the tab. Pads, trays, wraps and die cuts have none.
+ * A manufacturer's joint: a slotted box or sleeve, or a specialty type whose formula takes the glue
+ * tab.
  */
 export const hasJoint = (inp: Pick<BoxesInputs, "boxType">, blank: Blank): boolean => {
   if (blank.kind === "slotted") return true;
@@ -567,34 +544,29 @@ export const hasJoint = (inp: Pick<BoxesInputs, "boxType">, blank: Blank): boole
 };
 
 export interface ScoreLayout {
-  /** Corrugator scores across the blank width, inches (each part, summing to the width). */
+  /** Across the blank width, inches, summing to it. */
   readonly corrugator: ReadonlyArray<number>;
-  /** Slotter panels around the box, inches. */
+  /** Around the box, inches. */
   readonly panels: ReadonlyArray<number>;
   /** "glue tab | W | L | W | L", "side | L | side", "W | L | W | L | W". */
   readonly panelsAre: string;
-  /** The blank to order, rounded to 1/16". */
+  /** To 1/16". */
   readonly width: number;
   readonly length: number;
-  /** Cross score lines scored from the other side, each counted from 1 (set by hand only). */
+  /** Cross score lines scored from the other side, counted from 1 (set by hand only). */
   readonly reverse: ReadonlyArray<number>;
-  /** Set by hand on the quote (`BoxesInputs.scoreOverride`), not worked out from the sizes. */
+  /** Set by hand on the quote. */
   readonly manual: boolean;
-  /** The blank's size (`width`, `length`) was set by hand (`BoxesInputs.blankOverride`). */
+  /** The blank's size was. */
   readonly blankManual: boolean;
 }
 
-/**
- * The blank is laid out from allowances, or is a scored box sized by formula (`FormulaParts`),
- * so its scores are worked out (and the quote's score editor can change them, and its size).
- */
 const hasScoreLayout = (inp: BoxesInputs, blank: Blank): boolean =>
   blank.parts !== undefined || (usesAllow(inp) && blank.panels !== null && blank.kind !== "dieCut");
 
 /**
- * Where the corrugator scores and slotter panels go, for the order only (never the
- * quote). Positions are rounded on the running total to 1/16", so the parts add up to the blank.
- * Die cuts have none (the die makes the scores).
+ * For the order only, never the quote. Rounded on the running total to 1/16", so the parts add up
+ * to the blank. A die makes its own scores.
  */
 export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null => {
   if (!hasScoreLayout(inp, blank)) return null;
@@ -645,29 +617,25 @@ export interface SheetLayout {
   readonly up: number;
   readonly cols: number;
   readonly rows: number;
-  /** The piece is laid turned: its length runs across the sheet width. */
+  /** Its length runs across the sheet width. */
   readonly turned: boolean;
-  /** The sheet for the mode asked: stock, or the no-trim custom size. */
+  /** The stock sheet, or the no-trim custom size. */
   readonly sheetW: number;
   readonly sheetL: number;
   readonly trimPct: number;
-  /** Die cut with a finished size and trim (`BoxesInputs.dieSheet`): which size is which. */
   readonly die?: DieSheetLayout;
 }
 
-/** The die of a die-cut quote that has one, on the sheet it asks for; null on every other. */
+/** Null unless it has a die sheet, laid out on the sheet it asks for. */
 export const dieLayoutOf = (inp: BoxesInputs, R: BoxesRates): DieSheetLayout | null =>
   inp.style === "diecut" && inp.dieSheet && inp.padSheet.mode !== "manual"
     ? dieSheetLayout(inp.dieSheet, blankOf(inp, R), num(R.dcGutter))
     : null;
 
 /**
- * Lay the piece (a pad W × L, or the die-cut blank) on the stock sheet the better way round. Die
- * cut keeps `dcGutter` between blanks and `dcMargin` at the edges (both 0 by default: common-line
- * cutting). 'custom' is the exact no-trim sheet for the same layout.
- *
- * A die-cut quote with a `dieSheet` cuts the number out it says instead, on its finished size
- * and trim (die-sheet.ts).
+ * The piece on the stock sheet the better way round; 'custom' is the exact no-trim sheet for the
+ * same layout. Die cut keeps `dcGutter` between blanks and `dcMargin` at the edges, or with a
+ * `dieSheet` cuts the number out that says.
  */
 export const padLayout = (
   inp: BoxesInputs,
@@ -724,9 +692,8 @@ export const padLayout = (
 };
 
 /**
- * The die sheet a die-cut quote's form shows: its own, or for a quote saved before there was one
- * the layout it is priced on, which has no trim unless the rates left some at the edges. A sheet
- * set by hand keeps its size, the pieces laid out as near square as its number up allows.
+ * What the form shows: the quote's own, or for a quote saved before there was one the layout it is
+ * priced on. A sheet set by hand keeps its size, laid out as near square as its number up allows.
  */
 export const dieSheetShown = (inp: BoxesInputs, R: BoxesRates): DieSheet => {
   if (inp.dieSheet && inp.padSheet.mode !== "manual") return inp.dieSheet;

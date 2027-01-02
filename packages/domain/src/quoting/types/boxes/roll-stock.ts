@@ -1,27 +1,25 @@
 import { isRecord, num, numOr, round3 } from "../../common.ts";
 
-/**
- * Pads cut from a roll (docs/quoting.md, "Pads from a roll"): what the quote holds about the roll
- * stock, and how the pads lie on it. The price is `calcRollPad` (roll-pad.ts).
- */
+/** The roll stock a quote's pads are cut from (docs/quoting.md, "Pads from a roll"). */
 export interface PadRollStock {
-  /** The roll grade as the quote names it: the item's board is the roll grade it matches. */
+  /** The item's board is the roll grade it matches. */
   readonly material: string;
-  /** $ per ton of 2,000 lb, CAD. */
+  /** Per ton of 2,000 lb, CAD. */
   readonly costPerTon: number;
-  /** Basis weight, lb per 1,000 sq ft. */
   readonly weightPerMSF: number;
-  /** "sheeted": the sheeter cuts the pads to size. "die": it cuts sheets, and a die cuts the pads. */
+  /**
+   * "sheeted": the sheeter cuts the pads to size. "die": it cuts sheets, and a die cuts the pads.
+   */
   readonly cut: "sheeted" | "die";
-  /** The roll width, inches; null = the one that wastes least of those Setup lists. */
+  /** Inches; null = the one that wastes least of those Setup lists. */
   readonly rollW: number | null;
-  /** Die cut: pads on the die; null = the most that fit the roll and the longest sheet. */
+  /** On the die; null = the most that fit. */
   readonly numberOut: number | null;
-  /** Die cut: trim round the die, inches, both sides together; null = the boxes rates'. */
+  /** Round the die, inches, both sides together; null = the boxes rates'. */
   readonly trim: number | null;
 }
 
-/** Tolerant read of a stored roll stock; undefined on a pad cut from board. */
+/** Undefined on a pad cut from board. */
 export const readRollStock = (raw: unknown): PadRollStock | undefined => {
   if (!isRecord(raw)) return undefined;
   const above0 = (v: unknown) => (numOr(v, 0) > 0 ? numOr(v, 0) : null);
@@ -40,53 +38,47 @@ export const readRollStock = (raw: unknown): PadRollStock | undefined => {
   };
 };
 
-/** Pounds per MSF of a point of chipboard: the sheeter's density (SHEETER COSTING B35). */
+/** Of chipboard: the sheeter's density (SHEETER COSTING B35). */
 const LB_PER_MSF_PER_POINT = 2.75;
 
-/**
- * The stock's thickness, inches: the points its name gives ("40pt chip" is 0.040"), else worked
- * out from its weight.
- */
+/** Inches: the points its name gives ("40pt chip" is 0.040"), else worked out from its weight. */
 export const rollThicknessIn = (stock: PadRollStock): number => {
   const points = /(\d+(?:\.\d+)?)\s*-?\s*(?:pt|point)/i.exec(stock.material);
   return (points ? Number(points[1]) : num(stock.weightPerMSF) / LB_PER_MSF_PER_POINT) / 1000;
 };
 
-/** How the pads lie across the roll, and the length each cut takes off it. */
 export interface PadRollLayout {
   readonly rollW: number;
-  /** Pads side by side across the roll, and one after another along a cut. */
+  /** Side by side across the roll, and one after another along a cut. */
   readonly across: number;
   readonly along: number;
-  /** Pads a cut gives: `across` × `along`. */
   readonly out: number;
   /** The pad's length runs across the roll. */
   readonly turned: boolean;
-  /** Inches off the roll a cut takes. */
+  /** Off the roll, inches. */
   readonly cutL: number;
   /** The pads edge to edge, inches: the die's size when die cut. */
   readonly finishedW: number;
   readonly finishedL: number;
-  /** Roll width the pads leave, inches. */
+  /** Roll width left over, inches. */
   readonly trimW: number;
-  /** Share of the roll that is not pads, %. */
+  /** Of the roll that is not pads. */
   readonly wastePct: number;
 }
 
 /**
- * The layout that takes least roll a pad, trying each width with the pad each way round; on a tie
- * the one with most pads a cut, then the narrower roll, then the pad not turned. Null when the
- * pads (or that many of them) fit no width.
+ * The layout that takes least roll a pad; on a tie the one with most pads a cut, then the narrower
+ * roll, then the pad not turned. Null when the pads (or that many of them) fit no width.
  */
 export const padRollLayout = (
   pad: { readonly w: number; readonly l: number },
   on: {
     readonly widths: ReadonlyArray<number>;
-    /** Longest sheet the roll is cut to, inches. */
+    /** Inches. */
     readonly maxL: number;
     readonly dieCut: boolean;
     readonly numberOut: number | null;
-    /** Trim round a die, both sides together, and the gap between its pads. */
+    /** Round a die, both sides together, and the gap between its pads. */
     readonly trim: number;
     readonly gutter: number;
   },

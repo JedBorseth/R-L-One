@@ -3,24 +3,22 @@ import * as Schema from "effect/Schema";
 import { dimsText, inchesText, round16 } from "../../common.ts";
 import type { Blank, ScoreLayout } from "./geometry.ts";
 
-/** At most this many score parts a way, as an item keeps (Edit item's score editor). */
+/** As an item keeps (Edit item's score editor). */
 export const MAX_SCORE_PARTS = 12;
 
 const Inches = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
 const ScoreParts = Schema.Array(Inches).pipe(Schema.check(Schema.isMaxLength(MAX_SCORE_PARTS)));
 
 /**
- * Scores the estimator set by hand on a box quote, in place of the ones worked out from the
- * sizes (`scoreLayout`): each part in inches, in order. The quote's mill scores line, its
- * sheet order and the item a won quote becomes all use them. Saved quotes from before have
- * none, and a size change keeps them (the quote warns when they no longer add up).
+ * Scores set by hand in place of the worked-out ones, each part in inches, for the sheet order and
+ * the item. A size change keeps them (the quote warns when they no longer add up).
  */
 export const BoxScoreOverride = Schema.Struct({
-  /** Mill (corrugator) scores across the blank width. */
+  /** Corrugator scores, across the blank width. */
   mill: ScoreParts,
-  /** Cross (slotter) scores along the blank length, glue tab end first. */
+  /** Slotter scores, glue tab end first. */
   cross: ScoreParts,
-  /** Cross score lines scored from the other side, each counted from 1 (Edit item's reverse scores). */
+  /** Cross score lines scored from the other side, counted from 1. */
   reverse: Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(
     Schema.check(Schema.isMaxLength(MAX_SCORE_PARTS - 1)),
   ),
@@ -29,16 +27,12 @@ export type BoxScoreOverride = typeof BoxScoreOverride.Type;
 
 const decodeOverride = Schema.decodeUnknownOption(BoxScoreOverride);
 
-/** A saved override, or undefined for none or one that does not decode. */
 export const readScoreOverride = (raw: unknown): BoxScoreOverride | undefined =>
   Option.getOrUndefined(decodeOverride(raw));
 
 /**
- * The blank's size set by hand on a box quote (the score editor's Change sheet size), in place
- * of the one worked out from the sizes: inches, width across the flaps (the mill scores' way)
- * by length around the box. The quote's sheet order, board, costs, pallet and the item a won
- * quote becomes all use it. Absent when the blank follows the sizes (and on quotes saved
- * before RL One had it); only a box whose scores are worked out takes one.
+ * The blank's size set by hand (Change sheet size), inches, in place of the worked-out one. Only a
+ * box whose scores are worked out takes one.
  */
 export const BoxBlankOverride = Schema.Struct({
   width: Inches,
@@ -48,15 +42,9 @@ export type BoxBlankOverride = typeof BoxBlankOverride.Type;
 
 const decodeBlankOverride = Schema.decodeUnknownOption(BoxBlankOverride);
 
-/** A saved blank size, or undefined for none or one that does not decode. */
 export const readBlankOverride = (raw: unknown): BoxBlankOverride | undefined =>
   Option.getOrUndefined(decodeBlankOverride(raw));
 
-/**
- * The blank in use: the size set by hand over the worked-out one, to the 1/16", marked
- * `manual` and keeping the worked-out size as `calculated`. Only a blank laid out from
- * allowances (one whose scores are worked out) takes it.
- */
 export const withBlankOverride = (
   blank: Blank,
   override: BoxBlankOverride | undefined,
@@ -72,9 +60,8 @@ export const withBlankOverride = (
 };
 
 /**
- * What a save did to a box quote's blank size set by hand, for its history: "Sheet size set
- * by hand: 23 × 44.25 in", "... (was 23.5 × 44.25)", "Sheet size reset to the calculated
- * one", or null when it is unchanged. Takes the saved inputs as stored (any quote type).
+ * For the quote's history: "Sheet size set by hand: 23 × 44.25 in (was 23.5 × 44.25)", or null when
+ * unchanged. Takes any quote type's inputs as stored.
  */
 export const blankOverrideChange = (before: unknown, after: unknown): string | null => {
   const read = (raw: unknown) =>
@@ -94,9 +81,8 @@ const sixteenths = (inches: number) => Math.round(inches * 16);
 const total16 = (parts: ReadonlyArray<number>) => parts.reduce((sum, p) => sum + sixteenths(p), 0);
 
 /**
- * The scores in use: the override over the worked-out layout (the blank's size stays the
- * layout's, so the override can be checked against it), or the layout as it is. Only a box
- * whose scores are worked out takes an override.
+ * The override over the worked-out layout, whose size stays so the override can be checked against
+ * it.
  */
 export const withScoreOverride = (
   layout: ScoreLayout | null,
@@ -116,8 +102,8 @@ export const withScoreOverride = (
 };
 
 /**
- * What to say of scores that don't add up to the blank, to the 1/16", when they or its size were
- * set by hand; null when they do. A way with no scores is not checked.
+ * When they or the blank's size were set by hand and don't add up, to the 1/16". A way with no
+ * scores is not checked.
  */
 export const scoreOverrideMismatch = (sl: ScoreLayout | null): string | null => {
   if (!sl || !(sl.manual || sl.blankManual)) return null;

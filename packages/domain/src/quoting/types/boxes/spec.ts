@@ -37,10 +37,8 @@ import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.t
 import type { BoxesRates, MachineCost } from "./rates.ts";
 import { boxPallet, palletText } from "./shipping.ts";
 
-/** What the quote's note on scores is called. */
 const noteName = (inp: BoxesInputs) => (inp.style === "pad" ? "Scores / slots" : "Extra scores");
 
-/** What the quote is, in words (rl-erp `describe`). */
 export const describeBoxes = (
   inputs: BoxesInputs,
   R: BoxesRates,
@@ -75,8 +73,8 @@ export const describeBoxes = (
     title: `${name} ${size}${dims ? " ID" : ""}`,
     dims: { length: L, width: W, depth: hasD ? D : 0 },
     dimsAre: dims ? "ID" : null,
-    // The sheet we buy and how many come out of it are ours, not the customer's: the quote's
-    // Sheets to order shows them to staff, and the copy leaves them off.
+    // The sheet we buy and how many come out of it are ours, not the customer's, so the copy leaves
+    // them off.
     lines: [
       od
         ? `${name} · ${size} in ID (outside ${dimsText(od.L, od.W, od.D)})`
@@ -105,10 +103,7 @@ export const describeBoxes = (
   };
 };
 
-/**
- * The order a box job runs on the floor (rl-erp `ROUTE` in boxpad `toJob`): cut and print first,
- * glue last. A machine not listed goes after them, in rate-table order.
- */
+/** Cut and print first, glue last. A machine not listed goes after them, in rate-table order. */
 const ROUTE_ORDER = [
   "sheeter",
   "guillotine",
@@ -130,7 +125,7 @@ const routeIndex = ({ key }: MachineCost) => {
   return i < 0 ? ROUTE_ORDER.length : i;
 };
 
-/** A machine's step on the job's route; a small run's set-up takes longer. */
+/** A small run's set-up takes longer. */
 export const routeStep = (
   m: MachineCost,
   label: string,
@@ -157,7 +152,7 @@ export const stripStep = (inp: BoxesInputs, R: BoxesRates): SpecRouteDraft => ({
   machineCode: R.stripMachineCode ?? null,
 });
 
-/** The job note about the die: whose it is, or that one has to be made. */
+/** Whose it is, or that one has to be made. */
 export const dieNote = (die: CuttingDie): string => {
   const { number, status, toConfirm } = die;
   const named = number ? `${number}, ` : "";
@@ -169,8 +164,8 @@ export const dieNote = (die: CuttingDie): string => {
 };
 
 /**
- * The spec and job a won quote becomes, for one priced column (rl-erp `toJob`). Without
- * `autoPallet` (a laminated box's pieces) the pallet quantity is only what was typed.
+ * The item and job a won quote becomes, for one priced column. Without `autoPallet` (a laminated
+ * box's pieces) the pallet quantity is only what was typed.
  */
 export const boxesToSpec = (
   inputs: BoxesInputs,
@@ -210,12 +205,12 @@ export const boxesToSpec = (
       (gluing ? ` (difficulty ${diff})` : "") +
       (m.key === "tbd" ? ": to be decided" : "") +
       (m.key === "jumboprint" && colours ? `: ${printLabel}` : "");
-    // Boxes an hour: a box of two sheets runs two blanks.
+    // A box of two sheets runs two blanks.
     const perHour = Math.round((num(m.pcsPerHr) / (gluing ? diff : 1) / blanks) * 100) / 100;
     route.push(routeStep(m, label, m.basis === "sheet" ? "sheets" : "pieces", small, perHour));
   }
 
-  // Sheets to order, with the corrugator scores (order only, never on the quote).
+  // The corrugator scores are for the order only, never on the quote.
   const line = smallLine ?? orderLine;
   const note = inp.scoreNote.trim();
   const blankText = sl ? dimsText(sl.width, sl.length) : "";
@@ -279,13 +274,12 @@ export const boxesToSpec = (
       : "",
   ].filter(Boolean);
 
-  // The sheet the job's blanks are ordered on (rl-erp `toJob` materials) and how they sit on
-  // it: pads and die cut use the sheet layout's columns × rows (rl-erp "28 up (4 × 7)"). The
-  // spec is the regular job, so a small run's actual sheet stays in the notes.
+  // How the blanks sit on the sheet: pads and die cut use its layout. The item is the regular job,
+  // so a small run's actual sheet stays in the notes.
   const { sheetW, sheetL, up } = orderLine;
   const laid = lay && lay.up > 0 && lay.up === up ? lay : null;
   const onStock = cutFromStock(inp);
-  // On a stock sheet the blank keeps its direction, so the flutes run the way it was quoted.
+  // The blank keeps its direction, so the flutes run the way it was quoted.
   const across = onStock ? Math.floor(sheetW / blank.w + 1e-9) : 0;
   const along = onStock ? Math.floor(sheetL / blank.l + 1e-9) : 0;
   const { mode, stockW, stockL } = inp.padSheet;
@@ -355,7 +349,7 @@ export const boxesToSpec = (
   };
 };
 
-/** What the floor has to be told that the drawing and the route do not say. */
+/** What the drawing and the route do not say. */
 const floorNotesOf = (
   inp: BoxesInputs,
   sl: ScoreLayout | null,
@@ -381,8 +375,8 @@ const floorNotesOf = (
 };
 
 /**
- * The joint, closure, pallet and bundle quantities and die the box quote holds. Pads and flat die-cut
- * blanks have no joint; a box glued or stapled on the quote is closed that way.
+ * Pads and flat die-cut blanks have no joint; a box glued or stapled on the quote is closed that
+ * way.
  */
 const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Partial<SpecDraft> => {
   const st = BOX_STYLES[inp.style];
@@ -393,7 +387,7 @@ const boxPacking = (inp: BoxesInputs, perPallet: number, bundleQty: number): Par
     ...(perPallet > 0 ? { palletQty: perPallet } : {}),
     ...(bundleQty > 0 ? { bundleQty } : {}),
     ...(st.dieCut && inp.die.number ? { dieRef: inp.die.number } : {}),
-    // The extra is for hand holes cut out; cut and creased ones or slits are set on the item.
+    // Cut out; cut and creased ones or slits are set on the item.
     ...(st.extras && inp.extras.handholes ? { handHoles: "full_cut" } : {}),
   };
 };

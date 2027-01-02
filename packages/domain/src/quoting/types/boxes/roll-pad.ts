@@ -52,23 +52,15 @@ import { boxPallet, palletText } from "./shipping.ts";
 import { describeBoxes, dieNote, routeStep, stripStep } from "./spec.ts";
 
 /**
- * Pads cut from a roll (docs/quoting.md, "Pads from a roll"). RL One only: rl-erp priced them on
- * the partition sheet (die cut) or the sheeter's (a flat waste %).
- *
- *   $/MSF          = $/ton × lb per MSF ÷ 2,000
- *   sq ft a pad    = roll width × length cut ÷ 144 ÷ pads a cut (the trim is in it)
- *   material / pad = $/MSF × sq ft ÷ 1,000 × the boxes rates' waste
- *
- * The rest is a pad's as `calcBoxes` prices it: the sheeter, and the die cutter when it is die
- * cut, at the boxes rates; set-up over the run; small-run waste and handling; gross profit; count
- * and band; pallets and freight.
+ * Pads cut from a roll (docs/quoting.md, "Pads from a roll"). The sq ft of a pad is its share of
+ * the roll, trim included, and $/MSF = $/ton × lb per MSF ÷ 2,000. The rest is priced as
+ * `calcBoxes` prices a pad, on the sheeter, and the die cutter when it is die cut.
  */
 
-/** The roll widths a pad may come off: the one typed, else the partition rates'. */
+/** The one typed, else the partition rates'. */
 export const padRollWidths = (stock: PadRollStock, ctx: QuotingContext): ReadonlyArray<number> =>
   stock.rollW === null ? partitionRates(ctx).rollWidths : [stock.rollW];
 
-/** The layout of the quote's pads on its roll, and what it is cut within. */
 export const rollPadLayout = (
   inputs: BoxesInputs,
   R: BoxesRates,
@@ -89,18 +81,17 @@ export const rollPadLayout = (
   );
 };
 
-/** Trim round the die, inches, both sides together: the quote's, else the boxes rates'. */
+/** Inches, both sides together: the quote's, else the boxes rates'. */
 export const rollPadTrim = (stock: PadRollStock, R: BoxesRates): number =>
   stock.trim ?? num(R.dcTrim);
 
-/** Why the pad has no price: its roll stock's figures, or no roll it fits. */
 const unpricedReason = (stock: PadRollStock, lay: PadRollLayout | null): string | undefined => {
   if (!(stock.costPerTon > 0)) return "no cost per ton for the roll stock";
   if (!(stock.weightPerMSF > 0)) return "no weight per MSF for the roll stock";
   return lay === null ? "the pad doesn't fit the roll" : undefined;
 };
 
-/** What the roll gives, in words: `4 across a 48" roll, 11" a cut`. */
+/** `4 across a 48" roll, 11" a cut`. */
 const layoutText = (lay: PadRollLayout, dieCut: boolean): string =>
   dieCut
     ? `${intText(lay.out)} out (${lay.across} × ${lay.along}) on ${sizeText(lay.rollW, lay.cutL)} sheets off a ${inchesText(lay.rollW)}" roll`
@@ -109,7 +100,7 @@ const layoutText = (lay: PadRollLayout, dieCut: boolean): string =>
 const wasteText = (lay: PadRollLayout): string =>
   `${inchesText(lay.trimW)}" trim across the roll, ${fixed(lay.wastePct, 1)}% waste`;
 
-/** The roll behind a quantity of pads: feet, MSF and weight, overs included. */
+/** Overs included. */
 const rollOrder = (
   inp: BoxesInputs,
   stock: PadRollStock,
@@ -147,7 +138,7 @@ const rollOrder = (
   };
 };
 
-/** The sheeter, then the die cutter when it is die cut, each with $ and speed for one of its runs. */
+/** The die cutter only when it is die cut. */
 const rollMachines = (
   inp: BoxesInputs,
   stock: PadRollStock,
@@ -191,7 +182,7 @@ export const calcRollPad = (
     up: () => upN,
     stripDiff:
       dieCut && strippedByHand(inp.dcMachine) ? clamp(Math.round(num(inp.stripDiff)), 0, 4) : 0,
-    // Chipboard is a light board: the lighter of the two handling charges.
+    // Chipboard is a light board.
     handling: R.smallRun.light,
   };
 
@@ -307,7 +298,7 @@ export const calcRollPad = (
   };
 };
 
-/** The item and job a won quote of pads off a roll becomes, for one priced column. */
+/** The item and job a won quote becomes, for one priced column. */
 export const rollPadToSpec = (
   inputs: BoxesInputs,
   stock: PadRollStock,
@@ -355,8 +346,8 @@ export const rollPadToSpec = (
     depthIn: 0,
     blankWidthIn: blank.w,
     blankLengthIn: blank.l,
-    // Sheeted, the sheeter's sheet is the pad; die cut, it is the sheet the die runs.
-    // A number out the roll can't give is the job's all the same, once it was kept.
+    // Sheeted, the sheeter's sheet is the pad; die cut, it is the sheet the die runs. A number out
+    // the roll can't give is the job's all the same, once it was kept.
     numberUp: dieCut ? (lay?.out ?? stock.numberOut ?? 1) : 1,
     ...(dieCut && lay
       ? {
@@ -399,7 +390,7 @@ export const rollPadToSpec = (
   };
 };
 
-/** The pads on a reference stock from Setup (the sheeter rates' list): its name, price and weight. */
+/** From Setup's list (the sheeter rates'). */
 export const padOnRollStock = (inputs: BoxesInputs, chip: SheeterChip): BoxesInputs => {
   const figures = { costPerTon: num(chip.ton), weightPerMSF: num(chip.weight) };
   const { boardSupplied: _, ...rest } = inputs;
@@ -419,19 +410,19 @@ export const padOnRollStock = (inputs: BoxesInputs, chip: SheeterChip): BoxesInp
   };
 };
 
-/** Setup's roll stock a pad starts on: 40pt chip as a sheeter quote does, else the first listed. */
+/** 40pt chip as a sheeter quote does, else the first listed. */
 export const firstRollStock = (ctx: QuotingContext): SheeterChip => {
   const R = sheeterRates(ctx);
   return rollStockNamed("40pt chip", R) ?? R.chips[0] ?? { label: "", weight: 0, ton: 0 };
 };
 
-/** The pads cut from board again, as a new pad quote is. */
+/** Cut from board again, as a new pad quote is. */
 export const padOffRoll = (inputs: BoxesInputs): BoxesInputs => {
   const { rollStock: _, setupFigures: __, ...rest } = inputs;
   return { ...rest, machines: { guillotine: true } };
 };
 
-/** The roll stock at today's Setup price and weight, but for a figure somebody typed. */
+/** At today's Setup price and weight, but for a figure somebody typed. */
 export const rollPadAtTodaysRates = (inputs: BoxesInputs, ctx: QuotingContext): BoxesInputs => {
   const stock = inputs.rollStock;
   if (!stock) return inputs;

@@ -41,20 +41,18 @@ import {
 } from "./score-override.ts";
 
 /**
- * The box quote types' inputs. One shape for every box type (they share rl-erp's boxpad
- * engine); `style` says which type it is and decides what the engine reads. Field names are
- * rl-erp's, except `gpPct` (rl-erp `gp`, docs/quoting.md) and `columns` (RL One's
- * `ColumnsInput` in place of rl-erp's columnsMode / columns / showSmall / smallQty).
+ * One inputs shape for every box type; `style` says which it is and decides what the engine reads.
+ * Field names are rl-erp's, except `gpPct` and `columns`.
  */
 
 export type BoxStyleId = "slotted" | "pad" | "tray" | "wrap" | "specialty" | "diecut";
 export type FlapStyle = "RSC" | "HSC" | "FOL" | "SLEEVE";
 export type DieCutter = (typeof DIE_CUTTERS)[number];
-/** 'flat' = the blank as typed; 'mailer' / 'rotray' = from inside sizes with allowances. */
+/** 'flat' = the blank as typed; the others are worked out from inside sizes. */
 export type DieShape = "flat" | "mailer" | "rotray";
 export type SheetMode = "stock" | "custom" | "manual";
 
-/** The sheet bought from the board supplier (rl-erp `orderSheets[0]`). */
+/** The sheet bought from the board supplier. */
 export interface BoxOrderLine {
   /** true = size follows the blank, 1 up. */
   readonly auto: boolean;
@@ -65,29 +63,28 @@ export interface BoxOrderLine {
   /** null = settings.oversPct. */
   readonly oversPct: number | null;
   /**
-   * Cut from a stock sheet of that size (RL One only, see `cutFromStock`; pads and
-   * die cut have `padSheet`): the number up follows the blank. Absent on a sheet typed by hand.
+   * Cut from a stock sheet of that size (`cutFromStock`), so the number up follows the blank. Pads
+   * and die cut have `padSheet`.
    */
   readonly stock?: true;
 }
 
 /**
- * A cutting die on a quote. The number names the die; the cost, "to be confirmed" and the status
- * say what is billed. A number with none of those is a die they already have, at no charge; with
+ * A number with no cost, status or "to be confirmed" is a die they already have, at no charge; with
  * a cost it is a new die made to that number (docs/quoting.md, "Plates, dies and tooling").
  */
 export interface CuttingDie {
   readonly cost: number;
-  /** The die's number, new or existing; "" when it has none yet. */
+  /** New or existing; "" when it has none yet. */
   readonly number: string;
   readonly toConfirm?: true;
   readonly status?: ToolingStatus;
 }
 
 /**
- * Tolerant read of a stored die. Quotes saved before a die could have both a number and a cost
- * keep the number as `existingId`, which meant no charge whatever cost was left behind it: they
- * read as that number alone, so none of them is repriced.
+ * Quotes saved before a die could have both a number and a cost keep the number as `existingId`,
+ * which meant no charge whatever cost was left behind it: they read as that number alone, so none
+ * is repriced.
  */
 export const readDie = (raw: unknown): CuttingDie => {
   const die = isRecord(raw) ? raw : {};
@@ -104,7 +101,7 @@ export const readDie = (raw: unknown): CuttingDie => {
 export interface BoxesInputs {
   readonly columns: ColumnsInput;
   readonly style: BoxStyleId;
-  /** rl-erp box type key (`BOX_TYPES`); slotted boxes and wraps follow the flaps and the board's wall. */
+  /** `BOX_TYPES` key; slotted boxes and wraps follow the flaps and the board's wall. */
   readonly boxType: string;
   /** Slotted boxes only. */
   readonly flaps: FlapStyle;
@@ -114,104 +111,82 @@ export interface BoxesInputs {
   readonly W: number;
   readonly D: number;
   readonly glueTab: number;
-  /** Small runs: the stock sheet actually cut from, and how many per sheet (null = none). */
+  /** Small runs: the stock sheet actually cut from (null = none). */
   readonly actualW: number | null;
   readonly actualL: number | null;
   readonly perSheet: number | null;
   readonly board: BoardSpec;
-  /** Manual $/MSF (CAD) used instead of the price books; null = price books. */
+  /** CAD, used instead of the price books. */
   readonly msfOverride: number | null;
-  /**
-   * The customer supplies the board: it is not in the price, and the item names none. Left out
-   * when RL buys it, as on every quote saved before it could be said.
-   */
+  /** The customer supplies the board: it is not in the price, and the item names none. */
   readonly boardSupplied?: true;
-  /** The box is joined from two sheets (`canBeTwoSheets`); left out for one. */
+  /** Joined from two sheets (`canBeTwoSheets`). */
   readonly twoSheets?: true;
   /**
-   * Specialty boxes: colours, ink and plates are priced as on the other box types. Left out on
-   * quotes saved before they were, whose printing is the Jumbo's hourly rate alone.
+   * Specialty boxes: colours, ink and plates are priced. Left out on quotes saved before they were,
+   * whose printing is the Jumbo's hourly rate alone.
    */
   readonly pricedPrint?: true;
-  /** Machine key (rate row) → ticked. */
+  /** By rate row. */
   readonly machines: Readonly<Record<string, boolean>>;
-  /** Gluing difficulty 1-4 (× the gluing $/pc). */
+  /** 1-4, × the gluing $/pc. */
   readonly difficulty: number;
-  /** Gross profit %, for every break that has none of its own in `gpByCol`. */
+  /** For every break that has none of its own in `gpByCol`. */
   readonly gpPct: number;
-  /** Gross profit % chosen for single breaks, by column key (`q1000`, `s20000`, `small`). */
+  /** By column key (`q1000`, `s20000`, `small`). */
   readonly gpByCol: Readonly<Record<string, number>>;
   readonly freight: {
-    /** Truck rate, $. 0 = no freight rows. */
+    /** $; 0 = no freight. */
     readonly truck: number;
-    /** Pieces per pallet as typed; 0 = worked out from the pallet pattern (RL One). */
+    /** As typed; 0 = worked out. */
     readonly perPallet: number;
-    /** Order qty the truck is spread over; null = each column's quantity. */
+    /** What the truck is spread over; null = each column's quantity. */
     readonly orderQty: number | null;
-    /** This job's pallet, inches; null = the rate table's (RL One only). */
+    /** Inches; null = the rate table's. */
     readonly palletW: number | null;
     readonly palletL: number | null;
-    /** This job's highest stack, inches; null = the rate table's (RL One only). */
+    /** Inches; null = the rate table's. */
     readonly loadHeight: number | null;
-    /**
-     * Pieces in a bundle (RL One only): null = the rate table's for how it ships
-     * (`bundleQtyFolded` or `bundleQtyFlat`), 0 = not bundled. Optional so quotes saved
-     * before it, and callers that build inputs by hand, read as null.
-     */
+    /** null = the rate table's for how it ships, 0 = not bundled. */
     readonly bundleQty?: number | null;
   };
   readonly orderSheets: ReadonlyArray<BoxOrderLine>;
-  /** Used when the style prints (Jumbo printing, or die cut printed on the cutter). */
   readonly print: BoxPrint;
-  /** Extra key (rates.extras) → ticked. */
+  /** By `rates.extras` key. */
   readonly extras: Readonly<Record<string, boolean>>;
-  /** Extra scores / slots: a note for the sheet order, no charge. */
+  /** Extra scores or slots, for the sheet order; no charge. */
   readonly scoreNote: string;
-  /**
-   * Scores set by hand in the quote's score editor, in place of the worked-out ones; absent
-   * when they follow the sizes (and on quotes saved before RL One had it).
-   */
+  /** Set in the score editor; absent when they follow the sizes. */
   readonly scoreOverride?: BoxScoreOverride;
-  /**
-   * The blank's size set by hand in the score editor (Change sheet size), in place of the
-   * worked-out one; absent when it follows the sizes (and on quotes saved before RL One had it).
-   */
+  /** The same for the blank's size (Change sheet size). */
   readonly blankOverride?: BoxBlankOverride;
-  /** Pads: count & band. */
+  /** Count & band. */
   readonly band: boolean;
-  /** Pads and die cut: the sheet the pieces are cut from. */
+  /** Pads and die cut. */
   readonly padSheet: { readonly mode: SheetMode; readonly stockW: number; readonly stockL: number };
   /**
-   * Die cut: the die's number out, finished size and trim. Left out on quotes saved before they
-   * had one, which lay the most pieces that fit on the stock sheet with no trim, and on a sheet
-   * set by hand.
+   * Left out on quotes saved before a die had one, which lay the most pieces that fit the stock
+   * sheet with no trim, and on a sheet set by hand.
    */
   readonly dieSheet?: DieSheet;
-  /**
-   * Pads cut from a roll in place of board: the roll stock, its price and how it is cut. Left out
-   * on a pad cut from a sheet, as on every quote saved before pads could come off a roll.
-   */
+  /** Left out on a pad cut from a sheet. */
   readonly rollStock?: PadRollStock;
   /** What Setup said the roll stock cost and weighed (`copied-rates.ts`). */
   readonly setupFigures?: SetupFigures;
   readonly dcMachine: DieCutter;
   readonly dcShape: DieShape;
-  /** Die cut: printed on the rotary or the Jumbo. */
+  /** On the rotary or the Jumbo. */
   readonly dcPrinted: boolean;
-  /** Flatbed and handfed hand stripping difficulty 0-4. */
+  /** 0-4, flatbed and handfed. */
   readonly stripDiff: number;
-  /** The die's number, and its one-time cost (or still to be confirmed) when it is a new one. */
   readonly die: CuttingDie;
-  /** More one-time charges, which every quote type takes (`withOneTimeCharges`). */
   readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
-  /** Outside work and bought-in parts in the unit price (`withPriceExtras`). */
   readonly priceExtras?: ReadonlyArray<PriceExtra>;
 }
 
 /**
- * A believable starting quote per style (rl-erp's per-style example inputs; made-up freight).
- * The gross profit is the boxes rate table's `gpPct`, so a new quote and a spec's costing
- * (both through here) start from the same margin.
+ * A believable starting quote per style. A spec's costing starts here too, so both start from the
+ * rate table's margin.
  */
 export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInputs => {
   const R = boxesRates(ctx?.savedRates(BOXES_RATES_KEY));
@@ -248,7 +223,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     extras: {},
     scoreNote: "",
     band: false,
-    // Staff start pads and die cut on a custom sheet; picking Stock sheet chooses one from stock.
+    // Staff start on a custom sheet; picking Stock sheet chooses one from stock.
     padSheet: { mode: "custom", stockW: 48, stockL: 80 },
     dcMachine: "rotary",
     dcShape: "flat",
@@ -269,8 +244,8 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     },
     tray: { boxType: "tray-staple", L: 16, W: 12, D: 3, glueTab: 0, machines: { aopack: true } },
     wrap: { boxType: "5pw-sw", L: 16, W: 12, D: 4, glueTab: 0, machines: { aopack: true } },
-    // The jumbo.xlsm example, but for its actual small-run sheet: that priced every new quote's
-    // small runs, whatever the box.
+    // The jumbo.xlsm example, but for its small-run sheet, which priced every new quote's small
+    // runs.
     specialty: {
       boxType: "two-piece",
       L: 12.25,
@@ -308,7 +283,6 @@ const nullableNum = (v: unknown, fallback: number | null): number | null => {
   return Number.isFinite(x) ? x : fallback;
 };
 
-/** A size typed for this quote, or null for the rate table's. */
 const positiveOrNull = (v: unknown): number | null => {
   const x = nullableNum(v, null);
   return x !== null && x > 0 ? x : null;
@@ -341,20 +315,17 @@ const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
 };
 
 /**
- * Keeps the inputs inside their style (rl-erp `applyStyle`): slotted boxes and wraps take the
- * single / double wall type from the board; die cut ticks exactly its cutter and picks the
- * blank formula from the shape; pads and die cut lay the piece on the sheet and order that
- * sheet at that number up (unless the sheet is set by hand). Any other box on a stock sheet
- * takes the number of blanks that fit it.
+ * Keeps the inputs inside their style: the type follows the board's wall, die cut ticks exactly its
+ * cutter, and the sheet ordered follows the layout (unless it is set by hand) or, on a stock sheet,
+ * the blanks that fit it.
  */
 export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
   const st = BOX_STYLES[o.style];
   if (o.rollStock) {
-    // Off a roll: the sheeter cuts it, and the die cutter when it is die cut. No sheet is bought.
+    // The sheeter cuts it, then the die cutter when it is die cut. No sheet is bought.
     const die = o.rollStock.cut === "die" ? { [o.dcMachine]: true } : {};
     return { ...o, boxType: "pad", machines: { sheeter: true, ...die } };
   }
-  /** The first sheet changed, and the rest as they are. */
   const withSheet = (x: BoxesInputs, line: BoxOrderLine): BoxesInputs => ({
     ...x,
     orderSheets: [line, ...x.orderSheets.slice(1)],
@@ -386,8 +357,8 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
 };
 
 /**
- * A die-cut quote's die sheet. One saved with a sheet and no die sheet is older than they are and
- * keeps the layout it was priced on; inputs with neither (an import) start as a new quote does.
+ * One saved with a sheet and no die sheet is older than they are and keeps the layout it was priced
+ * on; inputs with neither (an import) start as a new quote does.
  */
 const dieSheetOf = (
   raw: Readonly<Record<string, unknown>>,
@@ -400,7 +371,7 @@ const dieSheetOf = (
   return raw.padSheet === undefined ? { dieSheet: d.dieSheet } : {};
 };
 
-/** Tolerant read: anything missing or invalid takes the style's default. */
+/** Anything missing or invalid takes the style's default. */
 export const normalizeBoxes = (
   style: BoxStyleId,
   raw: unknown,
@@ -487,5 +458,5 @@ export const normalizeBoxes = (
   return applyStyle(inputs, R);
 };
 
-/** The difficulty, clamped as rl-erp reads it. */
+/** As rl-erp reads it. */
 export const difficultyOf = (inp: BoxesInputs) => clamp(num(inp.difficulty) || 1, 1, 4);

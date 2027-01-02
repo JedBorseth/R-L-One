@@ -12,26 +12,20 @@ import type { BoxesInputs } from "./inputs.ts";
 import type { BoxesRates } from "./rates.ts";
 import { rollThicknessIn } from "./roll-stock.ts";
 
-/**
- * How a box quote ships (docs/quoting.md, "Pallets and trucks"): the piece as it sits on the
- * pallet, the pallet pattern, the quantity per pallet and the truck.
- */
+/** How a box quote ships (docs/quoting.md, "Pallets and trucks"). */
 
 export interface ShippedPiece extends Size2 {
-  /** Knocked down: a box with a manufacturer's joint, folded flat. */
+  /** Knocked down: a box with a manufacturer's joint. */
   readonly folded: boolean;
   /** Inches of stack per piece. */
   readonly thickness: number;
 }
 
 /**
- * The piece as it ships. A box with a manufacturer's joint (the same rule as the spec's glue
- * flap, `hasJoint`) ships knocked down: glued into a tube and folded flat on two opposite
- * corner scores, so it is the blank width by one length panel plus one width panel (the glue
- * tab folds inside, under the closing panel), and two boards thick. A formula blank with a tab
- * (specialty FOL top RSC bottom) has no panels: (blank length − tab) ÷ 2. Everything else
- * (pads, trays, wraps, die cut, two-piece and manual specialty blanks) ships flat at the blank
- * size, one board thick.
+ * A box with a manufacturer's joint is glued into a tube and folded flat on two opposite corner
+ * scores: one length panel plus one width panel (the glue tab folds inside), two boards thick. A
+ * formula blank with a tab has no panels: (blank length − tab) ÷ 2. Everything else ships flat at
+ * the blank size.
  */
 export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): ShippedPiece => {
   const cal = inp.rollStock ? rollThicknessIn(inp.rollStock) : num(allowanceOf(inp, R).cal);
@@ -45,10 +39,7 @@ export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): Shi
   return { w: blank.w, l: blank.l, folded: false, thickness: pieces * cal };
 };
 
-/**
- * Pieces in a bundle: the quote's, else the rate table's for how the piece ships (a knocked-down
- * box, or flat). 0 = not bundled.
- */
+/** The quote's, else the rate table's for how the piece ships. 0 = not bundled. */
 export const bundleQtyOf = (inp: BoxesInputs, folded: boolean, R: BoxesRates): number => {
   const qty = inp.freight.bundleQty ?? (folded ? R.bundleQtyFolded : R.bundleQtyFlat);
   return Math.max(0, Math.floor(num(qty)));
@@ -57,9 +48,8 @@ export const bundleQtyOf = (inp: BoxesInputs, folded: boolean, R: BoxesRates): n
 const typedOr = (typed: number | null, rate: number) => (num(typed) > 0 ? num(typed) : num(rate));
 
 /**
- * The pallet and truck for a box quote. The worked-out quantity per pallet rounds down to whole
- * bundles; a typed one stays as typed. With `auto` a quantity per pallet of 0 is worked out;
- * without it (a laminated box's pieces) only a typed quantity counts.
+ * A worked-out quantity per pallet rounds down to whole bundles; a typed one stays. Without `auto`
+ * (a laminated box's pieces) only a typed one counts.
  */
 export const boxPallet = (
   inp: BoxesInputs,
@@ -69,7 +59,7 @@ export const boxPallet = (
 ): PalletFacts => {
   const piece = shippedPiece(inp, blank, R);
   const fr = inp.freight;
-  // The pieces' positions stay out of the result (`PalletFacts.load`).
+  // They stay out of the result (`PalletFacts.load`).
   const { rects: _rects, ...load } = palletLoad(piece, {
     thickness: piece.thickness,
     maxHeight: typedOr(fr.loadHeight, R.palletLoadHeightIn),
@@ -79,8 +69,7 @@ export const boxPallet = (
     },
     overhang: num(R.palletOverhangIn),
   });
-  // A departure: rl-erp's pallets per truck is ⌊636 ÷ blank width⌋ × 2 (its jumbo.xlsm D7), which
-  // reads the blank as if it were the pallet.
+  // A departure: rl-erp's ⌊636 ÷ blank width⌋ × 2 reads the blank as if it were the pallet.
   const truck = truckLoad(load.footprint, {
     trailer: { w: num(R.truckWidthIn), l: num(R.truckLengthIn) },
     high: num(R.palletsHigh),
@@ -107,14 +96,11 @@ export const boxPallet = (
 const bundlesOf = (bundles: number, bundleQty: number) =>
   `${intText(bundles)} ${bundles === 1 ? "bundle" : "bundles"} of ${intText(bundleQty)}`;
 
-/** "19 bundles of 25", or nothing when not bundled or not whole bundles. */
+/** "19 bundles of 25"; null when not bundled or not whole bundles. */
 export const bundlesText = (p: PalletFacts): string | null =>
   p.bundles !== null && p.bundleQty > 0 ? bundlesOf(p.bundles, p.bundleQty) : null;
 
-/**
- * "360 (4 a layer, 2 × 2, × 90 layers)", "350 in 14 bundles of 25 (4 a layer, 2 × 2, × 90
- * layers = 360)" or "300 (typed; worked out 360)".
- */
+/** "350 in 14 bundles of 25 (4 a layer, 2 × 2, × 90 layers = 360)", "300 (typed; worked out …)". */
 const perPalletText = (p: PalletFacts): string => {
   const { perLayer, text, layers, perPallet } = p.load;
   const bundles = bundlesIn(p.worked, p.bundleQty);
@@ -126,7 +112,6 @@ const perPalletText = (p: PalletFacts): string => {
   return p.typed ? `${intText(p.perPallet)} (typed; worked out ${worked})` : worked;
 };
 
-/** What is on a pallet, how it ships ("knocked down 22 × 21 in") and the load's size. */
 export const palletText = (p: PalletFacts): string => {
   const { load, pallet, loadHeight } = p.load;
   return [

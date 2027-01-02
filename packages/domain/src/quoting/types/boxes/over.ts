@@ -8,7 +8,7 @@ import type { BoxesInputs } from "./inputs.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
 import { padRollWidths, rollPadLayout } from "./roll-pad.ts";
 
-/** Pads off a roll: the number out typed on the die, against the most any roll width gives. */
+/** The number out typed on the die, against the most any roll width gives. */
 const onRoll = (
   inputs: BoxesInputs,
   R: BoxesRates,
@@ -26,8 +26,7 @@ const onRoll = (
 };
 
 /**
- * The numbers a sheet typed on a box, pad or die-cut quote above what the sheet holds of its
- * blank (`over-layout.ts`).
+ * The numbers a sheet typed on a quote above what the sheet holds of its blank (`over-layout.ts`).
  */
 export const boxOverLayout = (
   inputs: BoxesInputs,

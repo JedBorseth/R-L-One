@@ -75,15 +75,11 @@ import { scoreOverrideMismatch, withScoreOverride } from "./score-override.ts";
 import { boxPallet, palletText } from "./shipping.ts";
 
 /**
- * The box engine's calculation, a port of rl-erp legacy/js/templates/boxpad.js `calc()`. Per
- * column: board $/MSF from the price books at the column's MSF (or the manual $/MSF), material =
- * $/MSF × sq ft per box ÷ 1000 × waste (+ board set-up and custom sheet set-up ÷ qty), small-run
- * handling, each ticked machine's $/pc (gluing × difficulty, sheet machines ÷ number up), set-up
- * charges ÷ qty, ink by coverage, custom ink set-up ÷ qty (RL One only), extras, then
- * price = cost ÷ (1 − GP) + print add-on (% of material) + count & band.
- *
- * rl-erp's jumbo.xlsm applied the printing add-on only in its small-run column (a cell slip in
- * D37:H37); rl-erp, and this port, apply it to every column, as the contract says the sheet means.
+ * The box engine, a port of rl-erp legacy/js/templates/boxpad.js `calc()`. A piece costs its
+ * material (board $/MSF × sq ft × waste, + set-ups ÷ qty), small-run handling, each ticked
+ * machine's $/pc, set-up charges ÷ qty, ink and extras; its price is cost ÷ (1 − GP) + print add-on
+ * + count & band. The add-on goes on every column: rl-erp's jumbo.xlsm had it only on small runs,
+ * which was a slip in D37:H37.
  */
 
 const fixedFormats: Record<number, Intl.NumberFormat> = {};
@@ -98,15 +94,15 @@ const money2Format = new Intl.NumberFormat("en-CA", {
 export const money = (v: number) => `$${money2Format.format(v)}`;
 export const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? dimsText(w, l) : "—");
 const upText = (u: number) => `${Math.round(u * 100) / 100} up`;
-/** "12.1875 × 37.75 · 1 up → 1,030" (rl-erp sheetOrder.text). */
+/** "12.1875 × 37.75 · 1 up → 1,030". */
 export const orderLineText = (line: SheetLine, sheets?: number | null) =>
   `${sizeText(line.sheetW, line.sheetL)} · ${upText(line.up)}${sheets == null ? "" : ` → ${intText(sheets)}`}`;
 export const scoreText = (sl: ScoreLayout | null) =>
   sl?.corrugator.length ? sl.corrugator.map(inchesText).join(" – ") : "none";
 
 /**
- * Small-run handling is light on single wall under 32 ECT, which a # grade is under 200#. A grade
- * that says neither is heavy.
+ * Light is single wall under 32 ECT, which a # grade is under 200#. A grade that says neither is
+ * heavy.
  */
 const isLight = (inp: BoxesInputs, R: BoxesRates): boolean => {
   if (isDw(inp)) return false;
@@ -126,7 +122,7 @@ interface BoardPrice {
   readonly reason: string;
 }
 
-/** Board $/MSF (CAD) for one column; the manual $/MSF wins when typed. */
+/** CAD. */
 const boardPrice = (
   ctx: QuotingContext,
   { board, msfOverride }: BoxesInputs,
@@ -155,22 +151,22 @@ const boardPrice = (
 };
 
 /**
- * Whether the price a supplier gives a small run is its own: a price its list has at that size
- * (not the lowest tier's, borrowed), or a set-up charge the order pays.
+ * Whether a supplier's price for a small run is its own: listed at that size (not borrowed from the
+ * lowest tier), or with a set-up charge.
  */
 const smallOrderPriced = (res: BoardResolution, msf: number): boolean =>
   num(res.setupCharge) > 0 || (!res.belowMin && num(res.tier?.minMsf) <= msf + 1e-9);
 
-/** A small run's $/MSF, the MSF it is priced at, and which rule priced it. */
+/** `msf` is what it is priced at, `rule` how. */
 interface SmallPrice extends BoardPrice {
   readonly msf: number;
   readonly rule: string;
 }
 
 /**
- * The board of a run under `smallSqft` (docs/quoting.md, "Small runs"): the $/MSF typed on the
- * quote or the board's own price as it is, else the supplier's own small-order price and set-up
- * charge when its price book has them, else its price at `smallSqft` × `smallPriceX`.
+ * The board of a run under `smallSqft` (docs/quoting.md, "Small runs"): the quote's own price as it
+ * is, else the supplier's small-order price and set-up when its book has them, else its price at
+ * `smallSqft` × `smallPriceX`.
  */
 const smallBoardPrice = (
   R: BoxesRates,
@@ -199,27 +195,26 @@ const smallBoardPrice = (
 };
 
 export interface BoxGeometry {
-  /** The inputs with the style applied. */
+  /** With the style applied. */
   readonly inp: BoxesInputs;
   readonly blank: Blank;
   readonly sqftBlank: number;
-  /** Blanks one box takes: 2 when it is joined from two sheets, else 1. */
+  /** 2 when it is joined from two sheets. */
   readonly blanks: 1 | 2;
-  /** The sheet ordered for normal columns. */
+  /** For normal columns. */
   readonly orderLine: SheetLine;
-  /** The ordered sheet differs from the blank or is several up. */
+  /** It differs from the blank, or is several up. */
   readonly customSheet: boolean;
-  /** Sq ft of board bought per box: its blanks, or as much of the ordered sheets. */
+  /** Board bought per box: its blanks, or as much of the ordered sheets. */
   readonly sqftBox: number;
-  /** Small runs: the actual sheet ÷ amount per sheet (else sqftBox). */
+  /** The same for a small run. */
   readonly actualSqft: number;
-  /** The actual sheet of a small run; null when none is typed. */
+  /** Null when none is typed. */
   readonly smallLine: SheetLine | null;
-  /** Inside / outside sizes when the style uses allowances. */
+  /** When the style uses allowances. */
   readonly dims: { readonly id: Dims; readonly od: Dims; readonly flute: string } | null;
-  /** The scores in use: set by hand on the quote (`scoreOverride`), else worked out. */
+  /** Set by hand on the quote (`scoreOverride`), else worked out. */
   readonly scores: ScoreLayout | null;
-  /** The scores worked out from the sizes, whatever was set by hand. */
   readonly workedOutScores: ScoreLayout | null;
   /** Pads and die cut, unless the sheet is set by hand. */
   readonly layout: SheetLayout | null;
@@ -259,8 +254,8 @@ export const boxGeometry = (
   const up = num(inp.perSheet);
   const hasActual = up > 0 && sheetW * sheetL > 0;
   const { mode } = inp.padSheet;
-  // Worked out from the sizes, on the worked-out blank; a size set by hand keeps them, and
-  // the scores in use are checked against it.
+  // On the worked-out blank: a size set by hand keeps them, and the scores in use are checked
+  // against it.
   const workedOutScores = scoreLayout(inp, blank.manual ? { ...blank, ...blank.manual } : blank);
   const inUse = withScoreOverride(workedOutScores, inp.scoreOverride);
   return {
@@ -285,7 +280,7 @@ export const boxGeometry = (
   };
 };
 
-/** The rate table's machines, costed, with this quote's print and die-cut adjustments. */
+/** With this quote's print and die-cut adjustments. */
 export const quoteMachines = (
   inp: BoxesInputs,
   R: BoxesRates,
@@ -296,7 +291,7 @@ export const quoteMachines = (
   const perColourHrs = priced ? (printColours(inp.print) * num(R.printSetupMinPerColour)) / 60 : 0;
   return R.machines.map((m) => {
     if (priced && m.key === "jumboprint" && inp.machines.jumboprint) {
-      // Set-up per colour, and ink by coverage instead of ink $/hr.
+      // Ink is by coverage instead of $/hr.
       return machineCalc({ ...m, ink: 0, setupHrs: perColourHrs }, settings);
     }
     if (dieCut && m.key === inp.dcMachine) {
@@ -314,7 +309,7 @@ export const quoteMachines = (
   });
 };
 
-/** It has a wage and a speed; without, the price leaves it out. */
+/** Without one, the price leaves it out. */
 export const hasRate = (m: MachineCost): boolean => m.hourly > 0 && num(m.pcsPerHr) > 0;
 
 interface PlanColumn {
@@ -365,7 +360,7 @@ export const planColumns = (
   ];
 };
 
-/** Truck freight on one piece: over the order quantity typed, else the trucks the quantity takes. */
+/** Over the order quantity typed, else the trucks the quantity takes. */
 const freightPerPiece = (fr: BoxesInputs["freight"], qty: number, perTruck: number): number => {
   const truck = num(fr.truck);
   const orderQty = num(fr.orderQty);
@@ -374,7 +369,7 @@ const freightPerPiece = (fr: BoxesInputs["freight"], qty: number, perTruck: numb
   return perTruck > 0 ? (Math.ceil(qty / perTruck) * truck) / qty : truck / qty;
 };
 
-/** What every column of a quote is priced with, cut from sheets or off a roll. */
+/** What every column is priced with, cut from sheets or off a roll. */
 export interface PricedJob {
   readonly inp: BoxesInputs;
   readonly R: BoxesRates;
@@ -385,16 +380,16 @@ export interface PricedJob {
   readonly passes: (m: MachineCost) => number;
   /** Pieces a machine makes at once. */
   readonly up: (m: MachineCost) => number;
-  /** Hand stripping difficulty, 0 for none. */
+  /** 0 for none. */
   readonly stripDiff: number;
-  /** Small-run handling, $ a run. */
+  /** $ a run. */
   readonly handling: number;
 }
 
 /** What is one column's own. Dollars are a piece unless they say a run. */
 interface ColumnCosts {
   readonly sqftPc: number;
-  /** The MSF it is priced at; its square feet when left out. */
+  /** What it is priced at; its square feet when left out. */
   readonly msf?: number;
   readonly perMSF: number;
   readonly supplierSetup?: number;
@@ -404,7 +399,7 @@ interface ColumnCosts {
   /** More production, by table row. */
   readonly also?: Readonly<Record<string, number>>;
   readonly customInk?: number;
-  /** Added to the price, % of material; left out for a product that is never printed. */
+  /** % of material, added to the price; left out for a product that is never printed. */
   readonly printPct?: number;
   readonly values: CalcColumn["values"];
   readonly orderSheets: CalcColumn["orderSheets"];
@@ -485,7 +480,6 @@ export const pricedColumn = (job: PricedJob, c: PlanColumn, b: ColumnCosts): Cal
       usdFreight: priceFreight / usdSell,
       total,
       labourHrs,
-      // Not prices: how many pallets and truck loads the column's quantity takes.
       pallets: pallet.perPallet > 0 && qty > 0 ? ceilInt(qty / pallet.perPallet) : null,
       truckLoads: pallet.perTruck > 0 && qty > 0 ? qty / pallet.perTruck : null,
     },
@@ -501,7 +495,7 @@ export const tableRow = (
   more: Partial<CalcRow> = {},
 ): CalcRow => ({ key, label, fmt, ...more });
 
-/** The table under the material, in rl-erp's order; the optional rows go where it has them. */
+/** The table under the material, in rl-erp's order. */
 export const priceRows = (
   { inp, pallet, machines, stripDiff, handling }: PricedJob,
   own: {
@@ -554,7 +548,6 @@ export const priceRows = (
   ];
 };
 
-/** How the job ships, for the summary, and what to check about it. */
 export const palletSummary = (
   pallet: PalletFacts,
   { one, many }: Pick<BoxStyle, "one" | "many">,
@@ -588,7 +581,7 @@ interface Built {
   readonly geometry: BoxGeometry;
 }
 
-/** A column, whether it is a small run, and the price book's answer it is priced on. */
+/** `res` is the price book's answer it is priced on. */
 interface BuiltColumn {
   readonly col: CalcColumn;
   readonly small: boolean;
@@ -600,7 +593,7 @@ export const calcBoxes = (
   R: BoxesRates,
   ctx: QuotingContext,
   opts: {
-    /** Without the near price breaks and the other sheet choice, each of which calculates again. */
+    /** Without the near breaks and the other sheet choice, each of which calculates again. */
     readonly plain?: boolean;
     /** A piece of a laminated box: not what ships, so no pallet is worked out for it. */
     readonly part?: boolean;
@@ -687,7 +680,7 @@ export const calcBoxes = (
       `${m.label} has no rate yet, so the price leaves it out: enter its wage and speed on Quoting rates, under Boxes.`,
     );
   }
-  // Custom inks, $ for the run. The small-run set-up multiplier is for machine time, not ink.
+  // The small-run set-up multiplier is for machine time, not ink.
   const customInkCount = pr ? customInks(pr) : 0;
   const customInkRun = customInkCount * Math.max(0, num(R.customInkSetup));
   const pallet = boxPallet(inp, blank, R, { auto: !opts.part });
@@ -696,7 +689,7 @@ export const calcBoxes = (
   if (anySmall && !smallLine && !st.padSheet && !onStock) {
     warnings.push("No actual sheet size for small runs: using the calculated blank.");
   }
-  // A small-run sheet typed smaller than the blank under-prices the small runs.
+  // It would under-price them.
   if (
     anySmall &&
     smallLine &&
@@ -748,12 +741,12 @@ export const calcBoxes = (
     const perRun = (v: number) => (qty > 0 ? v / qty : 0);
     const sqftPc = c.small ? actualSqft : sqftBox;
     const supplierSetup = perRun(Math.max(0, num(res?.setupCharge)));
-    // A custom no-trim sheet carries a one-time set-up, spread over the run.
+    // Spread over the run.
     const customSetup =
       !supplied && st.padSheet && inp.padSheet.mode === "custom"
         ? perRun(num(R.padCustomSetup))
         : 0;
-    // The supplier's charge for a small sheet, already in `perMSF`: said beside it.
+    // Already in `perMSF`: said beside it.
     const smallSheet =
       (res?.adders ?? []).reduce((sum, a) => sum + (a.size ? num(a.perMSF) : 0), 0) *
       (num(res?.perMSF) > 0 ? bp.perMSF / num(res?.perMSF) : 1);
@@ -853,7 +846,6 @@ export const calcBoxes = (
     }),
   ];
 
-  // Summary beside the table.
   const firstCol = (cols.find((c) => !c.small) ?? cols[0])?.col;
   const summary: Array<CalcResult["summary"][number]> = [];
   if (layout && layout.up > 0) {
@@ -931,7 +923,7 @@ export const calcBoxes = (
   };
 };
 
-/** The one-time charge of a die: none for one named by its number alone, which they have. */
+/** None for a die named by its number alone, which they have. */
 export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
   oneTimeCharge(
     { key: "die", label: "Cutting die", kind: "die" },
@@ -940,19 +932,17 @@ export const dieCharges = (die: CuttingDie): ReadonlyArray<OneTimeCharge> =>
     die.status,
   );
 
-/** The job runs on a die they already have: it has a number and nothing is said of its cost. */
+/** It has a number and nothing is said of its cost. */
 export const isExistingDie = (die: CuttingDie): boolean =>
   die.number !== "" && dieCharges(die).length === 0;
 
-/** Nothing says what the die costs, or that there is one already. */
 export const isDieUnsaid = (die: CuttingDie): boolean =>
   die.number === "" && dieCharges(die).length === 0;
 
-/** What to say of a die cutter whose rate row is empty. */
 export const noCutterRate = (cutter: DieCutter, table = "Boxes"): string =>
   `${DIE_CUTTER_LABELS[cutter]} die cutting has no rate, so the price leaves it out: enter its wage and speed on Quoting rates, under ${table}.`;
 
-/** What the die comes to, for staff. */
+/** For staff. */
 export const dieText = (die: CuttingDie): string => {
   if (isExistingDie(die)) return `existing die ${die.number}: no charge`;
   const [charge] = dieCharges(die);
@@ -961,8 +951,8 @@ export const dieText = (die: CuttingDie): string => {
 };
 
 /**
- * A quantity column within `settings.nearBreakPct` of the board book's next tier gets the
- * quantity that reaches it and the price there, so the editor can offer "Add n".
+ * A column within `settings.nearBreakPct` of the board book's next tier gets the quantity that
+ * reaches it and the price there, so the editor can offer "Add n".
  */
 const nearBreakList = (
   inp: BoxesInputs,
@@ -997,7 +987,7 @@ const nearBreakList = (
   return out;
 };
 
-/** The other sheet choice (stock with trim vs custom no-trim), where it is cheaper. */
+/** Stock with trim or custom without, where it is cheaper. */
 const sheetAlternatives = (
   inp: BoxesInputs,
   R: BoxesRates,
