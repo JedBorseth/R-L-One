@@ -27,18 +27,19 @@ import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { Choice } from "@/components/choice";
 import { ConfirmDialog, useDirtyDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { DialogButtons, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
+import { isDay } from "@/components/finance/closed-date";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { Refusal } from "@/components/refusal";
+import { LabelledInput, useConfirmed, useRowDialog } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
+import { useSave } from "@/lib/use-save";
 import {
   accountingCalendarAtom,
   calendarKey,
@@ -126,13 +127,9 @@ const eventColumns: ReadonlyArray<Column<AccountingPeriodEvent>> = [
   { header: "Why", cell: (e) => e.reason || "—", className: "w-full" },
 ];
 
-type Editing =
-  | { readonly mode: "create" }
-  | { readonly mode: "edit"; readonly year: AccountingYear };
-
 function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const { canCall } = useAccess();
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const years = useRowDialog<AccountingYear>();
   // The period (and the one after it) as they were when Close was pressed: if a colleague
   // closes it meanwhile, confirming is refused instead of closing the next one too.
   const [closing, setClosing] = useState<AccountingCalendar | null>(null);
@@ -141,17 +138,11 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
   const reopen = useAtomSet(reopenAccountingPeriodMutation, { mode: "promiseExit" });
   // The year as it was named when the button was pressed: confirming can't make the one after it.
   const [adding, setAdding] = useState<NonNullable<AccountingCalendar["nextYear"]> | null>(null);
-  const createNext = useAtomSet(createNextAccountingYearMutation, { mode: "promiseExit" });
+  const createNext = useConfirmed(createNextAccountingYearMutation, [calendarKey]);
   const current = calendar.current;
   const canChange = canCall("createAccountingYear");
 
   const nextYear = calendar.nextYear ?? null;
-  const addNext = async (yearNo: number) => {
-    const exit = await createNext({ payload: { yearNo }, reactivityKeys: [calendarKey] });
-    if (Exit.isSuccess(exit)) toast.success(`Account year ${yearNo} created`);
-    return exit;
-  };
-
   return (
     <>
       <Section
@@ -159,7 +150,7 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
         actions={
           <>
             {canChange && calendar.years.length === 0 && (
-              <Button onClick={() => setEditing({ mode: "create" })}>
+              <Button onClick={years.add}>
                 <PlusIcon />
                 Create the first year
               </Button>
@@ -229,7 +220,7 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
                 variant="outline"
                 size="sm"
                 aria-label={`Edit year ${year.yearNo}`}
-                onClick={() => setEditing({ mode: "edit", year })}
+                onClick={() => years.edit(year)}
               >
                 <PencilIcon />
                 Edit
@@ -289,17 +280,25 @@ function CalendarView({ calendar }: { readonly calendar: AccountingCalendar }) {
           description={`It runs from ${date(adding.beginsOn)} to ${date(adding.endsOn)}, with periods shaped like the year before it. A year can't be deleted once it is made. Its dates can still be changed until one of its periods is closed.`}
           confirmLabel={`Create year ${adding.yearNo}`}
           destructive={false}
-          onConfirm={() => addNext(adding.yearNo)}
+          onConfirm={() =>
+            createNext({ yearNo: adding.yearNo }, `Account year ${adding.yearNo} created`)
+          }
         />
       )}
-      <YearDialog editing={editing} onClose={() => setEditing(null)} />
+      <DialogFor on={years.on} onClose={years.close} className="sm:max-w-lg">
+        {({ row }) => (
+          <>
+            <DialogHead title={row ? `Edit account year ${row.yearNo}` : "New account year"}>
+              Up to 13 periods of whole weeks (4-4-5, or 13 of 4), or twelve calendar months.
+            </DialogHead>
+            <YearForm year={row} onDone={years.close} />
+          </>
+        )}
+      </DialogFor>
       {closing?.current && (
         <ClosePeriodDialog
+          calendar={closing}
           period={closing.current}
-          next={closing.next}
-          pending={closing.pendingInCurrent}
-          unposted={closing.unpostedInCurrent}
-          supplierUnposted={closing.supplierUnpostedInCurrent}
           onClose={() => setClosing(null)}
         />
       )}
@@ -366,21 +365,20 @@ function MonthEndList({
 const counted = (n: number, one: string) => `${formatInteger(n)} ${one}${n === 1 ? "" : "s"}`;
 
 function ClosePeriodDialog({
+  calendar: {
+    next,
+    pendingInCurrent: pending,
+    unpostedInCurrent: unposted,
+    supplierUnpostedInCurrent: supplierUnposted,
+  },
   period,
-  next,
-  pending,
-  unposted,
-  supplierUnposted,
   onClose,
 }: {
+  readonly calendar: AccountingCalendar;
   readonly period: AccountingPeriod;
-  readonly next: AccountingPeriod | null;
-  readonly pending: number;
-  readonly unposted: number;
-  readonly supplierUnposted: number;
   readonly onClose: () => void;
 }) {
-  const close = useAtomSet(closeAccountingPeriodMutation, { mode: "promiseExit" });
+  const close = useConfirmed(closeAccountingPeriodMutation, [calendarKey]);
   const name = periodName(period);
   const label = periodLabel(period.yearNo, period.periodNo);
   const nextName = next ? periodName(next) : "the next period";
@@ -421,14 +419,9 @@ function ClosePeriodDialog({
         </>
       }
       confirmLabel="Close period"
-      onConfirm={async () => {
-        const exit = await close({
-          payload: { yearNo: period.yearNo, periodNo: period.periodNo },
-          reactivityKeys: [calendarKey],
-        });
-        if (Exit.isSuccess(exit)) toast.success(`${name} closed`);
-        return exit;
-      }}
+      onConfirm={() =>
+        close({ yearNo: period.yearNo, periodNo: period.periodNo }, `${name} closed`)
+      }
     />
   );
 }
@@ -475,51 +468,32 @@ function FirstPeriodNote({
           </p>
         </div>
       </div>
-      <Labelled tight id="year-agree" label="Type CLOSE to agree">
-        <Input
-          reads="text"
-          id="year-agree"
-          autoComplete="off"
-          className="bg-card max-w-40"
-          value={agreed}
-          onChange={(e) => setAgreed(e.target.value)}
-        />
-      </Labelled>
+      <LabelledInput
+        tight
+        id="year-agree"
+        label="Type CLOSE to agree"
+        reads="text"
+        autoComplete="off"
+        inputClass="bg-card max-w-40"
+        value={agreed}
+        onValue={setAgreed}
+      />
     </div>
   );
 }
 
 const FOUR_FOUR_FIVE = "4,4,5,4,4,5,4,4,5,4,4,5";
 
-function YearDialog({
-  editing,
-  onClose,
+function YearForm({
+  year,
+  onDone,
 }: {
-  readonly editing: Editing | null;
-  readonly onClose: () => void;
+  readonly year: AccountingYear | null;
+  readonly onDone: () => void;
 }) {
-  return (
-    <Dialog open={editing !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead
-          title={
-            editing?.mode === "edit"
-              ? `Edit account year ${editing.year.yearNo}`
-              : "New account year"
-          }
-        >
-          Up to 13 periods of whole weeks (4-4-5, or 13 of 4), or twelve calendar months.
-        </DialogHead>
-        {editing && <YearForm editing={editing} onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onDone: () => void }) {
-  const year = editing.mode === "edit" ? editing.year : null;
-  const create = useAtomSet(createAccountingYearMutation, { mode: "promiseExit" });
-  const update = useAtomSet(updateAccountingYearMutation, { mode: "promiseExit" });
+  const create = useSave(createAccountingYearMutation, [calendarKey]);
+  const update = useSave(updateAccountingYearMutation, [calendarKey]);
+  const save = year ? update : create;
   // The April the account year today is in began in.
   const began = Number(todayIso().slice(0, 4)) - (todayIso().slice(5) < "04-01" ? 1 : 0);
   const [yearNo, setYearNo] = useState(
@@ -531,18 +505,10 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
   const [firstOpen, setFirstOpen] = useState("1");
   const [agreed, setAgreed] = useState("");
   const [weeks, setWeeks] = useState(
-    year && year.structure === "weeks"
-      ? year.periods.map((p) => p.weeks).join(",")
-      : FOUR_FOUR_FIVE,
+    year?.structure === "weeks" ? year.periods.map((p) => p.weeks).join(",") : FOUR_FOUR_FIVE,
   );
-  const [week1Year, setWeek1Year] = useState(
-    year?.week1Year === null || year === null ? "" : String(year.week1Year),
-  );
-  const [week1No, setWeek1No] = useState(
-    year?.week1No === null || year === null ? "" : String(year.week1No),
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [week1Year, setWeek1Year] = useState(String(year?.week1Year ?? ""));
+  const [week1No, setWeek1No] = useState(String(year?.week1No ?? ""));
   const typed = [yearNo, structure, beginsOn, weeks, week1Year, week1No, firstOpen].join("|");
   const [opened] = useState(typed);
   useDirtyDialog(typed !== opened);
@@ -553,82 +519,65 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
     .map(Number);
   const totalWeeks = periodWeeks.reduce((sum, w) => sum + w, 0);
 
-  const planned = /^\d{4}-\d{2}-\d{2}$/.test(beginsOn)
+  const planned = isDay(beginsOn)
     ? planPeriods(structure, beginsOn, structure === "weeks" ? periodWeeks : undefined)
     : [];
-  const periods = editing.mode === "create" && typeof planned !== "string" ? planned : [];
+  const periods = year === null && typeof planned !== "string" ? planned : [];
   const opens = periods.find((p) => p.periodNo === Number(firstOpen)) ?? periods[0];
   const closes = opens === undefined ? [] : periods.filter((p) => p.periodNo < opens.periodNo);
 
   const submit = async () => {
-    setError(null);
     const no = Number(yearNo);
     if (!Number.isInteger(no) || no < 1000 || no > 9999) {
-      setError("The year number has four digits, e.g. 2627 for 2026-27.");
-      return;
+      return save.refuse("The year number has four digits, e.g. 2627 for 2026-27.");
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(beginsOn)) {
-      setError("Enter the day the year begins.");
-      return;
-    }
+    if (!isDay(beginsOn)) return save.refuse("Enter the day the year begins.");
     if (
       structure === "weeks" &&
       (periodWeeks.length === 0 ||
         periodWeeks.length > 13 ||
         periodWeeks.some((w) => !Number.isInteger(w) || w < 1))
     ) {
-      setError("Give 1 to 13 periods, each a whole number of weeks, separated by commas.");
-      return;
+      return save.refuse(
+        "Give 1 to 13 periods, each a whole number of weeks, separated by commas.",
+      );
+    }
+    if (closes.length > 0 && agreed.trim().toUpperCase() !== "CLOSE") {
+      return save.refuse(`Type CLOSE to agree to closing ${periodSpan(closes)}.`);
     }
     const payload = {
       yearNo: no,
       structure,
       beginsOn: beginsOn as IsoDate,
-      ...(structure === "weeks"
-        ? {
-            periodWeeks,
-            ...(week1Year.trim() ? { week1Year: Number(week1Year) } : {}),
-            ...(week1No.trim() ? { week1No: Number(week1No) } : {}),
-          }
-        : {}),
+      ...(structure === "weeks" && {
+        periodWeeks,
+        ...(week1Year.trim() && { week1Year: Number(week1Year) }),
+        ...(week1No.trim() && { week1No: Number(week1No) }),
+      }),
     };
-    if (closes.length > 0 && agreed.trim().toUpperCase() !== "CLOSE") {
-      setError(`Type CLOSE to agree to closing ${periodSpan(closes)}.`);
-      return;
-    }
-    setBusy(true);
-    const exit =
-      editing.mode === "edit"
-        ? await update({ payload, reactivityKeys: [calendarKey] })
-        : await create({
-            payload: {
-              ...payload,
-              ...(opens === undefined ? {} : { firstOpenPeriodNo: opens.periodNo }),
-              closes: closes.length,
-            },
-            reactivityKeys: [calendarKey],
-          });
-    setBusy(false);
-    if (Exit.isSuccess(exit)) {
-      toast.success(`Account year ${no} saved`);
-      onDone();
-    } else {
-      setError(describeExit(exit));
-    }
+    const done = year
+      ? await update.run(payload)
+      : await create.run({
+          ...payload,
+          ...(opens && { firstOpenPeriodNo: opens.periodNo }),
+          closes: closes.length,
+        });
+    if (!done) return;
+    toast.success(`Account year ${no} saved`);
+    onDone();
   };
 
   return (
     <form noValidate className="grid gap-4" onSubmit={submits(submit)}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Labelled id="year-no" label="Account year number">
-          <Input
-            id="year-no"
-            inputMode="numeric"
-            value={yearNo}
-            disabled={editing.mode === "edit"}
-            onChange={(e) => setYearNo(e.target.value)}
-          />
-        </Labelled>
+        <LabelledInput
+          id="year-no"
+          label="Account year number"
+          inputMode="numeric"
+          value={yearNo}
+          disabled={year !== null}
+          onValue={setYearNo}
+        />
         <Labelled id="year-structure" label="Periods">
           <Choice
             value={structure}
@@ -641,14 +590,13 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
             className="w-full"
           />
         </Labelled>
-        <Labelled id="year-begins" label="Begins">
-          <Input
-            id="year-begins"
-            type="date"
-            value={beginsOn}
-            onChange={(e) => setBeginsOn(e.target.value)}
-          />
-        </Labelled>
+        <LabelledInput
+          id="year-begins"
+          label="Begins"
+          type="date"
+          value={beginsOn}
+          onValue={setBeginsOn}
+        />
         {opens !== undefined && (
           <Labelled id="year-first-open" label="First open period">
             <Choice
@@ -666,43 +614,46 @@ function YearForm({ editing, onDone }: { readonly editing: Editing; readonly onD
       </div>
       {structure === "weeks" && (
         <div className="grid gap-4 sm:grid-cols-3">
-          <Labelled id="year-weeks" label="Weeks in each period" className="sm:col-span-3">
-            <Input id="year-weeks" value={weeks} onChange={(e) => setWeeks(e.target.value)} />
+          <LabelledInput
+            id="year-weeks"
+            label="Weeks in each period"
+            className="sm:col-span-3"
+            value={weeks}
+            onValue={setWeeks}
+          >
             <p className="text-muted-foreground text-xs">
               {periodWeeks.length} periods, {totalWeeks} weeks in the year.
             </p>
-          </Labelled>
-          <Labelled id="year-week1-year" label="Week 1: calendar year">
-            <Input
-              id="year-week1-year"
-              inputMode="numeric"
-              value={week1Year}
-              onChange={(e) => setWeek1Year(e.target.value)}
-            />
-          </Labelled>
-          <Labelled id="year-week1-no" label="Week 1: week number">
-            <Input
-              id="year-week1-no"
-              inputMode="numeric"
-              value={week1No}
-              onChange={(e) => setWeek1No(e.target.value)}
-            />
-          </Labelled>
+          </LabelledInput>
+          <LabelledInput
+            id="year-week1-year"
+            label="Week 1: calendar year"
+            inputMode="numeric"
+            value={week1Year}
+            onValue={setWeek1Year}
+          />
+          <LabelledInput
+            id="year-week1-no"
+            label="Week 1: week number"
+            inputMode="numeric"
+            value={week1No}
+            onValue={setWeek1No}
+          />
         </div>
       )}
       {opens !== undefined && (
         <FirstPeriodNote opens={opens} closes={closes} agreed={agreed} setAgreed={setAgreed} />
       )}
-      <Refusal message={error} />
+      <Refusal message={save.error} />
       <DialogButtons
         onCancel={onDone}
-        locked={busy}
+        locked={save.busy}
         save={
           closes.length > 0
             ? `Save and close ${closes.length} period${closes.length === 1 ? "" : "s"}`
             : "Save year"
         }
-        disabled={busy}
+        disabled={save.busy}
       />
     </form>
   );

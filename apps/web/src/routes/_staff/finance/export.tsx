@@ -1,7 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceExportPayload, IsoDate } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
 import { CalculatorIcon, DownloadIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +8,8 @@ import { Choice } from "@/components/choice";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { AccountingExportsSection } from "@/components/finance/accounting-exports";
+import { isDay } from "@/components/finance/closed-date";
+import { changedSince, GivenBox, linesForFile } from "@/components/finance/export-parts";
 import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { PostingTotalsView } from "@/components/finance/posting-totals";
 import { SetupGaps } from "@/components/finance/setup-gaps";
@@ -17,12 +18,9 @@ import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { LabelledInput } from "@/components/setup/setup-parts";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { date, formatInteger, monthKey, todayIso } from "@/lib/format";
 import { exportInvoiceLinesLookup, postingTotalsAtom } from "@/rpc/finance";
 import { invoicesKey, markInvoicesExportedMutation } from "@/rpc/invoices";
@@ -38,11 +36,13 @@ type DateUsed = "invoice" | "posting";
 function ExportPage() {
   const run = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
   const mark = useAtomSet(markInvoicesExportedMutation, { mode: "promiseExit" });
-  const mayNote = useAccess().canCall("markInvoicesExported");
+  const { canCall } = useAccess();
+  const mayNote = canCall("markInvoicesExported");
   const [given, setGiven] = useState(true);
-  const note = mayNote && given;
-  const [from, setFrom] = useState(`${monthKey(todayIso())}-01`);
-  const [to, setTo] = useState(todayIso());
+  const [{ from, to }, setDays] = useState(() => ({
+    from: `${monthKey(todayIso())}-01`,
+    to: todayIso(),
+  }));
   const [dateUsed, setDateUsed] = useState<DateUsed>("invoice");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,32 +50,14 @@ function ExportPage() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
-  const canTotal = useAccess().canCall("getPostingTotals");
+  const canTotal = canCall("getPostingTotals");
   /** The dates the control totals below are of; null until asked for. */
   const [totalled, setTotalled] = useState<InvoiceExportPayload | null>(null);
-
-  /**
-   * The lines, noted as given to accounting first and then read again, so a change made in
-   * between is in the file or is shown as corrected since, never neither. With them, how many
-   * of the documents changed since an earlier file and are still to be corrected there.
-   */
-  const runExport = async (payload: InvoiceExportPayload) => {
-    const found = await run({ payload });
-    if (Exit.isFailure(found)) return { error: describeExit(found) };
-    if (!note || found.value.length === 0) return { rows: found.value, toCorrect: 0 };
-    const invoiceNos = [...new Set(found.value.map((row) => row.invoiceNo))];
-    const noted = await mark({ payload: { invoiceNos }, reactivityKeys: [invoicesKey] });
-    if (Exit.isFailure(noted)) return { error: describeExit(noted) };
-    const again = await run({ payload: { invoiceNos } });
-    if (Exit.isFailure(again)) return { error: describeExit(again) };
-    const toCorrect = noted.value.filter((invoice) => invoice.changedSinceExport).length;
-    return { rows: again.value, toCorrect };
-  };
 
   /** What the form asks for, or null with what is wrong now on show. */
   const asked = (): InvoiceExportPayload | null => {
     setError(null);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    if (!isDay(from) || !isDay(to)) {
       setError("Enter both dates.");
       return null;
     }
@@ -85,25 +67,25 @@ function ExportPage() {
     const payload = asked();
     if (!payload) return;
     setBusy(true);
-    const result = await runExport(payload);
+    const result = await linesForFile(
+      () => run({ payload }),
+      mayNote && given
+        ? {
+            keyOf: (row) => row.invoiceNo,
+            note: (invoiceNos) => mark({ payload: { invoiceNos }, reactivityKeys: [invoicesKey] }),
+            readAgain: (invoiceNos) => run({ payload: { invoiceNos } }),
+          }
+        : null,
+    );
     setBusy(false);
-    if ("error" in result) {
-      setError(result.error);
-      return;
-    }
+    if ("error" in result) return setError(result.error);
     const { rows, toCorrect } = result;
-    if (rows.length === 0) {
-      setError("No issued invoices or credit notes in those dates.");
-      return;
-    }
+    if (rows.length === 0) return setError("No issued invoices or credit notes in those dates.");
     downloadInvoiceExport(`invoice-lines-${from}-to-${to}.csv`, rows);
-    const lines = `${formatInteger(rows.length)} invoice lines exported`;
-    if (toCorrect === 0) toast.success(lines);
-    else {
-      toast.success(lines, {
-        description: `${toCorrect === 1 ? "One document" : `${formatInteger(toCorrect)} documents`} changed since an earlier file: see Corrected since export on Invoices.`,
-      });
-    }
+    toast.success(
+      `${formatInteger(rows.length)} invoice lines exported`,
+      changedSince(toCorrect, "document", "see Corrected since export on Invoices."),
+    );
   };
 
   return (
@@ -115,24 +97,22 @@ function ExportPage() {
       <Section title="Extract invoice details">
         <form noValidate className="grid max-w-xl gap-4" onSubmit={submits(download)}>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Labelled id="export-from" label="From">
-              <Input
-                id="export-from"
-                type="date"
-                data-shows-only
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </Labelled>
-            <Labelled id="export-to" label="To">
-              <Input
-                id="export-to"
-                type="date"
-                data-shows-only
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </Labelled>
+            <LabelledInput
+              id="export-from"
+              label="From"
+              type="date"
+              data-shows-only
+              value={from}
+              onValue={(day) => setDays({ from: day, to })}
+            />
+            <LabelledInput
+              id="export-to"
+              label="To"
+              type="date"
+              data-shows-only
+              value={to}
+              onValue={(day) => setDays({ from, to: day })}
+            />
             <Labelled id="export-date-used" label="Date used">
               <Choice
                 value={dateUsed}
@@ -146,35 +126,16 @@ function ExportPage() {
               />
             </Labelled>
           </div>
-          <PeriodFilter
-            from={from}
-            to={to}
-            week={false}
-            onChange={(days) => {
-              setFrom(days.from);
-              setTo(days.to);
-            }}
-          />
+          <PeriodFilter from={from} to={to} week={false} onChange={setDays} />
           <p className="text-muted-foreground text-xs">
             By posting date, only invoices marked posted count. Pending and void invoices are never
             in the file.
           </p>
           {mayNote && (
-            <div className="flex items-start gap-2 text-sm">
-              <Checkbox
-                id="export-given"
-                checked={given}
-                onCheckedChange={(next) => setGiven(next === true)}
-                className="mt-0.5"
-              />
-              <Label htmlFor="export-given" className="grid gap-0.5 font-normal">
-                <span>Note these as given to accounting</span>
-                <span className="text-muted-foreground text-xs">
-                  One amended or voided afterwards then shows on Invoices under Corrected since
-                  export, to correct in QuickBooks. Untick for a file only you will read.
-                </span>
-              </Label>
-            </div>
+            <GivenBox id="export-given" given={given} onGiven={setGiven}>
+              One amended or voided afterwards then shows on Invoices under Corrected since export,
+              to correct in QuickBooks. Untick for a file only you will read.
+            </GivenBox>
           )}
           <Refusal message={error} />
           <div className="flex flex-wrap gap-2">
