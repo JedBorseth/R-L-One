@@ -1,5 +1,6 @@
 import { OrderAcknowledgement } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
+import { address } from "./made-up.ts";
 
 /*
  * Made-up acknowledgements (ZZ customers), for looking at the acknowledgement PDF
@@ -15,104 +16,91 @@ import * as Schema from "effect/Schema";
 
 const decode = Schema.decodeUnknownSync(OrderAcknowledgement);
 
-const address = (
-  name: string,
-  lines: ReadonlyArray<string>,
-  city: string,
-  region: string,
-  postcode: string,
-  extra: { country?: string; phone?: string; contactName?: string } = {},
-) => ({
-  name,
-  lines,
-  city,
-  region,
-  postcode,
-  country: extra.country ?? "CA",
-  phone: extra.phone ?? "",
-  ...(extra.contactName ? { contactName: extra.contactName } : {}),
-});
+type Fields = (typeof OrderAcknowledgement)["Encoded"];
+type Line = Fields["lines"][number];
 
+/** A line, worth its quantity at its price. */
 const line = (
   lineNo: number,
-  fields: {
-    partNo: string;
-    description: string;
-    quantity: number;
-    price: number | null;
-    unit?: "each" | "per 1,000" | "lot";
-    dueOn?: string;
-    customerRef?: string;
-    customerPo?: string;
-    deliveryRef?: string;
-    shipTo?: ReturnType<typeof address>;
-    quoteDescription?: string;
-    palletPrice?: number | null;
-    palletQty?: number | null;
-    orderType?: string;
-    exactQty?: boolean;
-    disposablePallets?: boolean;
-    callOffs?: ReadonlyArray<{ seq: number; dueOn: string; quantity: number; reference: string }>;
-  },
+  {
+    unit = "each",
+    ...fields
+  }: Partial<Line> &
+    Pick<Line, "partNo" | "description" | "quantity" | "price"> & {
+      readonly unit?: "each" | "per 1,000" | "lot";
+    },
 ) => {
-  const unit = fields.unit ?? "each";
-  const per = unit === "each" ? 1 : unit === "per 1,000" ? 1000 : 0;
-  const value =
-    fields.price === null
-      ? null
-      : per === 0
-        ? fields.price
-        : Math.round(((fields.quantity * fields.price) / per) * 100) / 100;
+  const { price, quantity } = fields;
+  const times = { each: quantity, "per 1,000": quantity / 1000, lot: 1 }[unit];
   return {
     lineNo,
-    partNo: fields.partNo,
-    description: fields.description,
-    customerRef: fields.customerRef ?? "",
-    customerPo: fields.customerPo ?? "",
-    quoteDescription: fields.quoteDescription ?? "",
-    quantity: fields.quantity,
-    price: fields.price,
-    priceUnitCode: unit === "each" ? "EA" : unit === "per 1,000" ? "M" : "LOT",
+    customerRef: "",
+    customerPo: "",
+    quoteDescription: "",
+    priceUnitCode: { each: "EA", "per 1,000": "M", lot: "LOT" }[unit],
     priceUnitText: unit,
-    lineValue: fields.orderType === "works_only" ? null : value,
-    palletPrice: fields.palletPrice ?? null,
-    palletQty: fields.palletQty ?? null,
-    orderType: fields.orderType ?? "sales_and_works",
-    dueOn: fields.dueOn ?? "2027-01-15",
-    deliveryRef: fields.deliveryRef ?? "",
-    shipTo: fields.shipTo ?? null,
-    callOffs: fields.callOffs ?? [],
-    exactQty: fields.exactQty ?? false,
-    disposablePallets: fields.disposablePallets ?? false,
+    lineValue:
+      price === null || fields.orderType === "works_only"
+        ? null
+        : Math.round(times * price * 100) / 100,
+    palletPrice: null,
+    palletQty: null,
+    orderType: "sales_and_works",
+    dueOn: "2027-01-15",
+    deliveryRef: "",
+    shipTo: null,
+    callOffs: [],
+    exactQty: false,
+    disposablePallets: false,
+    ...fields,
   };
 };
 
-const common = {
-  status: "open",
-  revision: 0,
-  changes: [],
-  ackSentAt: null,
-  ackSentBy: null,
-  changedSinceSent: false,
-  overUnderPct: 10,
-  documents: [],
-  charges: [],
-  specialInstructions: "",
-  orderedBy: "",
-};
+const charge = (id: number, description: string, value: number | null, recurring = false) => ({
+  chargeType: null,
+  id,
+  description,
+  value,
+  recurring,
+  invoiced: false,
+});
+
+/** An order from the customer at `invoiceAddress`, with nothing sent, changed or noted yet. */
+const ack = (
+  fields: Partial<Omit<Fields, "lines">> & {
+    readonly invoiceAddress: ReturnType<typeof address>;
+    readonly lines: ReadonlyArray<ReturnType<typeof line>>;
+  },
+) =>
+  decode({
+    status: "open",
+    revision: 0,
+    changes: [],
+    ackSentAt: null,
+    ackSentBy: null,
+    changedSinceSent: false,
+    overUnderPct: 10,
+    documents: [],
+    charges: [],
+    specialInstructions: "",
+    orderedBy: "",
+    customerName: fields.invoiceAddress.name,
+    deliveryAddress: null,
+    quoteNos: [],
+    paymentTerms: "Net 30 days",
+    currencyCode: "CAD",
+    ...fields,
+  });
 
 /** Everything at once, in Canadian dollars. */
-export const fullAck = decode({
-  ...common,
+export const fullAck = ack({
   orderNo: 48213,
   orderDate: "2026-12-29",
   customerCode: "ZZFRESH",
-  customerName: "ZZ Fresh Farms Ltd.",
   invoiceAddress: address(
     "ZZ Fresh Farms Ltd.",
     ["Accounts Payable", "1200 Example Road, Unit 4"],
     "Abbotsford",
-    "BC",
     "V2T 0Z0",
     { phone: "604-555-0100" },
   ),
@@ -120,7 +108,6 @@ export const fullAck = decode({
     "ZZ Fresh Farms – Packing Shed 2",
     ["31000 Sample Avenue"],
     "Mission",
-    "BC",
     "V2V 0Z0",
     { contactName: "Receiving dock", phone: "604-555-0199" },
   ),
@@ -128,8 +115,6 @@ export const fullAck = decode({
   orderedBy: "ZZ Pat Buyer",
   quoteNos: ["CPP0412", "CPP0418"],
   shipBy: "2027-01-12",
-  paymentTerms: "Net 30 days",
-  currencyCode: "CAD",
   specialInstructions:
     "Deliver between 7 am and 2 pm only.\nCall the receiving dock 30 minutes before arrival; no deliveries on Fridays.",
   lines: [
@@ -171,24 +156,7 @@ export const fullAck = decode({
       dueOn: "2027-01-12",
     }),
   ],
-  charges: [
-    {
-      chargeType: null,
-      id: 901,
-      description: "Print plates, 2 colours",
-      value: 640,
-      recurring: false,
-      invoiced: false,
-    },
-    {
-      chargeType: null,
-      id: 902,
-      description: "Cutting die",
-      value: 1150,
-      recurring: false,
-      invoiced: false,
-    },
-  ],
+  charges: [charge(901, "Print plates, 2 colours", 640), charge(902, "Cutting die", 1150)],
   documents: [
     { lineNos: [1, 2], reference: "ZZ-SPEC-BERRY-REV-C", url: "", notes: "" },
     { lineNos: [3], reference: "ZZ-PALLET-PATTERN-7", url: "", notes: "" },
@@ -197,23 +165,18 @@ export const fullAck = decode({
 });
 
 /** US dollars, no PO yet, no quote, no delivery address, a recurring charge, a works-only line. */
-export const usdNoPoAck = decode({
-  ...common,
+export const usdNoPoAck = ack({
   orderNo: 48214,
   orderDate: "2026-12-30",
   customerCode: "ZZWEST",
-  customerName: "ZZ Westcoast Imports Inc.",
   invoiceAddress: address(
     "ZZ Westcoast Imports Inc.",
     ["400 Placeholder Way", "Suite 210"],
     "Bellingham",
-    "WA",
     "98225",
-    { country: "US" },
+    { region: "WA", country: "US" },
   ),
-  deliveryAddress: null,
   customerPo: "",
-  quoteNos: [],
   shipBy: "2027-01-20",
   paymentTerms: "",
   currencyCode: "USD",
@@ -235,33 +198,20 @@ export const usdNoPoAck = decode({
       dueOn: "2027-01-27",
     }),
   ],
-  charges: [
-    {
-      chargeType: null,
-      id: 903,
-      description: "Freight to Bellingham",
-      value: 185,
-      recurring: true,
-      invoiced: false,
-    },
-  ],
+  charges: [charge(903, "Freight to Bellingham", 185, true)],
   total: 2732,
 });
 
 /** As staff without `prices.view` see it: prices, amounts and the total blank. */
-export const pricesHiddenAck = decode({
-  ...common,
+export const pricesHiddenAck = ack({
   orderNo: 48215,
   orderDate: "2026-12-30",
   customerCode: "ZZBAKE",
-  customerName: "ZZ Bakery Co.",
-  invoiceAddress: address("ZZ Bakery Co.", ["55 Test Street"], "Langley", "BC", "V3A 0Z0"),
-  deliveryAddress: null,
+  invoiceAddress: address("ZZ Bakery Co.", ["55 Test Street"], "Langley", "V3A 0Z0"),
   customerPo: "ZZB-2231",
   quoteNos: ["CPP0420"],
   shipBy: "2027-01-08",
   paymentTerms: "Net 15 days",
-  currencyCode: "CAD",
   lines: [
     line(1, {
       partNo: "ZZBAKE-CAKE10",
@@ -273,40 +223,19 @@ export const pricesHiddenAck = decode({
       palletQty: 1000,
     }),
   ],
-  charges: [
-    {
-      chargeType: null,
-      id: 904,
-      description: "Window patch tooling",
-      value: null,
-      recurring: false,
-      invoiced: false,
-    },
-  ],
+  charges: [charge(904, "Window patch tooling", null)],
   total: null,
 });
 
 /** Cancelled: its lines as they were, nothing to pay, no ship date. */
-export const cancelledAck = decode({
-  ...common,
+export const cancelledAck = ack({
   status: "cancelled",
   orderNo: 48216,
   orderDate: "2026-12-31",
   customerCode: "ZZGONE",
-  customerName: "ZZ Discontinued Goods",
-  invoiceAddress: address(
-    "ZZ Discontinued Goods",
-    ["9 Nowhere Lane"],
-    "Chilliwack",
-    "BC",
-    "V2P 0Z0",
-  ),
-  deliveryAddress: null,
+  invoiceAddress: address("ZZ Discontinued Goods", ["9 Nowhere Lane"], "Chilliwack", "V2P 0Z0"),
   customerPo: "ZZ-CANCEL-1",
-  quoteNos: [],
   shipBy: null,
-  paymentTerms: "Net 30 days",
-  currencyCode: "CAD",
   lines: [
     line(1, {
       partNo: "ZZGONE-1",
@@ -317,16 +246,7 @@ export const cancelledAck = decode({
       palletQty: 500,
     }),
   ],
-  charges: [
-    {
-      chargeType: null,
-      id: 906,
-      description: "ZZ cutting die",
-      value: 400,
-      recurring: false,
-      invoiced: false,
-    },
-  ],
+  charges: [charge(906, "ZZ cutting die", 400)],
   total: 0,
 });
 
@@ -340,31 +260,26 @@ const longWords = [
 
 /** `n` lines, some with long descriptions: more than a page at full size. */
 const megaAck = (orderNo: number, n: number, total: number) =>
-  decode({
-    ...common,
+  ack({
     orderNo,
     orderDate: "2026-12-29",
     customerCode: "ZZMEGA",
-    customerName: "ZZ Mega Distribution",
     invoiceAddress: address(
       "ZZ Mega Distribution",
       ["Head Office", "77 Imaginary Boulevard"],
       "Surrey",
-      "BC",
       "V3S 0Z0",
     ),
     deliveryAddress: address(
       "ZZ Mega Distribution – DC 3",
       ["2000 Fictional Drive"],
       "Delta",
-      "BC",
       "V4G 0Z0",
     ),
     customerPo: "ZZM-PO-555001",
     quoteNos: ["CPP0399"],
     shipBy: "2027-01-11",
     paymentTerms: "Net 45 days",
-    currencyCode: "CAD",
     specialInstructions: "Label every pallet with the line number and our order number.",
     lines: Array.from({ length: n }, (_, i) =>
       line(i + 1, {
@@ -373,19 +288,10 @@ const megaAck = (orderNo: number, n: number, total: number) =>
         quantity: 500 * (i + 1),
         price: 0.85 + i * 0.137,
         dueOn: i % 7 === 3 ? "2027-01-25" : "2027-01-11",
-        ...(i % 4 === 1 ? { customerRef: `MEGA-REF-${i + 1}` } : {}),
+        customerRef: i % 4 === 1 ? `MEGA-REF-${i + 1}` : "",
       }),
     ),
-    charges: [
-      {
-        chargeType: null,
-        id: 905,
-        description: "Print plates",
-        value: 420,
-        recurring: false,
-        invoiced: false,
-      },
-    ],
+    charges: [charge(905, "Print plates", 420)],
     total,
   });
 
@@ -402,19 +308,13 @@ export const twelveLineAck = megaAck(48218, 12, 31234.5);
 export const longAck = megaAck(48217, 30, 98765.43);
 
 /** Words with no spaces, longer than any column: they wrap instead of running off. */
-export const unbrokenAck = decode({
-  ...common,
+export const unbrokenAck = ack({
   orderNo: 48221,
   orderDate: "2026-12-29",
   customerCode: "ZZLONG",
-  customerName: "ZZ Long Words",
-  invoiceAddress: address("ZZ Long Words", ["1 ZZ Road"], "Abbotsford", "BC", "V2T 0Z0"),
-  deliveryAddress: null,
+  invoiceAddress: address("ZZ Long Words", ["1 ZZ Road"], "Abbotsford", "V2T 0Z0"),
   customerPo: "ZZPO".repeat(15),
-  quoteNos: [],
   shipBy: "2027-01-12",
-  paymentTerms: "Net 30 days",
-  currencyCode: "CAD",
   specialInstructions: "ZZNOTES".repeat(40),
   lines: [
     line(1, {

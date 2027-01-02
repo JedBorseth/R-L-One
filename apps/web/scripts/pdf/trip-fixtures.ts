@@ -1,14 +1,15 @@
-import {
-  type CollectionTrip,
+import type {
+  CollectionTrip,
   PrintedAddress,
-  type Trip,
-  type TripCollection,
-  type TripLine,
-  type TripPickup,
-  type TripSheet,
-  type TripSheetItem,
-  type TripStopOnTrip,
+  Trip,
+  TripCollection,
+  TripLine,
+  TripPickup,
+  TripSheet,
+  TripSheetItem,
+  TripStopOnTrip,
 } from "@rl-one/domain";
+import { printedAddress as address } from "./made-up.ts";
 
 /**
  * Made-up trips for the transport paperwork PDFs (render-trips.tsx): every customer, supplier,
@@ -20,67 +21,36 @@ type IsoDate = Trip["tripDate"];
 const day = (d: string) => d as IsoDate;
 const TRIP_DATE = day("2027-01-06");
 
-const address = (
-  name: string,
-  lines: ReadonlyArray<string>,
-  city: string,
-  postcode: string,
-  extra: { phone?: string; contactName?: string; region?: string; country?: string } = {},
-) =>
-  new PrintedAddress({
-    name,
-    lines: [...lines],
-    city,
-    region: extra.region ?? "BC",
-    postcode,
-    country: extra.country ?? "CA",
-    phone: extra.phone ?? "",
-    ...(extra.contactName ? { contactName: extra.contactName } : {}),
-  });
-
-interface StopSpec {
-  readonly despatchNo: number;
-  readonly customer: string;
-  readonly deliverTo: PrintedAddress;
-  readonly pallets: number;
-  readonly weightLb: number | null;
-  readonly arriveAt: string | null;
-  readonly pos?: ReadonlyArray<string>;
-  readonly window?: string;
-  readonly callAhead?: string | true;
-  readonly instructions?: string;
-  readonly orderInstructions?: TripStopOnTrip["orderInstructions"];
-  readonly restrictions?: TripStopOnTrip["restrictions"];
-}
-
-const stops = (specs: ReadonlyArray<StopSpec>): Array<TripStopOnTrip> =>
+/** A stop for each of `specs`, in order: the customer's name is the address's. */
+const stops = (
+  specs: ReadonlyArray<
+    Partial<TripStopOnTrip> &
+      Pick<TripStopOnTrip, "despatchNo" | "deliverTo" | "pallets" | "weightLb" | "arriveAt">
+  >,
+): Array<TripStopOnTrip> =>
   specs.map((x, i) => ({
-    despatchNo: x.despatchNo,
     despatchDate: TRIP_DATE,
     customerCode: `ZZC${String(i + 1).padStart(2, "0")}`,
-    customerName: x.customer,
-    customerPos: [...(x.pos ?? [])],
-    deliverTo: x.deliverTo,
+    customerName: x.deliverTo.name,
+    customerPos: [],
     location: { lat: 49.05 + i / 100, lng: -122.3 - i / 100 },
-    deliveryWindow: x.window ?? "any",
-    callAhead: x.callAhead !== undefined,
-    callAheadNote: typeof x.callAhead === "string" ? x.callAhead : "",
-    deliveryInstructions: x.instructions ?? "",
-    pallets: x.pallets,
+    deliveryWindow: "any",
+    callAhead: false,
+    callAheadNote: "",
+    deliveryInstructions: "",
     spots: x.pallets,
     spotsSet: false,
-    weightLb: x.weightLb,
     weightEstimated: false,
     calledAt: null,
     delivery: null,
     cameBack: null,
-    restrictions: [...(x.restrictions ?? [])],
-    orderInstructions: x.orderInstructions ?? [],
+    restrictions: [],
+    orderInstructions: [],
     plannedTripNo: null,
     seq: i + 1,
-    arriveAt: x.arriveAt,
     legKm: 12 + i * 3,
     lateMinutes: 0,
+    ...x,
   }));
 
 const baseTrip = (over: Partial<Trip> & Pick<Trip, "tripNo" | "stops">): Trip => ({
@@ -134,7 +104,6 @@ const item = (
 const shortStops = stops([
   {
     despatchNo: 20511,
-    customer: "ZZ Valley Produce Ltd",
     deliverTo: address(
       "ZZ Valley Produce Ltd",
       ["31950 ZZ Industrial Way"],
@@ -147,12 +116,11 @@ const shortStops = stops([
     pallets: 4,
     weightLb: 1840,
     arriveAt: "07:40",
-    pos: ["ZZ-PO-4471"],
-    window: "07:00-11:30",
+    customerPos: ["ZZ-PO-4471"],
+    deliveryWindow: "07:00-11:30",
   },
   {
     despatchNo: 20514,
-    customer: "ZZ Coastal Bakery",
     deliverTo: address("ZZ Coastal Bakery", ["Unit 4", "2200 ZZ Lane"], "Langley", "V3A 0B2", {
       contactName: "ZZ Receiver Sam",
       phone: "604-555-0144",
@@ -160,18 +128,18 @@ const shortStops = stops([
     pallets: 2,
     weightLb: 760,
     arriveAt: "08:35",
-    pos: ["ZZ88120"],
-    callAhead: "Call the dock 30 min out",
+    customerPos: ["ZZ88120"],
+    callAhead: true,
+    callAheadNote: "Call the dock 30 min out",
     restrictions: ["tail_lift"],
   },
   {
     despatchNo: 20519,
-    customer: "ZZ Fraser Foods",
     deliverTo: address("ZZ Fraser Foods", ["4410 ZZ Road"], "Chilliwack", "V2R 0C3"),
     pallets: 3,
     weightLb: null,
     arriveAt: "10:05",
-    window: "pm",
+    deliveryWindow: "pm",
   },
 ]);
 
@@ -222,27 +190,31 @@ const LONG_INSTRUCTIONS = [
   "Receiving closes for lunch 12:00–12:30. Shrink-wrap every pallet; the customer refuses loose cartons.",
 ];
 
-const longSpecs: Array<StopSpec> = CITIES.map(([city, postcode], i) => ({
-  despatchNo: 20600 + i * 3,
-  customer: `ZZ Customer ${String.fromCharCode(65 + i)} ${i % 3 === 0 ? "Packaging Distribution Inc" : "Ltd"}`,
-  deliverTo: address(
-    `ZZ Customer ${String.fromCharCode(65 + i)} ${i % 3 === 0 ? "Packaging Distribution Inc" : "Ltd"}`,
-    i % 4 === 1 ? [`Bay ${i + 2}`, `${1000 + i * 37} ZZ Avenue`] : [`${1000 + i * 37} ZZ Avenue`],
-    city,
-    postcode,
-    i % 2 === 0 ? { phone: `604-555-01${String(10 + i)}` } : {},
-  ),
-  pallets: 1 + (i % 3),
-  weightLb: i === 6 ? null : 420 + i * 95,
-  arriveAt: `${String(7 + Math.floor((i * 35) / 60)).padStart(2, "0")}:${String((i * 35) % 60).padStart(2, "0")}`,
-  pos: i % 3 === 2 ? [`ZZ-${5100 + i}`, `ZZ-${5200 + i}`] : [`ZZ-${5100 + i}`],
-  ...(i % 4 === 0 ? { window: "07:00-12:00" } : i % 4 === 2 ? { window: "am" } : {}),
-  ...(i % 5 === 1 ? { callAhead: "Call ZZ Receiver 1 hr before arrival" as const } : {}),
-  ...(i % 3 === 0 ? { instructions: LONG_INSTRUCTIONS[(i / 3) % 3] } : {}),
-  ...(i % 6 === 4 ? { restrictions: ["short_vehicle", "booking_24h"] as const } : {}),
-}));
-
-const longStops = stops(longSpecs);
+const longStops = stops(
+  CITIES.map(([city, postcode], i) => {
+    const street = `${1000 + i * 37} ZZ Avenue`;
+    const minutes = i * 35;
+    return {
+      despatchNo: 20600 + i * 3,
+      deliverTo: address(
+        `ZZ Customer ${String.fromCharCode(65 + i)} ${i % 3 === 0 ? "Packaging Distribution Inc" : "Ltd"}`,
+        i % 4 === 1 ? [`Bay ${i + 2}`, street] : [street],
+        city,
+        postcode,
+        { phone: i % 2 === 0 ? `604-555-01${10 + i}` : "" },
+      ),
+      pallets: 1 + (i % 3),
+      weightLb: i === 6 ? null : 420 + i * 95,
+      arriveAt: `${String(7 + Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`,
+      customerPos: i % 3 === 2 ? [`ZZ-${5100 + i}`, `ZZ-${5200 + i}`] : [`ZZ-${5100 + i}`],
+      deliveryWindow: i % 4 === 0 ? "07:00-12:00" : i % 4 === 2 ? "am" : "any",
+      callAhead: i % 5 === 1,
+      callAheadNote: i % 5 === 1 ? "Call ZZ Receiver 1 hr before arrival" : "",
+      deliveryInstructions: i % 3 === 0 ? (LONG_INSTRUCTIONS[(i / 3) % 3] ?? "") : "",
+      restrictions: i % 6 === 4 ? (["short_vehicle", "booking_24h"] as const) : [],
+    };
+  }),
+);
 
 const PARTS = [
   ["ZZ-RSC-1812", "RSC 18 x 12 x 10 C-flute kraft, 2-colour print"],
@@ -282,6 +254,14 @@ const supplierAddress = address(
   { phone: "604-555-0199", contactName: "ZZ Shipper Lee" },
 );
 
+/** The supplier a collection is from, at one of its addresses. */
+const from = (supplierCode: string, supplierName: string, collectFrom: PrintedAddress) => ({
+  supplierCode,
+  supplierName,
+  collectFrom,
+});
+const boardMill = (at: PrintedAddress) => from("ZZSUP1", "ZZ Board Mill Supply", at);
+
 const collection = (
   i: number,
   over: Partial<TripCollection> &
@@ -314,76 +294,69 @@ const collection = (
   ...over,
 });
 
+/** A place the truck calls on the way that is no customer's stop, for no supplier unless it says. */
+const pickup = (
+  over: Partial<TripPickup> &
+    Pick<TripPickup, "pickupId" | "kind" | "afterStops" | "collectFrom" | "pallets">,
+): TripPickup => ({
+  supplierCode: null,
+  supplierName: null,
+  supplierAddressId: null,
+  location: null,
+  description: "",
+  notes: "",
+  collections: [],
+  weightLb: null,
+  doneAt: null,
+  arriveAt: null,
+  legKm: null,
+  ...over,
+});
+
 const pickups: Array<TripPickup> = [
-  {
+  pickup({
     pickupId: 401,
     kind: "collect",
     afterStops: 4,
     supplierCode: "ZZSUP1",
     supplierName: "ZZ Board Mill Supply",
-    supplierAddressId: null,
     collectFrom: supplierAddress,
-    location: null,
-    description: "",
     notes: "Ask for the sheets staged at door 6.",
     collections: [
       collection(1, {
-        supplierCode: "ZZSUP1",
-        supplierName: "ZZ Board Mill Supply",
-        collectFrom: supplierAddress,
+        ...boardMill(supplierAddress),
         partNo: "ZZ-SH-4896",
       }),
       collection(2, {
-        supplierCode: "ZZSUP1",
-        supplierName: "ZZ Board Mill Supply",
-        collectFrom: supplierAddress,
+        ...boardMill(supplierAddress),
         description: "Sheets 40 x 60 B-flute white",
         tripQty: 1200,
         pallets: 1,
       }),
     ],
     pallets: 3,
-    weightLb: null,
-    doneAt: null,
     arriveAt: "10:10",
     legKm: 9,
-  },
-  {
+  }),
+  pickup({
     pickupId: 402,
     kind: "pickup",
     afterStops: 9,
-    supplierCode: null,
-    supplierName: null,
-    supplierAddressId: null,
     collectFrom: address("ZZ Fresh Farms", ["5120 ZZ Sideroad"], "Chilliwack", "V2P 1A9"),
-    location: null,
     description: "6 empty pallets",
-    notes: "",
-    collections: [],
     pallets: 6,
-    weightLb: null,
-    doneAt: null,
-    arriveAt: null,
-    legKm: null,
-  },
-  {
+  }),
+  pickup({
     pickupId: 403,
     kind: "dropoff",
     afterStops: 11,
-    supplierCode: null,
-    supplierName: null,
-    supplierAddressId: null,
     collectFrom: address("ZZ Design Studio", ["88 ZZ Street"], "Hope", "V0X 1L0"),
-    location: null,
     description: "Sample cartons for approval",
     notes: "Leave with reception; they sign the delivery slip in the envelope.",
-    collections: [],
     pallets: 0,
-    weightLb: null,
-    doneAt: null,
     arriveAt: "12:55",
     legKm: 4,
-  },
+  }),
 ];
 
 const plannedLines: Array<TripLine> = [
@@ -496,9 +469,7 @@ export const collectionTrip: CollectionTrip = {
   notes: "Strap every load; the flatdeck has no sides.",
   collections: [
     collection(1, {
-      supplierCode: "ZZSUP1",
-      supplierName: "ZZ Board Mill Supply",
-      collectFrom: supplierA,
+      ...boardMill(supplierA),
       partNo: "ZZ-SH-4896",
       linkedOrderNo: 7520,
       customerCode: "ZZC03",
@@ -509,18 +480,14 @@ export const collectionTrip: CollectionTrip = {
       ],
     }),
     collection(2, {
-      supplierCode: "ZZSUP1",
-      supplierName: "ZZ Board Mill Supply",
-      collectFrom: supplierA,
+      ...boardMill(supplierA),
       description: "Sheets 40 x 60 B-flute white, printed one side",
       quantity: 3000,
       tripQty: 1500,
       tripQtySet: true,
     }),
     collection(3, {
-      supplierCode: "ZZSUP1",
-      supplierName: "ZZ Board Mill Supply",
-      collectFrom: supplierA2,
+      ...boardMill(supplierA2),
       description: "Liner roll 63 in 42#",
       unitCode: "RL",
       quantity: 4,
@@ -528,9 +495,7 @@ export const collectionTrip: CollectionTrip = {
       pallets: 4,
     }),
     collection(4, {
-      supplierCode: "ZZSUP2",
-      supplierName: "ZZ Ink & Coatings",
-      collectFrom: supplierB,
+      ...from("ZZSUP2", "ZZ Ink & Coatings", supplierB),
       partNo: "ZZ-INK-BLK",
       description: "Flexo ink, black, 20 L pails",
       unitCode: "EA",
@@ -539,9 +504,7 @@ export const collectionTrip: CollectionTrip = {
       pallets: 1,
     }),
     collection(5, {
-      supplierCode: "ZZSUP3",
-      supplierName: "ZZ Pallet Works",
-      collectFrom: supplierC,
+      ...from("ZZSUP3", "ZZ Pallet Works", supplierC),
       description: "Heat-treated pallets 48 x 40",
       unitCode: "EA",
       quantity: 60,

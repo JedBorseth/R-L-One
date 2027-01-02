@@ -3,8 +3,8 @@ import {
   type DespatchDetail,
   type DraftDespatch,
   lotUnitValue,
-  PrintedAddress,
 } from "@rl-one/domain";
+import { printedAddress } from "./made-up.ts";
 
 /**
  * Made-up ZZ BOLs and draft BOLs for looking at their PDFs (render-bol.tsx) and for
@@ -13,7 +13,6 @@ import {
  */
 
 type Line = DespatchDetail["lines"][number];
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export const company = {
   name: "RL Packaging",
@@ -34,15 +33,13 @@ export const company = {
   updatedAt: new Date("2026-12-01T00:00:00Z"),
 } as unknown as CompanySettings;
 
-const invoiceAddress = new PrintedAddress({
-  name: "ZZ Acme Produce Co.",
-  lines: ["4400 ZZ Harvest Road", "Unit 12"],
-  city: "Testville",
-  region: "BC",
-  postcode: "V0X 1A1",
-  country: "CA",
-  phone: "604-555-0142",
-});
+const invoiceAddress = printedAddress(
+  "ZZ Acme Produce Co.",
+  ["4400 ZZ Harvest Road", "Unit 12"],
+  "Testville",
+  "V0X 1A1",
+  { phone: "604-555-0142" },
+);
 
 const deliveryAddress = {
   id: 501,
@@ -66,27 +63,34 @@ const descriptions = [
   "Partition set 4 x 6 cell, 12 inch high",
 ];
 
+/** What the `n`th line of a BOL and of a draft both say. */
+const made = (n: number) => ({
+  orderNo: 52100 + Math.floor(n / 3),
+  lineNo: (n % 3) + 1,
+  woNo: n % 4 === 3 ? null : 71400 + n,
+  customerPo: `PO-ZZ-${4471 + Math.floor(n / 2)}`,
+  partNo: `ZZACME-${String(100 + n).padStart(4, "0")}`,
+  customerRef: n % 2 === 0 ? `AC-${2200 + n}` : "",
+  description: descriptions[n % descriptions.length],
+  quantity: 2000 + n * 250,
+  deliveryRef: "",
+  palletGroups: [],
+  dropShip: false,
+});
+
 let lineId = 1;
-const line = (n: number, o: Partial<Mutable<Line>> = {}): Line =>
+const line = (n: number, o: Partial<Line> = {}): Line =>
   ({
+    ...made(n),
     id: lineId++,
     salesOrderLineId: 9000 + n,
-    orderNo: 52100 + Math.floor(n / 3),
-    lineNo: (n % 3) + 1,
-    woNo: n % 4 === 3 ? null : 71400 + n,
-    customerPo: `PO-ZZ-${4471 + Math.floor(n / 2)}`,
     partId: 300 + n,
-    partNo: `ZZACME-${String(100 + n).padStart(4, "0")}`,
     specNo: null,
     versionNo: null,
-    customerRef: n % 2 === 0 ? `AC-${2200 + n}` : "",
-    description: descriptions[n % descriptions.length],
     dueOn: "2026-12-29",
     orderedQty: 2500 + n * 250,
-    quantity: 2000 + n * 250,
     shippedBefore: 0,
     toFollow: n % 3 === 1 ? 500 : 0,
-    deliveryRef: "",
     completeLine: n % 3 !== 1,
     callOff: null,
     disposablePallets: false,
@@ -95,54 +99,57 @@ const line = (n: number, o: Partial<Mutable<Line>> = {}): Line =>
       { palletId: 88011 + n * 2, quantity: 1000 + n * 125 },
     ],
     palletCount: null,
-    palletGroups: [],
-    dropShip: false,
     ...o,
   }) as unknown as Line;
 
-const despatch = (o: Partial<Mutable<DespatchDetail>>): DespatchDetail => {
+/** What a BOL and a draft both start from: to the account's own address, nothing noted. */
+const plain = {
+  customerCode: "ZZACME",
+  customerName: "ZZ Acme Produce Co.",
+  deliveryAddressId: null,
+  deliveryAddress: null,
+  invoiceAddress,
+  narrative: "",
+  haulier: "",
+  blind: false,
+  grossWeight: null,
+  netWeight: null,
+  volume: null,
+  palletCount: null,
+  palletGroups: [],
+  tripNo: null,
+  createdAt: new Date("2026-12-29T16:00:00Z"),
+  deliveryInstructions: "",
+  orderInstructions: [],
+};
+
+const despatch = (o: Partial<DespatchDetail>): DespatchDetail => {
   const lines = (o.lines ?? []) as ReadonlyArray<Line>;
   return {
+    ...plain,
     despatchNo: 30001,
     status: "shipped",
-    customerCode: "ZZACME",
-    customerName: "ZZ Acme Produce Co.",
-    deliveryAddressId: null,
     customerPos: [...new Set(lines.map((l) => l.customerPo).filter(Boolean))],
     despatchDate: "2026-12-29",
-    narrative: "",
-    haulier: "",
     deliveryMethod: "own_truck",
     deliveryWindow: "any",
     freightTerms: "prepaid",
     callAhead: false,
     callAheadNote: "",
-    grossWeight: null,
-    netWeight: null,
-    volume: null,
-    palletCount: null,
-    palletGroups: [],
     invoiceNo: null,
     invoiceStatus: null,
     invoiceTotal: null,
     invoiceCurrencyCode: "CAD",
     invoiceExchangeRate: null,
-    createdAt: new Date("2026-12-29T16:00:00Z"),
-    blind: false,
     crossBorder: false,
     customs: null,
     proofUploadedAt: null,
     proofStatus: "missing",
-    tripNo: null,
     tripDate: null,
     deliveryProblem: null,
     readyForPickupAt: null,
     readyForPickupBy: null,
     proofOnFile: null,
-    deliveryAddress: null,
-    invoiceAddress,
-    deliveryInstructions: "",
-    orderInstructions: [],
     proNumber: "",
     freightBillTo: "",
     freightClass: "",
@@ -197,7 +204,7 @@ export const standardBol = despatch({
   lines: [
     line(0, {
       callOff: { id: 1, seq: 3, dueOn: "2026-12-29", reference: "WK52" },
-    } as Partial<Mutable<Line>>),
+    } as Partial<Line>),
     line(1, { shippedBefore: 1500, toFollow: 750, deliveryRef: "ZZ-DOCK-8841" }),
     line(2, {
       palletCount: 3,
@@ -250,19 +257,17 @@ export const longBol = despatch({
   invoiceNo: 61235,
   customerCode: "ZZNORTHWEST",
   customerName: "ZZ Northwest Agricultural Packaging Cooperative Association",
-  invoiceAddress: new PrintedAddress({
-    name: "ZZ Northwest Agricultural Packaging Cooperative Association",
-    lines: [
+  invoiceAddress: printedAddress(
+    "ZZ Northwest Agricultural Packaging Cooperative Association",
+    [
       "Accounts Payable Department, Attention Invoice Processing",
       "Suite 2100, 1055 ZZ West Georgia Street Commerce Tower",
       "PO Box 11122 Station Royal Centre",
     ],
-    city: "Sampletown",
-    region: "WA",
-    postcode: "98000-1234",
-    country: "US",
-    phone: "360-555-0199",
-  }),
+    "Sampletown",
+    "98000-1234",
+    { region: "WA", country: "US", phone: "360-555-0199" },
+  ),
   deliveryAddressId: 502,
   deliveryAddress: {
     ...deliveryAddress,
@@ -357,15 +362,7 @@ export const minimalBol = despatch({
   despatchNo: 30004,
   customerCode: "ZZBETA",
   customerName: "ZZ Beta Bakery",
-  invoiceAddress: new PrintedAddress({
-    name: "ZZ Beta Bakery",
-    lines: ["12 ZZ Bread Lane"],
-    city: "Testville",
-    region: "BC",
-    postcode: "V0X 4D4",
-    country: "CA",
-    phone: "",
-  }),
+  invoiceAddress: printedAddress("ZZ Beta Bakery", ["12 ZZ Bread Lane"], "Testville", "V0X 4D4"),
   lines: [line(5, { woNo: null, pallets: [], palletCount: null })],
 });
 
@@ -382,27 +379,17 @@ export const batch = [standardBol, cancelledBol, twelveLineBol, longBlindBol, bl
 
 type DraftLine = DraftDespatch["lines"][number];
 
-const draftLine = (n: number, o: Partial<Mutable<DraftLine>> = {}): DraftLine =>
+const draftLine = (n: number, o: Partial<DraftLine> = {}): DraftLine =>
   ({
+    ...made(n),
     salesOrderLineId: 9500 + n,
-    orderNo: 52100 + Math.floor(n / 3),
-    lineNo: (n % 3) + 1,
-    woNo: n % 4 === 3 ? null : 71400 + n,
-    customerPo: `PO-ZZ-${4471 + Math.floor(n / 2)}`,
-    partNo: `ZZACME-${String(100 + n).padStart(4, "0")}`,
-    customerRef: n % 2 === 0 ? `AC-${2200 + n}` : "",
-    description: descriptions[n % descriptions.length],
     dueOn: "2026-12-30",
     callOffId: null,
     callOffSeq: null,
     callOffReference: null,
     unscheduled: false,
-    quantity: 2000 + n * 250,
     palletCount: n % 3 === 2 ? null : 2,
-    palletGroups: [],
     completeLine: true,
-    dropShip: false,
-    deliveryRef: "",
     outstanding: 2000 + n * 250,
     inStock: 5000,
     picks: [
@@ -413,43 +400,27 @@ const draftLine = (n: number, o: Partial<Mutable<DraftLine>> = {}): DraftLine =>
     ...o,
   }) as unknown as DraftLine;
 
-const draft = (o: Partial<Mutable<DraftDespatch>>): DraftDespatch => {
+const draft = (o: Partial<DraftDespatch>): DraftDespatch => {
   const lines = (o.lines ?? []) as ReadonlyArray<DraftLine>;
   return {
+    ...plain,
     draftNo: 812,
     status: "open",
-    customerCode: "ZZACME",
-    customerName: "ZZ Acme Produce Co.",
-    deliveryAddressId: null,
     deliverTo: "",
     despatchDate: "2026-12-30",
     totalQuantity: lines.reduce((s, l) => s + l.quantity, 0),
     lineCount: lines.length,
-    palletCount: null,
-    tripNo: null,
     despatchNo: null,
     createdBy: "Sam Shipper",
-    createdAt: new Date("2026-12-29T16:00:00Z"),
     printedAt: null,
     printedBy: null,
     moveOrdersToAddress: false,
-    narrative: "",
-    haulier: "",
-    blind: false,
     deliveryTerms: {},
-    grossWeight: null,
-    netWeight: null,
-    volume: null,
-    palletGroups: [],
     driverNote: "",
     notifyBeforeShipping: false,
     invoiceBeforeShipping: false,
     cancelReason: "",
     closedAt: null,
-    deliveryAddress: null,
-    invoiceAddress,
-    deliveryInstructions: "",
-    orderInstructions: [],
     carrierDetails: {},
     lines,
     ...o,

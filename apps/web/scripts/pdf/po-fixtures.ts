@@ -11,6 +11,7 @@ import {
 } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import type { PoPdfInput } from "../../src/components/purchasing/pdf/po-pdf-data";
+import { address } from "./made-up.ts";
 
 const date = new Date("2026-12-29T17:00:00Z");
 
@@ -30,16 +31,15 @@ const supplier = (code: string, name: string, country = "CA") =>
     code,
     name,
     addressLines: ["2 ZZ Mill Road", "Unit 4"],
-    city: country === "CA" ? "Surrey" : "Bellingham",
-    region: country === "CA" ? "BC" : "WA",
+    ...(country === "CA"
+      ? { city: "Surrey", region: "BC", postcode: "V0X 1X1", currencyCode: "CAD" }
+      : { city: "Bellingham", region: "WA", postcode: "98000", currencyCode: "USD" }),
     country,
-    postcode: country === "CA" ? "V0X 1X1" : "98000",
     location: null,
     phone: "604-555-0199",
     fax: "",
     email: "",
     poEmail: "orders@zz-supplier.example",
-    currencyCode: country === "CA" ? "CAD" : "USD",
     taxCode: null,
     isOutworker: false,
     boardMinMsf: 0,
@@ -166,26 +166,35 @@ const order = (over: Record<string, unknown> & { readonly lines: ReadonlyArray<L
   });
 };
 
-const singleWall = (top: number, medium: number, bottom: number, flute: string, note = "") => ({
+const liner = (weightLbs: number) => ({ weightLbs, paper: "kraft", flute: null });
+const fluted = (weightLbs: number, flute: string) => ({ weightLbs, paper: null, flute });
+const singleWall = (top: number, middle: number, bottom: number, flute: string, note = "") => ({
   wall: "single",
-  plies: [
-    { weightLbs: top, paper: "kraft", flute: null },
-    { weightLbs: medium, paper: null, flute },
-    { weightLbs: bottom, paper: "kraft", flute: null },
-  ],
+  plies: [liner(top), fluted(middle, flute), liner(bottom)],
   note,
 });
 
 const boardLine = (over: LineIn & { readonly partNo: string; readonly sheetFt2: number }) =>
   line({ priceBasis: "per_msf", unitCode: "SH", description: over.partNo, price: 612.5, ...over });
 
-const input = (o: Partial<PoPdfInput> & Pick<PoPdfInput, "order">): PoPdfInput => ({
-  supplier: supplier(o.order.supplierCode, o.order.supplierName),
-  addresses: [],
-  company,
-  files: [],
-  ...o,
-});
+/** An order as its PDF is asked for: its supplier's own details, no files. */
+const po = (over: Parameters<typeof order>[0], more: Partial<PoPdfInput> = {}): PoPdfInput => {
+  const made = order(over);
+  return {
+    order: made,
+    supplier: supplier(made.supplierCode, made.supplierName),
+    addresses: [],
+    company,
+    files: [],
+    ...more,
+  };
+};
+const mill = {
+  type: "board",
+  category: "raw_material",
+  supplierCode: "ZZMILL",
+  supplierName: "ZZ Board Mill Inc",
+};
 
 // A board order for jobs, delivered to our works: combinations, mill scores, load-tag refs.
 const boardLines = numbered([
@@ -211,13 +220,7 @@ const boardLines = numbered([
     price: 845.25,
     boardCombination: {
       wall: "double",
-      plies: [
-        { weightLbs: 56, paper: "kraft", flute: null },
-        { weightLbs: 26, paper: null, flute: "B" },
-        { weightLbs: 35, paper: "kraft", flute: null },
-        { weightLbs: 26, paper: null, flute: "C" },
-        { weightLbs: 56, paper: "kraft", flute: null },
-      ],
+      plies: [liner(56), fluted(26, "B"), liner(35), fluted(26, "C"), liner(56)],
       note: "",
     },
     millScores16ths: [120, 380, 120],
@@ -235,27 +238,21 @@ const boardLines = numbered([
 ]);
 
 // Board straight to a customer, all one item, in US dollars.
+const directLine = {
+  partNo: "ECT 32 C-0752x1148",
+  sheetFt2: (47 * 71.75) / 144,
+  itemNo: "ZZMAIL5",
+  sentItemCode: "Z5M",
+  price: 455.0,
+};
 const directLines = numbered([
   boardLine({
-    partNo: "ECT 32 C-0752x1148",
-    sheetFt2: (47 * 71.75) / 144,
+    ...directLine,
     quantity: 3000,
-    itemNo: "ZZMAIL5",
-    sentItemCode: "Z5M",
-    price: 455.0,
     worksOrderNo: 40230,
     boardCombination: singleWall(35, 23, 35, "C", "White top outside"),
   }),
-  boardLine({
-    partNo: "ECT 32 C-0752x1148",
-    sheetFt2: (47 * 71.75) / 144,
-    quantity: 1500,
-    itemNo: "ZZMAIL5",
-    sentItemCode: "Z5M",
-    price: 455.0,
-    worksOrderNo: 40231,
-    dueOn: "2027-01-15",
-  }),
+  boardLine({ ...directLine, quantity: 1500, worksOrderNo: 40231, dueOn: "2027-01-15" }),
 ]);
 
 const tooling = (over: Record<string, unknown>) => ({
@@ -282,6 +279,20 @@ const tooling = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+const drawing = (
+  attachmentId: number,
+  kind: "cad" | "artwork",
+  fileName: string,
+  revision: string,
+) => ({
+  attachmentId,
+  drawing: kind,
+  fileName,
+  revision,
+  approvedAt: date,
+  approvedBy: "ZZ Approver",
+});
+
 // Tooling: a new die made to CAD rev B, and plates with colours.
 const toolingLines = numbered([
   line({
@@ -299,14 +310,7 @@ const toolingLines = numbered([
       sheetWidth16ths: 1040,
       sheetLength16ths: 1712,
       board: "32ECT C",
-      drawing: {
-        attachmentId: 1,
-        drawing: "cad",
-        fileName: "ZZ0001-die.dxf",
-        revision: "B",
-        approvedAt: date,
-        approvedBy: "ZZ Approver",
-      },
+      drawing: drawing(1, "cad", "ZZ0001-die.dxf", "B"),
     }),
   }),
   line({
@@ -320,14 +324,7 @@ const toolingLines = numbered([
       specNos: ["ZZ0001"],
       width16ths: 960,
       length16ths: 1440,
-      drawing: {
-        attachmentId: 2,
-        drawing: "artwork",
-        fileName: "ZZ0001-art.pdf",
-        revision: "C",
-        approvedAt: date,
-        approvedBy: "ZZ Approver",
-      },
+      drawing: drawing(2, "artwork", "ZZ0001-art.pdf", "C"),
     }),
   }),
 ]);
@@ -457,68 +454,72 @@ const bigBoardLines = numbered([
   }),
 ]);
 
+const charge = (id: number, description: string, value: number) => ({
+  id,
+  chargeType: null,
+  description,
+  value,
+  nominal: "",
+  invoiceId: null,
+  invoiceNo: null,
+});
+
 /** Each fixture: a name for its file, and the orders it prints (several make a batch). */
 export const poFixtures = (): ReadonlyArray<{
   readonly name: string;
   readonly inputs: ReadonlyArray<PoPdfInput>;
 }> => {
-  const board = input({
-    order: order({
-      poNo: 90101,
-      type: "board",
-      category: "raw_material",
-      supplierCode: "ZZMILL",
-      supplierName: "ZZ Board Mill Inc",
-      salesOrderNo: 70158,
-      receiptTolerancePct: 10,
-      notes: "Pallets no higher than 60 in. Tag every pallet with the load-tag PO number.",
-      lines: boardLines,
-    }),
+  const board = po({
+    ...mill,
+    poNo: 90101,
+    salesOrderNo: 70158,
+    receiptTolerancePct: 10,
+    notes: "Pallets no higher than 60 in. Tag every pallet with the load-tag PO number.",
+    lines: boardLines,
   });
-  const direct = input({
-    order: order({
+  const direct = po(
+    {
+      ...mill,
       poNo: 90102,
-      type: "board",
-      category: "raw_material",
       supplierCode: "ZZMILLUS",
       supplierName: "ZZ Sheet Plant USA",
       supplierAddressId: 7,
       currencyCode: "USD",
       exchangeRate: 1.36,
       deliverTo: "customer",
-      customerDeliveryAddress: {
-        name: "ZZ Customer Warehouse",
-        lines: ["55 ZZ Distribution Blvd", "Dock 12"],
-        city: "Blaine",
-        region: "WA",
-        postcode: "98000",
-        country: "US",
-        phone: "",
-      },
+      customerDeliveryAddress: address(
+        "ZZ Customer Warehouse",
+        ["55 ZZ Distribution Blvd", "Dock 12"],
+        "Blaine",
+        "98000",
+        { region: "WA", country: "US" },
+      ),
       customerPo: "ZZ-PO-4471",
       receiptTolerancePct: 5,
       lines: directLines,
-    }),
-    supplier: supplier("ZZMILLUS", "ZZ Sheet Plant USA", "US"),
-    addresses: [
-      Schema.decodeUnknownSync(SupplierAddress)({
-        id: 7,
-        supplierCode: "ZZMILLUS",
-        number: 1,
-        name: "ZZ Sheet Plant USA, Orders",
-        addressLines: ["900 ZZ Corrugator Ave"],
-        city: "Bellingham",
-        region: "WA",
-        country: "US",
-        postcode: "98001",
-        location: null,
-        phone: "360-555-0122",
-        active: true,
-      }),
-    ],
-  });
-  const toolingPo = input({
-    order: order({
+    },
+    {
+      supplier: supplier("ZZMILLUS", "ZZ Sheet Plant USA", "US"),
+      addresses: [
+        Schema.decodeUnknownSync(SupplierAddress)({
+          id: 7,
+          supplierCode: "ZZMILLUS",
+          number: 1,
+          name: "ZZ Sheet Plant USA, Orders",
+          addressLines: ["900 ZZ Corrugator Ave"],
+          city: "Bellingham",
+          region: "WA",
+          country: "US",
+          postcode: "98001",
+          location: null,
+          phone: "360-555-0122",
+          active: true,
+        }),
+      ],
+    },
+  );
+  const tools = po(
+    {
       poNo: 90103,
       type: "tooling",
       category: "bought_in",
@@ -526,82 +527,57 @@ export const poFixtures = (): ReadonlyArray<{
       supplierName: "ZZ Steel Rule Dies",
       notes: "Rush: the job runs on Jan 12. Send the die with a sample cut.",
       lines: toolingLines,
-    }),
-    files: toolingFiles,
+    },
+    { files: toolingFiles },
+  );
+  const outwork = po({
+    poNo: 90104,
+    category: "out_work",
+    supplierCode: "ZZOUT",
+    supplierName: "ZZ Finishing Co",
+    currencyCode: "USD",
+    deliverTo: "blank",
+    notes: "Collect from our dock on Jan 9; return finished work to the same dock.",
+    lines: outworkLines,
   });
-  const outwork = input({
-    order: order({
-      poNo: 90104,
-      type: "sundry",
-      category: "out_work",
-      supplierCode: "ZZOUT",
-      supplierName: "ZZ Finishing Co",
-      currencyCode: "USD",
-      deliverTo: "blank",
-      notes: "Collect from our dock on Jan 9; return finished work to the same dock.",
-      lines: outworkLines,
-    }),
-  });
-  const long = input({
-    order: order({ poNo: 90105, notes: longNotes, lines: sundry(36) }),
-  });
-  const bigBoard = input({
-    order: order({
-      poNo: 90106,
-      type: "board",
-      category: "raw_material",
-      supplierCode: "ZZMILL",
-      supplierName: "ZZ Board Mill Inc",
-      receiptTolerancePct: 10,
-      lines: bigBoardLines,
-    }),
-  });
-  const noPrices = input({
-    order: order({
-      poNo: 90107,
-      deliverTo: "customer",
-      notes: "Ship to the customer named on the call-off.",
-      lines: numbered([
-        line({
-          description: "Bags, poly 12 x 18 in, 2 mil",
-          quantity: 5000,
-          packSize: 1000,
-          price: null,
-        }),
-        line({
-          description: "Labels, 4 x 6 in thermal",
-          quantity: 20,
-          unitCode: "RL",
-          price: null,
-        }),
-      ]),
-      totalValue: null,
-    }),
-  });
-  const charge = (id: number, description: string, value: number) => ({
-    ...{ id, chargeType: null, description, value, nominal: "" },
-    ...{ invoiceId: null, invoiceNo: null },
+  const long = po({ poNo: 90105, notes: longNotes, lines: sundry(36) });
+  const bigBoard = po({ ...mill, poNo: 90106, receiptTolerancePct: 10, lines: bigBoardLines });
+  const noPrices = po({
+    poNo: 90107,
+    deliverTo: "customer",
+    notes: "Ship to the customer named on the call-off.",
+    lines: numbered([
+      line({
+        description: "Bags, poly 12 x 18 in, 2 mil",
+        quantity: 5000,
+        packSize: 1000,
+        price: null,
+      }),
+      line({
+        description: "Labels, 4 x 6 in thermal",
+        quantity: 20,
+        unitCode: "RL",
+        price: null,
+      }),
+    ]),
+    totalValue: null,
   });
   const sixteen = sundry(16);
-  const medium = input({
-    order: order({
-      poNo: 90108,
-      lines: sixteen,
-      charges: [charge(1, "ZZ tariff", 120), charge(2, "ZZ freight", 85.5)],
-      totalValue: total(sixteen) + 205.5,
-    }),
+  const medium = po({
+    poNo: 90108,
+    lines: sixteen,
+    charges: [charge(1, "ZZ tariff", 120), charge(2, "ZZ freight", 85.5)],
+    totalValue: total(sixteen) + 205.5,
   });
-  const shortLongNotes = input({
-    order: order({
-      poNo: 90109,
-      notes: [longNotes, longNotes, longNotes].join("\n\n"),
-      lines: sundry(10, () => ({ supplierRef: "ZZ-REF-LONG", packSize: 12 })),
-    }),
+  const shortLongNotes = po({
+    poNo: 90109,
+    notes: [longNotes, longNotes, longNotes].join("\n\n"),
+    lines: sundry(10, () => ({ supplierRef: "ZZ-REF-LONG", packSize: 12 })),
   });
   return [
     { name: "01-board-works-cad", inputs: [board] },
     { name: "02-board-direct-to-customer-usd", inputs: [direct] },
-    { name: "03-tooling-die-and-plates", inputs: [toolingPo] },
+    { name: "03-tooling-die-and-plates", inputs: [tools] },
     { name: "04-outwork-usd-as-arranged", inputs: [outwork] },
     { name: "05-sundry-36-lines-long-notes", inputs: [long] },
     { name: "06-board-17-lines", inputs: [bigBoard] },

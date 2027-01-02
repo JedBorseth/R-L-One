@@ -1,15 +1,10 @@
 /**
- * Renders the report and list PDFs of every made-up ZZ fixture in report-fixtures.ts, to look
- * at a change to them or to the kit's table without the app:
+ * Renders the report and list PDFs of every made-up ZZ fixture in report-fixtures.ts, to look at a change without the app:
  *
  *   cd apps/web && node_modules/.bin/tsx scripts/pdf/render-reports.tsx [outDir] [fixture…]
  *
- * Writes `<fixture>.pdf` to outDir (default: a folder in the system's temp directory) and says
- * how many pages each took. Never point it at real data: the repository is public.
+ * Never point it at real data: the repository is public.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   balanceListPdfFile,
   machineJobsPdfFile,
@@ -18,13 +13,11 @@ import {
   stocktakePdfFile,
   workToPdfFile,
 } from "../../src/components/pdf/report/report-pdf-file.tsx";
-import { registerNodePdfFonts } from "./node-fonts.ts";
+import { drawsTo } from "./draw.ts";
 import { type ReportFixture, reportFixtures } from "./report-fixtures.ts";
 
-const [outArg, ...only] = process.argv.slice(2);
-const outDir = outArg ?? join(tmpdir(), "rl-one-report-pdf");
-mkdirSync(outDir, { recursive: true });
-registerNodePdfFonts();
+const draw = drawsTo("report");
+const only = process.argv.slice(3);
 
 const make = (fixture: ReportFixture) => {
   switch (fixture.kind) {
@@ -43,13 +36,6 @@ const make = (fixture: ReportFixture) => {
   }
 };
 
-for (const fixture of reportFixtures()) {
-  if (only.length > 0 && !only.includes(fixture.name)) continue;
-  const started = performance.now();
-  const file = await make(fixture);
-  const path = join(outDir, `${fixture.name}.pdf`);
-  writeFileSync(path, new Uint8Array(await file.blob.arrayBuffer()));
-  console.log(
-    `${path}: ${file.pageCount} pages, ${file.blob.size} bytes; ${Math.round(performance.now() - started)} ms`,
-  );
-}
+for (const fixture of reportFixtures())
+  if (only.length === 0 || only.includes(fixture.name))
+    await draw(fixture.name, () => make(fixture));

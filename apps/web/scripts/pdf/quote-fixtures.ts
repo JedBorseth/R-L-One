@@ -52,7 +52,9 @@ const copy = (o: Partial<PdfQuote["copy"]> = {}): PdfQuote["copy"] =>
     ...o,
   });
 
-const quote = (o: Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">): PdfQuote =>
+const quote = (
+  o: Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference"> & { readonly yourRef?: string },
+): PdfQuote =>
   ({
     title: "",
     description: "",
@@ -170,7 +172,7 @@ const printedQuote = quote({
     palletSize: "40 × 48",
   }),
   breaks: [br(1, 500, 2.145), br(2, 1000, 1.612), br(3, 2500, 1.288), br(4, 5000, 1.104)],
-} as Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">);
+});
 
 const printedItem = item(
   printedQuote,
@@ -192,105 +194,24 @@ export interface Fixture {
   readonly input: QuotePdfInput;
 }
 
-export const quoteFixtures = (): ReadonlyArray<Fixture> => {
-  const fixtures: Array<Fixture> = [];
+/** What a quote is printed with, in Canadian dollars. */
+const printing = (
+  items: ReadonlyArray<PdfDocItem>,
+  more: Partial<QuotePdfInput> = {},
+): QuotePdfInput => ({
+  items,
+  settings: zzSettings(),
+  company: zzCompany,
+  customer: zzCustomer("CAD"),
+  addresses: [zzShipTo],
+  contacts: zzContacts,
+  rep: zzRep,
+  showUsd: false,
+  seesContacts: true,
+  ...more,
+});
 
-  // b. Four breaks, printed, a note, attention, a separate ship-to, your ref, the rep.
-  fixtures.push({
-    name: "b-printed-4-breaks",
-    input: {
-      items: [printedItem],
-      settings: zzSettings(),
-      company: zzCompany,
-      customer: zzCustomer("CAD"),
-      addresses: [zzShipTo],
-      contacts: zzContacts,
-      rep: zzRep,
-      showUsd: false,
-      seesContacts: true,
-    },
-  });
-
-  // c. The same, for a customer on US dollars.
-  fixtures.push({
-    name: "c-printed-usd",
-    input: {
-      items: [printedItem],
-      settings: zzSettings(),
-      company: zzCompany,
-      customer: zzCustomer("USD"),
-      addresses: [zzShipTo],
-      contacts: zzContacts,
-      rep: zzRep,
-      showUsd: true,
-      seesContacts: true,
-    },
-  });
-
-  // d. Several quotes for one customer: delivered prices, per M, a typed title, special
-  //    instructions, an approval line, pallets included and a charge still to be confirmed.
-  fixtures.push({
-    name: "d-several-quotes",
-    input: {
-      items: [
-        printedItem,
-        item(
-          quote({
-            quoteNo: 1002,
-            reference: "ZZQ1002",
-            contactId: 31,
-            author: new QuoteAuthor({
-              name: "Zed Estimator",
-              email: "zed@example.com",
-              phone: "",
-              repCode: null,
-            }),
-            title: "Shipper for ZZ widget kit",
-            copy: copy({
-              ourRef: "ZZQ1002-A",
-              yourRef: "KIT-SHIP",
-              join: "Stitched",
-              showDelivered: true,
-              palletPrice: 0,
-              specialInstructions:
-                "Deliver to Warehouse 2, dock B, before 2 p.m.\nCall Pat 30 minutes ahead.",
-            }),
-            customerNotes: "Inserts quoted separately on ZZQ1003.",
-            breaks: [br(1, 1000, 3.412, 3.561), br(2, 3000, 2.874, 2.98)],
-          } as Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">),
-          describe(
-            [
-              "HSC · 24 × 18 × 18 in ID (outside 24.5 × 18.5 × 18.375)",
-              "Board: BC double wall 48 ECT kraft",
-            ],
-            0,
-          ),
-          [{ key: "die", label: "Cutting die", amount: 0, kind: "die", toConfirm: true }],
-        ),
-        item(
-          quote({
-            quoteNo: 1003,
-            reference: "ZZQ1003",
-            copy: copy({ priceUnit: "per_m", printed: "1 colour: Black" }),
-            breaks: [br(1, 10000, 0.1875), br(2, 25000, 0.1532), br(3, 50000, 0.1388)],
-          } as Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">),
-          describe(["Pad · 15.75 × 11.75 in", "Board: B flute 32 ECT white"]),
-        ),
-      ],
-      settings: zzSettings({ printApprovalLine: true }),
-      company: zzCompany,
-      customer: zzCustomer("CAD"),
-      addresses: [zzShipTo],
-      contacts: zzContacts,
-      rep: zzRep,
-      showUsd: false,
-      seesContacts: true,
-    },
-  });
-
-  // e. Too much for one page at full size: eight breaks, several one-time charges, a long note,
-  //    long terms, special instructions and an approval line. It must shrink.
-  const LONG_TERMS = `Terms and conditions
+const LONG_TERMS = `Terms and conditions
 
 1. Prices are in Canadian dollars, FOB our plant, plus applicable taxes.
 2. Quantities may vary ±10% and are invoiced as shipped.
@@ -304,185 +225,216 @@ export const quoteFixtures = (): ReadonlyArray<Fixture> => {
 10. Artwork must be supplied as vector files; artwork changes after the proof are charged at cost.
 
 Thank you for your business.`;
-  fixtures.push({
-    name: "e-overflowing",
-    input: {
-      items: [
-        item(
-          quote({
-            quoteNo: 1004,
-            reference: "ZZQ1004",
-            title: "Mailer with tear strip, 4 colours",
-            copy: copy({
-              ourRef: "ZZQ1004",
-              yourRef: "ZZ-MAILER-XL",
-              join: "Glued",
-              note: "Revised again after the call on Monday: the tear strip is now on the long side, the inside print is dropped, and the run sizes follow the forecast you sent for next year. The 20,000 and 40,000 runs assume releases of 5,000 a month from stock we hold for you.",
-              attention: "Pat Example",
-              shipToAddressId: 7,
-              palletPrice: 14.5,
-              palletSize: "48 × 40",
-              approvedBy: "",
-              specialInstructions:
-                "Bundles of 25, banded twice.\nLabel every pallet with your PO and the item number.\nNo pallet over 60 in tall.\nCall the warehouse a day ahead of every delivery.",
-            }),
-            customerNotes:
-              "Matches the approved sample from November. Colours to match the printed proof, not the screen.",
-            breaks: [
-              br(1, 1000, 2.981),
-              br(2, 2000, 2.412),
-              br(3, 3000, 2.188),
-              br(4, 5000, 1.954),
-              br(5, 7500, 1.821),
-              br(6, 10000, 1.702),
-              br(7, 20000, 1.598),
-              br(8, 40000, 1.511),
-            ],
-          } as Partial<PdfQuote> & Pick<PdfQuote, "quoteNo" | "reference">),
-          describe(
-            [
-              "Mailer · 14 × 10 × 4 in ID (outside 14.25 × 10.25 × 4.375)",
-              "Board: E flute 32 ECT white outside, kraft inside",
-              "Printed 4 colours: Black, PMS 186 red, PMS 7462 blue, PMS 123 yellow, outside only",
-              "Tear strip on the long side; locking front tabs",
-            ],
-            4,
-            ["Black", "PMS 186 red", "PMS 7462 blue", "PMS 123 yellow"],
-          ),
-          [
-            { key: "plates", label: "Print plates, 4 colours", amount: 1840, kind: "plates" },
-            { key: "die", label: "Cutting die", amount: 2650, kind: "die" },
-            { key: "proof", label: "Printed proof", amount: 175, kind: "setup" },
-            {
-              key: "freight",
-              label: "Freight to Testburg",
-              amount: 0,
-              kind: "freight",
-              toConfirm: true,
-            },
-          ],
-          200,
-        ),
+
+export const quoteFixtures = (): ReadonlyArray<Fixture> => {
+  // Too much for one page at full size: eight breaks, several one-time charges, a long note,
+  // long terms, special instructions and an approval line.
+  const big = item(
+    quote({
+      quoteNo: 1004,
+      reference: "ZZQ1004",
+      title: "Mailer with tear strip, 4 colours",
+      copy: copy({
+        ourRef: "ZZQ1004",
+        yourRef: "ZZ-MAILER-XL",
+        join: "Glued",
+        note: "Revised again after the call on Monday: the tear strip is now on the long side, the inside print is dropped, and the run sizes follow the forecast you sent for next year. The 20,000 and 40,000 runs assume releases of 5,000 a month from stock we hold for you.",
+        attention: "Pat Example",
+        shipToAddressId: 7,
+        palletPrice: 14.5,
+        palletSize: "48 × 40",
+        approvedBy: "",
+        specialInstructions:
+          "Bundles of 25, banded twice.\nLabel every pallet with your PO and the item number.\nNo pallet over 60 in tall.\nCall the warehouse a day ahead of every delivery.",
+      }),
+      customerNotes:
+        "Matches the approved sample from November. Colours to match the printed proof, not the screen.",
+      breaks: [
+        br(1, 1000, 2.981),
+        br(2, 2000, 2.412),
+        br(3, 3000, 2.188),
+        br(4, 5000, 1.954),
+        br(5, 7500, 1.821),
+        br(6, 10000, 1.702),
+        br(7, 20000, 1.598),
+        br(8, 40000, 1.511),
       ],
-      settings: zzSettings({ terms: LONG_TERMS, printApprovalLine: true }),
-      company: zzCompany,
-      customer: zzCustomer("CAD"),
-      addresses: [zzShipTo],
-      contacts: zzContacts,
-      rep: zzRep,
-      showUsd: false,
-      seesContacts: true,
-    },
+    }),
+    describe(
+      [
+        "Mailer · 14 × 10 × 4 in ID (outside 14.25 × 10.25 × 4.375)",
+        "Board: E flute 32 ECT white outside, kraft inside",
+        "Printed 4 colours: Black, PMS 186 red, PMS 7462 blue, PMS 123 yellow, outside only",
+        "Tear strip on the long side; locking front tabs",
+      ],
+      4,
+      ["Black", "PMS 186 red", "PMS 7462 blue", "PMS 123 yellow"],
+    ),
+    [
+      { key: "plates", label: "Print plates, 4 colours", amount: 1840, kind: "plates" },
+      { key: "die", label: "Cutting die", amount: 2650, kind: "die" },
+      { key: "proof", label: "Printed proof", amount: 175, kind: "setup" },
+      {
+        key: "freight",
+        label: "Freight to Testburg",
+        amount: 0,
+        kind: "freight",
+        toConfirm: true,
+      },
+    ],
+    200,
+  );
+  const bigQuote = (o: Partial<PdfQuote>, c: Partial<PdfQuote["copy"]>): PdfDocItem => ({
+    ...big,
+    quote: {
+      ...big.quote,
+      ...o,
+      copy: new QuoteCopy({ ...big.quote.copy, ourRef: o.reference ?? "", ...c }),
+    } as PdfQuote,
+  });
+  const overflowing = { settings: zzSettings({ terms: LONG_TERMS, printApprovalLine: true }) };
+
+  // A multi-part quote with one price for the set, the partition included in the box.
+  const parts = [
+    { quoteNo: 1101, title: "Shipper", perSet: 1, includedIn: null, price: 2.1 },
+    { quoteNo: 1102, title: "Partition", perSet: 1, includedIn: 1, price: 0.64 },
+    { quoteNo: 1103, title: "Corner pad", perSet: 4, includedIn: null, price: 0.12 },
+  ].map((p) => ({ ...p, reference: `ZZQ${p.quoteNo}` }));
+  const breaksOf = (perSet: number, price: number) =>
+    [500, 1000].map((sets, i) => br(i + 1, sets * perSet, price - i * 0.02));
+  const set = new QuoteSet({
+    id: 1,
+    name: "ZZ glass kit",
+    priceBy: "part",
+    parts: parts.map(({ price, ...p }, i) => ({
+      ...p,
+      seq: i + 1,
+      quoteType: "slotted",
+      description: "",
+      status: "draft",
+      specNo: null,
+      prices: breaksOf(p.perSet, price).map(({ quantity, unitPrice }) => ({ quantity, unitPrice })),
+    })),
   });
 
-  // f. A little too tall for one page: closed up and shrunk, still readable.
-  {
-    const big = fixtures.at(-1);
-    const bigItem = big?.input.items[0];
-    if (big && bigItem) {
-      fixtures.push({
-        name: "f-shrinks",
-        input: {
-          ...big.input,
-          items: [
-            {
-              ...bigItem,
-              quote: {
-                ...bigItem.quote,
+  return [
+    // Four breaks, printed, a note, attention, a separate ship-to, your ref, the rep.
+    { name: "b-printed-4-breaks", input: printing([printedItem]) },
+    // The same, for a customer on US dollars.
+    {
+      name: "c-printed-usd",
+      input: printing([printedItem], { customer: zzCustomer("USD"), showUsd: true }),
+    },
+    // Several quotes for one customer: delivered prices, per M, a typed title, special
+    // instructions, an approval line, pallets included and a charge still to be confirmed.
+    {
+      name: "d-several-quotes",
+      input: printing(
+        [
+          printedItem,
+          item(
+            quote({
+              quoteNo: 1002,
+              reference: "ZZQ1002",
+              contactId: 31,
+              author: new QuoteAuthor({
+                name: "Zed Estimator",
+                email: "zed@example.com",
+                phone: "",
+                repCode: null,
+              }),
+              title: "Shipper for ZZ widget kit",
+              copy: copy({
+                ourRef: "ZZQ1002-A",
+                yourRef: "KIT-SHIP",
+                join: "Stitched",
+                showDelivered: true,
+                palletPrice: 0,
+                specialInstructions:
+                  "Deliver to Warehouse 2, dock B, before 2 p.m.\nCall Pat 30 minutes ahead.",
+              }),
+              customerNotes: "Inserts quoted separately on ZZQ1003.",
+              breaks: [br(1, 1000, 3.412, 3.561), br(2, 3000, 2.874, 2.98)],
+            }),
+            describe(
+              [
+                "HSC · 24 × 18 × 18 in ID (outside 24.5 × 18.5 × 18.375)",
+                "Board: BC double wall 48 ECT kraft",
+              ],
+              0,
+            ),
+            [{ key: "die", label: "Cutting die", amount: 0, kind: "die", toConfirm: true }],
+          ),
+          item(
+            quote({
+              quoteNo: 1003,
+              reference: "ZZQ1003",
+              copy: copy({ priceUnit: "per_m", printed: "1 colour: Black" }),
+              breaks: [br(1, 10000, 0.1875), br(2, 25000, 0.1532), br(3, 50000, 0.1388)],
+            }),
+            describe(["Pad · 15.75 × 11.75 in", "Board: B flute 32 ECT white"]),
+          ),
+        ],
+        { settings: zzSettings({ printApprovalLine: true }) },
+      ),
+    },
+    // It must shrink.
+    { name: "e-overflowing", input: printing([big], overflowing) },
+    // A little too tall for one page: closed up and shrunk, still readable.
+    {
+      name: "f-shrinks",
+      input: printing(
+        [
+          {
+            ...bigQuote(
+              {
                 quoteNo: 1005,
                 reference: "ZZQ1005",
                 customerNotes: "",
-                breaks: bigItem.quote.breaks.slice(0, 6),
-                copy: new QuoteCopy({
-                  ...bigItem.quote.copy,
-                  ourRef: "ZZQ1005",
-                  specialInstructions: "Bundles of 25, banded twice.",
-                }),
-              } as PdfQuote,
-              oneTime: bigItem.oneTime.slice(0, 3),
-            },
-          ],
-          settings: zzSettings({ printApprovalLine: true }),
-        },
-      });
-    }
-  }
-
-  // g. Far too much for one page: thirty breaks and every charge. It runs over full size.
-  {
-    const big = fixtures.find((f) => f.name === "e-overflowing");
-    const bigItem = big?.input.items[0];
-    if (big && bigItem) {
-      fixtures.push({
-        name: "g-runs-over",
-        input: {
-          ...big.input,
-          items: [
-            {
-              ...bigItem,
-              quote: {
-                ...bigItem.quote,
-                quoteNo: 1006,
-                reference: "ZZQ1006",
-                breaks: Array.from({ length: 30 }, (_, i) =>
-                  br(i + 1, (i + 1) * 1000, Math.round((3 - i * 0.05) * 1000) / 1000),
-                ),
-                copy: new QuoteCopy({ ...bigItem.quote.copy, ourRef: "ZZQ1006" }),
-              } as PdfQuote,
-            },
-          ],
-        },
-      });
-    }
-  }
-  // h. A multi-part quote with one price for the set, the partition included in the box.
-  {
-    const parts = [
-      { quoteNo: 1101, reference: "ZZQ1101", title: "Shipper", perSet: 1, includedIn: null },
-      { quoteNo: 1102, reference: "ZZQ1102", title: "Partition", perSet: 1, includedIn: 1 },
-      { quoteNo: 1103, reference: "ZZQ1103", title: "Corner pad", perSet: 4, includedIn: null },
-    ];
-    const breaksOf = (perSet: number, price: number) =>
-      [500, 1000].map((sets, i) => br(i + 1, sets * perSet, price - i * 0.02));
-    const prices = [2.1, 0.64, 0.12];
-    const set = new QuoteSet({
-      id: 1,
-      name: "ZZ glass kit",
-      priceBy: "part",
-      parts: parts.map((p, i) => ({
-        ...p,
-        seq: i + 1,
-        quoteType: "slotted",
-        description: "",
-        status: "draft",
-        specNo: null,
-        prices: breaksOf(p.perSet, prices[i] ?? 0).map((b) => ({
-          quantity: b.quantity,
-          unitPrice: b.unitPrice,
-        })),
-      })),
-    });
-    const base = fixtures[0]?.input;
-    for (const priceBy of ["part", "set"] as const) {
-      if (!base) break;
-      fixtures.push({
-        name: `h-multi-part-by-${priceBy}`,
-        input: {
-          ...base,
-          items: parts.map((p, i) =>
-            item(
-              quote({
-                ...p,
-                breaks: breaksOf(p.perSet, prices[i] ?? 0),
-                ordering: { minQty: 500, reorderFrequency: "Monthly", leadTimeDays: 10 },
-                set: new QuoteSet({ ...set, priceBy }),
-              }),
-              describe(["Board: C flute 32 ECT kraft"]),
+                breaks: big.quote.breaks.slice(0, 6),
+              },
+              { specialInstructions: "Bundles of 25, banded twice." },
             ),
+            oneTime: big.oneTime.slice(0, 3),
+          },
+        ],
+        { settings: zzSettings({ printApprovalLine: true }) },
+      ),
+    },
+    // Far too much for one page: thirty breaks and every charge. It runs over full size.
+    {
+      name: "g-runs-over",
+      input: printing(
+        [
+          bigQuote(
+            {
+              quoteNo: 1006,
+              reference: "ZZQ1006",
+              breaks: Array.from({ length: 30 }, (_, i) =>
+                br(i + 1, (i + 1) * 1000, Math.round((3 - i * 0.05) * 1000) / 1000),
+              ),
+            },
+            {},
           ),
-        },
-      });
-    }
-  }
-  return fixtures;
+        ],
+        overflowing,
+      ),
+    },
+    ...(["part", "set"] as const).map((priceBy) => ({
+      name: `h-multi-part-by-${priceBy}`,
+      input: printing(
+        parts.map(({ price, ...p }) =>
+          item(
+            quote({
+              ...p,
+              breaks: breaksOf(p.perSet, price),
+              ordering: { minQty: 500, reorderFrequency: "Monthly", leadTimeDays: 10 },
+              set: new QuoteSet({ ...set, priceBy }),
+            }),
+            describe(["Board: C flute 32 ECT kraft"]),
+          ),
+        ),
+      ),
+    })),
+  ];
 };

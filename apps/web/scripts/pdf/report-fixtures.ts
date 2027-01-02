@@ -302,6 +302,9 @@ const wideColumns: ReadonlyArray<ReportColumn<WideRow>> = [
   })),
 ];
 
+const wideTable = (label: string, rows: ReadonlyArray<WideRow>) =>
+  printTable({ label, columns: wideColumns, rows, rowKey: (r) => String(r.id) });
+
 const balanceLines = outstandingLines.slice(0, 9).map((l, i) => ({
   key: String(l.lineId),
   line: {
@@ -360,69 +363,52 @@ const morningOrders = (jobs: number): MorningPrint["orders"] =>
     ]),
   );
 
-const sheetLine = (
-  id: string,
-  machine: string,
-  extra: { readonly order?: string; readonly note?: string; readonly jobs?: unknown[] } = {},
+/** Somebody on the sheet, with a line for each machine they run. */
+const person = (
+  n: number,
+  operator: string,
+  lines: ReadonlyArray<{
+    readonly id: string;
+    readonly machine: string;
+    readonly order?: string;
+    readonly note?: string;
+    readonly jobs?: ReadonlyArray<object>;
+  }>,
 ) => ({
-  id,
-  machine,
-  order: extra.order ?? null,
-  note: extra.note ?? "",
-  ...(extra.jobs ? { jobs: extra.jobs } : {}),
+  id: `p${n}`,
+  operator,
+  ...(operator.startsWith("Temp") ? { temp: true } : {}),
+  lines: lines.map((l) => ({ order: null, note: "", ...l })),
 });
 
 const morningSheet = {
   people: [
-    {
-      id: "p1",
-      operator: "ZZ Alex",
-      lines: [sheetLine("l1", "ZZCORR", { note: "Check splicer before start" })],
-    },
-    {
-      id: "p2",
-      operator: "ZZ Blake",
-      lines: [
-        sheetLine("l2", "ZZFLX"),
-        sheetLine("l3", "ZZSTR", { order: "Strap anything off FLX\nThen sweep" }),
-      ],
-    },
-    {
-      id: "p3",
-      operator: "ZZ Casey",
-      lines: [sheetLine("l4", "ZZDIE", { note: "New die ZZD-114" })],
-    },
-    { id: "p4", operator: "ZZ Devon", lines: [sheetLine("l5", "ZZPLAT")] },
-    {
-      id: "p5",
-      operator: "ZZ Emery",
-      lines: [
-        sheetLine("l6", "ZZGLUE", {
-          jobs: [
-            {
-              id: "j1",
-              woNo: 81620,
-              partNo: "ZZ7781",
-              dueOn: "2027-01-04",
-              route: "ZZDIE ZZGLUE",
-              quantity: 1200,
-            },
-          ],
-        }),
-      ],
-    },
-    {
-      id: "p6",
-      operator: "ZZ Frankie",
-      lines: [sheetLine("l7", "ZZPAL", { note: "Loads for ZZ Berry at 2pm" })],
-    },
-    { id: "p7", operator: "Temp 1", temp: true, lines: [sheetLine("l8", "ZZSTR")] },
-    {
-      id: "p8",
-      operator: "Temp 2",
-      temp: true,
-      lines: [sheetLine("l9", "", { note: "Help on FLX" })],
-    },
+    person(1, "ZZ Alex", [{ id: "l1", machine: "ZZCORR", note: "Check splicer before start" }]),
+    person(2, "ZZ Blake", [
+      { id: "l2", machine: "ZZFLX" },
+      { id: "l3", machine: "ZZSTR", order: "Strap anything off FLX\nThen sweep" },
+    ]),
+    person(3, "ZZ Casey", [{ id: "l4", machine: "ZZDIE", note: "New die ZZD-114" }]),
+    person(4, "ZZ Devon", [{ id: "l5", machine: "ZZPLAT" }]),
+    person(5, "ZZ Emery", [
+      {
+        id: "l6",
+        machine: "ZZGLUE",
+        jobs: [
+          {
+            id: "j1",
+            woNo: 81620,
+            partNo: "ZZ7781",
+            dueOn: "2027-01-04",
+            route: "ZZDIE ZZGLUE",
+            quantity: 1200,
+          },
+        ],
+      },
+    ]),
+    person(6, "ZZ Frankie", [{ id: "l7", machine: "ZZPAL", note: "Loads for ZZ Berry at 2pm" }]),
+    person(7, "Temp 1", [{ id: "l8", machine: "ZZSTR" }]),
+    person(8, "Temp 2", [{ id: "l9", machine: "", note: "Help on FLX" }]),
   ],
   temp: [],
   track: [
@@ -431,6 +417,23 @@ const morningSheet = {
   ],
   reminders: [{ id: "r1", text: "Fire extinguisher check" }],
 } as unknown as MorningPrint["sheet"];
+
+const morning = (name: string, jobs: number): ReportFixture => ({
+  name,
+  kind: "morning",
+  print: {
+    day: "2026-12-30",
+    sheet: morningSheet,
+    machines: morningMachines,
+    orders: morningOrders(jobs),
+  },
+});
+
+const report = (name: string, print: ReportPrint): ReportFixture => ({
+  name,
+  kind: "report",
+  print,
+});
 
 export type ReportFixture =
   | { readonly name: string; readonly kind: "report"; readonly print: ReportPrint }
@@ -441,81 +444,52 @@ export type ReportFixture =
   | { readonly name: string; readonly kind: "morning"; readonly print: MorningPrint };
 
 export const reportFixtures = (): ReadonlyArray<ReportFixture> => [
-  {
-    name: "outstanding-orders",
-    kind: "report",
-    print: {
-      title: "Outstanding orders",
-      description:
-        "Open order lines with quantity still to ship, with free finished stock of each part.",
-      parameters: [
-        ["Due", "Any"],
-        ["Customers", "All"],
-        ["Sorted by", "Due date"],
-      ],
-      tables: [
-        printTable({ columns: outstandingAll, rows: outstandingLines, rowKey: outstandingKey }),
-      ],
-    },
-  },
-  {
-    name: "outstanding-orders-by-customer",
-    kind: "report",
-    print: {
-      title: "Outstanding orders by customer",
-      description: "Each customer's open order lines, totalled per customer.",
-      parameters: [
-        ["Due", "12/01/26 to 01/15/27"],
-        ["Customers", "All"],
-      ],
-      tables: [
-        printTable({
-          columns: byCustomerColumns,
-          rows: outstandingLines,
-          rowKey: outstandingKey,
-          groupBy: byCustomer,
-        }),
-      ],
-    },
-  },
-  {
-    name: "wide-report",
-    kind: "report",
-    print: {
-      title: "ZZ wide report",
-      parameters: [["", "Fourteen weeks"]],
-      tables: [
-        printTable({
-          label: "Summary",
-          columns: wideColumns,
-          rows: wideRows.slice(0, 4),
-          rowKey: (r) => String(r.id),
-        }),
-        printTable({
-          label: "Every row",
-          columns: wideColumns,
-          rows: wideRows,
-          rowKey: (r) => String(r.id),
-        }),
-      ],
-    },
-  },
-  {
-    name: "empty-report",
-    kind: "report",
-    print: {
-      title: "ZZ empty report",
-      parameters: [["Dates", "12/01/26 to 12/31/26"]],
-      tables: [
-        printTable({
-          columns: outstandingAll,
-          rows: [],
-          rowKey: outstandingKey,
-          empty: "Nothing was booked on these dates.",
-        }),
-      ],
-    },
-  },
+  report("outstanding-orders", {
+    title: "Outstanding orders",
+    description:
+      "Open order lines with quantity still to ship, with free finished stock of each part.",
+    parameters: [
+      ["Due", "Any"],
+      ["Customers", "All"],
+      ["Sorted by", "Due date"],
+    ],
+    tables: [
+      printTable({ columns: outstandingAll, rows: outstandingLines, rowKey: outstandingKey }),
+    ],
+  }),
+  report("outstanding-orders-by-customer", {
+    title: "Outstanding orders by customer",
+    description: "Each customer's open order lines, totalled per customer.",
+    parameters: [
+      ["Due", "12/01/26 to 01/15/27"],
+      ["Customers", "All"],
+    ],
+    tables: [
+      printTable({
+        columns: byCustomerColumns,
+        rows: outstandingLines,
+        rowKey: outstandingKey,
+        groupBy: byCustomer,
+      }),
+    ],
+  }),
+  report("wide-report", {
+    title: "ZZ wide report",
+    parameters: [["", "Fourteen weeks"]],
+    tables: [wideTable("Summary", wideRows.slice(0, 4)), wideTable("Every row", wideRows)],
+  }),
+  report("empty-report", {
+    title: "ZZ empty report",
+    parameters: [["Dates", "12/01/26 to 12/31/26"]],
+    tables: [
+      printTable({
+        columns: outstandingAll,
+        rows: [],
+        rowKey: outstandingKey,
+        empty: "Nothing was booked on these dates.",
+      }),
+    ],
+  }),
   {
     name: "outstanding-jobs",
     kind: "jobs",
@@ -551,24 +525,6 @@ export const reportFixtures = (): ReadonlyArray<ReportFixture> => [
       lines: balanceLines,
     },
   },
-  {
-    name: "morning-sheet",
-    kind: "morning",
-    print: {
-      day: "2026-12-30",
-      sheet: morningSheet,
-      machines: morningMachines,
-      orders: morningOrders(3),
-    },
-  },
-  {
-    name: "morning-sheet-long",
-    kind: "morning",
-    print: {
-      day: "2026-12-30",
-      sheet: morningSheet,
-      machines: morningMachines,
-      orders: morningOrders(9),
-    },
-  },
+  morning("morning-sheet", 3),
+  morning("morning-sheet-long", 9),
 ];

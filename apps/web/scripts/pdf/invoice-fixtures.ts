@@ -1,9 +1,5 @@
-import {
-  type CompanySettings,
-  type InvoiceDetail,
-  type IsoDate,
-  PrintedAddress,
-} from "@rl-one/domain";
+import type { CompanySettings, InvoiceDetail, IsoDate } from "@rl-one/domain";
+import { printedAddress } from "./made-up.ts";
 
 /**
  * Made-up invoices for looking at the invoice PDF (render-invoice.tsx): ZZ customers and codes,
@@ -173,24 +169,19 @@ const base = (
     deliveryProblem: null,
     returnsToCredit: [],
     signedBol: null,
-    invoiceAddress: new PrintedAddress({
-      name: "ZZ Acme Produce Ltd.",
-      lines: ["Accounts Payable", "4455 ZZ Farm Road"],
-      city: "Chilliwack",
-      region: "BC",
-      postcode: "V2P 0Z0",
-      country: "CA",
-      phone: "604-555-0199",
-    }),
-    deliveryAddress: new PrintedAddress({
-      name: "ZZ Acme Produce — Packhouse 2",
-      lines: ["8800 ZZ Valley Highway", "Dock door 4"],
-      city: "Abbotsford",
-      region: "BC",
-      postcode: "V4X 0Z0",
-      country: "CA",
-      phone: "",
-    }),
+    invoiceAddress: printedAddress(
+      "ZZ Acme Produce Ltd.",
+      ["Accounts Payable", "4455 ZZ Farm Road"],
+      "Chilliwack",
+      "V2P 0Z0",
+      { phone: "604-555-0199" },
+    ),
+    deliveryAddress: printedAddress(
+      "ZZ Acme Produce — Packhouse 2",
+      ["8800 ZZ Valley Highway", "Dock door 4"],
+      "Abbotsford",
+      "V4X 0Z0",
+    ),
     paymentTerms: "Net 30",
     dueOn: "2027-01-17",
     customerTaxNumber: "",
@@ -360,25 +351,17 @@ export const usdInvoice = base({
   customerPo: "PO-ZZ-77810-A-BLANKET-2026-CALENDAR-YEAR",
   paymentTerms: "2% 10, net 30",
   dueOn: "2027-01-17" as IsoDate,
-  invoiceAddress: new PrintedAddress({
-    name: "ZZ Northwest Berries Inc.",
-    lines: ["PO Box 0000"],
-    city: "Lynden",
+  invoiceAddress: printedAddress("ZZ Northwest Berries Inc.", ["PO Box 0000"], "Lynden", "98264", {
     region: "WA",
-    postcode: "98264",
     country: "US",
-    phone: "",
   }),
-  deliveryAddress: new PrintedAddress({
-    name: "ZZ Northwest Berries — Cold Storage",
-    lines: ["9900 ZZ Guide Meridian"],
-    city: "Lynden",
-    region: "WA",
-    postcode: "98264",
-    country: "US",
-    phone: "360-555-0142",
-    contactName: "Receiving",
-  }),
+  deliveryAddress: printedAddress(
+    "ZZ Northwest Berries — Cold Storage",
+    ["9900 ZZ Guide Meridian"],
+    "Lynden",
+    "98264",
+    { region: "WA", country: "US", phone: "360-555-0142", contactName: "Receiving" },
+  ),
   customerTaxNumber: "ZZ-US-EXEMPT-0042",
   haulier: "ZZ Cross-Border Logistics",
   volume: 1520,
@@ -388,6 +371,21 @@ export const usdInvoice = base({
   }),
   narrative: "Shipped under blanket PO. Pallets returnable within 60 days for credit.",
 });
+
+/** What an invoice no shipment is behind leaves out. */
+const unshipped = {
+  despatchNo: null,
+  salesOrderNo: null,
+  customerPo: "",
+  paymentTerms: "",
+  dueOn: null,
+  deliveryAddress: null,
+  haulier: "",
+  despatchedOn: null,
+  grossWeight: null,
+  netWeight: null,
+  stillages: null,
+};
 
 /** A draft credit note in Ontario: HST printed as named, goods coming back. */
 const creditLines = [
@@ -411,34 +409,22 @@ const creditLines = [
 ];
 
 export const creditNote = base({
+  ...unshipped,
   invoiceNo: 500125,
   type: "credit_note",
   status: "pending",
   customerCode: "ZZLAKES",
   customerName: "ZZ Great Lakes Foods",
   creditedInvoiceNo: 500098,
-  despatchNo: null,
-  salesOrderNo: null,
-  customerPo: "",
-  paymentTerms: "",
-  dueOn: null,
   issuedAt: null,
-  invoiceAddress: new PrintedAddress({
-    name: "ZZ Great Lakes Foods",
-    lines: ["12 ZZ Harbour Street"],
-    city: "Hamilton",
-    region: "ON",
-    postcode: "L8L 0Z0",
-    country: "CA",
-    phone: "",
-  }),
-  deliveryAddress: null,
-  haulier: "",
+  invoiceAddress: printedAddress(
+    "ZZ Great Lakes Foods",
+    ["12 ZZ Harbour Street"],
+    "Hamilton",
+    "L8L 0Z0",
+    { region: "ON" },
+  ),
   creditRef: "RMAZZ0031CARRIERCLAIM4471CRUSHEDINTRANSITPALLETS",
-  despatchedOn: null,
-  grossWeight: null,
-  netWeight: null,
-  stillages: null,
   goodsBack: "restocked",
   narrative:
     "600 boxes returned crushed in transit (carrier claim ZZ-4471).\nPrice on the trays was quoted at $1,185 per thousand, billed at $1,210.",
@@ -463,31 +449,13 @@ const bareLines = [
 ];
 
 export const voidManual = base({
+  ...unshipped,
   invoiceNo: 500126,
   type: "manual_invoice",
   status: "void",
   customerCode: "ZZCASH",
   customerName: "ZZ Cash Sale",
-  despatchNo: null,
-  salesOrderNo: null,
-  customerPo: "",
-  paymentTerms: "",
-  dueOn: null,
-  invoiceAddress: new PrintedAddress({
-    name: "ZZ Cash Sale",
-    lines: [],
-    city: "",
-    region: "",
-    postcode: "",
-    country: "CA",
-    phone: "",
-  }),
-  deliveryAddress: null,
-  haulier: "",
-  despatchedOn: null,
-  grossWeight: null,
-  netWeight: null,
-  stillages: null,
+  invoiceAddress: printedAddress("ZZ Cash Sale", [], "", "", { region: "" }),
   lines: bareLines,
   taxes: [],
 });

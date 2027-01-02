@@ -10,10 +10,7 @@
  * the repository is public.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { JobSheet } from "@rl-one/domain";
 import { registerExtraBold } from "../../src/components/pdf/kit/extrabold.ts";
 import type { LabelPallet } from "../../src/components/production/pallet-label-run.ts";
@@ -28,12 +25,10 @@ import {
   productionTagsPdfFile,
   receiptTagsPdfFile,
 } from "../../src/components/production/pdf/production-pdf-files.tsx";
-import { registerNodePdfFonts } from "./node-fonts.ts";
+import { drawsTo } from "./draw.ts";
 import * as fx from "./production-fixtures.ts";
 
-const outDir = process.argv[2] ?? join(tmpdir(), "rl-one-production-pdf");
-mkdirSync(outDir, { recursive: true });
-registerNodePdfFonts();
+const draw = drawsTo("production");
 registerExtraBold((file) => createRequire(import.meta.url).resolve(file));
 const only = process.env.ONLY?.split(",");
 
@@ -45,6 +40,13 @@ interface Made {
 
 const docketInput = (sheet: DocketInput["sheet"], extra: Partial<DocketInput> = {}) =>
   ({ sheet, flags: fx.flagsOf(sheet), ...extra }) satisfies DocketInput;
+
+/** A docket that prints on one page. */
+const onePage = (name: string, sheet: DocketInput["sheet"], extra: Partial<DocketInput> = {}) => ({
+  name: `docket-${name}`,
+  expected: 1,
+  make: () => dockets([docketInput(sheet, extra)]),
+});
 
 const dockets = async (inputs: ReadonlyArray<DocketInput>): Promise<Made> => {
   const file = await jobSheetsPdfFile(inputs);
@@ -68,76 +70,40 @@ const fixtures: ReadonlyArray<{
   readonly expected: number;
   readonly make: () => Promise<Made>;
 }> = [
-  { name: "docket-plain-rsc", expected: 1, make: () => dockets([docketInput(fx.plainRsc)]) },
-  { name: "docket-printed", expected: 1, make: () => dockets([docketInput(fx.printedBox)]) },
+  onePage("plain-rsc", fx.plainRsc),
+  onePage("printed", fx.printedBox),
   { name: "docket-laminated", expected: 2, make: () => dockets([docketInput(fx.laminatedBox)]) },
-  { name: "docket-die-cut", expected: 1, make: () => dockets([docketInput(fx.dieCutMailer)]) },
-  { name: "docket-die-cut-4", expected: 1, make: () => dockets([docketInput(fx.dieCutFourOut)]) },
-  {
-    name: "docket-die-cut-see-cad",
-    expected: 1,
-    make: () => dockets([docketInput(fx.dieCutFourOut, { seeCad: true })]),
-  },
-  { name: "docket-die-cut-1", expected: 1, make: () => dockets([docketInput(fx.dieCutOneOut)]) },
-  { name: "docket-die-cut-pad", expected: 1, make: () => dockets([docketInput(fx.dieCutPad)]) },
-  {
-    name: "docket-die-wrong-out",
-    expected: 1,
-    make: () => dockets([docketInput(fx.dieCutWrongOut)]),
-  },
-  {
-    name: "docket-die-cutter-not-known",
-    expected: 1,
-    make: () =>
-      dockets([
-        docketInput(
-          new JobSheet({ ...fx.dieCutWrongOut, dieCutUnknown: ["ZZGUL", "ZZGL1", "ZZSLI"] }),
-        ),
-      ]),
-  },
-  {
-    name: "docket-long-not-known",
-    expected: 1,
-    make: () =>
-      dockets([
-        docketInput(
-          new JobSheet({ ...fx.dieCutLong, dieCutStep: false, dieCutUnknown: ["ZZPRESS"] }),
-        ),
-      ]),
-  },
+  onePage("die-cut", fx.dieCutMailer),
+  onePage("die-cut-4", fx.dieCutFourOut),
+  onePage("die-cut-see-cad", fx.dieCutFourOut, { seeCad: true }),
+  onePage("die-cut-1", fx.dieCutOneOut),
+  onePage("die-cut-pad", fx.dieCutPad),
+  onePage("die-wrong-out", fx.dieCutWrongOut),
+  onePage(
+    "die-cutter-not-known",
+    new JobSheet({ ...fx.dieCutWrongOut, dieCutUnknown: ["ZZGUL", "ZZGL1", "ZZSLI"] }),
+  ),
+  onePage(
+    "long-not-known",
+    new JobSheet({ ...fx.dieCutLong, dieCutStep: false, dieCutUnknown: ["ZZPRESS"] }),
+  ),
   {
     name: "docket-laminated-die-cut",
     expected: 2,
     make: () => dockets([docketInput(fx.laminatedDieCut)]),
   },
-  {
-    name: "docket-see-cad",
-    expected: 1,
-    make: () => dockets([docketInput(fx.printedBox, { seeCad: true })]),
-  },
-  { name: "docket-pad", expected: 1, make: () => dockets([docketInput(fx.padSheet)]) },
-  { name: "docket-partition", expected: 1, make: () => dockets([docketInput(fx.partition)]) },
-  {
-    name: "docket-partition-together",
-    expected: 1,
-    make: () => dockets([docketInput(fx.partitionTogether)]),
-  },
-  {
-    name: "docket-partition-die-cut",
-    expected: 1,
-    make: () => dockets([docketInput(fx.partitionDieCut)]),
-  },
-  {
-    name: "docket-partition-no-pieces",
-    expected: 1,
-    make: () => dockets([docketInput(fx.partitionNoPieces)]),
-  },
-  { name: "docket-no-blank", expected: 1, make: () => dockets([docketInput(fx.noBlank)]) },
-  { name: "docket-half-slotted", expected: 1, make: () => dockets([docketInput(fx.halfSlotted)]) },
-  { name: "docket-extra-score", expected: 1, make: () => dockets([docketInput(fx.extraScore)]) },
-  { name: "docket-old-pad", expected: 1, make: () => dockets([docketInput(fx.oldPad)]) },
-  { name: "docket-old-kit", expected: 1, make: () => dockets([docketInput(fx.oldKit)]) },
-  { name: "docket-three-layers", expected: 1, make: () => dockets([docketInput(fx.threeLayers)]) },
+  onePage("see-cad", fx.printedBox, { seeCad: true }),
+  onePage("pad", fx.padSheet),
+  onePage("partition", fx.partition),
+  onePage("partition-together", fx.partitionTogether),
+  onePage("partition-die-cut", fx.partitionDieCut),
+  onePage("partition-no-pieces", fx.partitionNoPieces),
+  onePage("no-blank", fx.noBlank),
+  onePage("half-slotted", fx.halfSlotted),
+  onePage("extra-score", fx.extraScore),
+  onePage("old-pad", fx.oldPad),
+  onePage("old-kit", fx.oldKit),
+  onePage("three-layers", fx.threeLayers),
   {
     name: "docket-batch",
     expected: fx.batch.reduce((n, s) => n + docketPages(docketInput(s)).length, 0),
@@ -186,18 +152,11 @@ const fixtures: ReadonlyArray<{
   },
 ];
 
-let failed = false;
-for (const fixture of fixtures) {
-  if (only && !only.includes(fixture.name)) continue;
-  const started = performance.now();
-  const file = await fixture.make();
-  const path = join(outDir, `${fixture.name}.pdf`);
-  writeFileSync(path, new Uint8Array(await file.blob.arrayBuffer()));
-  const ok = file.pageCount === fixture.expected;
-  if (!ok) failed = true;
-  console.log(
-    `${ok ? "ok  " : "FAIL"} ${path}: ${file.pageCount} pages (expected ${fixture.expected}); ${Math.round(performance.now() - started)} ms`,
+for (const { name, expected, make } of fixtures) {
+  if (only && !only.includes(name)) continue;
+  const made = await draw(name, make, ({ pageCount }) =>
+    pageCount === expected ? "ok" : `FAIL, expected ${expected}`,
   );
-  for (const line of file.how ?? []) console.log(`       ${line}`);
+  if (made?.pageCount !== expected) process.exitCode = 1;
+  for (const line of made?.how ?? []) console.log(`       ${line}`);
 }
-if (failed) process.exit(1);

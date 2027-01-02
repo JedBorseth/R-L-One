@@ -13,9 +13,9 @@ import {
   JobSheetDocument,
   JobSheetOperation,
   JobSheetSupplierOrder,
-  PrintedAddress,
 } from "@rl-one/domain";
 import type { LabelPallet } from "../../src/components/production/pallet-label-run";
+import { printedAddress } from "./made-up.ts";
 
 const d = (iso: string) => new Date(`${iso}T17:00:00Z`);
 const day = (iso: string) => iso as IsoDate;
@@ -69,15 +69,34 @@ const board = (extra: Partial<BoardFields> = {}) =>
   });
 
 const address = (name: string, line: string, city: string) =>
-  new PrintedAddress({
-    name,
-    lines: [line],
-    city,
-    region: "BC",
-    postcode: "V0V 0Z0",
-    country: "CA",
-    phone: "",
-  });
+  printedAddress(name, [line], city, "V0V 0Z0");
+
+/** A box's inside size, its blank and its scores, as a job sheet carries them. */
+const inside = (length16ths: number, width16ths: number, depth16ths: number) => ({
+  length16ths,
+  width16ths,
+  depth16ths,
+});
+const blank = (blankWidth16ths: number, blankLength16ths: number) => ({
+  blankWidth16ths,
+  blankLength16ths,
+});
+const scored = (
+  millScores16ths: ReadonlyArray<number>,
+  crossScores16ths: ReadonlyArray<number>,
+) => ({
+  millScores16ths,
+  crossScores16ths,
+});
+const unscored = scored([], []);
+const noSizes = { ...inside(0, 0, 0), ...blank(0, 0), ...unscored };
+const out = (numberOutDeckle: number, numberOutChop: number) => ({
+  numberOutDeckle,
+  numberOutChop,
+});
+
+const eBoard = (extra: Partial<BoardFields>) =>
+  board({ grade: "32 ECT E Kraft", fluteCode: "E", ...extra });
 
 type SheetFields = ConstructorParameters<typeof JobSheet>[0];
 
@@ -116,18 +135,13 @@ const base: SheetFields = {
   styleDescription: "RSC",
   fluteCode: "C",
   styleFluteCode: null,
-  length16ths: 192,
-  width16ths: 144,
-  depth16ths: 208,
+  ...inside(192, 144, 208),
   joint: "internal",
   closure: "glue",
   glueFlap16ths: 24,
-  blankWidth16ths: 368,
-  blankLength16ths: 702,
-  numberOutDeckle: 1,
-  numberOutChop: 1,
-  millScores16ths: [78, 212, 78],
-  crossScores16ths: [24, 146, 194, 146, 192],
+  ...blank(368, 702),
+  ...out(1, 1),
+  ...scored([78, 212, 78], [24, 146, 194, 146, 192]),
   dieCut: false,
   dieRef: "",
   dieLocation: null,
@@ -217,13 +231,9 @@ export const printedBox = sheet({
   customerRef: "ZZ-GIFT-16",
   description: "16 x 12 x 6 RSC 32B White, 2 colour",
   fluteCode: "B",
-  length16ths: 256,
-  width16ths: 192,
-  depth16ths: 96,
-  millScores16ths: [98, 100, 98],
-  blankWidth16ths: 296,
-  crossScores16ths: [22, 194, 258, 194, 256],
-  blankLength16ths: 924,
+  ...inside(256, 192, 96),
+  ...scored([98, 100, 98], [22, 194, 258, 194, 256]),
+  ...blank(296, 924),
   quantity: 3000,
   printed: true,
   printMethod: "flexo",
@@ -265,13 +275,9 @@ export const laminatedBox = sheet({
   customerPo: "ZZH-88120",
   customerRef: "ZZ-CRATE-20",
   description: "20 x 14 x 12 Laminated RSC",
-  length16ths: 320,
-  width16ths: 224,
-  depth16ths: 192,
-  millScores16ths: [114, 196, 114],
-  blankWidth16ths: 424,
-  crossScores16ths: [28, 226, 322, 226, 320],
-  blankLength16ths: 1122,
+  ...inside(320, 224, 192),
+  ...scored([114, 196, 114], [28, 226, 322, 226, 320]),
+  ...blank(424, 1122),
   quantity: 400,
   printed: true,
   printMethod: "flexo",
@@ -305,6 +311,12 @@ export const laminatedBox = sheet({
   ],
 });
 
+const mailerSteps = (sheets: number, ups: number) => [
+  op(10, "ZZDC1", "Rotary die cutter", `Die cut, ${ups} out`, sheets),
+  op(20, "ZZSTR", "Stripping table", "Strip waste", 6000),
+  op(30, "ZZBUN", "Bundler", "Bundle 50s", 6000),
+];
+
 /** A die-cut mailer, two out of the sheet. */
 export const dieCutMailer = sheet({
   woNo: 990104,
@@ -319,15 +331,10 @@ export const dieCutMailer = sheet({
   styleNo: "0427",
   styleDescription: "Die cut mailer",
   fluteCode: "E",
-  length16ths: 144,
-  width16ths: 96,
-  depth16ths: 32,
-  millScores16ths: [],
-  crossScores16ths: [],
-  blankWidth16ths: 312,
-  blankLength16ths: 400,
-  numberOutDeckle: 2,
-  numberOutChop: 1,
+  ...inside(144, 96, 32),
+  ...unscored,
+  ...blank(312, 400),
+  ...out(2, 1),
   dieCut: true,
   dieRef: "ZZD-221",
   dieLocation: "Die rack 4, shelf 2",
@@ -336,9 +343,7 @@ export const dieCutMailer = sheet({
   flagIds: [3],
   palletQty: 1500,
   bundleQty: 50,
-  board: board({
-    grade: "32 ECT E Kraft",
-    fluteCode: "E",
+  board: eBoard({
     source: "stock",
     partNo: "ECT32 E-0640x0400",
     sheetDeckle16ths: 640,
@@ -349,13 +354,7 @@ export const dieCutMailer = sheet({
   }),
   boardOveragePct: 3,
   boardOrders: [],
-  operations: [
-    op(10, "ZZDC1", "Rotary die cutter", "Die cut, 2 out", 3000),
-    op(20, "ZZSTR", "Stripping table", "Strip waste", 6000),
-    op(30, "ZZBUN", "Bundler", "Bundle 50s", 6000, {
-      completedAt: null,
-    }),
-  ],
+  operations: mailerSteps(3000, 2),
 });
 
 /** The mailer four out of a sheet with 1″ trim, its die's finished size on the item. */
@@ -363,18 +362,11 @@ export const dieCutFourOut = new JobSheet({
   ...dieCutMailer,
   woNo: 990114,
   partNo: "ZZBOOK-MLR9X4",
-  numberOutDeckle: 2,
-  numberOutChop: 2,
+  ...out(2, 2),
   dieRef: "ZZD-222",
-  die: { width16ths: 624, length16ths: 800, numberOutDeckle: 2, numberOutChop: 2 },
-  operations: [
-    op(10, "ZZDC1", "Rotary die cutter", "Die cut, 4 out", 1500),
-    op(20, "ZZSTR", "Stripping table", "Strip waste", 6000),
-    op(30, "ZZBUN", "Bundler", "Bundle 50s", 6000),
-  ],
-  board: board({
-    grade: "32 ECT E Kraft",
-    fluteCode: "E",
+  die: { width16ths: 624, length16ths: 800, ...out(2, 2) },
+  operations: mailerSteps(1500, 4),
+  board: eBoard({
     sheetDeckle16ths: 640,
     sheetChop16ths: 816,
     numberUp: 4,
@@ -388,10 +380,8 @@ export const dieCutOneOut = new JobSheet({
   ...dieCutMailer,
   woNo: 990115,
   numberOutDeckle: 1,
-  die: { width16ths: 312, length16ths: 400, numberOutDeckle: 1, numberOutChop: 1 },
-  board: board({
-    grade: "32 ECT E Kraft",
-    fluteCode: "E",
+  die: { width16ths: 312, length16ths: 400, ...out(1, 1) },
+  board: eBoard({
     sheetDeckle16ths: 328,
     sheetChop16ths: 416,
     sheetsRequired: 6000,
@@ -406,17 +396,11 @@ export const dieCutPad = new JobSheet({
   docketType: "pad_die_cut",
   description: "12 x 10 Die cut pad 32E",
   styleDescription: "Die cut pad",
-  length16ths: 192,
-  width16ths: 160,
-  depth16ths: 0,
-  blankWidth16ths: 160,
-  blankLength16ths: 192,
-  numberOutDeckle: 2,
-  numberOutChop: 3,
-  die: { width16ths: 328, length16ths: 592, numberOutDeckle: 2, numberOutChop: 3 },
-  board: board({
-    grade: "32 ECT E Kraft",
-    fluteCode: "E",
+  ...inside(192, 160, 0),
+  ...blank(160, 192),
+  ...out(2, 3),
+  die: { width16ths: 328, length16ths: 592, ...out(2, 3) },
+  board: eBoard({
     sheetDeckle16ths: 344,
     sheetChop16ths: 616,
     numberUp: 6,
@@ -430,19 +414,14 @@ export const laminatedDieCut = new JobSheet({
   ...laminatedBox,
   woNo: 990117,
   description: "9 x 6 x 2 Laminated die cut mailer",
-  length16ths: 144,
-  width16ths: 96,
-  depth16ths: 32,
-  millScores16ths: [],
-  crossScores16ths: [],
-  blankWidth16ths: 312,
-  blankLength16ths: 400,
-  numberOutDeckle: 2,
-  numberOutChop: 2,
+  ...inside(144, 96, 32),
+  ...unscored,
+  ...blank(312, 400),
+  ...out(2, 2),
   dieCut: true,
   dieRef: "ZZD-223",
   dieLocation: "Die rack 4, shelf 3",
-  die: { width16ths: 624, length16ths: 800, numberOutDeckle: 2, numberOutChop: 2 },
+  die: { width16ths: 624, length16ths: 800, ...out(2, 2) },
   board: board({
     sheetDeckle16ths: 640,
     sheetChop16ths: 816,
@@ -462,13 +441,9 @@ export const padSheet = sheet({
   description: "47.75 x 39.75 Layer pad 32C",
   styleNo: null,
   styleDescription: "Pad",
-  length16ths: 764,
-  width16ths: 636,
-  depth16ths: 0,
-  millScores16ths: [],
-  crossScores16ths: [],
-  blankWidth16ths: 636,
-  blankLength16ths: 764,
+  ...inside(764, 636, 0),
+  ...unscored,
+  ...blank(636, 764),
   quantity: 800,
   closure: "none",
   joint: "none",
@@ -478,6 +453,25 @@ export const padSheet = sheet({
   board: board({ sheetDeckle16ths: 636, sheetChop16ths: 764, sheetsRequired: 800, msf: 26.97 }),
   boardOrders: [],
   operations: [op(10, "ZZSAW", "Sheet cutter", "Trim to size", 800)],
+});
+
+/** A sheet partition pieces are cut from, by machine unless it has a die. */
+const pieceSheet = (
+  key: string,
+  label: string,
+  [widthIn, lengthIn]: readonly [number, number],
+  up: number,
+  die: readonly [number, number] | null = null,
+) => ({
+  key,
+  label,
+  widthIn,
+  lengthIn,
+  up,
+  stock: false,
+  rollWidthIn: null,
+  dieWidthIn: die?.[0] ?? null,
+  dieLengthIn: die?.[1] ?? null,
 });
 
 /** A 4 × 3 partition, slotted, pieces together. */
@@ -492,13 +486,9 @@ export const partition = sheet({
   styleNo: "0933",
   styleDescription: "PARTITION SET",
   styleFluteCode: "B",
-  length16ths: 188,
-  width16ths: 140,
-  depth16ths: 200,
-  millScores16ths: [],
-  crossScores16ths: [],
-  blankWidth16ths: 200,
-  blankLength16ths: 188,
+  ...inside(188, 140, 200),
+  ...unscored,
+  ...blank(200, 188),
   quantity: 1500,
   closure: "none",
   flagIds: [],
@@ -513,30 +503,7 @@ export const partition = sheet({
       { key: "long", label: "Long", perUnit: 2, heightIn: 12.5, lengthIn: 11.75, slots: 3 },
       { key: "short", label: "Short", perUnit: 3, heightIn: 12.5, lengthIn: 8.75, slots: 2 },
     ],
-    sheets: [
-      {
-        key: "long",
-        label: "Long",
-        widthIn: 25,
-        lengthIn: 47,
-        up: 8,
-        stock: false,
-        rollWidthIn: null,
-        dieWidthIn: null,
-        dieLengthIn: null,
-      },
-      {
-        key: "short",
-        label: "Short",
-        widthIn: 25,
-        lengthIn: 44,
-        up: 10,
-        stock: false,
-        rollWidthIn: null,
-        dieWidthIn: null,
-        dieLengthIn: null,
-      },
-    ],
+    sheets: [pieceSheet("long", "Long", [25, 47], 8), pieceSheet("short", "Short", [25, 44], 10)],
   },
   board: board({ sheetDeckle16ths: 400, sheetChop16ths: 752, sheetsRequired: 375, msf: 7.83 }),
   boardOrders: [],
@@ -557,30 +524,15 @@ export const partitionTogether = sheet({
   woNo: 990130,
   partNo: "ZZACME-PART12",
   description: "12 cell - 3 x 4 partition (4 x 3 cells), 12 x 10 x 10 in",
-  length16ths: 192,
-  width16ths: 160,
-  depth16ths: 160,
-  blankWidth16ths: 160,
-  blankLength16ths: 192,
+  ...inside(192, 160, 160),
+  ...blank(160, 192),
   partition: {
     cells: "12 cell - 4 x 3",
     method: "slotted",
     together: true,
     dieTrimIn: 0,
     pieces: PARTITION_12.map((p) => ({ ...p, heightIn: 10, lengthIn: p.key === "long" ? 12 : 10 })),
-    sheets: [
-      {
-        key: "set",
-        label: "Whole partitions",
-        widthIn: 40,
-        lengthIn: 54,
-        up: 4,
-        stock: false,
-        rollWidthIn: null,
-        dieWidthIn: null,
-        dieLengthIn: null,
-      },
-    ],
+    sheets: [pieceSheet("set", "Whole partitions", [40, 54], 4)],
   },
   board: board({
     sheetDeckle16ths: 640,
@@ -597,11 +549,8 @@ export const partitionDieCut = sheet({
   woNo: 990131,
   partNo: "ZZACME-PARTMM",
   description: "12 cell - 3 x 4 partition (4 x 3 cells), 400 x 300.5 x 250 mm",
-  length16ths: 252,
-  width16ths: 189,
-  depth16ths: 157,
-  blankWidth16ths: 157,
-  blankLength16ths: 252,
+  ...inside(252, 189, 157),
+  ...blank(157, 252),
   dieCut: true,
   dieRef: "ZZD-333",
   partition: {
@@ -614,19 +563,7 @@ export const partitionDieCut = sheet({
       heightIn: 9.8425,
       lengthIn: p.key === "long" ? 15.748 : 11.831,
     })),
-    sheets: [
-      {
-        key: "set",
-        label: "Whole partitions",
-        widthIn: 40.37,
-        lengthIn: 52.241,
-        up: 3,
-        stock: false,
-        rollWidthIn: null,
-        dieWidthIn: 39.37,
-        dieLengthIn: 51.241,
-      },
-    ],
+    sheets: [pieceSheet("set", "Whole partitions", [40.37, 52.241], 3, [39.37, 51.241])],
   },
   board: board({
     sheetDeckle16ths: 646,
@@ -646,13 +583,9 @@ export const partitionNoPieces = sheet({
   description: "ZZ partition 31+ cells",
   styleNo: "901",
   styleDescription: "PARTITION",
-  length16ths: 34,
-  width16ths: 34,
-  depth16ths: 0,
-  millScores16ths: [],
-  crossScores16ths: [],
-  blankWidth16ths: 665,
-  blankLength16ths: 1260,
+  ...inside(34, 34, 0),
+  ...unscored,
+  ...blank(665, 1260),
   closure: "none",
   flagIds: [],
   board: board({ numberUp: 35, sheetsRequired: 0, msf: 0, totalFt2: 0 }),
@@ -668,10 +601,8 @@ export const noBlank = sheet({
   customerName: "ZZ Northern Packaging and Produce Distributors Ltd.",
   description: "ZZ box with no blank, for the north building's second line, 12 x 9 x 13 inside",
   styleDescription: "REGULAR SLOTTED CARTON WITH A LONG STYLE NAME",
-  blankWidth16ths: 0,
-  blankLength16ths: 0,
-  millScores16ths: [],
-  crossScores16ths: [],
+  ...blank(0, 0),
+  ...unscored,
   board: null,
   boardOrders: [],
   jobSheetVoidNote:
@@ -687,13 +618,9 @@ export const halfSlotted = sheet({
   description: "24 x 18 x 12 HSC 32C Kraft",
   styleNo: "200",
   styleDescription: "HSC",
-  length16ths: 384,
-  width16ths: 288,
-  depth16ths: 192,
-  blankWidth16ths: 338,
-  blankLength16ths: 1374,
-  millScores16ths: [146, 192],
-  crossScores16ths: [24, 290, 386, 290, 384],
+  ...inside(384, 288, 192),
+  ...blank(338, 1374),
+  ...scored([146, 192], [24, 290, 386, 290, 384]),
   board: board({ sheetDeckle16ths: 338, sheetChop16ths: 1374 }),
 });
 
@@ -709,12 +636,9 @@ export const oldPad = sheet({
   woNo: 990124,
   length16ths: 242,
   width16ths: 190,
-  blankWidth16ths: 190,
-  blankLength16ths: 242,
-  numberOutDeckle: 1,
-  numberOutChop: 30,
-  millScores16ths: [],
-  crossScores16ths: [],
+  ...blank(190, 242),
+  ...out(1, 30),
+  ...unscored,
   board: board({ sheetDeckle16ths: 1216, sheetChop16ths: 1280, numberUp: 30, sheetsRequired: 50 }),
 });
 
@@ -726,13 +650,7 @@ export const oldKit = sheet({
   description: "ZZ kit of a box and two pads",
   styleNo: "100",
   styleDescription: "KIT",
-  length16ths: 0,
-  width16ths: 0,
-  depth16ths: 0,
-  blankWidth16ths: 0,
-  blankLength16ths: 0,
-  millScores16ths: [],
-  crossScores16ths: [],
+  ...noSizes,
   closure: "none",
   board: null,
   boardOrders: [],
@@ -758,13 +676,7 @@ export const threeLayers = sheet({
   description: "ZZ laminated sheet 40 x 48, 3 layers",
   styleNo: null,
   styleDescription: "Custom lamination",
-  length16ths: 0,
-  width16ths: 0,
-  depth16ths: 0,
-  blankWidth16ths: 0,
-  blankLength16ths: 0,
-  millScores16ths: [],
-  crossScores16ths: [],
+  ...noSizes,
   closure: "none",
   board: null,
   boardOrders: [],
@@ -792,9 +704,7 @@ export const labelSheet = sheet({
   customerPo: "ZZ-PO-2027-000418-REV-B/BC",
   customerRef: "ZZ-COLD-24",
   description: "24 x 16 x 12 RSC 44C double-wall freezer",
-  length16ths: 384,
-  width16ths: 256,
-  depth16ths: 192,
+  ...inside(384, 256, 192),
   quantity: 1240,
   palletQty: 400,
   bundled: true,
