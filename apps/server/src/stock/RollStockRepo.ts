@@ -26,10 +26,10 @@ import { columnsOf } from "../customers/sqlHelpers.ts";
 import { buyingRates, supplierCurrency } from "../purchasing/buyingRate.ts";
 import { countOf, orderNotes } from "../purchasing/orderNotes.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { requireAccount } from "../purchasing/sqlParts.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { requireAccount } from "../shared/sqlParts.ts";
 import {
   GRADES_SQL,
   jobDemandOf,

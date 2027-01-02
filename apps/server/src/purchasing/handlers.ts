@@ -9,6 +9,7 @@ import { CallOffRepo } from "../sales/CallOffRepo.ts";
 import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
 import { askAboutPurchase } from "../shared/AskFirst.ts";
 import { offsetPage } from "../shared/Paging.ts";
+import { needs } from "../shared/refusals.ts";
 import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BackToBackOrders } from "./BackToBackOrders.ts";
@@ -24,7 +25,6 @@ import {
   blankPurchasablePart,
   blankSummary,
   blankSupplierPartPrice,
-  needs,
   orderFor,
   visibleOrder,
   visibleOrders,

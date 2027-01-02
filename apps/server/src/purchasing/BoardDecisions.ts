@@ -49,13 +49,13 @@ import {
   CUSTOMER_DUE_ON,
 } from "../queues/boardSql.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
-import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
-import { given, oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof BoardDecisionRpcs>;
 

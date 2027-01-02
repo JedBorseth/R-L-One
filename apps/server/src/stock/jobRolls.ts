@@ -21,9 +21,9 @@ import {
   PRESS_PER_ORDER_SHEET,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
-import { oneOr } from "../purchasing/sqlParts.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 /**
  * The roll a job is sheeted off (docs/roll-stock.md "Planning a job's roll"). A plan (`job_rolls`)

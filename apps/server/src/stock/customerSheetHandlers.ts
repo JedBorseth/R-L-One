@@ -3,11 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { oneOr } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readJobs = rowsOf({ woNo: Schema.Int, status: Schema.String, labourOnly: Schema.Boolean });
 const readReceipts = rowsAs(CustomerSheetReceipt);

@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { offsetPage } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
+import { needs } from "../shared/refusals.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { PurchaseInvoices } from "./PurchaseInvoices.ts";
-import { needs } from "./redact.ts";
 import { SupplierReturns } from "./SupplierReturns.ts";
 
 const blankReturn = (r: SupplierReturn) =>

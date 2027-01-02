@@ -19,13 +19,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import { columnsOf, containsPattern, pageOf } from "../customers/sqlHelpers.ts";
-import { given } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { withPin } from "../shared/addressPin.ts";
 import { References } from "../shared/index.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 
 const readSuppliers = rowsAs(Supplier);
 const readContacts = rowsAs(SupplierContact);

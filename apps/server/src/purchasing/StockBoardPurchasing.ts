@@ -30,17 +30,17 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf } from "../customers/sqlHelpers.ts";
 import { stockPromises } from "../production/boardPromises.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 import { readPartFigures, stockSheetListed } from "../stock/figures.ts";
 import { boardSuppliers, supplierTerms } from "./boardSuppliers.ts";
 import { buyingRates } from "./buyingRate.ts";
 import { orderNotes } from "./orderNotes.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
-import type { Payloads } from "./payload.ts";
 import { boardFt2OnOrder } from "./purchaseValues.ts";
-import { oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof StockBoardRpcs>;
 

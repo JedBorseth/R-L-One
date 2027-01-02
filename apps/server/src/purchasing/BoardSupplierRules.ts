@@ -16,7 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
-import { requireAccount } from "./sqlParts.ts";
+import { requireAccount } from "../shared/sqlParts.ts";
 
 const readRules = rowsAs(BoardSupplierRule);
 const readIds = rowsOf({ id: Schema.Int });

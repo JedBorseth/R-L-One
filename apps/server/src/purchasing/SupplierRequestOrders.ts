@@ -21,11 +21,11 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BoardList } from "../quoting/BoardList.ts";
 import { actorId } from "../shared/Actor.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
-import type { Payloads } from "./payload.ts";
 import { SupplierPartPrices } from "./SupplierPartPrices.ts";
 import { SupplierRequests } from "./SupplierRequests.ts";
 

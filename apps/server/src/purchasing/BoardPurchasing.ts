@@ -61,17 +61,17 @@ import {
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { boardSuppliers } from "./boardSuppliers.ts";
 import { orderNotes } from "./orderNotes.ts";
 import { type PurchaseOrderLineToRaise, PurchasingRepo } from "./PurchasingRepo.ts";
-import type { Payloads } from "./payload.ts";
 import { UNSENT_BOARD_PO } from "./sendState.ts";
-import { given, oneOr } from "./sqlParts.ts";
 
 type Sent = Payloads<typeof PurchasingRpcs>;
 type DueRange = Sent["listJobBoardProposals"];

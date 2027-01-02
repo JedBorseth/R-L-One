@@ -17,12 +17,12 @@ import { columnsOf } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { runAfterCommit } from "../shared/afterCommit.ts";
 import type { PageBounds } from "../shared/Paging.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
-import type { Payloads } from "./payload.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { SupplierRequestNotices } from "./SupplierRequestNotices.ts";
-import { given, oneOr } from "./sqlParts.ts";
 
 const readRequests = rowsAs(SupplierRequest);
 const readSpecs = rowsOf({ id: Schema.Int, description: Schema.String });

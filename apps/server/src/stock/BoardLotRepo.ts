@@ -22,12 +22,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { LEFTOVERS_FROM } from "../production/rows.ts";
 import { countOf } from "../purchasing/orderNotes.ts";
-import { given, oneOr } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr } from "../shared/sqlParts.ts";
 import { newBoardPartNo } from "./StockRepo.ts";
 
 export interface ListBoardLotsInput {

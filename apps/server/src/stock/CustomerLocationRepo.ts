@@ -11,12 +11,12 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { pageOf, partFound } from "../customers/sqlHelpers.ts";
-import type { Payloads } from "../purchasing/payload.ts";
-import { given, oneOr, requireRecord } from "../purchasing/sqlParts.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
 import { requireWhole } from "../shared/wholePieces.ts";
 import { PALLET_TOTALS, PART_COLUMNS, rangeWhere } from "./figures.ts";
 

@@ -18,10 +18,10 @@ import { tellingLateArrivals } from "../production/lateArrivals.ts";
 import { actorId } from "../shared/Actor.ts";
 import { invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
+import { given } from "../shared/sqlParts.ts";
 import { boardLineItemNo } from "./boardLineItem.ts";
 import { EXPECTED_ON } from "./expectedOn.ts";
 import { palletEstimateSql } from "./palletEstimate.ts";
-import { given } from "./sqlParts.ts";
 
 const readRows = rowsAs(ExpectedDelivery);
 const readChanges = rowsAs(ExpectedDeliveryChange);

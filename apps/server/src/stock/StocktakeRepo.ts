@@ -29,14 +29,14 @@ import * as Struct from "effect/Struct";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { pageOf } from "../customers/sqlHelpers.ts";
-import type { Payloads } from "../purchasing/payload.ts";
-import { given, oneOr, requireRecord } from "../purchasing/sqlParts.ts";
 import { actorId } from "../shared/Actor.ts";
 import { holdsPart } from "../shared/customerLocations.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { given, oneOr, requireRecord } from "../shared/sqlParts.ts";
 import { partPieceText, requireWhole } from "../shared/wholePieces.ts";
 
 type Sent = Payloads<typeof StocktakeRpcs>;

@@ -4,7 +4,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_NEEDS, coveredFor, JOB_STOCK_PARTS } from "../production/boardPromises.ts";
 import { HELD_QTY, ON_ORDER_QTY, TO_MAKE_QTY, USED_QTY } from "../production/kitRows.ts";
 import { type MillBoardNeed, millBoardNeeds } from "../production/millBoardNeeds.ts";
-import { given } from "../purchasing/sqlParts.ts";
+import { given } from "../shared/sqlParts.ts";
 import { INK_JOB_WHERE, INK_JOBS_FROM } from "./inkSql.ts";
 import { type RollNeed, rollNeeds } from "./rollDemand.ts";
 

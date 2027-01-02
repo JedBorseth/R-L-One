@@ -2,7 +2,7 @@ import { UnknownReference } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { notFound } from "../shared/refusals.ts";
+import { notFound } from "./refusals.ts";
 
 /** The conditions of ``input.poNo && sql`…` `` ones whose filter is given, for `sql.and`. */
 export const given = (
@@ -19,7 +19,7 @@ export const oneOr =
     );
 
 /** Refuses a `key` that `table` has no row for; none named is fine. */
-export const requireRecord = Effect.fn("purchasing.requireRecord")(function* (
+export const requireRecord = Effect.fn("requireRecord")(function* (
   sql: SqlClient.SqlClient,
   entity: string,
   [table, column]: readonly [table: string, column: string],
@@ -33,7 +33,7 @@ export const requireRecord = Effect.fn("purchasing.requireRecord")(function* (
 });
 
 /** Refuses a customer or supplier code nobody has, naming the field; none given is fine. */
-export const requireAccount = Effect.fn("purchasing.requireAccount")(function* (
+export const requireAccount = Effect.fn("requireAccount")(function* (
   sql: SqlClient.SqlClient,
   field: "customerCode" | "supplierCode",
   code: string | null | undefined,

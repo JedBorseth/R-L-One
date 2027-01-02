@@ -7,11 +7,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { columnsOf, pageOf, partFound } from "../customers/sqlHelpers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { refuseChanged } from "../shared/openedWith.ts";
+import type { Payloads } from "../shared/payload.ts";
 import { References } from "../shared/References.ts";
 import { invalid, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import type { Payloads } from "./payload.ts";
-import { given, requireRecord } from "./sqlParts.ts";
+import { given, requireRecord } from "../shared/sqlParts.ts";
 
 const readPurchasable = rowsAs(PurchasablePart);
 const readPrices = rowsAs(SupplierPartPrice);

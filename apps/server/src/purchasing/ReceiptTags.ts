@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { oneOr } from "./sqlParts.ts";
+import { oneOr } from "../shared/sqlParts.ts";
 
 const readReceipts = rowsOf({
   grnNo: Schema.Int,

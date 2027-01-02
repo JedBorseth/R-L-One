@@ -1,7 +1,5 @@
 import {
   CurrentUser,
-  Forbidden,
-  type Permission,
   PurchasablePart,
   PurchaseFollowUp,
   PurchaseOrder,
@@ -16,12 +14,6 @@ import * as Effect from "effect/Effect";
 import { nameOnly, seesContacts } from "../shared/Contacts.ts";
 
 const noLinePrices = { price: null, value: null, localPrice: null, localValue: null };
-
-/** Refuses a caller without `permission`. */
-export const needs = (permission: Permission) =>
-  CurrentUser.use((user) =>
-    user.can(permission) ? Effect.void : Effect.fail(new Forbidden({ permission })),
-  );
 
 /** A tooling line's charge is shown against its cost, so it goes with the cost. */
 const blankTooling = (tooling: PurchaseOrderLineTooling | null) =>
