@@ -12,21 +12,23 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { fillsBox } from "@/lib/fills-box";
 import { cn } from "@/lib/utils";
 import { CheckChip } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
+import { withOptional } from "./flags.ts";
+import { Shape } from "./parts.tsx";
 
 /**
- * The sizes of a die-cut quote (docs/quoting.md, "Finished size and sheet size"): one piece, how
- * many the die cuts out, the finished size (the die), the trim, and the sheet size they add up to,
- * with the sheet drawn beside them. Every die-cut quote type shows this one table.
+ * The sizes of a die-cut quote (docs/quoting.md, "Finished size and sheet size"), with the sheet
+ * drawn beside them. Every die-cut quote type shows this one table.
  */
 
 type Piece = { readonly w: number; readonly l: number };
 
 /**
- * One size of the table. A size that can't be used (a sheet smaller than its die) stays as typed
- * and says why, and the quote keeps the last one that could.
+ * A size that can't be used (a sheet smaller than its die) stays as typed and says why, and the
+ * quote keeps the last one that could.
  */
 function SizeCell({
   label,
@@ -36,9 +38,7 @@ function SizeCell({
 }: {
   readonly label: string;
   readonly value: number;
-  /** Null when taken, else what is wrong with it. */
   readonly onCommit: (value: number) => string | null;
-  /** A count, not inches. */
   readonly whole?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -89,18 +89,23 @@ const Plain = ({ inches }: { readonly inches: number }) => (
   <span className="block pr-6 text-right text-sm tabular-nums">{inchesText(inches)}</span>
 );
 
+const SIDES = [
+  { side: "W", of: "w", word: "width", way: "across" },
+  { side: "L", of: "l", word: "length", way: "along" },
+] as const;
+type Side = (typeof SIDES)[number];
+
 function SizeRow({
   name,
   note,
-  children,
+  cell,
   strong,
   swatch,
 }: {
   readonly name: ReactNode;
   readonly note?: ReactNode;
-  readonly children: ReactNode;
+  readonly cell: (side: Side) => ReactNode;
   readonly strong?: boolean;
-  /** The row's shading in the drawing. */
   readonly swatch?: string;
 }) {
   return (
@@ -112,15 +117,15 @@ function SizeRow({
         </span>
         {note && <span className="text-muted-foreground block text-xs">{note}</span>}
       </th>
-      {children}
+      {SIDES.map((side) => (
+        <td key={side.side} className="px-1.5 py-1.5">
+          {cell(side)}
+        </td>
+      ))}
     </tr>
   );
 }
 
-const TRIM_SHADE = "border-warning-ink/60 bg-warning-ink/20";
-const DIE_SHADE = "border-foreground bg-foreground/15";
-
-/** The sheet from above: the trim round the die, and the pieces the die cuts out. */
 export function DieSheetDrawing({ lay }: { readonly lay: DieSheetLayout }) {
   const { sheetW, sheetL, finishedW, finishedL, across, along } = lay;
   if (!(sheetW > 0 && sheetL > 0 && finishedW > 0 && finishedL > 0)) return null;
@@ -146,16 +151,13 @@ export function DieSheetDrawing({ lay }: { readonly lay: DieSheetLayout }) {
         viewBox={`${-pad} ${-pad} ${sheetW + 2 * pad} ${sheetL + 2 * pad}`}
         className="h-44 w-auto max-w-full"
       >
-        <rect
+        <Shape
+          opacity={0.2}
           width={sheetW}
           height={sheetL}
           className="text-warning-ink"
-          fill="currentColor"
-          fillOpacity={0.2}
-          stroke="currentColor"
           strokeWidth={1.5}
           strokeDasharray="4 3"
-          vectorEffect="non-scaling-stroke"
         />
         {fits && (
           <g className="text-foreground">
@@ -163,17 +165,13 @@ export function DieSheetDrawing({ lay }: { readonly lay: DieSheetLayout }) {
             {Array.from({ length: across * along }, (_, i) => {
               const at = { w: i % across, l: Math.floor(i / across) };
               return (
-                <rect
+                <Shape
                   key={`${at.w}:${at.l}`}
+                  opacity={0.15}
                   x={x + at.w * step.w}
                   y={y + at.l * step.l}
                   width={piece.w}
                   height={piece.l}
-                  fill="currentColor"
-                  fillOpacity={0.15}
-                  stroke="currentColor"
-                  strokeWidth={1}
-                  vectorEffect="non-scaling-stroke"
                 />
               );
             })}
@@ -200,11 +198,9 @@ export function DieSheetFields({
 }: {
   readonly value: DieSheet;
   readonly onChange: (value: DieSheet) => void;
-  /** One piece, inches, the way it is quoted. */
   readonly piece: Piece;
   /** Left out when the piece's size is worked out from others (a mailer). */
   readonly onPiece?: ((patch: Partial<Piece>) => void) | undefined;
-  /** Gap between pieces, inches. */
   readonly gutter?: number | undefined;
   /** The stock sheet it is cut from: its size sets the trim. Undefined for a sheet made to size. */
   readonly stock?: { readonly sheetW: number; readonly sheetL: number } | undefined;
@@ -215,37 +211,34 @@ export function DieSheetFields({
   const over = useOverLayout();
   const asked = dieSheetLayout(value, piece, gutter);
   const lay = stock ? dieOnSheet(asked, stock.sheetW, stock.sheetL) : asked;
-  const worked = dieSheetLayout({ ...value, finishedW: null, finishedL: null }, piece, gutter);
-  // Another layout is another die: a size typed for the old one goes.
-  const layOut = (patch: Partial<Pick<DieSheet, "across" | "along">>) => {
-    onChange({ ...value, ...patch, finishedW: null, finishedL: null });
-    return null;
-  };
-  const out = (v: number) => (Number.isInteger(v) && v >= 1 && v <= 200 ? null : "1 or more");
-  const count = (key: "across" | "along") => (v: number) => out(v) ?? layOut({ [key]: v });
-  const finished = (key: "finishedW" | "finishedL", own: number) => (v: number) => {
-    if (!(v > 0)) return "Enter a size";
-    onChange({ ...value, [key]: Math.abs(v - own) < 1e-6 ? null : v });
-    return null;
-  };
-  const trim = (key: "trimW" | "trimL") => (v: number) => {
-    onChange({ ...value, [key]: v });
-    return null;
-  };
-  const sheet = (key: "sheetW" | "sheetL") => (v: number) => {
-    if (stock) {
-      if (!(v > 0)) return "Enter a size";
-      onStock?.({ [key]: v });
-      return null;
-    }
-    const next = withSheetSize(value, piece, { [key]: v }, gutter);
-    if (!next) return "Smaller than the finished size";
+  const byLayout = { finishedW: null, finishedL: null };
+  const worked = dieSheetLayout({ ...value, ...byLayout }, piece, gutter);
+  const put = (next: DieSheet) => {
     onChange(next);
     return null;
   };
+  // Another layout is another die: a size typed for the old one goes.
+  const putCount = (way: Side["way"]) => (v: number) =>
+    Number.isInteger(v) && v >= 1 && v <= 200
+      ? put({ ...value, [way]: v, ...byLayout })
+      : "1 or more";
+  const putFinished = (side: Side["side"]) => (v: number) => {
+    if (!(v > 0)) return "Enter a size";
+    const same = Math.abs(v - worked[`finished${side}`]) < 1e-6;
+    return put({ ...value, [`finished${side}`]: same ? null : v });
+  };
+  const putSheet = (side: Side["side"]) => (v: number) => {
+    const size = { [`sheet${side}`]: v };
+    if (stock) {
+      if (!(v > 0)) return "Enter a size";
+      onStock?.(size);
+      return null;
+    }
+    const next = withSheetSize(value, piece, size, gutter);
+    return next ? put(next) : "Smaller than the finished size";
+  };
   const most = stock ? mostOutOnSheet(value, piece, stock.sheetW, stock.sheetL, gutter) : null;
   const canFitMore = most !== null && most.across * most.along !== lay.out;
-  const cell = "px-1.5 py-1.5";
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
       <div className="min-w-72 flex-[1_1_24rem] space-y-2">
@@ -269,50 +262,41 @@ export function DieSheetFields({
             </tr>
           </thead>
           <tbody>
-            <SizeRow name="One piece" note={pieceNote}>
-              {(["w", "l"] as const).map((k) => (
-                <td key={k} className={cell}>
-                  {onPiece ? (
-                    <SizeCell
-                      label={k === "w" ? "Piece width" : "Piece length"}
-                      value={piece[k]}
-                      onCommit={(v) => {
-                        onPiece({ [k]: v });
-                        return null;
-                      }}
-                    />
-                  ) : (
-                    <Plain inches={piece[k]} />
-                  )}
-                </td>
-              ))}
-            </SizeRow>
+            <SizeRow
+              name="One piece"
+              note={pieceNote}
+              cell={({ of, word }) =>
+                onPiece ? (
+                  <SizeCell
+                    label={`Piece ${word}`}
+                    value={piece[of]}
+                    onCommit={(v) => {
+                      onPiece({ [of]: v });
+                      return null;
+                    }}
+                  />
+                ) : (
+                  <Plain inches={piece[of]} />
+                )
+              }
+            />
             <SizeRow
               name="Number out"
               note={
                 over.at("die", lay.out) ?? over.at("board.0", lay.out) ?? `${lay.out} cut at a time`
               }
-            >
-              <td className={cell}>
+              cell={({ way }) => (
                 <SizeCell
                   whole
-                  label="Number out across"
-                  value={value.across}
-                  onCommit={count("across")}
+                  label={`Number out ${way}`}
+                  value={value[way]}
+                  onCommit={putCount(way)}
                 />
-              </td>
-              <td className={cell}>
-                <SizeCell
-                  whole
-                  label="Number out along"
-                  value={value.along}
-                  onCommit={count("along")}
-                />
-              </td>
-            </SizeRow>
+              )}
+            />
             <SizeRow
               name="Finished size"
-              swatch={DIE_SHADE}
+              swatch="border-foreground bg-foreground/15"
               note={
                 lay.typed ? (
                   <>
@@ -321,7 +305,8 @@ export function DieSheetFields({
                       <button
                         type="button"
                         className="underline"
-                        onClick={() => onChange({ ...value, finishedW: null, finishedL: null })}
+                        {...fillsBox}
+                        onClick={() => onChange({ ...value, ...byLayout })}
                       >
                         Use {inchesText(worked.finishedW)} × {inchesText(worked.finishedL)}
                       </button>
@@ -331,68 +316,50 @@ export function DieSheetFields({
                   `the die${lay.out > 1 ? `, all ${lay.out} pieces` : ""}`
                 )
               }
-            >
-              <td className={cell}>
+              cell={({ side, word }) => (
                 <SizeCell
-                  label="Finished width"
-                  value={lay.finishedW}
-                  onCommit={finished("finishedW", worked.finishedW)}
+                  label={`Finished ${word}`}
+                  value={lay[`finished${side}`]}
+                  onCommit={putFinished(side)}
                 />
-              </td>
-              <td className={cell}>
-                <SizeCell
-                  label="Finished length"
-                  value={lay.finishedL}
-                  onCommit={finished("finishedL", worked.finishedL)}
-                />
-              </td>
-            </SizeRow>
+              )}
+            />
             <SizeRow
               name="+ Trim"
-              swatch={TRIM_SHADE}
+              swatch="border-warning-ink/60 bg-warning-ink/20"
               note={stock ? "what the die leaves of the stock sheet" : "both sides together"}
-            >
-              <td className={cell}>
-                {stock ? (
-                  <Plain inches={lay.trimW} />
+              cell={({ side, word }) =>
+                stock ? (
+                  <Plain inches={lay[`trim${side}`]} />
                 ) : (
-                  <SizeCell label="Trim width" value={value.trimW} onCommit={trim("trimW")} />
-                )}
-              </td>
-              <td className={cell}>
-                {stock ? (
-                  <Plain inches={lay.trimL} />
-                ) : (
-                  <SizeCell label="Trim length" value={value.trimL} onCommit={trim("trimL")} />
-                )}
-              </td>
-            </SizeRow>
+                  <SizeCell
+                    label={`Trim ${word}`}
+                    value={value[`trim${side}`]}
+                    onCommit={(v) => put({ ...value, [`trim${side}`]: v })}
+                  />
+                )
+              }
+            />
             <SizeRow
               strong
               name="= Sheet size"
               note={stock ? "the stock sheet" : "what you buy, trim included"}
-            >
-              <td className={cell}>
-                <SizeCell label="Sheet width" value={lay.sheetW} onCommit={sheet("sheetW")} />
-              </td>
-              <td className={cell}>
-                <SizeCell label="Sheet length" value={lay.sheetL} onCommit={sheet("sheetL")} />
-              </td>
-            </SizeRow>
+              cell={({ side, word }) => (
+                <SizeCell
+                  label={`Sheet ${word}`}
+                  value={lay[`sheet${side}`]}
+                  onCommit={putSheet(side)}
+                />
+              )}
+            />
           </tbody>
         </table>
         <div className="flex flex-wrap items-center gap-2">
           <CheckChip
             checked={value.turned === true}
-            onChange={(on) => {
-              const { turned: _, ...rest } = value;
-              onChange({
-                ...rest,
-                ...(on ? { turned: true as const } : {}),
-                finishedW: null,
-                finishedL: null,
-              });
-            }}
+            onChange={(on) =>
+              onChange(withOptional({ ...value, ...byLayout }, "turned", on || undefined))
+            }
           >
             Pieces turned on the sheet
           </CheckChip>

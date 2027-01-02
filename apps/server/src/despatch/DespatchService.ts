@@ -82,7 +82,7 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsAs, rowsOf } from "../shared/rows.ts";
 import { holdNumbers, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { given, oneOr } from "../shared/sqlParts.ts";
+import { given, oneOr, onlyGiven } from "../shared/sqlParts.ts";
 import {
   appointmentFor,
   appointmentJson,
@@ -2016,7 +2016,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             `;
           }
 
-          const columns = withoutUndefined({
+          const columns = onlyGiven({
             despatch_date: redated ? input.despatchDate : undefined,
             gross_weight: input.grossWeight,
             net_weight: input.netWeight,
@@ -2109,7 +2109,7 @@ export class DespatchService extends Context.Service<DespatchService>()(
             );
           }
         }
-        const columns = withoutUndefined({
+        const columns = onlyGiven({
           freight_reason: freightReason || undefined,
           delivery_method: deliveryMethod,
           // No longer waiting here for the customer.

@@ -25,6 +25,12 @@ export const shownBy =
  */
 export const seesContacts = (user: StaffUser): boolean => user.can("contacts.view");
 
+/** What `effect` answers, through `hide` for staff without `contacts.view`. */
+export const withContacts =
+  <A>(hide: (value: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | CurrentUser> =>
+    CurrentUser.use((user) => (seesContacts(user) ? effect : Effect.map(effect, hide)));
+
 /** The address with only its name left: the name is what a pallet label prints. */
 export const nameOnly = (address: PrintedAddress): PrintedAddress =>
   new PrintedAddress({

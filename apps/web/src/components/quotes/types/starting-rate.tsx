@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 
 const Counted = createContext<{ readonly add: (by: 1 | -1) => void }>({ add: () => {} });
 
-/** Under a rate that is still the figure RL One came with. */
 export function StartingRate({ children }: { readonly children?: ReactNode }) {
   const { add } = useContext(Counted);
   useEffect(() => {
@@ -33,7 +32,6 @@ export function StartingRate({ children }: { readonly children?: ReactNode }) {
   );
 }
 
-/** A rate's hint: its own, with the mark when it is still `start`. */
 export const startingHint = (value: unknown, start: unknown, hint?: string): ReactNode =>
   value === start ? <StartingRate>{hint}</StartingRate> : hint;
 

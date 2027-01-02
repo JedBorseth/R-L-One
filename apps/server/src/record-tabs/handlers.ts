@@ -18,7 +18,6 @@ import { itemTabCounts } from "./itemTabs.ts";
 const keepsFiles = (kind: CommentKind): kind is CommentKind & AttachmentKind =>
   (ATTACHMENT_KINDS as ReadonlyArray<string>).includes(kind);
 
-/** The counts on a record page's tabs. Requires `SqlClient`. */
 export const RecordTabsHandlers = RecordTabsRpcs.toLayer(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

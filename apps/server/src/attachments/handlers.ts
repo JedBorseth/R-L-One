@@ -3,10 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AttachmentStore } from "./AttachmentStore.ts";
 
-/**
- * Files on records (docs/attachments.md); the store checks each kind's permissions. The store
- * stays in the layer's output for the upload and download routes (`routes.ts`).
- */
+/** The store stays in the layer's output for the upload and download routes (`routes.ts`). */
 export const AttachmentHandlers = AttachmentRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* AttachmentStore;

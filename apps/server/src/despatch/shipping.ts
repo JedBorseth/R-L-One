@@ -15,7 +15,7 @@ import { DROP_SHIP_PO } from "../shared/freeStock.ts";
 import { LINE_SHIP_TO } from "../shared/lineShipTo.ts";
 import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
-import { oneOr } from "../shared/sqlParts.ts";
+import { oneOr, onlyGiven } from "../shared/sqlParts.ts";
 import { cents } from "./palletGroups.ts";
 
 /** Of a customer and of a delivery address alike. */
@@ -280,8 +280,6 @@ export const reopenOrders = (sql: SqlClient.SqlClient, orderNos: ReadonlyArray<n
 type GivenOnly<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & {
   [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
 };
-/** A setting nobody gave stays as it is. */
-export const withoutUndefined = <T extends object>(fields: T) =>
-  Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  ) as GivenOnly<T>;
+/** `onlyGiven`, its fields still typed: a setting nobody gave stays as it is. */
+export const withoutUndefined = <T extends Readonly<Record<string, unknown>>>(fields: T) =>
+  onlyGiven(fields) as GivenOnly<T>;

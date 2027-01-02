@@ -4,7 +4,6 @@ import * as Layer from "effect/Layer";
 import { mayOpen } from "../notifications/recipients.ts";
 import { StaffAskRepo } from "./StaffAskRepo.ts";
 
-/** Asking a colleague for a step only their role may do. Requires `SqlClient`. */
 export const StaffAskHandlers = StaffAskRpcs.toLayer(
   Effect.gen(function* () {
     const asks = yield* StaffAskRepo;

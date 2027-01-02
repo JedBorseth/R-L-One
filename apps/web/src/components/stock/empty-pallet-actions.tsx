@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
+import { fillsBox } from "@/lib/fills-box";
 import { formatDate, formatInteger } from "@/lib/format";
 import {
   addReusedPalletsAtom,
@@ -159,6 +160,7 @@ function PalletActionForm({
                 size="sm"
                 variant={reason === r ? "default" : "outline"}
                 className="h-7"
+                {...fillsBox}
                 onClick={() => setReason(r)}
               >
                 {r}

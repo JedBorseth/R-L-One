@@ -1,14 +1,10 @@
 /**
- * Time on a shop-floor timer `t` (production_timers), as SQL. A timer counts from its start
- * to its stop, or to now while it is on the machine, less the time it was paused
- * (production_timer_pauses). A pause still open, or one that runs past the stop, counts up to
- * the stop.
+ * Time on a shop-floor timer `t` (production_timers), as SQL. A pause still open, or one that runs
+ * past the stop, counts up to the stop.
  */
 
-/** Where a timer's clock is: its stop, or the database's clock while it has none. */
 const endOf = (t: string) => `coalesce(${t}.stopped_at, clock_timestamp())`;
 
-/** Seconds timer `t` was paused, up to its stop or now. */
 export const pausedSecondsOf = (t: string) => {
   const end = endOf(t);
   return `coalesce((
