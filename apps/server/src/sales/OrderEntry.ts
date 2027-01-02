@@ -4,7 +4,7 @@ import {
   type ConfirmedBoughtInLine,
   type CurrentUser,
   type EnterSalesOrderInput,
-  InvalidState,
+  type InvalidState,
   LinePriceOption,
   type ListOrderItemsInput,
   type NewOrderLineInput,
@@ -56,7 +56,7 @@ import { lastOrderOf } from "./lastOrder.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { OrderPriceCuts } from "./OrderPriceCuts.ts";
 import { type LinePricing, manualPrice, OrderPricing, samePrice } from "./OrderPricing.ts";
-import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
+import { type ChosenPrice, orderNotOpen, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
 const ItemRow = Schema.Struct({ items: Schema.Unknown });
 const decodeItemRows = Schema.decodeUnknownEffect(Schema.Array(ItemRow));
@@ -841,11 +841,10 @@ export class OrderEntry extends Context.Service<
           const key = String(input.orderNo);
           if (!order) return yield* new NotFound({ entity: "SalesOrder", key });
           if (order.status !== "open") {
-            return yield* new InvalidState({
-              entity: "SalesOrder",
-              key,
-              message: `order is ${order.status}`,
-            });
+            return yield* orderNotOpen(
+              { orderNo: input.orderNo, status: order.status },
+              "nothing can be added to it",
+            );
           }
           const before = yield* onOrder(input.orderNo);
           const lineIds = yield* place(
