@@ -644,7 +644,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
           <CommandList>
             <CommandEmpty>No open order matches.</CommandEmpty>
             {/* First, so pressing Enter through the form picks no order. Once something is typed
-                      it is gone: Enter would pick it over the order searched for. */}
+                it is gone: Enter would pick it over the order searched for. */}
             {search.trim() === "" && (
               <CommandGroup>
                 <CommandItem value="no order" onSelect={clear}>
