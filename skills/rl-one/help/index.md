@@ -138,6 +138,7 @@ README: what the area is for, its screens and its words.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
 - [Mark a quote won, for somebody else to convert](estimating/mark-a-quote-won.md): Say the customer accepted a quote before anybody makes the item and the order, find the won quotes waiting to be converted, and undo it.
 - [Multi-part quotes](estimating/multi-part-quotes.md): Quote several items together as parts A, B and C, each at its own price, one price for the set, or one part's price included in another's, on one copy and one email.
+- [Print an item's approved prices](estimating/print-item-prices.md): Print or download an item's approved prices as a quotation for the customer, without making a quote first; one item, or several of one customer's in one PDF.
 - [Quote a laminated box or sheet](estimating/quote-a-laminated-box.md): Price a laminated box from its outer's and inner's own sizes or by their blanks (octagons), or a laminated sheet of several layers.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote a pad from a roll](estimating/quote-a-pad-from-a-roll.md): Quote chipboard or linerboard pads cut off a roll, sheeted to size or die cut, with the roll width and the trim waste worked out.

@@ -140,6 +140,7 @@ closing** above the copy, which opens the editor. See
 
 ## Related
 
+- [Print an item's approved prices](print-item-prices.md), with no quote behind them
 - [Send a quote](send-a-quote.md)
 - [Quote editor](quote-editor.md)
 - [Quotes list](quotes-list.md)

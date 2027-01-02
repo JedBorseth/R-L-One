@@ -37,23 +37,27 @@ if the later one is not wanted: it is marked dead.
    trim, blank or machine step that would change is shown old → new. To leave one as it is, click
    **Keep …'s** beside it; **Undo** goes back to the quote's. A kept step is on the route, but its
    cost is not in the quote.
-4. Correct the quote and **Save**: the list is worked out again. Then click **Apply to item …**.
-5. Check the board, style and die number, and pick a machine for any step that asks for one. The item
+4. Look at the prices. They start at what the quote works out from today's costs, not at what the item
+   sells at. Under each one is the item's **approved** price at that quantity and how far off it this
+   one is ("this is 4.2% less"). To quote the approved prices, click **Use the approved prices**. If an
+   approved increase starts later, a line says when; the button takes today's prices.
+5. Correct the quote and **Save**: the list is worked out again. Then click **Apply to item …**.
+6. Check the board, style and die number, and pick a machine for any step that asks for one. The item
    keeps its own board where the quote is of the same one: if the quote was priced on another supplier,
    it says so under the board. Pick that supplier's board if it is listed, or check the price.
-6. **Prices**: keep the item's prices and charges, or use the quote's. The quote's must be approved
+7. **Prices**: keep the item's prices and charges, or use the quote's. The quote's must be approved
    first if your quotes need approval: use **Submit for approval…** in the menu on the quote's status.
    **Prices against the new cost** lists each quantity's price beside what the item now costs (for staff
    who see both). If one is **Below cost**, use the quote's prices, or tick **Apply it at these prices
    anyway**.
-7. **Approve the new version** (needs `quotes.approve`): ticked, new orders use it straight away. Left
+8. **Approve the new version** (needs `quotes.approve`): ticked, new orders use it straight away. Left
    off, it waits as a pending version.
-8. If the old version has stock, say whether it moves to the new version. Leave it if the product on
+9. If the old version has stock, say whether it moves to the new version. Leave it if the product on
    the shelf is not the same. Only staff with `stock.edit` are asked; for others it stays, and can be
    moved on the item page later.
-9. Read **Old against new**. It shows each thing that changes, and names anything the new version
+10. Read **Old against new**. It shows each thing that changes, and names anything the new version
    would not have. The **Keep …'s** buttons are here too. Tick **Show the … that stay the same** to see everything.
-10. Click **Apply to item …**. If the connection drops before RL One answers, the window says so: it
+11. Click **Apply to item …**. If the connection drops before RL One answers, the window says so: it
     may have gone through. Press the button again; it won't make a second version.
 
 The item has a new version (`ZZ1001` → `ZZ1001.1`). The old version is kept as it was.
@@ -66,6 +70,8 @@ The item has a new version (`ZZ1001` → `ZZ1001.1`). The old version is kept as
 
 ## Good to know
 
+- Only want to send the customer the item's prices? Don't rebuild it: use
+  [Print prices](print-item-prices.md).
 - The item keeps its style, unless you quote it as something else or pick another style.
 - A step shown as not on the route has no machine. Add it as on any converted item
   ([Set the route](set-an-item-route.md)).

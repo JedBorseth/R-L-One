@@ -86,4 +86,5 @@ the system and one per style, with no effect on orders; RL One sets a minimum pe
 ## Related
 
 - [Approve an item](approve-an-item.md)
+- [Print an item's approved prices](print-item-prices.md)
 - [Item page](item-page.md)

@@ -26,9 +26,10 @@ import {
 import { HelpTip } from "@/components/help-tip";
 import { PriceInput } from "@/components/price-input";
 import { Button } from "@/components/ui/button";
-import { formatCadIn, formatMoney, readNumber } from "@/lib/format";
+import { formatCadIn, formatDate, formatMoney, readNumber } from "@/lib/format";
 import { foreignTwin, type PriceTwin } from "@/lib/price-twin";
 import { cn } from "@/lib/utils";
+import type { ApprovedPrices } from "../approved-prices";
 import { foreignBreakTotal } from "../break-total";
 import { QUOTE_DENSE, Segmented } from "../fields";
 import { marginText, PriceCautionList } from "../price-cautions";
@@ -85,6 +86,8 @@ export function PricePanel({
   pricing,
   children,
   className,
+  approved = null,
+  onApprovedTaken,
 }: {
   readonly columns: ColumnsInput;
   /** The margins typed for single breaks (`BaseInputs.gpByCol`). */
@@ -94,6 +97,10 @@ export function PricePanel({
   readonly overrides: Readonly<Record<string, number>>;
   /** On a requote, the version the customer has: its price shows beside each new one. */
   readonly earlier?: EarlierPrices | null;
+  /** On a quote that rebuilds an item, what the item sells at: said beside each price. */
+  readonly approved?: ApprovedPrices | null;
+  /** Puts the item's approved prices on the breaks that have one. */
+  readonly onApprovedTaken?: ((taken: ReadonlyArray<TakenPrice>) => void) | undefined;
   /** Column keys of the breaks not sent to the customer. */
   readonly unsent: ReadonlyArray<string>;
   /** The engine's `columnModes`. */
@@ -303,6 +310,7 @@ export function PricePanel({
                     unit,
                     sqft,
                     earlier,
+                    approved,
                     minMarginPct,
                     readOnly,
                     showPrices,
@@ -357,6 +365,13 @@ export function PricePanel({
           </div>
         )}
       </PriceCautionList>
+      {showPrices && approved && (
+        <ApprovedStrip
+          approved={approved}
+          rows={rows}
+          onTake={readOnly ? undefined : onApprovedTaken}
+        />
+      )}
       {!showPrices && (
         <p className="text-muted-foreground border-b px-3 py-2 text-sm">
           Prices are not shown for your role.
@@ -387,6 +402,58 @@ export function PricePanel({
     </section>
   );
 }
+
+/** An approved price to put on a break. */
+export interface TakenPrice {
+  readonly column: CalcColumn;
+  readonly price: number;
+}
+
+/**
+ * Under the prices of a quote that rebuilds an item: one button that takes the item's approved
+ * prices over, while any of them is not the quote's.
+ */
+function ApprovedStrip({
+  approved,
+  rows,
+  onTake,
+}: {
+  readonly approved: ApprovedPrices;
+  readonly rows: ReadonlyArray<BreakRow>;
+  readonly onTake?: ((taken: ReadonlyArray<TakenPrice>) => void) | undefined;
+}) {
+  const at = rows.flatMap(({ column, priced }) => {
+    const price = column && priced ? approvedAt(approved, column.qty) : null;
+    return column && priced && price !== null ? [{ column, price, now: priced.unitPrice }] : [];
+  });
+  const other = at.filter((t) => changeFrom(t.price, t.now) !== null);
+  return (
+    <section
+      aria-label="Approved prices"
+      className="bg-info-soft text-info-ink flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2 text-xs"
+    >
+      <p className="min-w-0 flex-1 basis-48">
+        {at.length === 0
+          ? `Item ${approved.item} has no approved price at these quantities.`
+          : other.length === 0
+            ? `These are item ${approved.item}'s approved prices.`
+            : `Item ${approved.item} is approved at other prices than these.`}
+        {approved.risesOn !== null &&
+          ` An approved increase raises the item's prices on ${formatDate(approved.risesOn)}: the ones here are today's.`}
+      </p>
+      {onTake && other.length > 0 && (
+        <Button type="button" size="xs" variant="outline" onClick={() => onTake(other)}>
+          Use the approved prices
+        </Button>
+      )}
+    </section>
+  );
+}
+
+const approvedAt = (approved: ApprovedPrices | null, quantity: number) =>
+  approved === null
+    ? null
+    : earlierPriceAt({ reference: approved.item, prices: approved.prices }, quantity);
 
 const TOO_MANY = `That quantity is too big. The most is ${intText(LIMITS.quantity)}.`;
 
@@ -452,6 +519,7 @@ function PriceRow({
   unit,
   sqft,
   earlier,
+  approved,
   minMarginPct,
   readOnly,
   showPrices,
@@ -472,6 +540,7 @@ function PriceRow({
   readonly unit: string;
   readonly sqft: boolean;
   readonly earlier: EarlierPrices | null;
+  readonly approved: ApprovedPrices | null;
   readonly minMarginPct: number;
   readonly readOnly: boolean;
   readonly showPrices: boolean;
@@ -503,6 +572,8 @@ function PriceRow({
   const noCost = costed !== undefined && hasNoCost(costed);
   const was = showPrices && c ? earlierPriceAt(earlier, c.qty) : null;
   const change = was === null || !p ? null : changeFrom(was, p.unitPrice);
+  const sells = showPrices && c ? approvedAt(approved, c.qty) : null;
+  const offApproved = sells === null || !p ? null : changeFrom(sells, p.unitPrice);
   const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
   // A sq ft bracket is no quantity: the pieces it makes are checked when it is saved.
   const tooMany = (n: number) => (!sqft || row.place === "small") && n > LIMITS.quantity;
@@ -702,6 +773,14 @@ function PriceRow({
                   title={`Quote ${earlier?.reference}, which the customer has`}
                 >
                   was {formatCadIn(was, currency, unitPriceText)}, {change}
+                </span>
+              )}
+              {sells !== null && (
+                <span className={note} title={`What item ${approved?.item} sells at today`}>
+                  <span className="block">
+                    approved {formatCadIn(sells, currency, unitPriceText)}
+                  </span>
+                  {offApproved !== null && <span className="block">this is {offApproved}</span>}
                 </span>
               )}
               {typed && (

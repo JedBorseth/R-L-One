@@ -85,7 +85,28 @@ export type PdfQuote = Pick<
 >;
 
 /** A quote with what its engine says about it: `describeQuote(quote, ctx)` (quote-copy.ts). */
-export type PdfDocItem = Omit<DocItem, "quote"> & { readonly quote: PdfQuote };
+export type PdfDocItem = Omit<DocItem, "quote"> & {
+  readonly quote: PdfQuote;
+  /** An item's approved prices (`components/specs/pdf/item-prices.ts`); left out for a quote. */
+  readonly itemPrices?: PdfItemPrices | undefined;
+};
+
+/** What an item's prices need said that a quote's never do. */
+export interface PdfItemPrices {
+  /**
+   * US dollars per piece at each quantity, as an order is priced: the customer's US$ price list
+   * can come before the Canadian price. A quantity left out is its price over the selling rate.
+   */
+  readonly usdEach: ReadonlyMap<number, number>;
+  /** US dollars per pallet, where that is not the Canadian price converted. */
+  readonly usdPallet: number | null;
+  /** Approved prices that start later, by date: printed under today's with that date. */
+  readonly later: ReadonlyArray<{
+    readonly text: string;
+    readonly breaks: ReadonlyArray<QuoteBreak>;
+    readonly usdEach: ReadonlyMap<number, number>;
+  }>;
+}
 
 export interface QuotePdfInput {
   /** In document order; `describeQuote(quote, ctx)` of each. */
@@ -165,6 +186,8 @@ export interface QuotePdfData {
   readonly title: string;
   /** The quote numbers, for the page footer of a quote that runs over a page. */
   readonly reference: string;
+  /** What the reference is the number of, on the page footer. */
+  readonly of: "Quote" | "Item";
   readonly company: {
     readonly name: string;
     readonly lines: ReadonlyArray<string>;
@@ -208,6 +231,18 @@ export const usdSellOf = (q: PdfQuote, settings: QuotePdfInput["settings"]): num
   return d > 0 ? d : 1;
 };
 
+/**
+ * An item's price as it is charged: an item can be priced past the 3 decimals of a quote, and the
+ * customer's paper must not round what the order bills.
+ */
+const exactPrice = (v: number | null, perM: boolean, sign: string) =>
+  v === null
+    ? "—"
+    : `${sign}${(perM ? v * 1000 : v).toLocaleString("en-CA", {
+        minimumFractionDigits: perM ? 2 : 3,
+        maximumFractionDigits: 5,
+      })}`;
+
 /** One quote's price rows; the quote text (../quote-text.ts) says the same ones. */
 export const itemRows = (
   item: PdfDocItem,
@@ -215,7 +250,7 @@ export const itemRows = (
   showUsd: boolean,
   usdSell: number,
 ): ReadonlyArray<PdfRow> => {
-  const { quote: q, oneTime, perPallet } = item;
+  const { quote: q, oneTime, perPallet, itemPrices } = item;
   const breaks = copyBreaks(q);
   const perM = q.copy.priceUnit === "per_m";
   const unitWord = UNIT_WORDS[q.copy.priceUnit];
@@ -223,36 +258,48 @@ export const itemRows = (
   const palletPrice = breaks.length === 0 ? null : q.copy.palletPrice;
   const palletSize = q.copy.palletSize.trim();
   const cadPrice = (v: number | null) =>
-    perM ? cadTotal(v === null ? null : v * 1000) : cadUnit(v);
+    itemPrices
+      ? exactPrice(v, perM, "$")
+      : perM
+        ? cadTotal(v === null ? null : v * 1000)
+        : cadUnit(v);
   const usdPrice = (v: number | null) =>
-    perM ? usdTotal(v === null ? null : v * 1000) : usdUnit(v);
+    itemPrices
+      ? exactPrice(v, perM, "US$")
+      : perM
+        ? usdTotal(v === null ? null : v * 1000)
+        : usdUnit(v);
   const rows: Array<PdfRow> = [];
   if (breaks.length === 0 && oneTime.length === 0) {
     rows.push({ kind: "span", text: "No prices on this quote yet.", muted: true });
   }
   const breakRow = (
     b: Pick<QuoteBreak, "quantity" | "unitPrice" | "deliveredUnitPrice" | "total" | "atMinimum">,
-  ): PdfRow => ({
-    kind: "break",
-    quantity: formatInteger(b.quantity),
-    price: cadPrice(b.unitPrice),
-    delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
-    // The order is billed at this price, and comes to this total.
-    usd: showUsd
-      ? usdPrice(
-          b.unitPrice === null ? null : foreignUnitPrice({ ...b, unitPrice: b.unitPrice }, usdSell),
-        )
-      : "",
-    unit: unitWord,
-    total: cadTotal(b.total),
-    totalUsd:
-      showUsd && b.unitPrice !== null
-        ? usdTotal(foreignTotal({ ...b, unitPrice: b.unitPrice }, usdSell))
-        : "",
-  });
+    /** Left out: the Canadian price over the selling rate. */
+    usdEach?: number,
+  ): PdfRow => {
+    const sold = b.unitPrice === null ? null : { ...b, unitPrice: b.unitPrice };
+    return {
+      kind: "break",
+      quantity: formatInteger(b.quantity),
+      price: cadPrice(b.unitPrice),
+      delivered: delivered && b.deliveredUnitPrice !== null ? cadPrice(b.deliveredUnitPrice) : "",
+      // The order is billed at this price, and comes to this total.
+      usd: showUsd ? usdPrice(usdEach ?? (sold && foreignUnitPrice(sold, usdSell))) : "",
+      unit: unitWord,
+      total: cadTotal(b.total),
+      totalUsd: !showUsd
+        ? ""
+        : usdEach !== undefined
+          ? usdTotal(r2(usdEach * b.quantity))
+          : sold
+            ? usdTotal(foreignTotal(sold, usdSell))
+            : "",
+    };
+  };
   const other = item.otherPrice;
   if (other && breaks.length > 0) rows.push({ kind: "span", text: other.ownLabel, muted: false });
-  for (const b of breaks) rows.push(breakRow(b));
+  for (const b of breaks) rows.push(breakRow(b, itemPrices?.usdEach.get(b.quantity)));
   if (other && breaks.length > 0) {
     rows.push({ kind: "span", text: other.label, muted: false });
     for (const b of breaks) {
@@ -271,6 +318,10 @@ export const itemRows = (
       );
     }
   }
+  for (const { text, breaks: raised, usdEach } of itemPrices?.later ?? []) {
+    rows.push({ kind: "span", text, muted: false });
+    for (const b of raised) rows.push(breakRow(b, usdEach.get(b.quantity)));
+  }
   const freight = delivered
     ? []
     : (item.freight ?? []).filter((f) =>
@@ -285,11 +336,12 @@ export const itemRows = (
   }
   if (palletPrice === 0) rows.push({ kind: "span", text: "Pallets included", muted: false });
   if (palletPrice !== null && palletPrice > 0) {
+    const usdPallet = itemPrices?.usdPallet ?? palletPrice / usdSell;
     rows.push({
       kind: "pallet",
       label: palletSize !== "" ? `${palletSize} pallets` : "Pallets",
       price: cadTotal(palletPrice),
-      usd: showUsd ? usdTotal(palletPrice / usdSell) : "",
+      usd: showUsd ? usdTotal(usdPallet) : "",
     });
     const counts = breaks.flatMap((b) => {
       const count = palletsFor(b.quantity, perPallet);
@@ -297,7 +349,7 @@ export const itemRows = (
         ? []
         : [
             `${formatInteger(b.quantity)}: ${countPallets(count)}, ${cadTotal(palletTotal(count, palletPrice))}${
-              showUsd ? ` CAD (${usdTotal(r2(count * r2(palletPrice / usdSell)))})` : ""
+              showUsd ? ` CAD (${usdTotal(r2(count * r2(usdPallet)))})` : ""
             }`,
           ];
     });
@@ -499,6 +551,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
   const validUntil = quotes.map((q) => q.validUntil).sort()[0] ?? first.validUntil;
   const numbers = quotes.map((q) => q.reference);
   const pick = (f: (q: PdfQuote) => string) => quotes.map(f).find((v) => v.trim() !== "") ?? "";
+  const ofItem = items[0]?.itemPrices !== undefined;
   const note = pick((q) => q.copy.note);
   const special = pick((q) => q.copy.specialInstructions);
   const approvedBy = pick((q) => q.copy.approvedBy);
@@ -536,6 +589,11 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
     showUsd,
     accountInUsd,
     usdRateText,
+    fromPriceList: items.some((i) =>
+      copyBreaks(i.quote).some(
+        (b) => b.unitPrice === null && i.itemPrices?.usdEach.has(b.quantity),
+      ),
+    ),
   });
   const showTerms = settings.terms.trim() !== "" || extra.length > 0;
 
@@ -543,8 +601,9 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
     title:
       quotes.length === 1
         ? `${first.reference}${first.title.trim() ? ` - ${first.title.trim()}` : ""}`
-        : `Quotes ${numbers.join(", ")}`,
+        : `${ofItem ? "Items" : "Quotes"} ${numbers.join(", ")}`,
     reference: numbers.join(", "),
+    of: ofItem ? "Item" : "Quote",
     company: company
       ? {
           name: company.name,
@@ -575,7 +634,7 @@ export const quotePdfData = (input: QuotePdfInput): QuotePdfData | null => {
     account: [
       { label: "Date", value: date(quoteDate) },
       {
-        label: numbers.length > 1 ? "Quotes" : "Quote #",
+        label: `${ofItem ? "Item" : "Quote"}${numbers.length > 1 ? "s" : " #"}`,
         value: numbers.join(", "),
         mono: "medium",
       },

@@ -8,6 +8,7 @@ import {
   itemNumber,
   type NeedsConfirming,
   type NotFound,
+  orderedVersion,
   type Quote,
   type QuoteTypeId,
   type RebuildSide,
@@ -121,12 +122,6 @@ export class ItemRebuilds extends Context.Service<
             ? "The item is bought in, not made here, so there is nothing to rebuild"
             : null;
 
-      /** The version orders use; null when none is approved. */
-      const usedVersion = (spec: SpecWithoutHistory): number | null =>
-        spec.versions
-          .filter((v) => v.status === "approved" || v.status === "live")
-          .reduce<number | null>((latest, v) => Math.max(latest ?? 0, v.versionNo), null);
-
       /** Later versions of the item nobody has approved. */
       const newerOf = (spec: SpecWithoutHistory) =>
         spec.versions
@@ -143,7 +138,7 @@ export class ItemRebuilds extends Context.Service<
        */
       const stockVersion = (old: SpecWithoutHistory): number =>
         old.status === "pending" || old.status === "unapproved"
-          ? (usedVersion(old) ?? old.versionNo)
+          ? (orderedVersion(old.versions) ?? old.versionNo)
           : old.versionNo;
 
       /** The version asked for, else the one orders use, else the latest. */
@@ -153,7 +148,7 @@ export class ItemRebuilds extends Context.Service<
       }) {
         const spec = yield* specs.getWithoutHistory(ref);
         if (ref.versionNo !== undefined) return spec;
-        const used = usedVersion(spec);
+        const used = orderedVersion(spec.versions);
         return used === null || used === spec.versionNo
           ? spec
           : yield* specs.getWithoutHistory({ specNo: spec.specNo, versionNo: used });

@@ -795,8 +795,33 @@ Where RL One differs from rl-erp's form, on purpose: these choices live on the q
 than in a separate saved PDF record (so a reprint matches what was sent); the US$ column is a
 tick on the print page, as before; each break also prints its total,
 in US dollars for an account billed in them (`usdPricesOf`), whose copy says "Prices are in US
-dollars" where Setup's terms say Canadian (`termsInUsd`); the signer is per quote
+dollars" where Setup's terms say Canadian (`termsForUsd`); the signer is per quote
 rather than one letterhead setting; and the terms come from the quoting settings.
+
+### Printing an item's prices
+
+Most items brought over from the old system have approved prices and no quote. **Print prices** on the
+item page (`/specs/print?items=…`, `components/specs/print-prices.tsx`) prints those prices on the same
+paper as a quote: `itemPricesDoc` (`components/specs/pdf/item-prices.ts`) puts the item in the shape
+`quote-pdf-data.ts` reads, so there is no second layout. Nothing is saved and there is no RPC of its
+own.
+
+- **Which prices.** Those of the version orders use (`orderedVersion`: the latest approved or live),
+  whatever version is on screen. A break an approved increase raises later prints today's price, and
+  the new one in a block under it, "Prices from" its date. A $0 break is no price and is left out.
+- **Currency.** The customer's own, with nothing to choose. A US$ customer's copy has the US$ price an
+  order charges (`SpecDetail.usdPrices`: their price list first, then the CAD price ÷ the selling
+  divisor) beside the CAD one, which is a dash where the price list sets it.
+- **Reference** is the item number with its version; "Item #" stands where "Quote #" does. Valid until
+  is today plus Setup's days; the closing and terms are Setup's.
+- **Left off**: the item's additional charges (the one-time ones were for its first order), the minimum
+  order value, "Prepared by", and every cost and margin, which `itemPricesDoc` never reads.
+- **Refused, with the reason** (`itemPricesRefusal`): no approved version or price, archived, an AI
+  conversion nobody checked, a house account's stock item, a US$ customer with no selling divisor in
+  Setup. On the item page the button is greyed out with the reason under it.
+- **Several items** of one customer go in one PDF, a page each, at most 20: ticked on the customer's
+  Items tab. The Items list has no ticks for it, as its rows are of many customers.
+- **Who**: staff with `prices.view` who may read the quoting settings, as for a quote's copy.
 
 **CRM** (go-live questionnaire S4; docs/departures.md, "Quote follow-ups, win
 chance and potential value").
@@ -1375,6 +1400,11 @@ applies the quote to the same item (`ItemRebuildRpcs`, `ItemRebuilds`, general m
   to before **Apply** works. Until somebody submits it for that, or to send
   it, the quote does not say it needs approval (`QuoteSummary.rebuildsItem`). The increases applied since the item was
   priced go with kept prices.
+- **The approved prices on the quote.** The quote starts at its calculated prices. Under each one the
+  price panel says what the item sells at today at exactly that quantity, and the difference in percent
+  (`useApprovedPrices`); **Use the approved prices** types them all in as one change. Both are in
+  Canadian dollars, as the quote's prices are, and stop showing once the quote is applied. An increase
+  still to start is named with its date, and the button takes today's prices.
 - **Stock** is asked about when the version is approved at once (`quotes.approve`) by somebody who may
   move it (`stock.edit`). Left alone, it stays on the old version.
 - **Jobs** nobody has started stay on the old version until somebody uses **Switch** on the item page.

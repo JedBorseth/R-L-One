@@ -8,7 +8,7 @@ import { describeQuote } from "@/components/quotes/quote-copy";
 import { useAccess } from "@/lib/access";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 import { companySettingsAtom } from "@/rpc/invoices";
-import type { QuotePdfInput } from "./quote-pdf-data";
+import type { PdfDocItem, QuotePdfInput } from "./quote-pdf-data";
 
 /**
  * The customer's copy PDF in the browser: what it needs loaded (`useQuotePdfInput`), and the
@@ -19,13 +19,7 @@ import type { QuotePdfInput } from "./quote-pdf-data";
 /** Loads react-pdf and the quote PDF, once. */
 const loadRenderer = () => import("./render-quote-pdf");
 
-/**
- * Everything the PDF of `quotes` prints, once it has all loaded; null until then. The customer,
- * Setup › Company and the rep come from the server; the customer's delivery addresses and
- * contacts only for staff who may see contact details (docs/auth.md). Something that fails to
- * load prints nothing, as a blank field. `usd` chooses US$ prices; by default they print for a
- * customer on US dollars.
- */
+/** Everything the PDF of `quotes` prints, once it has all loaded (`usePdfInput`). */
 export function useQuotePdfInput({
   quotes,
   ctx,
@@ -35,8 +29,29 @@ export function useQuotePdfInput({
   readonly ctx: QuotingContext;
   readonly usd?: boolean | null;
 }): QuotePdfInput | null {
+  const items = useMemo(() => quotes.map((q) => describeQuote(q, ctx)), [quotes, ctx]);
+  return usePdfInput({ items, settings: ctx.settings, usd });
+}
+
+/**
+ * `items` with everything else their PDF prints, once it has loaded; null until then. The customer,
+ * Setup › Company and the rep come from the server; the customer's delivery addresses and
+ * contacts only for staff who may see contact details (docs/auth.md). Something that fails to
+ * load prints nothing, as a blank field. `usd` chooses US$ prices; by default they print for a
+ * customer on US dollars.
+ */
+export function usePdfInput({
+  items,
+  settings,
+  usd = null,
+}: {
+  /** The same array until what it holds changes: a new one makes the PDF again. */
+  readonly items: ReadonlyArray<PdfDocItem>;
+  readonly settings: QuotePdfInput["settings"];
+  readonly usd?: boolean | null;
+}): QuotePdfInput | null {
   const seesContacts = useAccess().can("contacts.view");
-  const code = (quotes[0]?.customerCode ?? null) as CustomerCode | null;
+  const code = (items[0]?.quote.customerCode ?? null) as CustomerCode | null;
   const atom = useMemo(
     () =>
       Atom.readable((get) => ({
@@ -49,7 +64,6 @@ export function useQuotePdfInput({
     [code, seesContacts],
   );
   const loaded = useAtomValue(atom);
-  const items = useMemo(() => quotes.map((q) => describeQuote(q, ctx)), [quotes, ctx]);
   return useMemo(() => {
     const results = Object.values(loaded).filter((r) => r !== null);
     // Each field is a different AsyncResult type; only the tag matters here.
@@ -63,7 +77,7 @@ export function useQuotePdfInput({
     const text = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : null);
     return {
       items,
-      settings: ctx.settings,
+      settings,
       company: value(loaded.company),
       customer,
       addresses: value(loaded.addresses) ?? [],
@@ -79,7 +93,7 @@ export function useQuotePdfInput({
       showUsd: usd ?? customer?.currencyCode === "USD",
       seesContacts,
     };
-  }, [loaded, items, ctx, usd, seesContacts]);
+  }, [loaded, items, settings, usd, seesContacts]);
 }
 
 /** A made PDF: its bytes and how many pages it took. */

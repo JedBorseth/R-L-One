@@ -53,7 +53,8 @@ Under the header are the item's tabs: **Details**, **Order history**, **Jobs**, 
   (cost with `costs.view`; Sales / CSR see the markup without it), price, minimum order. A pin marks a fixed price a recost keeps.
   For a customer billed in US dollars the price shows twice, in CAD and in USD
   ([below](#price-breaks-for-a-us-dollar-customer)).
-  **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). Under it, the last order and any
+  **Edit** and **Minimums**, at any status ([Set prices](set-item-prices.md)). **Print prices** makes
+  the approved prices into a quotation for the customer ([Print an item's prices](print-item-prices.md)). Under it, the last order and any
   price increases since.
 - **Price history** (only when the item has one): the prices the item was given at on each
   date and quantity, newest first, with the price per unit (a USD price with its CAD figure beside it), the

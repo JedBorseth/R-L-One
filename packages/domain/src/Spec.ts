@@ -489,6 +489,14 @@ export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVe
   freeStock: Schema.Number,
 }) {}
 
+/** The version orders use: the latest approved or live one; null when none is approved. */
+export const orderedVersion = (
+  versions: ReadonlyArray<{ readonly versionNo: number; readonly status: SpecStatus }>,
+): number | null =>
+  versions
+    .filter((v) => v.status === "approved" || v.status === "live")
+    .reduce<number | null>((latest, v) => Math.max(latest ?? 0, v.versionNo), null);
+
 const SpecVersionFields = {
   specNo: ItemNo,
   versionNo: PositiveInt,
