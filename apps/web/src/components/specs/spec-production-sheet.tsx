@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { blanksOnSheet } from "@rl-one/domain";
+import { blanksOnSheet, partitionFirstOnSheet, type SpecPartition } from "@rl-one/domain";
 import { layoutFitsText, type OverLayout, overLayoutDoubt } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LayoutGridIcon } from "lucide-react";
@@ -44,12 +44,42 @@ export interface SheetLayout {
   readonly trimChop16ths: number;
   /** A stock size, not one cut to fit; null leaves Custom sheet size as it is. */
   readonly stockSize: boolean | null;
+  /** The share of the sheet the blanks take, %. */
+  readonly usedPct: number;
 }
 
 /**
+ * A partition laid out on a sheet: as many whole partitions as it gives, or pieces of its first
+ * kind when they are cut apart, which is what its number out counts. A die leaves the rest of the
+ * sheet as trim; slotted pieces lie in strips, with no edge trim to keep.
+ */
+const layOutPartition = (
+  p: SpecPartition,
+  deckle: number,
+  chop: number,
+  stockSize: boolean | null,
+): SheetLayout | null => {
+  const fit = partitionFirstOnSheet(p, deckle / 16, chop / 16);
+  if (fit.up < 1) return null;
+  const die = p.method === "diecut" ? p.sheets[0] : undefined;
+  const trim = (sheet: number, dieIn: number | null | undefined) =>
+    dieIn ? Math.max(0, sheet - Math.round(dieIn * 16)) : 0;
+  return {
+    sheetDeckle16ths: deckle,
+    sheetChop16ths: chop,
+    numberOutDeckle: fit.turned ? 1 : fit.across,
+    numberOutChop: fit.turned ? fit.up : fit.down,
+    trimDeckle16ths: trim(deckle, die?.dieWidthIn),
+    trimChop16ths: trim(chop, die?.dieLengthIn),
+    stockSize,
+    usedPct: fit.usedPct,
+  };
+};
+
+/**
  * The blank laid out on a `deckle` × `chop` sheet, its width across the deckle (scores keep
- * the corrugator direction): as many across and along as fit, the rest trim. Null when it
- * does not fit.
+ * the corrugator direction): as many across and along as fit, the rest trim. A partition's piece
+ * list is laid out instead: its blank is one long piece. Null when it does not fit.
  */
 export const layOutOnSheet = (
   blankW: number,
@@ -57,7 +87,9 @@ export const layOutOnSheet = (
   deckle: number,
   chop: number,
   stockSize: boolean | null,
+  partition: SpecPartition | null = null,
 ): SheetLayout | null => {
+  if (partition) return layOutPartition(partition, deckle, chop, stockSize);
   const fit = blanksOnSheet(blankW, blankL, deckle, chop, false);
   if (!(blankW > 0 && blankL > 0) || fit.across < 1 || fit.down < 1) return null;
   return {
@@ -68,6 +100,7 @@ export const layOutOnSheet = (
     trimDeckle16ths: deckle - blankW * fit.across,
     trimChop16ths: chop - blankL * fit.down,
     stockSize,
+    usedPct: ((fit.across * fit.down * blankW * blankL) / (deckle * chop)) * 100,
   };
 };
 
@@ -86,8 +119,8 @@ export function ProductionSheetPlanner({
   readonly sheet: ProductionSheet;
   /** The number out is more than the sheet gives, as saving asks about it; null when it isn't. */
   readonly over: OverLayout | null;
-  /** The number out counts partitions or their pieces, which the blank says nothing about. */
-  readonly partition: boolean;
+  /** A partition's pieces: its number out counts them or whole partitions, not blanks. */
+  readonly partition: SpecPartition | null;
   /** The quantity to count sheets for at first: the first price break, else 1,000. */
   readonly quantity: number;
   readonly onApply: (layout: SheetLayout) => void;
@@ -118,8 +151,15 @@ export function ProductionSheetPlanner({
       sheet.sheetDeckle16ths,
       sheet.sheetChop16ths,
       null,
+      partition,
     );
-    setProblem(layout ? null : "The blank does not fit on this sheet.");
+    setProblem(
+      layout
+        ? null
+        : partition
+          ? "The partition's pieces do not fit on this sheet."
+          : "The blank does not fit on this sheet.",
+    );
     if (layout) onApply(layout);
   };
 
@@ -188,6 +228,7 @@ export function ProductionSheetPlanner({
           <StockSheetPicker
             blankW={sheet.blankWidth16ths}
             blankL={sheet.blankLength16ths}
+            partition={partition}
             onPick={(layout) => {
               setProblem(null);
               onApply(layout);
@@ -221,21 +262,16 @@ function Figure({
   );
 }
 
-/** The share of a laid-out sheet the blanks take. */
-const usedOf = (layout: SheetLayout | null, blankW: number, blankL: number) =>
-  layout
-    ? (layout.numberOutDeckle * layout.numberOutChop * blankW * blankL) /
-      (layout.sheetDeckle16ths * layout.sheetChop16ths)
-    : 0;
-
 /** Stock board sheet sizes with free stock, each with how many of the blank fit on it. */
 function StockSheetPicker({
   blankW,
   blankL,
+  partition,
   onPick,
 }: {
   readonly blankW: number;
   readonly blankL: number;
+  readonly partition: SpecPartition | null;
   readonly onPick: (layout: SheetLayout) => void;
 }) {
   const sheets = AsyncResult.getOrElse(useAtomValue(stockBoardSheetsAtom(null)), () => []);
@@ -247,12 +283,13 @@ function StockSheetPicker({
         Math.round(s.sheetW * 16),
         Math.round(s.sheetL * 16),
         true,
+        partition,
       );
       return { s, layout };
     })
     .filter((o) => o.layout !== null)
     // Least waste first.
-    .sort((a, b) => usedOf(b.layout, blankW, blankL) - usedOf(a.layout, blankW, blankL));
+    .sort((a, b) => (b.layout?.usedPct ?? 0) - (a.layout?.usedPct ?? 0));
   return (
     <div className="grid min-w-0 flex-1 basis-48 gap-1">
       <Label htmlFor="production-stock-sheet" className="text-xs">

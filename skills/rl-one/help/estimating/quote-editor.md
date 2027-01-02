@@ -171,6 +171,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Choose from stock…** (custom quotes, on a board line priced from **Price books**): the same
   list; **Use** fills in the sheet size. Check **Outs / sheet** after: it is worked out only for
   the first line, once the quote has a blank (**Suggest blank**).
+- **Suggest blank** (custom quotes: RSC, HSC, FOL and tray) works out the blank from the inside size and
+  the flute, and **Order sheets to this size** or **Cut from the … sheet** puts it on the quote. Change
+  the size, style or flute afterwards and the quote keeps that blank and its sheet, because the price was
+  given on them, and a warning gives both sizes. **Take the new blank** changes the blank, and the sheet
+  or the outs with it; the price follows. Converting asks about it too.
 - **Operations** (custom quotes): one row a step. **Work centre** lists every machine: the Custom
   rates' work centres, then the Boxes rates' machines (AOpack, Guillotine, Jumbo, Sheeter,
   Laminator…) at the same rates, then any other active machine in Setup › Machines. One marked
