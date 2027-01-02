@@ -396,7 +396,10 @@ export const fixtures = {
     Effect.tap(machine(), (code) => update("machines", { code }, columns)),
 
   /** A customer, charged `taxPct` when given, with any other columns of theirs. */
-  customer: (code = zz("C"), { taxPct, ...columns }: Columns & { taxPct?: number } = {}) =>
+  customer: (
+    code = zz("C"),
+    { taxPct, ...columns }: Columns & { taxPct?: number | undefined } = {},
+  ) =>
     Effect.gen(function* () {
       const taxCode =
         taxPct === undefined
