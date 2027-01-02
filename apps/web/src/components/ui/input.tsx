@@ -83,8 +83,9 @@ const isLive = (draft: Draft, value: unknown) =>
  * be read, and stop nothing.
  *
  * The first tap of a finger marks the number, whoever put it there, so what is typed replaces it: 12
- * over a 9 is 12, never 912. The next tap puts the cursor where it lands. A mouse's click does on any
- * page but a touch screen's, where a first one marks too (docs/ui.md).
+ * over a 9 is 12, never 912. Tapped again it gets the cursor, as the browser does it: Chrome leaves the
+ * number marked on the second tap and puts the cursor in on the third. A mouse's click puts it there
+ * at once on any page but a touch screen's, where a first one marks too (docs/ui.md).
  */
 function TypedNumberInput({
   kind,
