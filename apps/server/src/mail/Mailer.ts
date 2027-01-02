@@ -179,11 +179,6 @@ const reasonOf = (body: string): string =>
 export const isStaffAddress = (address: string) =>
   address.trim().toLowerCase().endsWith(`@${STAFF_MAIL_DOMAIN}`);
 
-interface CachedToken {
-  readonly token: string;
-  readonly expiresAt: number;
-}
-
 /**
  * The mailer that sends through Microsoft Graph as {@link MAIL_FROM}, with the app-only
  * (client credentials) token kept until shortly before it expires. On production it sends
@@ -197,19 +192,24 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
   const client = (yield* HttpClient.HttpClient).pipe(
     HttpClient.mapRequest(HttpClientRequest.acceptJson),
   );
-  const cache = yield* Ref.make<CachedToken | null>(null);
+  const cache = yield* Ref.make<{ readonly token: string; readonly expiresAt: number } | null>(
+    null,
+  );
 
   const unreachable = (what: string) => (error: { readonly message: string }) =>
     new MailFailed({ message: `Couldn't reach Microsoft to ${what}: ${error.message}` });
 
-  const refused = (what: string, response: HttpClientResponse.HttpClientResponse) =>
-    Effect.gen(function* () {
-      const body = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
-      const reason = reasonOf(body);
-      return yield* new MailFailed({
-        message: `Microsoft refused to ${what} (${response.status}${reason ? `: ${reason}` : ""})`,
-      });
+  /** Fails, with Microsoft's reason, on a non-2xx answer. */
+  const accepted = Effect.fnUntraced(function* (
+    what: string,
+    response: HttpClientResponse.HttpClientResponse,
+  ) {
+    if (response.status >= 200 && response.status < 300) return;
+    const reason = reasonOf(yield* response.text.pipe(Effect.orElseSucceed(() => "")));
+    return yield* new MailFailed({
+      message: `Microsoft refused to ${what} (${response.status}${reason ? `: ${reason}` : ""})`,
     });
+  });
 
   const fetchToken = Effect.gen(function* () {
     const response = yield* client
@@ -224,9 +224,7 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
         ),
       )
       .pipe(Effect.timeout("20 seconds"), Effect.mapError(unreachable("sign in for email")));
-    if (response.status < 200 || response.status >= 300) {
-      return yield* refused("sign in for email", response);
-    }
+    yield* accepted("sign in for email", response);
     const token = yield* HttpClientResponse.schemaBodyJson(TokenResponse)(response).pipe(
       Effect.mapError(
         (error) =>
@@ -236,12 +234,11 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
       ),
     );
     const now = yield* Clock.currentTimeMillis;
-    const cached: CachedToken = {
+    yield* Ref.set(cache, {
       token: token.access_token,
       expiresAt: now + token.expires_in * 1000,
-    };
-    yield* Ref.set(cache, cached);
-    return cached.token;
+    });
+    return token.access_token;
   });
 
   /** The cached token while it has more than a few minutes left, else a fresh one. */
@@ -265,11 +262,11 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
     );
 
   const send = Effect.fn("Mailer.send")(function* (message: MailMessage) {
-    const sentTo = options.production ? [...message.to] : message.to.filter(isStaffAddress);
-    const cc = (message.cc ?? []).filter((a) => options.production || isStaffAddress(a));
-    const withheld = options.production
-      ? []
-      : [...message.to, ...(message.cc ?? [])].filter((a) => !isStaffAddress(a));
+    const allowed = (address: string) => options.production || isStaffAddress(address);
+    const { to, cc: copied = [], attachments = [] } = message;
+    const sentTo = to.filter(allowed);
+    const cc = copied.filter(allowed);
+    const withheld = [...to, ...copied].filter((address) => !allowed(address));
     if (withheld.length > 0) {
       yield* Effect.logWarning(
         `Staging: not emailing ${withheld.join(", ")} (${message.subject}): ${STAGING_ONLY}`,
@@ -283,7 +280,6 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
         detail: `Not sent: ${STAGING_ONLY.toLowerCase()}`,
       } as const;
     }
-    const attachments = message.attachments ?? [];
     if (!attachmentsFit(attachments)) {
       return yield* new MailFailed({
         message: `The attachments are too big to email (over ${MAX_ATTACHMENTS_BYTES / 1024 / 1024} MB)`,
@@ -315,9 +311,7 @@ export const graphMailer = Effect.fn("Mailer.graph")(function* (
       yield* Ref.set(cache, null);
       response = yield* post(yield* fetchToken, body);
     }
-    if (response.status < 200 || response.status >= 300) {
-      return yield* refused("send the email", response);
-    }
+    yield* accepted("send the email", response);
     return {
       outcome: "sent",
       sentTo,

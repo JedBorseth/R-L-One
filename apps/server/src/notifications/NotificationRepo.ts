@@ -200,14 +200,11 @@ export class NotificationRepo extends Context.Service<NotificationRepo>()(
         userId: string,
         ids: ReadonlyArray<number> | undefined,
       ) {
-        if (ids === undefined) {
-          yield* sql`
-            UPDATE notifications SET read_at = now() WHERE user_id = ${userId} AND read_at IS NULL
-          `.pipe(Effect.orDie);
-        } else if (ids.length > 0) {
+        if (ids?.length !== 0) {
           yield* sql`
             UPDATE notifications SET read_at = now()
-            WHERE user_id = ${userId} AND read_at IS NULL AND id IN ${sql.in(ids)}
+            WHERE user_id = ${userId} AND read_at IS NULL
+              ${ids === undefined ? sql`` : sql`AND id IN ${sql.in(ids)}`}
           `.pipe(Effect.orDie);
         }
         // Read notifications past READ_NOTIFICATION_DAYS have left the bell (`list`); this is

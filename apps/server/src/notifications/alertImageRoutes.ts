@@ -38,7 +38,6 @@ export const alertImageRoutes = Effect.fn("AlertImageRoutes")(function* (
   if (opened._tag === "Failure") return notFound;
   const { contentType, data } = opened.success;
   return HttpServerResponse.uint8Array(data, {
-    status: 200,
     contentType,
     headers: {
       // The type is decided here, never guessed from the bytes; and a file can't run script.

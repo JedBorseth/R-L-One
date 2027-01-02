@@ -37,10 +37,9 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       reopenAccountingPeriod: ({ yearNo, periodNo, reason }) =>
         calendar.reopen(yearNo, periodNo, reason),
       exportInvoiceLines: (input) =>
-        Effect.gen(function* () {
-          const rows = yield* exports.rows(input);
-          const user = yield* CurrentUser;
-          const noPrices = user.can("prices.view")
+        Effect.zipWith(exports.rows(input), CurrentUser, (rows, user) => {
+          const seesPrices = user.can("prices.view");
+          const noPrices = seesPrices
             ? {}
             : {
                 price: null,
@@ -53,7 +52,7 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
           return rows.map((row) => ({
             ...row,
             ...noPrices,
-            invoiceTaxes: user.can("prices.view")
+            invoiceTaxes: seesPrices
               ? row.invoiceTaxes
               : row.invoiceTaxes.map((t) => ({ ...t, taxValue: null })),
             costPrice: user.can("costs.view") ? row.costPrice : null,
@@ -62,11 +61,9 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       getPostingTotals: (input) => exports.totals(input),
       listAccountingExports: (input) => given.list(input),
       getSalesTaxSummary: (input) =>
-        Effect.gen(function* () {
-          const summary = yield* salesTax.summary(input);
-          const user = yield* CurrentUser;
-          return user.can("costs.view") ? summary : { ...summary, paid: null };
-        }),
+        Effect.zipWith(salesTax.summary(input), CurrentUser, (summary, user) =>
+          user.can("costs.view") ? summary : { ...summary, paid: null },
+        ),
       listIncomeAccountRules: () => accountRules.list,
       setIncomeAccountRule: (input) => accountRules.set(input),
       listItemAccounts: () => itemAccounts.list,
@@ -75,20 +72,15 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
       getCommissionSettings: () => salesByRep.settings,
       setCommissionSettings: (input) => salesByRep.updateSettings(input),
       listVoidInvoices: (input) =>
-        Effect.gen(function* () {
-          const rows = yield* voids.list(input);
-          const user = yield* CurrentUser;
-          return user.can("prices.view") ? rows : rows.map((row) => ({ ...row, total: null }));
-        }),
+        Effect.zipWith(voids.list(input), CurrentUser, (rows, user) =>
+          user.can("prices.view") ? rows : rows.map((row) => ({ ...row, total: null })),
+        ),
       amendIssuedInvoice: (input) =>
-        Effect.gen(function* () {
-          const invoice = yield* amendments.amend(input);
-          return redactInvoice(yield* CurrentUser, invoice);
-        }),
+        Effect.zipWith(amendments.amend(input), CurrentUser, (invoice, user) =>
+          redactInvoice(user, invoice),
+        ),
       listInvoiceAmendments: ({ invoiceNo }) =>
-        Effect.gen(function* () {
-          const rows = yield* amendments.list(invoiceNo);
-          const user = yield* CurrentUser;
+        Effect.zipWith(amendments.list(invoiceNo), CurrentUser, (rows, user) => {
           const hidden = (field: InvoiceAmendment["field"]) =>
             (field === "price" && !user.can("prices.view")) ||
             (field === "costPrice" && !user.can("costs.view"));
