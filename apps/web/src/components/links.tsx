@@ -55,6 +55,7 @@ export function SpecLink({
       params={{ specNo: String(specNo) }}
       search={versionNo == null ? {} : { v: Number(versionNo) }}
       className={linkClass}
+      {...prefetchOn("/specs/$specNo", { specNo: String(specNo), v: versionNo?.toString() })}
     >
       {children ?? itemNumber(String(specNo), versionNo == null ? null : Number(versionNo))}
     </Link>
@@ -108,7 +109,12 @@ export function OrderRef({ link = false, ...order }: OrderRefParts & { link?: bo
 
 export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/production/$woNo" params={{ woNo: String(woNo) }} className={linkClass}>
+    <Link
+      to="/production/$woNo"
+      params={{ woNo: String(woNo) }}
+      className={linkClass}
+      {...prefetchOn("/production/$woNo", { woNo: String(woNo) })}
+    >
       {children ?? woNo}
     </Link>
   );
@@ -116,7 +122,12 @@ export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode })
 
 export function PurchaseOrderLink({ poNo, children }: { poNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/purchasing/$poNo" params={{ poNo: String(poNo) }} className={linkClass}>
+    <Link
+      to="/purchasing/$poNo"
+      params={{ poNo: String(poNo) }}
+      className={linkClass}
+      {...prefetchOn("/purchasing/$poNo", { poNo: String(poNo) })}
+    >
       {children ?? poNo}
     </Link>
   );

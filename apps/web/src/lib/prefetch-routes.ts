@@ -1,7 +1,9 @@
-import { CustomerCode, type RpcName } from "@rl-one/domain";
+import { CustomerCode, isItemNo, type RpcName } from "@rl-one/domain";
+import { useRouter } from "@tanstack/react-router";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
+import { useEffect } from "react";
 import { figuresHidden } from "@/components/app/hidden-figures";
 import { accessOf } from "@/lib/access";
 import { prefetch } from "@/lib/atom-registry";
@@ -28,13 +30,18 @@ import {
   orderInvoicesQuery,
   salesOrderQuery,
 } from "@/rpc/orders";
+import { jobSheetQuery, planSuggestionsQuery, worksOrderQuery } from "@/rpc/production";
 import {
+  goodsReceiptsAtom,
   outstandingLinesAtom,
   outstandingPurchaseOrdersAtom,
+  purchaseOrderAtom,
+  purchaseOrderBookLinesAtom,
   supplierOnTimeQuery,
   supplierPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { quoteListFirstPage, quoteQuery, quoteSummaryQuery } from "@/rpc/quotes";
+import { specQuery } from "@/rpc/specs";
 import {
   minimumStockAtom,
   openPalletCountsAtom,
@@ -52,8 +59,8 @@ import { queryRpc } from "@/rpc-client";
 
 type Query = Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>;
 
-/** The URL parameter of a record page (`$orderNo`, `$code`, …). */
-type Params = Readonly<Record<string, string>>;
+/** What the address of a record page names: `$orderNo`, `$code`, … and an item's version, `v`. */
+type Params = Readonly<Record<string, string | undefined>>;
 
 const positive = (value: string | undefined): number | undefined => {
   const n = Number(value);
@@ -62,10 +69,9 @@ const positive = (value: string | undefined): number | undefined => {
 const isCustomerCode = Schema.is(CustomerCode);
 
 /**
- * What each page reads first, by its route: hovering a link to it starts these queries
- * (see `prefetch`). Each must build the same query, with the same arguments, as the page
- * itself, or the page asks again. Pages left out simply load when opened; job, spec and
- * purchase order pages are left out while they are being rewritten.
+ * What each page reads first, by its route: hovering a link to it, or going there, starts these
+ * queries (see `prefetch`). Each must build the same query, with the same arguments, as the page
+ * itself, or the page asks again. Pages left out simply load when opened.
  */
 const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Query>>> = {
   "/customers": () => [customerListFirstPage],
@@ -100,6 +106,19 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
     if (n === undefined) return [];
     return [salesOrderQuery(n), orderKitsQuery(n), orderDespatchesQuery(n), orderInvoicesQuery(n)];
   },
+  "/specs/$specNo": ({ specNo = "", v }) => {
+    const itemNo = specNo.toUpperCase();
+    return isItemNo(itemNo) ? [specQuery(itemNo, positive(v))] : [];
+  },
+  "/production/$woNo": ({ woNo }) => {
+    const n = positive(woNo);
+    return n === undefined ? [] : [worksOrderQuery(n), jobSheetQuery(n), planSuggestionsQuery(n)];
+  },
+  "/purchasing/$poNo": ({ poNo }) => {
+    const n = positive(poNo);
+    if (n === undefined) return [];
+    return [purchaseOrderAtom(n), purchaseOrderBookLinesAtom(n), goodsReceiptsAtom(n)];
+  },
   "/quotes": () => [quoteListFirstPage, quoteSummaryQuery({})],
   "/quotes/$quoteNo": ({ quoteNo }) => {
     const n = positive(quoteNo);
@@ -130,7 +149,7 @@ const figureQueries: Readonly<Record<string, () => ReadonlyArray<Query>>> = {
  * only when the signed-in user may call its RPC, so hovering never asks for what the user
  * can't see. Does nothing for pages not in {@link pageQueries}.
  */
-export function prefetchRoute(to: string, params: Params = {}): void {
+function prefetchRoute(to: string, params: Params = {}, going = false): void {
   const queries = pageQueries[to];
   const user = getCachedSessionUser();
   if (queries === undefined || user === undefined || user.status !== "active") return;
@@ -140,8 +159,26 @@ export function prefetchRoute(to: string, params: Params = {}): void {
     // A list loaded page by page starts with its first page.
     const query = wholeListFirstPage(read) ?? read;
     const rpc = queryRpc(query);
-    if (rpc !== undefined && canCall(rpc as RpcName)) prefetch(query);
+    if (rpc !== undefined && canCall(rpc as RpcName)) prefetch(query, going);
   }
+}
+
+/**
+ * Mounted once, in the staff layout: starts a page's queries as somebody goes to it, however
+ * they do (a tap, a key, the search menu, Back), and not only once its code is here and drawn.
+ */
+export function usePrefetchOnTheWay() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ pathChanged, toLocation }) => {
+        if (!pathChanged) return;
+        const [, params, route] = router.getMatchedRoutes(toLocation.pathname);
+        const { v } = toLocation.search as { readonly v?: unknown };
+        if (route) prefetchRoute(route.to, { ...params, v: v?.toString() }, true);
+      }),
+    [router],
+  );
 }
 
 /** Matches the router's `defaultPreloadDelay`: a pointer passing over a link fetches nothing. */

@@ -48,16 +48,20 @@ const PREFETCH_MS = 5_000;
 const prefetching = new Set<Atom.Atom<unknown>>();
 
 /**
- * Starts loading a query a page is about to read (on hovering its link), so the page finds
- * the result waiting or in flight. Does nothing on the server or while the same query is
- * already being prefetched. A failure stays silent: nothing renders it, an `Unauthorized`
- * does not redirect (`quietly`), and the query is let go at once so the page asks again.
+ * Starts loading a query a page is about to read (on hovering its link, or with `going`, on the
+ * way there), so the page finds the result waiting or in flight. Does nothing on the server or
+ * while the same query is already being prefetched. Nothing renders a failure, and the query is
+ * let go at once so the page asks again. While only hovering, an `Unauthorized` does not
+ * redirect (`quietly`).
  */
-export function prefetch(atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>): void {
+export function prefetch(
+  atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>,
+  going = false,
+): void {
   if (browserRegistry === undefined || prefetching.has(atom)) return;
   const registry = browserRegistry;
   prefetching.add(atom);
-  const unquiet = quietly(atom);
+  const unquiet = going ? undefined : quietly(atom);
   let released = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe: () => void = () => {};
@@ -66,7 +70,7 @@ export function prefetch(atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknow
     released = true;
     clearTimeout(timer);
     unsubscribe();
-    unquiet();
+    unquiet?.();
     prefetching.delete(atom);
   };
   unsubscribe = registry.subscribe(

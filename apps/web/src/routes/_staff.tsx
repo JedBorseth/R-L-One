@@ -26,6 +26,7 @@ import { AppRegistryProvider } from "@/lib/atom-registry";
 import { CompactView } from "@/lib/compact-view";
 import { useTrackDashboardVisits } from "@/lib/from-dashboard";
 import { useLiveUpdates } from "@/lib/live-updates";
+import { usePrefetchOnTheWay } from "@/lib/prefetch-routes";
 import { preloadable } from "@/lib/preloadable";
 import {
   askToSignInAgain,
@@ -126,6 +127,7 @@ function StaffShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
   useTrackDashboardVisits();
+  usePrefetchOnTheWay();
   useLiveUpdates(user.status === "active");
   usePwa(user.status === "active");
   const navItem = navItemFor(pathname);
