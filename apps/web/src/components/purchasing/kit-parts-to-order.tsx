@@ -33,7 +33,7 @@ const draftOf = (p: KitPartProposal): BuyDraft => ({
   ticked: false,
   supplierCode: p.supplierCode ?? "",
   quantity: String(p.quantity),
-  price: p.unitCost === null ? "" : undefined,
+  price: undefined,
   dueOn: p.requiredBy,
 });
 
@@ -142,6 +142,7 @@ export function KitPartsToOrder() {
       price={{
         header: "$ each",
         currency: currencyOf,
+        hasOnFile: (p) => p.unitCost !== null,
         onFile: (p, d) => String(kitPartPriceEach(p, currencyOf(p, d), Number(d.quantity)) ?? ""),
       }}
     />

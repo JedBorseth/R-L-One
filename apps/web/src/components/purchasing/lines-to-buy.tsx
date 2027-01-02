@@ -105,6 +105,7 @@ export function LinesToBuy<
     readonly header: string;
     readonly currency: (line: L, draft: D) => PriceCurrency;
     readonly onFile?: (line: L, draft: D) => string;
+    readonly hasOnFile?: (line: L) => boolean;
     readonly around?: (box: ReactNode, line: L, draft: D) => ReactNode;
   };
   readonly currencyOf?: (po: PurchaseOrder) => PriceCurrency;
@@ -140,7 +141,8 @@ export function LinesToBuy<
       if (!Number.isFinite(quantity) || quantity <= 0) {
         return save.refuse(`Enter how many to order of ${nameOf(l)}.`);
       }
-      if (d.price !== undefined && (!d.price.trim() || !Number.isFinite(typed) || typed < 0)) {
+      const onFile = d.price === undefined && price.hasOnFile?.(l);
+      if (!onFile && (!d.price?.trim() || !Number.isFinite(typed) || typed < 0)) {
         return save.refuse(`Enter a price for ${nameOf(l)}.`);
       }
       confirmed.push(
