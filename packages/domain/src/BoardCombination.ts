@@ -23,7 +23,7 @@ export const boardCombinationWallLabels: Record<BoardCombinationWall, string> = 
 };
 
 /** How many plies a wall has: 3, 5 or 7. */
-export const pliesOfWall = (wall: BoardCombinationWall): number =>
+const pliesOfWall = (wall: BoardCombinationWall): number =>
   wall === "single" ? 3 : wall === "double" ? 5 : 7;
 
 export const boardPapers = [
@@ -115,7 +115,7 @@ export const withWall = (c: BoardCombination, wall: BoardCombinationWall): Board
 };
 
 /** Nothing typed: no weight, paper or flute on any ply and no note. Saved as no combination. */
-export const isBlankCombination = (c: BoardCombination): boolean =>
+const isBlankCombination = (c: BoardCombination): boolean =>
   c.note.trim() === "" &&
   c.plies.every((p) => p.weightLbs === null && p.paper === null && !p.flute?.trim());
 
@@ -136,7 +136,7 @@ export const cleanCombination = (c: BoardCombination | null): BoardCombination |
 const weight = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} lb`;
 
 /** One ply in words: "56 lb kraft", "26 lb medium, C flute". */
-export const plyText = (ply: BoardPly, index: number): string => {
+const plyText = (ply: BoardPly, index: number): string => {
   const medium = isMedium(index);
   const words = [
     ply.weightLbs !== null ? weight(ply.weightLbs) : null,
@@ -146,13 +146,6 @@ export const plyText = (ply: BoardPly, index: number): string => {
   const flute = medium && ply.flute ? `, ${ply.flute} flute` : "";
   return `${words.join(" ")}${flute}`;
 };
-
-/** The flutes of the mediums, outside first: "BC". */
-export const combinationFlutes = (c: BoardCombination): string =>
-  c.plies
-    .filter((_, i) => isMedium(i))
-    .map((p) => p.flute ?? "")
-    .join("");
 
 /**
  * The combination on one line, outside liner first, as purchase orders and the job sheet print

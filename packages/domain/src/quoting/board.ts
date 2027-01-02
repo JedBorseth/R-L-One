@@ -554,7 +554,11 @@ const adderMatches = (a: PriceAdder, g: PriceGrade) => {
 const adderFits = (a: PriceAdder, g: PriceGrade, flute: string | null) =>
   adderMatches(a, g) && (!a.flutes?.length || (!!flute && a.flutes.includes(flute)));
 
-const pickTier = (tiers: ReadonlyArray<PriceTier>, msf: number) => {
+/** An order's MSF, 0 when it is no number. */
+const orderMsf = (msf: number) => (Number.isFinite(Number(msf)) ? Number(msf) : 0);
+
+const pickTier = (tiers: ReadonlyArray<PriceTier>, order: number) => {
+  const msf = orderMsf(order);
   const from = (t: PriceTier) => (t.minMsf || 0) - 1e-9;
   return {
     idx: Math.max(
@@ -1115,10 +1119,12 @@ export const makeBoardPricer = (
     };
   };
 
-  const rankCAD = (r: BoardResolution, msf: number) =>
-    isPrice(msf)
+  const rankCAD = (r: BoardResolution, order: number) => {
+    const msf = orderMsf(order);
+    return msf > 0
       ? r.perMSFCAD + ((r.setupCharge || 0) + insertChargeOf(r, r.perMSFCAD * msf)) / msf
       : r.perMSFCAD;
+  };
 
   const safeResolve = (b: Book, s: FullSpec, msf: number): BoardResolution => {
     try {
@@ -1146,7 +1152,7 @@ export const makeBoardPricer = (
 
   const withNextTier = (r: BoardResolution, s: FullSpec, msf: number): BoardResolution => {
     const book = r.ok && r.bookCode ? byCode.get(r.bookCode) : undefined;
-    const index = book?.tiers.findIndex((t) => t.minMsf > (isNum(msf) ? msf : 0) + 1e-9) ?? -1;
+    const index = book?.tiers.findIndex((t) => t.minMsf > orderMsf(msf) + 1e-9) ?? -1;
     const next = book?.tiers[index];
     if (!book || !next) return r;
     const { key, label, minMsf } = next;

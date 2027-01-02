@@ -63,9 +63,6 @@ export const linerUpgradesPart = (
   return Object.keys(out).length > 0 ? { linerUpgrades: out } : {};
 };
 
-// ---------------------------------------------------------------------------------------
-// What an upgrade fits
-
 /** A ply as a book writes it: "35K", "*42W", "23". */
 interface Token {
   readonly weight: number | null;
@@ -74,10 +71,7 @@ interface Token {
 const tokenOf = (text: string | undefined): Token | null => {
   const m = /^\*?\s*(\d+(?:\.\d+)?)?\s*#?\s*([A-Za-z]*)$/.exec((text ?? "").trim());
   if (!m || (m[1] === undefined && m[2] === "")) return null;
-  return {
-    weight: m[1] === undefined ? null : Number(m[1]),
-    letter: m[2]!.toUpperCase(),
-  };
+  return { weight: m[1] === undefined ? null : Number(m[1]), letter: m[2]!.toUpperCase() };
 };
 
 /** The same liner; a list that leaves the paper out of one of them means the weight. */
@@ -85,9 +79,7 @@ const sameLiner = (a: Token, b: Token) =>
   a.weight === b.weight && (a.letter === b.letter || a.letter === "" || b.letter === "");
 
 /** What the upgrade turns into what: the book's `from` and `to`, else its label's "35K → 42K". */
-export const linerMove = (
-  a: PriceAdder,
-): { readonly from: string | null; readonly to: string | null } => {
+const linerMove = (a: PriceAdder): { readonly from: string | null; readonly to: string | null } => {
   const m = /(\d+\s*#?\s*[KW]?)\s*(?:→|[-–=]+>|\bto\b)\s*(\d+\s*#?\s*[KW]?)(?![A-Za-z0-9])/i.exec(
     a.label,
   );
@@ -167,9 +159,6 @@ export const assignLiners = (
   return out;
 };
 
-// ---------------------------------------------------------------------------------------
-// What the board is then made of
-
 interface MakePly {
   readonly text: string;
   readonly weight: number | null;
@@ -211,13 +200,9 @@ export const makeBoard = (
   );
   if (other.outside) {
     const { paper, weight } = other.outside;
-    const word = paper === "white" ? "W" : " coated white";
-    plies[0] = {
-      text: weight === null ? (paper === "white" ? "white" : "coated white") : `${weight}${word}`,
-      weight,
-      paper,
-      changed: true,
-    };
+    const word = paper === "white" ? "white" : "coated white";
+    const text = weight === null ? word : `${weight}${paper === "white" ? "W" : ` ${word}`}`;
+    plies[0] = { text, weight, paper, changed: true };
   }
   if (other.medium !== undefined)
     for (let i = 1; i < plies.length; i += 2) plies[i] = plyOf(other.medium, true);
@@ -226,8 +211,7 @@ export const makeBoard = (
     if (use.count === 0) continue;
     const { from, to } = linerMove(a);
     if (use.sides && to !== null) {
-      const at = wallLiners(g.wall);
-      for (const side of use.sides) plies[at.indexOf(side) * 2] = plyOf(to, true);
+      for (const side of use.sides) plies[wallLiners(g.wall).indexOf(side) * 2] = plyOf(to, true);
     } else
       notes.push(
         use.sides

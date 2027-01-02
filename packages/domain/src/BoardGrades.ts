@@ -12,9 +12,9 @@ import * as Schema from "effect/Schema";
  * prices: the books' prices load through `pnpm import:rl-erp`.
  */
 
-export type BoardTestWall = "SW" | "DW";
+type BoardTestWall = "SW" | "DW";
 
-export interface BoardTest {
+interface BoardTest {
   /** rl-erp's grade key: "ECT32", "200#", "NT". */
   readonly key: string;
   readonly wall: BoardTestWall;
@@ -126,11 +126,9 @@ export const boardTestLabel = (grade: {
   readonly ect: number | null;
   readonly burstLbs: number | null;
 }): string | null => {
-  const parts = [
-    ...(grade.ect !== null ? [`${grade.ect} ECT`] : []),
-    ...(grade.burstLbs !== null ? [`${grade.burstLbs}# test`] : []),
-  ];
-  return parts.length === 0 ? null : parts.join(" · ");
+  const ect = grade.ect === null ? "" : `${grade.ect} ECT`;
+  const burstTest = grade.burstLbs === null ? "" : `${grade.burstLbs}# test`;
+  return [ect, burstTest].filter(Boolean).join(" · ") || null;
 };
 
 /** A test's label in a list of tests: "32 ECT", "200# test", "Non-test". */
@@ -164,17 +162,12 @@ export const boardTestOfName = (
   grade: string,
 ): { readonly ect: number | null; readonly burstLbs: number | null } => {
   const s = grade.trim().toUpperCase();
-  const e = /^ECT\s*(\d{1,3})(?:\D|$)/.exec(s) ?? /^(\d{1,3})\s*ECT/.exec(s);
-  if (e?.[1]) {
-    const v = Number(e[1]);
-    if (v >= 1 && v <= 200) return { ect: v, burstLbs: null };
-  }
-  const b = /^(\d{2,4})\s*(?:#|LBS?\b)/.exec(s);
-  if (b?.[1]) {
-    const v = Number(b[1]);
-    if (v >= 1 && v <= 2000) return { ect: null, burstLbs: v };
-  }
-  return { ect: null, burstLbs: null };
+  const upTo = (most: number, m: RegExpExecArray | null) => {
+    const v = Number(m?.[1]);
+    return v >= 1 && v <= most ? v : null;
+  };
+  const ect = upTo(200, /^ECT\s*(\d{1,3})(?:\D|$)/.exec(s) ?? /^(\d{1,3})\s*ECT/.exec(s));
+  return { ect, burstLbs: ect === null ? upTo(2000, /^(\d{2,4})\s*(?:#|LBS?\b)/.exec(s)) : null };
 };
 
 /**

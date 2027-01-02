@@ -34,7 +34,7 @@ import {
   withSheetSize,
   wrapEngine,
 } from "./types/boxes.ts";
-import { customEngine, customOverLayout, customRates } from "./types/custom.ts";
+import { type CustomInputs, customEngine, customOverLayout, customRates } from "./types/custom.ts";
 import { customLaminationEngine, customLaminationSheetType } from "./types/custom-lamination.ts";
 import { withBlankFit, withCutterFit } from "./types/cutter-fit.ts";
 import { RATED_CUTTERS, withCutterRate } from "./types/cutter-rates.ts";
@@ -135,21 +135,32 @@ const pricedFrom = <I extends BaseInputs>(
   engine: QuoteEngine<I>,
 ) => withZoneFreight(withOneTimeCharges(withOrderMinimum(withPriceExtras(engine), minimumOf)));
 
+/** What is bought for one piece, from these rows of the costing table. */
+const sumOf = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
+  keys.reduce((a, k) => a + num(col.values[k]), 0);
+
 /** A box type whose number a sheet can be typed. */
 const boxTyped = (engine: QuoteEngine<BoxesInputs>) => withOverLayout(engine, boxOverLayout);
 
 const boxHourly = (engine: QuoteEngine<BoxesInputs>) =>
-  withHourlyRate(engine, (col) => num(col.values.material) + num(col.values.insertCharge));
+  withHourlyRate(engine, (col) => sumOf(col, "material", "insertCharge"));
+
+const boxBlank = (inputs: BoxesInputs, ctx: QuotingContext) =>
+  boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank;
 
 /** A box made on the machines ticked, with whether its blank goes through them. */
-const fittedBox = (engine: QuoteEngine<BoxesInputs>) =>
-  withBlankFit(
-    engine,
-    (inputs, ctx) =>
-      boxesRatesOf(ctx)
-        .machines.filter((m) => inputs.machines[m.key])
-        .map((m) => ({ label: m.label, code: m.machineCode })),
-    (inputs, ctx) => boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank,
+const boxQuote = (engine: QuoteEngine<BoxesInputs>) =>
+  priced(
+    boxHourly(
+      withBlankFit(
+        boxTyped(engine),
+        (inputs, ctx) =>
+          boxesRatesOf(ctx)
+            .machines.filter((m) => inputs.machines[m.key])
+            .map((m) => ({ label: m.label, code: m.machineCode })),
+        boxBlank,
+      ),
+    ),
   );
 
 /**
@@ -164,10 +175,10 @@ const dieSheetOnProcess = (
   ctx: QuotingContext,
 ): DieSheet | null => {
   if (!(p.up || p.sheetW)) return null;
-  const R = boxesRatesOf(ctx);
   const next = p.up ? withNumberOut(sheet, p.up, piece) : sheet;
-  return p.sheetW && p.sheetL
-    ? withSheetSize(next, piece, { sheetW: p.sheetW, sheetL: p.sheetL }, R.dcGutter)
+  const { sheetW, sheetL } = p;
+  return sheetW && sheetL
+    ? withSheetSize(next, piece, { sheetW, sheetL }, boxesRatesOf(ctx).dcGutter)
     : next;
 };
 
@@ -186,44 +197,47 @@ const dieCutBoxes = withDieProcesses<BoxesInputs>(fittedDieCut, {
     const line = inputs.orderSheets[0];
     const own = p.sheetW && p.sheetL ? { sheetW: p.sheetW, sheetL: p.sheetL } : null;
     const run = { ...inputs, dcMachine: p.machine, stripDiff: p.stripDiff, die: p.die };
-    const piece = boxGeometry(inputs, boxesRatesOf(ctx), ctx.settings, "").blank;
-    const dieSheet = inputs.dieSheet && dieSheetOnProcess(inputs.dieSheet, piece, p, ctx);
+    const dieSheet =
+      inputs.dieSheet && dieSheetOnProcess(inputs.dieSheet, boxBlank(inputs, ctx), p, ctx);
     if (dieSheet) {
       const mode = own ? "custom" : inputs.padSheet.mode;
       return { ...run, dieSheet, padSheet: { ...inputs.padSheet, mode } };
     }
+    if (!line || !(own || p.up)) return run;
     return {
       ...run,
-      ...((own || p.up) && line
-        ? {
-            padSheet: { ...inputs.padSheet, mode: "manual" as const },
-            orderSheets: [{ ...line, ...own, auto: false, up: p.up ?? line.up }],
-          }
-        : {}),
+      padSheet: { ...inputs.padSheet, mode: "manual" },
+      orderSheets: [{ ...line, ...own, auto: false, up: p.up ?? line.up }],
     };
   },
 });
 
+const partitionCutter = (inputs: PartitionInputs) =>
+  partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null;
 const fittedPartitions = withCutterRate(
   withCutterFit<PartitionInputs>(
     withOverLayout(partitionEngine, partitionOverLayout),
-    (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? inputs.dcMachine : null),
+    partitionCutter,
     (cutter, ctx) => (cutter === "jumbo" ? null : partitionRates(ctx).machines[cutter].machineCode),
   ),
   "Partitions",
-  (inputs) => (partitionMachinesOn(inputs)[inputs.dcMachine] ? [inputs.dcMachine] : []),
+  (inputs) => [partitionCutter(inputs)].filter((cutter) => cutter !== null),
 );
 
 /** The die cutters a Custom quote's operations run on, of those its own rate table prices. */
-const customCutters = (inputs: {
-  readonly ops: ReadonlyArray<{ readonly workcenterId: string }>;
-}) => RATED_CUTTERS.filter((cutter) => inputs.ops.some((op) => op.workcenterId === `wc_${cutter}`));
+const customCutters = (inputs: Pick<CustomInputs, "ops">) =>
+  RATED_CUTTERS.filter((cutter) => inputs.ops.some((op) => op.workcenterId === `wc_${cutter}`));
+const withoutDie2 = ({
+  method,
+  together,
+  dieTrim,
+  dies,
+}: NonNullable<PartitionInputs["cutting"]>) => ({ method, together, dieTrim, dies, die2Cost: 0 });
 const partitions = withDieProcesses<PartitionInputs>(fittedPartitions, {
   isDieCut: (inputs) => partitionMachinesOn(inputs)[inputs.dcMachine],
   cutters: PARTITION_DIE_CUTTERS,
   on: (inputs, p) => {
     const { dieToConfirm: _, dieStatus: __, dieRef: ___, ...rest } = inputs;
-    const { cutting } = rest;
     return {
       ...rest,
       dcMachine: PARTITION_DIE_CUTTERS.find((m) => m === p.machine) ?? "rotary",
@@ -235,17 +249,7 @@ const partitions = withDieProcesses<PartitionInputs>(fittedPartitions, {
       ...(p.die.status ? { dieStatus: p.die.status } : {}),
       ...(p.die.number ? { dieRef: p.die.number } : {}),
       ...(p.up ? { sheet: { ...rest.sheet, sets: p.up } } : {}),
-      ...(cutting
-        ? {
-            cutting: {
-              method: cutting.method,
-              together: cutting.together,
-              dieTrim: cutting.dieTrim,
-              dies: cutting.dies,
-              die2Cost: 0,
-            },
-          }
-        : {}),
+      ...(rest.cutting ? { cutting: withoutDie2(rest.cutting) } : {}),
     };
   },
 });
@@ -338,33 +342,26 @@ const laminated = <I extends LaminationDieCutInputs & LaminationGluingInputs>(
     ),
   );
 
-const perPiece = (col: CalcColumn, ...keys: ReadonlyArray<string>) =>
-  col.qty > 0 ? keys.reduce((a, k) => a + num(col.values[k]), 0) / col.qty : 0;
-
 /**
  * The quoting engine (docs/quoting.md): one `QuoteEngine` per quote type, pure TypeScript,
  * run by the web app for the live price table and by the server on save.
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: priced(boxHourly(fittedBox(boxTyped(slottedEngine)))),
+  slotted: boxQuote(slottedEngine),
   pad: priced(
     withJobPrint(boxHourly(boxTyped(padEngine)), (inputs) => inputs.rollStock !== undefined),
   ),
-  tray: priced(boxHourly(fittedBox(boxTyped(trayEngine)))),
-  wrap: priced(boxHourly(fittedBox(boxTyped(wrapEngine)))),
-  specialty: priced(boxHourly(fittedBox(boxTyped(specialtyEngine)))),
+  tray: boxQuote(trayEngine),
+  wrap: boxQuote(wrapEngine),
+  specialty: boxQuote(specialtyEngine),
   diecut: priced(boxHourly(dieCutBoxes)),
   partition: priced(
     withJobPrint(
       withOtherAssembly(
         // The customer's own material is out of the price already.
         withHourlyRate(partitions, (col, inputs) =>
-          inputs.boardSupplied
-            ? 0
-            : num(col.values.matPart) +
-              num(col.values.boardSetupPart) +
-              num(col.values.insertCharge),
+          inputs.boardSupplied ? 0 : sumOf(col, "matPart", "boardSetupPart", "insertCharge"),
         ),
       ),
     ),
@@ -374,9 +371,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
       withJobPrint(
         withHourlyRate(
           withPadPrice(sheeterEngine, padEngine),
-          (col, inputs) =>
-            (num(col.values.costSheet) + num(col.values.transportSheet)) *
-            (inputs.laminate ? 2 : 1),
+          (col, inputs) => sumOf(col, "costSheet", "transportSheet") * (inputs.laminate ? 2 : 1),
         ),
       ),
     ),
@@ -387,30 +382,23 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
     // Quoted by the blank or die cut, the shape has no tab the box formulas know of.
     hasTab: (inputs) =>
       inputs.sizeBy === "inside" && inputs.dieCut === undefined && inputs.outer.glueTab > 0,
-    material: (col) =>
-      num(col.values.outerBoard) +
-      num(col.values.outerInsert) +
-      num(col.values.innerBoard) +
-      num(col.values.innerInsert) +
-      num(col.values.glue),
+    material: (col) => sumOf(col, "outerBoard", "outerInsert", "innerBoard", "innerInsert", "glue"),
   }),
   custom_lamination: laminated(customLaminationEngine, {
     sheet: customLaminationSheetType,
     joints: (inputs) => (inputs.layers[0]?.twoSheets ? 2 : 1),
     material: (col, inputs) =>
-      inputs.layers.reduce(
-        (a, _, i) => a + num(col.values[`layer${i}Board`]) + num(col.values[`layer${i}Insert`]),
-        num(col.values.glue),
-      ),
+      sumOf(col, "glue", ...inputs.layers.flatMap((_, i) => [`layer${i}Board`, `layer${i}Insert`])),
   }),
   kitting: withPiecesPerPallet(
     priced(
       withMsfBands(
         withHourlyRate(kittingEngine, (col, inputs) =>
-          [
+          sumOf(
+            col,
             ...inputs.costs.map((c) => `x_${c.id}`),
             ...(inputs.parts ?? []).map((p) => `p_${p.id}`),
-          ].reduce((a, key) => a + num(col.values[key]), 0),
+          ),
         ),
         {
           sqftPerUnit: (inputs) => num(inputs.boardSqft),
@@ -426,15 +414,10 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
         withBoardNearBreaks(
           withHourlyRate(
             withCutterRate(withOverLayout(customEngine, customOverLayout), "Custom", customCutters),
+            // This type's table is in $ an order.
             (col) =>
-              perPiece(
-                col,
-                "boardCost",
-                "insertCharge",
-                "extrasCost",
-                "toolingCost",
-                "freightCost",
-              ),
+              sumOf(col, "boardCost", "insertCharge", "extrasCost", "toolingCost", "freightCost") /
+              col.qty,
           ),
         ),
         { missing: "Enter a board line's sheet size to work out how many units each MSF takes." },
@@ -454,9 +437,19 @@ export const ratesKeys = (): ReadonlyArray<{
   key: string;
   types: ReadonlyArray<QuoteEngine<BaseInputs>>;
 }> => {
-  const out = new Map<string, Array<QuoteEngine<BaseInputs>>>();
-  for (const e of quoteEngines()) out.set(e.ratesKey, [...(out.get(e.ratesKey) ?? []), e]);
-  return [...out].map(([key, types]) => ({ key, types }));
+  const engines = quoteEngines();
+  return [...new Set(engines.map((e) => e.ratesKey))].map((key) => ({
+    key,
+    types: engines.filter((e) => e.ratesKey === key),
+  }));
+};
+
+const attempt = <A>(run: () => A, failed: (error: unknown) => A): A => {
+  try {
+    return run();
+  } catch (e) {
+    return failed(e);
+  }
 };
 
 export interface QuoteRun {
@@ -475,33 +468,31 @@ export const runEngine = (
   rawInputs: unknown,
   ctx: QuotingContext,
 ): QuoteRun => {
+  const untold = { title: engine.title, dims: null, dimsAre: null, lines: [], boardLabel: null };
   let inputs: BaseInputs;
   try {
     inputs = engine.normalize(rawInputs, ctx);
   } catch (e) {
-    inputs = engine.defaults(ctx);
     return {
-      inputs,
+      inputs: engine.defaults(ctx),
       result: emptyResult(`Could not read the quote's inputs: ${String(e)}`),
-      description: { title: engine.title, dims: null, dimsAre: null, lines: [], boardLabel: null },
+      description: untold,
     };
   }
-  let result: CalcResult;
-  try {
-    result = applyMinimumPerBreak(engine.calc(inputs, ctx), ctx.settings.minBreakValue);
-  } catch (e) {
-    result = emptyResult(`Could not price this quote: ${String(e)}`);
-  }
-  if (result.otherPrice) {
-    result = withOtherPrice(result, soldOtherPrice(result.otherPrice, result.columns));
-  }
-  let description: QuoteDescription;
-  try {
-    description = engine.describe(inputs, ctx);
-  } catch {
-    description = { title: engine.title, dims: null, dimsAre: null, lines: [], boardLabel: null };
-  }
-  return { inputs, result, description };
+  const result = attempt(
+    () => applyMinimumPerBreak(engine.calc(inputs, ctx), ctx.settings.minBreakValue),
+    (e) => emptyResult(`Could not price this quote: ${String(e)}`),
+  );
+  return {
+    inputs,
+    result: result.otherPrice
+      ? withOtherPrice(result, soldOtherPrice(result.otherPrice, result.columns))
+      : result,
+    description: attempt(
+      () => engine.describe(inputs, ctx),
+      () => untold,
+    ),
+  };
 };
 
 /** `runEngine` on the engine of the quote's type. */

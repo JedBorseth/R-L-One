@@ -1,4 +1,5 @@
 import { CUSTOMER_BOARD_TEXT } from "./board.ts";
+import { listIf } from "./common.ts";
 
 /**
  * The note an item, and each job made from it, carries for a quoted step that names no RL One
@@ -63,6 +64,8 @@ export const repeatedMachines = (
       : [];
   });
 
+const lines = (notes: string) => notes.split("\n");
+
 /** What starts a job note about work the route can't show, in somebody's own words. */
 const WORK_NOTES = ["Outside work:", "Bought-in parts:", "Extras:"] as const;
 
@@ -84,19 +87,17 @@ export const withoutMoney = (text: string): string =>
  * or extras line loses any money typed in it. Other lines are left as somebody wrote them.
  */
 export const shopFloorNotes = (notes: string): string =>
-  notes
-    .split("\n")
+  lines(notes)
     .map((line) => (WORK_NOTES.some((start) => line.startsWith(start)) ? withoutMoney(line) : line))
     .join("\n");
 
-const lines = (notes: string) => notes.split("\n");
 const isNote = (line: string) => line.trimStart().startsWith(UNROUTED);
 
 export const unroutedNote = (labels: ReadonlyArray<string>): string =>
   `${UNROUTED} ${labels.join(", ")}`;
 
 export const unroutedTimes = (steps: ReadonlyArray<string>): ReadonlyArray<string> =>
-  steps.length === 0 ? [] : [UNROUTED_TIMES, ...steps.map((s) => `- ${s}`)];
+  listIf(steps.length > 0, UNROUTED_TIMES, ...steps.map((s) => `- ${s}`));
 
 /** What the note says is off the route; null when there is no such note. */
 export const unroutedText = (notes: string): string | null => {
@@ -123,8 +124,7 @@ export const unroutedSteps = (
     rest = rest.split(label).join("\n");
   }
   const other = rest
-    .split("\n")
-    .flatMap((part) => part.split(","))
+    .split(/[\n,]/)
     .map((part) => part.trim())
     .filter((part) => part !== "");
   return { named, other };
@@ -134,7 +134,7 @@ export const unroutedSteps = (
 export const withUnrouted = (notes: string, left: ReadonlyArray<string>): string => {
   if (unroutedText(notes) === null) return notes;
   const kept = lines(notes).filter((l) => !isNote(l));
-  return [...kept, ...(left.length > 0 ? [unroutedNote(left)] : [])].join("\n");
+  return [...kept, ...listIf(left.length > 0, unroutedNote(left))].join("\n");
 };
 
 /** Work a quoted step's label names that a machine on the route can be seen to do. */
@@ -184,7 +184,7 @@ export const withoutUnroutedTimes = (notes: string, left: ReadonlyArray<string>)
   const kept = all.slice(at + 1, end).filter((l) => left.some((s) => l.startsWith(`- ${s}`)));
   return [
     ...all.slice(0, at),
-    ...(kept.length > 0 ? [UNROUTED_TIMES, ...kept] : []),
+    ...listIf(kept.length > 0, UNROUTED_TIMES, ...kept),
     ...all.slice(end),
   ].join("\n");
 };

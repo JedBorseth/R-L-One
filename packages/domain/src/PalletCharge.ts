@@ -114,7 +114,7 @@ export const palletTotal = (pallets: number, price: number): number =>
   Math.round(pallets * price * 100) / 100;
 
 /** An order line's pallets before it ships: how many, and what they come to. */
-export interface PalletEstimate {
+interface PalletEstimate {
   readonly price: number;
   /** Null when the item has no quantity per pallet: only the price is known. */
   readonly pallets: number | null;
@@ -144,7 +144,7 @@ export const palletEstimate = (line: {
 };
 
 /** A line of a despatch, as the pallet count reads it. */
-export interface PalletCountLine {
+interface PalletCountLine {
   /** Pallets typed for the line; null when nobody typed any. */
   readonly palletCount: number | null;
   /** The stock pallets it was taken from. */
@@ -152,6 +152,10 @@ export interface PalletCountLine {
   /** CAD a pallet; null or 0 bills none (no charge, free, or a line that is not invoiced). */
   readonly price: number | null;
 }
+
+const sumOf = (counts: ReadonlyArray<number>) => counts.reduce((sum, n) => sum + n, 0);
+const typedPallets = (lines: ReadonlyArray<Pick<PalletCountLine, "palletCount">>) =>
+  sumOf(lines.map((l) => l.palletCount ?? 0));
 
 /**
  * The pallets each line of a despatch is billed for, in the lines' order.
@@ -166,7 +170,7 @@ export const palletsToBill = (
   lines: ReadonlyArray<PalletCountLine>,
   consignment: number | null,
 ): ReadonlyArray<number> => {
-  const typed = lines.reduce((sum, l) => sum + (l.palletCount ?? 0), 0);
+  const typed = typedPallets(lines);
   const untyped = lines.filter((l) => l.palletCount === null);
   const counts = lines.map((l) => {
     if (l.palletCount !== null) return l.palletCount;
@@ -174,7 +178,7 @@ export const palletsToBill = (
     return new Set(l.stockPallets).size;
   });
   const limit = consignment ?? typed + new Set(untyped.flatMap((l) => [...l.stockPallets])).size;
-  let over = counts.reduce((sum, n) => sum + n, 0) - limit;
+  let over = sumOf(counts) - limit;
   // Cheapest first, so a shared pallet is billed at the dearer price.
   const cheapest = lines
     .map((l, i) => ({ i, price: l.price ?? 0 }))
@@ -210,7 +214,7 @@ export const palletsOnLines = (
   lines: ReadonlyArray<Omit<PalletCountLine, "price">>,
   consignment: number | null,
 ): ReadonlyArray<LinePallets> => {
-  const typed = lines.reduce((sum, l) => sum + (l.palletCount ?? 0), 0);
+  const typed = typedPallets(lines);
   const alone = lines.filter((l) => l.palletCount === null).length === 1;
   const seen = new Set<number>();
   const counts = lines.map((l) => {
@@ -222,7 +226,7 @@ export const palletsOnLines = (
     for (const id of first) seen.add(id);
     return { count: first.length, shared: own.length - first.length };
   });
-  let over = consignment === null ? 0 : counts.reduce((sum, l) => sum + l.count, 0) - consignment;
+  let over = consignment === null ? 0 : sumOf(counts.map((l) => l.count)) - consignment;
   if (over < 0) {
     return counts.map((l, i) => (lines[i]!.palletCount === null ? { count: null, shared: 0 } : l));
   }

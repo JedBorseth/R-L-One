@@ -38,14 +38,16 @@ export type QuoteIntake = typeof QuoteIntake.Type;
 
 export const INTAKE_REPEAT_LABELS = { one_time: "One time", repeat: "Repeat" } as const;
 
+const sidesOf = ({ length, width, depth }: QuoteIntake) =>
+  [
+    ["L", length],
+    ["W", width],
+    ["D", depth],
+  ] as const;
+
 /** "12 × 10 × 8 in": the sides given, or null with none. */
 export const intakeSizeText = (intake: QuoteIntake): string | null => {
-  const sides = [
-    ["L", intake.length],
-    ["W", intake.width],
-    ["D", intake.depth],
-  ] as const;
-  const given = sides.filter(([, v]) => v !== undefined);
+  const given = sidesOf(intake).filter(([, v]) => v !== undefined);
   if (given.length === 0) return null;
   return given.length === 3 || (given.length === 2 && intake.depth === undefined)
     ? `${given.map(([, v]) => v).join(" × ")} in`
@@ -102,15 +104,10 @@ export const withIntake = <I extends BaseInputs>(
 ): I => {
   const own = inputs as unknown as Readonly<Record<string, unknown>>;
   const out: Record<string, unknown> = {};
-  const sides = [
-    ["L", intake.length],
-    ["W", intake.width],
-    ["D", intake.depth],
-  ] as const;
   // A box has its size on the quote itself, a custom quote under `dims`.
   const dims = own.dims as Readonly<Record<string, unknown>> | undefined;
   const sized: Record<string, unknown> = {};
-  for (const [key, value] of sides) {
+  for (const [key, value] of sidesOf(intake)) {
     if (value === undefined) continue;
     if (typeof own[key] === "number") out[key] = value;
     else if (key === "D" && typeof own.H === "number") out.H = value;

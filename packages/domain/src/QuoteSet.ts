@@ -9,14 +9,13 @@ import { ItemNo } from "./ItemNumber.ts";
  */
 
 /** What the customer is quoted: a price for each part, or one price for a whole set. */
-export const QuotePriceBy = Schema.Literals(["part", "set"]);
-export type QuotePriceBy = typeof QuotePriceBy.Type;
+const QuotePriceBy = Schema.Literals(["part", "set"]);
 
 /** The most parts a multi-part quote has: one for each letter. */
 export const MAX_SET_PARTS = 26;
 
 /** Its place in the set, 1 for part A. */
-export const PartSeq = Schema.Int.check(
+const PartSeq = Schema.Int.check(
   Schema.isGreaterThan(0),
   Schema.isLessThanOrEqualTo(MAX_SET_PARTS),
 );
@@ -27,7 +26,7 @@ const PerSet = Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqua
 export const partLetter = (seq: number): string => String.fromCharCode(64 + seq);
 
 /** A price of a part that goes to the customer. */
-export const SetPartPrice = Schema.Struct({
+const SetPartPrice = Schema.Struct({
   quantity: NonNegative,
   /** Null for staff without `prices.view`. */
   unitPrice: Schema.NullOr(Schema.Number),
@@ -97,20 +96,29 @@ export const setPartsProblem = (
 
 type PricedPart = Pick<QuoteSetPart, "seq" | "prices" | "perSet" | "includedIn">;
 
-const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
-/** Undefined when it has no price at that quantity, null when it may not be shown. */
-const priceAt = (part: PricedPart, quantity: number): number | null | undefined =>
-  part.prices.find((p) => near(p.quantity, quantity))?.unitPrice;
 /** As unit prices are kept: to a tenth of a cent. */
 const round3 = (v: number) => Math.round(Number((v * 1000).toPrecision(15))) / 1000;
 
-/** What `each` prices come to, each times its number; null while one is not known. */
-const total = (
-  each: ReadonlyArray<{ readonly price: number | null | undefined; readonly times: number }>,
-): number | null =>
-  each.some((e) => e.price === undefined || e.price === null)
-    ? null
-    : round3(each.reduce((sum, e) => sum + (e.price ?? 0) * e.times, 0));
+/**
+ * What the pieces `sets` sets take of each part come to for one piece of a part that takes `per`:
+ * null while a price is not known, and `missing` the parts (by `seq`) with none at that quantity.
+ */
+const priceOf = (
+  parts: ReadonlyArray<PricedPart>,
+  sets: number,
+  per = 1,
+  own: number | null = 0,
+): { readonly price: number | null; readonly missing: ReadonlyArray<number> } => {
+  const missing: Array<number> = [];
+  let sum = own;
+  for (const p of parts) {
+    const at = p.prices.find((b) => Math.abs(b.quantity - sets * p.perSet) < 0.005);
+    if (at === undefined) missing.push(p.seq);
+    const price = at?.unitPrice ?? null;
+    sum = sum === null || price === null ? null : sum + price * (p.perSet / per);
+  }
+  return { price: sum === null ? null : round3(sum), missing };
+};
 
 /** Every number of sets some part has a price for, smallest first. */
 const setCounts = (parts: ReadonlyArray<PricedPart>): ReadonlyArray<number> =>
@@ -122,7 +130,7 @@ const setCounts = (parts: ReadonlyArray<PricedPart>): ReadonlyArray<number> =>
     ),
   ].sort((a, b) => a - b);
 
-export interface SetPrice {
+interface SetPrice {
   /** How many sets. */
   readonly sets: number;
   /** One set, every part of it; null while a part has no price for this many. */
@@ -137,20 +145,9 @@ export interface SetPrice {
  * no price at that quantity leaves the set without one, and is named.
  */
 export const setPrices = (parts: ReadonlyArray<PricedPart>): ReadonlyArray<SetPrice> =>
-  setCounts(parts).map((sets) => {
-    const each = parts.map((p) => ({
-      seq: p.seq,
-      times: p.perSet,
-      price: priceAt(p, sets * p.perSet),
-    }));
-    return {
-      sets,
-      missing: each.filter((e) => e.price === undefined).map((e) => e.seq),
-      price: total(each),
-    };
-  });
+  setCounts(parts).map((sets) => ({ sets, ...priceOf(parts, sets) }));
 
-export interface PartPrice {
+interface PartPrice {
   readonly quantity: number;
   /** Per piece, with the parts included in it; null while one of those has no price. */
   readonly unitPrice: number | null;
@@ -171,17 +168,8 @@ export const partPrices = (
   if (!part || part.includedIn !== null) return [];
   const included = parts.filter((p) => p.includedIn === seq);
   return part.prices.map(({ quantity, unitPrice }) => {
-    const sets = quantity / part.perSet;
-    const extra = included.map((p) => ({
-      seq: p.seq,
-      price: priceAt(p, sets * p.perSet),
-      times: p.perSet / part.perSet,
-    }));
-    return {
-      quantity,
-      missing: extra.filter((e) => e.price === undefined).map((e) => e.seq),
-      unitPrice: total([{ price: unitPrice, times: 1 }, ...extra]),
-    };
+    const { price, missing } = priceOf(included, quantity / part.perSet, part.perSet, unitPrice);
+    return { quantity, missing, unitPrice: price };
   });
 };
 
