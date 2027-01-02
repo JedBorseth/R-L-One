@@ -27,12 +27,15 @@ const fixedTime = new Date(`${today}T18:00:00Z`);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch({ args: ["--disable-lcd-text", "--font-render-hinting=none", "--force-color-profile=srgb"] });
+const browser = await chromium.launch({ args: ["--disable-lcd-text", "--font-render-hinting=none", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1"] });
 const signIn = await browser.newContext();
 const res = await signIn.request.post(`${url}/api/test/sign-in`, { data: { email: "zz-crawl@rlpackaging.ca", roles: ["admin"] } });
 if (!res.ok()) throw new Error(`sign in: ${res.status()} ${await res.text()}`);
 const storageState = await signIn.storageState();
 await signIn.close();
+const cookie = storageState.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+/** Without the port, which differs between the two sites. */
+const portless = (s) => s.replace(/(localhost|127\.0\.0\.1):\d+/g, "$1");
 
 /** In the page: the DOM as one line per element or text, without what differs run to run. */
 const describe = () => {
@@ -44,11 +47,14 @@ const describe = () => {
   const clean = (s) => s.replace(/\/assets\/([\w.-]+?)-[\w-]{8}\./g, "/assets/$1.").replace(/(https?:\/\/localhost):\d+/g, "$1").replace(/blob:[^"\s]+/g, "blob:");
   const walk = (node, depth) => {
     if (node.nodeType === 3) { const t = node.textContent.replace(/\s+/g, " "); if (t.trim()) lines.push("  ".repeat(depth) + JSON.stringify(t)); return; }
-    if (node.nodeType !== 1 || skip.has(node.tagName)) return;
+    if (node.nodeType !== 1 || skip.has(node.tagName) || node.dataset?.slot === "scroll-area-scrollbar") return;
+    if (node.hasAttribute("data-sonner-toaster")) { for (const li of node.querySelectorAll("[data-sonner-toast]")) if (!li.seen && li.dataset.removed !== "true") lines.push(`${"  ".repeat(depth)}toast ${JSON.stringify(li.innerText.replace(/\s+/g, " ").trim())}`); return; }
     const attrs = [];
     for (const a of node.attributes) {
       let v = a.value;
       if (a.name === "class") v = [...new Set(v.split(/\s+/).filter(Boolean))].sort().join(" ");
+      else if (a.name === "style") v = node.style.cssText;
+      else if (a.name === "data-fit") { if (!ids.has(`fit ${v}`)) ids.set(`fit ${v}`, `fit${ids.size + 1}`); v = ids.get(`fit ${v}`); }
       else if (/^(id|for|name|href|aria-(labelledby|controls|describedby|owns|activedescendant)|data-radix-.*|list)$/.test(a.name)) v = idOf(v);
       // A button that isn't for saving a form, said or not.
       if (a.name === "type" && v === "button" && node.tagName === "BUTTON") continue;
@@ -63,6 +69,17 @@ const describe = () => {
   walk(document.body, 0);
   return lines.join("\n");
 };
+
+/** In the page: how long its text is, or -1 while it loads, goes to another page or has controls React hasn't taken over. */
+const stillness = () => {
+  const router = window.__TSR_ROUTER__?.state;
+  if (window.asking > 0 || (router && (router.isLoading || router.status === "pending"))) return -1;
+  if (document.querySelector('[aria-busy="true"], [data-slot="skeleton"]')) return -1;
+  for (const el of document.querySelectorAll("main button, main input, main a, [role=dialog] button")) if (!Object.keys(el).some((k) => k.startsWith("__react"))) return -1;
+  return document.body.innerHTML.length;
+};
+/** In the page: messages that were up before something is pressed are out of the picture. */
+const clearToasts = () => { for (const li of document.querySelectorAll("[data-sonner-toast]")) { li.seen = true; li.style.setProperty("display", "none", "important"); } };
 
 /** In the page: what can be pressed, each once by name within its section. */
 const pressables = (scope) => {
@@ -110,8 +127,11 @@ let states = 0, opens = 0; const spent = {}; const timed = async (k, f) => { con
 
 async function worker() {
   const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", timezoneId: "America/Vancouver", locale: "en-CA", acceptDownloads: true, serviceWorkers: "block", baseURL: url });
-  await context.addInitScript(() => { window.print = () => {}; window.open = () => null; });
-  await context.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname), (r) => r.abort());
+  await context.addInitScript(() => {
+    window.print = () => {}; window.open = () => null;
+    const real = window.fetch; window.asking = 0;
+    window.fetch = (...a) => { window.asking++; return real(...a).finally(() => setTimeout(() => window.asking--, 0)); };
+  });
   for (;;) {
     const unit = queue.shift();
     if (unit === undefined) { if (busy === 0) break; await new Promise((r) => setTimeout(r, 100)); continue; }
@@ -128,31 +148,36 @@ async function worker() {
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 300)); });
     page.on("dialog", (d) => d.accept().catch(() => {}));
     await page.clock.setFixedTime(fixedTime);
-    await page.route((u) => /^\/rpc\/?$/.test(u.pathname), async (r) => {
-      pending++; traffic++;
+    // Only the calls are held: with Playwright's own routing on, the browser caches nothing and compiles the app for every page.
+    let sink = calls;
+    const cdp = await context.newCDPSession(page);
+    cdp.on("Fetch.requestPaused", async ({ requestId, networkId, request }) => {
+      pending++; traffic++; const into = sink;
+      const reply = (status, type, body) => cdp.send("Fetch.fulfillRequest", { requestId, responseCode: status, responseHeaders: [{ name: "content-type", value: type }], body: Buffer.from(body).toString("base64") });
       try {
-        const raw = r.request().postData() ?? "";
+        const raw = request.postData ?? (request.hasPostData ? (await cdp.send("Network.getRequestPostData", { requestId: networkId })).postData : "");
         const lines = raw.trim().startsWith("[") ? JSON.parse(raw) : raw.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
         const blocked = lines.filter((m) => m._tag === "Request" && writes.has(m.tag));
         const rest = lines.filter((m) => !(m._tag === "Request" && writes.has(m.tag)));
-        for (const m of blocked) { const k = `WRITE ${m.tag} ${JSON.stringify(m.payload)}`; calls.set(k, (calls.get(k) ?? 0) + 1); }
+        for (const m of blocked) { const k = portless(`WRITE ${m.tag} ${JSON.stringify(m.payload)}`); into.set(k, (into.get(k) ?? 0) + 1); }
         const fake = blocked.map((m) => JSON.stringify({ _tag: "Exit", requestId: m.id, exit: { _tag: "Failure", cause: [{ _tag: "Die", defect: { name: "Error", message: "Something went wrong on the server." } }] } }));
-        if (!rest.some((m) => m._tag === "Request")) return await r.fulfill({ status: 200, contentType: "application/ndjson", body: `${fake.join("\n")}\n` });
-        const answer = await r.fetch({ postData: rest.length === 1 && !raw.includes("\n") ? raw : `${rest.map((m) => JSON.stringify(m)).join("\n")}\n` });
+        if (!rest.some((m) => m._tag === "Request")) return await reply(200, "application/ndjson", `${fake.join("\n")}\n`);
+        const answer = await fetch(request.url, { method: request.method, headers: { ...request.headers, cookie }, body: rest.length === 1 && !raw.includes("\n") ? raw : `${rest.map((m) => JSON.stringify(m)).join("\n")}\n` });
         const body = await answer.text();
         const byId = new Map(rest.filter((m) => m._tag === "Request").map((m) => [String(m.id), m]));
         for (const m of body.trim().startsWith("[") ? JSON.parse(body) : body.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))) {
           const q = byId.get(String(m.requestId));
-          if (q && m._tag === "Exit") calls.set(`${q.tag} ${JSON.stringify(q.payload)}`, JSON.stringify(m.exit));
+          if (q && m._tag === "Exit") into.set(portless(`${q.tag} ${JSON.stringify(q.payload)}`), portless(JSON.stringify(m.exit)));
         }
-        await r.fulfill({ response: answer, body: fake.length ? `${body.trimEnd()}\n${fake.join("\n")}\n` : body });
-      } catch { await r.abort().catch(() => {}); } finally { pending--; }
+        await reply(answer.status, answer.headers.get("content-type") ?? "application/ndjson", fake.length ? `${body.trimEnd()}\n${fake.join("\n")}\n` : body);
+      } catch { await cdp.send("Fetch.failRequest", { requestId, errorReason: "Aborted" }).catch(() => {}); } finally { pending--; }
     });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `${url}/rpc*` }] });
     const settle = async (max = 25000) => {
       const end = Date.now() + max;
       let quiet = 0, last = -1;
       while (Date.now() < end) {
-        const size = await page.evaluate(() => document.querySelector('[aria-busy="true"], [data-slot="skeleton"]') ? -1 : document.body.innerHTML.length).catch(() => -1);
+        const size = await page.evaluate(stillness).catch(() => -1);
         if (pending === 0 && files <= 0 && size >= 0 && size === last) { if (++quiet >= 2) return; } else quiet = 0;
         last = size;
         await page.waitForTimeout(50);
@@ -169,7 +194,16 @@ async function worker() {
       if (tab !== undefined) { await page.locator(SELECTOR).nth(0).waitFor(); await press(tab); }
     });
     const main = () => page.locator('main, [data-slot="sidebar-inset"]').first();
-    const press = (p) => timed("press", async () => { await main().locator(SELECTOR).nth(p.index).click({ timeout: 2500 }); await settle(8000); });
+    /** Does something and waits. What the page then asked for counts as this page's, unless it went to another. */
+    const act = async (does, max) => {
+      await page.evaluate(clearToasts);
+      const from = new URL(page.url()).pathname, asked = (sink = new Map());
+      try { await does(); await settle(max); } finally {
+        sink = calls;
+        if (new URL(page.url()).pathname === from) for (const [k, v] of asked) calls.set(k, typeof v === "number" ? (calls.get(k) ?? 0) + v : v);
+      }
+    };
+    const press = (p) => timed("press", () => act(() => main().locator(SELECTOR).nth(p.index).click({ timeout: 2500 }), 8000));
     const taken = (names[slug] ??= new Set());
     const snap = (state) => timed("snap", async () => {
       let name = `${slug}__${state}`.replace(/[^\w#|]+/g, "-").replace(/[#|]+/g, "_").slice(0, 180);
@@ -193,10 +227,10 @@ async function worker() {
       const box = page.locator('[role="dialog"]:not([data-state=closed]),[role="alertdialog"]:not([data-state=closed])').last();
       if (!(await box.count())) return;
       for (const p of (await page.evaluate(pressables, "overlay")).filter((x) => x.kind === "combobox").slice(0, 8)) {
-        try { await box.locator(SELECTOR).nth(p.index).click({ timeout: 1200 }); await settle(1200); await snap(`${state}__${p.key}`); await page.keyboard.press("Escape"); await page.waitForTimeout(50); } catch { errors.push(`could not open ${state} ${p.key}`); }
+        try { await act(() => box.locator(SELECTOR).nth(p.index).click({ timeout: 1200 }), 1200); await snap(`${state}__${p.key}`); await page.keyboard.press("Escape"); await page.waitForTimeout(50); } catch { errors.push(`could not open ${state} ${p.key}`); }
       }
       const save = box.locator('button[type="submit"]:not([disabled]), [data-slot$="-footer"] button[data-variant="default"]:not([disabled]), [data-slot$="-footer"] button[data-variant="destructive"]:not([disabled])').last();
-      if (await save.count()) { try { await save.click({ timeout: 1200 }); await settle(2500); await snap(`${state}__saved`); } catch { /* covered by something */ } }
+      if (await save.count()) { try { await act(() => save.click({ timeout: 1200 }), 2500); await snap(`${state}__saved`); } catch { /* covered by something */ } }
     };
     try {
       if (unit.list === undefined) {
@@ -225,8 +259,9 @@ async function worker() {
               if (!(await item.count())) { await closeAll(); await press(p).catch(() => {}); }
               const label = ((await item.textContent().catch(() => "")) ?? "").trim().slice(0, 40);
               if (/sign out|print/i.test(label) || (await item.getAttribute("aria-disabled").catch(() => null)) === "true") continue;
-              try { await item.click({ timeout: 1200 }); } catch { continue; }
-              await settle(3000);
+              // A link says where it goes in the menu's own picture, and that page is opened on its own.
+              if ((await item.getAttribute("href").catch(() => null))?.startsWith("/")) continue;
+              try { await act(() => item.click({ timeout: 1200 }), 3000); } catch { continue; }
               await snap(`${state}__${label}`);
               if (new URL(page.url()).pathname !== new URL(before).pathname) await open(tab);
               else { await inDialog(`${state}__${label}`); if (!(await closeAll())) await open(tab); }
