@@ -1,6 +1,8 @@
-import { blanksOnSheet } from "./BoardDecision.ts";
 import { partitionsOnSheet } from "./PartitionSheets.ts";
 import { type JobBoardLayout, withOverage } from "./Production.ts";
+import { gradeLabel } from "./quoting/board.ts";
+import { parseStockGrade, stockGradeKey } from "./quoting/stock-grades.ts";
+import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /** Across the deckle and down the chop. Null when not known. */
 export interface SheetSize16ths {
@@ -105,3 +107,64 @@ export const jobSheetsOf = (
   boardRequiredQty: number,
   pct: number,
 ): number => sheets / sheetsPerJobSheet(use, boardRequiredQty, pct);
+
+/**
+ * Blanks of one size on a sheet (any one unit), as the stock-sheet hint and the quote's stock
+ * sheets lay them out: `up` a sheet, turned when `rotate` allows it and that fits more; `across`
+ * the deckle and `down` the chop are for the blank unturned. `usedPct` is the % of the sheet's area
+ * the `up` blanks take (100 less the quote's trim %). Both are 0 when a blank does not fit, and
+ * come from the one layout, so they always agree.
+ */
+export const blanksOnSheet = (
+  blankW: number,
+  blankL: number,
+  sheetW: number,
+  sheetL: number,
+  rotate: boolean,
+): {
+  readonly up: number;
+  readonly across: number;
+  readonly down: number;
+  readonly turned: boolean;
+  readonly usedPct: number;
+} => {
+  const fit = stockSheetFit(sheetW, sheetL, [{ w: blankW, l: blankL }], rotate);
+  const up = fit.up ?? 0;
+  const across = blankW > 0 ? Math.floor(sheetW / blankW + 1e-9) : 0;
+  const down = blankL > 0 ? Math.floor(sheetL / blankL + 1e-9) : 0;
+  return {
+    up,
+    across,
+    down,
+    turned: up > across * down,
+    usedPct: up > 0 ? Math.min(100, Math.max(0, 100 - fit.trimPct)) : 0,
+  };
+};
+
+export interface BoardGradeText {
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}
+
+/**
+ * In words for the picker ("44 ECT, not 32 ECT", "B flute, not C", "white, not kraft"); empty when
+ * it is the same board. A grade either side cannot read is compared as text.
+ */
+export const boardDifferences = (item: BoardGradeText, sheet: BoardGradeText): Array<string> => {
+  const a = parseStockGrade(item.grade, item.fluteCode);
+  const b = parseStockGrade(sheet.grade, sheet.fluteCode);
+  if (a === null || b === null) {
+    const norm = (g: BoardGradeText) =>
+      `${stockGradeKey(g.grade)}|${(g.fluteCode ?? "").trim().toUpperCase()}`;
+    return norm(item) === norm(sheet) ? [] : [`${sheet.grade.trim()}, not ${item.grade.trim()}`];
+  }
+  const out: Array<string> = [];
+  if (a.grade !== b.grade) out.push(`${gradeLabel(b.grade)}, not ${gradeLabel(a.grade)}`);
+  if (a.flute !== null && b.flute !== null && a.flute !== b.flute) {
+    out.push(`${b.flute} flute, not ${a.flute}`);
+  } else if (a.flute !== null && b.flute === null) {
+    out.push(`flute not known, item is ${a.flute}`);
+  }
+  if (a.liner !== b.liner) out.push(`${b.liner}, not ${a.liner}`);
+  return out;
+};
