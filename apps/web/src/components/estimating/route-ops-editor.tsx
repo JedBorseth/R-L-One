@@ -137,6 +137,12 @@ export function routeToSave(
 
 const numberValue = (value: string) => (value === "" ? undefined : Number(value));
 
+const iconButton = (label: string, icon: ReactNode, onClick: () => void, disabled?: boolean) => (
+  <Button variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
+    {icon}
+  </Button>
+);
+
 /** Edits a style's or a spec's route. `onSave` answers the server's refusal, or null when saved. */
 export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   route,
@@ -337,32 +343,21 @@ export function RouteOpsEditor<O extends RouteOp = RouteOp>({
                   })}
                   {numberBox("operators", "operators", machine?.operators)}
                   <TableCell className="whitespace-nowrap">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Move step ${i + 1} up`}
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Move step ${i + 1} down`}
-                      disabled={i === rows.length - 1}
-                      onClick={() => move(i, 1)}
-                    >
-                      <ArrowDownIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove step ${i + 1}`}
-                      onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
-                    >
-                      <Trash2Icon />
-                    </Button>
+                    {iconButton(
+                      `Move step ${i + 1} up`,
+                      <ArrowUpIcon />,
+                      () => move(i, -1),
+                      i === 0,
+                    )}
+                    {iconButton(
+                      `Move step ${i + 1} down`,
+                      <ArrowDownIcon />,
+                      () => move(i, 1),
+                      i === rows.length - 1,
+                    )}
+                    {iconButton(`Remove step ${i + 1}`, <Trash2Icon />, () =>
+                      setRows((current) => current.filter((r) => r.key !== row.key)),
+                    )}
                   </TableCell>
                 </TableRow>
               );
