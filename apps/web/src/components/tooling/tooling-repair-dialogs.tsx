@@ -1,7 +1,7 @@
 import type { Tooling } from "@rl-one/domain";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { Refusal } from "@/components/refusal";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,14 +9,7 @@ import { type Save, useSave } from "@/lib/use-save";
 import { flagToolingRepairAtom, markToolingRepairedAtom, toolingKey } from "@/rpc/tooling";
 import { type RepairTarget, toolName } from "./tooling-repair";
 
-/** Props of a dialog about one tool. */
-export interface ToolDialogProps<T> {
-  /** `null` closes the dialog. */
-  readonly tool: T | null;
-  readonly onClose: () => void;
-}
-
-/** A dialog's form that asks for a note about a tool; `onSave` is given it trimmed. */
+/** `onSave` is given the note trimmed. */
 export function NoteForm({
   title,
   about,
@@ -69,14 +62,7 @@ export function NoteForm({
   );
 }
 
-/** Flag a die or plate set as needing repair, or change what the flag says is wrong. */
-export function FlagRepairDialog({ tool, onClose }: ToolDialogProps<Tooling>) {
-  return (
-    <DialogFor on={tool} onClose={onClose} className="sm:max-w-[440px]">
-      {(chosen) => <FlagBody tool={chosen} onDone={onClose} />}
-    </DialogFor>
-  );
-}
+export const FlagRepairDialog = dialogAbout("tool", "sm:max-w-[440px]", FlagBody);
 
 function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: () => void }) {
   const save = useSave(flagToolingRepairAtom, [toolingKey]);
@@ -105,14 +91,7 @@ function FlagBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: (
   );
 }
 
-/** Clear a tool's repair flag: it is fixed. */
-export function RepairedDialog({ tool, onClose }: ToolDialogProps<RepairTarget>) {
-  return (
-    <DialogFor on={tool} onClose={onClose} className="sm:max-w-[440px]">
-      {(chosen) => <RepairedBody tool={chosen} onDone={onClose} />}
-    </DialogFor>
-  );
-}
+export const RepairedDialog = dialogAbout("tool", "sm:max-w-[440px]", RepairedBody);
 
 function RepairedBody({
   tool,

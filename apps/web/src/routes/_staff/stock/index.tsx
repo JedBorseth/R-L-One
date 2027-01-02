@@ -27,7 +27,6 @@ import { PageFigures } from "@/components/app/page-figures";
 import { RankChart } from "@/components/charts/charts";
 import {
   DataTable,
-  DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
@@ -37,6 +36,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import type { FitPriority } from "@/components/data-table/fit";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { titled } from "@/components/data-table/titled";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
@@ -97,16 +97,11 @@ const WarehouseUseDialog = openedLater(() =>
   import("@/components/stock/warehouse-use-dialog").then((m) => m.WarehouseUseDialog),
 );
 
-/**
- * The tabs: every kind of stock, each kind in the stock team's order, then the parts used in
- * our warehouse (any kind, marked on the part).
- */
 const tabs = ["all", ...stockCategories, "warehouseUse"] as const;
 type Tab = (typeof tabs)[number];
 const tabLabel = (tab: Tab) =>
   tab === "all" ? "All" : tab === "warehouseUse" ? "Warehouse use" : categoryLabels[tab];
 
-/** `type`: the tab, one kind of stock (`stockCategories`) or `warehouseUse`; none = all. */
 const typeSearch = searchParams({ type: literal([...stockCategories, "warehouseUse"] as const) });
 
 export const Route = createFileRoute("/_staff/stock/")({
@@ -117,7 +112,9 @@ export const Route = createFileRoute("/_staff/stock/")({
   component: StockPage,
 });
 
-/** The dialogs the header's buttons open: the page holds them and the screen under it shows them. */
+/**
+ * The dialogs the header's buttons open: the page holds them and the screen under it shows them.
+ */
 interface HeaderDialogs {
   readonly adjusting: { readonly part: StockRow | null } | null;
   readonly setAdjusting: (adjusting: { readonly part: StockRow | null } | null) => void;
@@ -126,10 +123,8 @@ interface HeaderDialogs {
 }
 
 function StockPage() {
-  // The header is drawn once, here, and stays while the screen takes the skeleton's place. When
-  // the skeleton and the screen each drew their own, the links were swapped for new ones as the
-  // page started up: a press on Board inventory or Valuation and minimums that began on the old
-  // link and ended on the new one was not a click, and went nowhere.
+  // Drawn once, here: when the skeleton and the screen each drew their own, a press that began on
+  // the old link and ended on the new one went nowhere.
   const [adjusting, setAdjusting] = useState<HeaderDialogs["adjusting"]>(null);
   const [partForm, setPartForm] = useState<PartFormMode | null>(null);
   return (
@@ -172,7 +167,6 @@ function StockPage() {
   );
 }
 
-/** New part and Adjust stock, for those who may. Each waits until it is given something to do. */
 function HeaderButtons({
   onAdjust,
   onNewPart,
@@ -237,10 +231,8 @@ const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
 const quantityCell = (value: number) =>
   value === 0 ? <span className="text-muted-foreground/60">—</span> : formatNumber(value);
 
-/** A board part's sheet size, "48 × 80 in". */
 const sizeOf = (row: StockRow) => boardSize(row.partNo, row.part.deckle16ths, row.part.chop16ths);
 
-/** All a part is found by: its number, size, grade and description, and whose it is. */
 const rowText = (row: StockRow) =>
   [
     row.partNo,
@@ -258,11 +250,6 @@ const rowText = (row: StockRow) =>
 const stockCell = (row: StockRow, value: number) =>
   isRoll(row.part) ? <RollTons lbs={value} spec={row.part} /> : quantityCell(value);
 
-/** What a roll part has on hand in the units the floor and costing use; null for other parts. */
-const rollOnHand = ({ part, physical }: StockRow) =>
-  isRoll(part) ? rollFigures(physical, part.rollWidthIn, part.lbPerMsf) : null;
-
-/** A column of figures, at the right: `show` is given the row and its figure. */
 const figure = (
   id: string,
   title: string,
@@ -272,61 +259,66 @@ const figure = (
 ) =>
   columnHelper.accessor(value, {
     id,
-    header: ({ column }) => <DataTableColumnHeader column={column} title={title} />,
     cell: (info) => show(info.row.original, info.getValue()),
-    meta: { label: title, align: "right", ...meta },
+    ...titled(title, { align: "right", ...meta }),
   });
+
+/** Nothing for parts that aren't rolls. */
+const rollFigure = (id: string, title: string, unit: "lbs" | "msf" | "linFt") =>
+  figure(
+    id,
+    title,
+    ({ part, physical }) =>
+      isRoll(part) ? rollFigures(physical, part.rollWidthIn, part.lbPerMsf)[unit] : 0,
+    (_, n) => quantityCell(unit === "linFt" ? Math.round(n) : n),
+    { priority: 3, label: `${title} on hand` },
+  );
 
 const quiet = (shown: ReactNode) => <span className="text-muted-foreground">{shown}</span>;
 
 const columns = columnHelper.columns([
   columnHelper.accessor("partNo", {
     id: "part",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    ...titled("Part"),
     cell: (info) => (
       <span data-whole="">
         <Code>{info.getValue()}</Code>
       </span>
     ),
     enableHiding: false,
-    meta: { label: "Part" },
   }),
   columnHelper.accessor((r) => sizeOf(r) ?? "", {
     id: "size",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Size (W × L)" />,
+    ...titled("Size (W × L)", { label: "Size" }),
     cell: (info) => (
       <span className="font-medium tabular">{info.getValue() || quantityCell(0)}</span>
     ),
     sortFn: "alphanumeric",
-    meta: { label: "Size" },
   }),
   columnHelper.accessor("description", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    ...titled("Description", { cellClassName: "w-full" }),
     cell: (info) => (
       <OneLine fill className="text-muted-foreground">
         {info.getValue() || "No description"}
       </OneLine>
     ),
-    meta: { label: "Description", cellClassName: "w-full" },
   }),
   columnHelper.accessor("category", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    ...titled("Type", { facet: { options: categoryOptions } }),
     cell: (info) => <OneLine className="max-w-36">{categoryLabels[info.getValue()]}</OneLine>,
     filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: categoryOptions } },
   }),
   columnHelper.accessor((r) => r.grade ?? "", {
     id: "grade",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Grade" />,
+    ...titled("Grade", { priority: 3 }),
     cell: (info) => quiet(info.getValue() || quantityCell(0)),
-    meta: { priority: 3, label: "Grade" },
   }),
   columnHelper.accessor((r) => r.customerName ?? r.customerCode, {
     id: "customer",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    ...titled("Customer", { priority: 2, facet: {} }),
     cell: (info) => {
       const name = info.getValue();
-      if (!name) return <span className="text-muted-foreground/60">—</span>;
+      if (!name) return quantityCell(0);
       return (
         <span
           data-whole=""
@@ -338,10 +330,9 @@ const columns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { priority: 2, label: "Customer", facet: {} },
   }),
   columnHelper.accessor("level", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    ...titled("Status", { facet: { options: levelOptions } }),
     cell: (info) => {
       const level = info.getValue();
       return level === "ok" ? (
@@ -353,7 +344,6 @@ const columns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Status", facet: { options: levelOptions } },
   }),
   figure(
     "physical",
@@ -361,41 +351,15 @@ const columns = columnHelper.columns([
     (r) => r.physical,
     (r, n) => <span className="font-medium">{stockCell(r, n)}</span>,
   ),
-  figure(
-    "onHandLb",
-    "Pounds",
-    (r) => rollOnHand(r)?.lbs ?? 0,
-    (_, n) => quantityCell(n),
-    {
-      priority: 3,
-      label: "Pounds on hand",
-    },
-  ),
-  figure(
-    "onHandMsf",
-    "MSF",
-    (r) => rollOnHand(r)?.msf ?? 0,
-    (_, n) => quantityCell(n),
-    {
-      priority: 3,
-      label: "MSF on hand",
-    },
-  ),
-  figure(
-    "onHandLinFt",
-    "Linear ft",
-    (r) => rollOnHand(r)?.linFt ?? 0,
-    (_, n) => quantityCell(Math.round(n)),
-    { priority: 3, label: "Linear ft on hand" },
-  ),
+  rollFigure("onHandLb", "Pounds", "lbs"),
+  rollFigure("onHandMsf", "MSF", "msf"),
+  rollFigure("onHandLinFt", "Linear ft", "linFt"),
   figure(
     "allocated",
     "Allocated",
     (r) => r.allocated,
     (r, n) => quiet(stockCell(r, n)),
-    {
-      priority: 2,
-    },
+    { priority: 2 },
   ),
   figure(
     "free",
@@ -412,14 +376,10 @@ const columns = columnHelper.columns([
     "Min",
     (r) => r.minStock,
     (r, n) => quiet(stockCell(r, n)),
-    {
-      priority: "phone",
-      label: "Minimum",
-    },
+    { priority: "phone", label: "Minimum" },
   ),
 ]);
 
-/** Only for staff who can see costs. */
 const costColumns = columnHelper.columns([
   figure(
     "unitValue",
@@ -464,8 +424,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   const valuation = loaded(valuationResult);
   const customers = loaded(customersResult);
 
-  // One row a part for the figures, the sheet and the adjust dialog; the list splits a part's
-  // overrun from the rest of its stock.
+  // One row a part here; the list splits a part's overrun from the rest of its stock.
   const partRows = useMemo(
     () => (parts ? buildPartRows(parts, valuation, customers) : undefined),
     [parts, valuation, customers],
@@ -478,16 +437,10 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   const tab: Tab = search.type ?? "all";
   const navigate = Route.useNavigate();
   const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        tabs.map((t) => [t, rows?.filter((r) => isIn(t, r)).length ?? 0]),
-      ) as Record<Tab, number>,
+    () => new Map(tabs.map((t) => [t, rows?.filter((r) => isIn(t, r)).length ?? 0])),
     [rows],
   );
-  const visible = useMemo(
-    () => (tab === "all" ? rows : rows?.filter((r) => isIn(tab, r))),
-    [rows, tab],
-  );
+  const visible = useMemo(() => rows?.filter((r) => isIn(tab, r)), [rows, tab]);
 
   // A column none of the tab's parts fill in only takes room from the others.
   const shownColumns = useMemo(() => {
@@ -505,9 +458,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
     columns: shownColumns,
     getRowId: (r) => r.key,
     searchText: rowText,
-    initialState: {
-      sorting: [{ id: showCosts ? "value" : "physical", desc: true }],
-    },
+    initialState: { sorting: [{ id: showCosts ? "value" : "physical", desc: true }] },
   });
 
   const [openPartId, setOpenPartId] = useState<number | null>(null);
@@ -544,7 +495,6 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
             .onSuccess(() => (
               <>
                 <ListHead className="space-y-3">
-                  {/* The kinds of stock wrap onto a second row on a narrow screen. */}
                   <div>
                     <Tabs
                       value={tab}
@@ -570,7 +520,7 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
                           >
                             {tabLabel(t)}
                             <span className="text-muted-foreground font-mono text-[11px] tabular">
-                              {formatInteger(counts[t])}
+                              {formatInteger(counts.get(t) ?? 0)}
                             </span>
                           </TabsTrigger>
                         ))}
@@ -645,7 +595,6 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
   );
 }
 
-/** The tiles, the Below minimum list and the top parts. The pallets and minimums are read here only. */
 function StockFigures({
   rows,
   showCosts,
@@ -654,9 +603,7 @@ function StockFigures({
   onSelectPart,
 }: {
   readonly rows: ReadonlyArray<StockRow> | undefined;
-  /** False for staff who can't see costs: no stock value and no top parts. */
   readonly showCosts: boolean;
-  /** Undefined until the valuation loads. */
   readonly valuation: StockValuation | undefined;
   readonly onShowBelowMinimum: () => void;
   readonly onSelectPart: (partId: number) => void;
@@ -664,15 +611,90 @@ function StockFigures({
   const minimumResult = useAtomValue(minimumStockAtom);
   const pallets = loaded(useAtomValue(openPalletCountsAtom));
   const minimum = loaded(minimumResult)?.filter(isBelowMinimum);
+  // By the date on each document to the end of today, as the valuation reports count it.
+  const stockValue = valuation?.dayEnd;
+  const unitsOf = (figure: "physical" | "allocated") =>
+    rows?.reduce((sum, r) => sum + Math.max(0, r[figure]), 0) ?? 0;
+  const physical = unitsOf("physical");
+  const allocated = unitsOf("allocated");
+  const free = Math.max(0, physical - allocated);
+  const freeShare = physical > 0 ? free / physical : undefined;
+
   return (
     <>
-      <StockStats
-        rows={rows}
-        showValue={showCosts}
-        valuation={valuation}
-        belowMinimum={minimum}
-        pallets={pallets}
-      />
+      <div
+        className={cn("grid gap-4 sm:grid-cols-2", showCosts ? "xl:grid-cols-4" : "xl:grid-cols-3")}
+      >
+        {showCosts && (
+          <StatCard
+            label="Stock value"
+            icon={CoinsIcon}
+            value={
+              stockValue === undefined ? (
+                <ValueSkeleton />
+              ) : stockValue.value === 0 && stockValue.noCostLines > 0 ? (
+                "Not costed"
+              ) : (
+                formatMoneyCompact(stockValue.value)
+              )
+            }
+            footer={
+              valuation === undefined || stockValue === undefined ? undefined : (
+                <Link
+                  to="/stock/valuation"
+                  search={stockValue.noCostLines > 0 ? { noCost: true } : {}}
+                  className={cn(
+                    "underline-offset-4 hover:underline",
+                    stockValue.noCostLines > 0 && "text-warning-ink",
+                  )}
+                >
+                  As at {date(valuation.asAt)}
+                  {stockValue.noCostLines > 0 &&
+                    ` · ${formatInteger(stockValue.noCostLines)} ${stockValue.noCostLines === 1 ? "part has" : "parts have"} no cost`}
+                </Link>
+              )
+            }
+          />
+        )}
+        <StatCard
+          label="Below minimum"
+          icon={AlertTriangleIcon}
+          value={minimum === undefined ? <ValueSkeleton /> : formatInteger(minimum.length)}
+          footer={
+            minimum === undefined ? undefined : minimum.length === 0 ? (
+              <StatusBadge tone="success">All parts covered</StatusBadge>
+            ) : (
+              <span>
+                Short by{" "}
+                <span className="text-foreground font-medium tabular">
+                  {formatInteger(minimum.reduce((s, l) => s + l.shortfall, 0))}
+                </span>{" "}
+                units
+              </span>
+            )
+          }
+        />
+        <StatCard
+          label="Pallets on hand"
+          icon={LayersIcon}
+          value={pallets === undefined ? <ValueSkeleton /> : formatInteger(pallets.open)}
+          footer={pallets && `${formatInteger(pallets.allocated)} allocated to jobs`}
+        />
+        <StatCard
+          label="Free stock"
+          icon={PackageIcon}
+          value={
+            rows === undefined ? (
+              <ValueSkeleton />
+            ) : freeShare === undefined ? (
+              "—"
+            ) : (
+              formatPercent(freeShare)
+            )
+          }
+          footer={rows && <FreeAllocatedBar free={free} allocated={allocated} />}
+        />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Panel
@@ -707,107 +729,6 @@ function StockFigures({
   );
 }
 
-function StockStats({
-  rows,
-  showValue,
-  valuation,
-  belowMinimum,
-  pallets,
-}: {
-  readonly rows: ReadonlyArray<StockRow> | undefined;
-  /** False for staff who can't see costs: no stock value tile. */
-  readonly showValue: boolean;
-  readonly valuation: StockValuation | undefined;
-  readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
-  readonly pallets: { readonly open: number; readonly allocated: number } | undefined;
-}) {
-  // By the date on each document to the end of today, as the valuation reports count it.
-  const stockValue = valuation?.dayEnd;
-  const unitsOf = (figure: "physical" | "allocated") =>
-    rows?.reduce((sum, r) => sum + Math.max(0, r[figure]), 0) ?? 0;
-  const physical = unitsOf("physical");
-  const allocated = unitsOf("allocated");
-  const free = Math.max(0, physical - allocated);
-  const freeShare = physical > 0 ? free / physical : undefined;
-
-  return (
-    <div
-      className={cn("grid gap-4 sm:grid-cols-2", showValue ? "xl:grid-cols-4" : "xl:grid-cols-3")}
-    >
-      {showValue && (
-        <StatCard
-          label="Stock value"
-          icon={CoinsIcon}
-          value={
-            stockValue === undefined ? (
-              <ValueSkeleton />
-            ) : stockValue.value === 0 && stockValue.noCostLines > 0 ? (
-              "Not costed"
-            ) : (
-              formatMoneyCompact(stockValue.value)
-            )
-          }
-          footer={
-            valuation === undefined || stockValue === undefined ? undefined : (
-              <Link
-                to="/stock/valuation"
-                search={stockValue.noCostLines > 0 ? { noCost: true } : {}}
-                className={cn(
-                  "underline-offset-4 hover:underline",
-                  stockValue.noCostLines > 0 && "text-warning-ink",
-                )}
-              >
-                As at {date(valuation.asAt)}
-                {stockValue.noCostLines > 0 &&
-                  ` · ${formatInteger(stockValue.noCostLines)} ${stockValue.noCostLines === 1 ? "part has" : "parts have"} no cost`}
-              </Link>
-            )
-          }
-        />
-      )}
-      <StatCard
-        label="Below minimum"
-        icon={AlertTriangleIcon}
-        value={belowMinimum === undefined ? <ValueSkeleton /> : formatInteger(belowMinimum.length)}
-        footer={
-          belowMinimum === undefined ? undefined : belowMinimum.length === 0 ? (
-            <StatusBadge tone="success">All parts covered</StatusBadge>
-          ) : (
-            <span>
-              Short by{" "}
-              <span className="text-foreground font-medium tabular">
-                {formatInteger(belowMinimum.reduce((s, l) => s + l.shortfall, 0))}
-              </span>{" "}
-              units
-            </span>
-          )
-        }
-      />
-      <StatCard
-        label="Pallets on hand"
-        icon={LayersIcon}
-        value={pallets === undefined ? <ValueSkeleton /> : formatInteger(pallets.open)}
-        footer={pallets && `${formatInteger(pallets.allocated)} allocated to jobs`}
-      />
-      <StatCard
-        label="Free stock"
-        icon={PackageIcon}
-        value={
-          rows === undefined ? (
-            <ValueSkeleton />
-          ) : freeShare === undefined ? (
-            "—"
-          ) : (
-            formatPercent(freeShare)
-          )
-        }
-        footer={rows && <FreeAllocatedBar free={free} allocated={allocated} />}
-      />
-    </div>
-  );
-}
-
-/** Free vs allocated units as one bar with a two-entry legend. */
 function FreeAllocatedBar({ free, allocated }: { free: number; allocated: number }) {
   const total = free + allocated;
   const freePct = total > 0 ? (free / total) * 100 : 0;

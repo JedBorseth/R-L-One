@@ -14,9 +14,9 @@ import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PurchaseOrderLink, SpecLink } from "@/components/links";
-import { OneLine } from "@/components/one-line";
 import { Difference } from "@/components/purchasing/tooling-po";
 import { QueryView } from "@/components/query-view";
+import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { StatusBadge, statusText } from "@/components/status-badge";
 import { ToolingGaps } from "@/components/tooling/tooling-gaps";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { date, formatDate, formatMoney, label, qty, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom, toolingSettingsAtom } from "@/rpc/tooling";
+import { cutAt } from "./columns";
 import { kindName } from "./kind-name";
 import { PlateInksDialog } from "./plate-inks-dialog";
 import { ToolingFilesButton } from "./tooling-files";
@@ -39,7 +40,7 @@ const RetireToolingDialog = openedLater(() =>
   import("./tooling-dialogs").then((m) => m.RetireToolingDialog),
 );
 
-/** The "Not used in" choices, in months, besides how long we keep them (Setup > Die types). */
+/** In months, besides how long we keep them (Setup > Die types). */
 const unusedChoices = [6, 12, 24, 36, 60];
 
 /** "18 months", "2 years". */
@@ -54,10 +55,7 @@ const typedSizes = (typed: string): ReadonlyArray<number> | null => {
 
 const conditionFilter = toolingConditions.map((c) => [c, label(c)] as const);
 
-/**
- * The first item that names a tool as a link, and how many more there are: the count opens the
- * Files dialog, which lists them all.
- */
+/** The first item that names a tool, and how many more; the count opens the Files dialog. */
 function Items({ tool, onAll }: { readonly tool: Tooling; readonly onAll: () => void }) {
   const [first] = tool.specs;
   if (first === undefined) return <span className="text-muted-foreground">—</span>;
@@ -84,12 +82,11 @@ function Items({ tool, onAll }: { readonly tool: Tooling; readonly onAll: () => 
   );
 }
 
-/** What a tool's items say of one thing (their customer, style, board): each different answer once. */
+/** Each different answer once. */
 const ofItems = (tool: Tooling, what: (spec: ToolingSpecUse) => string | null) => [
   ...new Set(tool.specs.map(what).filter((v): v is string => Boolean(v))),
 ];
 
-/** One of them, and how many others, all in the title. */
 function OfItems({ values }: { readonly values: ReadonlyArray<string> }) {
   const [first] = values;
   if (first === undefined) return <span className="text-muted-foreground">—</span>;
@@ -103,7 +100,6 @@ function OfItems({ values }: { readonly values: ReadonlyArray<string> }) {
   );
 }
 
-/** A column of what a tool's items say of one thing. */
 const ofItemsColumn = (
   header: string,
   priority: 2 | 3,
@@ -116,10 +112,20 @@ const ofItemsColumn = (
   priority,
 });
 
-/** The tooling PO lines a tool was bought on, latest first, without those cancelled. */
+const sizeColumn = (
+  header: string,
+  sides: (tool: Tooling) => readonly [number, number],
+): Column<Tooling> => ({
+  header,
+  cell: (t) => sizeInches(sides(t)) || "—",
+  sort: (t) => sides(t)[0] * 100_000 + sides(t)[1] || null,
+  csv: (t) => sizeInches(sides(t)),
+  priority: 1,
+});
+
+/** Latest first, without those cancelled. */
 const boughtOn = (tool: Tooling) => tool.purchases.filter((p) => p.status !== "cancelled");
 
-/** The tooling PO a tool was last bought on, whether it is still to come, and how many more. */
 function BoughtOn({ tool }: { readonly tool: Tooling }) {
   const seesPos = useAccess().canCall("getPurchaseOrder");
   const live = boughtOn(tool);
@@ -138,10 +144,7 @@ function BoughtOn({ tool }: { readonly tool: Tooling }) {
   );
 }
 
-/**
- * The Files dialog with the list's latest copy of its tool. It stands outside the list, so a
- * search landing or the list reloading never closes it over what is being typed.
- */
+/** It stands outside the list, so the list reloading never closes it over what is being typed. */
 function LatestToolingFiles({
   listAtom,
   tool,
@@ -155,14 +158,10 @@ function LatestToolingFiles({
   const latest = rows.find((t) => t.id === tool.id);
   const [seen, setSeen] = useState(tool);
   if (latest !== undefined && latest !== seen) setSeen(latest);
-  return <ToolingFilesDialog tool={latest ?? seen} onClose={onClose} />;
+  return <ToolingFilesDialog tool={latest ?? seen} onOpenChange={(open) => !open && onClose()} />;
 }
 
-/**
- * The register of one kind of tool (OrderlineBOX Forme List / Stereo List): every die or plate
- * with where it is and its condition, searchable and filtered by condition, with add, edit and
- * retire.
- */
+/** OrderlineBOX's Forme List (dies) and Stereo List (plates). */
 export function ToolingPage({
   kind,
   search,
@@ -179,7 +178,6 @@ export function ToolingPage({
   const [inking, setInking] = useState<Tooling | null>(null);
   const [flagging, setFlagging] = useState<Tooling | null>(null);
   const [repairing, setRepairing] = useState<Tooling | null>(null);
-  /** The tool whose Files dialog is open. */
   const [filesOf, setFilesOf] = useState<Tooling | null>(null);
   const { can, canCall } = useAccess();
   const canEdit = canCall("updateTooling");
@@ -196,15 +194,10 @@ export function ToolingPage({
   const unusedOptions = [...new Set([...unusedChoices, keepMonths, unused])]
     .filter((months) => months !== null)
     .sort((a, b) => a - b)
-    .map(
-      (months) =>
-        [
-          String(months),
-          months === keepMonths
-            ? `${monthsText(months)} (how long we keep them)`
-            : monthsText(months),
-        ] as const,
-    );
+    .map((months) => {
+      const kept = months === keepMonths ? " (how long we keep them)" : "";
+      return [String(months), monthsText(months) + kept] as const;
+    });
 
   const listAtom = toolingListAtom({
     kind,
@@ -257,11 +250,7 @@ export function ToolingPage({
     withRetired: boolean,
   ): ReadonlyArray<Column<Tooling> | false> => [
     { header: "Number", cell: (t) => <Code>{t.number}</Code>, sort: (t) => t.number },
-    {
-      header: "Description",
-      cell: (t) => <OneLine>{t.description}</OneLine>,
-      sort: (t) => t.description,
-    },
+    column("Description", (t) => t.description, oneLine),
     isDie
       ? {
           header: "Type",
@@ -270,53 +259,21 @@ export function ToolingPage({
           csv: (t) => t.dieTypeName ?? label(t.dieType),
           priority: 2,
         }
-      : {
-          header: "Colours",
-          cell: (t) => <OneLine>{t.colours.join(", ")}</OneLine>,
-          sort: (t) => t.colours.join(", "),
-        },
+      : column("Colours", (t) => t.colours.join(", "), oneLine),
+    // The die's overall cut size (Trello card 101), width × length as on the item.
     isDie
-      ? {
-          // The die's overall cut size (Trello card 101), width × length as on the item.
-          header: "Finished size (W × L)",
-          cell: (t) => sizeInches([t.width16ths, t.length16ths]) || "—",
-          sort: (t) => t.width16ths * 100_000 + t.length16ths || null,
-          csv: (t) => sizeInches([t.width16ths, t.length16ths]),
-          priority: 1,
-        }
-      : {
-          header: "Size",
-          cell: (t) => sizeInches([t.length16ths, t.width16ths]) || "—",
-          sort: (t) => t.length16ths * 100_000 + t.width16ths || null,
-          csv: (t) => sizeInches([t.length16ths, t.width16ths]),
-          priority: 1,
-        },
-    isDie && {
-      header: "Up",
-      cell: (t) => (t.numberUp > 0 ? t.numberUp : "—"),
-      sort: (t) => t.numberUp || null,
-      numeric: true,
-      priority: 2,
-    },
-    { header: "Location", cell: (t) => text(t.location), sort: (t) => t.location },
+      ? sizeColumn("Finished size (W × L)", (t) => [t.width16ths, t.length16ths])
+      : sizeColumn("Size", (t) => [t.length16ths, t.width16ths]),
+    isDie && figures("Up", (t) => t.numberUp || null, String, { priority: 2 }),
+    column("Location", (t) => t.location),
     {
       header: "Condition",
       cell: (t) => <StatusBadge status={t.condition} />,
       sort: (t) => conditionFilter.findIndex(([condition]) => condition === t.condition),
       csv: (t) => statusText(t.condition),
     },
-    withRetired && {
-      header: "Retired",
-      cell: (t) => date(t.retiredOn),
-      sort: (t) => t.retiredOn,
-      priority: 2,
-    },
-    {
-      header: "Condition note",
-      cell: (t) => <OneLine className="max-w-56">{t.conditionNote}</OneLine>,
-      sort: (t) => t.conditionNote,
-      priority: 2,
-    },
+    withRetired && column("Retired", (t) => t.retiredOn, date, { priority: 2 }),
+    column("Condition note", (t) => t.conditionNote, cutAt("max-w-56"), { priority: 2 }),
     flagged && {
       header: "Repair",
       cell: (t) => <RepairFlag tool={t} />,
@@ -328,25 +285,9 @@ export function ToolingPage({
       sort: (t) => t.repair?.flaggedAt.toISOString(),
       priority: 3,
     },
-    flagged && {
-      header: "Flagged by",
-      cell: (t) => t.repair?.flaggedBy ?? "—",
-      sort: (t) => t.repair?.flaggedBy,
-      priority: 3,
-    },
-    {
-      header: "Last used",
-      cell: (t) => date(t.lastUsedOn),
-      sort: (t) => t.lastUsedOn,
-      priority: 1,
-    },
-    {
-      header: "Jobs run",
-      cell: (t) => qty(t.jobsRun),
-      sort: (t) => t.jobsRun,
-      numeric: true,
-      priority: 1,
-    },
+    flagged && column("Flagged by", (t) => t.repair?.flaggedBy, text, { priority: 3 }),
+    column("Last used", (t) => t.lastUsedOn, date, { priority: 1 }),
+    figures("Jobs run", (t) => t.jobsRun, qty, { priority: 1 }),
     {
       header: "Items",
       cell: (t) => <Items tool={t} onAll={() => setFilesOf(t)} />,
@@ -404,11 +345,7 @@ export function ToolingPage({
       <PageHeader
         eyebrow="Tooling"
         title={isDie ? "Dies" : "Printing plates"}
-        description={
-          isDie
-            ? "Every cutting die: where it is kept, its condition, when a job last used it and the items that use it."
-            : "Every printing plate set: where it is kept, its condition, when a job last used it and the items that use it."
-        }
+        description={`Every ${isDie ? "cutting die" : "printing plate set"}: where it is kept, its condition, when a job last used it and the items that use it.`}
         actions={
           <>
             {keepMonths !== null && unused !== keepMonths && (
@@ -530,10 +467,10 @@ export function ToolingPage({
         onOpenChange={(open) => !open && setEditing(null)}
         onFlagRepair={canFlag ? setFlagging : undefined}
       />
-      <PlateInksDialog tool={inking} onClose={() => setInking(null)} />
-      <FlagRepairDialog tool={flagging} onClose={() => setFlagging(null)} />
-      <RepairedDialog tool={repairing} onClose={() => setRepairing(null)} />
-      <RetireToolingDialog tool={retiring} onClose={() => setRetiring(null)} />
+      <PlateInksDialog tool={inking} onOpenChange={(open) => !open && setInking(null)} />
+      <FlagRepairDialog tool={flagging} onOpenChange={(open) => !open && setFlagging(null)} />
+      <RepairedDialog tool={repairing} onOpenChange={(open) => !open && setRepairing(null)} />
+      <RetireToolingDialog tool={retiring} onOpenChange={(open) => !open && setRetiring(null)} />
     </Page>
   );
 }

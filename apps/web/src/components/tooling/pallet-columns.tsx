@@ -1,14 +1,14 @@
 import type { StockPallet } from "@rl-one/domain";
 import { ScissorsIcon } from "lucide-react";
 import type { Column } from "@/components/data-table";
-import { JobLink } from "@/components/links";
+import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { LoadTagLink } from "@/components/stock/load-tag-link";
 import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
 import { Button } from "@/components/ui/button";
 import { stockReference } from "@/lib/format";
+import { describeSheets } from "@/lib/units";
 
-/** The job stock is held for. */
 export const jobOrFree = (woNo: number | null) => (woNo ? <JobLink woNo={woNo} /> : "Free");
 
 export const referenceColumn = (priority: 1 | 2): Column<{ readonly reference: string }> => ({
@@ -35,7 +35,6 @@ export const loadTagColumn: Column<StockPallet> = {
     ) : null,
 };
 
-/** Split, on the row of each pallet it is `offered` on. */
 export const splitColumn = (
   onSplit: (pallet: SplitPalletTarget) => void,
   offered: (pallet: StockPallet) => boolean = () => true,
@@ -57,4 +56,12 @@ export const splitColumn = (
         Split
       </Button>
     ) : null,
+});
+
+export const sheetsColumn = (
+  header: string,
+): Column<{ readonly partId: number } & Parameters<typeof describeSheets>[0]> => ({
+  header,
+  cell: (row) => <PartLink partId={row.partId}>{describeSheets(row)}</PartLink>,
+  sort: (row) => describeSheets(row),
 });

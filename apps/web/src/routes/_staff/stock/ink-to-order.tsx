@@ -5,11 +5,7 @@ import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { InkToOrder } from "@/components/stock/ink-to-order";
 import { Button } from "@/components/ui/button";
 
-/**
- * Ink to order (docs/ink.md): what to order of each ink, by supplier, created as one ink PO per
- * supplier, with on hand counted on the same screen. The screen itself is `InkToOrder`, so it
- * can also sit in a tab.
- */
+/** What to order of each ink, one PO per supplier (docs/ink.md). */
 export const Route = createFileRoute("/_staff/stock/ink-to-order")({
   component: InkToOrderPage,
 });

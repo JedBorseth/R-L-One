@@ -10,10 +10,7 @@ const pallets = (value: unknown): string | undefined => {
   return typeof text === "string" && /^\d+(,\d+)*$/.test(text) ? text : undefined;
 };
 
-/**
- * Load tags for any pallets (`pallets`, comma separated), or typed by hand without them. A
- * job's own pallets print from the job, with more to choose.
- */
+/** Load tags for the pallets in the address, or typed by hand without any. */
 export const Route = createFileRoute("/_staff/stock/load-tags")({
   validateSearch: searchParams({ pallets, barcode: boolean }),
   component: LoadTagsPage,

@@ -9,7 +9,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SettingsIcon, TruckIcon } from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import { toast } from "sonner";
-import { StatusBadge, type Tone } from "@/components/app/page";
+import type { Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { JobLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -26,7 +26,7 @@ import {
   oneLine,
 } from "@/components/setup/setup-parts";
 import { formatLinFt, formatRollWidth, formatTons } from "@/components/stock/roll-figures";
-import { some, wide } from "@/components/tooling/columns";
+import { badgeColumn, jobLink, some, wide } from "@/components/tooling/columns";
 import { jobOrFree } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -35,18 +35,12 @@ import { useSave } from "@/lib/use-save";
 import { issueMaterialAtom, productionKey } from "@/rpc/production";
 import { rollJobDemandAtom, rollStockAtom, rollStockKeys } from "@/rpc/roll-stock";
 
-/**
- * Roll stock (Trello card 72): Masonite and chipboard rolls in stock, one row per roll as weighed
- * at goods in, and per grade and width the totals in tons (what purchasing buys in), linear feet
- * and square feet (what jobs use), against the minimum on hand and open job demand. Each roll can
- * be used on a job in linear feet, which takes its weight off stock and costs it to the job.
- */
+/** Masonite and chipboard rolls (Trello card 72), one row per roll as weighed at goods in. */
 export const Route = createFileRoute("/_staff/stock/rolls")({ component: RollStockPage });
 
 const sqFt = (v: number) => `${formatInteger(v)} sq ft`;
 const lb = (v: number) => `${formatInteger(v)} lb`;
 
-/** Where a stocked width stands: too little for its jobs, below its minimum, or fine. */
 const widthStatus = (w: RollWidthStock): { readonly tone: Tone; readonly label: string } =>
   w.demandOverStock
     ? { tone: "critical", label: "Demand over stock" }
@@ -66,9 +60,7 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     "On order",
     (w) => w.onOrderLbs,
     some((lbs) => formatTons(lbs / LB_PER_TON)),
-    {
-      csv: (w) => w.onOrderLbs / LB_PER_TON,
-    },
+    { csv: (w) => w.onOrderLbs / LB_PER_TON },
   ),
   figures("Held for jobs", (w) => w.heldLinFt, some(formatLinFt), { priority: "phone" }),
   figures("Job demand", (w) => w.demandLinFt, some(formatLinFt)),
@@ -78,14 +70,7 @@ const widthColumns: ReadonlyArray<Column<RollWidthStock>> = [
     (rolls) => (rolls === null ? "Not set up" : formatInteger(rolls)),
     { numeric: true, priority: "phone" },
   ),
-  {
-    header: "Status",
-    cell: (w) => {
-      const s = widthStatus(w);
-      return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
-    },
-    sort: (w) => widthStatus(w).label,
-  },
+  badgeColumn(widthStatus),
 ];
 
 const problemText: Record<NonNullable<RollJobDemand["problem"]>, string> = {
@@ -95,11 +80,7 @@ const problemText: Record<NonNullable<RollJobDemand["problem"]>, string> = {
 };
 
 const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
-  column(
-    "Job",
-    (d) => d.woNo,
-    (woNo) => <JobLink woNo={woNo} />,
-  ),
+  column("Job", (d) => d.woNo, jobLink),
   column("Customer", (d) => d.customerName, oneLine, { priority: 2 }),
   wide("Item", (d) => d.description || d.partNo, { priority: 3 }),
   column("Due", (d) => d.dueOn, date),
@@ -121,18 +102,18 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
   {
     header: "Best roll",
     cell: (d) =>
-      d.problem !== null ? (
+      d.problem ? (
         <span className="text-warning-ink">{problemText[d.problem]}</span>
       ) : (
         formatRollWidth(d.widthIn ?? 0)
       ),
-    sort: (d) => (d.problem !== null ? null : d.widthIn),
-    csv: (d) => (d.problem !== null ? problemText[d.problem] : d.widthIn),
+    sort: (d) => (d.problem ? null : d.widthIn),
+    csv: (d) => (d.problem ? problemText[d.problem] : d.widthIn),
   },
   {
     header: "Across",
     cell: (d) =>
-      d.problem !== null ? (
+      d.problem ? (
         "—"
       ) : (
         <span>
@@ -140,7 +121,7 @@ const demandColumns: ReadonlyArray<Column<RollJobDemand>> = [
           {d.turned && <span className="text-muted-foreground"> (turned)</span>}
         </span>
       ),
-    sort: (d) => (d.problem !== null ? null : d.across),
+    sort: (d) => (d.problem ? null : d.across),
     priority: 2,
   },
   figures("Linear ft", (d) => d.linFt, formatLinFt),
@@ -304,7 +285,6 @@ function Totals({ widths }: { readonly widths: ReadonlyArray<RollWidthStock> }) 
   );
 }
 
-/** Uses linear feet of one roll on a job: its weight comes off the roll and is costed to the job. */
 function UseRollForm({ roll, onDone }: { readonly roll: RollOnHand; readonly onDone: () => void }) {
   const id = useId();
   const issue = useSave(issueMaterialAtom, [...rollStockKeys, productionKey]);

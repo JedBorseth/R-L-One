@@ -49,6 +49,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { condensedTable } from "@/components/data-table/condensed";
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
+import { ariaSort, sortRows, useSorting } from "@/components/data-table/sort-heading";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
@@ -85,6 +86,7 @@ import {
   qty,
   todayIso,
 } from "@/lib/format";
+import { numberTyped } from "@/lib/number-typed";
 import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { boolean, searchParams, string } from "@/lib/search-params";
@@ -102,16 +104,12 @@ const StockBoardSettingsDialog = openedLater(() =>
 );
 
 /**
- * Board stock (OrderlineBOX Maintain Stock Board, `PCKm007`): the stock sheet sizes RL keeps
- * for any job, apart from finished goods and other stocked items. Each size shows its sheets
- * against its minimum and re-order level; a buyer ticks the sizes that are short and raises the
- * board POs from here.
+ * Board stock (OrderlineBOX Maintain Stock Board, `PCKm007`): the sheet sizes kept for any job. A
+ * buyer ticks those that are short and raises the board POs.
  */
 const boardStockSearch = searchParams({
   q: string,
-  /** Only sizes with sheets on hand. */
   onhand: boolean,
-  /** Only sizes due a re-order. */
   reorder: boolean,
   /** Also board bought for one job. */
   job: boolean,
@@ -122,15 +120,16 @@ export const Route = createFileRoute("/_staff/stock/board")({
   component: BoardStockPage,
 });
 
-const levelLabel: Record<StockBoardLevel, string> = {
-  below_min: "Below min",
-  reorder: "Re-order",
-  ok: "In stock",
-};
-const levelTone: Record<StockBoardLevel, Tone> = {
-  below_min: "warning",
-  reorder: "info",
-  ok: "success",
+const only = [
+  ["onhand", "On hand only"],
+  ["reorder", "Due a re-order only"],
+  ["job", "Include custom sheets"],
+] as const;
+
+const levels: Record<StockBoardLevel, readonly [label: string, tone: Tone]> = {
+  below_min: ["Below min", "warning"],
+  reorder: ["Re-order", "info"],
+  ok: ["In stock", "success"],
 };
 
 /** "48 × 80.5 in": width (across the corrugator) × length. */
@@ -144,9 +143,8 @@ const statusText = (l: StockBoardLine) =>
     ? "Short for jobs"
     : l.level === "ok" && l.onHand <= 0
       ? "No stock"
-      : levelLabel[l.level];
+      : levels[l.level][0];
 
-/** Who the standard order is from, when a size has one. */
 const standardSupplier = (l: StockBoardLine) => {
   const standard = standardOrderOf(l);
   return standard ? (standard.supplierName ?? "Usual supplier") : null;
@@ -167,15 +165,12 @@ const standardValue = (l: StockBoardLine) => {
 
 const nameOf = (l: StockBoardLine) => `${l.grade} ${sizeText(l)}`;
 
-/** A column of the sizes, as the CSV and print have it, and its cell on screen. */
+/** A column of the sizes in the CSV and print, and its cell on screen. */
 interface BoardColumn extends ReportColumn<StockBoardLine> {
   /** Left out, the figure, or a dash for none. */
   readonly show?: (line: StockBoardLine, showMoney: boolean) => ReactNode;
   readonly look?: string | ((line: StockBoardLine) => string | false | null);
-  readonly attributes?: (
-    line: StockBoardLine,
-    showMoney: boolean,
-  ) => { readonly title: string | undefined; readonly "data-testid": string };
+  readonly attributes?: (line: StockBoardLine, showMoney: boolean) => object;
   /** Left out of a narrower screen; the CSV and print keep it. */
   readonly wideOnly?: true;
 }
@@ -183,7 +178,6 @@ interface BoardColumn extends ReportColumn<StockBoardLine> {
 const muted = "text-muted-foreground";
 const figure = { numeric: true, look: muted } as const;
 
-/** The table's columns, in its order: what each sorts by, and what the CSV and print hold. */
 const boardColumns: ReadonlyArray<BoardColumn> = [
   {
     header: "Grade",
@@ -324,61 +318,32 @@ const exportColumns = (
   ...columns.slice(1),
 ];
 
-interface BoardSort {
-  readonly header: string;
-  readonly desc: boolean;
-}
+const sizeOrder = (l: StockBoardLine) => l.width16ths * 100_000 + l.length16ths;
 
-/** By one heading, blanks last either way; as the server lists them until one is pressed. */
-const sortBoard = (lines: ReadonlyArray<StockBoardLine>, sort: BoardSort | null) => {
-  const column = boardColumns.find((c) => c.header === sort?.header);
-  if (!sort || !column) return lines;
-  // A size sorts by its width, then its length, not as text.
-  const value = (l: StockBoardLine) =>
-    column.header.startsWith("Width") ? l.width16ths * 100_000 + l.length16ths : column.value(l);
-  return lines.toSorted((x, y) => {
-    const [a, b] = [value(x), value(y)];
-    if (a === null || b === null || a === undefined || b === undefined) {
-      return Number(a === null || a === undefined) - Number(b === null || b === undefined);
-    }
-    const order =
-      typeof a === "number" && typeof b === "number"
-        ? a - b
-        : String(a).localeCompare(String(b), undefined, { numeric: true });
-    return sort.desc ? -order : order;
-  });
-};
-
-/** A heading that sorts the table: up, then down, then back to the list's own order. */
+/** Up, then down, then back to the list's own order. */
 function SortHead({
   column,
-  sort,
-  onSort,
+  sorts,
   className,
 }: {
   readonly column: BoardColumn;
-  readonly sort: BoardSort | null;
-  readonly onSort: (sort: BoardSort | null) => void;
+  readonly sorts: ReturnType<typeof useSorting>;
   readonly className: string;
 }) {
-  const on = sort?.header === column.header ? sort : null;
-  const Icon = on?.desc ? ArrowDownIcon : ArrowUpIcon;
+  const sorted = sorts.by(column.header);
+  const Icon = sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
   return (
     <th
-      aria-sort={on ? (on.desc ? "descending" : "ascending") : "none"}
+      aria-sort={ariaSort(sorted)}
       className={cn("py-2 font-medium", atRight(column) && "text-right", className)}
     >
       <button
         type="button"
         className="hover:text-foreground inline-flex cursor-pointer items-center gap-1"
-        onClick={() =>
-          onSort(
-            !on ? { header: column.header, desc: false } : on.desc ? null : { ...on, desc: true },
-          )
-        }
+        onClick={() => sorts.next(column.header)}
       >
         {column.header}
-        {on && <Icon className="size-3" />}
+        {sorted && <Icon className="size-3" />}
       </button>
     </th>
   );
@@ -386,7 +351,6 @@ function SortHead({
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
-/** What the buyer has made of one ticked size. */
 interface Draft {
   readonly supplierCode: string;
   readonly sheets: number | undefined;
@@ -395,7 +359,6 @@ interface Draft {
   readonly dueOn: string;
 }
 
-/** The sheets typed, or 0 for what can't be ordered. */
 const wholeSheets = (sheets = 0) => (Number.isInteger(sheets) && sheets > 0 ? sheets : 0);
 
 const draftOf = (l: StockBoardLine): Draft => ({
@@ -409,11 +372,7 @@ const draftOf = (l: StockBoardLine): Draft => ({
   sheets:
     l.standardOrderSheets !== null && stockBoardForStock(l) + l.standardOrderSheets >= 0
       ? l.standardOrderSheets
-      : l.reorderSheets > 0
-        ? l.reorderSheets
-        : l.suggestedSheets !== null && l.suggestedSheets > 0
-          ? l.suggestedSheets
-          : undefined,
+      : [l.reorderSheets, l.suggestedSheets ?? 0].find((sheets) => sheets > 0),
   price: undefined,
   dueOn: "",
 });
@@ -463,21 +422,14 @@ function BoardStockPage() {
           value={search.q ?? ""}
           onChange={(q) => setSearch({ q: q || undefined })}
         />
-        <CheckboxFilter
-          label="On hand only"
-          checked={search.onhand ?? false}
-          onChange={(onhand) => setSearch({ onhand: onhand || undefined })}
-        />
-        <CheckboxFilter
-          label="Due a re-order only"
-          checked={search.reorder ?? false}
-          onChange={(reorder) => setSearch({ reorder: reorder || undefined })}
-        />
-        <CheckboxFilter
-          label="Include custom sheets"
-          checked={search.job ?? false}
-          onChange={(job) => setSearch({ job: job || undefined })}
-        />
+        {only.map(([key, label]) => (
+          <CheckboxFilter
+            key={key}
+            label={label}
+            checked={search[key] ?? false}
+            onChange={(on) => setSearch({ [key]: on || undefined })}
+          />
+        ))}
       </FilterBar>
       <ClientOnly fallback={<LoadingState />}>
         <BoardStockContent search={search} />
@@ -524,14 +476,12 @@ function BoardStockContent({ search }: { readonly search: Search }) {
     .render();
 }
 
-/** Where a size stands; for one open jobs are short of, the jobs waiting for it. */
 function BoardStatus({ line }: { readonly line: StockBoardLine }) {
   const here = isShort(line);
   if (!here && line.available >= 0) {
-    return line.level === "ok" && line.onHand <= 0 ? (
-      <StatusBadge tone="neutral">No stock</StatusBadge>
-    ) : (
-      <StatusBadge tone={levelTone[line.level]}>{levelLabel[line.level]}</StatusBadge>
+    const none = line.level === "ok" && line.onHand <= 0;
+    return (
+      <StatusBadge tone={none ? "neutral" : levels[line.level][1]}>{statusText(line)}</StatusBadge>
     );
   }
   const { shortFor = [] } = line;
@@ -601,7 +551,8 @@ function BoardStockLoaded({
   }, [lines, q, onHandOnly, reorderOnly]);
   /** Sheets set aside get a column only when there are some to look at. */
   const anySetAside = found.some((l) => (l.setAside ?? 0) > 0);
-  const [sort, setSort] = useState<BoardSort | null>(null);
+  const sorts = useSorting();
+  const { sorting } = sorts;
   const listColumns = useMemo(
     () =>
       boardColumns.filter(
@@ -610,13 +561,16 @@ function BoardStockLoaded({
       ),
     [showMoney, anySetAside],
   );
-  /** The padding of a column's cells, and whether this screen has it. */
   const room = (c: BoardColumn) =>
     cn(
       c.header === "Grade" ? cn("pr-3", !canRaise && "pl-5") : "px-3",
       c.wideOnly && "hidden 2xl:table-cell",
     );
-  const shown = useMemo(() => sortBoard(found, sort), [found, sort]);
+  const shown = useMemo(() => {
+    const column = boardColumns.find((c) => c.header === sorting?.column);
+    const by = column?.value === sizeText ? sizeOrder : column?.value;
+    return sorting && by ? sortRows(found, by, sorting.desc) : found;
+  }, [found, sorting]);
   // With sizes ticked, Re-order is under the table: more rows then wait for Load more.
   const { drawn, foot } = useGrowingRows(shown.length, {
     id: "board",
@@ -641,7 +595,6 @@ function BoardStockLoaded({
       return current ? new Map(m).set(partId, { ...current, ...patch }) : m;
     });
 
-  /** Each ticked size priced: its MSF and value at the chosen supplier. */
   const ticked = useMemo(
     () =>
       [...drafts].flatMap(([partId, draft]) => {
@@ -680,7 +633,6 @@ function BoardStockLoaded({
     };
   });
 
-  // The server's review of what is ticked: tiers, next breaks, cover and minimums.
   const { review, stale } = useStockBoardReview({
     lines: bought.map(({ line, option, draft }) => ({
       partId: line.partId,
@@ -763,13 +715,9 @@ function BoardStockLoaded({
                 variant="outline"
                 size="sm"
                 className="-my-1 h-7"
-                onClick={() =>
-                  setDrafts((m) => {
-                    const next = new Map(m);
-                    for (const l of due) if (!next.has(l.partId)) next.set(l.partId, draftOf(l));
-                    return next;
-                  })
-                }
+                onClick={() => {
+                  for (const l of due) toggle(l, true);
+                }}
               >
                 Tick all {formatInteger(due.length)} due a re-order
               </Button>
@@ -822,13 +770,7 @@ function BoardStockLoaded({
                     </th>
                   )}
                   {listColumns.map((c) => (
-                    <SortHead
-                      key={c.header}
-                      column={c}
-                      sort={sort}
-                      onSort={setSort}
-                      className={room(c)}
-                    />
+                    <SortHead key={c.header} column={c} sorts={sorts} className={room(c)} />
                   ))}
                   {canSet && (
                     <th className="w-10 py-2 pr-5 pl-3">
@@ -941,7 +883,6 @@ function BoardStockLoaded({
   );
 }
 
-/** A ticked size with what the buyer has made of it, and what it comes to. */
 interface TickedSize {
   readonly line: StockBoardLine;
   readonly draft: Draft;
@@ -951,10 +892,7 @@ interface TickedSize {
   readonly option: BoardSupplierOption | undefined;
 }
 
-/**
- * The ticked sizes, one row each to fill in. Each row starts open to what the buyer checks before
- * ordering it: its usage and cover, the quantities a click away, and its price.
- */
+/** Each row starts open to what the buyer checks before ordering it. */
 function ReorderTable({
   sizes,
   reviewOf,
@@ -977,7 +915,7 @@ function ReorderTable({
     {
       header: "Size",
       cell: ({ line }) => <span className="tabular">{sizeText(line)}</span>,
-      sort: ({ line }) => line.width16ths * 100_000 + line.length16ths,
+      sort: ({ line }) => sizeOrder(line),
     },
     figures("Available", ({ line }) => line.available, qty, { priority: 1 }),
     figures("Min", ({ line }) => line.minStock, some(), { priority: 2 }),
@@ -1016,11 +954,7 @@ function ReorderTable({
           className="w-18 tabular"
           aria-label={`Sheets of ${nameOf(line)}`}
           value={draft.sheets ?? ""}
-          onChange={(e) =>
-            onChange(line.partId, {
-              sheets: e.target.value === "" ? undefined : e.target.valueAsNumber,
-            })
-          }
+          onChange={numberTyped((sheets) => onChange(line.partId, { sheets }))}
         />
       ),
     },
@@ -1051,11 +985,7 @@ function ReorderTable({
             aria-label={`Price per MSF for ${nameOf(line)}`}
             placeholder={price === null ? "No price" : String(price)}
             value={draft.price ?? ""}
-            onChange={(e) =>
-              onChange(line.partId, {
-                price: e.target.value === "" ? undefined : e.target.valueAsNumber,
-              })
-            }
+            onChange={numberTyped((price) => onChange(line.partId, { price }))}
           />
           <span className="text-muted-foreground text-xs">{moneyUnit(option?.currencyCode)}</span>
         </span>

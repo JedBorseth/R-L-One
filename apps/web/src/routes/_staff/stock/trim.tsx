@@ -10,7 +10,7 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
-import { JobLink, PartLink } from "@/components/links";
+import { JobLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { column, figures, lastColumn, oneLine } from "@/components/setup/setup-parts";
@@ -20,7 +20,7 @@ import { mutationErrorMessage, stockErrors } from "@/components/stock/rpc-errors
 import { inchesTo16ths } from "@/components/stock/trim-fields";
 import type { WarehouseUsePart } from "@/components/stock/warehouse-use-dialog";
 import { only, wide } from "@/components/tooling/columns";
-import { jobOrFree } from "@/components/tooling/pallet-columns";
+import { jobOrFree, sheetsColumn } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
 import { useAccess } from "@/lib/access";
@@ -45,10 +45,8 @@ const WarehouseUseDialog = openedLater(() =>
 );
 
 /**
- * Board inventory › Trim (Trello #100; docs/departures.md, "Trim is reused at $0"): trim kept
- * by size and grade at $0, the cut-off for what is tracked, Move to trim, Add trim for sheets
- * that were never in RL One, and every move and added lot with what stock board written off
- * cost. Small lots go on the trim rack, uncounted.
+ * Trim kept by size and grade at $0 (docs/departures.md, "Trim is reused at $0"). Small lots go on
+ * the trim rack, uncounted.
  */
 export const Route = createFileRoute("/_staff/stock/trim")({ component: TrimPage });
 
@@ -59,7 +57,6 @@ const cutOffText = ({ minSheets, minWidth16ths: w, minLength16ths: l }: TrimSett
   return `${formatNumber(minSheets)} sheets of one size and grade${size}`;
 };
 
-/** Where trim came from: "Job 1234", the stock board cut down, or "Added by hand". */
 const cameFrom = (m: TrimMove) =>
   m.source === "added"
     ? "Added by hand"
@@ -93,11 +90,7 @@ function TrimPage() {
   const canRack = canCall("moveTrimToRack");
   const canUse = canCall("recordWarehouseUse");
   const lotColumns: ReadonlyArray<Column<BoardLot>> = [
-    {
-      header: "Trim",
-      cell: (l) => <PartLink partId={l.partId}>{describeSheets(l)}</PartLink>,
-      sort: (l) => describeSheets(l),
-    },
+    sheetsColumn("Trim"),
     { header: "PO", cell: (l) => poRefText(l.poRef), sort: (l) => l.poRef },
     figures("Sheets", (l) => l.sheets),
     column("Held for", (l) => l.worksOrderNo, jobOrFree, { priority: 2 }),
@@ -147,11 +140,7 @@ function TrimPage() {
     figures("Board sheets", (m) => (m.source === "stock" ? m.fromQuantity : null), qty, {
       priority: "phone",
     }),
-    {
-      header: "Trim",
-      cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
-      sort: (m) => describeSheets(m),
-    },
+    sheetsColumn("Trim"),
     figures("Sheets", (m) => m.quantity),
     { header: "PO", cell: (m) => poRefText(m.poRef), sort: (m) => m.poRef },
     ...only<Column<TrimMove>>(
@@ -249,7 +238,7 @@ function TrimPage() {
   );
 }
 
-/** The cut-off: sheets, and the smallest sheet big enough to make a box (blank = none). */
+/** Blank checks no size. */
 function TrimSettingsBody({
   settings,
   onDone,
@@ -267,8 +256,8 @@ function TrimSettingsBody({
     const sheets = Number(minSheets);
     if (!Number.isInteger(sheets) || sheets < 1)
       return save.refuse("Sheets is a whole number from 1.");
-    const w = width.trim() === "" ? null : inchesTo16ths(width);
-    const l = length.trim() === "" ? null : inchesTo16ths(length);
+    const w = inchesTo16ths(width);
+    const l = inchesTo16ths(length);
     if (width.trim() !== "" && w === null)
       return save.refuse("Enter the width in inches, or leave it blank.");
     if (length.trim() !== "" && l === null)

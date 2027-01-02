@@ -27,11 +27,8 @@ import { useSave } from "@/lib/use-save";
 import { raiseRollStockOrderAtom, rollStockKeys, rollStockToOrderAtom } from "@/rpc/roll-stock";
 
 /**
- * Roll stock to order (Trello card 72): for each roll supplier, what each stocked width is short
- * (open job demand plus its minimum, less on hand and on order) and a full truck proposed:
- * shortages first, then the most-used widths up to the truck's minimum, within its maximum.
- * The buyer edits the rolls and raises one roll PO per supplier; goods in books each roll in at
- * its actual weight.
+ * A full truck for each roll supplier (Trello card 72): shortages first, then the most-used widths
+ * up to the truck's minimum.
  */
 export const Route = createFileRoute("/_staff/stock/rolls-to-order")({
   component: RollsToOrderPage,
@@ -284,7 +281,7 @@ function SupplierTruck({ proposal }: { readonly proposal: RollOrderProposal }) {
   );
 }
 
-/** The price per ton last paid, when every width's is the same; else null. */
+/** Null unless every width's is the same. */
 const lastPriceOf = (p: RollOrderProposal) => {
   const prices = [
     ...new Set(p.lines.map((l) => l.lastPricePerTon).filter((v): v is number => v !== null)),

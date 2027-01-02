@@ -32,20 +32,17 @@ import { boolean, day, literal, searchParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { RlOneClient } from "@/rpc-client";
 
-const valuationSearch = searchParams({
-  asAt: day,
-  kind: literal(stockPartKinds),
-  noCost: boolean,
-  adjustedFrom: day,
-  adjustedTo: day,
-});
-
 export const Route = createFileRoute("/_staff/stock/valuation")({
-  validateSearch: valuationSearch,
+  validateSearch: searchParams({
+    asAt: day,
+    kind: literal(stockPartKinds),
+    noCost: boolean,
+    adjustedFrom: day,
+    adjustedTo: day,
+  }),
   component: ValuationPage,
 });
 
-/** The columns both tables start with. */
 const partColumns: ReadonlyArray<Column<StockValuationLine | MinimumStockLine>> = [
   {
     header: "Part",
@@ -72,12 +69,7 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
     sort: (l) => l.value,
     csv: (l) => cents(l.value),
   },
-  column(
-    "Asset account",
-    (l) => l.assetAccount,
-    (account) => account || "—",
-    { priority: 2 },
-  ),
+  column("Asset account", (l) => l.assetAccount, text, { priority: 2 }),
 ];
 
 const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
@@ -156,7 +148,7 @@ function InventoryFigures({ valuation }: { readonly valuation: StockValuation })
   );
 }
 
-/** What stock was adjusted by over some dates, by asset account: the period-end journal's figures. */
+/** The period-end journal's figures. */
 function StockAdjustments({
   from,
   to,

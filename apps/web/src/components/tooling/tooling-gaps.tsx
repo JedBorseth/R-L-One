@@ -10,9 +10,7 @@ const count = (n: number, one: string, many: string) =>
   `${formatInteger(n)} ${n === 1 ? one : many}`;
 
 /**
- * What the register is short of, above its list: numbers that items name and it doesn't have,
- * and, when `rows` is the whole register, tools no item names or with no size. A job for such an
- * item can't say where its die or plates are kept.
+ * What the register is short of: a job for such an item can't say where its die or plates are kept.
  */
 export function ToolingGaps({
   kind,

@@ -10,7 +10,7 @@ import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
-import { wide } from "@/components/tooling/columns";
+import { change, palletNo, wide } from "@/components/tooling/columns";
 import { referenceColumn } from "@/components/tooling/pallet-columns";
 import { useAccess } from "@/lib/access";
 import { cents } from "@/lib/csv";
@@ -18,16 +18,14 @@ import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
 import { pagedQuery } from "@/lib/paged-list";
 import { boolean, day, literal, number, searchParams } from "@/lib/search-params";
 
-const movementsSearch = searchParams({
-  part: number,
-  type: literal(stockMovementTypes),
-  from: day,
-  to: day,
-  oldest: boolean,
-});
-
 export const Route = createFileRoute("/_staff/stock/movements")({
-  validateSearch: movementsSearch,
+  validateSearch: searchParams({
+    part: number,
+    type: literal(stockMovementTypes),
+    from: day,
+    to: day,
+    oldest: boolean,
+  }),
   component: MovementsPage,
 });
 
@@ -38,11 +36,7 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   column("Date", (m) => m.movedOn, date),
   column("Keyed", (m) => m.occurredAt, dateTime, { priority: 2 }),
   { header: "Part", cell: (m) => <SheetPartLink part={m} />, sort: (m) => m.partNo },
-  column(
-    "Pallet",
-    (m) => m.palletId,
-    (id) => <span className="font-mono">{id}</span>,
-  ),
+  column("Pallet", (m) => m.palletId, palletNo),
   column("Location", (m) => m.locationCode ?? ""),
   column("Type", (m) => label(m.type), oneLine),
   column("Unit cost", (m) => m.unitCost, price, { numeric: true, priority: 3 }),
@@ -52,15 +46,10 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   column("By", (m) => m.createdByName, oneLine),
   // What the movement put on or took off the books: the total of a list of adjustments.
   column("Value", movementValue, money, { numeric: true, csv: (m) => cents(movementValue(m)) }),
-  figures(
-    "Adjustment",
-    (m) => m.quantityDelta,
-    (n) => (n > 0 ? `+${qty(n)}` : qty(n)),
-  ),
+  figures("Adjustment", (m) => m.quantityDelta, change),
   figures("Stock on hand", (m) => m.stockAfter, qty, { priority: "phone" }),
 ];
 
-/** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
 
 function MovementsPage() {
@@ -82,16 +71,12 @@ function MovementsPage() {
     { rowKey: (m) => m.id },
   );
 
+  const serverSort = {
+    sorted: search.oldest ? "asc" : "desc",
+    onSort: () => setSearch({ oldest: search.oldest ? undefined : true }),
+  } as const;
   const shown = (showCosts ? columns : columnsWithoutCosts).map((column) =>
-    column.header === "Date"
-      ? {
-          ...column,
-          serverSort: {
-            sorted: search.oldest ? ("asc" as const) : ("desc" as const),
-            onSort: () => setSearch({ oldest: search.oldest ? undefined : true }),
-          },
-        }
-      : column,
+    column.header === "Date" ? { ...column, serverSort } : column,
   );
 
   return (

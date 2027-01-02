@@ -2,10 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { dieTypesAtom } from "@/rpc/tooling";
 
-/**
- * The die types a die or tooling PO line can be given (Setup > Die types), in order: those in
- * use, plus `keep` (what it has now) even once retired, marked so.
- */
+/** The die types in use (Setup > Die types), plus `keep`, what it has now, even once retired. */
 export function useDieTypeOptions(
   keep: string | null | undefined,
 ): ReadonlyArray<{ readonly value: string; readonly label: string }> {

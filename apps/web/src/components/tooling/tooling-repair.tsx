@@ -8,23 +8,21 @@ import { JobLink, PurchaseOrderLink } from "@/components/links";
 import { useAccess } from "@/lib/access";
 import { date, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { toolingRepairsAtom } from "@/rpc/tooling";
 
 /**
- * Dies and plates that need repair (Trello card 105): staff flag one with what is wrong, and
- * every open order and job whose item uses it warns about it until someone marks it repaired
- * (or a repair or replacement PO line for it comes in).
+ * Dies and plates that need repair (Trello card 105): every open order and job that uses one warns
+ * until it is repaired.
  */
 
 /** "Die ZZ-101" or "Plates ZZ-P1", as warnings name a tool. */
 export const toolName = (tool: { readonly kind: string; readonly number: string }) =>
   `${tool.kind === "die" ? "Die" : "Plates"} ${tool.number}`;
 
-/** "Die ZZ-101 needs repair: Rule broken". */
 export const needsRepairText = (need: ToolingRepairNeed) =>
   `${toolName(need)} need${need.kind === "die" ? "s" : ""} repair${need.repair.note ? `: ${need.repair.note}` : ""}`;
 
-/** The register's Repair column: a badge on a flagged tool, with what is wrong beside it. */
 export function RepairFlag({ tool }: { readonly tool: Tooling }) {
   if (tool.repair === null) return <span className="text-muted-foreground">—</span>;
   return (
@@ -40,7 +38,6 @@ export function RepairFlag({ tool }: { readonly tool: Tooling }) {
   );
 }
 
-/** The tool a Repaired dialog clears: a register row, or a row of Tooling to order's Repairs. */
 export interface RepairTarget {
   readonly id: number;
   readonly kind: string;
@@ -48,7 +45,13 @@ export interface RepairTarget {
   readonly repair: { readonly note: string } | null;
 }
 
-/** A tool's repair history, newest first, in its edit dialog. */
+const DoneBy = ({ at, by }: { readonly at: Date; readonly by: string | null }) => (
+  <div className={cellWithNote}>
+    {formatDate(at)}
+    {by && <span className="text-muted-foreground text-xs">{by}</span>}
+  </div>
+);
+
 export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
   const seesPos = useAccess().canCall("getPurchaseOrder");
   if (tool.repairs.length === 0) return null;
@@ -69,24 +72,14 @@ export function ToolingRepairHistory({ tool }: { readonly tool: Tooling }) {
           {tool.repairs.map((r) => (
             <tr key={r.id} className="align-top">
               <td className="py-1 whitespace-nowrap">
-                <div className={cellWithNote}>
-                  {formatDate(r.flaggedAt)}
-                  {r.flaggedBy && (
-                    <span className="text-muted-foreground text-xs">{r.flaggedBy}</span>
-                  )}
-                </div>
+                <DoneBy at={r.flaggedAt} by={r.flaggedBy} />
               </td>
               <td className="py-1">{r.note || "—"}</td>
               <td className="py-1 whitespace-nowrap">
                 {r.repairedAt === null ? (
                   <span className="text-critical-ink">Not yet</span>
                 ) : (
-                  <div className={cellWithNote}>
-                    {formatDate(r.repairedAt)}
-                    {r.repairedBy && (
-                      <span className="text-muted-foreground text-xs">{r.repairedBy}</span>
-                    )}
-                  </div>
+                  <DoneBy at={r.repairedAt} by={r.repairedBy} />
                 )}
               </td>
               <td className="py-1">
@@ -124,31 +117,19 @@ function RepairUseText({ use }: { readonly use: ToolingRepairUse }) {
   );
 }
 
-/**
- * One warning per die or plate set an order's lines or a job need that is flagged as needing
- * repair: "Die ZZ-101 needs repair: Rule broken", with the lines or job, and the PO sending it
- * for repair once there is one. Nothing for staff who can't see it.
- */
+/** One warning for each tool an order or a job needs that is flagged as needing repair. */
 export function ToolingRepairNotices({
   filter,
 }: {
   readonly filter: { readonly salesOrderNo: number } | { readonly woNo: number };
 }) {
-  const allowed = useAccess().canCall("listToolingRepairs");
-  if (!allowed) return null;
-  return <LoadedNotices filter={filter} />;
-}
-
-function LoadedNotices({
-  filter,
-}: {
-  readonly filter: { readonly salesOrderNo: number } | { readonly woNo: number };
-}) {
-  const result = useAtomValue(toolingRepairsAtom(filter));
-  const seesPos = useAccess().canCall("getPurchaseOrder");
-  const needs = AsyncResult.isSuccess(result) ? result.value : [];
-  if (needs.length === 0) return null;
-  const onOrder = "salesOrderNo" in filter;
+  const { canCall } = useAccess();
+  const result = useAtomValue(
+    queryIf(canCall("listToolingRepairs"), () => toolingRepairsAtom(filter)),
+  );
+  const seesPos = canCall("getPurchaseOrder");
+  const needs = AsyncResult.isSuccess(result) && result.value;
+  if (!needs || needs.length === 0) return null;
   return (
     <div className="grid gap-2">
       {needs.map((need) => (
@@ -178,7 +159,7 @@ function LoadedNotices({
                 "Get it repaired before the job runs."
               )}
             </div>
-            {onOrder && (
+            {"salesOrderNo" in filter && (
               <ul className="text-xs">
                 {need.uses.map((use) => (
                   <li key={`${use.lineNo}-${use.woNo}`}>

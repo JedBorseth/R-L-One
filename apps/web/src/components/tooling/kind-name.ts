@@ -1,6 +1,5 @@
 import type { ToolingKind, ToolingNeed } from "@rl-one/domain";
 
-/** What staff call a kind of tool. */
 export const kindName = (kind: ToolingKind) => (kind === "die" ? "die" : "printing plate");
 
 /** "Die ZZ-101" or "Plate ZZ-P1", as its own windows are headed. */
@@ -13,6 +12,5 @@ export const whatOf = (need: ToolingNeed) =>
     ? "New cutting die"
     : `New print plates${need.colours.length > 0 ? ` (${need.colours.join(", ")})` : ""}`;
 
-/** The same with a new die's number when its quote or item gives one. */
 export const whatWithNumber = (need: ToolingNeed) =>
   [whatOf(need), need.dieNumber].filter(Boolean).join(" ");

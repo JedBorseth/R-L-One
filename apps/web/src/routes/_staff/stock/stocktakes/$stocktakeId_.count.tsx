@@ -44,9 +44,8 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId_/cou
 });
 
 /**
- * The counting screen, for phones and tablets: big touch targets, and a code field that
- * takes a USB or Bluetooth barcode scanner acting as a keyboard (a scan types the code and
- * presses Enter). Scan or type a part or pallet number, enter the quantity, Enter again.
+ * The counting screen, for phones and tablets. A barcode scanner acts as a keyboard: it types the
+ * code and presses Enter.
  */
 function CountPage() {
   useTouchScreen();
@@ -81,7 +80,6 @@ const sizeOf = (line: StocktakeLine) => boardSize(line.partNo, line.width16ths, 
 /** Two numbers with only a space between: a size typed without its x ("48 80", not "48 1/2"). */
 const BARE_SIZE = /^\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*$/;
 
-/** The lines with the typed text in their number, size, description, customer or their number. */
 const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
   if (typed.trim().length < 2) return [];
   const found = sizedFinder(typed.replace(BARE_SIZE, "$1 x $2"));
@@ -92,17 +90,14 @@ const linesLike = (lines: ReadonlyArray<StocktakeLine>, typed: string) => {
   );
 };
 
-/** `lines` from the one after line `id` round to it: where somebody working down the list goes on. */
+/** `lines`, those after line `id` first: where somebody working down the list goes on. */
 const goingOnFrom = (
   lines: ReadonlyArray<StocktakeLine>,
   all: ReadonlyArray<StocktakeLine>,
   id: number | null,
 ) => {
-  const place = new Map(all.map((l, at) => [l.id, at]));
-  const from = id === null ? undefined : place.get(id);
-  if (from === undefined) return lines;
-  const after = (l: StocktakeLine) => (place.get(l.id) ?? 0) > from;
-  return [...lines.filter(after), ...lines.filter((l) => !after(l))];
+  const after = new Set(all.slice(all.findIndex((l) => l.id === id) + 1));
+  return [...lines.filter((l) => after.has(l)), ...lines.filter((l) => !after.has(l))];
 };
 
 const isQuestion = (count: QueuedCount) =>
@@ -115,19 +110,15 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const { queue, counts } = useCountQueue(stocktake.id);
   const codeRef = useRef<HTMLInputElement>(null);
   const qtyRef = useRef<HTMLInputElement>(null);
-  const locations = [
-    ...new Set([
-      ...(stocktake.locationCode ? [stocktake.locationCode] : []),
-      ...stocktake.lines.map((l) => l.locationCode),
-    ]),
-  ].sort();
+  const places = [stocktake.locationCode, ...stocktake.lines.map((l) => l.locationCode)];
+  const locations = [...new Set(places.filter((l): l is string => !!l))].sort();
   // Never chosen for the counter when there are several: a part counted at a location that only
   // happened to be selected goes in twice, there and where it really is.
   const [chosen, setLocation] = useState<string | null>(null);
   const location = chosen ?? (locations.length > 1 ? null : (locations[0] ?? "WHSE"));
   const [code, setCode] = useState("");
   const [pickedId, setPickedId] = useState<number | null>(null);
-  /** The line tapped in the list, for as long as its number is what the box holds. */
+  /** Only while its number is what the box holds. */
   const picked = stocktake.lines.find((l) => l.id === pickedId && l.partNo === code);
   const lineId = picked?.id ?? null;
   const trimmed = code.trim();
@@ -138,9 +129,7 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const setQuantity = (text: string) => setTyped({ of: counting, text });
   const [error, setError] = useState<string | null>(null);
   const [showCounts, setShowCounts] = useState(false);
-  /** The last line tapped in the list and counted: the list goes on from there. */
   const [lastPicked, setLastPicked] = useState<number | null>(null);
-  /** What was being typed when a question came up was cleared. */
   const [interrupted, setInterrupted] = useState(false);
   const noticesRef = useRef<HTMLDivElement>(null);
   const sure = useSure();
@@ -159,7 +148,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const asking = question !== undefined;
   const asked = useRef(false);
   useEffect(() => {
-    // Answered: on to the next count.
     if (asked.current && !asking) {
       setInterrupted(false);
       codeRef.current?.focus();
@@ -293,8 +281,10 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     };
     // Taken out of the boxes at once: the next one is typed while this one saves.
     reset();
-    if (lineId !== null) setLastPicked(lineId);
-    if (lineId !== null) return queue?.add(entry);
+    if (lineId !== null) {
+      setLastPicked(lineId);
+      return queue?.add(entry);
+    }
     if (isPallet) {
       // The server knows where the books have the pallet: it asks when that isn't here.
       return queue?.add(
@@ -308,7 +298,6 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     queue?.add(entry, "where");
   };
 
-  /** Back to the box that was being typed in, after what is in it. */
   const carryOn = () => {
     const box = trimmed === "" && lineId === null ? codeRef.current : qtyRef.current;
     box?.focus();
@@ -592,10 +581,10 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   );
 }
 
-/** A count in words, as it was typed: "104 × ZZ-PART-1". */
+/** "104 × ZZ-PART-1", as it was typed. */
 const named = ({ entry }: QueuedCount) => `${qty(entry.quantity)} × ${entry.code}`;
 
-/** Counts refused by the server. Each stays until somebody has seen it. */
+/** Each stays until somebody has seen it. */
 function NotSaved({
   counts,
   onDrop,
@@ -627,7 +616,6 @@ function NotSaved({
   );
 }
 
-/** What is on its way, and what has had no answer. */
 function Sending({
   counts,
   onRetry,
@@ -673,7 +661,7 @@ function Sending({
   );
 }
 
-/** The last counts saved, the newest one large: what was saved, not what was typed last. */
+/** What was saved, not what was typed last, the newest one large. */
 function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
   const saved = counts
     .flatMap(({ id, entry, state }) => (state.tag === "saved" ? [{ id, entry, ...state }] : []))
@@ -708,7 +696,6 @@ function Saved({ counts }: { readonly counts: ReadonlyArray<QueuedCount> }) {
   );
 }
 
-/** A count that is not saved until its question is answered. */
 interface Asked {
   readonly count: QueuedCount;
   /** Said under the answers. */
@@ -721,9 +708,8 @@ interface Asked {
 const SETTLE_MS = 500;
 
 /**
- * Asks before a count that would put stock in twice: a part at a location it isn't listed at,
- * or something counted before. It stands in place of the boxes, so the next count can't start
- * until it is answered.
+ * Asks before a count that would put stock in twice, in place of the boxes: the next count waits
+ * for the answer.
  */
 function QuestionPanel({
   lines,
@@ -802,7 +788,6 @@ function QuestionPanel({
   );
 }
 
-/** What was counted has a count already: who counted how many and when, and what to do. */
 function AgainQuestion({ already, ...asked }: Asked & { readonly already: AlreadyCounted }) {
   const {
     count: { entry },

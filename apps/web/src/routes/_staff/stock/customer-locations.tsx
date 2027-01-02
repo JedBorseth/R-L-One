@@ -6,12 +6,12 @@ import { ArrowRightLeftIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CustomerFilter } from "@/components/account-filter";
-import { Choice } from "@/components/choice";
+import { Choice, type Option } from "@/components/choice";
 import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { ListHead } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { CustomerLink, PartLink } from "@/components/links";
+import { CustomerLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { ListReportBar } from "@/components/report/list-report-bar";
@@ -19,7 +19,7 @@ import type { ReportColumn } from "@/components/report/report";
 import { accountCode } from "@/components/report/stock-filters";
 import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { FinishedStockTabs } from "@/components/stock/finished-stock-tabs";
-import { wide } from "@/components/tooling/columns";
+import { partColumn, wide } from "@/components/tooling/columns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,23 +32,20 @@ import { boolean, searchParams, string } from "@/lib/search-params";
 import { locationCodesAtom, stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
-const customerLocationSearch = searchParams({
-  customer: string,
-  areaFrom: string,
-  areaTo: string,
-  locFrom: string,
-  locTo: string,
-  sites: boolean,
-});
-
 export const Route = createFileRoute("/_staff/stock/customer-locations")({
-  validateSearch: customerLocationSearch,
+  validateSearch: searchParams({
+    customer: string,
+    areaFrom: string,
+    areaTo: string,
+    locFrom: string,
+    locTo: string,
+    sites: boolean,
+  }),
   component: CustomerLocationStockPage,
 });
 
 const transferAtom = RlOneClient.mutation("transferCustomerLocationStock");
 
-/** What is typed in a row's "Transfer to" and quantity. */
 interface Draft {
   readonly to: string;
   readonly quantity: string;
@@ -56,7 +53,6 @@ interface Draft {
 
 const rowKey = (l: CustomerLocationStockLine) => `${l.customerCode}:${l.partId}:${l.locationCode}`;
 
-/** The customer that owns a customer location, from its attributes. */
 const ownerOf = (location: ReferenceCode | undefined) =>
   typeof location?.attributes.customerCode === "string" ? location.attributes.customerCode : null;
 
@@ -82,11 +78,7 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
     sort: (l) => l.customerCode,
   },
   column("Area", (l) => l.areaCode, text, { priority: 3 }),
-  {
-    header: "Part",
-    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
-    sort: (l) => l.partNo,
-  },
+  partColumn,
   wide("Description", (l) => l.description),
   column("Customer ref", (l) => l.customerRef, oneLine, { priority: 2 }),
   { header: "Location", cell: (l) => <LocationCell line={l} />, sort: (l) => l.locationCode },
@@ -99,7 +91,6 @@ const reportColumns: ReadonlyArray<Column<CustomerLocationStockLine>> = [
 /** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
 const figure = { numeric: true, format: qty } as const;
 
-/** The report as a CSV: the columns on screen as plain values, and the customer's name. */
 const csvColumns: ReadonlyArray<ReportColumn<CustomerLocationStockLine>> = [
   { header: "Customer", value: (l) => l.customerCode },
   { header: "Customer name", value: (l) => l.customerName },
@@ -122,15 +113,12 @@ const rangeFilters = [
   ["locTo", "To location", "Location"],
 ] as const;
 
-/** "A to B", "from A" or "up to B": a From/To pair as the line over the report says it. */
 const rangeText = (from: string | undefined, to: string | undefined) =>
   from && to ? `${from} to ${to}` : from ? `from ${from}` : `up to ${to}`;
 
 /**
- * Customer Location Stock (`PCKp048`) and Transfer Customer Location Stock (`PCKt019`):
- * customers' finished stock per location, at RL and at the customers' own sites. With one
- * customer chosen, stock can be moved to another location. The report lists every row, a page
- * at a time, downloads as CSV and prints (the old report's CSV and PDF).
+ * OrderlineBOX's Customer Location Stock (`PCKp048`) and Transfer Customer Location Stock
+ * (`PCKt019`).
  */
 function CustomerLocationStockPage() {
   const search = Route.useSearch();
@@ -153,7 +141,7 @@ function CustomerLocationStockPage() {
     },
     { reactivityKeys: [stockKey], rowKey },
   );
-  // What the report was run for: printed over the table, where the filters do not print.
+  // Printed over the table, where the filters do not print.
   const { areaFrom, areaTo, locFrom, locTo } = search;
   const criteria = [
     customerCode ? `Customer ${customerCode}` : "Every customer",
@@ -180,7 +168,6 @@ function CustomerLocationStockPage() {
     >
       <Section title="Stock by customer and location">
         <div className="space-y-4">
-          {/* The filters do not print: the line over the table says what was asked for. */}
           <ListHead className="print:hidden">
             <FilterBar>
               <CustomerFilter
@@ -243,7 +230,6 @@ const report = (lines: ReadonlyArray<CustomerLocationStockLine>) => (
 
 const NONE = "__none";
 
-/** The report with a "Transfer to" and quantity on each row, and the Transfer button. */
 function TransferTable({
   lines,
   customerCode,
@@ -259,10 +245,9 @@ function TransferTable({
   useHoldLiveUpdates(confirming);
 
   // A row's stock can go to RL's own locations and this customer's sites.
-  const targets = locations.filter((l) => {
-    const owner = ownerOf(l);
-    return l.active && (owner === null || owner === customerCode);
-  });
+  const targets = locations.filter(
+    (l) => l.active && (ownerOf(l) ?? customerCode) === customerCode,
+  );
   const set = (key: string, patch: Partial<Draft>) =>
     setDrafts((prev) => ({ ...prev, [key]: { to: "", quantity: "", ...prev[key], ...patch } }));
 
@@ -280,7 +265,6 @@ function TransferTable({
     ...reportColumns.filter((c) => c.header !== "Customer" && c.header !== "Area"),
     {
       header: "Transfer to",
-      // Nothing to print: the report prints, the transfer being typed does not.
       className: "print:hidden",
       cell: (l) => {
         const key = rowKey(l);
@@ -291,18 +275,11 @@ function TransferTable({
             onChange={(next) => set(key, { to: next === NONE ? "" : next })}
             options={[
               [NONE, "Leave here"],
-              ...targets
-                .filter((t) => t.code !== l.locationCode)
-                .map(
-                  (t) =>
-                    [
-                      t.code,
-                      <>
-                        {t.description ? `${t.code} · ${t.description}` : t.code}
-                        {ownerOf(t) !== null ? " (customer site)" : ""}
-                      </>,
-                    ] as const,
-                ),
+              ...targets.map((t): Option<string> | false => {
+                const name = t.description ? `${t.code} · ${t.description}` : t.code;
+                const site = ownerOf(t) === null ? "" : " (customer site)";
+                return t.code !== l.locationCode && [t.code, name + site];
+              }),
             ]}
             className="w-44"
             aria-label={`Transfer ${l.partNo} from ${l.locationCode} to`}

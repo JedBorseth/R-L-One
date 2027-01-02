@@ -2,13 +2,13 @@ import { type Ink, inkPails, unitCount, unitPer } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon, ShoppingCartIcon } from "lucide-react";
 import { useState } from "react";
-import { Code, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { QueryView } from "@/components/query-view";
 import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import { inkStatus, inkTypeLabels, pailsText } from "@/components/stock/ink-model";
-import { only, some } from "@/components/tooling/columns";
+import { badgeColumn, only, some } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber, text } from "@/lib/format";
@@ -21,17 +21,26 @@ const InkDialog = openedLater(() =>
 );
 
 /**
- * Stock, Ink (docs/ink.md): every ink colour with its stock on hand, on order and used, what
- * open jobs need of it, its minimum and the supplier and price on file. Ink bought in pails also
- * shows its stock as pails. Stock ink is kept above a minimum; customer ink is ordered as its
- * jobs need it. Clicking a row edits the ink.
+ * Every ink colour and its stock (docs/ink.md). Stock ink is kept above a minimum; customer ink is
+ * ordered as its jobs need it.
  */
 export const Route = createFileRoute("/_staff/stock/ink")({
   validateSearch: searchParams({ inactive: boolean }),
   component: InkPage,
 });
 
-const qty = (n: number, unit: string) => `${formatNumber(n)} ${unitCount(unit, n)}`;
+/** A dash where there `isSome` none. */
+const amount = (
+  header: string,
+  of: (ink: Ink) => number | null,
+  isSome = (ink: Ink) => (of(ink) ?? 0) > 0,
+): Column<Ink> => ({
+  header,
+  cell: (i) =>
+    isSome(i) ? `${formatNumber(of(i) ?? 0)} ${unitCount(i.unitCode, of(i) ?? 0)}` : "—",
+  numeric: true,
+  sort: of,
+});
 
 function InkPage() {
   const search = Route.useSearch();
@@ -54,24 +63,18 @@ function InkPage() {
     ),
     column("Type", (i) => inkTypeLabels[i.inkType], text, { priority: 1 }),
     column("Customer", (i) => i.customerName, oneLine, { priority: 2 }),
-    {
-      header: "On hand",
-      cell: (i) => qty(i.physical, i.unitCode),
-      numeric: true,
-      sort: (i) => i.physical,
-    },
+    amount(
+      "On hand",
+      (i) => i.physical,
+      () => true,
+    ),
     {
       header: "Pails",
       cell: (i) => pailsText(i.physical, i.pailSize) ?? "—",
       numeric: true,
       sort: (i) => inkPails(i.physical, i.pailSize),
     },
-    {
-      header: "On order",
-      cell: (i) => (i.onOrder > 0 ? qty(i.onOrder, i.unitCode) : "—"),
-      numeric: true,
-      sort: (i) => i.onOrder,
-    },
+    amount("On order", (i) => i.onOrder),
     {
       header: "Pails on order",
       cell: (i) => (i.onOrder > 0 ? (pailsText(i.onOrder, i.pailSize) ?? "—") : "—"),
@@ -80,24 +83,21 @@ function InkPage() {
       priority: 3,
     },
     figures("Jobs waiting", (i) => i.jobs, some(formatNumber)),
+    amount(
+      "Jobs need",
+      (i) => i.demand,
+      (i) => i.jobs > 0 && i.demand > 0,
+    ),
     {
-      header: "Jobs need",
-      cell: (i) => (i.jobs > 0 && i.demand > 0 ? qty(i.demand, i.unitCode) : "—"),
-      numeric: true,
-      sort: (i) => i.demand,
-    },
-    {
-      header: "Minimum",
-      cell: (i) => (i.inkType === "stock" && i.minStock > 0 ? qty(i.minStock, i.unitCode) : "—"),
-      numeric: true,
-      sort: (i) => (i.inkType === "stock" ? i.minStock : null),
+      ...amount("Minimum", (i) => (i.inkType === "stock" ? i.minStock : null)),
       priority: "phone",
     },
     {
-      header: "Used (90 days)",
-      cell: (i) => (i.usedLast90 !== 0 ? qty(i.usedLast90, i.unitCode) : "—"),
-      numeric: true,
-      sort: (i) => i.usedLast90,
+      ...amount(
+        "Used (90 days)",
+        (i) => i.usedLast90,
+        (i) => i.usedLast90 !== 0,
+      ),
       priority: 3,
     },
     column("Supplier", (i) => i.supplierName, oneLine, { priority: 3 }),
@@ -112,14 +112,7 @@ function InkPage() {
       priority: "phone",
     }),
     column("Plates", (i) => i.plates.join(", "), oneLine, { priority: 3 }),
-    {
-      header: "Status",
-      cell: (i) => {
-        const s = inkStatus(i);
-        return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
-      },
-      sort: (i) => inkStatus(i).label,
-    },
+    badgeColumn(inkStatus),
   ];
 
   return (

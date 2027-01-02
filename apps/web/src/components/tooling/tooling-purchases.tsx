@@ -6,7 +6,6 @@ import { useAccess } from "@/lib/access";
 import { date, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** What the receiver found: "Matched the CAD", "Did not match: …", or nothing yet. */
 const checkText = (tool: Tooling, p: ToolingPurchase) => {
   const drawing = tool.kind === "die" ? "CAD" : "artwork";
   if (p.matches === null) return "—";
@@ -16,10 +15,8 @@ const checkText = (tool: Tooling, p: ToolingPurchase) => {
 };
 
 /**
- * Where a die or plate set came from (Trello card 69): the tooling PO lines that bought or
- * repaired it, what each found when it arrived (Trello card 114), and what it cost next to what
- * customers were charged for it. The files that went to the maker with each PO were put on the
- * tool when it arrived, so they are in its own Files panel.
+ * The PO lines that bought or repaired a tool (Trello cards 69 and 114). The files sent to the
+ * maker are in its Files panel.
  */
 export function ToolingPurchases({ tool }: { readonly tool: Tooling }) {
   const seesPos = useAccess().canCall("getPurchaseOrder");

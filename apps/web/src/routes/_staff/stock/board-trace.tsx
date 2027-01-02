@@ -5,31 +5,22 @@ import { useState } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { submits } from "@/components/dialog-parts";
-import {
-  CustomerLink,
-  JobLink,
-  OrderLink,
-  PartLink,
-  PurchaseOrderLink,
-  SpecLink,
-} from "@/components/links";
+import { CustomerLink, JobLink, OrderLink, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { column, figures, oneLine } from "@/components/setup/setup-parts";
-import { wide } from "@/components/tooling/columns";
-import { jobOrFree } from "@/components/tooling/pallet-columns";
+import { jobLink, wide } from "@/components/tooling/columns";
+import { jobOrFree, sheetsColumn } from "@/components/tooling/pallet-columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { dateTime, formatDate, qty, text } from "@/lib/format";
 import { code, searchParams } from "@/lib/search-params";
-import { describePartNo, describeSheets } from "@/lib/units";
+import { describePartNo } from "@/lib/units";
 import { traceBoardPoAtom } from "@/rpc/stock";
 
 /**
- * Trace a board PO (Trello #98 and #100; docs/departures.md, "Board is tracked by the sheet, by
- * PO"): for a recall, from the PO number on the supplier's load tag to every job and customer
- * order that used its board, as sheets, rolls, tracked trim or rack trim, and what of it is
- * still in stock.
+ * For a recall, from the PO number on a load tag to every job and order that used its board
+ * (docs/departures.md, "Board is tracked by the sheet, by PO").
  */
 export const Route = createFileRoute("/_staff/stock/board-trace")({
   // A PO number is all digits, so it arrives from the URL as a number: `code` takes it as text.
@@ -44,16 +35,12 @@ const useLabels: Record<BoardTraceJob["use"], string> = {
   rack_trim: "Rack trim",
 };
 
-/** Sheets, or a roll's weight. */
 const amount = (quantity: number, isRoll: boolean) =>
   isRoll ? `${qty(quantity)} lb` : qty(quantity);
+const lotKind = (l: BoardLot) => (l.isTrim ? "Trim" : l.isRoll ? "Roll" : "Sheets");
 
 const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
-  column(
-    "Job",
-    (j) => j.woNo,
-    (woNo) => <JobLink woNo={woNo} />,
-  ),
+  column("Job", (j) => j.woNo, jobLink),
   column("Used as", (j) => useLabels[j.use]),
   {
     header: "Customer",
@@ -99,16 +86,8 @@ const jobColumns: ReadonlyArray<Column<BoardTraceJob>> = [
 ];
 
 const stockColumns: ReadonlyArray<Column<BoardLot>> = [
-  {
-    header: "Board",
-    cell: (l) => <PartLink partId={l.partId}>{describeSheets(l)}</PartLink>,
-    sort: (l) => describeSheets(l),
-  },
-  {
-    header: "Kind",
-    cell: (l) => (l.isTrim ? "Trim ($0)" : l.isRoll ? "Roll" : "Sheets"),
-    sort: (l) => (l.isTrim ? "Trim" : l.isRoll ? "Roll" : "Sheets"),
-  },
+  sheetsColumn("Board"),
+  { header: "Kind", cell: (l) => lotKind(l) + (l.isTrim ? " ($0)" : ""), sort: lotKind },
   {
     header: "Quantity",
     cell: (l) => amount(l.sheets, l.isRoll),
@@ -118,6 +97,13 @@ const stockColumns: ReadonlyArray<Column<BoardLot>> = [
   column("Held for", (l) => l.worksOrderNo, jobOrFree),
   column("Received", (l) => l.receivedAt, formatDate),
 ];
+
+const cameFrom = (m: TrimMove) =>
+  m.fromWoNo !== null
+    ? `Job ${m.fromWoNo}`
+    : m.source === "added"
+      ? "Added by hand"
+      : `Stock board ${describePartNo(m.fromPartNo ?? "")}`;
 
 const trimColumns: ReadonlyArray<Column<TrimMove>> = [
   column("When", (m) => m.createdAt, dateTime),
@@ -131,20 +117,11 @@ const trimColumns: ReadonlyArray<Column<TrimMove>> = [
       ) : m.source === "added" ? (
         "Added by hand"
       ) : (
-        <span>Stock board {describePartNo(m.fromPartNo ?? "")}</span>
+        <span>{cameFrom(m)}</span>
       ),
-    sort: (m) =>
-      m.fromWoNo !== null
-        ? `Job ${m.fromWoNo}`
-        : m.source === "added"
-          ? "Added by hand"
-          : `Stock board ${describePartNo(m.fromPartNo ?? "")}`,
+    sort: cameFrom,
   },
-  {
-    header: "Trim",
-    cell: (m) => <PartLink partId={m.partId}>{describeSheets(m)}</PartLink>,
-    sort: (m) => describeSheets(m),
-  },
+  sheetsColumn("Trim"),
   figures("Sheets", (m) => m.quantity),
   wide("Reason", (m) => m.reason, { priority: 2 }),
 ];

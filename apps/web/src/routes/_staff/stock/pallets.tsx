@@ -19,7 +19,7 @@ import type { MovePalletTarget } from "@/components/stock/move-pallet-dialog";
 import { palletMoveColumn, palletNumber } from "@/components/stock/pallet-columns";
 import { PartFilter } from "@/components/stock/part-filter";
 import { SplitPalletDialog, type SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
-import { only, wide } from "@/components/tooling/columns";
+import { only, palletNo, partColumn, wide } from "@/components/tooling/columns";
 import {
   hasLoadTag,
   jobOrFree,
@@ -40,12 +40,11 @@ const MovePalletDialog = openedLater(() =>
   import("@/components/stock/move-pallet-dialog").then((m) => m.MovePalletDialog),
 );
 
-/** Which stock the list shows: finished boxes, material (board, rolls, bought-in parts), or all. */
 const stockViews = ["finished", "material", "all"] as const;
 type StockView = (typeof stockViews)[number];
 
 const palletsSearch = searchParams({
-  /** One pallet, by the number on its load tag: found whatever stock it is, used up or not. */
+  /** Found whatever stock it is, used up or not. */
   pallet: number,
   part: number,
   customer: string,
@@ -60,8 +59,8 @@ const palletsSearch = searchParams({
 });
 
 /**
- * Finished stock (Trello card 116). The route keeps its old path, so pins and bookmarks to the
- * Pallets screen still open it; it lists finished boxes unless the filter asks for material.
+ * Finished stock (Trello card 116), on the Pallets screen's old path so that bookmarks still open
+ * it.
  */
 export const Route = createFileRoute("/_staff/stock/pallets")({
   validateSearch: palletsSearch,
@@ -71,16 +70,8 @@ export const Route = createFileRoute("/_staff/stock/pallets")({
 const palletValue = (p: StockPallet) => (p.unitCost === null ? null : p.quantity * p.unitCost);
 
 const columns: ReadonlyArray<Column<StockPallet>> = [
-  column(
-    "Pallet",
-    (p) => p.id,
-    (id) => <span className="font-mono">{id}</span>,
-  ),
-  {
-    header: "Part",
-    cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink>,
-    sort: (p) => p.partNo,
-  },
+  column("Pallet", (p) => p.id, palletNo),
+  partColumn,
   wide("Description", (p) => p.partDescription),
   customerColumn,
   column("Kind", (p) => label(p.partKind), text, { priority: 3 }),
@@ -90,7 +81,8 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   referenceColumn(2),
   {
     header: "PO",
-    // Board is a lot of sheets from one PO; finished pallets carry none, so their list leaves it out.
+    // Board is a lot of sheets from one PO; finished pallets carry none, so their list leaves it
+    // out.
     cell: (p) => (p.partKind === "board" ? poRefText(p.poRef) : "—"),
     sort: (p) => (p.partKind === "board" ? p.poRef : null),
   },
@@ -105,10 +97,8 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   column("Created", (p) => p.createdAt, dateTime, { priority: 2 }),
 ];
 
-/** When a pallet was emptied: shown once closed pallets are asked for. */
 const closedColumn = column("Closed", (p: StockPallet) => p.closedAt, dateTime, { priority: 1 });
 
-/** Columns for staff who can't see costs. */
 const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
 
 const positiveInt = (value: string) => {
@@ -116,14 +106,10 @@ const positiveInt = (value: string) => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** What can be split: an open finished pallet. */
 const canSplit = (p: StockPallet) =>
   p.partKind === "finished" && p.quantity > 1 && p.closedAt === null;
 
-/**
- * On a phone a pallet is one cell, what it is and where, with its buttons beside it: nothing is
- * off the side of the screen. The file has `all` columns.
- */
+/** One cell a pallet, so nothing is off the side of a phone. The file has `all` columns. */
 const phoneColumns = (
   all: ReadonlyArray<Column<StockPallet>>,
   buttons: ReadonlyArray<Column<StockPallet>>,
@@ -167,16 +153,10 @@ const phoneColumns = (
 ];
 
 /**
- * The stock the list shows. Left out of the address it is finished boxes, but a pallet's number,
- * a part filter (a part is one kind of stock) or Board to issue (the dashboard's queue) shows whatever they
- * name, so links from a roll's page or the dashboard still find their pallets.
+ * A pallet's number, a part or Board to issue shows whatever stock it names, so links from other
+ * pages find it.
  */
-const stockView = (search: {
-  readonly stock?: StockView | undefined;
-  readonly pallet?: number | undefined;
-  readonly part?: number | undefined;
-  readonly boardToIssue?: boolean | undefined;
-}): StockView =>
+const stockView = (search: ReturnType<typeof palletsSearch>): StockView =>
   search.stock ??
   (search.pallet !== undefined || search.part !== undefined || search.boardToIssue
     ? "all"
@@ -289,8 +269,8 @@ function FinishedStockPage() {
           <PagedView query={list} noun="pallets">
             {(pallets) => {
               // Only pallets the list shows: a tick the filters hide does nothing.
-              const tagged = pallets.filter(hasLoadTag).map((p) => p.id);
-              const ticked = tagged.filter((id) => picked.has(id));
+              const tagged = pallets.filter(hasLoadTag);
+              const ticked = tagged.filter((p) => picked.has(p.id));
               const facts = [
                 ...(showCosts ? columns : columnsWithoutCosts).filter(
                   (c) => stock !== "finished" || c.header !== "PO",
@@ -310,7 +290,10 @@ function FinishedStockPage() {
                   {ticked.length > 0 && (
                     <div className="flex flex-wrap items-center gap-3 text-sm">
                       <span className="tabular">{formatInteger(ticked.length)} ticked</span>
-                      <LoadTagLink palletIds={ticked.slice(0, MAX_LOAD_TAGS)} size="sm">
+                      <LoadTagLink
+                        palletIds={ticked.slice(0, MAX_LOAD_TAGS).map((p) => p.id)}
+                        size="sm"
+                      >
                         Print {formatInteger(Math.min(ticked.length, MAX_LOAD_TAGS))} load{" "}
                         {ticked.length === 1 ? "tag" : "tags"}
                       </LoadTagLink>
@@ -318,13 +301,7 @@ function FinishedStockPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            setMoving(
-                              pallets
-                                .filter((p) => hasLoadTag(p) && picked.has(p.id))
-                                .slice(0, MAX_PALLET_MOVES),
-                            )
-                          }
+                          onClick={() => setMoving(ticked.slice(0, MAX_PALLET_MOVES))}
                         >
                           <ForkliftIcon />
                           Move {formatInteger(Math.min(ticked.length, MAX_PALLET_MOVES))}{" "}
@@ -348,7 +325,7 @@ function FinishedStockPage() {
                       {
                         header: (
                           <PickAllBox
-                            nos={tagged}
+                            nos={tagged.map((p) => p.id)}
                             label="Tick every pallet shown"
                             picked={picked}
                             pick={pick}

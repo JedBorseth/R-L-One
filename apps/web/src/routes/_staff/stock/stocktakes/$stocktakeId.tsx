@@ -90,7 +90,6 @@ const lineColumns = (
   posted: boolean,
   showCosts: boolean,
   showRefs: boolean,
-  /** Opens a line's counts. */
   onCounts: (line: StocktakeLine) => void,
 ): ReadonlyArray<Column<StocktakeLine>> => [
   column("Location", (l) => l.locationCode),
@@ -211,7 +210,6 @@ const lineColumns = (
   ),
 ];
 
-/** Every line of the list, whatever is shown of it. */
 const csvColumns = (showCosts: boolean): ReadonlyArray<CsvColumn<StocktakeLine>> => [
   { header: "Sheet", value: (l) => l.sheetNo },
   { header: "Location", value: (l) => l.locationCode },
@@ -302,12 +300,11 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
     ),
   ].join(" · ");
 
-  const exportCsv = () =>
-    downloadCsv(
-      `stocktake-${stocktake.id}-${todayIso()}.csv`,
-      csvOf(csvColumns(showCosts), stocktake.lines),
-    );
-  const closeDialog = () => setDialog(null);
+  const dialogOf = (name: typeof dialog) => ({
+    stocktake,
+    open: dialog === name,
+    onClose: () => setDialog(null),
+  });
   const countPage = {
     to: "/stock/stocktakes/$stocktakeId/count",
     params: { stocktakeId: String(stocktake.id) },
@@ -368,7 +365,15 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
               )
             }
           />
-          <Button variant="outline" onClick={exportCsv}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              downloadCsv(
+                `stocktake-${stocktake.id}-${todayIso()}.csv`,
+                csvOf(csvColumns(showCosts), stocktake.lines),
+              )
+            }
+          >
             <DownloadIcon />
             Export CSV
           </Button>
@@ -553,14 +558,13 @@ function StocktakeView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
           onClose={() => setCountsOf(null)}
         />
       )}
-      <PostDialog stocktake={stocktake} open={dialog === "post"} onClose={closeDialog} />
-      <CancelDialog stocktake={stocktake} open={dialog === "cancel"} onClose={closeDialog} />
-      <ImportCountsDialog stocktake={stocktake} open={dialog === "import"} onClose={closeDialog} />
+      <PostDialog {...dialogOf("post")} />
+      <CancelDialog {...dialogOf("cancel")} />
+      <ImportCountsDialog {...dialogOf("import")} />
     </Page>
   );
 }
 
-/** A count sheet's valuation under its lines: what the book stock and the count are worth. */
 function SheetValueLine({
   found,
   value,
@@ -573,11 +577,13 @@ function SheetValueLine({
   readonly filtered: boolean;
 }) {
   if (!value) return null;
-  const label = found ? "Found stock value" : "Sheet value";
   const scope = found ? "every line found" : "every line on the sheet";
   return (
     <p className="text-right text-sm tabular-nums">
-      <span className="text-muted-foreground">{filtered ? `${label} (${scope})` : label}:</span>{" "}
+      <span className="text-muted-foreground">
+        {found ? "Found stock value" : "Sheet value"}
+        {filtered && ` (${scope})`}:
+      </span>{" "}
       book {money(value.book)} · counted {money(value.counted)} · variance {money(value.variance)}
     </p>
   );
@@ -593,10 +599,9 @@ function PostDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
   const post = useSave(postStocktakeAtom, stocktakeAndStockKeys, stockErrors);
   const showCosts = useAccess().can("costs.view");
   const [zeroUncounted, setZeroUncounted] = useState(false);
-  /** The moved lines ticked, each with the stock it had then: ticked of another figure, it isn't. */
+  /** The moved lines ticked, each with the stock it had then: another figure needs another tick. */
   const [ticked, setTicked] = useState<ReadonlyMap<number, number>>(new Map());
   const uncounted = stocktake.lineCount - stocktake.countedLines;
-  // Lines that will post and whose stock moved after they were counted.
   const moved = stocktake.lines.filter(
     (l) => (l.countedQty !== null || zeroUncounted) && lineFilters.moved(l),
   );
@@ -611,16 +616,14 @@ function PostDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
     const saved = await post.run({
       id: stocktake.id,
       ...(zeroUncounted ? { zeroUncounted: true } : {}),
-      ...(moved.length > 0
-        ? {
-            confirmMoved: moved
-              .filter(isTicked)
-              .map((l) => ({ lineId: l.id, currentQty: l.currentQty })),
-          }
-        : {}),
+      ...(moved.length > 0 && {
+        confirmMoved: moved
+          .filter(isTicked)
+          .map((l) => ({ lineId: l.id, currentQty: l.currentQty })),
+      }),
     });
     if (!saved) return;
-    const changed = saved.value.lines.filter((l) => l.postedDelta !== null && l.postedDelta !== 0);
+    const changed = saved.value.lines.filter((l) => l.postedDelta);
     toast.success(`Stocktake ${stocktake.id} posted`, {
       description: `${qty(changed.length)} stock ${changed.length === 1 ? "adjustment" : "adjustments"} made.`,
     });
@@ -655,38 +658,25 @@ function PostDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
               }
             />
           )}
-          {missed.length > 0 && (
-            <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
-              <p className="font-medium">
-                {missed.length === 1 ? "A line was" : `${qty(missed.length)} lines were`} counted
-                pallet by pallet with pallets missed. Posting empties the missed ones:
-              </p>
-              <ShortList
-                items={missed.map(
-                  (l) =>
-                    `${lineName(l)} at ${l.locationCode}: ${qty(l.missedPallets)} ${l.missedPallets === 1 ? "pallet" : "pallets"} not counted`,
-                )}
-              />
-            </div>
-          )}
-          {uncosted.length > 0 && (
-            <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
-              <p className="font-medium">
-                {uncosted.length === 1
-                  ? "1 counted line has"
-                  : `${qty(uncosted.length)} counted lines have`}{" "}
-                no cost, so {uncosted.length === 1 ? "its" : "their"} stock adds $0.00 to the value.
-                Set a cost on the part:
-              </p>
-              <ShortList
-                items={uncosted.map((l) => (
-                  <PartLink key={l.id} partId={l.partId}>
-                    {lineName(l)}
-                  </PartLink>
-                ))}
-              />
-            </div>
-          )}
+          <Warned
+            lines={missed}
+            item={(l) =>
+              `${lineName(l)} at ${l.locationCode}: ${qty(l.missedPallets)} ${l.missedPallets === 1 ? "pallet" : "pallets"} not counted`
+            }
+          >
+            {missed.length === 1 ? "A line was" : `${qty(missed.length)} lines were`} counted pallet
+            by pallet with pallets missed. Posting empties the missed ones:
+          </Warned>
+          <Warned
+            lines={uncosted}
+            item={(l) => <PartLink partId={l.partId}>{lineName(l)}</PartLink>}
+          >
+            {uncosted.length === 1
+              ? "1 counted line has"
+              : `${qty(uncosted.length)} counted lines have`}{" "}
+            no cost, so {uncosted.length === 1 ? "its" : "their"} stock adds $0.00 to the value. Set
+            a cost on the part:
+          </Warned>
           {moved.length > 0 && (
             <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5">
               <p className="font-medium">
@@ -731,7 +721,6 @@ function PostDialog({ stocktake, open, onClose }: StocktakeDialogProps) {
   );
 }
 
-/** A line whose stock moved after it was counted: the figures, and its own tick. */
 function MovedLine({
   line: l,
   ticked,
@@ -770,20 +759,30 @@ function MovedLine({
   );
 }
 
-/** A line in a sentence: a board sheet's size with its part number, else the part number. */
 const lineName = (l: StocktakeLine) => {
   const size = boardSize(l.partNo, l.width16ths, l.length16ths);
   return size === null ? l.partNo : `${size} (${l.partNo})`;
 };
 
-/** Every item of a warning, scrolling when there are many. */
-function ShortList({ items }: { readonly items: ReadonlyArray<ReactNode> }) {
+function Warned({
+  lines,
+  item,
+  children,
+}: {
+  readonly lines: ReadonlyArray<StocktakeLine>;
+  readonly item: (line: StocktakeLine) => ReactNode;
+  readonly children: ReactNode;
+}) {
+  if (lines.length === 0) return null;
   return (
-    <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5">
-      {items.map((item, i) => (
-        <li key={i}>{item}</li>
-      ))}
-    </ul>
+    <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5">
+      <p className="font-medium">{children}</p>
+      <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5">
+        {lines.map((l) => (
+          <li key={l.id}>{item(l)}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

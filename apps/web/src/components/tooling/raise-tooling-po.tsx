@@ -17,7 +17,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DrawingBadge, hasCadExtension } from "@/components/app/drawing-badge";
 import { condensedTable } from "@/components/data-table/condensed";
-import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
+import { DialogButtons, DialogFor, DialogHead, dialogAbout } from "@/components/dialog-parts";
 import { FieldBox, InputField } from "@/components/field-box";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
@@ -49,14 +49,12 @@ import { toolName } from "./tooling-repair";
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const PRICE_OR_BLANK = /^\s*(\d+(\.\d+)?\s*)?$/;
 
-/** One of a tool, at the price and for the day typed, when they are. */
 const oneAt = (price: string, dueOn: string) => ({
   quantity: 1,
   ...(price.trim() !== "" && { price: Number(price) }),
   ...(dueOn && { dueOn: toIsoDate(dueOn) }),
 });
 
-/** Saves a tooling PO, and opens one. */
 const useToolingPo = () => {
   const navigate = useNavigate();
   return {
@@ -66,7 +64,7 @@ const useToolingPo = () => {
   };
 };
 
-/** Who makes or repairs it; `onFile` is who did last. */
+/** `onFile` is who made or repaired it last. */
 function SupplierField({
   value,
   onChange,
@@ -87,27 +85,14 @@ function SupplierField({
   );
 }
 
-/** A tooling PO to repair one die or plate set, its line naming the tool and its items. */
-export function RepairPoDialog({
-  need,
-  onClose,
-}: {
-  readonly need: ToolingRepairNeed | null;
-  readonly onClose: () => void;
-}) {
-  return (
-    <DialogFor on={need} onClose={onClose} className="sm:max-w-md">
-      {(chosen) => <RepairPoBody need={chosen} onClose={onClose} />}
-    </DialogFor>
-  );
-}
+export const RepairPoDialog = dialogAbout("need", "sm:max-w-md", RepairPoBody);
 
 function RepairPoBody({
   need,
-  onClose,
+  onDone,
 }: {
   readonly need: ToolingRepairNeed;
-  readonly onClose: () => void;
+  readonly onDone: () => void;
 }) {
   const priceId = useId();
   const { save, open } = useToolingPo();
@@ -142,7 +127,7 @@ function RepairPoBody({
     toast.success(`Repair PO ${saved.value.poNo} raised`, {
       description: "Print or send it with the die or plates.",
     });
-    onClose();
+    onDone();
     open(saved.value.poNo);
   };
   return (
@@ -171,7 +156,7 @@ function RepairPoBody({
       </div>
       <Refusal message={save.error} />
       <DialogButtons
-        onCancel={onClose}
+        onCancel={onDone}
         save={
           <>
             {save.busy ? <Loader2Icon className="animate-spin" /> : <WrenchIcon />}
@@ -185,7 +170,6 @@ function RepairPoBody({
   );
 }
 
-/** One tooling PO to one supplier, a line for each picked die or plate set. */
 export function RaiseToolingPoDialog({
   needs,
   onClose,
@@ -204,13 +188,11 @@ export function RaiseToolingPoDialog({
   );
 }
 
-/** A file on a proposal's item or quote, and which. */
 interface SourceFile {
   readonly file: Attachment;
   readonly from: "item" | "quote";
 }
 
-/** A file attached in the raise window, uploaded to the PO once it is raised. */
 interface QueuedFile {
   readonly key: string;
   readonly file: File;
@@ -221,9 +203,9 @@ interface QueuedFile {
 
 /** The files that go to the maker with one line (Trello card 114). */
 interface NeedFiles {
-  /** Those on its item and quote; undefined while they load. */
+  /** Undefined while they load. */
   readonly known?: ReadonlyArray<SourceFile>;
-  /** Those of them ticked or unticked by hand, by id. */
+  /** Ticked or unticked by hand, by id. */
   readonly ticks: Readonly<Record<number, boolean>>;
   readonly queued: ReadonlyArray<QueuedFile>;
 }
@@ -260,7 +242,7 @@ function RaiseBody({
   const currency = useSupplierCurrency(supplierCode);
   const showCharge = needs.some((n) => n.charge !== null);
 
-  /** Puts a line's files on the PO; gives what went wrong. */
+  /** Gives what went wrong. */
   const sendFiles = async (need: ToolingNeed, poNo: number, poLineId: number) => {
     const problems: Array<string> = [];
     const { known = [], queued } = filesOf(need);
@@ -407,7 +389,6 @@ function RaiseBody({
   );
 }
 
-/** Why a file can't be attached; undefined when it can. */
 const refusal = (file: File) => {
   if (!attachmentFileType(file.name)) {
     return `${file.name} isn't a kind of file RL One keeps. Use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP.`;
@@ -416,18 +397,14 @@ const refusal = (file: File) => {
   if (file.size > ATTACHMENT_MAX_BYTES) return `${file.name} is too big.`;
 };
 
-/** A record's files: null while they load, none when they can't or the user may not see them. */
+/** Null while they load, none when they can't or the user may not see them. */
 const useFilesOn = (kind: "spec" | "quote", key: string | number | null) => {
   const sees = canViewAttachments(kind, useAccess().can) && key !== null;
   const files = useAtomValue(queryIf(sees, () => attachmentsQuery(kind, String(key))));
   return !sees || AsyncResult.isFailure(files) ? [] : AsyncResult.getOrElse(files, () => null);
 };
 
-/**
- * One proposal's files in the raise window: those on its item and quote, to tick, and new ones
- * attached here, each marked as the CAD or artwork with its revision. Warns when none is a
- * current, approved CAD or artwork: the PO warns until it has one.
- */
+/** One proposal's files: those on its item and quote, to tick, and new ones to attach. */
 function NeedFilePicker({
   need,
   files,

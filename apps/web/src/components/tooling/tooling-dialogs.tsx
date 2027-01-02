@@ -8,12 +8,12 @@ import { WrenchIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DiscardChangesDialog, useDirtyDialog, useSavingDialog } from "@/components/confirm";
-import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogHead, dialogAbout, dialogWhen, submits } from "@/components/dialog-parts";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm, useFormDirty } from "@/components/form";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
 import { useSave } from "@/lib/use-save";
@@ -22,7 +22,7 @@ import { useDieTypeOptions } from "./die-types";
 import { kindName } from "./kind-name";
 import { ToolingPurchases } from "./tooling-purchases";
 import { ToolingRepairHistory } from "./tooling-repair";
-import { NoteForm, type ToolDialogProps } from "./tooling-repair-dialogs";
+import { NoteForm } from "./tooling-repair-dialogs";
 
 const RETIRED = "retired";
 
@@ -73,42 +73,8 @@ const splitColours = (text: string) =>
 
 const inchesOf = (sixteenths: number) => (sixteenths > 0 ? inchesText(sixteenths / 16) : "");
 
-/**
- * Add a die or printing plate (`tool` null) or change one: its number, details, where it is
- * kept and its condition. Picking a condition for a retired tool puts it back in use.
- */
-export function ToolingDialog({
-  open,
-  kind,
-  tool,
-  onOpenChange,
-  onFlagRepair,
-}: {
-  readonly open: boolean;
-  readonly kind: ToolingKind;
-  readonly tool: Tooling | null;
-  readonly onOpenChange: (open: boolean) => void;
-  /**
-   * Offers Needs repair (Trello card 105) on a tool in use that isn't flagged: closes this
-   * dialog and opens the flag dialog. Omitted for staff who can't flag.
-   */
-  readonly onFlagRepair?: ((tool: Tooling) => void) | undefined;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
-        {open && (
-          <ToolingFormBody
-            kind={kind}
-            tool={tool}
-            onDone={() => onOpenChange(false)}
-            onFlagRepair={onFlagRepair}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+/** Adds one when `tool` is null. */
+export const ToolingDialog = dialogWhen("sm:max-w-[560px]", ToolingFormBody);
 
 function ToolingFormBody({
   kind,
@@ -119,6 +85,7 @@ function ToolingFormBody({
   readonly kind: ToolingKind;
   readonly tool: Tooling | null;
   readonly onDone: () => void;
+  /** Offers Needs repair on a tool in use that isn't flagged; omitted for staff who can't flag. */
   readonly onFlagRepair?: ((tool: Tooling) => void) | undefined;
 }) {
   const create = useAtomSet(createToolingAtom, { mode: "promiseExit" });
@@ -181,13 +148,22 @@ function ToolingFormBody({
   });
   const dirty = useFormDirty(form);
   useDirtyDialog(dirty);
-  /** Needs repair was pressed with changes in the form. */
   const [leaving, setLeaving] = useState(false);
   const toRepair = () => {
     if (!tool || !onFlagRepair) return;
     onDone();
     onFlagRepair(tool);
   };
+
+  const textField = (
+    name: "number" | "colours" | "description" | "width" | "length" | "location" | "maker",
+    label: string,
+    more: { readonly placeholder?: string; readonly description?: string } = {},
+  ) => (
+    <form.AppField name={name}>
+      {(f) => <f.TextField label={label} autoComplete="off" {...more} />}
+    </form.AppField>
+  );
 
   return (
     <form onSubmit={submits(() => form.handleSubmit())} className="grid gap-5">
@@ -203,15 +179,9 @@ function ToolingFormBody({
 
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <form.AppField name="number">
-            {(f) => (
-              <f.TextField
-                label={isDie ? "Die number" : "Plate number"}
-                placeholder={isDie ? "e.g. RL-0310-0" : "e.g. 66-26-0024"}
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
+          {textField("number", isDie ? "Die number" : "Plate number", {
+            placeholder: isDie ? "e.g. RL-0310-0" : "e.g. 66-26-0024",
+          })}
           {isDie ? (
             <form.AppField name="dieType">
               {(f) => (
@@ -222,30 +192,18 @@ function ToolingFormBody({
               )}
             </form.AppField>
           ) : (
-            <form.AppField name="colours">
-              {(f) => (
-                <f.TextField
-                  label="Colours"
-                  placeholder="e.g. Black, PMS 186"
-                  description="Separate colours with commas."
-                  autoComplete="off"
-                />
-              )}
-            </form.AppField>
+            textField("colours", "Colours", {
+              placeholder: "e.g. Black, PMS 186",
+              description: "Separate colours with commas.",
+            })
           )}
         </div>
-        <form.AppField name="description">
-          {(f) => <f.TextField label="Description" autoComplete="off" />}
-        </form.AppField>
+        {textField("description", "Description")}
         {isDie ? (
           <div className="grid gap-2">
             <div className="grid gap-4 sm:grid-cols-3">
-              <form.AppField name="width">
-                {(f) => <f.TextField label="Finished size width (in)" autoComplete="off" />}
-              </form.AppField>
-              <form.AppField name="length">
-                {(f) => <f.TextField label="Finished size length (in)" autoComplete="off" />}
-              </form.AppField>
+              {textField("width", "Finished size width (in)")}
+              {textField("length", "Finished size length (in)")}
               <form.AppField name="numberUp">
                 {(f) => <f.NumberField label="Number up" min={0} step={1} />}
               </form.AppField>
@@ -257,27 +215,15 @@ function ToolingFormBody({
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="length">
-              {(f) => <f.TextField label="Length (in)" autoComplete="off" />}
-            </form.AppField>
-            <form.AppField name="width">
-              {(f) => <f.TextField label="Width (in)" autoComplete="off" />}
-            </form.AppField>
+            {textField("length", "Length (in)")}
+            {textField("width", "Width (in)")}
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <form.AppField name="location">
-            {(f) => (
-              <f.TextField
-                label="Location"
-                placeholder={isDie ? "e.g. Shelf 12 B" : "e.g. Plate rack 3"}
-                autoComplete="off"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="maker">
-            {(f) => <f.TextField label="Made by" autoComplete="off" />}
-          </form.AppField>
+          {textField("location", "Location", {
+            placeholder: isDie ? "e.g. Shelf 12 B" : "e.g. Plate rack 3",
+          })}
+          {textField("maker", "Made by")}
         </div>
         <form.AppField name="condition">
           {(f) => (
@@ -324,14 +270,8 @@ function ToolingFormBody({
   );
 }
 
-/** Retire a die or plate, with the reason. It stays on record and its number is freed. */
-export function RetireToolingDialog({ tool, onClose }: ToolDialogProps<Tooling>) {
-  return (
-    <DialogFor on={tool} onClose={onClose} className="sm:max-w-[440px]">
-      {(chosen) => <RetireBody tool={chosen} onDone={onClose} />}
-    </DialogFor>
-  );
-}
+/** It stays on record and its number is freed. */
+export const RetireToolingDialog = dialogAbout("tool", "sm:max-w-[440px]", RetireBody);
 
 function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: () => void }) {
   const save = useSave(retireToolingAtom, [toolingKey]);

@@ -44,7 +44,7 @@ import {
   rollQuantityText,
 } from "@/components/stock/roll-figures";
 import type { SplitPalletTarget } from "@/components/stock/split-pallet-dialog";
-import { only, wide } from "@/components/tooling/columns";
+import { change, only, palletNo, wide } from "@/components/tooling/columns";
 import {
   jobOrFree,
   loadTagColumn,
@@ -83,7 +83,6 @@ const WarehouseUseDialog = openedLater(() =>
 
 export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartPage });
 
-/** What a roll weighs, in the four units staff use: tons, pounds, MSF and linear feet. */
 const rollColumns = (roll: RollSpec): ReadonlyArray<Column<StockPallet>> => {
   const of = (p: StockPallet) => rollFigures(p.quantity, roll.rollWidthIn, roll.lbPerMsf);
   return [
@@ -128,8 +127,8 @@ const palletColumns = (
 ];
 
 /**
- * Board is kept by the sheet: each row is the sheets left from one receipt, with the PO on its
- * load tag (docs/departures.md, "Board is tracked by the sheet, by PO"). No pallets or bins.
+ * Board is kept by the sheet, one row for each receipt (docs/departures.md, "Board is tracked by
+ * the sheet, by PO").
  */
 const lotColumns = (showCosts: boolean): ReadonlyArray<Column<StockPallet>> => [
   {
@@ -149,24 +148,13 @@ const lotColumns = (showCosts: boolean): ReadonlyArray<Column<StockPallet>> => [
 const movementColumns: ReadonlyArray<Column<StockMovement>> = [
   column("Date", (m) => m.movedOn, formatDate),
   column("Keyed", (m) => m.occurredAt, dateTime, { priority: 2 }),
-  column(
-    "Pallet",
-    (m) => m.palletId,
-    (id) => <span className="font-mono">{id}</span>,
-    {
-      priority: 3,
-    },
-  ),
+  column("Pallet", (m) => m.palletId, palletNo, { priority: 3 }),
   column("Type", (m) => label(m.type)),
   referenceColumn(1),
   column("Reason code", (m) => m.reasonCode, text, { priority: 3 }),
   wide("Reason", (m) => m.reasonText),
   column("By", (m) => m.createdByName, oneLine, { priority: 2 }),
-  figures(
-    "Adjustment",
-    (m) => m.quantityDelta,
-    (n) => (n > 0 ? `+${qty(n)}` : qty(n)),
-  ),
+  figures("Adjustment", (m) => m.quantityDelta, change),
   figures("Stock on hand", (m) => m.stockAfter),
 ];
 
@@ -365,11 +353,6 @@ function PartDetail({ id }: { id: number }) {
   );
 }
 
-/**
- * Adjust, transfer, allocate and edit, with their dialogs, for the ones the user may do: the
- * same actions as the part's sheet on the stock list. Then the links only this page has: the
- * part's invoices, and recosting for a board.
- */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();
   const [open, setOpen] = useState<
@@ -415,7 +398,7 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         </Button>
       )}
       {canCall("listInvoices") && (
-        // OrderlineBOX's invoice lookup by part: every invoice and credit note with a line for it.
+        // OrderlineBOX's invoice lookup by part.
         <Button variant="outline" asChild>
           <Link to="/invoices" search={{ part: part.id }}>
             <ReceiptTextIcon />
@@ -424,8 +407,7 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         </Button>
       )}
       {part.kind === "board" && canCall("previewSpecRecost") && (
-        // OrderlineBOX's Recost on Stock Board Prices: the items made from this board, costed
-        // again from the price books (docs/departures.md, "Bulk price changes").
+        // OrderlineBOX's Recost on Stock Board Prices (docs/departures.md, "Bulk price changes").
         <Button variant="outline" asChild>
           <Link to="/specs/recost" search={{ board: part.id }}>
             <RefreshCwIcon />

@@ -3,15 +3,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { HistoryIcon, MinusIcon, PencilIcon, PlusIcon, RecycleIcon } from "lucide-react";
 import { type ComponentProps, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Code, Page, PageHeader, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Code, Page, PageHeader, Panel, type Tone } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
-import { OneLine } from "@/components/one-line";
 import { QueryView } from "@/components/query-view";
 import { column, figures, oneLine } from "@/components/setup/setup-parts";
 import type { PalletAction } from "@/components/stock/empty-pallet-actions";
 import { EmptyPalletsToOrder } from "@/components/stock/empty-pallets-to-order";
-import { only, some } from "@/components/tooling/columns";
+import { badgeColumn, only, some } from "@/components/tooling/columns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
@@ -34,19 +33,13 @@ const PalletSizeDialog = openedLater(() =>
   import("@/components/stock/pallet-size-dialog").then((m) => m.PalletSizeDialog),
 );
 
-/**
- * Stock, Empty pallets (Trello card 110, docs/empty-pallets.md): the physical pallets finished
- * goods are built on. One row per pallet size, with on hand, on order, the minimum and what open
- * jobs will use. Typing a new count in a row saves it at once, with who and when. Booking
- * finished goods onto pallets takes them off; Add reused and Take off cover the rest. Pallets to
- * order, below, proposes a PO per supplier.
- */
+/** The physical pallets finished goods are built on (Trello card 110, docs/empty-pallets.md). */
 export const Route = createFileRoute("/_staff/stock/empty-pallets")({
   validateSearch: searchParams({ retired: boolean }),
   component: EmptyPalletsPage,
 });
 
-/** A size's one status: retired, short for its minimum or its jobs, or fine; none if not stocked. */
+/** None for a size that isn't stocked. */
 const palletStatus = (
   s: EmptyPalletSize,
 ): { readonly tone: Tone; readonly label: string } | null =>
@@ -61,8 +54,8 @@ const palletStatus = (
           : { tone: "success", label: "OK" };
 
 /** A figure only a stocked size has. */
-const stocked = (of: (size: EmptyPalletSize) => number) => (size: EmptyPalletSize) =>
-  size.stocked ? of(size) : null;
+const ofStocked = (header: string, of: (size: EmptyPalletSize) => number) =>
+  figures<EmptyPalletSize>(header, (s) => (s.stocked ? of(s) : null), some(formatInteger));
 
 const RowButton = ({
   name,
@@ -71,7 +64,7 @@ const RowButton = ({
   <Button variant="ghost" size="icon" className="size-8" aria-label={name} {...button} />
 );
 
-/** The on hand of a stocked size, typed over to correct the count. Enter or leaving saves it. */
+/** Typed over to correct the count; Enter or leaving saves it. */
 function CountCell({
   size,
   canCount,
@@ -152,18 +145,10 @@ function EmptyPalletsPage() {
       header: "On hand",
       cell: (s) => <CountCell size={s} canCount={canCount} />,
       numeric: true,
-      sort: stocked((s) => s.onHand),
+      sort: (s) => (s.stocked ? s.onHand : null),
     },
-    figures(
-      "On order",
-      stocked((s) => s.onOrder),
-      some(formatInteger),
-    ),
-    figures(
-      "Minimum",
-      stocked((s) => s.minStock),
-      some(formatInteger),
-    ),
+    ofStocked("On order", (s) => s.onOrder),
+    ofStocked("Minimum", (s) => s.minStock),
     {
       header: "Jobs need",
       cell: (s) => (s.jobs === 0 ? "—" : formatInteger(s.demand)),
@@ -190,32 +175,15 @@ function EmptyPalletsPage() {
       sort: (s) => s.lastCount?.at.toISOString(),
       priority: "phone",
     },
-    {
-      header: "Counted by",
-      cell: (s) => <OneLine>{s.lastCount?.byName}</OneLine>,
-      sort: (s) => s.lastCount?.byName,
-      priority: 3,
-    },
+    column("Counted by", (s) => s.lastCount?.byName ?? null, oneLine, { priority: 3 }),
     column("Supplier", (s) => s.supplierName, oneLine, { priority: 3 }),
     ...only<Column<EmptyPalletSize>>(
       can("costs.view"),
       figures("Cost", (s) => s.price, formatMoney, { priority: "phone" }),
     ),
-    figures(
-      "Usual order",
-      stocked((s) => s.orderQty),
-      some(formatInteger),
-      { priority: 3 },
-    ),
+    { ...ofStocked("Usual order", (s) => s.orderQty), priority: 3 },
     figures("Items", (s) => s.items, some(formatInteger), { priority: 3 }),
-    {
-      header: "Status",
-      cell: (s) => {
-        const status = palletStatus(s);
-        return status && <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
-      },
-      sort: (s) => palletStatus(s)?.label,
-    },
+    badgeColumn(palletStatus),
     {
       header: <span className="sr-only">Actions</span>,
       cell: (s) => (

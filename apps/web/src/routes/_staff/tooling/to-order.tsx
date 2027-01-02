@@ -8,18 +8,12 @@ import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { DialogButtons, DialogFor, DialogHead } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
-import {
-  JobLink,
-  OrderLink,
-  PurchaseOrderLink,
-  QuoteLink,
-  SpecLink,
-  ToolingLink,
-} from "@/components/links";
-import { OneLine } from "@/components/one-line";
+import { OrderLink, PurchaseOrderLink, QuoteLink, SpecLink, ToolingLink } from "@/components/links";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
+import { column, figures, lastColumn, oneLine } from "@/components/setup/setup-parts";
+import { cutAt, jobLink, only, orderLink, poLink } from "@/components/tooling/columns";
 import { whatOf, whatWithNumber } from "@/components/tooling/kind-name";
 import { type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
 import { RepairedDialog } from "@/components/tooling/tooling-repair-dialogs";
@@ -28,7 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { date, formatDate, formatMoney } from "@/lib/format";
+import { date, formatDate, formatMoney, text } from "@/lib/format";
 import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams } from "@/lib/search-params";
 import { useToldSave } from "@/lib/toast-refusal";
@@ -51,7 +45,6 @@ const RepairPoDialog = openedLater(() =>
   import("@/components/tooling/raise-tooling-po").then((m) => m.RepairPoDialog),
 );
 
-/** The tabs: the proposals' states, then dies and plates needing repair (Trello card 105). */
 const TABS = {
   to_order: "To order",
   ordered: "On order",
@@ -62,7 +55,6 @@ type Tab = keyof typeof TABS;
 const tabs = Object.keys(TABS) as ReadonlyArray<Tab>;
 
 const toOrderSearch = searchParams({
-  /** Which proposals: still to order (the default), on a PO, or dismissed; or repairs. */
   state: literal(tabs),
 });
 
@@ -71,17 +63,24 @@ export const Route = createFileRoute("/_staff/tooling/to-order")({
   component: ToolingToOrderPage,
 });
 
-/** When a tooling PO went to its supplier. */
-const sentText = (po: { readonly poSentAt: Date | null }) =>
-  po.poSentAt ? formatDate(po.poSentAt) : "Not sent";
+const sentText = (at: Date | null) => (at ? formatDate(at) : "Not sent");
+
+type ItemUse = Pick<ToolingRepairUse, "specNo" | "customerName" | "customerCode">;
+const itemColumn: Column<ItemUse> = column(
+  "Item",
+  (n) => n.specNo,
+  (specNo) => <SpecLink specNo={specNo} />,
+);
+const customerColumn: Column<ItemUse> = column(
+  "Customer",
+  (n) => n.customerName || n.customerCode,
+  oneLine,
+  { priority: 2 },
+);
 
 /**
- * Tooling to order (Trello card 69): the new dies and plate sets won quotes said they need,
- * proposed when each quote was converted, the way Board to order proposes board. Nothing is
- * ordered until someone raises a tooling PO: from a row's Create PO, or by ticking several one
- * supplier makes. One not to be bought after all is dismissed. New tooling PO raises one for a
- * die or plate no quote proposed (a replacement or a spare). Repairs lists the dies and plates
- * flagged as needing repair that open orders and jobs need (Trello card 105).
+ * The new dies and plate sets won quotes said they need (Trello card 69), and the dies and plates
+ * to repair (card 105).
  */
 function ToolingToOrderPage() {
   const search = Route.useSearch();
@@ -136,25 +135,10 @@ function ToolingToOrderPage() {
       className: "min-w-32",
       sort: whatOf,
     },
-    { header: "Item", cell: (n) => <SpecLink specNo={n.specNo} />, sort: (n) => n.specNo },
-    {
-      header: "Description",
-      cell: (n) => <OneLine className="max-w-64">{n.itemDescription}</OneLine>,
-      sort: (n) => n.itemDescription,
-      priority: 2,
-    },
-    {
-      header: "Customer",
-      cell: (n) => <OneLine>{n.customerName || n.customerCode}</OneLine>,
-      sort: (n) => n.customerName || n.customerCode,
-      priority: 2,
-    },
-    {
-      header: "Order",
-      cell: (n) => (n.salesOrderNo === null ? "—" : <OrderLink orderNo={n.salesOrderNo} />),
-      sort: (n) => n.salesOrderNo,
-      priority: 2,
-    },
+    itemColumn,
+    column("Description", (n) => n.itemDescription, cutAt("max-w-64"), { priority: 2 }),
+    customerColumn,
+    column("Order", (n) => n.salesOrderNo, orderLink, { priority: 2 }),
     {
       header: "Quote",
       cell: (n) =>
@@ -166,50 +150,20 @@ function ToolingToOrderPage() {
       sort: (n) => n.quoteReference ?? n.quoteNo,
       priority: 3,
     },
-    {
-      header: "Won",
-      cell: (n) => formatDate(n.createdAt),
-      sort: (n) => n.createdAt,
-      priority: 3,
-    },
-    {
-      header: "Charged",
-      cell: (n) => formatMoney(n.charge),
-      sort: (n) => n.charge,
-      numeric: true,
-      priority: 1,
-    },
-    state === "ordered" && {
-      header: "PO",
-      cell: (n) => (n.poNo === null ? "—" : <PurchaseOrderLink poNo={n.poNo} />),
-      sort: (n) => n.poNo,
-    },
-    state === "ordered" && {
-      header: "Sent",
-      cell: sentText,
-      sort: (n) => n.poSentAt,
-    },
-    state === "ordered" && {
-      header: "Due",
-      cell: (n) => date(n.poDueOn),
-      sort: (n) => n.poDueOn,
-    },
-    state === "dismissed" && {
-      header: "Dismissed",
-      cell: (n) => formatDate(n.dismissedAt),
-      sort: (n) => n.dismissedAt,
-    },
-    state === "dismissed" && {
-      header: "By",
-      cell: (n) => n.dismissedBy ?? "—",
-      sort: (n) => n.dismissedBy,
-      priority: 1,
-    },
-    state === "dismissed" && {
-      header: "Why",
-      cell: (n) => <OneLine>{n.dismissNote}</OneLine>,
-      sort: (n) => n.dismissNote,
-    },
+    column("Won", (n) => n.createdAt, formatDate, { priority: 3 }),
+    figures("Charged", (n) => n.charge, formatMoney, { priority: 1 }),
+    ...only<Column<ToolingNeed>>(
+      state === "ordered",
+      column("PO", (n) => n.poNo, poLink),
+      column("Sent", (n) => n.poSentAt, sentText),
+      column("Due", (n) => n.poDueOn, date),
+    ),
+    ...only<Column<ToolingNeed>>(
+      state === "dismissed",
+      column("Dismissed", (n) => n.dismissedAt, formatDate),
+      column("By", (n) => n.dismissedBy, text, { priority: 1 }),
+      column("Why", (n) => n.dismissNote, oneLine),
+    ),
     {
       header: "",
       cell: (n) => (
@@ -384,7 +338,6 @@ function ToolingToOrderPage() {
   );
 }
 
-/** Not to be bought after all (an existing die will do), with why. */
 function DismissDialog({
   need,
   onClose,
@@ -431,7 +384,7 @@ function DismissDialog({
   );
 }
 
-/** The order and line that need a tool; a dash for a job made for stock. */
+/** A dash for a job made for stock. */
 function UseOrder({ use }: { readonly use: ToolingRepairUse | undefined }) {
   if (!use || use.salesOrderNo === null) return <>—</>;
   return (
@@ -442,43 +395,20 @@ function UseOrder({ use }: { readonly use: ToolingRepairUse | undefined }) {
   );
 }
 
-/** What needs a tool: an open order line, its job, or a job for stock. */
-const useColumns: ReadonlyArray<
-  Column<ToolingRepairUse> & Required<Pick<Column<ToolingRepairUse>, "sort">>
-> = [
+const useColumns: ReadonlyArray<Column<ToolingRepairUse>> = [
   { header: "Order", cell: (u) => <UseOrder use={u} />, sort: (u) => u.salesOrderNo },
-  {
-    header: "Job",
-    cell: (u) => (u.woNo === null ? "—" : <JobLink woNo={u.woNo} />),
-    sort: (u) => u.woNo,
-  },
-  {
-    header: "Item",
-    cell: (u) => <SpecLink specNo={u.specNo} />,
-    sort: (u) => u.specNo,
-    priority: 2,
-  },
-  {
-    header: "Customer",
-    cell: (u) => <OneLine>{u.customerName || u.customerCode}</OneLine>,
-    sort: (u) => u.customerName || u.customerCode,
-    priority: 2,
-  },
-  { header: "Needed by", cell: (u) => date(u.dueOn), sort: (u) => u.dueOn },
+  column("Job", (u) => u.woNo, jobLink),
+  { ...itemColumn, priority: 2 },
+  customerColumn,
+  column("Needed by", (u) => u.dueOn, date),
 ];
 
-/**
- * Dies and plates flagged as needing repair that open order lines or jobs need (Trello card
- * 105): what is wrong, the orders and jobs waiting, and the PO sending it for repair. Create
- * repair PO raises a tooling PO line to repair it; Repaired clears the flag.
- */
 function RepairsPanel() {
   const { canCall } = useAccess();
   const canRaise = canCall("createPurchaseOrder");
   const canClear = canCall("markToolingRepaired");
   const [raising, setRaising] = useState<ToolingRepairNeed | null>(null);
   const [clearing, setClearing] = useState<RepairTarget | null>(null);
-  /** The tool whose waiting orders and jobs are all listed. */
   const [usesOf, setUsesOf] = useState<ToolingRepairNeed | null>(null);
   const columns: ReadonlyArray<Column<ToolingRepairNeed>> = [
     {
@@ -490,29 +420,15 @@ function RepairsPanel() {
       ),
       sort: toolName,
     },
-    {
-      header: "Description",
-      cell: (n) => <OneLine>{n.description}</OneLine>,
-      sort: (n) => n.description,
-      priority: 3,
-    },
-    {
-      header: "Needs repair",
-      cell: (n) => <OneLine className="text-critical-ink max-w-72">{n.repair.note}</OneLine>,
-      sort: (n) => n.repair.note,
-    },
+    column("Description", (n) => n.description, oneLine, { priority: 3 }),
+    column("Needs repair", (n) => n.repair.note, cutAt("text-critical-ink max-w-72")),
     {
       header: "Flagged",
       cell: (n) => formatDate(n.repair.flaggedAt),
       sort: (n) => n.repair.flaggedAt.toISOString(),
       priority: 2,
     },
-    {
-      header: "Flagged by",
-      cell: (n) => n.repair.flaggedBy ?? "—",
-      sort: (n) => n.repair.flaggedBy,
-      priority: 3,
-    },
+    column("Flagged by", (n) => n.repair.flaggedBy, text, { priority: 3 }),
     // The order or job that needs it soonest; the count beside it lists them all.
     {
       header: "Order",
@@ -553,49 +469,39 @@ function RepairsPanel() {
     },
     {
       header: "PO sent",
-      cell: (n) => (n.poNo === null ? "—" : sentText(n)),
+      cell: (n) => (n.poNo === null ? "—" : sentText(n.poSentAt)),
       sort: (n) => n.poSentAt,
       priority: 1,
     },
-    {
-      header: "Due back",
-      cell: (n) => date(n.poDueOn),
-      sort: (n) => n.poDueOn,
-      priority: 1,
-    },
-    ...(canRaise || canClear
-      ? [
-          {
-            header: "",
-            cell: (n: ToolingRepairNeed) => (
-              <div className="flex justify-end gap-1">
-                {canRaise && n.poNo === null && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Create repair PO for ${toolName(n)}`}
-                    onClick={() => setRaising(n)}
-                  >
-                    Create repair PO
-                  </Button>
-                )}
-                {canClear && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`${n.number} repaired`}
-                    onClick={() => setClearing({ ...n, id: n.toolingId })}
-                  >
-                    Repaired
-                  </Button>
-                )}
-              </div>
-            ),
-            className: "text-right",
-            keep: true,
-          } satisfies Column<ToolingRepairNeed>,
-        ]
-      : []),
+    column("Due back", (n) => n.poDueOn, date, { priority: 1 }),
+    ...lastColumn<ToolingRepairNeed>(
+      canRaise || canClear,
+      (n) => (
+        <div className="flex justify-end gap-1">
+          {canRaise && n.poNo === null && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Create repair PO for ${toolName(n)}`}
+              onClick={() => setRaising(n)}
+            >
+              Create repair PO
+            </Button>
+          )}
+          {canClear && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${n.number} repaired`}
+              onClick={() => setClearing({ ...n, id: n.toolingId })}
+            >
+              Repaired
+            </Button>
+          )}
+        </div>
+      ),
+      { className: "text-right", keep: true },
+    ),
   ];
   return (
     <Panel contentClassName="space-y-4">
@@ -628,8 +534,8 @@ function RepairsPanel() {
           </>
         )}
       </DialogFor>
-      <RepairPoDialog need={raising} onClose={() => setRaising(null)} />
-      <RepairedDialog tool={clearing} onClose={() => setClearing(null)} />
+      <RepairPoDialog need={raising} onOpenChange={(open) => !open && setRaising(null)} />
+      <RepairedDialog tool={clearing} onOpenChange={(open) => !open && setClearing(null)} />
     </Panel>
   );
 }

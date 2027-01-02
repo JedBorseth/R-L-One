@@ -32,21 +32,19 @@ const views = ["part", "bin"] as const;
 type View = (typeof views)[number];
 const viewLabels: Record<View, string> = { part: "By part", bin: "By warehouse bin" };
 
-const locationSearch = searchParams({
-  view: literal(views),
-  stock: literal(stockClasses),
-  warehouse: string,
-  location: string,
-  customer: string,
-  q: string,
-});
-
 export const Route = createFileRoute("/_staff/stock/locations")({
-  validateSearch: locationSearch,
+  validateSearch: searchParams({
+    view: literal(views),
+    stock: literal(stockClasses),
+    warehouse: string,
+    location: string,
+    customer: string,
+    q: string,
+  }),
   component: StockByLocationPage,
 });
 
-/** The location, linking to its pallets of the part. */
+/** Links to its pallets of the part. */
 const locationCell = (l: { readonly partId: number; readonly locationCode: string }) => (
   <Link
     to="/stock/pallets"
@@ -57,7 +55,6 @@ const locationCell = (l: { readonly partId: number; readonly locationCode: strin
   </Link>
 );
 
-/** Columns both views have: what the stock is, then how much. */
 const partColumns: ReadonlyArray<Column<LocationStockLine | LocatedStockLine>> = [
   { header: "Part", cell: (l) => <SheetPartLink part={l} />, sort: (l) => l.partNo },
   {
@@ -105,10 +102,7 @@ const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
 /** A quantity on paper: right-aligned, with commas. The CSV has the plain number. */
 const figure = { numeric: true, format: qty } as const;
 
-/**
- * Each view as a CSV: the columns on screen, as plain values. On paper board reads as its grade
- * and size (`cell`); the file keeps its part number.
- */
+/** On paper board reads as its grade and size (`cell`); the file keeps its part number. */
 const partCsv: ReadonlyArray<ReportColumn<LocationStockLine | LocatedStockLine>> = [
   { header: "Part", value: (l) => l.partNo, cell: describePart },
   {
@@ -134,7 +128,6 @@ const byPartCsv: ReadonlyArray<ReportColumn<LocationStockLine>> = [
   ...stockCsv,
 ];
 
-/** "At customer" is the badge beside the location. */
 const byBinCsv: ReadonlyArray<ReportColumn<LocatedStockLine>> = [
   { header: "Warehouse", value: (l) => l.warehouseCode },
   { header: "Location", value: (l) => l.locationCode },
@@ -148,11 +141,8 @@ const byPartKey = (l: LocationStockLine) => `${l.partId}:${l.locationCode}`;
 const byBinKey = (l: LocatedStockLine) => `${l.warehouseCode}:${l.locationCode}:${l.partId}`;
 
 /**
- * Stock by location: where stock is, summed from its pallets. One screen for OrderlineBOX's
- * Location Stock (`PCKp046`, the By part view) and Located Stock (`PCKp078`, the By warehouse
- * bin view), which staff could not tell apart (docs/departures.md, "One stock by
- * location screen"). Both views list every row, a page at a time, download as CSV and print
- * (the old reports' CSV and PDF).
+ * OrderlineBOX's Location Stock (`PCKp046`) and Located Stock (`PCKp078`) on one screen
+ * (docs/departures.md, "One stock by location screen").
  */
 function StockByLocationPage() {
   const search = Route.useSearch();
@@ -160,6 +150,10 @@ function StockByLocationPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const view: View = search.view ?? "part";
+  const warehouse = {
+    value: search.warehouse,
+    onChange: (next: string | undefined) => setSearch({ warehouse: next }),
+  };
 
   return (
     <Page
@@ -194,7 +188,6 @@ function StockByLocationPage() {
         }
       >
         <div className="space-y-4">
-          {/* The filters do not print: the line over the table says what was asked for. */}
           <ListHead className="print:hidden">
             <FilterBar>
               <SelectFilter
@@ -204,10 +197,17 @@ function StockByLocationPage() {
                 onChange={(stock) => setSearch({ stock })}
               />
               {view === "bin" && (
-                <WarehouseFilter
-                  value={search.warehouse}
-                  onChange={(warehouse) => setSearch({ warehouse })}
-                />
+                <ClientOnly
+                  fallback={
+                    <SelectFilter
+                      label="Warehouse"
+                      options={search.warehouse ? [search.warehouse] : []}
+                      {...warehouse}
+                    />
+                  }
+                >
+                  <LoadedWarehouseFilter {...warehouse} />
+                </ClientOnly>
               )}
               <LocationFilter
                 value={search.location}
@@ -234,7 +234,6 @@ function StockByLocationPage() {
 
 type Search = ReturnType<typeof Route.useSearch>;
 
-/** The filters both views take. */
 const commonQuery = (search: Search) => {
   const customerCode = accountCode(search.customer);
   return {
@@ -245,7 +244,7 @@ const commonQuery = (search: Search) => {
   };
 };
 
-/** What the report was run for: printed over the table, where the filters do not print. */
+/** Printed over the table, where the filters do not print. */
 const criteriaOf = (view: View, search: Search): ReadonlyArray<string> => {
   const customerCode = accountCode(search.customer);
   return [
@@ -333,23 +332,10 @@ function Lines<T, E>({
   );
 }
 
-interface WarehouseFilterProps {
+function LoadedWarehouseFilter(props: {
   readonly value: string | undefined;
   readonly onChange: (value: string | undefined) => void;
-}
-
-function WarehouseFilter(props: WarehouseFilterProps) {
-  const { value } = props;
-  return (
-    <ClientOnly
-      fallback={<SelectFilter label="Warehouse" options={value ? [value] : []} {...props} />}
-    >
-      <LoadedWarehouseFilter {...props} />
-    </ClientOnly>
-  );
-}
-
-function LoadedWarehouseFilter(props: WarehouseFilterProps) {
+}) {
   const codes = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
   const options = codes.map(
     (c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const,

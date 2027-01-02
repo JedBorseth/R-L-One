@@ -4,7 +4,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Choice, type Option } from "@/components/choice";
-import { DialogButtons, DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogButtons, DialogHead, dialogAbout, submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
@@ -12,39 +12,33 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { useSave } from "@/lib/use-save";
 import { inkKeys, inksAtom, plateInksAtom, setPlateInksAtom } from "@/rpc/ink";
-import type { ToolDialogProps } from "./tooling-repair-dialogs";
 
 /** Stands for "not linked" in a select, which cannot hold an empty value. */
 const NO_INK = "_none";
 
-/**
- * The ink each colour of a plate set prints with (docs/ink.md), so every item on the plate
- * knows which inks its jobs need. A colour not linked yet suggests the ink of the same name.
- */
-export function PlateInksDialog({ tool, onClose }: ToolDialogProps<Tooling>) {
+/** The ink each colour of a plate set prints with (docs/ink.md). */
+export const PlateInksDialog = dialogAbout("tool", "sm:max-w-[560px]", PlateInksBody);
+
+function PlateInksBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone: () => void }) {
   return (
-    <DialogFor on={tool} onClose={onClose} className="sm:max-w-[560px]">
-      {(plate) => (
+    <>
+      <DialogHead title={`Inks for plate ${tool.number}`}>
+        Link each colour to the ink it prints with. Jobs for items on this plate then show whether
+        their ink is in, and ink to order proposes what they need.
+      </DialogHead>
+      {tool.colours.length === 0 ? (
         <>
-          <DialogHead title={`Inks for plate ${plate.number}`}>
-            Link each colour to the ink it prints with. Jobs for items on this plate then show
-            whether their ink is in, and ink to order proposes what they need.
-          </DialogHead>
-          {plate.colours.length === 0 ? (
-            <>
-              <p className="text-muted-foreground text-sm">
-                This plate lists no colours. Edit the plate to add them first.
-              </p>
-              <DialogButtons onCancel={onClose} cancel="Close" />
-            </>
-          ) : (
-            <QueryView atom={plateInksAtom(plate.id)}>
-              {(links) => <PlateInksForm links={links} onDone={onClose} />}
-            </QueryView>
-          )}
+          <p className="text-muted-foreground text-sm">
+            This plate lists no colours. Edit the plate to add them first.
+          </p>
+          <DialogButtons onCancel={onDone} cancel="Close" />
         </>
+      ) : (
+        <QueryView atom={plateInksAtom(tool.id)}>
+          {(links) => <PlateInksForm links={links} onDone={onDone} />}
+        </QueryView>
       )}
-    </DialogFor>
+    </>
   );
 }
 
@@ -62,7 +56,6 @@ function PlateInksForm({
   const save = useSave(setPlateInksAtom, inkKeys);
   const [chosen, setChosen] = useState<Record<string, string>>({});
 
-  /** The ink picked for a colour: typed, linked, or the ink of the same name. */
   const pickedFor = (colour: string, partId: number | null) =>
     chosen[colour] ??
     String(partId ?? inks.find((i) => sameName(i.colour, colour))?.partId ?? NO_INK);

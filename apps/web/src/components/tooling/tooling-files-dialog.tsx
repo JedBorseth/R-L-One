@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { RecordFiles } from "@/components/app/record-files";
 import { condensedTable } from "@/components/data-table/condensed";
-import { DialogFor, DialogHead, submits } from "@/components/dialog-parts";
+import { DialogHead, dialogAbout, submits } from "@/components/dialog-parts";
 import { InputField } from "@/components/field-box";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecLink } from "@/components/links";
@@ -19,42 +19,34 @@ import { cn } from "@/lib/utils";
 import { linkToolingSpecAtom, toolingKey } from "@/rpc/tooling";
 import { kindName, toolTitle } from "./kind-name";
 import { filesDescription } from "./tooling-files";
-import type { ToolDialogProps } from "./tooling-repair-dialogs";
 
-/**
- * A die's or plate's files and items (Trello card 85): its CAD drawings, PDFs and photos, which
- * staff upload, open and delete here, and the items that name it, with a box to name it on
- * another item or take it off one.
- */
-export function ToolingFilesDialog({ tool: chosen, onClose }: ToolDialogProps<Tooling>) {
+/** A die's or plate's files and the items that name it (Trello card 85). */
+export const ToolingFilesDialog = dialogAbout(
+  "tool",
+  "max-h-[90vh] overflow-y-auto sm:max-w-[720px]",
+  ToolingFiles,
+);
+
+function ToolingFiles({ tool }: { readonly tool: Tooling; readonly onDone: () => void }) {
   return (
-    <DialogFor
-      on={chosen}
-      onClose={onClose}
-      className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]"
-    >
-      {(tool) => (
-        <div className="grid gap-5">
-          <DialogHead title={toolTitle(tool)}>
-            {tool.description ||
-              `The files kept with this ${kindName(tool.kind)} and the items that use it.`}
-          </DialogHead>
-          <RecordFiles
-            kind="tooling"
-            recordKey={String(tool.id)}
-            description={filesDescription(tool)}
-          />
-          <ToolingItems tool={tool} />
-          <div>
-            <HistoryButton kind="tooling" recordKey={tool.id} title={toolTitle(tool)} />
-          </div>
-        </div>
-      )}
-    </DialogFor>
+    <div className="grid gap-5">
+      <DialogHead title={toolTitle(tool)}>
+        {tool.description ||
+          `The files kept with this ${kindName(tool.kind)} and the items that use it.`}
+      </DialogHead>
+      <RecordFiles
+        kind="tooling"
+        recordKey={String(tool.id)}
+        description={filesDescription(tool)}
+      />
+      <ToolingItems tool={tool} />
+      <div>
+        <HistoryButton kind="tooling" recordKey={tool.id} title={toolTitle(tool)} />
+      </div>
+    </div>
   );
 }
 
-/** The items naming a tool, with link and unlink for the register's editors. */
 function ToolingItems({ tool }: { readonly tool: Tooling }) {
   const canLink = useAccess().canCall("linkToolingSpec");
   const link = useAtomSet(linkToolingSpecAtom, { mode: "promiseExit" });
