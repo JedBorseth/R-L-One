@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { SearchRepo } from "./SearchRepo.ts";
 
-/** Global search (⌘K), over the kinds of record the caller may open. Requires `SqlClient`. */
+/** Global search (⌘K), over the kinds of record the caller may open. */
 export const SearchHandlers = SearchRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* SearchRepo;
