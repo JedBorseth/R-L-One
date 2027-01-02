@@ -312,6 +312,11 @@ const same = (a: number, b: number) => Math.abs(a - b) <= 1 / 16 + 1e-9;
 export const partitionSheetKeys = (p: SpecPartition): ReadonlyArray<string> =>
   cutTogether(p) ? ["set"] : p.pieces.filter((x) => x.perUnit > 0).map((x) => x.key);
 
+/** What a sheet of the piece list is called: "Whole partitions", "Long pieces". */
+export const partitionSheetLabel = (p: SpecPartition, key: string): string =>
+  p.sheets.find((s) => s.key === key)?.label ??
+  (key === "set" ? "Whole partitions" : (pieceOf(p, key as PartitionPieceKey)?.label ?? key));
+
 const nounOf = (key: string, n: number) => {
   const one = key === "set" ? "partition" : key === "pad" ? "pad" : `${key} piece`;
   return `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -367,15 +372,12 @@ export const partitionNumberOut = (
     outs.push(
       rows && !nest.turned ? { up, across: rows, along: up / rows } : { up, across: 1, along: up },
     );
-    const label =
-      on?.label ??
-      (key === "set" ? "Whole partitions" : (pieceOf(p, key as PartitionPieceKey)?.label ?? key));
     listed.push(
       sameSheet && on
         ? { ...on, up }
         : {
             key,
-            label,
+            label: partitionSheetLabel(p, key),
             widthIn: sheet.widthIn,
             lengthIn: sheet.lengthIn,
             up,

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type ItemOnSheets, itemOverLayout } from "../../src/ItemOverLayout.ts";
+import { firstSheetOver, type ItemOnSheets, itemOverLayout } from "../../src/ItemOverLayout.ts";
 import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
+  customOutsOnSheet,
+  customSuggestBlank,
   layoutFitsText,
   makeQuotingContext,
   mostInRows,
@@ -36,10 +38,13 @@ const partition = (sheet: Record<string, unknown>, rest: Record<string, unknown>
   }));
 
 describe("a number a sheet above what the layout holds", () => {
-  it("is the most in rows, whichever way round", () => {
+  it("is the most in rows, whichever way round, or with one block turned", () => {
     expect(mostInRows({ w: 10, l: 12 }, { w: 48, l: 80 })).toBe(32);
     expect(mostInRows({ w: 20, l: 50 }, { w: 48, l: 40 })).toBe(0);
     expect(mostInRows({ w: 20, l: 40 }, { w: 40, l: 20 })).toBe(1);
+    // Six one way round; seven with one column of 20 and the rest of the width turned.
+    expect(mostInRows({ w: 20, l: 28 }, { w: 48, l: 96 })).toBe(7);
+    expect(mostInRows({ w: 28, l: 20 }, { w: 96, l: 48 })).toBe(7);
     // Rounded to the sixteenth, a sheet still holds the blanks it was made for.
     expect(mostInRows({ w: 10.03, l: 12 }, { w: 20, l: 12 })).toBe(2);
   });
@@ -67,7 +72,7 @@ describe("a number a sheet above what the layout holds", () => {
     expect(partition({}, line(40)).over).toEqual([["set", 40, 4]]);
   });
 
-  it("is told of pads, boxes and custom board by hand", () => {
+  it("is told of pads and boxes by hand", () => {
     const sheet = (up: number) => [{ auto: false, sheetW: 48, sheetL: 40, up, oversPct: null }];
     const pad = (up: number) =>
       over("pad", (d) => ({
@@ -81,22 +86,105 @@ describe("a number a sheet above what the layout holds", () => {
     const box = (up: number) => over("slotted", () => ({ orderSheets: sheet(up) })).over;
     expect(box(1)).toEqual([]);
     expect(box(50)).toMatchObject([["sheet", 50, expect.any(Number)]]);
-    const custom = (outs: number) =>
-      over("custom", (d) => ({
-        blank: { w: 12, l: 20 },
-        board: [
-          {
-            ...(d.board as ReadonlyArray<object>)[0],
-            desc: "ZZ",
-            sheetW: 48,
-            sheetL: 40,
-            outs,
-            piecesPerUnit: 1,
+  });
+
+  const custom = (
+    rest: Record<string, unknown>,
+    line: { sheetW: number; sheetL: number; outs: number; dieSheet?: object },
+  ) =>
+    over("custom", (d) => ({
+      board: [
+        {
+          ...(d.board as ReadonlyArray<object>)[0],
+          board: null,
+          desc: "ZZ",
+          piecesPerUnit: 1,
+          ...line,
+        },
+      ],
+      ...rest,
+    })).over;
+
+  it("holds a custom quote to the blank its box size makes now", () => {
+    const on = (outs: number) => ({ sheetW: 36.75, sheetL: 45.75, outs });
+    const big = { style: "RSC", dims: { L: 12, W: 10, D: 8 } };
+    // Worked out on the screen, whether or not a sheet was ever ordered to it.
+    expect(custom(big, on(2))).toEqual([]);
+    expect(custom(big, on(3))).toEqual([["board.0", 3, 2]]);
+    // The box made smaller since: the blank it was ordered to decides nothing.
+    const small = {
+      style: "RSC",
+      dims: { L: 6, W: 5, D: 4 },
+      blank: { w: 18.375, l: 45.75 },
+    };
+    const most = mostInRows({ w: 9.375, l: 23.75 }, { w: 36.75, l: 45.75 });
+    expect(most).toBeGreaterThanOrEqual(4);
+    expect(custom(small, on(most))).toEqual([]);
+    expect(custom(small, on(most + 1))).toEqual([["board.0", most + 1, most]]);
+    // No blank is worked out for it: nothing to hold it to.
+    expect(custom({ ...small, style: "Custom" }, on(50))).toEqual([]);
+  });
+
+  it("fills in a custom quote's blanks one way round, and takes one more with some turned", () => {
+    // A box's flute runs one way, so the button never counts on turned blanks.
+    const tray = { style: "Tray", dims: { L: 19.625, W: 11.625, D: 4 } };
+    const blank = { w: 20, l: 28 };
+    expect(customSuggestBlank(tray.style, tray.dims, null)).toEqual(blank);
+    expect(customOutsOnSheet(blank, 48, 96)).toBe(6);
+    const on = (outs: number) => custom(tray, { sheetW: 48, sheetL: 96, outs });
+    expect(on(7)).toEqual([]);
+    expect(on(8)).toEqual([["board.0", 8, 7]]);
+  });
+
+  it("asks about a die on its sheet only past twice the sheet", () => {
+    const die = (along: number, finished: number | null) =>
+      custom(
+        { style: "Die-cut", blank: { w: 12, l: 20 } },
+        {
+          sheetW: 0,
+          sheetL: 0,
+          outs: 1,
+          dieSheet: {
+            across: 1,
+            along,
+            finishedW: finished,
+            finishedL: finished,
+            trimW: 0,
+            trimL: 0,
           },
-        ],
-      })).over;
-    expect(custom(8)).toEqual([]);
-    expect(custom(9)).toEqual([["board.0", 9, 8]]);
+        },
+      );
+    // As many as it likes side by side: the sheet is made to the die.
+    expect(die(9, null)).toEqual([]);
+    // 48 × 48 is 2,304 sq in: 19 of 240 may nest into it, 20 are more than twice it.
+    expect(die(19, 48)).toEqual([]);
+    expect(die(20, 48)).toEqual([["board.0", 20, 8]]);
+  });
+
+  it("is the most pads any way round off a roll, and says to lower the number out", () => {
+    const pads = (numberOut: number | null) =>
+      over("pad", () => ({
+        L: 11,
+        W: 11,
+        rollStock: {
+          material: "ZZ 40pt chip",
+          costPerTon: 1000,
+          weightPerMSF: 100,
+          cut: "die",
+          rollW: 48,
+          numberOut,
+          trim: 1,
+        },
+      }));
+    const most = pads(400).over[0]![2] as number;
+    expect(pads(most).over).toEqual([]);
+    expect(pads(most).result.columns[0]!.unpriced).toBeUndefined();
+    const { result } = pads(most + 1);
+    expect(result.overLayout).toMatchObject([{ typed: most + 1, fits: most }]);
+    expect(result.columns[0]!.unpriced).toBe(
+      `${most + 1} out don't fit the roll: lower the number out to ${most} or less`,
+    );
+    expect(result.warnings.join(" ")).toContain(`Lower the number out to ${most} or less`);
   });
 
   it("says so in words, and only once it is new", () => {
@@ -141,7 +229,49 @@ describe("a number out on an item", () => {
     const none = { sheetDeckle16ths: 0, sheetChop16ths: 0, numberOutChop: 3 };
     expect(found(none)).toEqual([]);
     expect(found(none, { deckle: 50 * 16, chop: 82 * 16 })).toEqual([["sheet", 6, 4]]);
-    // A die that goes on its sheet may nest its pieces.
-    expect(found({ numberOutChop: 3, dieWidth16ths: 780, dieLength16ths: 1300 })).toEqual([]);
+  });
+
+  it("may be more than rows hold on a die that goes on its sheet, up to twice the sheet", () => {
+    const die = { dieWidth16ths: 780, dieLength16ths: 1300 };
+    // 50 × 82 is 4,100 sq in, and a blank 960: eight may nest, nine can't.
+    expect(found({ ...die, numberOutChop: 4 })).toEqual([]);
+    expect(found({ ...die, numberOutDeckle: 3, numberOutChop: 3 })).toEqual([["sheet", 9, 4]]);
+  });
+
+  it("is told of whole partitions as they are typed, not of their long pieces", () => {
+    const typed = (numberOutDeckle: number, numberOutChop: number) =>
+      firstSheetOver({
+        ...item,
+        blankWidth16ths: 8 * 16,
+        blankLength16ths: 15 * 16,
+        sheetDeckle16ths: 24 * 16,
+        sheetChop16ths: 70 * 16,
+        numberOutDeckle,
+        numberOutChop,
+        partitionPieces: {
+          cells: "6 cell - 2 x 3",
+          method: "slotted",
+          together: true,
+          dieTrimIn: 0,
+          pieces: [
+            { key: "long", label: "Long pieces", perUnit: 1, heightIn: 8, lengthIn: 15, slots: 2 },
+            {
+              key: "short",
+              label: "Short pieces",
+              perUnit: 2,
+              heightIn: 8,
+              lengthIn: 10,
+              slots: 1,
+            },
+          ],
+          sheets: [],
+        },
+      });
+    // Six long pieces wide is twice the sheet, but six partitions come off it.
+    expect(typed(6, 1)).toBeNull();
+    expect(overLayoutDoubt(typed(1, 41)!)).toContain(
+      "41 whole partitions a sheet is more than the layout fits, 6:",
+    );
+    expect(firstSheetOver({ ...item, numberOutChop: 3 })).toMatchObject({ typed: 6, fits: 4 });
   });
 });

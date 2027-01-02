@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { RpcClient, RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { StockLedger } from "../src/shared/StockLedger.ts";
 import { fixtures, signedIn, testLayer } from "./support.ts";
 
 /** "Is that right?" (docs/surprising-numbers.md): asked by the server, so no screen can skip it. */
@@ -323,6 +324,45 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
     }),
   );
 
+  it.effect("asks at convert only about the quantity being made", () =>
+    Effect.gen(function* () {
+      const { client, customerCode } = yield* setup;
+      const made = yield* client
+        .createQuote({ quoteType: "partition", customerCode })
+        .pipe(signedIn);
+      const { quoteNo } = made;
+      const inputs = made.inputs as { readonly sheet: Record<string, unknown> };
+      const dieOf = (number: string) => ({ cost: 100, number });
+      // Die cut by the layout, but from 5,000 on a die said to cut 40 where three fit.
+      const save = client.saveQuote({
+        quoteNo,
+        inputs: {
+          ...inputs,
+          L: 12,
+          W: 10,
+          H: 10,
+          dieCost: 100,
+          columns: { mode: "qty", values: [1000, 5000] },
+          cutting: { method: "diecut", together: true, dieTrim: 0, dies: {}, die2Cost: 0 },
+          sheet: { ...inputs.sheet, rollW: 48, maxL: 41, layout: "sets", sets: 0 },
+          dieProcesses: [
+            { fromQty: 5000, machine: "flatbed", stripDiff: 0, up: 40, die: dieOf("ZZ2") },
+          ],
+        },
+      });
+      const asked = yield* question(save);
+      expect(asked).toContain("40 whole partitions a sheet is more than the layout fits, 3:");
+      yield* save.pipe(sayingYes(asked));
+
+      expect(yield* question(client.convertQuote({ quoteNo, breakSeqs: [2] }))).toBe(asked);
+      // Both quantities go on the item, and it is made for the first.
+      const { specNo } = yield* client.convertQuote({ quoteNo }).pipe(signedIn);
+      const item = yield* client.getSpec({ specNo }).pipe(signedIn);
+      expect(item.qtyBreaks.map((b) => b.quantity)).toEqual([1000, 5000]);
+      expect(item.partitionPieces?.sheets[0]?.up).toBeLessThanOrEqual(3);
+    }),
+  );
+
   it.effect("asks about more blanks out of an item's sheet than it holds", () =>
     Effect.gen(function* () {
       const { client, customerCode } = yield* setup;
@@ -352,6 +392,74 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("a number that is probably a 
       yield* client
         .updateSpecVersion({ specNo, versionNo: 1, description: "ZZ pad 2" })
         .pipe(signedIn);
+    }),
+  );
+
+  it.effect("asks about far more sheets than a job needs, and a yes issues them once", () =>
+    Effect.gen(function* () {
+      const { client, customerCode, spec } = yield* setup;
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const own = yield* fixtures.boardPart();
+      // Cut two at a time from its own sheet, and fifteen from one twice as long and as wide.
+      const big = yield* fixtures.boardPart(undefined, 1536, 2560);
+      for (const board of [own, big]) {
+        yield* ledger.receive({
+          type: "adjustment",
+          partId: board.partId,
+          quantity: 9_000,
+          unitCost: 1,
+          reference: "ZZ test board",
+        });
+      }
+      const job = (quantity: number) =>
+        client.createStockWorksOrder({ partId, quantity, dueOn: DUE }).pipe(
+          signedIn,
+          Effect.map((made) => made.woNo),
+        );
+      const issued = (woNo: number) =>
+        client.getWorksOrder({ woNo }).pipe(
+          signedIn,
+          Effect.map((found) => found.materialIssues.map((i) => i.quantity)),
+        );
+
+      // No board on the item: what the job needs isn't known, so there is nothing to ask.
+      const unknown = yield* job(16);
+      yield* client
+        .issueMaterial({ woNo: unknown, partId: own.partId, quantity: 912 })
+        .pipe(signedIn);
+
+      yield* sql`
+        UPDATE spec_versions
+        SET stock_board_part_id = ${own.partId}, number_out_deckle = 2, number_out_chop = 1
+        WHERE id = ${spec.specVersionId}
+      `;
+      // Sixteen boxes are 8 sheets, 9 with the overage.
+      const woNo = yield* job(16);
+      yield* client.issueMaterial({ woNo, partId: own.partId, quantity: 12 }).pipe(signedIn);
+      const more = client.issueMaterial({
+        woNo,
+        partId: own.partId,
+        quantity: 900,
+        idempotencyKey: `zz-too-many-${woNo}`,
+      });
+      const asked = yield* question(more);
+      expect(asked).toBe(`Job ${woNo} needs 9 sheets. This makes 912 issued.`);
+      expect(yield* issued(woNo)).toEqual([12]);
+      yield* more.pipe(sayingYes(asked));
+      // The same press again, its answer lost: nothing more is issued, so nothing is asked.
+      yield* more.pipe(signedIn);
+      expect((yield* issued(woNo)).toSorted((a, b) => a - b)).toEqual([12, 900]);
+
+      // Three of the big sheets, the overage included, are the whole job's: twenty are 60 of its own.
+      const other = yield* job(16);
+      const bigOnes = (quantity: number) =>
+        client.issueMaterial({ woNo: other, partId: big.partId, quantity, substitute: true });
+      yield* bigOnes(2).pipe(signedIn);
+      expect(yield* question(bigOnes(18))).toBe(
+        `Job ${other} needs 9 sheets. This makes 60 issued, counted in its own sheets.`,
+      );
     }),
   );
 });

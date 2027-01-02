@@ -75,7 +75,6 @@ import {
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { useCadRates } from "@/lib/cad-rates";
-import { describeExit } from "@/lib/errors";
 import { formatCadIn, formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { useSendForBoardDecision } from "@/lib/order-entry-settings";
 import { itemPalletPriceText } from "@/lib/pallet-charge";
@@ -118,6 +117,7 @@ import {
 } from "./convert-pickers";
 import { convertedItem } from "./converted-spec";
 import { ExpiredNotice } from "./expired-notice";
+import { unfinishedSave } from "./lost-answer";
 import { QuotePriceCautions } from "./price-cautions";
 import { savedWarnings, shipToAddress, storedOneTime } from "./quote-copy";
 import { ApplyRebuildForm } from "./rebuild-apply";
@@ -759,9 +759,8 @@ function ConvertForm({
       onClose();
       return;
     }
-    setRefusal(
-      describeExit(exit) ?? "The server did not answer. Check the connection and try again.",
-    );
+    const { lost, message } = unfinishedSave(exit);
+    setRefusal(lost ? message : `The quote was not converted. ${message}`);
   };
 
   if (blocked) {
@@ -1626,10 +1625,7 @@ function ConvertForm({
         )}
       </div>
 
-      <Refusal
-        id={`${ids.problem}-refusal`}
-        message={refusal === null ? null : `The quote was not converted. ${refusal}`}
-      />
+      <Refusal id={`${ids.problem}-refusal`} message={refusal} />
       {problem !== null && (
         <div
           id={ids.problem}

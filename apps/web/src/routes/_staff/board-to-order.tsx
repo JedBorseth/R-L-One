@@ -110,7 +110,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { useAccess } from "@/lib/access";
-import { describeCause } from "@/lib/errors";
+import { describeCause, describeExit } from "@/lib/errors";
 import { date, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
 import { cadTwin } from "@/lib/price-twin";
@@ -624,10 +624,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
       setRaised(exit.value);
       setDrafts(new Map());
     } else {
-      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
-        | { readonly message?: string }
-        | undefined;
-      setError(e?.message ?? "Couldn't raise the board POs. Try again.");
+      setError(describeExit(exit, { unknown: () => "Couldn't raise the board POs. Try again." }));
     }
   };
 

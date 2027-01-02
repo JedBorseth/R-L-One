@@ -633,7 +633,7 @@ export class OrderLineAmendments extends Context.Service<
         const dueOn = options.dueOn ?? (line.dueOn as IsoDate);
         if (quantity < line.despatchedQty) {
           return yield* new ValidationFailed({
-            message: `quantity cannot go below the ${line.despatchedQty} shipped`,
+            message: `The quantity cannot go below the ${line.despatchedQty} shipped`,
           });
         }
         if (quantity < line.quantity) {
@@ -644,7 +644,7 @@ export class OrderLineAmendments extends Context.Service<
           `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
           if (scheduled?.value != null && quantity < scheduled.value) {
             return yield* new ValidationFailed({
-              message: `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+              message: `The quantity cannot go below the ${scheduled.value} in its call-off schedule`,
             });
           }
         }

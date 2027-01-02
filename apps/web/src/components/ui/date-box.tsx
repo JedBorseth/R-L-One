@@ -3,6 +3,7 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 import { NumberProblem } from "@/components/ui/number-problem";
 import { answering, type Problems, typeInto, useProblem } from "@/components/ui/plain-input";
+import { markSoon } from "@/lib/mark-soon";
 import {
   dateLimitProblem,
   partAt,
@@ -251,7 +252,7 @@ export function DateBox({
               // Not one left half typed: that is there to be finished.
               if (entering.current && problem === null) {
                 if (node.selectionStart === node.selectionEnd) node.select();
-                else if (!hasMouse()) setTimeout(() => node.select());
+                else if (!hasMouse()) markSoon(node);
               }
               entering.current = false;
               settledIn.current = true;

@@ -3474,7 +3474,7 @@ operation completes it. A kit's step can be sent out to a supplier ([Outwork](#o
 work coming back completes the step, never the job, which still waits for its kits to be
 assembled into stock. The kit line is then despatched and invoiced as one item like any
 other line. A kit costs its components (actual pallet costs when assembled; each component
-spec's costed break when estimated) plus the standard assembly labour from its route: set-up and run time x crew x the work centre's
+spec's costed break when estimated) plus the standard assembly labour from its route (our own steps; one a supplier does is left out): set-up and run time x crew x the work centre's
 labour rate. Kits do not nest, and a kit names specs, not versions: an order makes or takes
 each component's latest version. Components follow the rule for any order (Q5): only approved
 or live specs are ordered, so a kit with a component still to approve is refused, and an
