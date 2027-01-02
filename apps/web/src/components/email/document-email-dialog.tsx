@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { useDirtyDialog, useSavingDialog } from "@/components/confirm";
 import { submits } from "@/components/dialog-parts";
 import { Labelled } from "@/components/field-box";
-import { type PdfState, usePdfViewer } from "@/components/pdf/kit/pdf-frame";
+import { type PdfState, usePdfViewer } from "@/components/pdf/pdf-view";
 import { recipientsOf } from "@/components/quotes/sent-how";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

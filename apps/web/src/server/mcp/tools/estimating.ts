@@ -1,6 +1,5 @@
-import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
+import { addTool, type McpTool, readTool, writeTool } from "../tool.ts";
 
-/** Box styles, board grades, specs, samples and quotes. */
 export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listStyles", {
     title: "List box styles",
@@ -34,7 +33,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "description, optionally for one customer code or status. Returns each spec's number, " +
       "version, customer, description, status, style, flute, grade, inside size and blank " +
       "size (sixteenths of an inch) and stock on hand. Page with limit and offset.",
-    defaults: { limit: PAGE },
   }),
   readTool("searchSpecsBySize", {
     title: "Find specs by size",
@@ -42,7 +40,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "Specs whose inside length, width and depth are each within a tolerance of a size, " +
       "closest first. Sizes are whole sixteenths of an inch (12 in = 192); the default " +
       'tolerance is 16 (1"); 0 finds exact sizes only. Optionally for one customer code.',
-    defaults: { limit: PAGE },
   }),
   readTool("searchQuotesBySize", {
     title: "Find quotes by size",
@@ -53,7 +50,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       '(12 in = 192); the default tolerance is 16 (1"). Optionally for one customer code. ' +
       "Returns each quote's number, type, customer, title, description, date, status and " +
       "size, with no prices.",
-    defaults: { limit: PAGE },
   }),
   readTool("getSpec", {
     title: "Get a spec",
@@ -74,7 +70,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "(woNo, status, made quantity, next machine); making is to_make (pending, no job raised " +
       "yet), being_made, made or sent (it has gone to the customer: sentOn, sentVia, the " +
       "tracking number in sentReference), and filters on it too. Also by specNo or customerCode.",
-    defaults: { limit: PAGE },
   }),
   writeTool("replySpecSample", {
     title: "Record a sample's answer",
@@ -82,11 +77,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "Records whether the customer approved or rejected a pending sample, by its id (from " +
       "listSpecSamples): status, who answered (repliedBy), when (repliedOn, today unless given) " +
       "and what they said (replyNotes). It is recorded once and can't be changed afterwards. " +
-      "The item itself isn't changed, nor is the job making the sample." +
-      CONFIRM,
+      "The item itself isn't changed, nor is the job making the sample.",
     defaults: ({ today }) => ({ repliedOn: today }),
-    destructive: true,
-    idempotent: true,
   }),
   readTool("listQuotes", {
     title: "Find quotes",
@@ -131,7 +123,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "be priced. Filter by customerCode, assignedTo (a work email), unassigned, dueBefore (with " +
       "today, the late ones) or search. " +
       "Soonest due first. If next isn't null there are more: pass it as after.",
-    defaults: { limit: PAGE },
   }),
   readTool("summarizeQuotes", {
     title: "Summarize quotes",
@@ -153,11 +144,8 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "would have won it. It also completes the quote's open follow-up task, and takes the " +
       "quote out of approval if it was waiting. To quote the customer again, requote " +
       "it (requoteQuote, with runChange). A quote is won by converting it to an item " +
-      "(convertQuote, after previewQuoteConversion), not here." +
-      CONFIRM,
+      "(convertQuote, after previewQuoteConversion), not here.",
     fixed: { status: "lost" },
-    destructive: true,
-    idempotent: true,
   }),
   readTool("listCustomerPrices", {
     title: "List customer prices",
@@ -170,7 +158,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "one. Lists no longer live are left out unless includeInactive is true. An item not " +
       "ordered yet usually has no list: its quoted prices are in getSpec. Why a price changed is " +
       "in listCustomerPriceHistory.",
-    defaults: { limit: PAGE },
   }),
   readTool("listCustomerPriceHistory", {
     title: "Customer price history",
@@ -179,7 +166,6 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "starting quantity, old and new price each, and the reason. Old is null when the band was " +
       "added, new is null when it was removed. Narrow by customerCode, partId or " +
       "customerPriceId (both from listCustomerPrices).",
-    defaults: { limit: PAGE },
   }),
   readTool("listStockSheets", {
     title: "Find stock sheets of a board",
@@ -199,7 +185,7 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "One quote request by its number: who asked and how to reach them, what they want, who has " +
       "it, by when, and the quotes started from it.",
   }),
-  writeTool("createQuoteRequest", {
+  addTool("createQuoteRequest", {
     title: "Write down a quote request",
     description:
       "Records what somebody asked us to price, from an email or a call, for a person to quote. " +
@@ -210,30 +196,21 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "assignedTo is who is to price it, a staff email, and tells them; left out, everyone who " +
       "quotes is told; dueOn is when by. Look in " +
       "listQuoteRequests first. Then keep the email and drawings with addFile or " +
-      "createUploadLink (kind quoteRequest). It prices nothing and replies to nobody." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "createUploadLink (kind quoteRequest). It prices nothing and replies to nobody.",
   }),
   writeTool("updateQuoteRequest", {
     title: "Change a quote request",
     description:
       "Changes a quote request by its number: what it says, who has it (assignedTo, null for " +
       "nobody) or when it is due. closed true closes it with closeNote, why; false opens it " +
-      "again. Only the fields given change; details replaces the whole text." +
-      CONFIRM,
-    destructive: true,
-    idempotent: true,
+      "again. Only the fields given change; details replaces the whole text.",
   }),
-  writeTool("createSpecSample", {
+  addTool("createSpecSample", {
     title: "Ask for a sample",
     description:
       "Adds a sample request to an item (specNo, and versionNo unless the latest): quantity, dueOn " +
       "and notes on what the customer wants to see; requestedOn is today unless given. Its job is " +
       "raised separately (makeSpecSample, with runChange). For a quote with no item yet give " +
-      "quoteNo in place of specNo: converting the quote puts the sample on its item." +
-      CONFIRM,
-    destructive: false,
-    idempotent: false,
+      "quoteNo in place of specNo: converting the quote puts the sample on its item.",
   }),
 ];

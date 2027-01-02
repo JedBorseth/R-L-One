@@ -1,3 +1,6 @@
+import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
+
 /** What a tool answers with (MCP `CallToolResult`): text, or a picture Claude can look at. */
 export interface CallToolResult {
   readonly content: ReadonlyArray<
@@ -15,7 +18,6 @@ export const text = (value: string, isError = false): CallToolResult => ({
   ...(isError ? { isError: true as const } : {}),
 });
 
-/** `value` as JSON, or an error asking for less when it is more than Claude can take. */
 export const jsonResult = (value: unknown): CallToolResult => {
   // A change that returns nothing still has to say it was made.
   const body = value === undefined ? JSON.stringify({ ok: true }) : JSON.stringify(value);
@@ -28,7 +30,7 @@ export const jsonResult = (value: unknown): CallToolResult => {
 };
 
 /** A failure from the backend, for the model to read and act on. */
-export const describeFailure = (error: unknown): string => {
+const describeFailure = (error: unknown): string => {
   if (typeof error === "object" && error !== null && "_tag" in error) {
     const { _tag, ...fields } = { ...error, _tag: (error as { _tag: unknown })._tag };
     if (_tag === "Forbidden") {
@@ -49,3 +51,9 @@ export const describeFailure = (error: unknown): string => {
   }
   return "RL One could not answer this call.";
 };
+
+export const refused = (error?: unknown): CallToolResult => text(describeFailure(error), true);
+
+/** The same for a call to the backend that failed. */
+export const callFailed = (cause: Cause.Cause<unknown>): CallToolResult =>
+  refused(Option.getOrUndefined(Cause.findErrorOption(cause)));

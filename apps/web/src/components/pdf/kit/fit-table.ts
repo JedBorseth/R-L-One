@@ -1,78 +1,90 @@
-import { type Fit, FULL_SIZE, fitOnePage, wellFilled } from "./fit";
+import {
+  type Fit,
+  type Fitted,
+  FULL_SIZE,
+  fitOnePage,
+  overflows,
+  type Trial,
+  wellFilled,
+} from "./fit";
 import type { PageLayout } from "./layout";
 
-/**
- * The page rule (fit.ts) for a document that is a table of rows followed by a closing block
- * (the totals, notes and footer of an invoice, an acknowledgement or a purchase order):
- *
- * 1–4. One page if the rule allows it (`fitOnePage`).
- * 5. Else full size over several pages. The table's heading repeats on each page and a row
- *    never parts (the document's business), and the last `carry` rows travel with the closing,
- *    so the last page never holds the totals alone. The first carry that leaves every page
- *    well filled wins (`wellFilled`); else the first that runs nothing off a page; else the
- *    closing may break anywhere (`loose`), better parted than cut off.
- *    Closed up (type still full size) when that saves a page and still fills them well.
- */
-
-/** How a table document is set. */
+/** How a table of lines with a closing block under it (totals, notes, signatures) is set. */
 export interface TableFit extends Fit {
-  /** How many of the last rows go with the closing, on whatever page it lands. */
+  /** Full size over several pages, not one. */
+  readonly paged: boolean;
+  /** How many of the last lines go with the closing, on whatever page it lands. */
   readonly carry: number;
   /** The closing may break across pages: only when it is taller than a page by itself. */
   readonly loose: boolean;
 }
 
-/** Full size, `carry` rows with the closing. */
-export const fullTable = (carry: number): TableFit => ({ ...FULL_SIZE, carry, loose: false });
+/** Full size on one page, `carry` lines with the closing. */
+export const fullTable = (carry: number): TableFit => ({
+  ...FULL_SIZE,
+  paged: false,
+  carry,
+  loose: false,
+});
 
-/** A fitted table document, with how full each page came out. */
-export interface TableFitResult extends TableFit {
-  readonly fills: ReadonlyArray<number>;
+interface Tried {
+  readonly fit: TableFit;
+  readonly pages: ReadonlyArray<PageLayout>;
 }
 
+/** The first try that runs nothing off a page; else the closing may break: better than cut off. */
+const firstWhole = (tried: ReadonlyArray<Tried>, carry: number): TableFit =>
+  tried.find((t) => !overflows(t.pages))?.fit ?? { ...fullTable(carry), paged: true, loose: true };
+
+/**
+ * The page rule (fit.ts) for a table of lines. Over several pages the table's heading repeats on
+ * each and a line never parts (the document's business), and the last `carry` lines go with the
+ * closing, so the last page never holds the totals alone: the first of `carries` that leaves every
+ * page well filled, else what `otherwise` picks.
+ */
 export const fitTable = async (
-  /** Renders the document so, free to run onto more pages. */
-  render: (fit: TableFit) => Promise<ReadonlyArray<PageLayout>>,
-  options: {
-    /** `shrinkFloor` of the document's smallest body text. */
+  { pages, done }: Trial<TableFit>,
+  {
+    floor,
+    short,
+    carries,
+    closeUp = false,
+    otherwise = (tried) => firstWhole(tried, 0),
+  }: {
     readonly floor: number;
-    /** A short document: always one page. */
     readonly short: boolean;
-    /** The rows to carry, in the order to try them; the first is the usual. */
     readonly carries: ReadonlyArray<number>;
+    /** Takes in the slack (type at full size) when that saves a page and still fills them well. */
+    readonly closeUp?: boolean;
+    readonly otherwise?: (tried: ReadonlyArray<Tried>) => TableFit;
   },
-): Promise<TableFitResult> => {
-  const seen = new Map<string, ReadonlyArray<PageLayout>>();
-  const pages = async (fit: TableFit) => {
-    const key = JSON.stringify(fit);
-    const known = seen.get(key);
-    if (known) return known;
-    const laid = await render(fit);
-    seen.set(key, laid);
-    return laid;
-  };
-  const done = async (fit: TableFit): Promise<TableFitResult> => ({
-    ...fit,
-    fills: (await pages(fit)).map((p) => Math.round(p.fill * 100) / 100),
-  });
-  const usual = options.carries[0] ?? 0;
-  const one = await fitOnePage((fit) => pages({ ...fit, carry: usual, loose: false }), options);
-  if (one) return done({ ...one, carry: usual, loose: false });
-  /** The first carry that fills its pages well with the slack taken in, on fewer than `than`. */
-  const closedUp = async (than: number): Promise<TableFit | null> => {
-    for (const carry of options.carries) {
-      const fit = { ...fullTable(carry), tight: true };
+): Promise<Fitted<TableFit>> => {
+  const usual = fullTable(carries[0] ?? 0);
+  const one = await fitOnePage((fit) => pages({ ...usual, ...fit }), { floor, short });
+  if (one) return done({ ...usual, ...one });
+  const tried: Array<Tried> = [];
+  const firstFilled = async (tight: boolean, fewerThan = Number.POSITIVE_INFINITY) => {
+    for (const carry of carries) {
+      const fit = { ...fullTable(carry), paged: true, tight };
       const laid = await pages(fit);
-      if (laid.length < than && wellFilled(laid)) return fit;
+      if (laid.length < fewerThan && wellFilled(laid)) return { fit, pages: laid };
+      tried.push({ fit, pages: laid });
     }
     return null;
   };
-  let whole: TableFit | null = null;
-  for (const carry of options.carries) {
-    const fit = fullTable(carry);
-    const laid = await pages(fit);
-    if (wellFilled(laid)) return done((await closedUp(laid.length)) ?? fit);
-    if (whole === null && !laid.some((p) => p.overflow)) whole = fit;
-  }
-  return done(whole ?? { ...fullTable(0), loose: true });
+  const filled = await firstFilled(false);
+  if (filled === null) return done(otherwise(tried));
+  const closer = closeUp ? await firstFilled(true, filled.pages.length) : null;
+  return done((closer ?? filled).fit);
+};
+
+/** `fitTable` for a purchase order or a price letter of `lines` lines. */
+export const fitLines = (trial: Trial<TableFit>, lines: number, floor: number) => {
+  const carries = [3, 4, 5, 6, 2, 1].filter((c) => c <= lines);
+  return fitTable(trial, {
+    floor,
+    short: lines <= 10,
+    carries: carries.length > 0 ? carries : [0],
+    otherwise: (tried) => firstWhole(tried, Math.min(3, lines)),
+  });
 };

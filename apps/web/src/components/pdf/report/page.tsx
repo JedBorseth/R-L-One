@@ -1,35 +1,24 @@
-import { Page, Text, View } from "@react-pdf/renderer";
+import { Page, Text } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
-import { PdfLogo } from "@/components/pdf/kit/page";
-import { printable } from "@/components/pdf/kit/printable";
-import { COLORS, FONT, LEADING, LETTER, px, textSize } from "@/components/pdf/kit/theme";
+import { PageFooter } from "@/components/pdf/kit/page";
+import { COLORS, FONT, LEADING, LETTER, px, REM, textSize } from "@/components/pdf/kit/theme";
 
 /**
- * The page a printed report or list runs on, and the letterhead the sheet-style lists open
- * with (outstanding jobs, work-to lists, the balance list): the PDF counterparts of
- * the old print stylesheet, `Letterhead` and `FactList` in print-page.tsx. Reports run onto as many pages
- * as they need, at full size, numbered "<name> · Page n of m".
+ * The page a printed report or list runs on, at full size over as many pages as it needs, and the
+ * heading the reports open with.
  */
 
 export type Orientation = "portrait" | "landscape";
 
-/** The page's size in points, half-inch margins all round. */
-export const pageBox = (orientation: Orientation) => {
-  const [width, height] =
-    orientation === "landscape" ? [LETTER.height, LETTER.width] : [LETTER.width, LETTER.height];
-  return {
-    width,
-    height,
-    margin: LETTER.margin,
-    contentWidth: width - 2 * LETTER.margin,
-  };
-};
-
 /** The width inside a page's margins in CSS px, what a table is laid out in. */
-export const contentPx = (orientation: Orientation) => pageBox(orientation).contentWidth / 0.75;
+export const contentPx = (orientation: Orientation) =>
+  ((orientation === "landscape" ? LETTER.height : LETTER.width) - 2 * LETTER.margin) / px(1);
 
 /** The body text of a printed screen (`text-sm leading-snug`). */
 export const BODY = textSize(px(14), LEADING.snug);
+export const SMALL = textSize(px(12), 1.333);
+const TEXT = textSize(px(14), 1.4286);
+export const MUTED = { color: COLORS.muted };
 
 /**
  * A letter page with half-inch margins and "<label> · Page n of m" at the foot of every page
@@ -48,99 +37,76 @@ export function ListPage({
   readonly label: string;
   readonly children: ReactNode;
 }) {
-  const box = pageBox(orientation);
   return (
     <Page
       size={LETTER.size}
       orientation={orientation}
       style={{
-        padding: box.margin,
+        padding: LETTER.margin,
         fontFamily: FONT.sans,
+        fontSize: REM,
         color: COLORS.foreground,
         // Room for the footer under the last row.
-        paddingBottom: box.margin + 4,
+        paddingBottom: LETTER.margin + 4,
       }}
     >
       {/* No line height on the page or the footer: react-pdf grows a `render` text's line
           height on every pass (kit README, "Line height compounds"). */}
-      <Text
-        fixed
-        style={{
-          position: "absolute",
-          left: box.margin,
-          right: box.margin,
-          top: box.height - 26,
-          fontSize: 7.5,
-          textAlign: "right",
-          color: COLORS.muted,
-        }}
-        render={({ subPageNumber, subPageTotalPages }) =>
-          `${printable(label)} · Page ${subPageNumber} of ${subPageTotalPages}`
-        }
+      <PageFooter
+        label={label}
+        always
+        top={(orientation === "landscape" ? LETTER.width : LETTER.height) - 26}
       />
       {children}
     </Page>
   );
 }
 
-/** The logo on the left; the title, subtitle and facts on the right, labels and values aligned. */
-export function Letterhead({
+/** The page heading as it printed: "Reports", the report's name, the line under it. */
+export const ReportHeading = ({
+  eyebrow,
+  gap = 0,
   title,
-  subtitle,
-  facts,
+  description,
 }: {
-  readonly title: string;
-  readonly subtitle?: string | undefined;
-  readonly facts?: ReadonlyArray<readonly [string, string]> | undefined;
-}) {
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "flex-start",
-        borderBottomWidth: px(2),
-        borderBottomColor: COLORS.foreground,
-        paddingBottom: px(12),
-      }}
-    >
-      <PdfLogo height={px(56)} />
-      <View style={{ alignItems: "flex-end" }}>
-        <Text
-          style={{
-            ...textSize(px(20), 1.4),
-            fontWeight: 700,
-            letterSpacing: px(20) * 0.08,
-            textTransform: "uppercase",
-          }}
-        >
-          {title}
-        </Text>
-        {subtitle && (
-          <Text style={{ ...textSize(px(12), 1.333), color: COLORS.muted }}>{subtitle}</Text>
-        )}
-        {facts && facts.length > 0 && (
-          <View style={{ marginTop: px(4), flexDirection: "row", ...textSize(px(14), 1.4286) }}>
-            <View style={{ color: COLORS.muted, marginRight: px(12), alignItems: "flex-end" }}>
-              {facts.map(([label]) => (
-                <Text key={label} style={{ marginBottom: px(2), textAlign: "right" }}>
-                  {label}
-                </Text>
-              ))}
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              {facts.map(([label, value]) => (
-                <Text
-                  key={label}
-                  style={{ fontWeight: 500, marginBottom: px(2), textAlign: "right" }}
-                >
-                  {value}
-                </Text>
-              ))}
-            </View>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
+  readonly eyebrow: string;
+  /** Under the eyebrow, in CSS px. */
+  readonly gap?: number;
+  readonly title: ReactNode;
+  readonly description?: string | undefined;
+}) => (
+  <>
+    {eyebrow !== "" && (
+      <Text style={{ ...SMALL, ...MUTED, fontWeight: 500, marginBottom: px(gap) }}>{eyebrow}</Text>
+    )}
+    <Text style={{ ...textSize(px(24), 1.333), fontWeight: 600, letterSpacing: px(24) * -0.02 }}>
+      {title}
+    </Text>
+    {description && <Text style={{ ...TEXT, ...MUTED, marginTop: px(4) }}>{description}</Text>}
+  </>
+);
+
+/** Over one of a report's tables; `below` is the space under it, in CSS px. */
+export const TableHeading = ({
+  above = 0,
+  below,
+  children,
+}: {
+  readonly above?: number;
+  readonly below: number;
+  readonly children: ReactNode;
+}) => (
+  <Text
+    {...(above > 0 ? { minPresenceAhead: px(80) } : {})}
+    style={{ ...TEXT, fontWeight: 600, marginTop: px(above), marginBottom: px(below) }}
+  >
+    {children}
+  </Text>
+);
+
+/** In place of a table with no rows. */
+export const EmptyTable = ({ children }: { readonly children: string }) => (
+  <Text style={{ ...TEXT, ...MUTED, textAlign: "center", paddingVertical: px(24) }}>
+    {children}
+  </Text>
+);

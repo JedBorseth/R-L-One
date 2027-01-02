@@ -1,4 +1,10 @@
-import { encodeSaidYes, RlOneRpcs, SAID_YES_HEADER, SAVE_KEY_HEADER } from "@rl-one/domain";
+import {
+  encodeSaidYes,
+  type ReferenceCodeKind,
+  RlOneRpcs,
+  SAID_YES_HEADER,
+  SAVE_KEY_HEADER,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -462,6 +468,8 @@ class RlOneTransientClient extends AtomRpc.Service<RlOneTransientClient>()("RlOn
 }) {}
 
 type Rpcs = RpcGroup.Rpcs<typeof RlOneRpcs>;
+/** What the RPC `Tag` is asked. */
+export type Payload<Tag extends Rpc.Tag<Rpcs>> = Rpc.PayloadConstructor<Rpc.ExtractTag<Rpcs, Tag>>;
 
 /** `RlOneClient.query`'s options: AtomRpc's, and `transient`. */
 interface QueryOptions extends NonNullable<Parameters<typeof RlOneClientBase.query>[2]> {
@@ -489,7 +497,7 @@ interface QueryOptions extends NonNullable<Parameters<typeof RlOneClientBase.que
 export class RlOneClient extends RlOneClientBase {
   static override readonly query = <Tag extends Rpc.Tag<Rpcs>>(
     tag: Tag,
-    payload: Rpc.PayloadConstructor<Rpc.ExtractTag<Rpcs, Tag>>,
+    payload: Payload<Tag>,
     { transient = false, ...options }: QueryOptions = {},
   ): AtomRpc.Query<Rpc.ExtractTag<Rpcs, Tag>> => {
     if (transient) {
@@ -550,3 +558,35 @@ export const keys = {
   customers: "customers",
   referenceCodes: "referenceCodes",
 } as const;
+
+/** `RlOneClient.query` for the queries of a file that all refetch on the same keys. */
+export const queriesOf =
+  (...reactivityKeys: ReadonlyArray<string>) =>
+  <Tag extends Rpc.Tag<Rpcs>>(
+    tag: Tag,
+    ...[payload, options]: undefined extends Payload<Tag>
+      ? [payload?: Payload<Tag>, options?: QueryOptions]
+      : [payload: Payload<Tag>, options?: QueryOptions]
+  ) =>
+    RlOneClient.query(tag, payload as Payload<Tag>, { reactivityKeys, ...options });
+
+/** The codes of one code table. */
+export const codesQuery = (kind: ReferenceCodeKind) =>
+  RlOneClient.query("listReferenceCodes", { kind });
+
+/** The same, refetched when a code is changed on Setup > Codes. */
+export const editedCodesQuery = (kind: ReferenceCodeKind) =>
+  RlOneClient.query("listReferenceCodes", { kind }, { reactivityKeys: [keys.referenceCodes] });
+
+type Filled<T> = { [K in keyof T]?: Exclude<T[K], undefined | null | ""> };
+
+/** An RPC's filters, any of which may be undefined: for `filled`. */
+export type Filters<Tag extends Rpc.Tag<Rpcs>> = {
+  readonly [Field in keyof Payload<Tag>]?: Payload<Tag>[Field] | undefined;
+};
+
+/** The filters that were given: leaves out each that is undefined, null, "" or 0, not `false`. */
+export const filled = <T extends object>(filters: T): Filled<T> =>
+  Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value === false || Boolean(value)),
+  ) as Filled<T>;

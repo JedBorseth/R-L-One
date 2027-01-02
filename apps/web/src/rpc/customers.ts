@@ -2,21 +2,12 @@ import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { orderBookPaging } from "@/rpc/orders";
 import { provinceTaxKey } from "@/rpc/setup";
-import { RlOneClient } from "@/rpc-client";
+import { codesQuery, type Payload, queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
- * lists and the record page refetch: `customers` for the list, and the per-account keys
- * for one customer's record, contacts and so on.
- */
-
-/** The account list refetches on this key (shared with the original `customersKey`). */
 export const customersListKey = "customers";
 
-/** Every CRM task list (the CRM screen) refetches on this key. */
 export const crmTasksKey = "crm-tasks";
 
-/** Keys of one account's record page. */
 export const customerKeys = (code: string) => ({
   record: `customer:${code}`,
   contacts: `customer:${code}:contacts`,
@@ -32,65 +23,42 @@ export const customerListAtom = wholeListAtom(
   { reactivityKeys: [customersListKey], rowKey: (c) => c.code },
 );
 
-/** How the customer list pages (`useInfiniteList("pageCustomers", …)`). */
 export const customerListPaging = {
   reactivityKeys: [customersListKey],
   rowKey: (customer: CustomerSummary) => customer.code,
 };
 
-/** The customer list's first page, for a hover prefetch. */
 export const customerListFirstPage = firstPageAtom("pageCustomers", {}, customerListPaging);
 
-/** The customer list's headline numbers, over every account. */
-export const customerListSummaryAtom = RlOneClient.query(
-  "customerListSummary",
-  {},
-  { reactivityKeys: [customersListKey] },
-);
+export const customerListSummaryAtom = queriesOf(customersListKey)("customerListSummary", {});
 
-/** Accounts whose name or code contains `search`, for lists longer than one page. */
 export const customerSearchAtom = (search: string) =>
-  RlOneClient.query(
-    "listCustomers",
-    { search, limit: 50 },
-    { reactivityKeys: [customersListKey], timeToLive: "1 minute" },
-  );
+  queriesOf(customersListKey)("listCustomers", { search, limit: 50 }, { timeToLive: "1 minute" });
 
-export const repCodesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "rep" },
-  { timeToLive: "5 minutes" },
-);
+export const repCodesAtom = codesQuery("rep");
 
 export const customerAtom = (code: CustomerCode) =>
-  RlOneClient.query("getCustomer", { code }, { reactivityKeys: [customerKeys(code).record] });
+  queriesOf(customerKeys(code).record)("getCustomer", { code });
 
 export const contactsAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listContacts",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).contacts] },
-  );
+  queriesOf(customerKeys(code).contacts)("listContacts", { customerCode: code, limit: 500 });
 
 export const deliveryAddressesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listDeliveryAddresses",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).addresses] },
-  );
+  queriesOf(customerKeys(code).addresses)("listDeliveryAddresses", {
+    customerCode: code,
+    limit: 500,
+  });
 
 /** Every address of the account, deactivated ones too, for its record page. */
 export const allDeliveryAddressesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listDeliveryAddresses",
-    { customerCode: code, includeInactive: true, limit: 500 },
-    { reactivityKeys: [customerKeys(code).addresses] },
-  );
+  queriesOf(customerKeys(code).addresses)("listDeliveryAddresses", {
+    customerCode: code,
+    includeInactive: true,
+    limit: 500,
+  });
 
-/** Tax codes (Setup > Codes) a customer or delivery address can be given. */
 /**
- * What a customer's goods are taxed at when delivered to a place (Setup > Tax by province), and
- * whether that fits it. `taxCode`: the delivery address's own.
+ * What goods delivered to a place are taxed at, and whether it fits. `taxCode`: the address's own.
  */
 export const shipToTaxAtom = (
   customerCode: string,
@@ -98,23 +66,15 @@ export const shipToTaxAtom = (
   country: string,
   taxCode: string | null = null,
 ) =>
-  RlOneClient.query(
-    "taxForShipTo",
-    { customerCode, region, country, ...(taxCode === null ? {} : { taxCode }) },
-    { reactivityKeys: [provinceTaxKey, customerKeys(customerCode).record] },
-  );
+  queriesOf(provinceTaxKey, customerKeys(customerCode).record)("taxForShipTo", {
+    customerCode,
+    region,
+    country,
+    ...(taxCode === null ? {} : { taxCode }),
+  });
 
-export const taxCodeChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "tax_code" },
-  { timeToLive: "5 minutes" },
-);
+export const taxCodeChoicesAtom = codesQuery("tax_code");
 
-/**
- * A code table an account or delivery address takes a code from (Setup > Codes): its
- * classification, area, market, sector and enquiry source, why it lapsed, and the delivery code
- * and zone that price its freight.
- */
 export const accountCodesAtom = (
   kind:
     | "classification"
@@ -125,20 +85,14 @@ export const accountCodesAtom = (
     | "lapsed_reason"
     | "delivery_code"
     | "zone",
-) => RlOneClient.query("listReferenceCodes", { kind }, { timeToLive: "5 minutes" });
+) => codesQuery(kind);
 
-/** Currencies a customer can trade in. */
-export const currencyChoicesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "currency" },
-  { timeToLive: "5 minutes" },
-);
+export const currencyChoicesAtom = codesQuery("currency");
 
 /** Every order of the account, page by page: its figures add them up. */
 export const customerOrdersAtom = (code: CustomerCode) =>
   wholeListAtom("pageSalesOrders", { customerCode: code }, orderBookPaging);
 
-/** Every invoice and credit note of the account, page by page. */
 export const customerInvoicesAtom = (code: CustomerCode) =>
   wholeListAtom("pageInvoices", { customerCode: code }, { rowKey: (invoice) => invoice.invoiceNo });
 
@@ -149,31 +103,20 @@ export const customerTasksAtom = (code: CustomerCode) =>
     { reactivityKeys: [customerKeys(code).tasks, crmTasksKey], rowKey: (task) => task.id },
   );
 
-/** The account's contact log, newest first. */
 export const customerActivitiesAtom = (code: CustomerCode) =>
-  RlOneClient.query(
-    "listCustomerActivities",
-    { customerCode: code, limit: 500 },
-    { reactivityKeys: [customerKeys(code).activities] },
-  );
+  queriesOf(customerKeys(code).activities)("listCustomerActivities", {
+    customerCode: code,
+    limit: 500,
+  });
 
 /** The letters the customer's next quote takes (its own, or ones picked for it). */
 export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
-  RlOneClient.query("suggestItemPrefix", { code }, { reactivityKeys: [customerKeys(code).record] });
+  queriesOf(customerKeys(code).record)("suggestItemPrefix", { code });
 
-export const crmTaskTypesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "crm_task_type" },
-  { timeToLive: "5 minutes" },
-);
+export const crmTaskTypesAtom = codesQuery("crm_task_type");
 
-export const outcomeCodesAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "outcome" },
-  { timeToLive: "5 minutes" },
-);
+export const outcomeCodesAtom = codesQuery("outcome");
 
-/** The account's specs, for raising a task against one. */
 export const customerSpecsAtom = (code: CustomerCode) =>
   wholeListAtom("pageSpecs", { customerCode: code }, { rowKey: (spec) => spec.specNo });
 
@@ -182,10 +125,8 @@ export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
 export const renameCustomerMutation = RlOneClient.mutation("renameCustomer");
 export const mergeCustomersMutation = RlOneClient.mutation("mergeCustomers");
 /** What merging `code` into `intoCode` would move; asked again each time the dialog opens. */
-export const customerMergePreviewAtom = (input: {
-  readonly code: CustomerCode;
-  readonly intoCode: CustomerCode;
-}) => RlOneClient.query("previewCustomerMerge", input, { timeToLive: 0 });
+export const customerMergePreviewAtom = (input: Payload<"previewCustomerMerge">) =>
+  RlOneClient.query("previewCustomerMerge", input, { timeToLive: 0 });
 export const createContactMutation = RlOneClient.mutation("createContact");
 export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
 export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");

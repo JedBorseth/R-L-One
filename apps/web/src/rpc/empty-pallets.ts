@@ -1,25 +1,19 @@
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
-import { RlOneClient } from "@/rpc-client";
+import { queriesOf, RlOneClient } from "@/rpc-client";
 
-/**
- * Empty pallets (docs/empty-pallets.md): the pallet sizes and their stock, a size's history and
- * the pallets to order. Every query refetches on `emptyPalletKeys`, so a count, a PO, goods in
- * or a booking onto pallets refetches them.
- */
+/** Empty pallets (docs/empty-pallets.md). Every query refetches on `emptyPalletKeys`. */
 export const emptyPalletKey = "empty-pallets";
 
-/** What a change to pallet sizes, their stock or their orders refetches. */
 export const emptyPalletKeys = [emptyPalletKey, stockKey, purchasingKey, productionKey];
 
-const keys = { reactivityKeys: emptyPalletKeys };
+const query = queriesOf(...emptyPalletKeys);
 
 export const palletSizesAtom = (includeInactive = false) =>
-  RlOneClient.query("listPalletSizes", includeInactive ? { includeInactive: true } : {}, keys);
-export const emptyPalletHistoryAtom = (code: string) =>
-  RlOneClient.query("emptyPalletHistory", { code }, keys);
-export const emptyPalletsToOrderAtom = RlOneClient.query("emptyPalletsToOrder", undefined, keys);
+  query("listPalletSizes", includeInactive ? { includeInactive: true } : {});
+export const emptyPalletHistoryAtom = (code: string) => query("emptyPalletHistory", { code });
+export const emptyPalletsToOrderAtom = query("emptyPalletsToOrder");
 
 export const upsertPalletSizeAtom = RlOneClient.mutation("upsertPalletSize");
 export const countEmptyPalletsAtom = RlOneClient.mutation("countEmptyPallets");

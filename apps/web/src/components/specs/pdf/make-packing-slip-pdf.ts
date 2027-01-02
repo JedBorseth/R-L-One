@@ -1,5 +1,5 @@
 import { type CompanySettings, type SamplePackingSlip, sampleOfNumber } from "@rl-one/domain";
-import type { MadePdf } from "@/components/pdf/document-view";
+import { pdfMaker } from "@/components/pdf/kit/maker";
 
 /** What the packing slip is made from. */
 export interface PackingSlipInput {
@@ -8,14 +8,10 @@ export interface PackingSlipInput {
   readonly company: CompanySettings | null;
 }
 
-/**
- * A sample's packing slip from a page (`usePdf(input, makePackingSlipPdf)`): react-pdf and the
- * fonts load only when one is made.
- */
-export const makePackingSlipPdf = async (input: PackingSlipInput): Promise<MadePdf> => {
-  const { renderPackingSlipPdf } = await import("./render-packing-slip-pdf");
-  return renderPackingSlipPdf(input);
-};
+export const makePackingSlipPdf = pdfMaker(
+  () => import("./packing-slip-pdf"),
+  (m) => m.packingSlipPdfFile,
+);
 
 /** The PDF's title and file name: "Packing slip ZZ0001-1 sample 2". */
 export const packingSlipTitle = ({ sample }: SamplePackingSlip) =>

@@ -11,25 +11,29 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-/**
- * The private backend worker, as `fetch`: `env.BACKEND.fetch` on Workers, an in-process
- * `RpcServer` in tests.
- */
+/** The backend worker as `fetch`: `env.BACKEND.fetch`, or an in-process `RpcServer` in tests. */
 export type BackendFetch = (request: Request) => Promise<Response>;
 
 /** The backend has no URL of its own; the service binding ignores the host. */
-const BACKEND_URL = "https://backend.internal/rpc";
+export const BACKEND = "https://backend.internal";
+
+export const claudeRequest = (
+  userHeader: string,
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Request => {
+  const headers = new Headers(init?.headers);
+  headers.set(STAFF_USER_HEADER, userHeader);
+  headers.set(CALLER_HEADER, "claude");
+  return new Request(input, { ...init, headers });
+};
 
 type AnyCall = (payload: unknown) => Effect.Effect<unknown, unknown>;
 
 /**
- * Calls the RPC `name` on the backend as the member of staff in `userHeader` (the JSON the
- * `/rpc` proxy sends in `x-rl-one-user`), the way the browser does: same contract, same JSON
- * serialization, so the backend's `Authentication` middleware checks permissions and
- * handlers redact prices, costs and contact details exactly as for the web app.
- *
- * Succeeds with the call's `Exit`: its decoded success, or its failure (a tagged error from
- * the contract, `Forbidden`, or a transport error).
+ * Calls the RPC `name` as the member of staff in `userHeader`, the way the browser does, so the
+ * backend checks permissions and redacts prices, costs and contact details as for the web app.
+ * Succeeds with the call's `Exit`.
  */
 export const callBackend = (
   backend: BackendFetch,
@@ -45,7 +49,7 @@ export const callBackend = (
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      RpcClient.layerProtocolHttp({ url: BACKEND_URL }).pipe(
+      RpcClient.layerProtocolHttp({ url: `${BACKEND}/rpc` }).pipe(
         Layer.provide(FetchHttpClient.layer),
         Layer.provide(RpcSerialization.layerJson),
       ),
@@ -53,10 +57,8 @@ export const callBackend = (
     // Who is calling goes on the HTTP request, the one place the backend reads it from.
     Effect.provideService(FetchHttpClient.Fetch, ((input, init) => {
       const headers = new Headers(init?.headers);
-      headers.set(STAFF_USER_HEADER, userHeader);
-      headers.set(CALLER_HEADER, "claude");
       if (saidYesTo.length > 0) headers.set(SAID_YES_HEADER, encodeSaidYes(saidYesTo));
-      return backend(new Request(input, { ...init, headers }));
+      return backend(claudeRequest(userHeader, input, { ...init, headers }));
     }) as typeof globalThis.fetch),
     Effect.exit,
   );
