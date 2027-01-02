@@ -7,7 +7,7 @@ import { EditingLabelOverDialog } from "@/components/app/editing-label";
 import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { MovedOnNotice } from "@/components/keep-open";
 import { Button } from "@/components/ui/button";
-import { keepWhereItWent } from "@/lib/settle-focus";
+import { useGiveBack } from "@/lib/give-back";
 import { cn } from "@/lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -57,6 +57,7 @@ function DialogContent({
   /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
   dirty?: boolean;
 }) {
+  const back = useGiveBack(onCloseAutoFocus);
   const guard = useDirtyGuard(dirty, { onOpenAutoFocus, onEscapeKeyDown, onInteractOutside });
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -69,13 +70,14 @@ function DialogContent({
         )}
         {...props}
         {...guard.contentProps}
-        onCloseAutoFocus={keepWhereItWent(onCloseAutoFocus)}
+        onCloseAutoFocus={back.onCloseAutoFocus}
       >
         <DirtyDialogProvider report={guard.report} reportSaving={guard.reportSaving}>
           <MovedOnNotice />
           {children}
         </DirtyDialogProvider>
         <DialogPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {back.mark}
         {guard.reportEditing}
         {guard.discardDialog}
         {showCloseButton && (

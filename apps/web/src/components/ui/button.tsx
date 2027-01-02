@@ -36,6 +36,13 @@ const buttonVariants = cva(
   },
 );
 
+/**
+ * The box of a search-and-pick. One that fills its place in the form stays that wide, and a long name
+ * picked in it is cut short rather than run over the box beside it.
+ */
+const PICKED =
+  "[:where(&.w-full)]:min-w-0 [&.w-full]:shrink *:first:min-w-0 *:first:overflow-hidden *:first:text-ellipsis *:first:text-left";
+
 function Button({
   className,
   variant = "default",
@@ -54,7 +61,11 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(
+        buttonVariants({ variant, size }),
+        props.role === "combobox" && PICKED,
+        className,
+      )}
       onClick={
         // The main button is the one that saves: not past a number or date box that can't be read.
         // What any other button saves is stopped as it is sent (`lib/pressed-button.ts`).

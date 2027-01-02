@@ -151,7 +151,7 @@ Each job shows **Board needed by** and **Customer due** side by side, the same a
 
 - **Customer due** is the due date on the customer's order line (the job's own for a stock job).
 - **Board needed by** is the board required date typed on the order, else the day of the job's
-  first planned step that is not done yet, else an **estimate**: a few of the plant's working
+  first planned step that is not done yet, else an estimate, marked **est.**: a few of the plant's working
   days before the customer's due date. Catch-up days and days the plant is closed don't count.
   The number of days is **Board needed by** on Setup → [Production
   calendar](../production/production-calendar.md) (3 to start with).

@@ -472,7 +472,7 @@ function AddPart({
             if (picked) onAdd({ quoteNo: picked.quoteNo, reference: picked.reference });
           }}
         >
-          <SelectTrigger className="w-full sm:w-80" aria-label="Add a part">
+          <SelectTrigger data-adds="" className="w-full sm:w-80" aria-label="Add a part">
             <SelectValue placeholder="Add one of their drafts as a part…" />
           </SelectTrigger>
           <SelectContent>

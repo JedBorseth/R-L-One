@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { chooseInvoiceCustomer, openManualInvoice } from "./invoice-helpers.ts";
 import { postRpc } from "./post-rpc.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -38,6 +39,18 @@ async function newItem(request: APIRequestContext) {
     breaks: [{ quantity: 1000, priceEach: 1.5 }],
   });
   return specNo;
+}
+
+/** An open order of one line for a new item. */
+async function newOrder(request: APIRequestContext) {
+  const specNo = await newItem(request);
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  const { order } = await rpc<{ order: { orderNo: number; customerCode: string } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo, quantity: 1000, dueOn: businessDaysFromToday(15) },
+  );
+  return order;
 }
 
 /** Keeps every `tag` sent from the page waiting until what this gives back is called. */
@@ -198,4 +211,127 @@ test("a short form goes to what is missing instead of being refused", async ({ p
   // The part is what is missing: a list that is searched, which can't be typed in.
   await adjust.getByRole("button", { name: /show me$/ }).click();
   await expect(adjust.getByRole("combobox", { name: "Part" })).toBeFocused();
+});
+
+test("a save refused after its page was left says so, and stays until it is closed", async ({
+  page,
+  request,
+}) => {
+  const { orderNo } = await newOrder(request);
+  await page.goto(`/orders/${orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: /^Edit PO, ship-to/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Line PO", { exact: true }).fill("ZZ-PO-LOST");
+  const release = await holdBack(page, "updateOrderLine");
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog.locator("form")).toHaveAttribute("data-saving", "");
+
+  // Somebody else cancels the order, and whoever pressed Save has gone on by then.
+  await rpc(request, "cancelSalesOrder", { orderNo });
+  await page
+    .locator('a[href="/orders"]')
+    .first()
+    .evaluate((link: HTMLElement) => link.click());
+  await expect(page).toHaveURL(/\/orders$/);
+  release();
+  const message = page.locator("[data-sonner-toast]").filter({ hasText: "was not saved" });
+  await expect(message).toContainText(`Order line (Order ${orderNo}) was not saved`);
+  await expect(message).toContainText(/cancelled/i);
+  await message.getByRole("button", { name: /close/i }).click();
+  await expect(message).toBeHidden();
+});
+
+test("cancelling an order that is cancelled already is no error", async ({ page, request }) => {
+  const { orderNo } = await newOrder(request);
+  await page.goto(`/orders/${orderNo}`);
+  await page.getByRole("button", { name: "More order actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel order…" }).click();
+  const release = await holdBack(page, "cancelSalesOrder");
+  await page.getByRole("button", { name: "Cancel order", exact: true }).click();
+  await rpc(request, "cancelSalesOrder", { orderNo });
+  release();
+  const message = page.locator("[data-sonner-toast]").filter({ hasText: `Order ${orderNo}` });
+  await expect(message).toContainText(`Order ${orderNo} is already cancelled`);
+  await expect(message).not.toHaveAttribute("data-type", "error");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Enter twice on a pick that can be left out picks nothing", async ({ page, request }) => {
+  const { customerCode } = await newOrder(request);
+  await page.goto("/invoices");
+  await openManualInvoice(page);
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await chooseInvoiceCustomer(page, dialog, customerCode);
+  const order = dialog.getByRole("combobox", { name: "Our order no." });
+  await order.press("Enter");
+  await expect(page.getByRole("option", { name: "No order" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // The order is there to pick, and stays so.
+  await expect(page.getByRole("option")).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(order).toContainText("Optional: pick an open order");
+  await expect(order).toBeFocused();
+});
+
+test("Cancel asks when it was pressed with a key, and the focus goes back to what opened a window", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/purchasing");
+  const open = page.getByRole("button", { name: "New PO", exact: true });
+  await expect(page.getByPlaceholder("Search PO, supplier, job, grade, size…")).toBeVisible({
+    timeout: 30_000,
+  });
+  const po = page.getByRole("dialog", { name: "New purchase order" });
+  const asks = page.getByRole("alertdialog", { name: "Discard changes?" });
+  const cancel = po.getByRole("button", { name: "Cancel" });
+  const notes = po.getByLabel("Notes");
+
+  await open.click();
+  await notes.fill("ZZ half a note");
+  await cancel.press("Enter");
+  await asks.getByRole("button", { name: "Keep editing" }).click();
+  await expect(notes).toBeFocused();
+  await cancel.press("Space");
+  await asks.getByRole("button", { name: "Discard" }).click();
+  await expect(po).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // With the mouse it is meant, and nothing typed is nothing to ask about.
+  await open.click();
+  await notes.fill("ZZ half a note");
+  await cancel.click();
+  await expect(po).toBeHidden();
+  await expect(asks).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.press("Enter");
+  await cancel.press("Enter");
+  await expect(po).toBeHidden();
+  await expect(asks).toHaveCount(0);
+
+  // From a row of a menu, which is gone by then: to the menu's own button.
+  const { orderNo } = await newOrder(request);
+  await page.goto(`/orders/${orderNo}`);
+  const actions = page.getByRole("button", { name: "Actions for line 1" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: /^Amend quantity/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(actions).toBeFocused();
+
+  // A row that is deleted takes its button with it: to the same button on the one beside it.
+  const flag = testCode();
+  for (const n of [1, 2]) {
+    await rpc(request, "saveItemFlag", { name: `${flag} ${n}`, colour: "grey" });
+  }
+  await page.goto("/setup/item-flags");
+  await page.getByRole("button", { name: `Delete ${flag} 1` }).click();
+  await page.getByRole("button", { name: "Delete flag" }).click();
+  await expect(page.getByRole("button", { name: `Delete ${flag} 1` })).toHaveCount(0);
+  await expect(page.locator(":focus")).toHaveAccessibleName(/^Delete /);
 });

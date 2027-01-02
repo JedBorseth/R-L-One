@@ -166,3 +166,58 @@ test("Enter never opens results for text that has changed", async ({ page, reque
   // Whatever the new search found (nothing, or similar names) is open to pick again.
   await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);
 });
+
+test("Enter pressed before the results are in opens the record with that number, not a name", async ({
+  page,
+  request,
+}) => {
+  const { name, orderNo } = await newOrder(request);
+  let release = () => {};
+  let held = Promise.resolve();
+  const hold = () => {
+    held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  };
+  await page.route(/\/rpc\/?(\?.*)?$/, async (route) => {
+    if (route.request().postData()?.includes('"globalSearch"')) await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  const { menu, input } = await openCommandMenu(page);
+  const waits = menu.getByText("Opens as soon as it is found");
+
+  // A name is read first, whatever it finds.
+  hold();
+  await input.fill(name.replace(/\s\S+$/, ""));
+  await input.press("Enter");
+  release();
+  await expect(menu.getByRole("group", { name: "Customers" })).toBeVisible();
+  await expect(menu).toBeVisible();
+
+  // Typing on takes the Enter back.
+  hold();
+  await input.fill(String(orderNo).slice(0, -1));
+  await input.press("Enter");
+  await expect(waits).toBeVisible();
+  await input.press("End");
+  await expect(waits).toBeHidden();
+  await input.press("Enter");
+  await expect(waits).toBeVisible();
+  await input.pressSequentially(String(orderNo).slice(-1));
+  await expect(waits).toBeHidden();
+  release();
+  const row = menu.getByRole("group", { name: "Sales orders" }).getByRole("option").first();
+  await expect(row).toContainText(String(orderNo));
+  await expect(page).toHaveURL(/\/$/);
+
+  // Left alone, it opens the order.
+  await input.fill("");
+  hold();
+  await input.fill(`so ${orderNo}`);
+  await input.press("Enter");
+  await expect(waits).toBeVisible();
+  release();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  await expect(menu).toBeHidden();
+});

@@ -12,10 +12,20 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+/**
+ * `picked` is the value of the row picked now: the list opens on it, so pressing Enter through the
+ * form keeps the pick. With nothing picked it opens on the first row, which in a list that can stay
+ * empty is the one that says so.
+ */
+function Command({
+  className,
+  picked,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive> & { picked?: string | undefined }) {
   return (
     <CommandPrimitive
       data-slot="command"
+      {...(picked === undefined ? {} : { defaultValue: picked.trim() })}
       className={cn(
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
         className,

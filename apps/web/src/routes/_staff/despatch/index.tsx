@@ -254,7 +254,7 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor("customerCode", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
     cell: (info) => <CustomerLink code={info.getValue()} />,
-    meta: { label: "Code", priority: 3 },
+    meta: { label: "Code", priority: "phone" },
   }),
   readyHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
@@ -491,11 +491,11 @@ function Availability({ row }: { readonly row: ReadyRow }) {
         {formatNumber(row.readyQty)}
         {row.shipQty > row.readyQty && (
           <span
-            data-aside="note"
             className="text-muted-foreground ml-1 text-xs font-normal"
             title="The rest is promised to orders due first"
           >
-            of {formatNumber(row.available)} in stock
+            of {formatNumber(row.available)}
+            <span data-aside="note"> in stock</span>
           </span>
         )}
       </span>
