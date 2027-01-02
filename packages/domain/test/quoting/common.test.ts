@@ -4,7 +4,6 @@ import {
   breakForQuantity,
   type CalcColumn,
   type CalcResult,
-  emptyResult,
   foreignTotal,
   foreignUnitPrice,
   priceBreaks,
@@ -15,6 +14,7 @@ import {
   sentPriceOverrides,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
+import { calcColumn, resultOf } from "./support.ts";
 
 describe("a price in US dollars", () => {
   const at = (quantity: number, unitPrice: number, total: number, atMinimum?: boolean) => ({
@@ -73,27 +73,8 @@ describe("quotingSettings", () => {
   });
 });
 
-const col = (over: Partial<CalcColumn>): CalcColumn => ({
-  key: "q500",
-  label: "500",
-  qty: 500,
-  sqft: null,
-  msf: null,
-  costPerPc: 1.5,
-  pricePerPc: 2.70146,
-  total: 2.70146 * 500,
-  marginPct: 44.47,
-  gpPct: 44.5,
-  labourHrs: 1.25,
-  values: {},
-  orderSheets: [],
-  ...over,
-});
-
-const resultOf = (...columns: ReadonlyArray<CalcColumn>): CalcResult => ({
-  ...emptyResult(),
-  columns,
-});
+const col = (over: Partial<CalcColumn>) =>
+  calcColumn({ qty: 500, costPerPc: 1.5, pricePerPc: 2.70146, ...over });
 
 describe("priceBreaks", () => {
   it("computes override totals directly from unitPrice * qty, even when calculated price is $0", () => {
@@ -104,16 +85,10 @@ describe("priceBreaks", () => {
       ),
       { "500": 1.23456, "100": 15.678 },
     );
-    expect(breaks[0]).toMatchObject({
-      unitPrice: 1.235,
-      priceOverride: true,
-      total: 617.5,
-    });
-    expect(breaks[1]).toMatchObject({
-      unitPrice: 15.678,
-      priceOverride: true,
-      total: 1567.8,
-    });
+    expect(breaks).toMatchObject([
+      { unitPrice: 1.235, priceOverride: true, total: 617.5 },
+      { unitPrice: 15.678, priceOverride: true, total: 1567.8 },
+    ]);
   });
 
   it("rounds half up, the same on either side of $10", () => {
@@ -165,20 +140,10 @@ describe("priceBreaks", () => {
     });
   });
 
-  it("ignores non-finite or negative overrides", () => {
+  // A typed $0 is never a price: the calculated one stands.
+  it.each([Number.NaN, -5, 0])("ignores non-finite, negative and $0 overrides: %d", (typed) => {
     const res = resultOf(col({ key: "q500", qty: 500, pricePerPc: 2, total: 1000 }));
-    expect(priceBreaks(res, { "500": Number.NaN })[0]).toMatchObject({
-      unitPrice: 2,
-      priceOverride: false,
-      total: 1000,
-    });
-    expect(priceBreaks(res, { "500": -5 })[0]).toMatchObject({
-      unitPrice: 2,
-      priceOverride: false,
-      total: 1000,
-    });
-    // A typed $0 is never a price: the calculated one stands.
-    expect(priceBreaks(res, { "500": 0 })[0]).toMatchObject({
+    expect(priceBreaks(res, { "500": typed })[0]).toMatchObject({
       unitPrice: 2,
       priceOverride: false,
       total: 1000,
@@ -188,14 +153,16 @@ describe("priceBreaks", () => {
 
 describe("round", () => {
   // Against Postgres itself, on random prices: apps/server/test/money-rounding.test.ts.
-  it("rounds a half away from zero, whatever the size of the number", () => {
-    expect(round(25 * 1.005, 2)).toBe(25.13);
-    expect(round(525 * 0.031, 2)).toBe(16.28);
-    expect(round(24 * 1.005, 2)).toBe(24.12);
-    expect(round(1234567.4949999, 2)).toBe(1234567.49);
-    expect(round(-1.005, 2)).toBe(-1.01);
-    expect(round(-25 * 1.005, 2)).toBe(-25.13);
-    expect(round(-0.001, 2)).toBe(0);
+  it.each([
+    [25 * 1.005, 25.13],
+    [525 * 0.031, 16.28],
+    [24 * 1.005, 24.12],
+    [1234567.4949999, 1234567.49],
+    [-1.005, -1.01],
+    [-25 * 1.005, -25.13],
+    [-0.001, 0],
+  ])("rounds a half away from zero, whatever the size of the number: %d is %d", (n, cents) => {
+    expect(round(n, 2)).toBe(cents);
   });
 });
 
@@ -253,11 +220,13 @@ describe("quotedPriceFor", () => {
 
 describe("breakForQuantity", () => {
   const breaks = [{ quantity: 1000 }, { quantity: 5000 }, { quantity: 2500 }];
-  it("takes the largest break at or below the quantity", () => {
-    expect(breakForQuantity(breaks, 1000)?.quantity).toBe(1000);
-    expect(breakForQuantity(breaks, 4999)?.quantity).toBe(2500);
-    expect(breakForQuantity(breaks, 5000)?.quantity).toBe(5000);
-    expect(breakForQuantity(breaks, 80000)?.quantity).toBe(5000);
+  it.each([
+    [1000, 1000],
+    [4999, 2500],
+    [5000, 5000],
+    [80000, 5000],
+  ])("takes the largest break at or below the quantity: %d takes %d", (asked, taken) => {
+    expect(breakForQuantity(breaks, asked)?.quantity).toBe(taken);
   });
 });
 

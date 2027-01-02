@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   boxesRates,
-  makeQuotingContext,
   partitionRates,
   quoteEngine,
   quoteEngines,
   runQuote,
 } from "../../src/quoting/index.ts";
+import { contextWith } from "./support.ts";
 
 /** Setup › Machines is the one machine rate table: every quote type's rows read it. */
 
@@ -22,14 +22,14 @@ const machine = (code: string, patch: Record<string, number> = {}) => ({
   ...patch,
 });
 
-const contextWith = (
+const setup = (
   rates: Record<string, unknown>,
   machines: ReadonlyArray<ReturnType<typeof machine>>,
-) => makeQuotingContext({ settings: {}, rates, books: [], machines }, "2026-12-30");
+) => contextWith({ rates, machines }, "2026-12-30");
 
 describe("machine rates from Setup", () => {
   it("fills the row that names the machine in every quote type's table", () => {
-    const ctx = contextWith(
+    const ctx = setup(
       {
         boxes: { machines: [{ key: "gluing", glue: 3, machineCode: "ZZ1" }] },
         partition: {
@@ -95,7 +95,7 @@ describe("machine rates from Setup", () => {
       machines: [{ key: "gluing", wages: 100, setupHrs: 0.25, pcsPerHr: 600, machineCode: "ZZ1" }],
     };
     const gluing = (m: ReturnType<typeof machine>) =>
-      boxesRates(contextWith({ boxes: saved }, [m]).savedRates("boxes")).machines.find(
+      boxesRates(setup({ boxes: saved }, [m]).savedRates("boxes")).machines.find(
         (x) => x.key === "gluing",
       );
     expect(gluing(machine("ZZ1", { labourRate: 0, variableRate: 0, fixedRate: 0 }))).toMatchObject({
@@ -113,7 +113,7 @@ describe("machine rates from Setup", () => {
   });
 
   it("leaves a supplier's work at the supplier's rate", () => {
-    const ctx = contextWith(
+    const ctx = setup(
       {
         custom: {
           workcenters: [{ key: "wc_glue", kind: "outside", ratePerHr: 12, machineCode: "ZZ1" }],
@@ -128,7 +128,7 @@ describe("machine rates from Setup", () => {
 
   it("warns of a sheet too big for the die cutter, either way round, once Setup has its size", () => {
     const warned = (sizes: Record<string, number>) => {
-      const ctx = contextWith({ boxes: { machines: [{ key: "rotary", machineCode: "ZZ1" }] } }, [
+      const ctx = setup({ boxes: { machines: [{ key: "rotary", machineCode: "ZZ1" }] } }, [
         machine("ZZ1", sizes),
       ]);
       const diecut = quoteEngine("diecut");

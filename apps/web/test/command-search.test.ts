@@ -32,9 +32,7 @@ describe("matching the menu's screens", () => {
 
   it("matches only where words start, not scattered or inner letters", () => {
     // A fuzzy scorer finds "acme" in "Machines" keywords and "rod" in "Production".
-    for (const typed of ["acme", "rod", "duction", "ack", "pdn"]) {
-      expect(titles(typed)).toEqual([]);
-    }
+    expect(["acme", "rod", "duction", "ack", "pdn"].flatMap(titles)).toEqual([]);
   });
 
   it("ranks whole title, then title start, then a word in the title, then keywords", () => {
@@ -106,21 +104,21 @@ describe("matching the menu's “New …” actions", () => {
     ["new invoice", "New manual invoice"],
     ["new part", "New stock part"],
     ["po", "New purchase order"],
+    // “add”, “create” and “raise” are taken for “new”…
+    ["add customer", "New customer"],
+    ["Create supplier", "New supplier"],
+    ["raise po", "New purchase order"],
   ])("“%s” means %s", (typed, title) => {
     expect(named(typed)[0]).toBe(title);
   });
 
-  it("takes “add”, “create” and “raise” for “new”, once more text follows", () => {
-    expect(named("add customer")[0]).toBe("New customer");
-    expect(named("Create supplier")[0]).toBe("New supplier");
-    expect(named("raise po")[0]).toBe("New purchase order");
+  it("takes “add” for “new” only once more text follows", () => {
     expect(named("add")).toEqual([]);
   });
 
   it("stays out of the way of a record search", () => {
-    for (const typed of ["acme", "1042", "po 88", "customer acme", "inv 1042", "newton"]) {
-      expect(named(typed)).toEqual([]);
-    }
+    const searches = ["acme", "1042", "po 88", "customer acme", "inv 1042", "newton"];
+    expect(searches.flatMap(named)).toEqual([]);
   });
 
   it("offers only what the user may do", () => {
@@ -154,10 +152,9 @@ describe("matching the app's own actions", () => {
   it("offers role previews to admins only, and a way out of one", () => {
     const titlesFor = (user: Parameters<typeof appActionsFor>[0]) =>
       appActionsFor(user).map((a) => a.title);
-    expect(titlesFor({ roles: ["admin"], previewRole: undefined })).toContain(
-      "Preview as Sales / CSR",
-    );
-    expect(titlesFor({ roles: ["admin"], previewRole: undefined })).not.toContain("Stop preview");
+    const admin = titlesFor({ roles: ["admin"], previewRole: undefined });
+    expect(admin).toContain("Preview as Sales / CSR");
+    expect(admin).not.toContain("Stop preview");
     const previewing = titlesFor({ roles: ["admin"], previewRole: "sales" });
     expect(previewing[0]).toBe("Stop preview");
     expect(previewing).not.toContain("Preview as Sales / CSR");
@@ -181,33 +178,41 @@ describe("reading the typed text", () => {
   });
 
   it.each([
-    ["o 1042", "order"],
-    ["so 1042", "order"],
-    ["Order 1042", "order"],
-    ["j 7", "job"],
-    ["wo 7", "job"],
-    ["job 7", "job"],
-    ["q 7", "quote"],
-    ["quote 7", "quote"],
-    ["s 7", "spec"],
-    ["item 7", "spec"],
-    ["item ZZP1000", "spec"],
-    ["bol 600001", "despatch"],
-    ["po 7", "purchase_order"],
-    ["d 7", "despatch"],
-    ["dn 7", "despatch"],
-    ["despatch 7", "despatch"],
-    ["grn 7", "goods_receipt"],
-    ["c 7", "customer"],
-    ["customer 7", "customer"],
-    ["sup 7", "supplier"],
-    ["supplier 7", "supplier"],
-    ["part 7", "part"],
-    ["pallet 274", "pallet"],
-    ["sample ZZP1000", "sample"],
-    ["complaint 7", "complaint"],
-  ])("“%s” looks for one kind", (text, kind) => {
-    expect(parseSearch(text).kinds).toEqual([kind]);
+    ["o 1042", ["order"]],
+    ["so 1042", ["order"]],
+    ["Order 1042", ["order"]],
+    ["j 7", ["job"]],
+    ["wo 7", ["job"]],
+    ["job 7", ["job"]],
+    ["q 7", ["quote"]],
+    ["quote 7", ["quote"]],
+    ["s 7", ["spec"]],
+    ["item 7", ["spec"]],
+    ["item ZZP1000", ["spec"]],
+    ["bol 600001", ["despatch"]],
+    ["po 7", ["purchase_order"]],
+    ["d 7", ["despatch"]],
+    ["dn 7", ["despatch"]],
+    ["despatch 7", ["despatch"]],
+    ["grn 7", ["goods_receipt"]],
+    ["c 7", ["customer"]],
+    ["customer 7", ["customer"]],
+    ["sup 7", ["supplier"]],
+    ["supplier 7", ["supplier"]],
+    ["part 7", ["part"]],
+    ["pallet 274", ["pallet"]],
+    ["sample ZZP1000", ["sample"]],
+    ["complaint 7", ["complaint"]],
+    // Customers' and suppliers' invoices alike, and every kind of trip, return and request.
+    ["inv 7", ["invoice", "supplier_invoice"]],
+    ["invoice 7", ["invoice", "supplier_invoice"]],
+    ["trip 7", ["trip", "collection_trip"]],
+    ["RT-7", null],
+    ["rt 7", ["trip", "collection_trip"]],
+    ["return 7", ["customer_return", "supplier_return"]],
+    ["request 7", ["customer_request", "quote_request", "supplier_request"]],
+  ])("“%s” looks for its kinds", (text, kinds) => {
+    expect(parseSearch(text).kinds).toEqual(kinds);
   });
 
   it("looks for both sorts of contact", () => {
@@ -216,22 +221,6 @@ describe("reading the typed text", () => {
       query: "jo",
       kinds: ["contact", "supplier_contact"],
     });
-  });
-
-  it("looks for customers' and suppliers' invoices alike", () => {
-    for (const text of ["inv 7", "invoice 7"]) {
-      expect(parseSearch(text).kinds).toEqual(["invoice", "supplier_invoice"]);
-    }
-  });
-
-  it.each([
-    ["trip 7", ["trip", "collection_trip"]],
-    ["RT-7", null],
-    ["rt 7", ["trip", "collection_trip"]],
-    ["return 7", ["customer_return", "supplier_return"]],
-    ["request 7", ["customer_request", "quote_request", "supplier_request"]],
-  ])("looks for every kind of trip, return and request: “%s”", (text, kinds) => {
-    expect(parseSearch(text).kinds).toEqual(kinds);
   });
 
   it("takes a one-letter prefix only before a number", () => {

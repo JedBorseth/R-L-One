@@ -1,24 +1,26 @@
-import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { addDays } from "../src/lib/format.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import {
+  as,
+  callRpc,
+  callTool,
+  day,
+  insert,
+  listed,
+  newCustomer,
+  newGrade,
+  newItem,
+  newSupplier,
+  nextNo,
+  refused,
+  today,
+  toolJson,
+  zz,
+} from "./support/mcp.ts";
 
 // Purchasing's tools over the real handlers. Every list is narrowed to this run's own ZZ
 // records, or searched for them, since other tests share the database.
 
-const today = businessDate();
-const day = (days: number) => addDays(today, days);
-const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
 const buyer = as("purchasing");
-
-const idOf = async (text: string, values: ReadonlyArray<unknown>): Promise<number> =>
-  (await pool.query<{ id: number }>(text, [...values])).rows[0]!.id;
-
-const newSupplier = async () => {
-  const code = zz();
-  await pool.query("INSERT INTO suppliers (code, name) VALUES ($1, 'ZZ MCP Supplier')", [code]);
-  return code;
-};
 
 /** A sundry PO with a line per due date given (null: none), as the New PO screen raises it. */
 const sundryOrder = (supplierCode: string, dueDates: ReadonlyArray<string | null>) =>
@@ -33,60 +35,22 @@ const sundryOrder = (supplierCode: string, dueDates: ReadonlyArray<string | null
     })),
   });
 
-/** An approved item of a new customer, its finished part, and how it gets its board. */
-const item = async (
-  options: { boughtIn?: boolean; supplierMaterialId?: number; quantity?: number } = {},
-) => {
-  const customerCode = zz();
-  await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [
-    customerCode,
-  ]);
-  const specNo = `ZZP${zz().slice(3)}`;
-  const specId = await idOf(
-    "INSERT INTO specs (item_no, customer_code) VALUES ($1, $2) RETURNING id",
-    [specNo, customerCode],
-  );
-  const versionId = await idOf(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
-                                width_16ths, depth_16ths, blank_width_16ths, blank_length_16ths,
-                                bought_in, bought_in_type, supplier_material_id)
-     VALUES ($1, 1, 'approved', 'ZZ RSC', 192, 160, 128, 293, 736, $2, $3, $4) RETURNING id`,
-    [
-      specId,
-      options.boughtIn ?? false,
-      options.boughtIn ? "receive_to_stock" : null,
-      options.supplierMaterialId ?? null,
-    ],
-  );
-  const partId = await idOf(
-    `INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-     VALUES ($1, 'finished', 'ZZ RSC', $2, $3) RETURNING id`,
-    [specNo, versionId, customerCode],
-  );
-  return { customerCode, specNo, partId };
-};
-
-const job = (partId: number, dueOn: string) =>
-  idOf(
-    `INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
-     VALUES (next_number('sales_order'), $1, 700, $2) RETURNING wo_no AS id`,
-    [partId, dueOn],
+const job = async (partId: number, dueOn: string) =>
+  insert(
+    "works_orders",
+    { wo_no: await nextNo("job"), part_id: partId, quantity: 700, due_on: dueOn },
+    "wo_no",
   );
 
-/** A board grade a new supplier sells at $100 per MSF. */
-const boardGrade = async () => {
-  const supplierCode = await newSupplier();
-  const grade = `ZZG${zz().slice(3, 9)}`;
-  const materialId = await idOf(
-    "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
-    [grade],
-  );
+/** An item made from a board a new supplier sells at $100 per MSF. */
+const boardItem = async () => {
+  const { materialId } = await newGrade();
   const supplied = await callRpc(["admin"], "upsertSupplierMaterial", {
     materialId,
-    supplierCode,
+    supplierCode: await newSupplier(),
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
-  return { supplierCode, grade, materialId, supplierMaterialId: supplied.id as number };
+  return newItem(await newCustomer(), { supplier_material_id: supplied.id });
 };
 
 describe("the purchase order tools", () => {
@@ -98,10 +62,8 @@ describe("the purchase order tools", () => {
       poNo: po.poNo,
       lines: [{ poLineId: received.id, quantity: 10 }],
     });
-    const list = async (args: object) =>
-      (await toolJson(buyer, "pagePurchaseOrderLines", { supplierCode, ...args })).rows.map(
-        (l: { id: number }) => l.id,
-      );
+    const list = (args: object) =>
+      listed(buyer, "pagePurchaseOrderLines", { supplierCode, ...args });
 
     expect(await list({ outstandingOnly: true, dueTo: day(-1) })).toEqual([late.id]);
     expect(await list({ outstandingOnly: true })).toEqual([late.id, later.id, undated.id]);
@@ -120,15 +82,13 @@ describe("the purchase order tools", () => {
   });
 
   it("find orders by supplier name or number and status, and open one", async () => {
-    const supplierCode = await newSupplier();
     const name = `ZZ Mill ${zz()}`;
-    await pool.query("UPDATE suppliers SET name = $2 WHERE code = $1", [supplierCode, name]);
+    const supplierCode = await newSupplier({ name });
     const open = await sundryOrder(supplierCode, [day(5)]);
     const cancelled = await sundryOrder(supplierCode, [day(5)]);
     await callRpc(["admin"], "cancelPurchaseOrder", { poNo: cancelled.poNo });
 
-    const find = async (args: object) =>
-      (await toolJson(buyer, "pagePurchaseOrders", args)).rows.map((o: { poNo: number }) => o.poNo);
+    const find = (args: object) => listed(buyer, "pagePurchaseOrders", args, "poNo");
     expect(await find({ search: name })).toEqual([cancelled.poNo, open.poNo]);
     expect(await find({ search: name, statuses: ["open", "part_received"] })).toEqual([open.poNo]);
     expect(await find({ search: name, outstandingOnly: true })).toEqual([open.poNo]);
@@ -153,29 +113,15 @@ describe("the purchase order tools", () => {
     const after = await toolJson(buyer, "getPurchaseOrder", { poNo: po.poNo });
     expect(after.lines.map((l: { dueOn: string }) => l.dueOn)).toEqual([day(9), day(2)]);
 
-    const forbidden = await callTool(as("sales"), "setPurchaseOrderLineDueDate", {
-      id,
-      dueOn: day(20),
-    });
-    expect(forbidden.isError).toBe(true);
-    expect(forbidden.text).toContain('"purchasing.edit"');
+    const move = (args: object, why: string, handler = buyer) =>
+      refused(handler, "setPurchaseOrderLineDueDate", { id, dueOn: day(20), ...args }, why);
+    await move({}, '"purchasing.edit"', as("sales"));
 
     // The RPC takes a price and a quantity too; the tool doesn't, and says so.
-    const price = await callTool(buyer, "setPurchaseOrderLineDueDate", {
-      id,
-      dueOn: day(10),
-      price: 1,
-    });
-    expect(price.isError).toBe(true);
-    expect(price.text).toContain("Invalid arguments for setPurchaseOrderLineDueDate");
+    await move({ price: 1 }, "Invalid arguments for setPurchaseOrderLineDueDate");
 
     await callRpc(["admin"], "recordPurchaseOrderSent", { poNo: po.poNo, method: "email" });
-    const locked = await callTool(buyer, "setPurchaseOrderLineDueDate", {
-      id: po.lines[1].id,
-      dueOn: day(20),
-    });
-    expect(locked.isError).toBe(true);
-    expect(locked.text).toContain("unlock it before changing it");
+    await move({ id: po.lines[1].id }, "unlock it before changing it");
     const still = await toolJson(buyer, "getPurchaseOrder", { poNo: po.poNo });
     expect(still.printedAt).not.toBeNull();
     expect(still.lines[1].dueOn).toBe(day(2));
@@ -186,48 +132,39 @@ describe("the purchase order tools", () => {
     const po = await sundryOrder(supplierCode, [day(1), day(2)]);
     await callRpc(["admin"], "recordPurchaseOrderSent", { poNo: po.poNo, method: "email" });
     const [first, second] = po.lines;
-    const waiting = async () =>
-      (
-        await toolJson(buyer, "pagePurchaseOrderLines", { supplierCode, unacknowledgedOnly: true })
-      ).rows.map((l: { id: number }) => l.id);
+    const unmarked = { supplierCode, unacknowledgedOnly: true };
+    const waiting = () => listed(buyer, "pagePurchaseOrderLines", unmarked);
+    const mark = (acknowledged: boolean) =>
+      toolJson(buyer, "setPurchaseOrderLineAcknowledged", { id: first.id, acknowledged });
     expect(await waiting()).toEqual([first.id, second.id]);
 
-    const marked = await toolJson(buyer, "setPurchaseOrderLineAcknowledged", {
-      id: first.id,
-      acknowledged: true,
-    });
-    expect(marked).toMatchObject({ acknowledgedBy: "ZZ MCP", dueOn: day(1) });
+    expect(await mark(true)).toMatchObject({ acknowledgedBy: "ZZ MCP", dueOn: day(1) });
     expect(await waiting()).toEqual([second.id]);
 
-    await toolJson(buyer, "setPurchaseOrderLineAcknowledged", {
-      id: first.id,
-      acknowledged: false,
-    });
+    await mark(false);
     expect(await waiting()).toEqual([first.id, second.id]);
   });
 });
 
 describe("the board tools", () => {
   it("list jobs short of board by default, but not later ones", async () => {
-    const board = await boardGrade();
-    const named = await item({ supplierMaterialId: board.supplierMaterialId });
-    const short = await job(named.partId, day(3));
-    const overdue = await job(named.partId, day(-3));
-    const later = await job(named.partId, day(40));
+    const { partId } = await boardItem();
+    const short = await job(partId, day(3));
+    const overdue = await job(partId, day(-3));
+    const later = await job(partId, day(40));
     // Without dates: the next two weeks, overdue included. Other tests' jobs may make that too
     // long to return, which the tool then says.
     const usual = await callTool(buyer, "listJobBoardProposals", {});
     if (usual.isError) expect(usual.text).toContain("too large");
     else {
-      const listed = JSON.parse(usual.text).map((p: { worksOrderNo: number }) => p.worksOrderNo);
-      expect(listed).toEqual(expect.arrayContaining([short, overdue]));
-      expect(listed).not.toContain(later);
+      const jobs = JSON.parse(usual.text).map((p: { worksOrderNo: number }) => p.worksOrderNo);
+      expect(jobs).toEqual(expect.arrayContaining([short, overdue]));
+      expect(jobs).not.toContain(later);
     }
   });
 
   it("list a job's board decision, open ones unless asked for all", async () => {
-    const board = await boardGrade();
-    const { partId } = await item({ supplierMaterialId: board.supplierMaterialId });
+    const { partId } = await boardItem();
     const waiting = await job(partId, day(3));
     const withdrawn = await job(partId, day(3));
     for (const woNo of [waiting, withdrawn]) {
@@ -236,7 +173,7 @@ describe("the board tools", () => {
     const [sent] = await toolJson(buyer, "listBoardDecisions", { woNo: withdrawn });
     await callRpc(["admin"], "cancelBoardDecision", { id: sent.id });
 
-    const open = (await toolJson(buyer, "listBoardDecisions")).map((d: { woNo: number }) => d.woNo);
+    const open = await listed(buyer, "listBoardDecisions", {}, "woNo");
     expect(open).toContain(waiting);
     expect(open).not.toContain(withdrawn);
     const [history] = await toolJson(buyer, "listBoardDecisions", { woNo: withdrawn });
@@ -253,32 +190,25 @@ describe("the goods-in and supplier invoice tools", () => {
       supplierAdviceNo: "ZZ-ADV",
       lines: [{ poLineId: po.lines[0].id, quantity: 10, damagedQty: 2, damageNote: "ZZ wet" }],
     });
-    const receipts = await toolJson(buyer, "listGoodsReceipts", {
-      supplierCode,
-      receivedFrom: today,
-    });
-    expect(receipts).toEqual([
+    const receipts = (dates: object) =>
+      toolJson(buyer, "listGoodsReceipts", { supplierCode, ...dates });
+    expect(await receipts({ receivedFrom: today })).toEqual([
       expect.objectContaining({ poNo: po.poNo, supplierAdviceNo: "ZZ-ADV", totalQuantity: 10 }),
     ]);
-    expect(
-      await toolJson(buyer, "listGoodsReceipts", { supplierCode, receivedTo: day(-1) }),
-    ).toEqual([]);
+    expect(await receipts({ receivedTo: day(-1) })).toEqual([]);
 
     const [followUp] = await toolJson(buyer, "listPurchaseFollowUps", { supplierCode });
     expect(followUp).toMatchObject({ reason: "damaged", action: "ask_for_credit", quantity: 2 });
 
     const clear = { id: followUp.id, note: "ZZ credit note in" };
-    const refused = await callTool(as("sales"), "clearPurchaseFollowUp", clear);
-    expect(refused.text).toContain('"purchasing.edit"');
+    await refused(as("sales"), "clearPurchaseFollowUp", clear, '"purchasing.edit"');
     const cleared = await toolJson(buyer, "clearPurchaseFollowUp", clear);
     expect(cleared).toMatchObject({ clearedBy: "ZZ MCP", clearNote: "ZZ credit note in" });
     expect(await toolJson(buyer, "listPurchaseFollowUps", { supplierCode })).toEqual([]);
-    expect(
-      await toolJson(buyer, "listPurchaseFollowUps", { supplierCode, openOnly: false }),
-    ).toEqual([expect.objectContaining({ id: followUp.id })]);
-    const again = await callTool(buyer, "clearPurchaseFollowUp", clear);
-    expect(again.isError).toBe(true);
-    expect(again.text).toContain("already been cleared");
+    expect(await listed(buyer, "listPurchaseFollowUps", { supplierCode, openOnly: false })).toEqual(
+      [followUp.id],
+    );
+    await refused(buyer, "clearPurchaseFollowUp", clear, "already been cleared");
   });
 
   it("list what a supplier invoiced", async () => {
@@ -305,9 +235,7 @@ describe("the goods-in and supplier invoice tools", () => {
     ).toEqual([]);
 
     // Every figure is a cost.
-    const blind = await callTool(as("readonly"), "listUnallocatedReceipts", { supplierCode });
-    expect(blind.isError).toBe(true);
-    expect(blind.text).toContain('"costs.view"');
+    await refused(as("readonly"), "listUnallocatedReceipts", { supplierCode }, '"costs.view"');
   });
 
   it("list open supplier quote requests, and cancelled ones when asked", async () => {
@@ -321,10 +249,8 @@ describe("the goods-in and supplier invoice tools", () => {
     const open = await ask("ZZ foam insert");
     const dropped = await ask("ZZ foam corner");
     await callRpc(["admin"], "cancelSupplierRequest", { requestNo: dropped.requestNo });
-    const numbers = async (args: object) =>
-      (await toolJson(buyer, "listSupplierRequests", { supplierCode, ...args })).map(
-        (r: { requestNo: number }) => r.requestNo,
-      );
+    const numbers = (args: object) =>
+      listed(buyer, "listSupplierRequests", { supplierCode, ...args }, "requestNo");
     expect(await numbers({})).toEqual([open.requestNo]);
     expect(await numbers({ includeClosed: true })).toEqual([dropped.requestNo, open.requestNo]);
   });

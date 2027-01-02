@@ -1,7 +1,6 @@
 import {
   type IsoDate,
   type JobBoardStatus,
-  type Machine,
   type MachineSchedule,
   PlanHoursDay,
   type ScheduledOperation,
@@ -34,19 +33,7 @@ import {
 } from "../src/components/planning/model";
 import { addSeen, isTicked, nothingSeen, seenAs } from "../src/components/planning/seen-steps";
 import { together } from "../src/components/planning/together";
-
-const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
-  ({
-    code,
-    description: `${code} machine`,
-    operationCode: null,
-    operators: 2,
-    planningResourceCode: null,
-    isPlanningResource: false,
-    planningSeq: 0,
-    active: true,
-    ...patch,
-  }) as unknown as Machine;
+import { machine } from "./support/planning.ts";
 
 const job = {
   woNo: 1,
@@ -129,20 +116,32 @@ const schedule = (operations: ReadonlyArray<ScheduledOperation>): MachineSchedul
     ),
   }) as unknown as MachineSchedule;
 
-const board = (
+type Board = Parameters<typeof buildBoard>[0];
+
+/** What a screen loads: the week of the schedule, the drawer and the moves not yet saved. */
+const loaded = (
   operations: ReadonlyArray<ScheduledOperation>,
-  waiting: ReadonlyArray<UnplannedOperation> = [],
-  pending: ReadonlyMap<number, PendingMove> = new Map(),
-) =>
-  buildBoard({
-    weekOf: "2033-03-07",
-    today: "2033-03-01",
-    machines,
-    schedule: schedule(operations),
-    unplanned: waiting,
-    pending,
-    showAllMachines: false,
-  });
+  { today = "2033-03-01", unplanned = [], pending = new Map() }: Partial<Board> = {},
+) => ({
+  today,
+  machines,
+  schedule: schedule(operations),
+  unplanned,
+  pending,
+  showAllMachines: false,
+});
+const board = (...args: Parameters<typeof loaded>) =>
+  buildBoard({ weekOf: "2033-03-07", ...loaded(...args) });
+const lanes = (...args: Parameters<typeof loaded>) => buildLanes(loaded(...args));
+
+/** A card dropped on a day, by its step. */
+const dropped = (move: PendingMove) => new Map([[move.operationId, move]]);
+
+const ids = (items: ReadonlyArray<PlanItem>) => items.map((i) => i.operationId);
+const byRow = <T extends { readonly code: string }>(rows: ReadonlyArray<T>, code: string) =>
+  rows.find((r) => r.code === code)!;
+const cellOf = (b: ReturnType<typeof board>, code: string, day: string) =>
+  byRow(b.rows, code).cells.find((c) => c.day === day)!;
 
 describe("weeks", () => {
   it("finds the Monday of a week", () => {
@@ -164,62 +163,45 @@ describe("buildBoard", () => {
     ]);
     // Planning resources and machines with work; LAM (no work, not a resource) has no row.
     expect(b.rows.map((r) => r.code)).toEqual(["JSP", "GL1", "ROT", "PFB"]);
-    const jsp = b.rows[0]!;
-    expect(jsp.machines.map((m) => m.code)).toEqual(["JSP", "JMP"]);
-    expect(jsp.cells.find((c) => c.day === "2033-03-08")!.items.map((i) => i.operationId)).toEqual([
-      2, 1,
-    ]);
-    expect(jsp.plannedHours).toBe(4);
+    expect(b.rows[0]!.machines.map((m) => m.code)).toEqual(["JSP", "JMP"]);
+    expect(ids(cellOf(b, "JSP", "2033-03-08").items)).toEqual([2, 1]);
+    expect(b.rows[0]!.plannedHours).toBe(4);
     // Weekends with no hours and no work are left off; the closed Monday stays.
     expect(b.days).toEqual(["2033-03-07", "2033-03-08", "2033-03-09", "2033-03-10", "2033-03-11"]);
   });
 
   it("puts unplanned operations in the drawer, earliest due first", () => {
-    const b = board(
-      [],
-      [
+    const b = board([], {
+      unplanned: [
         unplanned(7, "LAM", { jobDueOn: "2033-03-20" }),
         unplanned(8, "GL1", { jobDueOn: "2033-03-09" }),
       ],
-    );
-    expect(b.unplanned.map((i) => i.operationId)).toEqual([8, 7]);
+    });
+    expect(ids(b.unplanned)).toEqual([8, 7]);
     // A machine with work in the drawer gets a row.
     expect(b.rows.map((r) => r.code)).toContain("LAM");
-    expect(b.rows.find((r) => r.code === "GL1")!.unplannedCount).toBe(1);
+    expect(byRow(b.rows, "GL1").unplannedCount).toBe(1);
   });
 
   it("shows a pending move where it was dropped", () => {
-    const pending = new Map<number, PendingMove>([
-      [9, { operationId: 9, machineCode: "JSP", plannedOn: "2033-03-08", position: 0 }],
-    ]);
-    const b = board(
-      [planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 })],
-      [unplanned(9, "JSP")],
-      pending,
-    );
+    const b = board([planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 })], {
+      unplanned: [unplanned(9, "JSP")],
+      pending: dropped({
+        operationId: 9,
+        machineCode: "JSP",
+        plannedOn: "2033-03-08",
+        position: 0,
+      }),
+    });
     expect(b.unplanned).toEqual([]);
-    expect(
-      b.rows[0]!.cells.find((c) => c.day === "2033-03-08")!.items.map((i) => i.operationId),
-    ).toEqual([9, 1]);
+    expect(ids(cellOf(b, "JSP", "2033-03-08").items)).toEqual([9, 1]);
   });
 
   it("keeps operations planned before the week in Behind only for this week or earlier", () => {
-    const early = schedule([planned(4, "GL1", "2033-03-02")]);
-    const at = (today: string) =>
-      buildBoard({
-        weekOf: "2033-03-07",
-        today,
-        machines,
-        schedule: early,
-        unplanned: [],
-        pending: new Map(),
-        showAllMachines: false,
-      });
+    const at = (today: string) => board([planned(4, "GL1", "2033-03-02")], { today });
     const current = at("2033-03-08");
     expect(current.showBehind).toBe(true);
-    expect(current.rows.find((r) => r.code === "GL1")!.behind.map((i) => i.operationId)).toEqual([
-      4,
-    ]);
+    expect(ids(byRow(current.rows, "GL1").behind)).toEqual([4]);
     const ahead = at("2033-02-01");
     expect(ahead.showBehind).toBe(false);
     expect(ahead.rows.find((r) => r.code === "GL1")?.behind ?? []).toEqual([]);
@@ -227,58 +209,49 @@ describe("buildBoard", () => {
 });
 
 describe("checkDrop", () => {
-  const rows = board([]).rows;
-  const row = (code: string) => rows.find((r) => r.code === code)!;
+  const { rows } = board([]);
+  const drop = (from: string, patch: Parameters<typeof unplanned>[2], onto: string) =>
+    checkDrop(fromUnplanned(unplanned(1, from, patch)), byRow(rows, onto), byCode);
 
   it("keeps the machine on its own resource", () => {
-    const item = fromUnplanned(unplanned(1, "JMP", { operationCode: "PRI" }));
-    expect(checkDrop(item, row("JSP"), byCode)).toEqual({ ok: true, machineCode: "JMP" });
+    expect(drop("JMP", { operationCode: "PRI" }, "JSP")).toEqual({ ok: true, machineCode: "JMP" });
   });
 
   it("moves to the row's machine for the same operation", () => {
-    const item = fromUnplanned(unplanned(1, "ROT", { operationCode: "DIE" }));
-    expect(checkDrop(item, row("PFB"), byCode)).toEqual({ ok: true, machineCode: "PFB" });
+    expect(drop("ROT", { operationCode: "DIE" }, "PFB")).toEqual({ ok: true, machineCode: "PFB" });
   });
 
   it("refuses another operation, and a machine change once booked", () => {
-    const glue = fromUnplanned(unplanned(1, "GL1", { operationCode: "GLU" }));
-    expect(checkDrop(glue, row("JSP"), byCode)).toMatchObject({
+    expect(drop("GL1", { operationCode: "GLU" }, "JSP")).toMatchObject({
       ok: false,
       reason: expect.stringContaining("press Change machine on the step"),
     });
-    const started = fromUnplanned(unplanned(1, "ROT", { operationCode: "DIE", bookedQty: 10 }));
-    expect(checkDrop(started, row("PFB"), byCode)).toMatchObject({ ok: false });
+    expect(drop("ROT", { operationCode: "DIE", bookedQty: 10 }, "PFB")).toMatchObject({
+      ok: false,
+    });
   });
 });
 
 describe("flagsOf", () => {
-  it("flags behind, overdue, after due and before the previous operation", () => {
-    const base = fromUnplanned(unplanned(1, "GL1"));
-    expect(flagsOf({ ...base, plannedOn: "2033-03-08" }, "2033-03-01")).toEqual([]);
-    expect(flagsOf({ ...base, plannedOn: "2033-02-28" }, "2033-03-01")).toEqual(["behind"]);
-    expect(flagsOf({ ...base, plannedOn: "2033-03-12" }, "2033-03-01")).toEqual(["after-due"]);
-    expect(flagsOf({ ...base, plannedOn: "2033-03-12" }, "2033-03-11")).toEqual(["overdue"]);
-    expect(
-      flagsOf({ ...base, plannedOn: "2033-03-08", previousPlannedOn: "2033-03-09" }, "2033-03-01"),
-    ).toEqual(["before-previous"]);
+  const base = fromUnplanned(unplanned(1, "GL1")); // due 2033-03-10
+
+  it.each([
+    ["on time", { plannedOn: "2033-03-08" }, "2033-03-01", []],
+    ["behind", { plannedOn: "2033-02-28" }, "2033-03-01", ["behind"]],
+    ["after due", { plannedOn: "2033-03-12" }, "2033-03-01", ["after-due"]],
+    ["overdue", { plannedOn: "2033-03-12" }, "2033-03-11", ["overdue"]],
+    [
+      "before the previous operation",
+      { plannedOn: "2033-03-08", previousPlannedOn: "2033-03-09" },
+      "2033-03-01",
+      ["before-previous"],
+    ],
+  ])("flags a step %s", (_, patch, today, flags) => {
+    expect(flagsOf({ ...base, ...patch }, today)).toEqual(flags);
   });
 });
 
 describe("buildLanes", () => {
-  const lanes = (
-    operations: ReadonlyArray<ScheduledOperation>,
-    waiting: ReadonlyArray<UnplannedOperation> = [],
-    pending: ReadonlyMap<number, PendingMove> = new Map(),
-  ) =>
-    buildLanes({
-      today: "2033-03-01",
-      machines,
-      schedule: schedule(operations),
-      unplanned: waiting,
-      pending,
-      showAllMachines: false,
-    });
-
   it("puts a line's machines in one lane, by day and then run order", () => {
     const l = lanes([
       planned(1, "JMP", "2033-03-09", { sequenceOnDay: 1 }),
@@ -289,7 +262,7 @@ describe("buildLanes", () => {
     expect(l.lanes.map((lane) => lane.code)).toEqual(["JSP", "GL1", "ROT", "PFB"]);
     const jsp = l.lanes[0];
     expect(jsp?.machines.map((m) => m.code)).toEqual(["JSP", "JMP"]);
-    expect(jsp?.items.map((i) => i.operationId)).toEqual([3, 2, 1]);
+    expect(ids(jsp!.items)).toEqual([3, 2, 1]);
     expect(jsp?.plannedHours).toBe(6);
     expect(jsp?.days.get("2033-03-08")).toEqual({
       plannedHours: 4,
@@ -302,10 +275,11 @@ describe("buildLanes", () => {
   });
 
   it("keeps unplanned work in the drawer and counts it on its lane", () => {
-    const l = lanes([], [unplanned(5, "JMP"), unplanned(6, "GL1", { jobDueOn: "2033-03-02" })]);
-    expect(l.unplanned.map((i) => i.operationId)).toEqual([6, 5]);
-    expect(l.lanes.find((lane) => lane.code === "JSP")?.unplannedCount).toBe(1);
-    expect(l.lanes.find((lane) => lane.code === "JSP")?.items).toEqual([]);
+    const l = lanes([], {
+      unplanned: [unplanned(5, "JMP"), unplanned(6, "GL1", { jobDueOn: "2033-03-02" })],
+    });
+    expect(ids(l.unplanned)).toEqual([6, 5]);
+    expect(byRow(l.lanes, "JSP")).toMatchObject({ unplannedCount: 1, items: [] });
   });
 
   it("shows a move at once, where it was dropped", () => {
@@ -314,10 +288,17 @@ describe("buildLanes", () => {
         planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
         planned(2, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
       ],
-      [unplanned(9, "JSP")],
-      new Map([[9, { operationId: 9, machineCode: "JSP", plannedOn: "2033-03-08", position: 1 }]]),
+      {
+        unplanned: [unplanned(9, "JSP")],
+        pending: dropped({
+          operationId: 9,
+          machineCode: "JSP",
+          plannedOn: "2033-03-08",
+          position: 1,
+        }),
+      },
     );
-    expect(l.lanes[0]?.items.map((i) => i.operationId)).toEqual([1, 9, 2]);
+    expect(ids(l.lanes[0]!.items)).toEqual([1, 9, 2]);
     expect(l.unplanned).toEqual([]);
   });
 });
@@ -346,18 +327,14 @@ describe("landsOn", () => {
 });
 
 describe("dropping in a lane", () => {
-  const lane = buildLanes({
-    today: "2033-03-01",
-    machines,
-    schedule: schedule([
+  const lane = lanes(
+    [
       planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
       planned(2, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
       planned(3, "JSP", "2033-03-10", { sequenceOnDay: 1 }),
-    ]),
-    unplanned: [unplanned(9, "JSP")],
-    pending: new Map(),
-    showAllMachines: false,
-  }).lanes[0] ?? { items: [] };
+    ],
+    { unplanned: [unplanned(9, "JSP")] },
+  ).lanes[0]!;
 
   it("suggests the day of the card it was dropped on, or above it, never before today", () => {
     expect(laneDropDay(lane, 9, 3, "2033-03-01")).toBe("2033-03-10");
@@ -394,7 +371,7 @@ describe("moving several steps", () => {
   const steps = stepsOnLine(plan, "ROT", "2033-03-09", "2033-03-31", machines);
 
   it("lists what is still to do on the line from the day, in run order", () => {
-    expect(steps.map((i) => i.operationId)).toEqual([2, 1, 4]);
+    expect(ids(steps)).toEqual([2, 1, 4]);
     // A machine planned on another line is on that one.
     expect(
       stepsOnLine(plan, "JSP", "2033-03-07", "2033-03-31", machines).map((i) => i.machineCode),
@@ -484,66 +461,29 @@ describe("finished steps", () => {
   ];
 
   it("stay on their day, apart from what is left, and in its hours", () => {
-    const board = buildBoard({
-      weekOf: "2033-03-07",
-      today: "2033-03-09",
-      machines,
-      schedule: schedule(ops),
-      unplanned: [],
-      pending: new Map(),
-      showAllMachines: false,
-    });
-    const cell = board.rows
-      .find((r) => r.code === "GL1")!
-      .cells.find((c) => c.day === "2033-03-08")!;
-    expect(cell.items.map((i) => i.operationId)).toEqual([1]);
-    expect(cell.done.map((i) => i.operationId)).toEqual([2]);
+    const cell = cellOf(board(ops, { today: "2033-03-09" }), "GL1", "2033-03-08");
+    expect(ids(cell.items)).toEqual([1]);
+    expect(ids(cell.done)).toEqual([2]);
     expect(cell.plannedHours).toBe(5);
   });
 
   it("are in their lane apart, and are never moved with the rest", () => {
-    const { lanes } = buildLanes({
-      today: "2033-03-01",
-      machines,
-      schedule: schedule(ops),
-      unplanned: [],
-      pending: new Map(),
-      showAllMachines: false,
-    });
-    const lane = lanes.find((l) => l.code === "GL1")!;
-    expect(lane.items.map((i) => i.operationId)).toEqual([1]);
-    expect(lane.done.map((i) => i.operationId)).toEqual([2]);
+    const lane = byRow(lanes(ops).lanes, "GL1");
+    expect(ids(lane.items)).toEqual([1]);
+    expect(ids(lane.done)).toEqual([2]);
     expect(lane.days.get("2033-03-08")?.plannedHours).toBe(5);
-    expect(
-      stepsOnLine(schedule(ops), "GL1", "2033-03-08", "2033-03-08", machines).map(
-        (i) => i.operationId,
-      ),
-    ).toEqual([1]);
+    expect(ids(stepsOnLine(schedule(ops), "GL1", "2033-03-08", "2033-03-08", machines))).toEqual([
+      1,
+    ]);
   });
 
   it("leave the lanes once their day has passed, and still count in the week's figures", () => {
-    const lane = buildLanes({
-      today: "2033-03-09",
-      machines,
-      schedule: schedule(ops),
-      unplanned: [],
-      pending: new Map(),
-      showAllMachines: false,
-    }).lanes.find((l) => l.code === "GL1")!;
+    const lane = byRow(lanes(ops, { today: "2033-03-09" }).lanes, "GL1");
     expect(lane.done).toEqual([]);
     expect(lane.days.get("2033-03-08")?.plannedHours).toBe(2);
   });
 
   it("set what was planned beside what was booked, a Saturday worked included", () => {
-    const board = buildBoard({
-      weekOf: "2033-03-07",
-      today: "2033-03-09",
-      machines,
-      schedule: schedule(ops),
-      unplanned: [],
-      pending: new Map(),
-      showAllMachines: false,
-    });
     const hours = (machineCode: string, day: string, plannedHours: number, bookedHours: number) =>
       new PlanHoursDay({
         machineCode,
@@ -554,13 +494,13 @@ describe("finished steps", () => {
         bookedHours,
         downHours: 0,
       });
-    const table = hoursByLine(board, [
+    const table = hoursByLine(board(ops, { today: "2033-03-09" }), [
       hours("GL1", "2033-03-08", 5, 4),
       hours("GL1", "2033-03-12", 0, 2),
       hours("LAM", "2033-03-08", 0, 1),
     ]);
     expect(table.days).toContain("2033-03-12");
-    expect(table.lines.find((l) => l.code === "GL1")!.total).toMatchObject({
+    expect(byRow(table.lines, "GL1").total).toMatchObject({
       planned: 5,
       booked: 6,
       capacity: 38,
@@ -623,22 +563,22 @@ describe("a list other people add to", () => {
 
 describe("the plan and the drawer, loaded apart", () => {
   type List = AsyncResult.AsyncResult<string, string>;
-  const loaded = (value: string, waiting = false): List => AsyncResult.success(value, { waiting });
+  const list = (value: string, waiting = false): List => AsyncResult.success(value, { waiting });
 
   it("wait for each other, so a step on its way is never in neither", () => {
-    const shown = [loaded("plan 1", true), loaded("drawer 1", true)] as const;
-    expect(together(shown, [loaded("plan 1", true), loaded("drawer 2")])).toBe(shown);
-    expect(together(shown, [loaded("plan 2"), loaded("drawer 1", true)])).toBe(shown);
-    const both = [loaded("plan 2"), loaded("drawer 2")] as const;
+    const shown = [list("plan 1", true), list("drawer 1", true)] as const;
+    expect(together(shown, [list("plan 1", true), list("drawer 2")])).toBe(shown);
+    expect(together(shown, [list("plan 2"), list("drawer 1", true)])).toBe(shown);
+    const both = [list("plan 2"), list("drawer 2")] as const;
     expect(together(shown, both)).toBe(both);
   });
 
   it("are shown as they are when only one had anything new, or one failed", () => {
-    const shown = [loaded("plan 1"), loaded("drawer 1")] as const;
-    const one = [loaded("plan 2"), loaded("drawer 1")] as const;
+    const shown = [list("plan 1"), list("drawer 1")] as const;
+    const one = [list("plan 2"), list("drawer 1")] as const;
     expect(together(shown, one)).toBe(one);
     const refused: List = AsyncResult.fail("no");
-    const failed = [loaded("plan 1", true), refused] as const;
+    const failed = [list("plan 1", true), refused] as const;
     expect(together(shown, failed)).toBe(failed);
   });
 });
@@ -661,17 +601,15 @@ describe("a card just dropped", () => {
   ) => moveIsIn(m, { schedule: schedule(operations), unplanned: waiting });
 
   it("stays where it was dropped until the plan shows it", () => {
-    const dropped = move(drawer, "2033-03-09");
+    const card = move(drawer, "2033-03-09");
     // Asked for before the save; then the drawer without it before the plan with it, or after.
-    expect(isIn(dropped, [], [unplanned(1, "GL1")])).toBe(false);
-    expect(isIn(dropped, [])).toBe(false);
-    expect(isIn(dropped, [onGl1("2033-03-09")], [unplanned(1, "GL1")])).toBe(false);
-    expect(isIn(dropped, [onGl1("2033-03-09")])).toBe(true);
+    expect(isIn(card, [], [unplanned(1, "GL1")])).toBe(false);
+    expect(isIn(card, [])).toBe(false);
+    expect(isIn(card, [onGl1("2033-03-09")], [unplanned(1, "GL1")])).toBe(false);
+    expect(isIn(card, [onGl1("2033-03-09")])).toBe(true);
     // In neither list, it is still on the board.
-    const row = board([], [], new Map([[1, dropped]])).rows.find((r) => r.code === "GL1")!;
-    expect(row.cells.find((c) => c.day === "2033-03-09")!.items.map((i) => i.operationId)).toEqual([
-      1,
-    ]);
+    const b = board([], { pending: dropped(card) });
+    expect(ids(cellOf(b, "GL1", "2033-03-09").items)).toEqual([1]);
   });
 
   it("gives way to a new place in the day, the drawer, and somebody else's move", () => {

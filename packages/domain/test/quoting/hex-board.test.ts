@@ -2,36 +2,35 @@ import { describe, expect, it } from "vitest";
 import type { BoardSpec } from "../../src/index.ts";
 import {
   boardFromStockSheet,
-  type CustomInputs,
   hexBoardSpec,
   hexGradesOf,
-  makeQuotingContext,
   newCustomBoardLine,
   QUOTE_ENGINES,
-  runQuote,
   stockBoardMatches,
   stockBoardText,
   stockSheetOnLine,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty, quotesOn } from "./support.ts";
 
 /**
  * Hex (honeycomb) board on quotes (docs/quoting.md, "Hex board"): priced at what the stock sheet
  * it is cut from cost. Made-up sheets and round costs.
  */
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+const ctx = contextWith({}, "2026-12-29");
+const { run } = quotesOn(ctx);
 const hex1 = hexBoardSpec("HEX1");
 /** 48 × 96 is 32 sq ft: $16 a sheet is $500/MSF. */
 const sheet = { sheetW: 48, sheetL: 96, partNo: "ZZ-HEX1", unitCost: 16 };
 
-const pad = (board: BoardSpec, over: object = {}) => ({
-  ...(QUOTE_ENGINES.pad.defaults(ctx) as object),
-  L: 24,
-  W: 16,
-  board,
-  padSheet: { mode: "stock", stockW: 48, stockL: 96 },
-  ...over,
-});
+const pad = (board: BoardSpec, over: object = {}) =>
+  run("pad", {
+    L: 24,
+    W: 16,
+    board,
+    padSheet: { mode: "stock", stockW: 48, stockL: 96 },
+    ...over,
+  }).result;
 
 describe("hex board", () => {
   it("is named by its thickness, not a flute", () => {
@@ -67,27 +66,23 @@ describe("hex board", () => {
   });
 
   it("prices a pad on the whole sheets it takes, and stacks it at its thickness", () => {
-    const { result } = runQuote(
-      "pad",
-      pad(boardFromStockSheet(hex1, sheet), { columns: { mode: "qty", values: [12_000] } }),
-      ctx,
-    );
+    const result = pad(boardFromStockSheet(hex1, sheet), { columns: qty(12_000) });
     // 24 × 16 pads on 48 × 96: 12 up, 1,000 sheets, past the small-run rate.
     const col = result.columns[0];
     expect(col?.unpriced).toBeUndefined();
-    expect(col?.values.perMSF).toBe(500);
-    expect(col?.values.tier).toBe("stock sheet cost");
-    expect(col?.orderSheets[0]).toMatchObject({ sheetW: 48, sheetL: 96, up: 12 });
+    expect(col).toMatchObject({
+      values: { perMSF: 500, tier: "stock sheet cost" },
+      orderSheets: [{ sheetW: 48, sheetL: 96, up: 12 }],
+    });
     // 48 in of 1 in pads.
     expect(result.pallet?.load.layers).toBe(48);
   });
 
   it("is unpriced until a sheet is chosen or a price typed", () => {
-    const { result } = runQuote("pad", pad(hex1), ctx);
-    expect(result.columns.at(-1)?.unpriced).toContain("choose the stock sheet");
-    const typed = runQuote("pad", pad(hex1, { msfOverride: 450 }), ctx).result;
-    expect(typed.columns.at(-1)?.unpriced).toBeUndefined();
-    expect(typed.columns.at(-1)?.values.perMSF).toBe(450);
+    expect(pad(hex1).columns.at(-1)?.unpriced).toContain("choose the stock sheet");
+    const typed = pad(hex1, { msfOverride: 450 }).columns.at(-1);
+    expect(typed?.unpriced).toBeUndefined();
+    expect(typed?.values.perMSF).toBe(450);
   });
 
   it("puts a custom quote's line on the sheet, costed at the sheet's cost, for the item too", () => {
@@ -96,15 +91,13 @@ describe("hex board", () => {
     expect(stockSheetOnLine(line, sheet, { w: 24, l: 16 }, true).outs).toBe(12);
     const used = stockSheetOnLine({ ...line, outs: 4 }, sheet, null, true);
     expect(used).toMatchObject({ sheetW: 48, sheetL: 96, outs: 4 });
-    const inputs = {
-      ...(QUOTE_ENGINES.custom.defaults(ctx) as CustomInputs),
-      board: [used],
-    };
-    const { result, inputs: read } = runQuote("custom", inputs, ctx);
+    const { result, inputs } = run("custom", { board: [used] });
     const col = result.columns[0]!;
-    expect(col.values["board.0.costPerSheet"]).toBe(16);
-    expect(col.values["board.0.source"]).toBe("stock");
-    expect(QUOTE_ENGINES.custom.toSpec(read as never, col, ctx).stockSheet).toEqual({
+    expect(col.values).toMatchObject({
+      "board.0.costPerSheet": 16,
+      "board.0.source": "stock",
+    });
+    expect(QUOTE_ENGINES.custom.toSpec(inputs as never, col, ctx).stockSheet).toEqual({
       w: 48,
       l: 96,
     });

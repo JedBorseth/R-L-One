@@ -7,10 +7,12 @@ import {
   signFileLink,
 } from "../src/server/mcp/file-links.ts";
 import {
+  as,
   backend,
-  callTool,
   handlerAs,
+  newCustomer,
   pool,
+  refused,
   rpc,
   staff,
   TEST_SECRET,
@@ -18,12 +20,6 @@ import {
   zz,
 } from "./support/mcp.ts";
 import { makeTestAuth, signInStaff } from "./support/oauth.ts";
-
-const customer = async () => {
-  const code = zz();
-  await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
-  return code;
-};
 
 /** Uses a file link the way curl does. */
 const use = (url: string, init?: RequestInit) =>
@@ -56,7 +52,7 @@ const salesperson = async () => {
 describe("file links", () => {
   it("upload a file as the person, then download it", async () => {
     const { handler } = await salesperson();
-    const code = await customer();
+    const code = await newCustomer();
     const record = { kind: "customer", key: code };
     const link = await toolJson(handler, "createUploadLink", {
       ...record,
@@ -85,7 +81,7 @@ describe("file links", () => {
 
   it("stop when they run out, are changed, or the person loses the role", async () => {
     const { userId } = await salesperson();
-    const key = await customer();
+    const key = await newCustomer();
     const claims: FileLinkClaims = { upload: { kind: "customer", key, fileName: "ZZ.pdf" } };
     const link = async (secret: string, now?: number) =>
       `http://localhost${FILE_LINK_PATH}/${await signFileLink(secret, userId, claims, now)}`;
@@ -98,7 +94,7 @@ describe("file links", () => {
     const [payload, signature] = (await link(TEST_SECRET)).split("/").at(-1)!.split(".");
     const other = Buffer.from(payload!, "base64url")
       .toString()
-      .replace(key, await customer());
+      .replace(key, await newCustomer());
     const forged = `${Buffer.from(other).toString("base64url")}.${signature}`;
     expect((await send(`http://localhost${FILE_LINK_PATH}/${forged}`)).status).toBe(404);
 
@@ -111,14 +107,14 @@ describe("file links", () => {
 });
 
 describe("the file tools", () => {
-  const sales = handlerAs(() => staff(["sales"]));
+  const sales = as("sales");
 
   it("show Claude a picture", async () => {
     const png =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     const { id } = await toolJson(sales, "addFile", {
       kind: "customer",
-      key: await customer(),
+      key: await newCustomer(),
       fileName: "ZZ damage.png",
       base64: png,
     });
@@ -130,10 +126,10 @@ describe("the file tools", () => {
   });
 
   it("say why a file is refused", async () => {
-    const record = { kind: "customer", key: await customer() };
-    const program = await callTool(sales, "addFile", { ...record, fileName: "ZZ.exe", text: "ZZ" });
-    expect(program).toEqual({ isError: true, text: expect.stringMatching(/^ValidationFailed: ./) });
+    const record = { kind: "customer", key: await newCustomer() };
+    const program = { ...record, fileName: "ZZ.exe", text: "ZZ" };
+    await refused(sales, "addFile", program, /^ValidationFailed: ./);
     const nobody = { ...record, key: zz(), fileName: "ZZ.txt" };
-    expect((await callTool(sales, "createUploadLink", nobody)).text).toContain("NotFound");
+    await refused(sales, "createUploadLink", nobody, "NotFound");
   });
 });

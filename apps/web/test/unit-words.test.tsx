@@ -11,8 +11,7 @@ import {
   unitPer,
 } from "@rl-one/domain";
 import { renderToStaticMarkup } from "react-dom/server";
-import { extractText, getDocumentProxy } from "unpdf";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { historyText } from "@/components/history/history-sheet";
 import { invoiceEmailText } from "@/components/invoices/invoice-wording";
 import { invoicePdfFile } from "@/components/invoices/pdf/invoice-pdf-file";
@@ -22,43 +21,24 @@ import { purchaseOrdersPdfFile } from "@/components/purchasing/pdf/po-pdf-file";
 import { SpecCharges, SpecFacts } from "@/components/specs/spec-detail";
 import { fullAck } from "../scripts/pdf/acknowledgement-fixtures.ts";
 import { cadInvoice, company } from "../scripts/pdf/invoice-fixtures.ts";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { poFixtures } from "../scripts/pdf/po-fixtures.ts";
+import { setUpPdfTests, textOf } from "./support/pdf.ts";
 
 /**
  * A unit's code (EAC, THO) is never what someone reads: screens, documents and emails say it
  * through `packages/domain/src/UnitWords.ts`.
  */
 
-// PDF renders outlast vitest's 5 s on a slow CI runner.
-vi.setConfig({ testTimeout: 60_000 });
-
 // A screen asks who is signed in of its route; here, someone who sees every price.
 vi.mock("@/lib/access", () => ({ useAccess: () => ({ can: () => true }) }));
 
-beforeAll(() => {
-  registerNodePdfFonts();
-});
+setUpPdfTests({ testTimeout: 60_000 });
 
 /** Every code a unit has, in RL One's table or the old system's. MSF is the trade's own word. */
 const CODES = [
   ...["EAC", "EA", "HUN", "THO", "TH", "TTH", "HTH", "LOT", "CAS", "ROL", "RL", "PAL", "PLT"],
-  ...[
-    "FT2",
-    "SQF",
-    "M2",
-    "SQM",
-    "SM",
-    "MTR",
-    "LTR",
-    "LBS",
-    "KGS",
-    "TON",
-    "TNE",
-    "SH",
-    "SET",
-    "BDL",
-  ],
+  ...["FT2", "SQF", "M2", "SQM", "SM", "MTR", "LTR", "LBS", "KGS", "TON", "TNE"],
+  ...["SH", "SET", "BDL"],
 ];
 // RL is also who we are: "RL Packaging" heads every document.
 const RAW = new RegExp(`\\b(${CODES.join("|")})\\b(?! (Packaging|One))`);
@@ -68,13 +48,8 @@ const expectWords = (text: string) => {
   expect(text.match(RAW)?.[0]).toBeUndefined();
 };
 
-const textOf = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
+const shownBy = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(element).replace(/<[^>]*>/g, " ");
-
-const pdfText = async (file: { readonly blob: Blob } | null) => {
-  const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
-  return (await extractText(pdf, { mergePages: true })).text;
-};
 
 describe("a unit in words", () => {
   it("has words for every code", () => {
@@ -130,10 +105,10 @@ describe("no unit code is shown", () => {
         customerCode: null,
         priceUnitCode: unit,
       } as unknown as SpecDetail;
-      expectWords(textOf(<SpecFacts spec={spec} />));
+      expectWords(shownBy(<SpecFacts spec={spec} />));
       const charge = { id: 1, description: "ZZ plates", unitCode: unit, price: 5, amounts: [] };
       expectWords(
-        textOf(<SpecCharges charges={[charge as unknown as SpecCharge]} customerCode={null} />),
+        shownBy(<SpecCharges charges={[charge as unknown as SpecCharge]} customerCode={null} />),
       );
     }
   });
@@ -156,7 +131,7 @@ describe("no unit code is shown", () => {
         }),
     );
     const input = { ...inputs[0]!, order: new PurchaseOrder({ ...order, lines }) };
-    const text = await pdfText(await purchaseOrdersPdfFile([input]));
+    const text = await textOf(await purchaseOrdersPdfFile([input]));
     expectWords(text);
     expect(text).toContain("per tonne");
   });
@@ -171,9 +146,9 @@ describe("no unit code is shown", () => {
         priceUnitCode,
       })),
     } as typeof cadInvoice;
-    expectWords(await pdfText(await invoicePdfFile({ invoices: [invoice], company, copy: false })));
+    expectWords(await textOf(await invoicePdfFile({ invoices: [invoice], company, copy: false })));
     expectWords(invoiceEmailText([invoice], [], "ZZ Sam Sender", company));
-    expectWords(await pdfText(await acknowledgementPdfFile([fullAck], company)));
+    expectWords(await textOf(await acknowledgementPdfFile([fullAck], company)));
     expectWords(acknowledgementText(fullAck));
   });
 

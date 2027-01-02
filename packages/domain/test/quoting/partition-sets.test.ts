@@ -2,9 +2,6 @@ import * as Arbitrary from "effect/Arbitrary";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import type { BoardSpec } from "../../src/Quote.ts";
-import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import {
   collapsedPartition,
   type PartitionInputs,
@@ -19,7 +16,16 @@ import {
   partitionStripsText,
   TRIM_TIE_PCT,
 } from "../../src/quoting/types/partition.ts";
-import type { QuotingContext } from "../../src/quoting/types.ts";
+import {
+  boardAnswer,
+  contextOn,
+  NO_BENEFITS,
+  near,
+  pricerOf,
+  qty,
+  quoting,
+  summaryLine,
+} from "./support.ts";
 
 /**
  * Whole partitions on one sheet (Trello card 54) and partitions on a pallet (card 56), on the
@@ -33,23 +39,25 @@ describe("whole partitions on one sheet", () => {
   it("the card's 4 up: rows of 2 long + 3 short pieces on a custom sheet", () => {
     // A row is 2 × 12 + 3 × 10 = 54 long and 10 wide; four rows fit the 48 wide stock sheet.
     const lay = partitionSetsCustom(CARD, 48, 80);
-    expect(lay).toMatchObject({ sets: 4, sheetW: 40, sheetL: 54, run: "length", strips: 4 });
-    expect(lay.trimPct).toBe(0);
+    const sheet = { sets: 4, sheetW: 40, sheetL: 54, run: "length", strips: 4 };
+    expect(lay).toMatchObject({ ...sheet, trimPct: 0 });
     expect(partitionStripsText(lay)).toBe("4 rows of 2 long + 3 short");
   });
 
   it("on a 48 × 54 stock sheet: 4 up, the 8 in left over is trim", () => {
-    const lay = partitionSetsOnSheet(CARD, 48, 54);
-    expect([lay.sets, lay.sheetW, lay.sheetL]).toEqual([4, 48, 54]);
     // 4 × 540 sq in of pieces on 2,592.
-    expect(lay.trimPct).toBeCloseTo((1 - 2160 / 2592) * 100, 9);
+    expect(partitionSetsOnSheet(CARD, 48, 54)).toMatchObject({
+      sets: 4,
+      sheetW: 48,
+      sheetL: 54,
+      ...near({ trimPct: (1 - 2160 / 2592) * 100 }),
+    });
   });
 
   it("the most sets on a stock sheet, whichever way the strips run", () => {
     // 48 × 80: strips across the 48 width (8 of them, 48 long): 3 of 4 long, 5 of 4 short = 6
     // partitions (12 long, 20 short ≥ 18). Along the length only 4 strips fit: 5.
-    const lay = partitionSetsOnSheet(CARD, 48, 80);
-    expect([lay.sets, lay.run, lay.strips]).toEqual([6, "width", 8]);
+    expect(partitionSetsOnSheet(CARD, 48, 80)).toMatchObject({ sets: 6, run: "width", strips: 8 });
   });
 
   it("takes the partitions a sheet typed by hand, and none when they don't fit", () => {
@@ -117,29 +125,19 @@ describe("partitions on a pallet", () => {
   it("an assembled partition collapses to H × the pieces' run, a board a piece thick", () => {
     // Long pieces start 10 ÷ 3 and 20 ÷ 3 along, short ones 3, 6 and 9: from 3 to
     // max(12 + 20/3, 10 + 9) = 19, 16 long. Five pieces of 1/16" chipboard.
-    expect(
-      collapsedPartition({
-        L: 12,
-        W: 10,
-        H: 10,
-        long: 2,
-        short: 3,
-        caliper: 0.0625,
-        boardsPerPiece: 1,
-      }),
-    ).toEqual({ w: 10, l: 16, thickness: 0.3125 });
+    const chipboard = { caliper: 0.0625, boardsPerPiece: 1 };
+    expect(collapsedPartition({ L: 12, W: 10, H: 10, long: 2, short: 3, ...chipboard })).toEqual({
+      w: 10,
+      l: 16,
+      thickness: 0.3125,
+    });
     // A 4 cell cross folds onto itself.
-    expect(
-      collapsedPartition({
-        L: 10,
-        W: 10,
-        H: 5,
-        long: 1,
-        short: 1,
-        caliper: 0.25,
-        boardsPerPiece: 2,
-      }),
-    ).toEqual({ w: 5, l: 10, thickness: 1 });
+    const thick = { caliper: 0.25, boardsPerPiece: 2 };
+    expect(collapsedPartition({ L: 10, W: 10, H: 5, long: 1, short: 1, ...thick })).toEqual({
+      w: 5,
+      l: 10,
+      thickness: 1,
+    });
   });
 
   it("bundles of 25 on a 40 × 48 pallet: bundles a layer, layers high, partitions a pallet", () => {
@@ -154,17 +152,16 @@ describe("partitions on a pallet", () => {
     const p = partitionPallet(shipped, 25, rates);
     // A bundle is 25 × 5/16 = 7.8125 in: ⌊48 ÷ 7.8125⌋ = 6 layers. 10 × 16 bundles on 44 × 52
     // (2 in over each edge): 1 × 3 straight + 2 × 5 turned = 13 a layer.
-    expect(p.bundleThickness).toBe(7.8125);
-    expect(p.bundlesPerLayer).toBe(13);
-    expect(p.facts.load.layers).toBe(6);
-    expect(p.facts.perPallet).toBe(13 * 6 * 25);
-    expect(p.facts.bundles).toBe(78);
+    expect(p).toMatchObject({
+      bundleThickness: 7.8125,
+      bundlesPerLayer: 13,
+      facts: { load: { layers: 6 }, perPallet: 13 * 6 * 25, bundles: 78 },
+    });
     expect(partitionPalletText(p, 5000)).toBe(
       "40 × 48 pallet · 13 bundles of 25 a layer · 6 layers · 1,950 per pallet · 3 pallets",
     );
     // A typed quantity per pallet wins.
-    const typed = partitionPallet(shipped, 25, rates, 1000);
-    expect(typed.facts.perPallet).toBe(1000);
+    expect(partitionPallet(shipped, 25, rates, 1000).facts.perPallet).toBe(1000);
   });
 
   it("bundles are multiples of 5", () => {
@@ -175,79 +172,44 @@ describe("partitions on a pallet", () => {
 // ---------------------------------------------------------------------------------------
 // The engine
 
-const label = (s: BoardSpec) => `${s.flute ?? s.wall} flute ${s.grade}`;
-const noBoard: BoardResolution = {
-  bookCode: "ZZBOOK",
-  supplier: "ZZ Board",
-  currency: "CAD",
-  adders: [],
-  surchargePct: 0,
-  warnings: [],
-  ok: true,
-  tier: null,
-  basePerMSF: 200,
-  perMSF: 200,
-  perMSFCAD: 200,
-  setupCharge: 0,
-  label: "ZZ Board: $200/MSF",
-  nextTier: null,
+const label = (s: { flute?: string | null; wall: string; grade: string }) =>
+  `${s.flute ?? s.wall} flute ${s.grade}`;
+const at200 = pricerOf(() => boardAnswer(200), label);
+const ctxOn = (board: typeof at200) => contextOn(board, {}, { benefits: NO_BENEFITS, oversPct: 0 });
+const ctx = ctxOn(at200);
+const base = partitionEngine.defaults(ctx);
+/** The card's 12 × 10 × 10, 12 cell partition, 1,000 of them. */
+const CARD_QUOTE = {
+  // Quoted before slotted or die cut layouts (Trello card 121): no `cutting`, priced as saved
+  // (partition-cutting.test.ts has card 121's rules).
+  cutting: undefined,
+  L: 12,
+  W: 10,
+  H: 10,
+  cellType: "12 cell - 3 x 4" as const,
+  columns: qty(1000),
 };
-const fakeBoard: BoardPricer = {
-  books: [],
-  resolve: () => noBoard,
-  compare: () => [noBoard],
-  label,
-  grades: () => [],
-  flutes: () => [],
-  upgrades: () => [],
-};
-const ctx: QuotingContext = {
-  settings: {
-    ...DEFAULT_SETTINGS,
-    benefits: { cpp: 0, ei: 0, wcb: 0, holidays: 0, stat: 0, misc: 0 },
-    oversPct: 0,
-  },
-  savedRates: () => undefined,
-  board: fakeBoard,
-  today: "2026-12-18",
-};
-// Quoted before slotted or die cut layouts (Trello card 121): no `cutting`, priced as saved
-// (partition-cutting.test.ts has card 121's rules).
-const { cutting: _cutting, ...base } = partitionEngine.defaults(ctx);
-const card = (patch: Partial<PartitionInputs> = {}): PartitionInputs =>
-  partitionEngine.normalize(
-    {
-      ...base,
-      L: 12,
-      W: 10,
-      H: 10,
-      cellType: "12 cell - 3 x 4",
-      columns: { mode: "qty", values: [1000] },
-      ...patch,
-    },
-    ctx,
-  );
+const card = quoting(partitionEngine, ctx, CARD_QUOTE);
 
 describe("partition engine: whole partitions and pallets", () => {
   it("new quotes lay whole partitions on one sheet; saved ones keep a sheet a piece", () => {
     expect(base.sheet).toMatchObject({ layout: "sets", sets: 0 });
-    const saved = partitionEngine.normalize({ ...base, sheet: { mode: "stock" } }, ctx);
+    const saved = card.read({ sheet: { mode: "stock" } });
     expect(saved.sheet.layout).toBe("pieces");
     // So a saved quote prices as it did.
-    const pieces = card({ sheet: { ...base.sheet, layout: "pieces" } });
-    const res = partitionEngine.calc(pieces, ctx);
+    const res = card.price({ sheet: { ...base.sheet, layout: "pieces" } });
     expect(res.columns[0]?.orderSheets.map((o) => o.key)).toEqual(["long", "short"]);
   });
 
   it("orders one sheet: partitions ÷ partitions a sheet, and costs its area", () => {
-    const res = partitionEngine.calc(card(), ctx);
+    const res = card.price();
     const col = res.columns[0];
     // Chipboard off the 42" roll, 6 up on 42 × 80: 1,000 ÷ 6 → 167 sheets.
     expect(col?.orderSheets).toEqual([
       expect.objectContaining({ key: "set", sheetW: 42, sheetL: 80, up: 6, sheetsNet: 167 }),
     ]);
     expect(col?.sqft).toBeCloseTo((1000 * ((42 * 80) / 6) * 1.1) / 144, 9);
-    expect(res.summary.find((s) => s.label === "Layout — whole partitions")?.value).toBe(
+    expect(summaryLine(res, "Layout — whole partitions")).toBe(
       '6 up on 42 × 80 from a 42" roll · 6 rows of 1 long + 3 short, 2 rows of 3 long, rows across the Width · trim 3.6%',
     );
     expect(res.rows.find((r) => r.key === "os_set")?.label).toBe(
@@ -256,20 +218,19 @@ describe("partition engine: whole partitions and pallets", () => {
   });
 
   it("works out the pallet, its rows and what converting keeps", () => {
-    const I = card();
-    const res = partitionEngine.calc(I, ctx);
+    const I = card.inputs();
+    const res = card.calc(I);
     // Chipboard 1/16": the pallet above in Quoting rates' bundles of 15 (4.6875 in: 10 layers),
     // still 1,950 a pallet.
     expect(res.pallet).toMatchObject({ perPallet: 1950, bundleQty: 15, bundles: 130 });
     expect(res.columns[0]?.values.pallets).toBe(1);
-    expect(res.summary.find((s) => s.label === "Pallet")?.value).toBe(
+    expect(summaryLine(res, "Pallet")).toBe(
       "40 × 48 pallet · 13 bundles of 15 a layer · 10 layers · 1,950 per pallet",
     );
-    const spec = partitionEngine.toSpec(I, res.columns[0]!, ctx);
+    const spec = card.spec(I);
     // One item cut from the one sheet, not a kit of pieces.
     expect(spec.kit).toBeUndefined();
-    expect(spec.numberUp).toBe(6);
-    expect([spec.palletQty, spec.bundleQty]).toEqual([1950, 15]);
+    expect(spec).toMatchObject({ numberUp: 6, palletQty: 1950, bundleQty: 15 });
     // A step counted in pieces runs at partitions an hour: the guillotine's pieces ÷ 5.
     const R = partitionRates(ctx);
     const guillotine = spec.route.find((r) => r.machineKey === "guillotine");
@@ -277,41 +238,38 @@ describe("partition engine: whole partitions and pallets", () => {
   });
 
   it("bundles of 10 typed on the quote, and none worked out for a knocked-down partition", () => {
-    const ten = partitionEngine.calc(card({ pallet: { ...base.pallet, bundleQty: 12 } }), ctx);
+    const ten = card.price({ pallet: { ...base.pallet, bundleQty: 12 } });
     expect(ten.pallet?.bundleQty).toBe(10);
-    const kd = partitionEngine.calc(card({ assembly: false }), ctx);
-    expect(kd.pallet).toBeUndefined();
-    const typed = partitionEngine.calc(
-      card({ assembly: false, pallet: { ...base.pallet, perPallet: 2000 } }),
-      ctx,
-    );
-    expect(typed.pallet?.perPallet).toBe(2000);
+    expect(card.price({ assembly: false }).pallet).toBeUndefined();
+    const typed = { assembly: false, pallet: { ...base.pallet, perPallet: 2000 } };
+    expect(card.price(typed).pallet?.perPallet).toBe(2000);
   });
 
   it("warns when typed partitions a sheet don't fit", () => {
-    const res = partitionEngine.calc(
-      card({
-        material: "board",
-        sheet: { ...base.sheet, mode: "stock", stockW: 48, stockL: 54, sets: 5 },
-      }),
-      ctx,
-    );
+    const res = card.price({
+      material: "board",
+      sheet: { ...base.sheet, mode: "stock", stockW: 48, stockL: 54, sets: 5 },
+    });
     expect(res.warnings.some((w) => w.startsWith("5 whole partitions don’t fit"))).toBe(true);
   });
 });
 
 describe("partition engine: buying the board", () => {
   // A made-up book: $100/MSF, $115 for a sheet under 24" wide.
-  const resolve = (s: BoardSpec): BoardResolution => {
+  const bySize = pricerOf((s) => {
     const perMSF = (s.sheetW ?? 99) < 24 ? 115 : 100;
-    return { ...noBoard, basePerMSF: 100, perMSF, perMSFCAD: perMSF };
-  };
-  const sized: QuotingContext = { ...ctx, board: { ...fakeBoard, resolve } };
-  const perMsf = (patch: Partial<PartitionInputs>) =>
-    partitionEngine.calc(
-      card({ material: "board", cellType: "4 cell", wastePct: 0, L: 24, W: 20, H: 20, ...patch }),
-      sized,
-    ).columns[0]!;
+    return boardAnswer(perMSF, { basePerMSF: 100 });
+  }, label);
+  const sized = quoting(partitionEngine, ctxOn(bySize), {
+    ...CARD_QUOTE,
+    material: "board",
+    cellType: "4 cell",
+    wastePct: 0,
+    L: 24,
+    W: 20,
+    H: 20,
+  });
+  const perMsf = (patch: Partial<PartitionInputs>) => sized.column(sized.inputs(patch));
 
   it("prices the sheet laid out, so a small one pays the supplier's small-sheet price", () => {
     const sheet = { ...base.sheet, mode: "custom" as const, layout: "sets" as const };
@@ -341,10 +299,10 @@ describe("partition engine: buying the board", () => {
 
   it("buys chipboard by the roll's full width, whatever the sheet is trimmed to", () => {
     const roll = (sheetW: number) => {
-      const I = card({
+      const I = card.inputs({
         orderSheets: [{ key: "set", auto: false, sheetW, sheetL: 60, up: 4, oversPct: null }],
       });
-      const [r] = partitionEngine.toSpec(I, partitionEngine.calc(I, ctx).columns[0]!, ctx).rolls!;
+      const [r] = card.spec(I).rolls!;
       return [r!.rollW, r!.sheets, r!.linFt, r!.msf];
     };
     // 250 sheets × 60 in are 1,250 ft of the 42" roll: 4.375 MSF.
@@ -356,12 +314,13 @@ describe("partition engine: buying the board", () => {
 
   it("converts a partition to one item, its pieces counted underneath, never a kit (card 121)", () => {
     const item = (long: number, layout: "sets" | "pieces") => {
-      const I = card({
-        cellType: "custom",
-        custom: { long, short: 0, manual: 0 },
-        sheet: { ...base.sheet, layout },
-      });
-      const spec = partitionEngine.toSpec(I, partitionEngine.calc(I, ctx).columns[0]!, ctx);
+      const spec = card.spec(
+        card.inputs({
+          cellType: "custom",
+          custom: { long, short: 0, manual: 0 },
+          sheet: { ...base.sheet, layout },
+        }),
+      );
       return [spec.kit, spec.piecesPerUnit, spec.partition?.pieces.map((p) => [p.key, p.perUnit])];
     };
     expect(item(3, "pieces")).toEqual([undefined, 3, [["long", 3]]]);

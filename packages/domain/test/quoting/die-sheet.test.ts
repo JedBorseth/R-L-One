@@ -1,34 +1,32 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteTypeId } from "../../src/Quote.ts";
 import {
-  type BaseInputs,
   type CustomInputs,
   dieSheetLayout,
   type LaminationInputs,
-  makeQuotingContext,
   mostOutOnSheet,
   newDieSheet,
   quoteEngine,
-  runQuote,
   stockSheetOnBox,
   withNumberOut,
   withSheetSize,
 } from "../../src/quoting/index.ts";
 import { boxDefaults, defaultBoxesRates } from "../../src/quoting/types/boxes.ts";
+import { contextWith, LAMINATED, qty, quotesOn } from "./support.ts";
 
 /**
  * Finished size (the die, every piece it cuts) and sheet size (the finished size and the trim) on
  * every die-cut quote type, docs/quoting.md, "Finished size and sheet size".
  */
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+const ctx = contextWith({}, "2026-12-29");
+const { run } = quotesOn(ctx);
 const twoByTwo = { ...newDieSheet(), across: 2, along: 2 };
 
 const priced = (type: QuoteTypeId, patch: object) => {
-  const engine = quoteEngine(type);
-  const run = runQuote(type, { ...engine.defaults(ctx), ...patch } as BaseInputs, ctx);
-  const column = run.result.columns[0]!;
-  return { ...run, column, spec: engine.toSpec(run.inputs, column, ctx) };
+  const made = run(type, patch);
+  const column = made.result.columns[0]!;
+  return { ...made, column, spec: quoteEngine(type).toSpec(made.inputs, column, ctx) };
 };
 const said = (run: { result: { summary: ReadonlyArray<{ label: string; value: string }> } }) =>
   Object.fromEntries(run.result.summary.map((s) => [s.label, s.value]));
@@ -82,7 +80,7 @@ describe("a die and its sheet", () => {
 });
 
 describe("a die cut box", () => {
-  const box = { L: 20, W: 12, msfOverride: 100, columns: { mode: "qty", values: [1000] } };
+  const box = { L: 20, W: 12, msfOverride: 100, columns: qty(1000) };
 
   it("prices the sheets its number out needs, trim included, and says which size is which", () => {
     const one = priced("diecut", box);
@@ -161,47 +159,47 @@ describe("a laminated quote die cut out of a sheet", () => {
         : { layers: d.layers!.slice(0, 2).map(priceOf) }),
       blankW: 12,
       blankL: 20,
-      columns: { mode: "qty", values: [2500] },
+      columns: qty(2500),
       dieCut: { machine: "rotary", stripDiff: 0, die, ...(sheet ? { sheet } : {}) },
     });
   };
 
-  it("buys every board at the sheet size, one for each number out", () => {
-    for (const type of ["lamination", "custom_lamination"] as const) {
-      const run = layered(type, twoByTwo);
-      expect(run.column.qty, type).toBe(2500);
-      // 625 laminated sheets and 5% spoilage: 657 (⌈656.25⌉) of each board.
-      for (const s of run.column.orderSheets) {
-        expect(s, type).toMatchObject({ sheetW: 25, sheetL: 41, up: 4, sheets: 657 });
-      }
-      expect(said(run), type).toMatchObject({
-        "Sheet size": '25 × 41 in · finished size + 1" trim',
-      });
-      // The rows add up to the cost of one piece, and the price is per piece.
-      expect(run.column.values.costShown, type).toBeCloseTo(run.column.costPerPc, 8);
-      expect(run.column.total, type).toBeCloseTo(run.column.pricePerPc * 2500, 6);
-      const cut = run.spec.kit?.pieces[0] ?? run.spec;
-      expect(cut, type).toMatchObject({
-        blankWidthIn: 12,
-        blankLengthIn: 20,
-        numberUp: 4,
-        dieSize: { widthIn: 24, lengthIn: 40, trimWidthIn: 1, trimLengthIn: 1 },
-      });
+  it.each(LAMINATED)("buys every board at the sheet size, one for each number out: %s", (type) => {
+    const run = layered(type, twoByTwo);
+    expect(run.column.qty).toBe(2500);
+    // 625 laminated sheets and 5% spoilage: 657 (⌈656.25⌉) of each board.
+    for (const s of run.column.orderSheets) {
+      expect(s).toMatchObject({ sheetW: 25, sheetL: 41, up: 4, sheets: 657 });
     }
+    expect(said(run)).toMatchObject({
+      "Sheet size": '25 × 41 in · finished size + 1" trim',
+    });
+    // The rows add up to the cost of one piece, and the price is per piece.
+    expect(run.column.values.costShown).toBeCloseTo(run.column.costPerPc, 8);
+    expect(run.column.total).toBeCloseTo(run.column.pricePerPc * 2500, 6);
+    const cut = run.spec.kit?.pieces[0] ?? run.spec;
+    expect(cut).toMatchObject({
+      blankWidthIn: 12,
+      blankLengthIn: 20,
+      numberUp: 4,
+      dieSize: { widthIn: 24, lengthIn: 40, trimWidthIn: 1, trimLengthIn: 1 },
+    });
   });
-  it("costs less a piece four out than one, for the same boards and trim", () => {
-    for (const type of ["lamination", "custom_lamination"] as const) {
+  it.each(LAMINATED)(
+    "costs less a piece four out than one, for the same boards and trim: %s",
+    (type) => {
       const one = layered(type, newDieSheet());
-      expect(layered(type, twoByTwo).column.costPerPc, type).toBeLessThan(one.column.costPerPc);
-    }
-  });
-  it("one saved with no sheet is laminated piece by piece, as it was", () => {
-    for (const type of ["lamination", "custom_lamination"] as const) {
+      expect(layered(type, twoByTwo).column.costPerPc).toBeLessThan(one.column.costPerPc);
+    },
+  );
+  it.each(LAMINATED)(
+    "one saved with no sheet is laminated piece by piece, as it was: %s",
+    (type) => {
       const run = layered(type);
-      expect(run.column.orderSheets[0], type).toMatchObject({ sheetW: 12, sheetL: 20, up: 1 });
-      expect(run.spec.dieSize, type).toBeUndefined();
-    }
-  });
+      expect(run.column.orderSheets[0]).toMatchObject({ sheetW: 12, sheetL: 20, up: 1 });
+      expect(run.spec.dieSize).toBeUndefined();
+    },
+  );
 });
 
 describe("a custom die-cut quote", () => {
@@ -210,7 +208,7 @@ describe("a custom die-cut quote", () => {
     priced("custom", {
       style: "Die-cut",
       blank: { w: 12, l: 20 },
-      columns: { mode: "qty", values: [1000] },
+      columns: qty(1000),
       board: [{ ...line, costPerSheet: 2, dieSheet: twoByTwo }],
       wastePct: 0,
       ...patch,

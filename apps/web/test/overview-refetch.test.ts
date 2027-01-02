@@ -12,6 +12,7 @@ import { productionKey } from "../src/rpc/production.ts";
 import { purchasingKey, supplierOnTimeQuery } from "../src/rpc/purchasing.ts";
 import { quotesKey } from "../src/rpc/quotes.ts";
 import { RlOneClient } from "../src/rpc-client.ts";
+import { type RpcCall, stubRpc, succeeds } from "./support/rpc.ts";
 
 /**
  * How often the Overview asks the server again, through the real client and the queries the
@@ -109,36 +110,17 @@ const customer = (code: string) => ({
 });
 
 /** Every call the client has made, by RPC. */
-let calls: Array<{ readonly tag: string; readonly payload: Record<string, unknown> }> = [];
+let calls: Array<RpcCall> = [];
 const count = (tag: string) => calls.filter((c) => c.tag === tag).length;
-
-const fakeFetch = async (_url: unknown, init?: RequestInit) => {
-  const body = await new Response(init?.body).text();
-  const lines = body
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line))
-    .filter((message) => message._tag === "Request")
-    .map((request) => {
-      calls.push({ tag: request.tag, payload: request.payload });
-      const value = answers[request.tag]!(request.payload);
-      return JSON.stringify({
-        _tag: "Exit",
-        requestId: request.id,
-        exit: { _tag: "Success", value },
-      });
-    });
-  return new Response(`${lines.join("\n")}\n`, {
-    headers: { "content-type": "application/ndjson" },
-  });
-};
 
 let registry: AtomRegistry.AtomRegistry;
 beforeEach(() => {
   calls = [];
   vi.useFakeTimers();
-  vi.stubGlobal("location", new URL("https://zz.example/"));
-  vi.stubGlobal("fetch", fakeFetch);
+  stubRpc((call) => {
+    calls.push(call);
+    return succeeds(answers[call.tag]!(call.payload));
+  });
   registry = AtomRegistry.make();
 });
 afterEach(() => {
@@ -148,6 +130,14 @@ afterEach(() => {
 });
 
 const mount = (atom: Atom.Atom<unknown>) => registry.subscribe(atom, () => {}, { immediate: true });
+
+/** Saves something, as the user does, that the screens behind `reactivityKeys` depend on. */
+const save = async (reactivityKeys: ReadonlyArray<string>) => {
+  const change = RlOneClient.mutation("deleteQuote");
+  registry.mount(change);
+  registry.set(change, { payload: { quoteNo: 1 }, reactivityKeys } as never);
+  await vi.advanceTimersByTimeAsync(100);
+};
 
 const slowQueries = [
   ["supplierOnTime", () => supplierOnTimeQuery(TODAY), [purchasingKey]],
@@ -197,17 +187,13 @@ describe("the Overview's slow figures", () => {
     for (const [tag] of slowQueries) expect(count(tag), tag).toBe(1);
   });
 
-  for (const [tag, query, keys] of slowQueries) {
-    it(`${tag} is fetched again at once after the user's own change`, async () => {
+  it.each(slowQueries)(
+    "%s is fetched again at once after the user's own change",
+    async (...args) => {
+      const [tag, query, keys] = args;
       mount(query());
       await vi.advanceTimersByTimeAsync(1_000);
       expect(count(tag)).toBe(1);
-      const change = RlOneClient.mutation("deleteQuote");
-      const save = async (reactivityKeys: ReadonlyArray<string>) => {
-        registry.set(change, { payload: { quoteNo: 1 }, reactivityKeys } as never);
-        await vi.advanceTimersByTimeAsync(100);
-      };
-      registry.mount(change);
       for (const [i, key] of keys.entries()) {
         await save([key]);
         expect(count(tag), key).toBe(i + 2);
@@ -216,8 +202,8 @@ describe("the Overview's slow figures", () => {
       await save(["zz-unrelated"]);
       expect(count("deleteQuote")).toBe(keys.length + 1);
       expect(count(tag)).toBe(keys.length + 1);
-    });
-  }
+    },
+  );
 });
 
 describe("the on-stop customers", () => {
@@ -237,13 +223,7 @@ describe("the on-stop customers", () => {
     mount(onStopCustomersAtom);
     await vi.advanceTimersByTimeAsync(1_000);
     calls = [];
-    const change = RlOneClient.mutation("deleteQuote");
-    registry.mount(change);
-    registry.set(change, {
-      payload: { quoteNo: 1 },
-      reactivityKeys: [customersListKey],
-    } as never);
-    await vi.advanceTimersByTimeAsync(100);
+    await save([customersListKey]);
     expect(count("pageCustomers")).toBe(2);
   });
 });

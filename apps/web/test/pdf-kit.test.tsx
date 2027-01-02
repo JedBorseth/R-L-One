@@ -1,14 +1,11 @@
 import { Text, View } from "@react-pdf/renderer";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderPdf } from "@/components/pdf/kit/layout";
 import { PdfDocument, PdfPage } from "@/components/pdf/kit/page";
 import { quotePdfPages } from "@/components/quotes/pdf/quote-pdf-data";
 import { quotePdfFile } from "@/components/quotes/pdf/quote-pdf-file";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { quoteFixtures } from "../scripts/pdf/quote-fixtures.ts";
-
-// PDF renders (and fits that render several times) outlast vitest's 5 s on a slow CI runner.
-vi.setConfig({ testTimeout: 30_000 });
+import { setUpPdfTests } from "./support/pdf.ts";
 
 /**
  * The PDF kit fits documents to pages by reading back what react-pdf laid out, which react-pdf
@@ -16,9 +13,7 @@ vi.setConfig({ testTimeout: 30_000 });
  * `@react-pdf/renderer` changes that, before a quote prints cut off or on a page too many.
  */
 
-beforeAll(() => {
-  registerNodePdfFonts();
-});
+setUpPdfTests();
 
 /** `count` lines of text on one page that may run over several pages. */
 const lines = (count: number, block = false) =>
@@ -75,7 +70,7 @@ describe("the quote's page rule", () => {
     const fills = file?.fits[0]?.fills ?? [];
     expect(fills.length).toBeGreaterThan(1);
     expect(fills.slice(0, -1).every((f) => f >= 2 / 3 && f <= 1)).toBe(true);
-  }, 20_000);
+  });
 
   it("starts each of several quotes on a new page", async () => {
     const file = await quotePdfFile(fixture("d-several-quotes"));

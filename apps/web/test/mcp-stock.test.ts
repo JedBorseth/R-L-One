@@ -1,12 +1,19 @@
-import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { addDays } from "../src/lib/format.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import {
+  as,
+  callRpc,
+  callTool,
+  day,
+  listed,
+  newGrade,
+  refused,
+  today,
+  toolJson,
+  zz,
+} from "./support/mcp.ts";
 
 // Stock's tools over the real handlers, each narrowed to this run's own ZZ parts.
 
-const today = businessDate();
-const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
 const stores = as("purchasing");
 
 const newPart = (kind: "other" | "board", fields: object = {}) =>
@@ -26,44 +33,26 @@ const putIn = (partId: number, quantity: number, fields: object = {}) =>
     ...fields,
   });
 
-const boardGrade = async () => {
-  const grade = `ZZG${zz().slice(3, 9)}`;
-  const { rows } = await pool.query<{ id: number }>(
-    "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
-    [grade],
-  );
-  return { grade, materialId: rows[0]!.id };
-};
-
 describe("the stock tools", () => {
   it("find a part, where it is, and how its stock got there", async () => {
     const part = await newPart("other");
     const empty = await newPart("other");
     const pallet = await putIn(part.id, 40);
-    await callRpc(["admin"], "adjustStock", {
-      partId: part.id,
-      palletId: pallet.id,
-      quantityDelta: -15,
-      reasonText: "ZZ damaged",
-      confirmSharedStock: true,
-    });
+    await putIn(part.id, -15, { palletId: pallet.id, reasonText: "ZZ damaged" });
 
     const found = await toolJson(stores, "pageParts", { search: part.partNo });
     expect(found).toMatchObject({
       rows: [{ id: part.id, physical: 25, free: 25, allocated: 0 }],
       next: null,
     });
-    const stocked = await toolJson(stores, "pageParts", {
-      search: empty.partNo,
-      inStockOnly: true,
-    });
-    expect(stocked.rows).toEqual([]);
+    const stocked = { search: empty.partNo, inStockOnly: true };
+    expect(await listed(stores, "pageParts", stocked)).toEqual([]);
 
     const pallets = await toolJson(stores, "listPallets", { partId: part.id });
     expect(pallets).toEqual([
       expect.objectContaining({ id: pallet.id, quantity: 25, worksOrderNo: null }),
     ]);
-    const before = { partId: part.id, to: addDays(today, -1) };
+    const before = { partId: part.id, to: day(-1) };
     expect(await toolJson(stores, "listStockMovements", before)).toEqual([]);
     const within = { partId: part.id, from: today, to: today, type: "adjustment" };
     expect(await toolJson(stores, "listStockMovements", within)).toHaveLength(2);
@@ -80,9 +69,7 @@ describe("the stock tools", () => {
     expect(cost.text).toContain("Invalid arguments");
 
     const levels = { id: part.id, minStock: 100, reorderLevel: 150 };
-    const refused = await callTool(as("sales"), "setPartMinimums", levels);
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toContain('"stock.edit"');
+    await refused(as("sales"), "setPartMinimums", levels, '"stock.edit"');
     const changed = await toolJson(stores, "setPartMinimums", levels);
     expect(changed).toMatchObject({
       minStock: 100,
@@ -106,7 +93,7 @@ describe("the stock tools", () => {
   });
 
   it("list stock sheets due a re-order, leaving out those with enough", async () => {
-    const { grade, materialId } = await boardGrade();
+    const { grade, materialId } = await newGrade();
     const sheet = (deckle16ths: number, minStock: number) =>
       newPart("board", {
         materialId,

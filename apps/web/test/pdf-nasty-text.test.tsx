@@ -1,10 +1,7 @@
-import { createRequire } from "node:module";
-import { getDocumentProxy } from "unpdf";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { bolPdfFile, draftBolPdfFile } from "@/components/despatch/pdf/bol-pdf-file";
 import { invoicePdfFile } from "@/components/invoices/pdf/invoice-pdf-file";
 import { acknowledgementPdfFile } from "@/components/orders/pdf/acknowledgement-pdf-file";
-import { registerExtraBold } from "@/components/pdf/kit/extrabold";
 import { registerPdfItalic } from "@/components/pdf/kit/fonts-italic";
 import { printable } from "@/components/pdf/kit/printable";
 import {
@@ -24,14 +21,12 @@ import { fullAck } from "../scripts/pdf/acknowledgement-fixtures.ts";
 import * as bols from "../scripts/pdf/bol-fixtures.ts";
 import * as invoices from "../scripts/pdf/invoice-fixtures.ts";
 import { letterFixtures } from "../scripts/pdf/letter-fixtures.ts";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { poFixtures } from "../scripts/pdf/po-fixtures.ts";
 import * as production from "../scripts/pdf/production-fixtures.ts";
 import { quoteFixtures } from "../scripts/pdf/quote-fixtures.ts";
 import { type ReportFixture, reportFixtures } from "../scripts/pdf/report-fixtures.ts";
 import { collectionTrip, shortTrip } from "../scripts/pdf/trip-fixtures.ts";
-
-vi.setConfig({ testTimeout: 60_000 });
+import { fontFile, openPdf, setUpPdfTests } from "./support/pdf.ts";
 
 /**
  * Text pasted into RL One from a phone or a spreadsheet, on every kind of PDF. A character the
@@ -39,12 +34,8 @@ vi.setConfig({ testTimeout: 60_000 });
  * cells pasted from Excel ran together.
  */
 
-beforeAll(() => {
-  registerNodePdfFonts();
-  const src = (file: string) => createRequire(import.meta.url).resolve(file);
-  registerPdfItalic(src);
-  registerExtraBold(src);
-});
+setUpPdfTests({ testTimeout: 60_000, extraBold: true });
+beforeAll(() => registerPdfItalic(fontFile));
 
 const NASTY = "ZZ 📦 R1\tA\t1,000.50 中 ≥ 5 Łódź 👍🏽";
 
@@ -82,27 +73,14 @@ const report = (fixture: ReportFixture) => {
 /** One fixture of each kind of report. */
 const reports = [...new Map(reportFixtures().map((f) => [f.kind, f])).values()];
 
+const invoice = (made: Parameters<typeof invoicePdfFile>[0]["invoices"][number]) =>
+  invoicePdfFile({ invoices: [nasty(made)], company: invoices.company, copy: false });
+
 type Make = () => Promise<{ readonly blob: Blob } | null>;
 const KINDS: ReadonlyArray<readonly [string, Make]> = [
   ["acknowledgement", () => acknowledgementPdfFile([nasty(fullAck)], invoices.company)],
-  [
-    "invoice",
-    () =>
-      invoicePdfFile({
-        invoices: [nasty(invoices.cadInvoice)],
-        company: invoices.company,
-        copy: false,
-      }),
-  ],
-  [
-    "credit note",
-    () =>
-      invoicePdfFile({
-        invoices: [nasty(invoices.creditNote)],
-        company: invoices.company,
-        copy: false,
-      }),
-  ],
+  ["invoice", () => invoice(invoices.cadInvoice)],
+  ["credit note", () => invoice(invoices.creditNote)],
   ["BOL", () => bolPdfFile([nasty(bols.standardBol)], bols.company)],
   ["customs papers", () => bolPdfFile([nasty(bols.crossBorderBol)], bols.company)],
   ["draft BOL", () => draftBolPdfFile(nasty(bols.draftBol))],
@@ -131,11 +109,9 @@ const KINDS: ReadonlyArray<readonly [string, Make]> = [
 ];
 
 /** The text of a PDF, and what it sets in a font that isn't one of the document's own. */
-const read = async (blob: Blob) => {
-  const pdf = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()), {
-    // Names the fonts.
-    fontExtraProperties: true,
-  });
+const read = async (file: { readonly blob: Blob } | null) => {
+  // Which names the fonts.
+  const pdf = await openPdf(file, { fontExtraProperties: true });
   const text: Array<string> = [];
   const foreign: Array<string> = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -154,8 +130,7 @@ const read = async (blob: Blob) => {
 
 describe("text pasted from a phone or a spreadsheet", () => {
   it.each(KINDS)("prints on the %s", async (_, make) => {
-    const file = await make();
-    const { text, foreign } = await read(file!.blob);
+    const { text, foreign } = await read(await make());
     // Set in the document's own fonts only: a character from another one overprints.
     expect(foreign).toEqual([]);
     expect(text).toContain("R1 A 1,000.50");

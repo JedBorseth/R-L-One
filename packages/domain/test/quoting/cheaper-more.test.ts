@@ -1,72 +1,31 @@
 import { describe, expect, it } from "vitest";
-import {
-  cheaperForQuote,
-  makeQuotingContext,
-  quoteEngine,
-  runQuote,
-} from "../../src/quoting/index.ts";
+import { cheaperForQuote, quoteEngine, runQuote } from "../../src/quoting/index.ts";
+import { boardSpec, contextWith, priceBook, priceGrade, qty } from "./support.ts";
 
 /** A break that costs more in total than a larger one (docs/quoting.md, "When more costs less"). */
 const book = (prices: ReadonlyArray<number>) =>
-  makeQuotingContext(
-    {
-      settings: {},
-      rates: {},
-      books: [
-        {
-          code: "zz",
-          name: "ZZ book",
-          supplierCode: null,
-          currency: "CAD",
-          effectiveDate: null,
-          active: true,
-          body: {
-            source: "ZZ",
-            tiers: [
-              { key: "a", label: "small", minMsf: 0 },
-              { key: "b", label: "large", minMsf: 20 },
-            ],
-            grades: [
-              {
-                id: "g",
-                key: "ECT32",
-                label: "ECT32",
-                wall: "SW",
-                flutes: ["B", "C", "E"],
-                liner: "kraft",
-                top: "35",
-                mediums: 1,
-                prices,
-              },
-            ],
-            adders: [],
-            surcharges: [],
-            sizeAdders: [],
-            setup: [],
-          },
-        } as never,
-      ],
-    },
-    "2026-12-01",
-  );
+  contextWith({
+    books: [
+      priceBook({
+        tiers: [
+          { key: "a", label: "small", minMsf: 0 },
+          { key: "b", label: "large", minMsf: 20 },
+        ],
+        grades: [priceGrade(prices, { flutes: ["B", "C", "E"], top: "35" })],
+      }),
+    ],
+  });
 
 const box = (ctx: ReturnType<typeof book>, values: ReadonlyArray<number>) =>
   runQuote(
     "slotted",
     {
       ...quoteEngine("slotted").defaults(ctx),
-      board: {
-        wall: "SW",
-        flute: "C",
-        grade: "ECT32",
-        liner: "kraft",
-        upgrades: {},
-        supplier: "auto",
-      },
+      board: boardSpec(),
       length: 12,
       width: 9,
       depth: 6,
-      columns: { mode: "qty", values },
+      columns: qty(...values),
     },
     ctx,
   );

@@ -1,11 +1,20 @@
-import { businessDate } from "@rl-one/domain";
 import { beforeAll, describe, expect, it } from "vitest";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import {
+  as,
+  callRpc,
+  insert,
+  listed,
+  newCustomer,
+  pool,
+  refused,
+  today,
+  toolJson,
+  zz,
+} from "./support/mcp.ts";
 
-const today = businessDate();
-const sales = handlerAs(() => staff(["sales"]));
+const sales = as("sales");
 // Production staff see items, quotes and samples, but not prices, and change none of them.
-const production = handlerAs(() => staff(["production"]));
+const production = as("production");
 
 const lostReason = zz();
 beforeAll(() =>
@@ -15,12 +24,6 @@ beforeAll(() =>
     description: "ZZ too dear",
   }),
 );
-
-const customer = async () => {
-  const code = zz();
-  await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
-  return code;
-};
 
 const quote = (customerCode: string, title = "ZZ shipper") =>
   callRpc(["admin"], "createQuote", {
@@ -38,21 +41,18 @@ const sentQuote = async (customerCode: string, title?: string) => {
 
 describe("the quote tools", () => {
   it("list the quotes waiting for an approver, whatever else is asked for", async () => {
-    const customerCode = await customer();
+    const customerCode = await newCustomer();
     await quote(customerCode, "ZZ not submitted");
     const { quoteNo } = await quote(customerCode, "ZZ submitted");
     await pool.query("UPDATE quotes SET approval_status = 'submitted' WHERE quote_no = $1", [
       quoteNo,
     ]);
-    const waiting = await toolJson(sales, "listQuoteApprovals", {
-      customerCode,
-      approvalStatus: "none",
-    });
-    expect(waiting.map((q: { quoteNo: number }) => q.quoteNo)).toEqual([quoteNo]);
+    const asked = { customerCode, approvalStatus: "none" };
+    expect(await listed(sales, "listQuoteApprovals", asked, "quoteNo")).toEqual([quoteNo]);
   });
 
   it("total the open quotes, with values only for those who see prices", async () => {
-    const customerCode = await customer();
+    const customerCode = await newCustomer();
     await quote(customerCode);
     const sent = await sentQuote(customerCode, "ZZ tray");
 
@@ -67,19 +67,14 @@ describe("the quote tools", () => {
   });
 
   it("mark a quote lost with its reason", async () => {
-    const customerCode = await customer();
+    const customerCode = await newCustomer();
     const { quoteNo } = await sentQuote(customerCode);
     const other = await sentQuote(customerCode);
-    const forbidden = await callTool(production, "markQuoteLost", {
-      quoteNo,
-      lostReasonCode: lostReason,
-    });
-    expect(forbidden.isError).toBe(true);
-    expect(forbidden.text).toContain('"estimating.edit"');
+    const reason = { quoteNo, lostReasonCode: lostReason };
+    await refused(production, "markQuoteLost", reason, '"estimating.edit"');
 
     const lost = await toolJson(sales, "markQuoteLost", {
-      quoteNo,
-      lostReasonCode: lostReason,
+      ...reason,
       note: "ZZ went elsewhere",
       // The tool can only ever mark a quote lost.
       status: "won",
@@ -92,44 +87,36 @@ describe("the quote tools", () => {
     });
     expect((await toolJson(sales, "getQuote", { quoteNo: other.quoteNo })).status).toBe("sent");
 
-    const again = await callTool(sales, "markQuoteLost", { quoteNo, lostReasonCode: lostReason });
-    expect(again.isError).toBe(true);
-    expect(again.text).toContain("already lost");
+    await refused(sales, "markQuoteLost", reason, "already lost");
   });
 });
 
 describe("the quote request tools", () => {
   it("log a request for the people who quote, and price nothing", async () => {
-    const customerCode = await customer();
+    const customerCode = await newCustomer();
     const asked = { title: "ZZ tray", details: "ZZ 500 or 1,000", customerCode };
-    const forbidden = await callTool(production, "createQuoteRequest", asked);
-    expect(forbidden.isError).toBe(true);
-    const nobody = await callTool(sales, "createQuoteRequest", { title: "ZZ tray" });
-    expect(nobody.isError).toBe(true);
+    await refused(production, "createQuoteRequest", asked, "");
+    await refused(sales, "createQuoteRequest", { title: "ZZ tray" }, "");
 
     const made = await toolJson(sales, "createQuoteRequest", { ...asked, dueOn: today });
     expect(made).toMatchObject({ ...asked, status: "new", dueOn: today, quotes: [] });
-    const open = await toolJson(sales, "listQuoteRequests", { customerCode, status: "open" });
-    expect(open.rows.map((r: { requestNo: number }) => r.requestNo)).toEqual([made.requestNo]);
+    expect(
+      await listed(sales, "listQuoteRequests", { customerCode, status: "open" }, "requestNo"),
+    ).toEqual([made.requestNo]);
   });
 });
 
 describe("the sample tools", () => {
   it("list the samples waiting for an answer, and record one", async () => {
-    const customerCode = await customer();
+    const customerCode = await newCustomer();
     const { specNo } = await callRpc(["admin"], "createSpec", { customerCode, length16ths: 192 });
     const sample = () => callRpc(["sales"], "createSpecSample", { specNo, quantity: 2 });
     const [first, second] = [await sample(), await sample()];
-    const pending = async (): Promise<ReadonlyArray<number>> =>
-      (await toolJson(sales, "listSpecSamples", { customerCode, status: "pending" })).map(
-        (row: { id: number }) => row.id,
-      );
+    const pending = () => listed(sales, "listSpecSamples", { customerCode, status: "pending" });
     expect(await pending()).toEqual([second.id, first.id]);
 
     const answer = { id: first.id, status: "rejected", repliedBy: "ZZ Buyer", replyNotes: "ZZ" };
-    const forbidden = await callTool(production, "replySpecSample", answer);
-    expect(forbidden.isError).toBe(true);
-    expect(forbidden.text).toContain('"estimating.edit"');
+    await refused(production, "replySpecSample", answer, '"estimating.edit"');
 
     const before = await toolJson(sales, "getSpec", { specNo });
     expect(await toolJson(sales, "replySpecSample", answer)).toMatchObject({
@@ -140,22 +127,15 @@ describe("the sample tools", () => {
     expect(await pending()).toEqual([second.id]);
     expect(await toolJson(sales, "getSpec", { specNo })).toEqual(before);
 
-    const again = await callTool(sales, "replySpecSample", { id: first.id, status: "approved" });
-    expect(again.isError).toBe(true);
-    expect(again.text).toContain("already rejected");
+    const again = { id: first.id, status: "approved" };
+    await refused(sales, "replySpecSample", again, "already rejected");
   });
 });
 
 describe("the price and stock sheet tools", () => {
   it("list a customer's live prices and why they changed", async () => {
-    const [customerCode, other] = [await customer(), await customer()];
-    const part = async () =>
-      (
-        await pool.query<{ id: number }>(
-          "INSERT INTO parts (part_no, kind, description) VALUES ($1, 'other', 'ZZ part') RETURNING id",
-          [zz()],
-        )
-      ).rows[0]!.id;
+    const [customerCode, other] = [await newCustomer(), await newCustomer()];
+    const part = () => insert("parts", { part_no: zz(), kind: "other", description: "ZZ part" });
     const partId = await part();
     const price = (code: string, priceEach: number, fields: object = {}) =>
       callRpc(["estimating"], "setCustomerPriceBands", {
@@ -182,9 +162,7 @@ describe("the price and stock sheet tools", () => {
     ]);
 
     for (const name of ["listCustomerPrices", "listCustomerPriceHistory"]) {
-      const forbidden = await callTool(production, name, { customerCode });
-      expect(forbidden.isError, name).toBe(true);
-      expect(forbidden.text).toContain('"prices.view"');
+      await refused(production, name, { customerCode }, '"prices.view"');
     }
   });
 });

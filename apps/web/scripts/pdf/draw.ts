@@ -37,7 +37,7 @@ interface Fit {
   readonly fills: ReadonlyArray<number>;
   readonly scale: number;
   readonly tight: boolean;
-  readonly carry: number;
+  readonly carry?: number | string;
   readonly loose?: boolean;
   readonly split?: number | null;
   readonly tries: number;

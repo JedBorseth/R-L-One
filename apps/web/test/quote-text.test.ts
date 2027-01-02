@@ -10,23 +10,60 @@ import {
 } from "../src/components/quotes/pdf/quote-pdf-data.ts";
 import { type QuoteTextInput, quotesText, quoteText } from "../src/components/quotes/quote-text.ts";
 
-const copy = {
-  ourRef: "",
-  yourRef: "",
-  join: "",
-  printed: "",
-  priceUnit: "each",
-  shipToAddressId: null,
-  hiddenQuantities: [],
-  showDelivered: false,
-  prices: "both",
-  note: "",
-  attention: "",
-  specialInstructions: "",
-  palletPrice: null,
-  palletSize: "",
-  approvedBy: "",
+const copyOf = (over: object = {}) =>
+  new QuoteCopy({
+    ourRef: "",
+    yourRef: "",
+    join: "",
+    printed: "",
+    priceUnit: "each",
+    shipToAddressId: null,
+    hiddenQuantities: [],
+    showDelivered: false,
+    prices: "both",
+    note: "",
+    attention: "",
+    specialInstructions: "",
+    palletPrice: null,
+    palletSize: "",
+    approvedBy: "",
+    ...over,
+  } as ConstructorParameters<typeof QuoteCopy>[0]);
+
+/** A quote's own fields, as far as its copy prints them. */
+const quoteFields = {
+  quoteType: "slotted",
+  quoteNo: 1,
+  customerName: "ZZ Boxes",
+  validUntil: "2027-01-29",
+  customerNotes: "",
+  fxUSDCAD: 1.4,
+  usdSell: 1.25,
 };
+
+const settings = {
+  terms: "",
+  closing: "",
+  printValidUntil: true,
+  printApprovalLine: false,
+  usdSell: 1.25,
+  fxUSDCAD: 1.4,
+};
+
+const breakOf = (seq: number, quantity: number, unitPrice: number | null, over: object = {}) =>
+  new QuoteBreak({
+    seq,
+    quantity,
+    unitPrice,
+    unitCost: null,
+    calcUnitPrice: null,
+    priceOverride: false,
+    total: quantity * (unitPrice ?? 0),
+    marginPct: null,
+    labourHours: 0,
+    deliveredUnitPrice: null,
+    ...over,
+  });
 
 const text = (
   quote: Partial<Quote>,
@@ -42,37 +79,22 @@ const text = (
       otherPrice,
       freight,
       quote: {
-        quoteType: "slotted",
-        quoteNo: 1,
+        ...quoteFields,
         reference: "ZZA1001",
-        customerName: "ZZ Boxes",
         title: "ZZ shipper",
         description: "SW RSC 12 × 9 × 6",
-        validUntil: "2027-01-29",
-        customerNotes: "",
-        fxUSDCAD: 1.4,
-        usdSell: 1.25,
         status: "draft",
         ordering: NO_ORDERING,
         set: null,
         breaks: [
-          { seq: 1, quantity: 500, unitPrice: 1.25, total: 625, deliveredUnitPrice: 1.5 },
-          { seq: 2, quantity: 1000, unitPrice: 1, total: 1000, deliveredUnitPrice: null },
+          breakOf(1, 500, 1.25, { deliveredUnitPrice: 1.5 }), // $625.00
+          breakOf(2, 1000, 1), // $1,000.00
         ],
         ...quote,
-        copy: new QuoteCopy({ ...copy, ...copyPatch } as ConstructorParameters<
-          typeof QuoteCopy
-        >[0]),
+        copy: copyOf(copyPatch),
       } as unknown as QuoteTextInput["item"]["quote"],
     },
-    settings: {
-      terms: "",
-      closing: "",
-      printValidUntil: true,
-      printApprovalLine: false,
-      usdSell: 1.25,
-      fxUSDCAD: 1.4,
-    },
+    settings,
     accountInUsd: false,
     showUsd: false,
     ...input,
@@ -182,9 +204,7 @@ describe("the quote as text to email", () => {
 
   it("totals a US dollar price as printed, as the order does", () => {
     const at = {
-      breaks: [
-        { seq: 1, quantity: 2795, unitPrice: 1.222, total: 3415.49, deliveredUnitPrice: null },
-      ] as unknown as Quote["breaks"],
+      breaks: [breakOf(1, 2795, 1.222, { total: 3415.49 })],
       usdSell: 1.32,
     };
     const usd = { showUsd: true, perPallet: 1000 };
@@ -208,14 +228,11 @@ describe("the quote as text to email", () => {
   it("totals a US dollar minimum from the amount, not from its price each", () => {
     const lines = text(
       {
-        breaks: [500, 160_000, 1_600_000].map((quantity, i) => ({
-          seq: i + 1,
-          quantity,
-          unitPrice: [0.3, 0.0009, 0.0001][i],
-          total: 150,
-          deliveredUnitPrice: null,
-          atMinimum: true,
-        })) as unknown as Quote["breaks"],
+        breaks: [
+          breakOf(1, 500, 0.3, { total: 150, atMinimum: true }),
+          breakOf(2, 160_000, 0.0009, { total: 150, atMinimum: true }),
+          breakOf(3, 1_600_000, 0.0001, { total: 150, atMinimum: true }),
+        ],
         usdSell: 1.32,
       },
       {},
@@ -228,14 +245,6 @@ describe("the quote as text to email", () => {
 });
 
 describe("a multi-part quote", () => {
-  const settings = {
-    terms: "ZZ terms",
-    closing: "ZZ closing",
-    printValidUntil: true,
-    printApprovalLine: false,
-    usdSell: 1.25,
-    fxUSDCAD: 1.4,
-  };
   const items = (
     priceBy: "part" | "set",
     lid: { includedIn: number | null; quantities: [number, number]; status?: "draft" | "lost" },
@@ -274,39 +283,26 @@ describe("a multi-part quote", () => {
       oneTime: [],
       perPallet: null,
       quote: {
-        quoteType: "slotted",
+        ...quoteFields,
         quoteNo: p.quoteNo,
         reference: p.reference,
-        customerName: "ZZ Boxes",
         title: p.seq === 1 ? "ZZ tray" : "ZZ lid",
         description: "",
-        validUntil: "2027-01-29",
-        customerNotes: "",
-        fxUSDCAD: 1.4,
-        usdSell: 1.25,
         status: p.status,
         ordering: { minQty: p.seq === 1 ? 500 : null, reorderFrequency: "", leadTimeDays: null },
         set,
-        breaks: p.prices.map(
-          (b, i) =>
-            new QuoteBreak({
-              ...b,
-              seq: i + 1,
-              unitCost: null,
-              calcUnitPrice: b.unitPrice,
-              priceOverride: false,
-              total: b.quantity * (b.unitPrice ?? 0),
-              marginPct: null,
-              labourHours: 0,
-              deliveredUnitPrice: null,
-            }),
-        ),
-        copy: new QuoteCopy({ ...copy } as ConstructorParameters<typeof QuoteCopy>[0]),
+        breaks: p.prices.map((b, i) => breakOf(i + 1, b.quantity, b.unitPrice)),
+        copy: copyOf(),
       } as unknown as PdfDocItem["quote"],
     }));
   };
   const say = (list: ReadonlyArray<PdfDocItem>) =>
-    quotesText({ items: list, settings, accountInUsd: false, showUsd: false }).split("\n");
+    quotesText({
+      items: list,
+      settings: { ...settings, terms: "ZZ terms", closing: "ZZ closing" },
+      accountInUsd: false,
+      showUsd: false,
+    }).split("\n");
 
   it("raises a part's price by the parts included in it, and prices those nowhere else", () => {
     const lines = say(items("part", { includedIn: 1, quantities: [1000, 2000] }));
@@ -353,21 +349,8 @@ describe("a partition priced both ways", () => {
         results: result,
         fxUSDCAD: null,
         usdSell: null,
-        copy: new QuoteCopy({ ...copy, prices } as ConstructorParameters<typeof QuoteCopy>[0]),
-        breaks: [
-          new QuoteBreak({
-            seq: 1,
-            quantity: 2000,
-            unitCost: null,
-            calcUnitPrice: null,
-            unitPrice: own,
-            priceOverride: false,
-            total: own * 2000,
-            marginPct: null,
-            labourHours: 0,
-            deliveredUnitPrice: null,
-          }),
-        ],
+        copy: copyOf({ prices }),
+        breaks: [breakOf(1, 2000, own)],
       } as unknown as Quote,
       ctx,
     );

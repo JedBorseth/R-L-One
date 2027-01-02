@@ -4,12 +4,12 @@ import {
   cutterRatesDiffer,
   FITS_MACHINES,
   joinOfSteps,
-  makeQuotingContext,
   type QuotingContext,
   quoteEngine,
   quoteFreight,
-  runQuote,
+  type runQuote,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty, quotesOn } from "./support.ts";
 
 /**
  * What a quote says instead of letting somebody assume it: two prices for one sheet, two rates
@@ -17,9 +17,9 @@ import {
  * rates; each expectation is worked in its comment.
  */
 
-const plain = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-31");
+const plain = contextWith({}, "2026-12-31");
 const summaryOf = (id: Parameters<typeof runQuote>[0], patch: object, ctx: QuotingContext) => {
-  const { result } = runQuote(id, { ...quoteEngine(id).defaults(ctx), ...patch }, ctx);
+  const { result } = quotesOn(ctx).run(id, patch);
   return {
     result,
     line: (label: RegExp) => result.summary.find((s) => label.test(s.label))?.value,
@@ -32,32 +32,22 @@ describe("one sheet quoted two ways", () => {
     sheetL: 48,
     costPerTon: 1000,
     weightPerMSF: 110,
-    columns: { mode: "qty", values: [300, 20000] },
+    columns: qty(300, 20000),
   };
 
   it("has the pad's price at the short run, which carries its set-up, on the sheeter quote", () => {
     const { result } = summaryOf("sheeter", sheet, plain);
     const said = result.warnings.filter((w) => w.startsWith("As a pad off the roll"));
     expect(said).toHaveLength(1);
-    const pad = runQuote(
-      "pad",
-      {
-        ...quoteEngine("pad").defaults(plain),
-        L: 48,
-        W: 40,
-        machines: {},
-        rollStock: {
-          material: (quoteEngine("sheeter").defaults(plain) as unknown as { material: string })
-            .material,
-          costPerTon: 1000,
-          weightPerMSF: 110,
-          cut: "sheeted",
-        },
-        columns: { mode: "qty", values: [300] },
-        gpByCol: { q300: result.columns[0]!.gpPct },
-      },
-      plain,
-    ).result.columns[0]!;
+    const { material } = quoteEngine("sheeter").defaults(plain) as unknown as { material: string };
+    const pad = quotesOn(plain).first("pad", {
+      L: 48,
+      W: 40,
+      machines: {},
+      rollStock: { material, costPerTon: 1000, weightPerMSF: 110, cut: "sheeted" },
+      columns: qty(300),
+      gpByCol: { q300: result.columns[0]!.gpPct },
+    });
     expect(said[0]).toContain(
       `$${pad.pricePerPc.toFixed(3)} at 300, not $${result.columns[0]!.pricePerPc.toFixed(3)}`,
     );
@@ -68,7 +58,7 @@ describe("one sheet quoted two ways", () => {
     const said = (patch: object) =>
       summaryOf(
         "sheeter",
-        { ...sheet, columns: { mode: "qty", values: [300, 400] }, ...patch },
+        { ...sheet, columns: qty(300, 400), ...patch },
         plain,
       ).result.warnings.find((w) => w.startsWith("As a pad off the roll"));
     // A 50% markup is a third of the price.
@@ -93,10 +83,7 @@ describe("one die cutter, one rate", () => {
   });
 
   it("names the rate a quote used, where it is entered, and what the other types charge", () => {
-    const ctx = makeQuotingContext(
-      { settings: {}, rates: { boxes: rotary({ noBen: false }) }, books: [] },
-      "2026-12-31",
-    );
+    const ctx = contextWith({ rates: { boxes: rotary({ noBen: false }) } }, "2026-12-31");
     const [box, ...others] = cutterRates("rotary", ctx);
     expect(box).toMatchObject({ table: "Boxes" });
     expect(box!.hourly).toBeGreaterThan(150);

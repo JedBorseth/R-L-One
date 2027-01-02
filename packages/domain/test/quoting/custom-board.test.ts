@@ -14,55 +14,32 @@ import {
   bookListsBoard,
   ectOfGradeKey,
   isBoardMaterial,
-  makeQuotingContext,
   normalizeBoardSpec,
   normalizeCustomBoard,
   QUOTE_ENGINES,
   runQuote,
   withQuotedBoard,
 } from "../../src/quoting/index.ts";
+import type { CalcResult } from "../../src/quoting/types.ts";
+import { boardSpec, contextWith, near, priceBook, priceGrade } from "./support.ts";
 
 /**
  * A board the price books don't list, typed on the quote (docs/quoting.md, "A board that isn't
  * listed"), and a quoted price added to a supplier's book. Made-up ZZ books and round prices.
  */
 
-const body = (over: Partial<PriceBookBody> = {}): PriceBookBody => ({
-  tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
-  grades: [
-    {
-      id: "g32",
-      key: "ECT32",
-      label: "ZZ 32",
-      wall: "SW",
-      flutes: ["B", "C"],
-      liner: "kraft",
-      prices: [100],
-    },
-  ],
-  adders: [{ id: "w", label: "ZZ white", on: "white", perMSF: 10 }],
-  surcharges: [],
-  sizeAdders: [],
-  setup: [],
-  ...over,
-});
-const book = (b: PriceBookBody, over: Partial<PriceBook> = {}) =>
-  ({
-    code: "ZZA",
-    name: "ZZ Board A",
-    supplierCode: "ZZMILL",
-    currency: "CAD",
-    effectiveDate: "2026-11-01" as IsoDate,
-    body: b,
-    active: true,
-    updatedAt: new Date(0),
-    updatedBy: null,
+const body = (over: Partial<PriceBookBody> = {}) =>
+  priceBook({
+    tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
+    grades: [priceGrade([100], { flutes: ["B", "C"] })],
+    adders: [{ id: "w", label: "ZZ white", on: "white", perMSF: 10 }],
     ...over,
-  }) as PriceBook;
+  }).body;
+const book = (b: PriceBookBody) =>
+  priceBook(b, { code: "ZZA", name: "ZZ Board A", supplierCode: "ZZMILL" });
 
-const TODAY = "2026-12-17";
-const ctxOf = (books: ReadonlyArray<PriceBook>, settings: object = {}) =>
-  makeQuotingContext({ settings, rates: {}, books }, TODAY);
+const ctxOf = (books: ReadonlyArray<PriceBook>, settings = {}) =>
+  contextWith({ settings, books }, "2026-12-17");
 const ctx = ctxOf([book(body())]);
 
 const custom = (over: Partial<CustomBoard> = {}): CustomBoard => ({
@@ -72,13 +49,9 @@ const custom = (over: Partial<CustomBoard> = {}): CustomBoard => ({
   ...over,
 });
 /** 93 ECT BC, in no book. */
+const unlisted = boardSpec({ wall: "DW", flute: "BC", grade: "ECT93" });
 const typed = (over: Partial<CustomBoard> = {}): BoardSpec => ({
-  wall: "DW",
-  flute: "BC",
-  grade: "ECT93",
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
+  ...unlisted,
   custom: custom(over),
 });
 
@@ -95,11 +68,8 @@ const BOARD_TYPES: ReadonlyArray<QuoteTypeId> = [
   "custom",
 ];
 const inputsOn = (type: QuoteTypeId, board: BoardSpec, over: object = {}): unknown => {
-  const d = JSON.parse(JSON.stringify(QUOTE_ENGINES[type].defaults(ctx))) as Record<
-    string,
-    unknown
-  >;
-  const piece = (key: string) => ({ ...(d[key] as object), board, ...over });
+  const d: Record<string, object> = JSON.parse(JSON.stringify(QUOTE_ENGINES[type].defaults(ctx)));
+  const piece = (key: string) => ({ ...d[key], board, ...over });
   if (type === "lamination") return { ...d, outer: piece("outer"), inner: piece("inner") };
   if (type === "custom")
     return {
@@ -108,6 +78,8 @@ const inputsOn = (type: QuoteTypeId, board: BoardSpec, over: object = {}): unkno
     };
   return { ...d, board, ...(type === "partition" ? { material: "board" } : {}), ...over };
 };
+
+const prices = (r: CalcResult) => r.columns.map((c) => c.pricePerPc);
 
 describe("a board typed on the quote", () => {
   it("prices at what was typed, whatever the order size, with no set-up or next tier", () => {
@@ -129,12 +101,11 @@ describe("a board typed on the quote", () => {
   });
 
   it("converts a US$ price at the buying rate", () => {
-    const usd = ctxOf([], { fxUSDCAD: 1.4 }).board.resolve(
-      typed({ perMSF: 100, currency: "USD" }),
-      1,
-    );
-    expect(usd.perMSF).toBe(100);
-    expect(usd.perMSFCAD).toBeCloseTo(140, 9);
+    const usd = typed({ perMSF: 100, currency: "USD" });
+    expect(ctxOf([], { fxUSDCAD: 1.4 }).board.resolve(usd, 1)).toMatchObject({
+      perMSF: 100,
+      ...near({ perMSFCAD: 140 }),
+    });
   });
 
   it("is named without its price or supplier, so the customer's copy shows just the board", () => {
@@ -150,14 +121,11 @@ describe("a board typed on the quote", () => {
     expect(until("2026-12-17")).toBe("");
     expect(until("2027-01-16")).toBe("");
     expect(until("2026-12-16")).toContain("good until 2026-12-16 and has run out");
-    const run = runQuote(
-      "slotted",
-      inputsOn("slotted", typed({ goodUntil: "2026-12-16" as IsoDate })),
-      ctx,
-    );
-    expect(run.result.warnings.join()).toContain("has run out");
-    expect(run.result.columns[0]?.unpriced).toBeUndefined();
-    expect(run.result.columns[0]?.pricePerPc).toBeGreaterThan(0);
+    const out = inputsOn("slotted", typed({ goodUntil: "2026-12-16" as IsoDate }));
+    const { warnings, columns } = runQuote("slotted", out, ctx).result;
+    expect(warnings.join()).toContain("has run out");
+    expect(columns[0]?.unpriced).toBeUndefined();
+    expect(columns[0]?.pricePerPc).toBeGreaterThan(0);
   });
 
   it.each(BOARD_TYPES)("prices and is kept by %s quotes, like a book at the same price", (type) => {
@@ -165,27 +133,14 @@ describe("a board typed on the quote", () => {
     const listed = ctxOf([
       book(
         body({
-          grades: [
-            {
-              id: "g93",
-              key: "ECT93",
-              label: "ZZ 93",
-              wall: "DW",
-              flutes: ["BC"],
-              liner: "kraft",
-              prices: [238],
-            },
-          ],
+          grades: [priceGrade([238], { key: "ECT93", label: "ZZ 93", wall: "DW", flutes: ["BC"] })],
         }),
       ),
     ]);
-    const { custom: _c, ...plain } = typed();
     const a = runQuote(type, inputsOn(type, typed()), ctx);
-    const b = runQuote(type, inputsOn(type, plain), listed);
+    const b = runQuote(type, inputsOn(type, unlisted), listed);
     expect(a.result.columns.length).toBeGreaterThan(0);
-    expect(a.result.columns.map((c) => c.pricePerPc)).toEqual(
-      b.result.columns.map((c) => c.pricePerPc),
-    );
+    expect(prices(a.result)).toEqual(prices(b.result));
     expect(a.result.columns.some((c) => c.unpriced !== undefined)).toBe(false);
     expect(a.result.warnings.join()).not.toMatch(/board price/i);
     expect(JSON.stringify(a.result.summary)).toContain("custom board, price typed");
@@ -202,7 +157,7 @@ describe("a board typed on the quote", () => {
     (type) => {
       const a = runQuote(type, inputsOn(type, typed(), { msfOverride: 999 }), ctx).result;
       const b = runQuote(type, inputsOn(type, typed()), ctx).result;
-      expect(a.columns.map((c) => c.pricePerPc)).toEqual(b.columns.map((c) => c.pricePerPc));
+      expect(prices(a)).toEqual(prices(b));
     },
   );
 
@@ -215,12 +170,11 @@ describe("a board typed on the quote", () => {
   });
 
   it("is compared with what each supplier's book charges, not with itself", () => {
-    const spec: BoardSpec = { ...typed({ perMSF: 150 }), wall: "SW", flute: "C", grade: "ECT32" };
+    const spec = boardSpec({ custom: custom({ perMSF: 150 }) });
     const ladder = boardLadder(ctx.board, spec, [5]);
     expect(ladder.books[0]?.steps[0]?.perMSFCAD).toBe(100);
     const breaks = boardOrderBreaks(ctx.board, spec, { msf: 5, lines: [] });
-    expect(breaks.quotedBook).toBeNull();
-    expect(breaks.quotedCost).toBeCloseTo(750, 9);
+    expect(breaks).toMatchObject({ quotedBook: null, ...near({ quotedCost: 750 }) });
     expect(breaks.suppliers[0]).toMatchObject({ quoted: false, now: { cost: 500 } });
     // A board no book lists.
     expect(boardLadder(ctx.board, typed(), [5]).books[0]?.ok).toBe(false);
@@ -271,8 +225,7 @@ describe("a board added to the list", () => {
     for (const liner of ["kraft", "white", "coated"] as const) {
       const b = book(withQuotedBoard(heavy, { ...input, liner }));
       expect(bookListsBoard(b, { ...input, liner })).toBe(true);
-      const { custom: _c, ...plain } = typed();
-      const spec: BoardSpec = { ...plain, liner, sheetW: 20, sheetL: 20 };
+      const spec: BoardSpec = { ...unlisted, liner, sheetW: 20, sheetL: 20 };
       const r = ctxOf([b]).board.resolve(spec, 1);
       expect(r).toMatchObject({ ok: true, perMSFCAD: 238, setupCharge: 0, warnings: [] });
       expect(ctxOf([b]).board.resolve({ ...spec, upgrades: { wra: true } }, 1).perMSFCAD).toBe(243);
@@ -286,14 +239,7 @@ describe("a board added to the list", () => {
     const before = book(body());
     const after = book(withQuotedBoard(before.body, { ...input, liner: "white" }));
     for (const liner of ["kraft", "white", "coated"] as const) {
-      const spec: BoardSpec = {
-        wall: "SW",
-        flute: "C",
-        grade: "ECT32",
-        liner,
-        upgrades: {},
-        supplier: "auto",
-      };
+      const spec = boardSpec({ liner });
       expect(ctxOf([after]).board.resolve(spec, 5)).toEqual(ctxOf([before]).board.resolve(spec, 5));
     }
     expect(bookListsBoard(before, input)).toBe(false);
@@ -301,8 +247,7 @@ describe("a board added to the list", () => {
 
   it("warns when its good-until date has passed", () => {
     const b = book(withQuotedBoard(body(), { ...input, goodUntil: "2026-12-01" as IsoDate }));
-    const { custom: _c, ...plain } = typed();
-    expect(ctxOf([b]).board.resolve(plain, 5).warnings.join()).toContain(
+    expect(ctxOf([b]).board.resolve(unlisted, 5).warnings.join()).toContain(
       "was good until 2026-12-01 and has run out",
     );
   });

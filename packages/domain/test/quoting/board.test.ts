@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type {
   BoardSpec,
   BoardSupplierPreference,
-  IsoDate,
   PriceBook,
   PriceBookBody,
 } from "../../src/index.ts";
 import {
+  type BoardResolution,
   boardUpgradeChips,
   boardUpgradeMenu,
   makeBoardPricer,
@@ -16,10 +16,10 @@ import {
   bufferedFxRate,
   DEFAULT_SETTINGS,
   forCustomer,
-  makeQuotingContext,
   ratesOfQuote,
   withQuoteRates,
 } from "../../src/quoting/common.ts";
+import { boardSpec, contextWith, near, priceBook, priceGrade } from "./support.ts";
 
 /**
  * Made-up books with invented round prices; every expectation below is worked by hand.
@@ -29,65 +29,29 @@ import {
 const book = (
   code: string,
   name: string,
-  currency: "CAD" | "USD",
-  effectiveDate: string,
-  body: PriceBookBody,
-  active = true,
-) =>
-  ({
-    code,
-    name,
-    supplierCode: null,
-    currency,
-    effectiveDate: effectiveDate as IsoDate,
-    body,
-    active,
-    updatedAt: new Date(0),
-    updatedBy: null,
-  }) as PriceBook;
+  body: Parameters<typeof priceBook>[0],
+  over: Parameters<typeof priceBook>[1] = {},
+) => priceBook(body, { code, name, ...over });
 
-const ZZA = book("ZZA", "ZZ Board A", "CAD", "2026-11-01", {
+const ZZA = book("ZZA", "ZZ Board A", {
   tiers: [
     { key: "t1", label: "0–10 MSF", minMsf: 0 },
     { key: "t2", label: "10–50 MSF", minMsf: 10 },
     { key: "t3", label: "50+ MSF", minMsf: 50 },
   ],
   grades: [
-    {
-      id: "a32",
-      key: "ECT32",
-      label: "ZZ 32",
-      wall: "SW",
-      flutes: ["B", "C"],
-      liner: "kraft",
-      top: "35",
-      combo: "35-26-35",
-      mediums: 1,
-      prices: [100, 90, 80],
-    },
-    {
-      id: "a44",
-      key: "ECT44",
-      label: "ZZ 44",
-      wall: "SW",
-      flutes: ["C"],
-      liner: "kraft",
-      top: "42",
-      mediums: 1,
-      prices: [120, null, 100],
-    },
-    {
+    priceGrade([100, 90, 80], { id: "a32", flutes: ["B", "C"], top: "35", combo: "35-26-35" }),
+    priceGrade([120, null, 100], { id: "a44", key: "ECT44", label: "ZZ 44", top: "42" }),
+    priceGrade([180, 170, 160], {
       id: "a48",
       key: "ECT48",
       also: ["200#"],
       label: "ZZ 48 DW",
       wall: "DW",
       flutes: ["BC"],
-      liner: "kraft",
       top: "42",
       mediums: 2,
-      prices: [180, 170, 160],
-    },
+    }),
   ],
   adders: [
     { id: "wl", label: "ZZ white (light)", on: "white", perMSF: 10, topMax: 38 },
@@ -99,68 +63,52 @@ const ZZA = book("ZZA", "ZZ Board A", "CAD", "2026-11-01", {
   ],
   surcharges: [{ id: "cw", label: "C white", pct: 10, flutes: ["C"], liners: ["white"] }],
   sizeAdders: [{ label: "Under 16 wide", dim: "width", under: 16, SW: 5, DW: 7 }],
-  setup: [],
 });
 
-const ZZB = book("ZZB", "ZZ Board B", "USD", "2026-06-01", {
-  tiers: [
-    { key: "t0", label: "0–5 MSF", minMsf: 1 },
-    { key: "t1", label: "5+ MSF", minMsf: 5 },
-  ],
-  grades: [
-    {
-      id: "b32",
-      key: "ECT32",
-      label: "ZZB 32",
-      wall: "SW",
-      flutes: null,
-      liner: "kraft",
-      mediums: 1,
-      prices: [60, 55],
-    },
-  ],
-  adders: [
-    { id: "bwra", label: "ZZB WRA", on: "wra", perMSF: 2 },
-    { id: "wax", label: "Wax medium", on: "waxMedium", perMSF: 4, requires: "vinamyl" },
-    { id: "vin", label: "Vinamyl", on: "vinamyl", perMSF: 1.5 },
-    { id: "nsf", label: "Non-skid flaps", on: "nonskid", perMSF: 3, variant: "flaps" },
-    { id: "nsa", label: "Non-skid full", on: "nonskid", perMSF: 6, variant: "full" },
-    {
-      id: "tape",
-      label: "ZZ tape",
-      on: "extra",
-      perMSF: 0,
-      unit: "1000lf",
-      per1000lf: 25,
-      setup: 50,
-    },
-  ],
-  surcharges: [],
-  sizeAdders: [],
-  setup: [{ label: "Small order", amount: 40, wall: "SW", tiers: ["t0"] }],
-});
+const ZZB = book(
+  "ZZB",
+  "ZZ Board B",
+  {
+    tiers: [
+      { key: "t0", label: "0–5 MSF", minMsf: 1 },
+      { key: "t1", label: "5+ MSF", minMsf: 5 },
+    ],
+    grades: [priceGrade([60, 55], { id: "b32", label: "ZZB 32", flutes: null })],
+    adders: [
+      { id: "bwra", label: "ZZB WRA", on: "wra", perMSF: 2 },
+      { id: "wax", label: "Wax medium", on: "waxMedium", perMSF: 4, requires: "vinamyl" },
+      { id: "vin", label: "Vinamyl", on: "vinamyl", perMSF: 1.5 },
+      { id: "nsf", label: "Non-skid flaps", on: "nonskid", perMSF: 3, variant: "flaps" },
+      { id: "nsa", label: "Non-skid full", on: "nonskid", perMSF: 6, variant: "full" },
+      {
+        id: "tape",
+        label: "ZZ tape",
+        on: "extra",
+        perMSF: 0,
+        unit: "1000lf",
+        per1000lf: 25,
+        setup: 50,
+      },
+    ],
+    setup: [{ label: "Small order", amount: 40, wall: "SW", tiers: ["t0"] }],
+  },
+  { currency: "USD", effectiveDate: "2026-06-01" },
+);
 
 const ZZOLD = book(
   "ZZOLD",
   "ZZ Old",
-  "CAD",
-  "2026-11-01",
   { ...ZZA.body, grades: ZZA.body.grades.map((g) => ({ ...g, prices: g.prices.map(() => 1) })) },
-  false,
+  { active: false },
 );
 
 const settings = { ...DEFAULT_SETTINGS, fxUSDCAD: 1.25 };
-const pricer = makeBoardPricer([ZZA, ZZB, ZZOLD], settings, "2026-12-12");
-
-const spec = (over: Partial<BoardSpec> = {}): BoardSpec => ({
-  wall: "SW",
-  flute: "C",
-  grade: "ECT32",
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
-  ...over,
-});
+const pricerFor = (...books: ReadonlyArray<PriceBook>) =>
+  makeBoardPricer(books, settings, "2026-12-12");
+const pricer = pricerFor(ZZA, ZZB, ZZOLD);
+const spec = boardSpec;
+/** What each adder put on the price. */
+const added = (r: BoardResolution) => r.adders.map((a) => [a.label, a.perMSF]);
 
 describe("resolve", () => {
   it("auto picks the cheapest book in CAD and warns about a stale list", () => {
@@ -195,21 +143,20 @@ describe("resolve", () => {
       5,
     );
     // 100 + 10 white (35# top ≤ 38) + 5 medium × 1 + 3 WRA = 118; C + white +10% = 129.80
-    expect(r.ok).toBe(true);
-    expect(r.adders.map((a) => [a.label, a.perMSF])).toEqual([
+    expect(added(r)).toEqual([
       ["ZZ white (light)", 10],
       ["ZZ 33# medium", 5],
       ["ZZ WRA", 3],
     ]);
-    expect(r.surchargePct).toBe(10);
-    expect(r.perMSF).toBeCloseTo(129.8, 9);
-    expect(r.perMSFCAD).toBeCloseTo(129.8, 9);
-    expect(r.label).toBe(
-      "ZZ Board A 0–10 MSF: $100.00 + 10.00 white + 5.00 33# medium + 3.00 WRA + 10% = $129.80/MSF",
-    );
-    // next tier (10 MSF): (90 + 18) × 1.1 = 118.80
-    expect(r.nextTier).toMatchObject({ key: "t2", minMsf: 10 });
-    expect(r.nextTier?.perMSFCAD).toBeCloseTo(118.8, 9);
+    expect(r).toMatchObject({
+      ok: true,
+      surchargePct: 10,
+      ...near({ perMSF: 129.8, perMSFCAD: 129.8 }),
+      label:
+        "ZZ Board A 0–10 MSF: $100.00 + 10.00 white + 5.00 33# medium + 3.00 WRA + 10% = $129.80/MSF",
+      // next tier (10 MSF): (90 + 18) × 1.1 = 118.80
+      nextTier: { key: "t2", minMsf: 10, ...near({ perMSFCAD: 118.8 }) },
+    });
   });
 
   it("prices double wall per medium, matches `also` keys and adds small-sheet adders", () => {
@@ -218,26 +165,29 @@ describe("resolve", () => {
       60,
     );
     // t3 160 + 5 × 2 mediums = 170, + 7 DW small-sheet adder (after the surcharge) = 177
-    expect(r).toMatchObject({ ok: true, bookCode: "ZZA", tier: { key: "t3" } });
+    expect(r).toMatchObject({
+      ok: true,
+      bookCode: "ZZA",
+      tier: { key: "t3" },
+      perMSF: 177,
+      grade: { id: "a48" },
+    });
     expect(r.adders.map((a) => [a.label, a.perMSF, a.size ?? false])).toEqual([
       ["ZZ 33# medium ×2", 10, false],
       ["Under 16 wide", 7, true],
     ]);
-    expect(r.perMSF).toBe(177);
-    expect(r.grade?.id).toBe("a48");
   });
 
   it("warns when the sheet is under the grade's minimum width or length (PCKm011)", () => {
-    const limited = book("ZZL", "ZZ Board L", "CAD", "2026-12-01", {
+    const limited = book("ZZL", "ZZ Board L", {
       ...ZZA.body,
       grades: ZZA.body.grades.map((g) =>
         g.id === "a32" ? { ...g, limits: { minDeckle: 20, minChop: 30, maxScores: 4 } } : g,
       ),
     });
-    const p = makeBoardPricer([limited], settings, "2026-12-12");
+    const p = pricerFor(limited);
     const small = p.resolve(spec({ supplier: "ZZL", sheetW: 18.5, sheetL: 25 }), 5);
-    expect(small.ok).toBe(true);
-    expect(small.perMSF).toBe(100);
+    expect(small).toMatchObject({ ok: true, perMSF: 100 });
     expect(small.warnings).toEqual([
       "ZZ Board L: the ZZ 32 sheet is 18.5″ wide, under its minimum width of 20″.",
       "ZZ Board L: the ZZ 32 sheet is 25″ long, under its minimum length of 30″.",
@@ -259,8 +209,7 @@ describe("resolve", () => {
       10,
     );
     // 55 + 4 wax + 1.5 Vinamyl = 60.50; the tape's set-up US$50 → $62.50
-    expect(r.perMSF).toBe(60.5);
-    expect(r.setupCharge).toBe(62.5);
+    expect(r).toMatchObject({ perMSF: 60.5, setupCharge: 62.5 });
     expect(r.warnings).toEqual(
       expect.arrayContaining([
         "Wax medium requires Vinamyl — added.",
@@ -278,18 +227,14 @@ describe("resolve", () => {
       wall,
     });
     const priced = (adders: PriceBookBody["adders"]) =>
-      makeBoardPricer(
-        [
-          book("ZZW", "ZZ Board W", "CAD", "2026-11-01", {
-            ...ZZA.body,
-            adders: [
-              { id: "wax", label: "ZZ wax", on: "waxMedium", perMSF: 20, requires: "vinamyl" },
-              ...adders,
-            ],
-          }),
-        ],
-        settings,
-        "2026-12-12",
+      pricerFor(
+        book("ZZW", "ZZ Board W", {
+          ...ZZA.body,
+          adders: [
+            { id: "wax", label: "ZZ wax", on: "waxMedium", perMSF: 20, requires: "vinamyl" },
+            ...adders,
+          ],
+        }),
       ).resolve(
         spec({ wall: "DW", flute: "BC", grade: "ECT48", upgrades: { waxMedium: true } }),
         5,
@@ -337,14 +282,15 @@ describe("resolve", () => {
 
   it("prices every flute of a wall from the book's wall price, with no flute warning", () => {
     // ZZA lists 32 ECT "in B/C flute"; ZZB names no flutes. Both price by wall.
-    for (const flute of ["B", "C", "E", "F"]) {
-      const a = pricer.resolve(spec({ supplier: "ZZA", flute }), 10);
-      expect(a).toMatchObject({ ok: true, perMSF: 90 });
-      expect(a.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
-      const b = pricer.resolve(spec({ supplier: "ZZB", flute }), 10);
-      expect(b).toMatchObject({ ok: true, perMSF: 55 });
-      expect(b.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
-    }
+    for (const flute of ["B", "C", "E", "F"])
+      for (const [supplier, perMSF] of [
+        ["ZZA", 90],
+        ["ZZB", 55],
+      ] as const) {
+        const r = pricer.resolve(spec({ supplier, flute }), 10);
+        expect(r, `${supplier} ${flute}`).toMatchObject({ ok: true, perMSF });
+        expect(r.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
+      }
     expect(pricer.resolve(spec({ wall: "DW", flute: "EB", grade: "ECT48" }), 10)).toMatchObject({
       ok: true,
       bookCode: "ZZA",
@@ -355,15 +301,16 @@ describe("resolve", () => {
   });
 
   it("prices a flute from its own row when the book lists one", () => {
-    const zz = book("ZZF", "ZZ Flutes", "CAD", "2026-12-01", {
+    const [a32] = ZZA.body.grades;
+    const zz = book("ZZF", "ZZ Flutes", {
       ...ZZA.body,
       grades: [
-        { ...ZZA.body.grades[0]!, id: "bc", flutes: ["B", "C"], prices: [100, 90, 80] },
-        { ...ZZA.body.grades[0]!, id: "e", flutes: ["E"], prices: [110, 99, 88] },
+        { ...a32!, id: "bc", flutes: ["B", "C"], prices: [100, 90, 80] },
+        { ...a32!, id: "e", flutes: ["E"], prices: [110, 99, 88] },
       ],
       surcharges: [],
     });
-    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    const p = pricerFor(zz);
     expect(p.resolve(spec({ flute: "E" }), 10).perMSF).toBe(99);
     expect(p.resolve(spec({ flute: "C" }), 10).perMSF).toBe(90);
     // A flute no row names takes the cheapest wall price.
@@ -371,7 +318,7 @@ describe("resolve", () => {
   });
 
   it("adds a flute upcharge only to boards in its flutes", () => {
-    const zz = book("ZZU", "ZZ Upcharge", "CAD", "2026-12-01", {
+    const zz = book("ZZU", "ZZ Upcharge", {
       ...ZZA.body,
       adders: [
         ...ZZA.body.adders,
@@ -380,7 +327,7 @@ describe("resolve", () => {
       ],
       surcharges: [],
     });
-    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    const p = pricerFor(zz);
     const e = p.resolve(spec({ flute: "E" }), 10);
     expect(e).toMatchObject({ ok: true, basePerMSF: 90, perMSF: 96 });
     expect(e.adders).toEqual([expect.objectContaining({ id: "eup", perMSF: 6 })]);
@@ -395,7 +342,7 @@ describe("resolve", () => {
   });
 
   it("never takes a $0 price from a book as the board's price", () => {
-    const zero = book("ZZZ", "ZZ Zero", "CAD", "2026-12-01", {
+    const zero = book("ZZZ", "ZZ Zero", {
       ...ZZA.body,
       grades: ZZA.body.grades.map((g) =>
         g.id === "a32"
@@ -421,25 +368,25 @@ describe("resolve", () => {
       surcharges: [],
       sizeAdders: [],
     });
-    const p = makeBoardPricer([zero], settings, "2026-12-12");
+    const p = pricerFor(zero);
     // A $0 tier is a blank cell: the 0–10 MSF order takes the next listed tier ($90), not $0.
-    const r = p.resolve(spec({ supplier: "ZZZ" }), 5);
-    expect(r).toMatchObject({ ok: true, perMSF: 90 });
+    expect(p.resolve(spec({ supplier: "ZZZ" }), 5)).toMatchObject({ ok: true, perMSF: 90 });
     // A grade listed only at $0 is price on request.
     expect(p.resolve(spec({ supplier: "ZZZ", grade: "ECT44" }), 5)).toMatchObject({ ok: false });
     // White top: the $40 option, never the $0 one.
     const white = p.resolve(spec({ supplier: "ZZZ", liner: "white" }), 20);
-    expect(white.adders.map((a) => [a.label, a.perMSF])).toEqual([["ZZ white", 40]]);
+    expect(added(white)).toEqual([["ZZ white", 40]]);
     expect(white.perMSF).toBe(130);
     // An upgrade listed only at $0 cannot be priced.
     const wra = p.resolve(spec({ supplier: "ZZZ", upgrades: { wra: true } }), 20);
-    expect(wra.ok).toBe(false);
-    expect(wra.reason).toBe(
-      "Price on request — ZZ Zero lists water-resistant adhesive (WRA) for ZZ 32 without a price.",
-    );
+    expect(wra).toMatchObject({
+      ok: false,
+      reason:
+        "Price on request — ZZ Zero lists water-resistant adhesive (WRA) for ZZ 32 without a price.",
+    });
     // A $/MSF non-skid is costed; the per-1000-lineal-ft row (quoted separately) does not win.
     const ns = p.resolve(spec({ supplier: "ZZZ", upgrades: { nonskid: true } }), 20);
-    expect(ns.adders.map((a) => [a.label, a.perMSF])).toEqual([["ZZ non-skid", 8]]);
+    expect(added(ns)).toEqual([["ZZ non-skid", 8]]);
     expect(ns.perMSF).toBe(98);
   });
 
@@ -517,7 +464,7 @@ describe("catalogue", () => {
 
   it("puts the common upgrades first, in bold, and not again below", () => {
     // White tops by weight: one book names it in the label, the other in `to`.
-    const ZZW = book("ZZW", "ZZ White", "CAD", "2026-11-01", {
+    const ZZW = book("ZZW", "ZZ White", {
       ...ZZA.body,
       adders: [
         { id: "w35", label: "ZZ white top #35", on: "white", perMSF: 9, topMax: 35 },
@@ -527,13 +474,13 @@ describe("catalogue", () => {
         { id: "wax", label: "ZZ wax medium", on: "waxMedium", perMSF: 4 },
       ],
     });
-    const ZZT = book("ZZT", "ZZ To", "CAD", "2026-11-01", {
+    const ZZT = book("ZZT", "ZZ To", {
       ...ZZA.body,
       adders: [
         { id: "t35", label: "ZZ white 35K to 35W", on: "white", perMSF: 11, from: "35", to: "35W" },
       ],
     });
-    const p = makeBoardPricer([ZZW, ZZT], settings, "2026-12-12");
+    const p = pricerFor(ZZW, ZZT);
     const menu = boardUpgradeMenu(p, spec());
     expect(menu.map((g) => [g.label, g.common ?? false])).toEqual([
       ["Common upgrades", true],
@@ -599,16 +546,16 @@ describe("exchange rates", () => {
   });
 
   it("prices a quote's US$ books at its own buying rate, and keeps Setup's otherwise", () => {
-    const ctx = makeQuotingContext({ settings, rates: {}, books: [ZZA, ZZB] }, "2026-12-12");
-    expect(ctx.board.resolve(spec({ supplier: "ZZB" }), 30).perMSFCAD).toBe(68.75);
+    const ctx = contextWith({ settings, books: [ZZA, ZZB] }, "2026-12-12");
+    const cad = (on: typeof ctx, supplier: string) =>
+      on.board.resolve(spec({ supplier }), 30).perMSFCAD;
+    expect(cad(ctx, "ZZB")).toBe(68.75);
 
     const own = withQuoteRates(ctx, { fxUSDCAD: 1.7, usdSell: 1.3 });
     expect(own.settings).toMatchObject({ fxUSDCAD: 1.7, usdSell: 1.3 });
     // US$55 × 1.7 = $93.50 CAD; a CA$ book is unchanged.
-    expect(own.board.resolve(spec({ supplier: "ZZB" }), 30).perMSFCAD).toBeCloseTo(93.5, 6);
-    expect(own.board.resolve(spec({ supplier: "ZZA" }), 30).perMSFCAD).toBe(
-      ctx.board.resolve(spec({ supplier: "ZZA" }), 30).perMSFCAD,
-    );
+    expect(cad(own, "ZZB")).toBeCloseTo(93.5, 6);
+    expect(cad(own, "ZZA")).toBe(cad(ctx, "ZZA"));
     // At 1.7, ZZA's $90 is now the cheaper.
     expect(own.board.resolve(spec(), 30).bookCode).toBe("ZZA");
 
@@ -647,8 +594,8 @@ describe("preferred suppliers", () => {
     customerCode: string | null = null,
     over: Partial<BoardSpec> = {},
   ) => {
-    const ctx = makeQuotingContext(
-      { settings: { fxUSDCAD: 1.25 }, rates: {}, books, supplierRules: rules },
+    const ctx = contextWith(
+      { settings: { fxUSDCAD: 1.25 }, books, supplierRules: rules },
       "2026-12-12",
     );
     return forCustomer(ctx, customerCode).board.resolve(spec(over), msf);

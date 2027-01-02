@@ -1,22 +1,34 @@
-import { businessDate } from "@rl-one/domain";
 import { afterAll, describe, expect, it } from "vitest";
-import { addDays } from "../src/lib/format.ts";
 import { inputSchema, isRpcTool, toolPayload } from "../src/server/mcp/tool.ts";
 import { PRODUCTION_TOOLS } from "../src/server/mcp/tools/production.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import {
+  as,
+  callRpc,
+  callTool,
+  day,
+  insert,
+  listed,
+  newCustomer,
+  newGrade,
+  newItem,
+  newMachine,
+  newSupplier,
+  nextNo,
+  pool,
+  refused,
+  today,
+  toolJson,
+  zz,
+} from "./support/mcp.ts";
 
-const today = businessDate();
-const yesterday = addDays(today, -1);
+const yesterday = day(-1);
 
 /** A working week far ahead (the company works Tuesday to Friday), away from other tests. */
 const [TUE, WED, THU, FRI] = ["2040-03-06", "2040-03-07", "2040-03-08", "2040-03-09"] as const;
 const NEXT_TUE = "2040-03-13";
 
-const planner = handlerAs(() => staff(["production"]));
-const floor = handlerAs(() => staff(["shopfloor"]));
-
-const one = async <T>(sql: string, values: ReadonlyArray<unknown> = []): Promise<T> =>
-  (await pool.query(sql, [...values])).rows[0] as T;
+const planner = as("production");
+const floor = as("shopfloor");
 
 /**
  * This run's customers and machines: their work is called off and they are retired at the end,
@@ -40,25 +52,12 @@ afterAll(async () => {
 });
 
 const customer = async () => {
-  const code = zz();
+  const code = await newCustomer();
   customers.push(code);
-  await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
   return code;
 };
-
-/**
- * Two crew, 1,000 blanks an hour, 30 minutes' setup. A machine code is at most six characters,
- * so "ZZ" and four random ones sometimes land on a test machine already there: draw again.
- */
-const machine = async (operationCode: string | null = null): Promise<string> => {
-  const code = `ZZ${zz().slice(4, 8)}`;
-  const inserted = await pool.query(
-    `INSERT INTO machines (code, description, operators, run_speed, setup_minutes, operation_code)
-     VALUES ($1, 'ZZ MCP machine', 2, 1000, 30, $2)
-     ON CONFLICT (code) DO NOTHING`,
-    [code, operationCode],
-  );
-  if (inserted.rowCount === 0) return machine(operationCode);
+const machine = async () => {
+  const code = await newMachine();
   machines.push(code);
   return code;
 };
@@ -81,61 +80,56 @@ const job = async (options: {
   readonly sheetPrinted?: boolean;
   readonly board?: boolean;
 }) => {
-  const { customerCode } = options;
-  const { id: specId } = await one<{ id: number }>(
-    "INSERT INTO specs (item_no, customer_code) VALUES ($1, $2) RETURNING id",
-    [`ZZS${zz().slice(3)}`, customerCode],
-  );
   let board: { partId: number; supplierCode: string } | undefined;
   let supplierMaterialId: number | null = null;
   if (options.board) {
-    const supplierCode = zz();
-    await pool.query("INSERT INTO suppliers (code, name) VALUES ($1, 'ZZ MCP Mill')", [
-      supplierCode,
-    ]);
-    const grade = `ZZG${zz().slice(3)}`;
-    const { id: materialId } = await one<{ id: number }>(
-      "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
-      [grade],
-    );
-    supplierMaterialId = (
-      await one<{ id: number }>(
-        "INSERT INTO supplier_materials (material_id, supplier_code) VALUES ($1, $2) RETURNING id",
-        [materialId, supplierCode],
-      )
-    ).id;
-    const { id: partId } = await one<{ id: number }>(
-      `INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths)
-       VALUES ($1, 'board', 'ZZ MCP sheet', $2, 768, 1280) RETURNING id`,
-      [`${grade}-0768x1280`, materialId],
-    );
+    const supplierCode = await newSupplier();
+    const { grade, materialId } = await newGrade();
+    supplierMaterialId = await insert("supplier_materials", {
+      material_id: materialId,
+      supplier_code: supplierCode,
+    });
+    const partId = await insert("parts", {
+      part_no: `${grade}-0768x1280`,
+      kind: "board",
+      description: "ZZ MCP sheet",
+      material_id: materialId,
+      deckle_16ths: 768,
+      chop_16ths: 1280,
+    });
     board = { partId, supplierCode };
   }
-  const { id: versionId } = await one<{ id: number }>(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths, width_16ths,
-                                depth_16ths, blank_width_16ths, blank_length_16ths, supplier_material_id)
-     VALUES ($1, 1, 'approved', 'ZZ MCP box', 192, 160, 128, 293, 736, $2) RETURNING id`,
-    [specId, supplierMaterialId],
-  );
-  const { id: partId } = await one<{ id: number }>(
-    `INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-     VALUES ($1, 'finished', 'ZZ MCP box', $2, $3) RETURNING id`,
-    [zz(), versionId, customerCode],
-  );
-  const { woNo } = await one<{ woNo: number }>(
-    `INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, job_sheet_printed_at)
-     VALUES (next_number('job'), $1, 1000, $2, $3, $4) RETURNING wo_no AS "woNo"`,
-    [partId, options.dueOn, options.status ?? "open", options.sheetPrinted ? new Date() : null],
+  const { partId } = await newItem(options.customerCode, {
+    supplier_material_id: supplierMaterialId,
+  });
+  const woNo = await nextNo("job");
+  await insert(
+    "works_orders",
+    {
+      wo_no: woNo,
+      part_id: partId,
+      quantity: 1000,
+      due_on: options.dueOn,
+      status: options.status ?? "open",
+      job_sheet_printed_at: options.sheetPrinted ? new Date() : null,
+    },
+    "wo_no",
   );
   const steps: Array<number> = [];
   for (const [i, step] of (options.steps ?? []).entries()) {
-    const { id } = await one<{ id: number }>(
-      `INSERT INTO job_operations (wo_no, seq, machine_code, setup_minutes, run_speed, operators,
-                                   planned_qty, planned_on, date_locked)
-       VALUES ($1, $2, $3, 30, 1000, 2, 1000, $4, $5) RETURNING id`,
-      [woNo, 10 * (i + 1), step.machine, step.plannedOn ?? null, step.locked ?? false],
+    steps.push(
+      await insert("job_operations", {
+        wo_no: woNo,
+        seq: 10 * (i + 1),
+        machine_code: step.machine,
+        setup_minutes: 30,
+        run_speed: 1000,
+        operators: 2,
+        planned_qty: 1000,
+        planned_on: step.plannedOn ?? null,
+        date_locked: step.locked ?? false,
+      }),
     );
-    steps.push(id);
   }
   return { woNo, steps, board };
 };
@@ -156,21 +150,20 @@ const boardPo = (made: Awaited<ReturnType<typeof job>>, dueOn: string) =>
     ],
   });
 
+const toolNamed = (name: string) =>
+  PRODUCTION_TOOLS.filter(isRpcTool).find((t) => t.name === name)!;
+
 /**
- * The answer of a tool that takes no filter to narrow it to this test's rows. The tests share their database, so other tests' rows
+ * The answer of a tool that takes no filter to narrow it to this test's rows. Other tests' rows
  * can push it past the size a tool returns; its RPC then answers with the same payload.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a tool's JSON, whose shape each test checks.
-const wholeList = async (name: string, args: object = {}): Promise<any> => {
-  const answer = await callTool(planner, name, args);
+const wholeList = async (name: string): Promise<any> => {
+  const answer = await callTool(planner, name, {});
   if (!answer.isError) return JSON.parse(answer.text);
   expect(answer.text).toContain("too large");
-  const tool = PRODUCTION_TOOLS.filter(isRpcTool).find((t) => t.name === name)!;
-  return callRpc(
-    ["production"],
-    tool.rpc,
-    toolPayload(tool, { ...args }, { email: "zz-mcp@rlpackaging.ca", today }),
-  );
+  const tool = toolNamed(name);
+  return callRpc(["production"], tool.rpc, toolPayload(tool, {}, { email: "", today }));
 };
 
 const woNos = (rows: ReadonlyArray<{ woNo: number }>) => rows.map((r) => r.woNo);
@@ -178,12 +171,7 @@ const woNos = (rows: ReadonlyArray<{ woNo: number }>) => rows.map((r) => r.woNo)
 const days = (steps: ReadonlyArray<{ plannedOn: string | null }>) => steps.map((s) => s.plannedOn);
 
 describe("the production tools' defaults", () => {
-  const defaultsOf = (name: string) =>
-    toolPayload(
-      PRODUCTION_TOOLS.filter(isRpcTool).find((t) => t.name === name)!,
-      {},
-      { email: "", today: WED },
-    );
+  const defaultsOf = (name: string) => toolPayload(toolNamed(name), {}, { email: "", today: WED });
 
   it("fill in the plant's day, so the dates can be left out", () => {
     expect(defaultsOf("productionPlan")).toEqual({ dueTo: "2040-03-21", limit: 50 });
@@ -191,10 +179,8 @@ describe("the production tools' defaults", () => {
     expect(defaultsOf("productionReport")).toEqual({ from: WED, to: WED });
     expect(defaultsOf("productionOee")).toEqual({ from: "2040-03-01", to: WED });
     expect(defaultsOf("rescheduleArrears")).toEqual({ before: WED });
-    const required = (name: string) =>
-      inputSchema(PRODUCTION_TOOLS.find((t) => t.name === name)!).required;
     // Where the arrears go is the person's to say.
-    expect(required("rescheduleArrears")).toEqual(["to"]);
+    expect(inputSchema(toolNamed("rescheduleArrears")).required).toEqual(["to"]);
   });
 });
 
@@ -205,39 +191,29 @@ describe("finding jobs", () => {
     const dueToday = await job({ customerCode, dueOn: today });
     const lateDone = await job({ customerCode, dueOn: yesterday, status: "complete" });
 
-    const overdue = await toolJson(planner, "listWorksOrders", {
-      customerCode,
-      outstandingOnly: true,
-      dueTo: yesterday,
-    });
-    expect(woNos(overdue)).toEqual([late.woNo]);
-
-    const toPrint = await toolJson(planner, "listWorksOrders", {
-      customerCode,
-      outstandingOnly: true,
-      jobSheetPrinted: false,
-    });
-    expect(woNos(toPrint)).toEqual([dueToday.woNo]);
-
-    const all = await toolJson(planner, "listWorksOrders", { customerCode });
-    expect(woNos(all)).toEqual([late.woNo, lateDone.woNo, dueToday.woNo]);
+    const jobs = (args: object) =>
+      listed(planner, "listWorksOrders", { customerCode, ...args }, "woNo");
+    expect(await jobs({ outstandingOnly: true, dueTo: yesterday })).toEqual([late.woNo]);
+    expect(await jobs({ outstandingOnly: true, jobSheetPrinted: false })).toEqual([dueToday.woNo]);
+    expect(await jobs({})).toEqual([late.woNo, lateDone.woNo, dueToday.woNo]);
   });
 });
 
 describe("board shortages", () => {
   it("lists jobs whose board is not here, ordered or not", async () => {
     const customerCode = await customer();
-    const dueOn = addDays(today, 7);
+    const dueOn = day(7);
     const toOrder = await job({ customerCode, dueOn, board: true });
     const ordered = await job({ customerCode, dueOn, board: true });
-    await boardPo(ordered, addDays(today, 3));
+    await boardPo(ordered, day(3));
     const held = await job({ customerCode, dueOn, board: true });
-    await pool.query(
-      "INSERT INTO pallets (part_id, quantity, works_order_no) VALUES ($1, 1000, $2)",
-      [held.board!.partId, held.woNo],
-    );
+    await insert("pallets", {
+      part_id: held.board!.partId,
+      quantity: 1000,
+      works_order_no: held.woNo,
+    });
     const noBoard = await job({ customerCode, dueOn });
-    await job({ customerCode, dueOn: addDays(today, 15), board: true });
+    await job({ customerCode, dueOn: day(15), board: true });
 
     const short = await toolJson(planner, "productionPlan", { customerCode, board: "short" });
     expect(short).toEqual([
@@ -247,11 +223,14 @@ describe("board shortages", () => {
       }),
       expect.objectContaining({
         woNo: ordered.woNo,
-        board: expect.objectContaining({ state: "ordered", dueOn: addDays(today, 3) }),
+        board: expect.objectContaining({ state: "ordered", dueOn: day(3) }),
       }),
     ]);
-    const canRun = await toolJson(planner, "productionPlan", { customerCode, board: "in_stock" });
-    expect(woNos(canRun)).toEqual([held.woNo, noBoard.woNo]);
+    const canRun = { customerCode, board: "in_stock" };
+    expect(await listed(planner, "productionPlan", canRun, "woNo")).toEqual([
+      held.woNo,
+      noBoard.woNo,
+    ]);
   });
 });
 
@@ -259,24 +238,16 @@ describe("the plan", () => {
   it("shows days over capacity and steps planned after the due date", async () => {
     const customerCode = await customer();
     const code = await machine();
+    const steps = (plannedOn: string) => [{ machine: code, plannedOn }];
     // Each step is half an hour's setup and an hour's run for two: 2.5 crew-hours.
     const jobs = [];
     for (let i = 0; i < 4; i++) {
-      jobs.push(
-        await job({ customerCode, dueOn: THU, steps: [{ machine: code, plannedOn: THU }] }),
-      );
+      jobs.push(await job({ customerCode, dueOn: THU, steps: steps(THU) }));
     }
-    const late = await job({
-      customerCode,
-      dueOn: THU,
-      steps: [{ machine: code, plannedOn: FRI }],
-    });
+    const late = await job({ customerCode, dueOn: THU, steps: steps(FRI) });
 
-    const plan = await toolJson(planner, "machineSchedule", {
-      machineCode: code,
-      from: TUE,
-      to: FRI,
-    });
+    const week = { machineCode: code, from: TUE, to: FRI };
+    const plan = await toolJson(planner, "machineSchedule", week);
     expect(plan.days).toEqual([
       expect.objectContaining({ day: TUE, plannedHours: 0, capacityHours: 9.5 }),
       expect.objectContaining({ day: WED, plannedHours: 0 }),
@@ -298,14 +269,14 @@ describe("the plan", () => {
     const customerCode = await customer();
     const code = await machine();
     const steps = (plannedOn: string) => [{ machine: code, plannedOn }];
-    const dueOn = addDays(today, 30);
+    const dueOn = day(30);
     const behind = await job({ customerCode, dueOn, steps: steps("1999-01-05") });
     const now = await job({ customerCode, dueOn, steps: steps(today), sheetPrinted: true });
-    const soon = await job({ customerCode, dueOn, steps: steps(addDays(today, 2)) });
-    await job({ customerCode, dueOn, steps: steps(addDays(today, 5)) });
+    const soon = await job({ customerCode, dueOn, steps: steps(day(2)) });
+    await job({ customerCode, dueOn, steps: steps(day(5)) });
 
     const schedule = await toolJson(planner, "machineSchedule", { machineCode: code });
-    expect(schedule).toMatchObject({ from: today, to: addDays(today, 2) });
+    expect(schedule).toMatchObject({ from: today, to: day(2) });
     expect(woNos(schedule.operations)).toEqual([now.woNo, soon.woNo]);
 
     const work = await toolJson(floor, "machineJobs", { machineCode: code });
@@ -352,11 +323,11 @@ describe("the production reports", () => {
       ...booking,
       goodQty: 50,
       scrapQty: 5,
-      bookedAt: new Date(`${addDays(today, -10)}T20:00:00Z`),
+      bookedAt: new Date(`${day(-10)}T20:00:00Z`),
     });
 
-    const report = await toolJson(planner, "productionReport", { machineCode: code });
-    expect(report).toEqual([
+    const mine = { machineCode: code };
+    expect(await toolJson(planner, "productionReport", mine)).toEqual([
       expect.objectContaining({
         day: today,
         woNo: made.woNo,
@@ -366,8 +337,7 @@ describe("the production reports", () => {
       }),
     ]);
 
-    const downtime = await toolJson(planner, "productionDowntime", { machineCode: code });
-    expect(downtime).toEqual([
+    expect(await toolJson(planner, "productionDowntime", mine)).toEqual([
       expect.objectContaining({
         reasonCode: "MACHINE",
         downHours: 0.5,
@@ -376,13 +346,10 @@ describe("the production reports", () => {
       }),
     ]);
 
-    const waste = await toolJson(planner, "productionWaste", { machineCode: code });
-    expect(waste.lines).toEqual([
-      expect.objectContaining({ reasonCode: "SETUP", scrapQty: 100, woNo: made.woNo }),
-    ]);
-    expect(waste.machines).toEqual([
-      expect.objectContaining({ machineCode: code, goodQty: 900, scrapQty: 100 }),
-    ]);
+    expect(await toolJson(planner, "productionWaste", mine)).toMatchObject({
+      lines: [{ reasonCode: "SETUP", scrapQty: 100, woNo: made.woNo }],
+      machines: [{ machineCode: code, goodQty: 900, scrapQty: 100 }],
+    });
   });
 });
 
@@ -414,23 +381,16 @@ describe("the planning write tools", () => {
 
   it("change a job's quantity, due date and notes, and nothing around it", async () => {
     const made = await planned({ plannedOn: TUE });
-    const changed = await toolJson(planner, "updateWorksOrder", {
-      woNo: made.woNo,
-      quantity: 1500,
-      dueOn: NEXT_TUE,
-      jobNotes: "ZZ split over two pallets",
-    });
+    const change = { quantity: 1500, dueOn: NEXT_TUE, jobNotes: "ZZ split over two pallets" };
+    const changed = await toolJson(planner, "updateWorksOrder", { woNo: made.woNo, ...change });
     expect(changed).toMatchObject({
-      quantity: 1500,
-      dueOn: NEXT_TUE,
-      jobNotes: "ZZ split over two pallets",
+      ...change,
       specialRequirements: "",
       operations: [{ plannedQty: 1500, plannedOn: TUE }],
     });
     await pool.query("UPDATE works_orders SET status = 'complete' WHERE wo_no = $1", [made.woNo]);
-    const closed = await callTool(planner, "updateWorksOrder", { woNo: made.woNo, quantity: 10 });
-    expect(closed.isError).toBe(true);
-    expect(closed.text).toMatch(/InvalidState: .*complete/);
+    const late = { woNo: made.woNo, quantity: 10 };
+    await refused(planner, "updateWorksOrder", late, /InvalidState: .*complete/);
   });
 
   it("are refused for staff who may only look", async () => {
@@ -441,11 +401,7 @@ describe("the planning write tools", () => {
       ["rescheduleArrears", { before: FRI, to: FRI, operationIds: [operationId] }],
       ["acceptPlanSuggestions", { operationIds: [made.steps[1]] }],
     ];
-    for (const [name, args] of calls) {
-      const answer = await callTool(floor, name, args);
-      expect(answer.isError, name).toBe(true);
-      expect(answer.text, name).toContain('"production.edit"');
-    }
+    for (const [name, args] of calls) await refused(floor, name, args, '"production.edit"');
     expect(await toolJson(planner, "getWorksOrder", { woNo: made.woNo })).toMatchObject({
       quantity: 1000,
       operations: [{ plannedOn: TUE }, { plannedOn: null }],

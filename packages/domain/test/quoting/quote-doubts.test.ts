@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { makeQuotingContext, quoteEngine } from "../../src/quoting/index.ts";
+import { quoteEngine } from "../../src/quoting/index.ts";
 import { isNamelessStep, saysChipboardButCorrugated } from "../../src/quoting/quote-doubts.ts";
+import { contextWith } from "./support.ts";
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-01");
+const ctx = contextWith();
 
 describe("a quote whose title and board disagree", () => {
   const box = quoteEngine("slotted").defaults(ctx);

@@ -1,36 +1,29 @@
 import { type DespatchDetail, lotUnitValue } from "@rl-one/domain";
-import { extractText, getDocumentProxy, getMeta } from "unpdf";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { getMeta } from "unpdf";
+import { describe, expect, it } from "vitest";
 import { bolsFileName, bolsTitle } from "@/components/despatch/bol-copy";
 import { bolPdfFile, draftBolPdfFile } from "@/components/despatch/pdf/bol-pdf-file";
 import { customsGaps } from "@/lib/customs";
 import * as fx from "../scripts/pdf/bol-fixtures.ts";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
-
-// Rendering a run of BOLs, fitted one by one, outlasts vitest's 5 s on a slow CI runner.
-vi.setConfig({ testTimeout: 30_000 });
+import { openPdf, pageTexts, setUpPdfTests } from "./support/pdf.ts";
 
 /**
  * The BOL PDFs (components/despatch/pdf/): a blind one names nothing of R&L Packaging's, a short
  * one is one page, a long one runs over numbered pages, and a draft is always one page.
  */
 
-beforeAll(() => {
-  registerNodePdfFonts();
-});
+setUpPdfTests();
 
-/** A PDF's text page by page, its metadata, as a reader would get them. */
-const read = async (blob: Blob) => {
-  const pdf = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
-  const { text } = await extractText(pdf, { mergePages: false });
-  const { info } = await getMeta(pdf);
-  return { pages: text.map((t) => t.replace(/\s+/g, " ").trim()), info };
-};
+/** A PDF's text page by page and its metadata, as a reader would get them. */
+const read = async (file: { readonly blob: Blob }) => ({
+  pages: await pageTexts(file),
+  info: (await getMeta(await openPdf(file))).info,
+});
 
 const bols = async (despatches: ReadonlyArray<DespatchDetail>) => {
   const file = await bolPdfFile(despatches, fx.company);
   if (file === null) throw new Error("Nothing to print");
-  return { ...file, ...(await read(file.blob)) };
+  return { ...file, ...(await read(file)) };
 };
 
 /** Anything that would tell the consignee who made the goods. */
@@ -207,7 +200,7 @@ describe("a draft BOL", () => {
   ] as const)("is one page, %s", async (_, draft) => {
     const file = await draftBolPdfFile(draft);
     expect(file.pageCount).toBe(1);
-    const { pages } = await read(file.blob);
+    const { pages } = await read(file);
     expect(pages[0]).toContain("Not a BOL");
     expect(pages[0]).toContain("Picked by");
   });

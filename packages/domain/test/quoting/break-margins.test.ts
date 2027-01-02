@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteTypeId } from "../../src/Quote.ts";
-import { DEFAULT_SETTINGS, makeQuotingContext } from "../../src/quoting/common.ts";
 import { QUOTE_ENGINES, quoteEngine, runQuote } from "../../src/quoting/index.ts";
 import type { BaseInputs } from "../../src/quoting/types.ts";
+import { contextWith } from "./support.ts";
 
 // Made-up default rates, no price books: every board is priced by a typed $/MSF.
-const ctx = makeQuotingContext({ settings: DEFAULT_SETTINGS, rates: {}, books: [] }, "2026-12-12");
+const ctx = contextWith({}, "2026-12-12");
 
 /** A quote of each type that prices from the defaults. */
 const inputsOf = (id: QuoteTypeId): BaseInputs => {

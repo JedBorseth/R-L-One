@@ -1,51 +1,50 @@
 import { describe, expect, it } from "vitest";
-import type { QuoteTypeId } from "../../src/Quote.ts";
+import type { PriceBook, PriceBookBody, QuoteTypeId } from "../../src/Quote.ts";
 import {
   customRates,
-  makeQuotingContext,
   otherWayBreak,
   otherWayRun,
   perPalletOfResult,
   priceBreaks,
   quoteBoards,
   quoteEngine,
-  quoteEngines,
   roundUnitPrice,
   runQuote,
   unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
+import {
+  boardSpec,
+  contextWith,
+  LAMINATED,
+  priceBook,
+  priceGrade,
+  QUOTE_TYPES,
+  qty,
+} from "./support.ts";
 
 /** Options a quote type takes that the others take too (made-up books and rates). */
 
-const book = (tiers: ReadonlyArray<{ key: string; label: string; minMsf: number }>) => ({
-  code: "zz",
-  name: "ZZ book",
-  supplierCode: null,
-  currency: "CAD",
-  effectiveDate: null,
-  active: true,
-  body: {
-    source: "ZZ",
-    tiers,
-    grades: [
-      {
-        id: "g",
-        key: "ECT32",
-        label: "ECT32",
-        wall: "SW",
-        flutes: ["B", "C", "E"],
-        liner: "kraft",
-        top: "35",
-        mediums: 1,
-        prices: tiers.map((_, i) => 200 - 20 * i),
-      },
-    ],
-    adders: [],
-    surcharges: [],
-    sizeAdders: [],
-    setup: tiers[0]?.minMsf === 0 ? [{ maxMsf: 5, amount: 90 }] : [],
-  },
-});
+const book = (
+  tiers: ReadonlyArray<{ key: string; label: string; minMsf: number }>,
+  over: Partial<PriceBookBody> = {},
+  named: object = {},
+) =>
+  priceBook(
+    {
+      tiers,
+      grades: [
+        priceGrade(
+          tiers.map((_, i) => 200 - 20 * i),
+          { flutes: ["B", "C", "E"], top: "35" },
+        ),
+      ],
+      setup: tiers[0]?.minMsf === 0 ? [{ label: "Small order", amount: 90 }] : [],
+      ...over,
+    },
+    named,
+  );
+const FROM_5 = [{ key: "b", label: "5+", minMsf: 5 }];
+const ANY_SIZE = [{ key: "a", label: "all", minMsf: 0 }];
 const boxRates = {
   machines: [
     { key: "rotary", wages: 120, setupHrs: 0.5, pcsPerHr: 1000 },
@@ -54,8 +53,8 @@ const boxRates = {
     { key: "gluing", wages: 60, setupHrs: 0.5, pcsPerHr: 1000 },
   ],
 };
-const contextOf = (books: ReadonlyArray<unknown>, settings: object = {}) =>
-  makeQuotingContext({ settings, rates: { boxes: boxRates }, books: books as never }, "2026-12-01");
+const contextOf = (books: ReadonlyArray<PriceBook>, settings = {}) =>
+  contextWith({ settings, rates: { boxes: boxRates }, books });
 const ctx = contextOf([
   book([
     { key: "a", label: "<5", minMsf: 0 },
@@ -63,21 +62,14 @@ const ctx = contextOf([
     { key: "c", label: "25+", minMsf: 25 },
   ]),
 ]);
-const board = {
-  wall: "SW",
-  flute: "C",
-  grade: "ECT32",
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
-} as const;
+const board = boardSpec();
 
 // biome-ignore lint/suspicious/noExplicitAny: reads into each type's own inputs.
 type AnyInputs = any;
-/** Each type at `qty`, bought on the made-up board where it buys any. */
-const job = (type: QuoteTypeId, qty: ReadonlyArray<number>, at = ctx): AnyInputs => {
+/** Each type at `pieces`, bought on the made-up board where it buys any. */
+const job = (type: QuoteTypeId, pieces: ReadonlyArray<number>, at = ctx): AnyInputs => {
   const d = quoteEngine(type).defaults(at) as AnyInputs;
-  const common = { ...d, columns: { mode: "qty", values: qty } };
+  const common = { ...d, columns: qty(...pieces) };
   switch (type) {
     case "lamination":
       return { ...common, outer: { ...d.outer, board }, inner: { ...d.inner, board } };
@@ -98,10 +90,22 @@ const job = (type: QuoteTypeId, qty: ReadonlyArray<number>, at = ctx): AnyInputs
       return { ...common, board };
   }
 };
-const col = (type: QuoteTypeId, inputs: AnyInputs, at = ctx, i = 0) => {
-  const run = runQuote(type, inputs, at);
-  return run.result.columns[i]!;
-};
+const col = (type: QuoteTypeId, inputs: AnyInputs, at = ctx, i = 0) =>
+  runQuote(type, inputs, at).result.columns[i]!;
+
+/** Every type that buys board. */
+const buys = [
+  "slotted",
+  "pad",
+  "tray",
+  "wrap",
+  "specialty",
+  "diecut",
+  "partition",
+  "lamination",
+  "custom_lamination",
+  "custom",
+] as const;
 
 describe("a small run's board price", () => {
   const pad = (at = ctx, more: object = {}) =>
@@ -118,7 +122,7 @@ describe("a small run's board price", () => {
     expect(v.boardRule).toMatch(/small-order price \+ \$90\.00 set-up/);
   });
   it("is the 5 MSF price raised by the rates' percentage when the book has none", () => {
-    const from5 = contextOf([book([{ key: "b", label: "5+", minMsf: 5 }])]);
+    const from5 = contextOf([book(FROM_5)]);
     const v = pad(from5);
     expect(v.perMSF).toBeCloseTo(240, 9);
     expect(v.boardRule).toMatch(/× 1\.2/);
@@ -129,13 +133,11 @@ describe("a small run's board price", () => {
 });
 
 describe("the supplier's insert charge", () => {
-  const charging = (currency = "CAD", insertCharge = { pct: 5, min: 25 }, tier = {}) => {
-    const b = book([{ key: "a", label: "all", minMsf: 0, ...tier }]);
-    return contextOf([{ ...b, currency, body: { ...b.body, setup: [], insertCharge } }], {
+  const charging = (currency = "CAD", insertCharge = { pct: 5, min: 25 }, tiers = ANY_SIZE) =>
+    contextOf([book(tiers, { setup: [], insertCharge }, { currency })], {
       fxAuto: false,
       fxUSDCAD: 1.5,
     });
-  };
   /** The inputs with the tick on every board they buy. */
   const ticked = (v: AnyInputs): AnyInputs =>
     Array.isArray(v)
@@ -150,41 +152,27 @@ describe("the supplier's insert charge", () => {
             ]),
           )
         : v;
-  const buys = [
-    "slotted",
-    "pad",
-    "tray",
-    "wrap",
-    "specialty",
-    "diecut",
-    "partition",
-    "lamination",
-    "custom_lamination",
-    "custom",
-  ] as const;
   /** Every insert charge row, for the whole order. */
   const charged = (type: QuoteTypeId, c: ReturnType<typeof col>) =>
     Object.entries(c.values)
       .filter(([k]) => /insert/i.test(k))
       .map(([, v]) => Number(v) * (type === "custom" ? 1 : c.qty));
 
-  it("is added once an order for each board that ticks it, on every type that buys board", () => {
+  it.each(buys)("is added once an order for each board that ticks it: %s", (type) => {
     const at = charging("CAD", { pct: 0, min: 40 });
-    for (const type of buys) {
-      const off = job(type, [2000], at);
-      const run = runQuote(type, ticked(off), at);
-      const [plain, on] = [col(type, off, at), run.result.columns[0]!];
-      const each = charged(type, on);
-      expect(charged(type, plain), type).toEqual([]);
-      expect(each.length, type).toBe(quoteBoards(type, run.inputs).length);
-      for (const c of each) expect(c, type).toBeCloseTo(40, 6);
-      // Custom rounds its cost a unit to four places.
-      expect((on.costPerPc - plain.costPerPc) * 2000, type).toBeCloseTo(40 * each.length, 0);
-      expect(on.pricePerPc, type).toBeGreaterThan(plain.pricePerPc);
-      const labels = run.result.rows.filter((r) => /insert charge/i.test(r.label));
-      expect(labels.length, type).toBe(each.length);
-      for (const r of labels) expect(on.values[r.key], type).toBeGreaterThan(0);
-    }
+    const off = job(type, [2000], at);
+    const run = runQuote(type, ticked(off), at);
+    const [plain, on] = [col(type, off, at), run.result.columns[0]!];
+    const each = charged(type, on);
+    expect(charged(type, plain)).toEqual([]);
+    expect(each.length).toBe(quoteBoards(type, run.inputs).length);
+    for (const c of each) expect(c).toBeCloseTo(40, 6);
+    // Custom rounds its cost a unit to four places.
+    expect((on.costPerPc - plain.costPerPc) * 2000).toBeCloseTo(40 * each.length, 0);
+    expect(on.pricePerPc).toBeGreaterThan(plain.pricePerPc);
+    const labels = run.result.rows.filter((r) => /insert charge/i.test(r.label));
+    expect(labels.length).toBe(each.length);
+    for (const r of labels) expect(on.values[r.key]).toBeGreaterThan(0);
   });
   it("is the book's % of the board's cost, or its minimum when that is more", () => {
     const at = charging();
@@ -204,23 +192,18 @@ describe("the supplier's insert charge", () => {
     const at = charging();
     const typed = ticked({ ...job("pad", [2000], at), msfOverride: 300 });
     expect(col("pad", typed, at).values.insertCharge).toBeUndefined();
-    const from5 = charging("CAD", { pct: 5, min: 25 }, { key: "b", label: "5+", minMsf: 5 });
+    const from5 = charging("CAD", { pct: 5, min: 25 }, FROM_5);
     const small = col("pad", { ...ticked(job("pad", [100], from5)), L: 24, W: 24 }, from5).values;
     expect(small.boardRule).toMatch(/× 1\.2/);
   });
   it("counts when Auto picks a supplier", () => {
-    const cheap = {
-      ...book([{ key: "a", label: "all", minMsf: 0 }]),
-      code: "zc",
-      name: "ZZ cheap",
-    };
-    const dear = { ...cheap, code: "zd", name: "ZZ dear" };
     const at = contextOf([
-      { ...cheap, body: { ...cheap.body, setup: [], insertCharge: { pct: 0, min: 5000 } } },
-      {
-        ...dear,
-        body: { ...dear.body, setup: [], grades: [{ ...cheap.body.grades[0], prices: [210] }] },
-      },
+      book(ANY_SIZE, { setup: [], insertCharge: { pct: 0, min: 5000 } }, { code: "zc" }),
+      book(
+        ANY_SIZE,
+        { setup: [], grades: [priceGrade([210], { flutes: ["B", "C", "E"], top: "35" })] },
+        { code: "zd" },
+      ),
     ]);
     expect(at.board.resolve(board, 10).bookCode).toBe("zc");
     expect(at.board.resolve({ ...board, insertCharge: true }, 10).bookCode).toBe("zd");
@@ -228,39 +211,31 @@ describe("the supplier's insert charge", () => {
 });
 
 describe("the customer supplies the board", () => {
-  it("leaves the board out of the price on every type that buys it, and off the item", () => {
-    const cases: ReadonlyArray<readonly [QuoteTypeId, (i: AnyInputs) => AnyInputs]> = [
-      ...(["slotted", "pad", "tray", "wrap", "specialty", "diecut", "partition"] as const).map(
-        (t) => [t, (i: AnyInputs) => ({ ...i, boardSupplied: true })] as const,
-      ),
-      [
-        "lamination",
-        (i) => ({
-          ...i,
-          outer: { ...i.outer, boardSupplied: true },
-          inner: { ...i.inner, boardSupplied: true },
-        }),
-      ],
-      [
-        "custom_lamination",
-        (i) => ({ ...i, layers: i.layers.map((l: AnyInputs) => ({ ...l, boardSupplied: true })) }),
-      ],
-    ];
-    const none = contextOf([]);
-    for (const [type, supplied] of cases) {
+  const supplied = (type: QuoteTypeId, i: AnyInputs): AnyInputs => {
+    if (type === "lamination")
+      return {
+        ...i,
+        outer: { ...i.outer, boardSupplied: true },
+        inner: { ...i.inner, boardSupplied: true },
+      };
+    if (type === "custom_lamination")
+      return { ...i, layers: i.layers.map((l: AnyInputs) => ({ ...l, boardSupplied: true })) };
+    return { ...i, boardSupplied: true };
+  };
+  it.each(buys.filter((type) => type !== "custom"))(
+    "leaves the board out of the price, and off the item: %s",
+    (type) => {
+      const none = contextOf([]);
       const bought = job(type, [2000]);
-      const theirs = supplied(bought);
-      expect(col(type, theirs).pricePerPc, type).toBeLessThan(col(type, bought).pricePerPc);
-      expect(col(type, theirs).pricePerPc, type).toBeGreaterThan(0);
+      const theirs = col(type, supplied(type, bought)).pricePerPc;
+      expect(theirs).toBeLessThan(col(type, bought).pricePerPc);
+      expect(theirs).toBeGreaterThan(0);
       // No book prices the board here, and none has to.
-      const run = runQuote(type, supplied(job(type, [2000], none)), none);
-      expect(unpricedBoardMessage(run.result), type).toBeNull();
-      expect(
-        quoteEngine(type).toSpec(run.inputs, run.result.columns[0]!, none).board,
-        type,
-      ).toBeNull();
-    }
-  });
+      const run = runQuote(type, supplied(type, job(type, [2000], none)), none);
+      expect(unpricedBoardMessage(run.result)).toBeNull();
+      expect(quoteEngine(type).toSpec(run.inputs, run.result.columns[0]!, none).board).toBeNull();
+    },
+  );
   it("prices a partition at its labour-only price: the full price less the material", () => {
     const full = col("partition", job("partition", [2000]));
     const labour = col("partition", { ...job("partition", [2000]), boardSupplied: true });
@@ -288,29 +263,27 @@ describe("a product joined from two sheets", () => {
 });
 
 describe("breaks by MSF", () => {
-  it("take the bands from Setup on the types of several boards, and enough units to reach each", () => {
-    const at = contextOf([book([{ key: "a", label: "all", minMsf: 0 }])], { msfBands: [30, 8] });
-    for (const id of ["lamination", "custom_lamination", "custom"] as const) {
+  it.each(["lamination", "custom_lamination", "custom"] as const)(
+    "take the bands from Setup, and enough units to reach each: %s",
+    (id) => {
+      const at = contextOf([book(ANY_SIZE)], { msfBands: [30, 8] });
       const run = runQuote(id, { ...job(id, [1], at), columns: { mode: "sqft" } }, at);
       const bands = run.result.columns.filter((c) => c.key !== "small");
-      expect(
-        bands.map((c) => c.sqft),
-        id,
-      ).toEqual([8000, 30000]);
+      expect(bands.map((c) => c.sqft)).toEqual([8000, 30000]);
       for (const c of bands) {
-        const [least, fewer] = [c.qty, c.qty - 1].map((qty) => {
-          const i = { ...run.inputs, columns: { mode: "qty", values: [qty] } };
+        const [least, fewer] = [c.qty, c.qty - 1].map((pieces) => {
+          const i = { ...run.inputs, columns: qty(pieces) };
           const x = col(id, i, at);
           const boards = Object.entries(x.values).flatMap(([k, v]) =>
             /Msf$/.test(k) ? [Number(v)] : [],
           );
           return Math.max(...boards, Number(x.msf)) * 1000;
         });
-        expect(least, `${id} ${c.label}`).toBeGreaterThanOrEqual(c.sqft! - 0.01);
-        expect(fewer, `${id} ${c.label}`).toBeLessThan(c.sqft!);
+        expect(least, c.label).toBeGreaterThanOrEqual(c.sqft! - 0.01);
+        expect(fewer, c.label).toBeLessThan(c.sqft!);
       }
-    }
-  });
+    },
+  );
   it("start at the company's bands on a quote that is priced by them", () => {
     const run = runQuote("specialty", quoteEngine("specialty").defaults(ctx), ctx);
     expect(run.result.columns.map((c) => c.key)).toEqual([
@@ -349,107 +322,72 @@ describe("a die cutting process for each break", () => {
     up: 2,
     die: { cost: 900, number: "" },
   };
-  const dieCut: ReadonlyArray<readonly [QuoteTypeId, (i: AnyInputs) => AnyInputs, string]> = [
-    [
-      "diecut",
-      (i) => ({ ...i, dcMachine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } }),
-      "m_flatbed",
-    ],
-    [
-      "lamination",
-      (i) => ({
-        ...i,
-        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } },
-      }),
-      "dcRun",
-    ],
-    [
-      "custom_lamination",
-      (i) => ({
-        ...i,
-        dieCut: { machine: "flatbed", stripDiff: 2, die: { cost: 300, number: "" } },
-      }),
-      "dcRun",
-    ],
-    [
-      "partition",
-      (i) => ({ ...i, dcMachine: "flatbed", strip: true, stripDiff: 2, dieCost: 300 }),
-      "diecutPc",
-    ],
+  const die = { cost: 300, number: "" };
+  const laminated = { dieCut: { machine: "flatbed", stripDiff: 2, die } };
+  const dieCut: ReadonlyArray<readonly [QuoteTypeId, object]> = [
+    ["diecut", { dcMachine: "flatbed", stripDiff: 2, die }],
+    ["lamination", laminated],
+    ["custom_lamination", laminated],
+    ["partition", { dcMachine: "flatbed", strip: true, stripDiff: 2, dieCost: 300 }],
   ];
-  it("prices each break as the whole quote on its process, on every die cut type", () => {
-    for (const [type, on] of dieCut) {
-      const own = on(job(type, [1000, 10000]));
-      const run = runQuote(type, { ...own, dieProcesses: [rotary] }, ctx);
-      const [low, high] = run.result.columns;
-      expect(low!.pricePerPc, type).toBeCloseTo(col(type, own).pricePerPc, 9);
-      expect(high!.pricePerPc, type).not.toBeCloseTo(col(type, own, ctx, 1).pricePerPc, 4);
+  it.each(dieCut)("prices each break as the whole quote on its process: %s", (type, on) => {
+    const own = { ...job(type, [1000, 10000]), ...on };
+    const run = runQuote(type, { ...own, dieProcesses: [rotary] }, ctx);
+    const [low, high] = run.result.columns;
+    expect(low!.pricePerPc).toBeCloseTo(col(type, own).pricePerPc, 9);
+    expect(high!.pricePerPc).not.toBeCloseTo(col(type, own, ctx, 1).pricePerPc, 4);
+    expect(run.result.columns.map((c) => c.values.dieProcess)).toEqual(["Quote's own", "Rotary"]);
+    // Each process's die is charged to the breaks that take it.
+    expect(run.result.oneTime.map((c) => [c.amount, c.quantities])).toEqual([
+      [300, [1000]],
+      [900, [10000]],
+    ]);
+    // Every row of the table has a value on the breaks it is for.
+    for (const r of run.result.rows) {
       expect(
-        run.result.columns.map((c) => c.values.dieProcess),
-        type,
-      ).toEqual(["Quote's own", "Rotary"]);
-      // Each process's die is charged to the breaks that take it.
-      expect(
-        run.result.oneTime.map((c) => [c.amount, c.quantities]),
-        type,
-      ).toEqual([
-        [300, [1000]],
-        [900, [10000]],
-      ]);
-      // Every row of the table has a value on the breaks it is for.
-      for (const r of run.result.rows) {
-        expect(
-          run.result.columns.some((c) => c.values[r.key] != null),
-          `${type} ${r.key}`,
-        ).toBe(true);
-      }
-      const engine = quoteEngine(type);
-      const steps = (i: 0 | 1) =>
-        engine
-          .toSpec(run.inputs, run.result.columns[i]!, ctx)
-          .route.map((s) => s.machineKey)
-          .filter((k) => k === "flatbed" || k === "rotary");
-      expect(new Set(steps(0)), type).toEqual(new Set(["flatbed"]));
-      expect(new Set(steps(1)), type).toEqual(new Set(["rotary"]));
+        run.result.columns.some((c) => c.values[r.key] != null),
+        r.key,
+      ).toBe(true);
     }
+    const engine = quoteEngine(type);
+    const steps = (i: 0 | 1) =>
+      engine
+        .toSpec(run.inputs, run.result.columns[i]!, ctx)
+        .route.map((s) => s.machineKey)
+        .filter((k) => k === "flatbed" || k === "rotary");
+    expect(new Set(steps(0))).toEqual(new Set(["flatbed"]));
+    expect(new Set(steps(1))).toEqual(new Set(["rotary"]));
   });
 });
 
 describe("gluing the joint of a laminated quote", () => {
-  it("costs the gluer at its difficulty, and puts it on the route", () => {
-    for (const type of ["lamination", "custom_lamination"] as const) {
-      const plain = { ...job(type, [1000]), gluing: undefined };
-      const glued = { ...plain, gluing: { difficulty: 2 } };
-      const [a, b] = [col(type, plain), col(type, glued)];
-      const made = Number(a.values.made);
-      // Two passes' worth at the gluer's $ a piece, and its set-up once.
-      expect(b.costPerPc - a.costPerPc, type).toBeCloseTo(
-        Number(b.values.glueSetup) + Number(b.values.glueRun),
-        9,
-      );
-      expect(b.labourHrs - a.labourHrs, type).toBeCloseTo(0.5 + (made * 2) / 1000, 6);
-      const draft = quoteEngine(type).toSpec(glued, b, ctx);
-      expect(draft.closure, type).toBe("glue");
-      expect(draft.route.at(-1)?.machineKey, type).toBe("gluing");
-    }
+  it.each(LAMINATED)("costs the gluer at its difficulty, and puts it on the route: %s", (type) => {
+    const plain = { ...job(type, [1000]), gluing: undefined };
+    const glued = { ...plain, gluing: { difficulty: 2 } };
+    const [a, b] = [col(type, plain), col(type, glued)];
+    const made = Number(a.values.made);
+    // Two passes' worth at the gluer's $ a piece, and its set-up once.
+    expect(b.costPerPc - a.costPerPc).toBeCloseTo(
+      Number(b.values.glueSetup) + Number(b.values.glueRun),
+      9,
+    );
+    expect(b.labourHrs - a.labourHrs).toBeCloseTo(0.5 + (made * 2) / 1000, 6);
+    const draft = quoteEngine(type).toSpec(glued, b, ctx);
+    expect(draft.closure).toBe("glue");
+    expect(draft.route.at(-1)?.machineKey).toBe("gluing");
   });
 });
 
 describe("a target $ an hour", () => {
-  it("shows what every type earns an hour, and prices to a target", () => {
-    for (const { id } of quoteEngines()) {
-      const inputs = job(id, [2000]);
-      const was = col(id, inputs);
-      const rate = Number(was.values.perHour);
-      expect(rate, id).toBeGreaterThan(0);
-      // Priced at the rate it already earns, the price does not move.
-      expect(col(id, { ...inputs, targetHourly: rate }).pricePerPc, id).toBeCloseTo(
-        was.pricePerPc,
-        6,
-      );
-      const more = col(id, { ...inputs, targetHourly: rate + 60 });
-      expect((more.pricePerPc - was.pricePerPc) * 2000, id).toBeCloseTo(60 * was.labourHrs, 3);
-    }
+  it.each(QUOTE_TYPES)("shows what it earns an hour, and prices to a target: %s", (id) => {
+    const inputs = job(id, [2000]);
+    const was = col(id, inputs);
+    const rate = Number(was.values.perHour);
+    expect(rate).toBeGreaterThan(0);
+    // Priced at the rate it already earns, the price does not move.
+    expect(col(id, { ...inputs, targetHourly: rate }).pricePerPc).toBeCloseTo(was.pricePerPc, 6);
+    const more = col(id, { ...inputs, targetHourly: rate + 60 });
+    expect((more.pricePerPc - was.pricePerPc) * 2000).toBeCloseTo(60 * was.labourHrs, 3);
   });
 });
 
@@ -505,22 +443,20 @@ describe("freight from the zone rate card", () => {
       { fromPallets: 4, standard: 30, heavy: null, rush: null },
     ],
   };
-  it("gives every quote type a delivered price and leaves its unit price alone", () => {
-    for (const { id } of quoteEngines()) {
-      const base = { ...job(id, [1000]), piecesPerPallet: 500 };
-      const was = runQuote(id, base, ctx).result;
-      const { result, inputs } = runQuote(id, { ...base, zoneFreight }, ctx);
-      const perPallet = perPalletOfResult(result);
-      expect(perPallet, id).toBeGreaterThan(0);
-      const pallets = Math.ceil(1000 / perPallet!);
-      const freight = Math.max(90, pallets * (pallets >= 4 ? 30 : 40)) * 1.1;
-      expect(result.columns[0]!.pricePerPc, id).toBe(was.columns[0]!.pricePerPc);
-      expect(result.columns[0]!.values.zoneFreight, id).toBeCloseTo(freight, 2);
-      const [b] = priceBreaks(result, {});
-      expect(b!.deliveredUnitPrice! - b!.unitPrice!, id).toBeCloseTo(freight / 1000, 2);
-      // Reads back as it was saved.
-      expect(runQuote(id, inputs, ctx).inputs, id).toEqual(inputs);
-    }
+  it.each(QUOTE_TYPES)("gives a delivered price and leaves the unit price alone: %s", (id) => {
+    const base = { ...job(id, [1000]), piecesPerPallet: 500 };
+    const was = runQuote(id, base, ctx).result;
+    const { result, inputs } = runQuote(id, { ...base, zoneFreight }, ctx);
+    const perPallet = perPalletOfResult(result);
+    expect(perPallet).toBeGreaterThan(0);
+    const pallets = Math.ceil(1000 / perPallet!);
+    const freight = Math.max(90, pallets * (pallets >= 4 ? 30 : 40)) * 1.1;
+    expect(result.columns[0]!.pricePerPc).toBe(was.columns[0]!.pricePerPc);
+    expect(result.columns[0]!.values.zoneFreight).toBeCloseTo(freight, 2);
+    const [b] = priceBreaks(result, {});
+    expect(b!.deliveredUnitPrice! - b!.unitPrice!).toBeCloseTo(freight / 1000, 2);
+    // Reads back as it was saved.
+    expect(runQuote(id, inputs, ctx).inputs).toEqual(inputs);
   });
   it("gives way to freight typed on the quote, and says what it needs", () => {
     const box = job("slotted", [1000]) as AnyInputs & { freight: object };

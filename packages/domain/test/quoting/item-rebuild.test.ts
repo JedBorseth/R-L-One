@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BoardPricer } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
 import {
   cellsNamed,
@@ -13,46 +11,22 @@ import type { BoxesInputs } from "../../src/quoting/types/boxes/inputs.ts";
 import type { CustomInputs } from "../../src/quoting/types/custom.ts";
 import type { PartitionInputs } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
+import { contextOn, noBoard, plainItem } from "./support.ts";
 
 /** What a quote is filled in with from an old item: made-up items on the placeholder rates. */
 
-const ctx: QuotingContext = {
-  settings: DEFAULT_SETTINGS,
-  savedRates: () => undefined,
-  board: {
-    books: [],
-    resolve: () => {
-      throw new Error("not priced here");
-    },
-    compare: () => [],
-    label: () => "",
-    grades: () => [],
-    flutes: () => [],
-    upgrades: () => [],
-  } as unknown as BoardPricer,
-  today: "2026-12-30",
-};
+const ctx = contextOn(noBoard);
 
 const facts = (patch: Partial<ItemRebuildFacts>): ItemRebuildFacts => ({
-  blankLayout: "rsc",
-  dimsMode: "calculated",
+  ...plainItem,
   lengthIn: 3,
   widthIn: 3,
   depthIn: 10,
   glueFlapIn: 0,
   blankWidthIn: 3,
   blankLengthIn: 3,
-  fluteCode: "C",
   grade: "ECT32 C",
   gradeFlute: "C",
-  bookCode: null,
-  printed: false,
-  colours: 0,
-  dieRef: "",
-  numberUp: 1,
-  sheetWidthIn: 0,
-  sheetLengthIn: 0,
-  routeMachineCodes: [],
   quantities: [2000, 1000, 1000],
   words: [],
   description: "ZZ partition",
@@ -68,11 +42,17 @@ const facts = (patch: Partial<ItemRebuildFacts>): ItemRebuildFacts => ({
   bundleQty: 0,
   ...patch,
 });
-
-const partition = (patch: Partial<ItemRebuildFacts>) => {
-  const { inputs, notes } = seedItemRebuild("partition", facts(patch), QUOTE_ENGINES, ctx);
-  return { inputs: inputs as unknown as PartitionInputs, notes: notes.join("\n") };
+/** What a quote of `type` is filled in with from such an item. */
+const seeded = <I>(
+  type: Parameters<typeof seedItemRebuild>[0],
+  patch: Partial<ItemRebuildFacts>,
+  at: QuotingContext = ctx,
+) => {
+  const { inputs, notes } = seedItemRebuild(type, facts(patch), QUOTE_ENGINES, at);
+  return { inputs: inputs as unknown as I, notes: notes.join("\n") };
 };
+const partition = (patch: Partial<ItemRebuildFacts>) => seeded<PartitionInputs>("partition", patch);
+const ZZ_TRAY = { description: "ZZ tray", dieCut: true, blankWidthIn: 20, blankLengthIn: 30 };
 
 describe("cellsNamed", () => {
   it.each([
@@ -215,42 +195,27 @@ describe("a partition's quote from an old item", () => {
 
 describe("a die cut's quote from an old item with only a guillotine step", () => {
   it("starts on a die cutter and asks for it to be checked", () => {
-    const { inputs, notes } = seedItemRebuild(
-      "diecut",
-      facts({
-        description: "ZZ tray",
-        dieCut: true,
-        blankWidthIn: 20,
-        blankLengthIn: 30,
-        routeMachineCodes: ["ZZSLIT"],
-        palletQty: 400,
-        handHoles: true,
-      }),
-      QUOTE_ENGINES,
-      ctx,
-    );
-    expect(inputs).toMatchObject({ L: 30, W: 20, dcMachine: "rotary" });
-    expect((inputs as unknown as { freight: { perPallet: number } }).freight.perPallet).toBe(400);
-    expect(notes.join("\n")).toContain("names no machine this quote prices");
-    expect(notes.join("\n")).toContain("hand holes");
+    const { inputs, notes } = seeded<BoxesInputs>("diecut", {
+      ...ZZ_TRAY,
+      routeMachineCodes: ["ZZSLIT"],
+      palletQty: 400,
+      handHoles: true,
+    });
+    expect(inputs).toMatchObject({
+      L: 30,
+      W: 20,
+      dcMachine: "rotary",
+      freight: { perPallet: 400 },
+    });
+    expect(notes).toContain("names no machine this quote prices");
+    expect(notes).toContain("hand holes");
   });
 });
 
 describe("the board of an old item", () => {
   const tray = (patch: Partial<ItemRebuildFacts>) => {
-    const { inputs, notes } = seedItemRebuild(
-      "diecut",
-      facts({
-        description: "ZZ tray",
-        dieCut: true,
-        blankWidthIn: 20,
-        blankLengthIn: 30,
-        ...patch,
-      }),
-      QUOTE_ENGINES,
-      ctx,
-    );
-    return { board: (inputs as unknown as BoxesInputs).board, notes: notes.join("\n") };
+    const { inputs, notes } = seeded<BoxesInputs>("diecut", { ...ZZ_TRAY, ...patch });
+    return { board: inputs.board, notes };
   };
 
   it("takes the flute from the board, not the style, and says when they disagree", () => {
@@ -280,8 +245,7 @@ describe("the board of an old item", () => {
     expect(board).toMatchObject({ grade: "ECT32", flute: "C" });
     expect(notes).toContain('"ECT 44 C WRA"');
     expect(notes).toContain("C flute 32 ECT is filled in and is not the item's");
-    const custom = seedItemRebuild("custom", facts({ grade: "ZZ SBS" }), QUOTE_ENGINES, ctx);
-    expect(custom.notes.join("\n")).toContain('"ZZ SBS"');
+    expect(seeded("custom", { grade: "ZZ SBS" }).notes).toContain('"ZZ SBS"');
   });
 
   it("gives a Custom quote the item's own machines and style", () => {

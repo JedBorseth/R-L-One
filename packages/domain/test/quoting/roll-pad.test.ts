@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   atTodaysRates,
   type BoxesInputs,
-  makeQuotingContext,
   type PadRollStock,
   padOffRoll,
   padOnRollStock,
@@ -10,53 +9,37 @@ import {
   quoteBoards,
   quoteEngine,
   rollThicknessIn,
-  runQuote,
   type SheeterChip,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty, quotesOn } from "./support.ts";
 
 /** Pads cut from a roll (docs/quoting.md, "Pads from a roll"). Every rate here is made up. */
 
 const chip = (ton = 1000): SheeterChip => ({ label: "ZZ 40pt chip", weight: 100, ton });
-const setup = (ton?: number, boxes: Record<string, unknown> = {}) =>
-  makeQuotingContext(
-    {
-      settings: { oversPct: 0 },
-      rates: {
-        sheeter: { chips: [chip(ton)] },
-        partition: { rollWidths: [36, 42, 48], maxSheetL: 80 },
-        boxes: { wasteNormal: 1.05, wasteSmall: 1.2, smallSqft: 5000, dcTrim: 1, ...boxes },
-      },
-      books: [],
+const setup = (ton?: number) =>
+  contextWith({
+    settings: { oversPct: 0 },
+    rates: {
+      sheeter: { chips: [chip(ton)] },
+      partition: { rollWidths: [36, 42, 48], maxSheetL: 80 },
+      boxes: { wasteNormal: 1.05, wasteSmall: 1.2, smallSqft: 5000, dcTrim: 1 },
     },
-    "2026-12-01",
-  );
+  });
 const ctx = setup();
 const pad = quoteEngine("pad");
 
 const quote = (
   patch: Partial<BoxesInputs> = {},
   stock: Partial<PadRollStock> = {},
-  at = ctx,
 ): BoxesInputs => {
-  const on = padOnRollStock(pad.defaults(at) as BoxesInputs, chip());
-  return pad.normalize(
-    {
-      ...on,
-      L: 11,
-      W: 12,
-      gpPct: 0,
-      columns: { mode: "qty", values: [20000] },
-      ...patch,
-      rollStock: { ...on.rollStock, ...stock },
-    },
-    at,
-  ) as BoxesInputs;
+  const on = padOnRollStock(pad.defaults(ctx) as BoxesInputs, chip());
+  const sized = { L: 11, W: 12, gpPct: 0, columns: qty(20000), ...patch };
+  const rollStock = { ...on.rollStock, ...stock };
+  return pad.normalize({ ...on, ...sized, rollStock }, ctx) as BoxesInputs;
 };
-const first = (inputs: BoxesInputs, at = ctx) => runQuote("pad", inputs, at).result.columns[0]!;
-const spec = (inputs: BoxesInputs, at = ctx) => {
-  const run = runQuote("pad", inputs, at);
-  return pad.toSpec(run.inputs, run.result.columns[0]!, at);
-};
+const { run, first: firstOf, draft } = quotesOn(ctx);
+const first = (inputs: BoxesInputs) => firstOf("pad", inputs);
+const spec = (inputs: BoxesInputs) => draft("pad", inputs);
 
 describe("how pads lie on a roll", () => {
   const sheeted = {
@@ -148,18 +131,18 @@ describe("a pad quoted from a roll", () => {
       { dcMachine: "rotary", die: { cost: 400, number: "" } },
       { cut: "die", rollW: 48, numberOut: 4 },
     );
-    const { result } = runQuote("pad", inputs, ctx);
+    const { result } = run("pad", inputs);
     const c = result.columns[0]!;
     const sheeted = first(quote());
     // A sheeter run is 4 pads instead of 1.
     expect(c.values.m_sheeter).toBeCloseTo(Number(sheeted.values.m_sheeter) / 4, 9);
     expect(Number(c.values.m_rotary)).toBeGreaterThan(0);
     expect(result.oneTime.map((x) => [x.kind, x.amount])).toEqual([["die", 400]]);
-    expect(runQuote("pad", quote({ die: inputs.die }), ctx).result.oneTime).toEqual([]);
+    expect(run("pad", quote({ die: inputs.die })).result.oneTime).toEqual([]);
   });
 
   it("charges a small run the small-run waste and handling", () => {
-    const c = first(quote({ columns: { mode: "qty", values: [100] } }));
+    const c = first(quote({ columns: qty(100) }));
     expect(c.values.material).toBeCloseTo(((50 * 0.9166667) / 1000) * 1.2, 6);
     expect(Number(c.values.handling)).toBeGreaterThan(0);
     expect(first(quote()).values.handling).toBe(0);

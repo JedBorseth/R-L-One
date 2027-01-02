@@ -1,4 +1,4 @@
-import { permissionsFor } from "@rl-one/domain";
+import { permissionsFor, type Role } from "@rl-one/domain";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WRITE_SCOPE } from "../src/server/auth-options.ts";
@@ -31,8 +31,6 @@ beforeAll(() => {
   auth = makeTestAuth(pool);
 });
 
-const config = { resource: TEST_RESOURCE, admins: [] };
-
 const mcpRequest = (token?: string) =>
   new Request(TEST_RESOURCE, {
     method: "POST",
@@ -43,116 +41,85 @@ const mcpRequest = (token?: string) =>
     body: "{}",
   });
 
+/** Claude's whole sign-in for a made-up member of staff. */
+const signIn = (name: string, ...roles: ReadonlyArray<Role>) =>
+  issueMcpAccessToken({ pool, email: `zz-mcp-${name}@rlpackaging.ca`, roles });
+
+const resolve = (request: Request, resource = TEST_RESOURCE) =>
+  staffUserFromAccessToken(auth, pool, request, { resource, admins: [] });
+
+/** Who a request is from, as the endpoint sees them. */
+const userOf = async (request: Request) => {
+  const result = await resolve(request);
+  if (!result.ok) throw new Error(`refused: ${await result.response.text()}`);
+  return result.user;
+};
+
 describe("MCP OAuth", () => {
   it("issues a token for /mcp that resolves to the member of staff and their roles", async () => {
+    const { accessToken, userId } = await signIn("oauth", "sales");
+    const user = await userOf(mcpRequest(accessToken));
     const email = "zz-mcp-oauth@rlpackaging.ca";
-    const { accessToken, userId } = await issueMcpAccessToken({
-      pool,
-      email,
-      roles: ["sales"],
-    });
-
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
-    if (!result.ok) throw new Error(`refused: ${await result.response.text()}`);
-    expect(result.user).toMatchObject({ id: userId, email, roles: ["sales"] });
-    expect([...result.user.permissions].sort()).toEqual([...permissionsFor(["sales"])].sort());
+    expect(user).toMatchObject({ id: userId, email, roles: ["sales"] });
+    expect([...user.permissions].sort()).toEqual([...permissionsFor(["sales"])].sort());
   });
 
   it("never honours the admin preview-role cookie", async () => {
-    const { accessToken } = await issueMcpAccessToken({
-      pool,
-      email: "zz-mcp-admin@rlpackaging.ca",
-      roles: ["admin"],
-    });
-    const request = mcpRequest(accessToken);
+    const request = mcpRequest((await signIn("admin", "admin")).accessToken);
     request.headers.set("cookie", "rl-one-preview-role=sales");
-    const result = await staffUserFromAccessToken(auth, pool, request, config);
-    if (!result.ok) throw new Error("refused");
-    expect(result.user.previewRole).toBeUndefined();
-    expect([...result.user.permissions].sort()).toEqual([...permissionsFor(["admin"])].sort());
+    const user = await userOf(request);
+    expect(user.previewRole).toBeUndefined();
+    expect([...user.permissions].sort()).toEqual([...permissionsFor(["admin"])].sort());
   });
 
   it("gives a pending user (no roles) no permissions", async () => {
-    const { accessToken } = await issueMcpAccessToken({
-      pool,
-      email: "zz-mcp-pending@rlpackaging.ca",
-      roles: [],
+    const { accessToken } = await signIn("pending");
+    expect(await userOf(mcpRequest(accessToken))).toMatchObject({
+      status: "pending",
+      permissions: [],
     });
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
-    if (!result.ok) throw new Error("refused");
-    expect(result.user.status).toBe("pending");
-    expect(result.user.permissions).toEqual([]);
   });
 
   it("gives somebody from outside the company no permissions: they have no Claude", async () => {
-    const { accessToken } = await issueMcpAccessToken({
-      pool,
-      email: "zz-mcp-designer@rlpackaging.ca",
-      roles: ["designer"],
-    });
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
-    if (!result.ok) throw new Error("refused");
-    expect(result.user.permissions).toEqual([]);
+    const { accessToken } = await signIn("designer", "designer");
+    expect((await userOf(mcpRequest(accessToken))).permissions).toEqual([]);
   });
 
   it("answers a request without a token with a 401 pointing at the resource metadata", async () => {
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(), config);
+    const result = await resolve(mcpRequest());
     if (result.ok) throw new Error("accepted");
     expect(result.response.status).toBe(401);
-    const challenge = result.response.headers.get("www-authenticate") ?? "";
-    expect(challenge).toBe(
+    expect(result.response.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${TEST_BASE_URL}/.well-known/oauth-protected-resource/mcp"`,
     );
   });
 
   it("refuses a token issued for another resource", async () => {
-    const { accessToken } = await issueMcpAccessToken({
-      pool,
-      email: "zz-mcp-oauth@rlpackaging.ca",
-      roles: ["sales"],
-    });
-    const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), {
-      ...config,
-      resource: "http://zz-other.example/mcp",
-    });
-    expect(result.ok).toBe(false);
+    const { accessToken } = await signIn("oauth", "sales");
+    expect((await resolve(mcpRequest(accessToken), "http://zz-other.example/mcp")).ok).toBe(false);
   });
 
   it("rotates the refresh token on refresh", async () => {
-    const { accessToken, refreshToken } = await issueMcpAccessToken({
-      pool,
-      email: "zz-mcp-oauth@rlpackaging.ca",
-      roles: ["sales"],
-    });
+    const { accessToken, refreshToken } = await signIn("oauth", "sales");
     expect(refreshToken).toBeTruthy();
-    const { client_id } = decodeClaims(accessToken);
-    const refreshed = await tokenRequest(auth, {
-      grant_type: "refresh_token",
-      refresh_token: refreshToken ?? "",
-      client_id: String(client_id ?? (decodeClaims(accessToken).azp as string)),
-      resource: TEST_RESOURCE,
-    });
+    const claims = decodeClaims(accessToken);
+    const refresh = () =>
+      tokenRequest(auth, {
+        grant_type: "refresh_token",
+        refresh_token: refreshToken ?? "",
+        client_id: String(claims.client_id ?? claims.azp),
+        resource: TEST_RESOURCE,
+      });
+    const refreshed = await refresh();
     expect(refreshed.status).toBe(200);
     const body = (await refreshed.json()) as TokenResponse;
     expect(body.access_token).not.toBe(accessToken);
     expect(body.refresh_token).toBeTruthy();
     expect(body.refresh_token).not.toBe(refreshToken);
-    const result = await staffUserFromAccessToken(
-      auth,
-      pool,
-      mcpRequest(body.access_token),
-      config,
-    );
-    expect(result.ok).toBe(true);
+    expect((await resolve(mcpRequest(body.access_token))).ok).toBe(true);
 
     // The old refresh token is spent.
-    const replayed = await tokenRequest(auth, {
-      grant_type: "refresh_token",
-      refresh_token: refreshToken ?? "",
-      client_id: String(client_id ?? decodeClaims(accessToken).azp),
-      resource: TEST_RESOURCE,
-    });
-    expect(replayed.status).toBe(400);
+    expect((await refresh()).status).toBe(400);
   });
 
   it("won't register a client that redirects anywhere but Claude or a loopback address", async () => {

@@ -1,71 +1,65 @@
-import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/lib/format.ts";
 import { trimTripBoard } from "../src/server/mcp/tools/despatch.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import {
+  as,
+  callRpc,
+  day,
+  insert,
+  listed,
+  newCustomer,
+  newItem,
+  newMachine,
+  nextNo,
+  pool,
+  refused,
+  today,
+  toolJson,
+  zz,
+} from "./support/mcp.ts";
 
-const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
 // Planning plans deliveries; read-only staff look.
 const planner = as("production");
 const looker = as("readonly");
-const today = businessDate();
 
 // biome-ignore lint/suspicious/noExplicitAny: rows of a tool's JSON, checked by each test.
 type Row = any;
 
-const insert = async (sql: string, values: ReadonlyArray<unknown>): Promise<number> =>
-  (await pool.query<{ id: number }>(sql, [...values])).rows[0]!.id;
-
 /** A customer whose goods go by `deliveryMethod`, with a finished part of its own. */
 const customer = async (deliveryMethod = "own_truck") => {
-  const code = zz();
   const taxCode = zz();
-  await pool.query(
-    `INSERT INTO reference_codes (kind, code, description, attributes)
-     VALUES ('tax_code', $1, 'ZZ tax', '{"ratePct": 5}')`,
-    [taxCode],
+  await insert(
+    "reference_codes",
+    {
+      kind: "tax_code",
+      code: taxCode,
+      description: "ZZ tax",
+      attributes: { ratePct: 5 },
+    },
+    "code",
   );
-  await pool.query(
-    `INSERT INTO customers (code, name, tax_code, delivery_method, call_ahead)
-     VALUES ($1, 'ZZ MCP Deliveries', $2, $3, true)`,
-    [code, taxCode, deliveryMethod],
-  );
-  return { code, partId: await part(code) };
+  const code = await newCustomer({
+    tax_code: taxCode,
+    delivery_method: deliveryMethod,
+    call_ahead: true,
+  });
+  return { code, partId: (await newItem(code)).partId };
 };
-
-/** A finished part, with the spec it is made to. */
-const part = async (customerCode: string) => {
-  const specId = await insert(
-    "INSERT INTO specs (item_no, customer_code) VALUES ($1, $2) RETURNING id",
-    [zz(), customerCode],
-  );
-  const versionId = await insert(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description)
-     VALUES ($1, 1, 'approved', 'ZZ box') RETURNING id`,
-    [specId],
-  );
-  return insert(
-    `INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-     VALUES ($1, 'finished', 'ZZ box', $2, $3) RETURNING id`,
-    [zz(), versionId, customerCode],
-  );
-};
-
-/** The next document number of a series, as the backend draws it. */
-const nextNo = (series: "sales_order" | "job") => insert("SELECT next_number($1) AS id", [series]);
 
 /** An open order line for 100 due on `dueOn`. */
 const orderLine = async (customerCode: string, partId: number, dueOn: string) => {
   const orderNo = await nextNo("sales_order");
-  await pool.query(
-    "INSERT INTO sales_orders (order_no, customer_code, customer_po) VALUES ($1, $2, 'ZZ-PO')",
-    [orderNo, customerCode],
-  );
-  const id = await insert(
-    `INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
-     VALUES ($1, 1, $2, 'sales_and_works', 100, 2, $3) RETURNING id`,
-    [orderNo, partId, dueOn],
-  );
+  const order = { order_no: orderNo, customer_code: customerCode, customer_po: "ZZ-PO" };
+  await insert("sales_orders", order, "order_no");
+  const id = await insert("sales_order_lines", {
+    order_no: orderNo,
+    line_no: 1,
+    part_id: partId,
+    order_type: "sales_and_works",
+    quantity: 100,
+    price: 2,
+    due_on: dueOn,
+  });
   return { id, orderNo };
 };
 
@@ -81,7 +75,7 @@ const job = async (lineId: number, status = "open") => {
 };
 
 const stock = (partId: number, quantity: number) =>
-  pool.query("INSERT INTO pallets (part_id, quantity) VALUES ($1, $2)", [partId, quantity]);
+  insert("pallets", { part_id: partId, quantity });
 
 /** A truck with a usual driver. */
 const truck = async () => {
@@ -106,19 +100,15 @@ const despatch = async (c: { code: string; partId: number }, dueOn: string = tod
   return { ...line, despatchNo: note.despatchNo as number, lines: note.lines as Row[] };
 };
 
-const refusedFor = async (handler: ReturnType<typeof as>, name: string, args: object) => {
-  const answer = await callTool(handler, name, args);
-  expect(answer.isError, name).toBe(true);
-  expect(answer.text).toContain('"despatch.edit"');
-};
+const refusedEdit = (name: string, args: object) => refused(looker, name, args, '"despatch.edit"');
 
 describe("the MCP despatch tools: what is due", () => {
   it("give the week's deliveries at risk: on no trip", async () => {
     const c = await customer();
-    const short = await orderLine(c.code, c.partId, addDays(today, 7));
-    const later = await orderLine(c.code, c.partId, addDays(today, 8));
-    const overdue = await orderLine(c.code, c.partId, addDays(today, -1));
-    const inStock = await part(c.code);
+    const short = await orderLine(c.code, c.partId, day(7));
+    const later = await orderLine(c.code, c.partId, day(8));
+    const overdue = await orderLine(c.code, c.partId, day(-1));
+    const { partId: inStock } = await newItem(c.code);
     await stock(inStock, 100);
     const covered = await orderLine(c.code, inStock, today);
     const { code: truckCode } = await truck();
@@ -142,7 +132,7 @@ describe("the MCP despatch tools: what is due", () => {
     expect(mine(unplanned)).toEqual([short.id]);
 
     // An earlier `from` adds what is overdue, marked late; `to` keeps its default.
-    const since: Row[] = await toolJson(looker, "deliverySchedule", { from: addDays(today, -1) });
+    const since: Row[] = await toolJson(looker, "deliverySchedule", { from: day(-1) });
     expect(mine(since)).toContain(overdue.id);
     expect(mine(since)).not.toContain(later.id);
     expect(since.find((r) => r.salesOrderLineId === overdue.id)).toMatchObject({ late: true });
@@ -150,20 +140,12 @@ describe("the MCP despatch tools: what is due", () => {
 
   it("call a delivery late when stock is short and its job is planned to finish after it", async () => {
     const c = await customer("carrier");
-    const due = addDays(today, 3);
+    const due = day(3);
     const line = await orderLine(c.code, c.partId, due);
     const woNo = await job(line.id);
-    const machine = `ZZ${zz().slice(3, 7)}`;
-    await pool.query(
-      "INSERT INTO machines (code, description) VALUES ($1, 'ZZ machine') ON CONFLICT DO NOTHING",
-      [machine],
-    );
-    const plan = (day: string) =>
-      pool.query("UPDATE job_operations SET planned_on = $2 WHERE wo_no = $1", [woNo, day]);
-    await pool.query("INSERT INTO job_operations (wo_no, seq, machine_code) VALUES ($1, 10, $2)", [
-      woNo,
-      machine,
-    ]);
+    await insert("job_operations", { wo_no: woNo, seq: 10, machine_code: await newMachine() });
+    const plan = (on: string) =>
+      pool.query("UPDATE job_operations SET planned_on = $2 WHERE wo_no = $1", [woNo, on]);
     const row = async () =>
       ((await toolJson(looker, "deliverySchedule")) as Row[]).find(
         (r) => r.salesOrderLineId === line.id,
@@ -187,11 +169,12 @@ describe("the MCP despatch tools: moving due dates", () => {
     const woNo = await job(line.id);
     const doneWoNo = await job(finished.id, "complete");
     const calledWoNo = await job(called.id);
-    const callOff = await insert(
-      `INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
-       VALUES ($1, 1, $2, 100) RETURNING id`,
-      [called.id, today],
-    );
+    const callOff = await insert("sales_order_call_offs", {
+      sales_order_line_id: called.id,
+      seq: 1,
+      due_on: today,
+      quantity: 100,
+    });
     // The id an instalment is moved by comes from listDespatchableLines.
     const rows: Row[] = await toolJson(looker, "listDespatchableLines", {
       customerCode: c.code,
@@ -201,7 +184,7 @@ describe("the MCP despatch tools: moving due dates", () => {
       callOffId: callOff,
     });
 
-    const dueOn = addDays(today, 5);
+    const dueOn = day(5);
     const move = {
       dueOn,
       targets: [
@@ -210,52 +193,44 @@ describe("the MCP despatch tools: moving due dates", () => {
         { salesOrderLineId: called.id, callOffId: callOff },
       ],
     };
-    await refusedFor(looker, "rescheduleDeliveries", move);
+    await refusedEdit("rescheduleDeliveries", move);
     // Planning moves them, but only saying why.
-    const unexplained = await callTool(planner, "rescheduleDeliveries", move);
-    expect(unexplained.isError).toBe(true);
-    expect(unexplained.text).toContain("say why the date moves");
+    await refused(planner, "rescheduleDeliveries", move, "say why the date moves");
     expect(
       await toolJson(planner, "rescheduleDeliveries", { ...move, reason: "capacity" }),
     ).toEqual({ moved: 3 });
 
-    const dates = async (sql: string, ids: number[]) =>
-      (await pool.query<{ due: string }>(sql, [ids])).rows.map((r) => r.due);
-    expect(
-      await dates(
-        "SELECT due_on::text AS due FROM sales_order_lines WHERE id = ANY($1) ORDER BY id",
-        [line.id, finished.id, called.id],
-      ),
-    ).toEqual([dueOn, dueOn, today]);
+    const dates = async (table: string, ids: number[], key = "id") =>
+      (
+        await pool.query<{ due: string }>(
+          `SELECT due_on::text AS due FROM ${table} WHERE ${key} = ANY($1) ORDER BY ${key}`,
+          [ids],
+        )
+      ).rows.map((r) => r.due);
+    expect(await dates("sales_order_lines", [line.id, finished.id, called.id])).toEqual([
+      dueOn,
+      dueOn,
+      today,
+    ]);
     // The live job follows; the finished one and the instalment's line's job stay.
-    expect(
-      await dates(
-        "SELECT due_on::text AS due FROM works_orders WHERE wo_no = ANY($1) ORDER BY wo_no",
-        [woNo, doneWoNo, calledWoNo],
-      ),
-    ).toEqual([dueOn, today, today]);
-    expect(
-      await dates("SELECT due_on::text AS due FROM sales_order_call_offs WHERE id = ANY($1)", [
-        callOff,
-      ]),
-    ).toEqual([dueOn]);
+    expect(await dates("works_orders", [woNo, doneWoNo, calledWoNo], "wo_no")).toEqual([
+      dueOn,
+      today,
+      today,
+    ]);
+    expect(await dates("sales_order_call_offs", [callOff])).toEqual([dueOn]);
 
     // One closed line and nothing moves.
     await pool.query("UPDATE sales_order_lines SET status = 'complete' WHERE id = $1", [
       finished.id,
     ]);
-    const closed = await callTool(planner, "rescheduleDeliveries", {
+    const both = {
       dueOn: today,
       reason: "capacity",
       targets: [{ salesOrderLineId: line.id }, { salesOrderLineId: finished.id }],
-    });
-    expect(closed.isError).toBe(true);
-    expect(closed.text).toContain("InvalidState");
-    expect(
-      await dates("SELECT due_on::text AS due FROM sales_order_lines WHERE id = ANY($1)", [
-        line.id,
-      ]),
-    ).toEqual([dueOn]);
+    };
+    await refused(planner, "rescheduleDeliveries", both, "InvalidState");
+    expect(await dates("sales_order_lines", [line.id])).toEqual([dueOn]);
   });
 });
 
@@ -296,12 +271,8 @@ describe("the MCP despatch tools: trips", () => {
         .map((s) => s.despatchNo);
     expect(await waiting()).toEqual([first.despatchNo, second.despatchNo]);
 
-    const newTrip = {
-      tripDate: today,
-      truckCode: lorry.code,
-      despatchNos: [first.despatchNo],
-    };
-    await refusedFor(looker, "createTrip", newTrip);
+    const newTrip = { tripDate: today, truckCode: lorry.code, despatchNos: [first.despatchNo] };
+    await refusedEdit("createTrip", newTrip);
     const { tripNo, ...trip } = await toolJson(planner, "createTrip", newTrip);
     expect(trip).toMatchObject({ status: "planned", driverCode: lorry.usualDriverCode });
     const read = () => toolJson(looker, "getTrip", { tripNo });
@@ -310,7 +281,7 @@ describe("the MCP despatch tools: trips", () => {
     expect(await waiting()).toEqual([second.despatchNo]);
 
     const called = { tripNo, despatchNo: first.despatchNo, called: true };
-    await refusedFor(looker, "setStopCalled", called);
+    await refusedEdit("setStopCalled", called);
     await toolJson(planner, "setStopCalled", called);
     expect((await read()).stops[0]).toMatchObject({
       callAhead: true,
@@ -321,7 +292,7 @@ describe("the MCP despatch tools: trips", () => {
       tripNo,
       stops: [{ despatchNo: second.despatchNo, spots: 2 }, { despatchNo: first.despatchNo }],
     };
-    await refusedFor(looker, "setTripStops", inOrder);
+    await refusedEdit("setTripStops", inOrder);
     await toolJson(planner, "setTripStops", inOrder);
     expect(await stops()).toEqual([second.despatchNo, first.despatchNo]);
     // One left out comes off and waits again; the other keeps the spots set for it.
@@ -335,7 +306,7 @@ describe("the MCP despatch tools: trips", () => {
     expect(await waiting()).toEqual([first.despatchNo]);
 
     const change = { tripNo, driverCode: null, notes: "ZZ back door" };
-    await refusedFor(looker, "updateTrip", change);
+    await refusedEdit("updateTrip", change);
     expect(await toolJson(planner, "updateTrip", change)).toMatchObject({
       driverCode: null,
       notes: "ZZ back door",
@@ -344,7 +315,7 @@ describe("the MCP despatch tools: trips", () => {
 
     const line = await orderLine(c.code, c.partId, today);
     const plan = { tripNo, salesOrderLineIds: [line.id] };
-    await refusedFor(looker, "planOrderLines", plan);
+    await refusedEdit("planOrderLines", plan);
     await toolJson(planner, "planOrderLines", plan);
     expect((await read()).lines).toEqual([
       expect.objectContaining({ salesOrderLineId: line.id, quantity: 100 }),
@@ -353,15 +324,11 @@ describe("the MCP despatch tools: trips", () => {
     expect((await read()).lines).toEqual([]);
 
     // Outstanding trips unless asked for done ones; a trip that has left can't change.
-    const numbers = async (args: object) =>
-      ((await toolJson(looker, "listTrips", { truckCode: lorry.code, ...args })) as Row[]).map(
-        (t) => t.tripNo,
-      );
+    const numbers = (args: object) =>
+      listed(looker, "listTrips", { truckCode: lorry.code, ...args }, "tripNo");
     expect(await numbers({})).toEqual([tripNo]);
     await callRpc(["production"], "setTripStatus", { tripNo, status: "dispatched" });
-    const left = await callTool(planner, "updateTrip", change);
-    expect(left.isError).toBe(true);
-    expect(left.text).toContain("InvalidState");
+    await refused(planner, "updateTrip", change, "InvalidState");
     await callRpc(["production"], "setTripStatus", { tripNo, status: "done" });
     expect(await numbers({})).toEqual([]);
     expect(await numbers({ status: "done" })).toEqual([tripNo]);

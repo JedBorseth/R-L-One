@@ -4,7 +4,6 @@ import { defaultBoardSpec } from "../../src/quoting/board.ts";
 import {
   type CustomBoardLine,
   type CustomInputs,
-  makeQuotingContext,
   newCustomBoardLine,
   QUOTE_ENGINES,
   runQuote,
@@ -29,6 +28,7 @@ import {
 import { boxDefaults, defaultBoxesRates } from "../../src/quoting/types/boxes.ts";
 import { defaultPartitionRates, partitionEngine } from "../../src/quoting/types/partition.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
+import { contextWith } from "./support.ts";
 
 /**
  * Stock sheets on quotes (rl-erp round 21). The sizes and expectations follow rl-erp's smoke
@@ -235,7 +235,7 @@ describe("the quote types", () => {
   });
 
   it("a box on a stock sheet keeps its number up right, and its item takes the sheet", () => {
-    const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+    const ctx = contextWith({}, "2026-12-29");
     const used = stockSheetOnBox(boxDefaults("slotted"), { sheetW: 48, sheetL: 96 }, R)!;
     // Priced by hand: there are no books here.
     const { result, inputs } = runQuote("slotted", { ...used, msfOverride: 100 }, ctx);
@@ -260,7 +260,7 @@ describe("the quote types", () => {
   });
 
   it("a custom quote's corrugated line cut from stock gives its item the sheet", () => {
-    const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+    const ctx = contextWith({}, "2026-12-29");
     const line = { ...newCustomBoardLine("ZZ box"), board: kraftC, msfOverride: 100 };
     const specOf = (board: CustomBoardLine) => {
       const raw = { ...(QUOTE_ENGINES.custom.defaults(ctx) as CustomInputs), board: [board] };

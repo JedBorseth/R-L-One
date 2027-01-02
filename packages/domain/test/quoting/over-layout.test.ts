@@ -6,14 +6,14 @@ import {
   customSuggestBlank,
   isSheetTooSmall,
   layoutFitsText,
-  makeQuotingContext,
   mostInRows,
   newlyOver,
   overLayoutDoubt,
   QUOTE_ENGINES,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty } from "./support.ts";
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-29");
+const ctx = contextWith({}, "2026-12-29");
 
 /** What a quote of `type`, its starting inputs changed by `patch`, says is over its layout. */
 const over = (type: QuoteTypeId, patch: (d: Record<string, object>) => Record<string, unknown>) => {
@@ -34,7 +34,7 @@ const partition = (sheet: Record<string, unknown>, rest: Record<string, unknown>
     sheeter: false,
     sheet: { ...d.sheet, mode: "custom", stockW: 48, stockL: 80, layout: "sets", ...sheet },
     cutting: { method: "slotted", together: true, dieTrim: 0.5, dies: {}, die2Cost: 0 },
-    columns: { mode: "qty", values: [1000] },
+    columns: qty(1000),
     ...rest,
   }));
 
@@ -195,11 +195,12 @@ describe("a number a sheet above what the layout holds", () => {
       orderSheets: [{ auto: false, sheetW, sheetL, up: 1, oversPct: null, ...more }],
     });
     const box = { L: 20, W: 15, D: 12 };
-    expect(said("slotted", () => ({ ...box }))).toEqual([]);
-    expect(said("slotted", () => ({ ...box, ...sheet(28, 73) }))).toEqual([]);
-    expect(said("slotted", () => ({ ...box, ...sheet(27.375, 71.75) }))).toHaveLength(1);
-    expect(said("slotted", () => ({ ...box, ...sheet(73, 28) }))).toHaveLength(1);
-    expect(said("slotted", () => ({ ...box, ...sheet(20, 20, { stock: true }) }))).toHaveLength(1);
+    const on = (patch = {}) => said("slotted", () => ({ ...box, ...patch }));
+    expect(on()).toEqual([]);
+    expect(on(sheet(28, 73))).toEqual([]);
+    expect(on(sheet(27.375, 71.75))).toHaveLength(1);
+    expect(on(sheet(73, 28))).toHaveLength(1);
+    expect(on(sheet(20, 20, { stock: true }))).toHaveLength(1);
     const pad = (w: number, l: number) =>
       said("pad", (d) => ({
         L: 30,

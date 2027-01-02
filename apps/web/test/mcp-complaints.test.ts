@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import { as, callTool, newCustomer, refused, toolJson } from "./support/mcp.ts";
 
-const sales = handlerAs(() => staff(["sales"]));
+const sales = as("sales");
+const aReason = async () =>
+  (await toolJson(sales, "listReferenceCodes", { kind: "complaint_reason" }))[0].code;
 
 describe("a complaint that came by email", () => {
   it("goes from the sender's address to a complaint with the email and a comment on it", async () => {
-    const code = zz();
+    const code = await newCustomer();
     const domain = `${code.toLowerCase()}.example`;
-    await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
     await toolJson(sales, "createContact", {
       customerCode: code,
       surname: "ZZ Buyer",
@@ -18,10 +19,9 @@ describe("a complaint that came by email", () => {
     const found = await toolJson(sales, "globalSearch", { query: domain });
     expect(JSON.stringify(found)).toContain(code);
 
-    const reasons = await toolJson(sales, "listReferenceCodes", { kind: "complaint_reason" });
     const complaint = await toolJson(sales, "createComplaint", {
       customerCode: code,
-      reasonCode: reasons[0].code,
+      reasonCode: await aReason(),
       notes: "ZZ 200 boxes crushed on arrival. Wants them replaced.",
     });
     const record = { kind: "complaint", key: String(complaint.complaintNo) };
@@ -54,27 +54,18 @@ describe("a complaint that came by email", () => {
   });
 
   it("is refused to staff whose roles don't take orders, and so is its file", async () => {
-    const code = zz();
-    await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ MCP Customer')", [code]);
-    const reasons = await toolJson(sales, "listReferenceCodes", { kind: "complaint_reason" });
-    const args = { customerCode: code, reasonCode: reasons[0].code };
+    const code = await newCustomer();
+    const args = { customerCode: code, reasonCode: await aReason() };
     const { complaintNo } = await toolJson(sales, "createComplaint", args);
 
-    const floor = handlerAs(() => staff(["shopfloor"]));
-    const refused = await callTool(floor, "createComplaint", args);
-    expect(refused).toEqual({ isError: true, text: expect.stringContaining('"orders.edit"') });
+    const floor = as("shopfloor");
+    await refused(floor, "createComplaint", args, '"orders.edit"');
 
     // The shop floor is offered addFile, for photos on jobs: the record's own rule still holds.
-    for (const [tool, extra] of [
-      ["addFile", { text: "ZZ" }],
-      ["createUploadLink", {}],
-    ] as const) {
-      const file = { kind: "complaint", key: String(complaintNo), fileName: "ZZ.txt", ...extra };
-      const answer = await callTool(floor, tool, file);
-      expect(answer, tool).toEqual({ isError: true, text: expect.stringContaining("Forbidden") });
-    }
-    expect(
-      await toolJson(sales, "listAttachments", { kind: "complaint", key: String(complaintNo) }),
-    ).toEqual([]);
+    const record = { kind: "complaint", key: String(complaintNo) };
+    const file = { ...record, fileName: "ZZ.txt" };
+    await refused(floor, "addFile", { ...file, text: "ZZ" }, "Forbidden");
+    await refused(floor, "createUploadLink", file, "Forbidden");
+    expect(await toolJson(sales, "listAttachments", record)).toEqual([]);
   });
 });

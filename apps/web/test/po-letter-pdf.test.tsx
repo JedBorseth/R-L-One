@@ -1,6 +1,5 @@
 import { PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
-import { extractText, getDocumentProxy } from "unpdf";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   MIN_SCALE as PO_MIN_SCALE,
   purchaseOrdersPdfFile,
@@ -13,8 +12,8 @@ import {
 import { purchaseUnit } from "@/lib/units";
 import { company } from "../scripts/pdf/invoice-fixtures.ts";
 import { letterFixtures } from "../scripts/pdf/letter-fixtures.ts";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import { poFixtures } from "../scripts/pdf/po-fixtures.ts";
+import { setUpPdfTests, textOf } from "./support/pdf.ts";
 
 /**
  * The page rule for supplier and customer documents (components/pdf/kit/fit.ts) on purchase
@@ -22,19 +21,15 @@ import { poFixtures } from "../scripts/pdf/po-fixtures.ts";
  * well-filled pages, and each document of a batch on pages of its own.
  */
 
-beforeAll(() => {
-  registerNodePdfFonts();
-});
+setUpPdfTests();
 
 const po = (name: string) => {
-  const fixture = poFixtures().find((f) => f.name === name);
-  if (!fixture) throw new Error(`No PO fixture ${name}`);
+  const fixture = poFixtures().find((f) => f.name === name)!;
   return purchaseOrdersPdfFile(fixture.inputs);
 };
 
 const letters = (name: string) => {
-  const fixture = letterFixtures().find((f) => f.name === name);
-  if (!fixture) throw new Error(`No letter fixture ${name}`);
+  const fixture = letterFixtures().find((f) => f.name === name)!;
   return lettersPdfFile({
     letters: fixture.letters,
     signedBy: "ZZ Signer",
@@ -43,118 +38,78 @@ const letters = (name: string) => {
   });
 };
 
-/** Each fit renders the document several times: seconds, not milliseconds. */
-const SLOW = 30_000;
-
 const wellFilled = (fills: ReadonlyArray<number>) =>
   fills.slice(0, -1).every((f) => f >= 2 / 3 && f <= 1);
 
 describe("the purchase order's page rule", () => {
-  it(
-    "keeps a short order on one page, shrunk if it must be",
-    async () => {
-      const file = await po("09-short-10-lines-very-long-notes");
-      expect(file?.pageCount).toBe(1);
-      expect(file?.fits[0]?.scale).toBeLessThan(1);
-    },
-    SLOW,
-  );
+  it("keeps a short order on one page, shrunk if it must be", async () => {
+    const file = await po("09-short-10-lines-very-long-notes");
+    expect(file?.pageCount).toBe(1);
+    expect(file?.fits[0]?.scale).toBeLessThan(1);
+  });
 
-  it(
-    "runs a long board order over well-filled pages at full size",
-    async () => {
-      const file = await po("06-board-17-lines");
-      const fit = file?.fits[0];
-      expect(fit?.paged).toBe(true);
-      expect(fit?.scale).toBe(1);
-      expect(fit?.fills.length).toBeGreaterThan(1);
-      expect(wellFilled(fit?.fills ?? [])).toBe(true);
-      expect(PO_MIN_SCALE).toBeGreaterThanOrEqual(0.7);
-    },
-    SLOW,
-  );
+  it("runs a long board order over well-filled pages at full size", async () => {
+    const file = await po("06-board-17-lines");
+    const fit = file?.fits[0];
+    expect(fit?.paged).toBe(true);
+    expect(fit?.scale).toBe(1);
+    expect(fit?.fills.length).toBeGreaterThan(1);
+    expect(wellFilled(fit?.fills ?? [])).toBe(true);
+    expect(PO_MIN_SCALE).toBeGreaterThanOrEqual(0.7);
+  });
 
-  it(
-    "starts each order of a batch on a new page",
-    async () => {
-      const file = await po("10-batch-of-three");
-      expect(file?.fits).toHaveLength(3);
-      expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
-    },
-    SLOW,
+  it("starts each order of a batch on a new page", async () => {
+    const file = await po("10-batch-of-three");
+    expect(file?.fits).toHaveLength(3);
+    expect(file?.pageCount).toBe(file?.fits.reduce((n, f) => n + f.fills.length, 0));
+  });
+});
+
+it("prints a purchase order's charges above its total", async () => {
+  expect(await textOf(await po("08-sundry-16-lines"))).toMatch(
+    /ZZ tariff \$120\.00.*ZZ freight \$85\.50.*Total \(CAD\)/,
   );
 });
 
-it(
-  "prints a purchase order's charges above its total",
-  async () => {
-    const file = await po("08-sundry-16-lines");
-    const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
-    const { text } = await extractText(pdf, { mergePages: true });
-    expect(text.replace(/\s+/g, " ")).toMatch(
-      /ZZ tariff \$120\.00.*ZZ freight \$85\.50.*Total \(CAD\)/,
+it("prints the customer's PO only when the supplier delivers to the customer", async () => {
+  const direct = await textOf(await po("02-board-direct-to-customer-usd"));
+  expect(direct).toContain("Their PO: ZZ-PO-4471");
+  expect(direct).toContain("Prices are before tax.");
+  const ours = await textOf(await po("08-sundry-16-lines"));
+  expect(ours).not.toContain("Their PO");
+  // Units in words, never the code.
+  expect(ours).toMatch(/\d pcs /);
+  expect(ours).not.toMatch(/\bEAC?\b/);
+});
+
+it("never prints a line nobody priced at $0.00, and says the total leaves it out", async () => {
+  const [input] = poFixtures().find((f) => f.name === "08-sundry-16-lines")!.inputs;
+  const print = async (unpriced: ReadonlyArray<number>) => {
+    const lines = input!.order.lines.map((l) =>
+      unpriced.includes(l.lineNo) ? new PurchaseOrderLine({ ...l, price: 0, value: 0 }) : l,
     );
-  },
-  SLOW,
-);
+    const all = lines.every((l) => l.price === 0);
+    const order = new PurchaseOrder({
+      ...input!.order,
+      lines,
+      charges: all ? [] : input!.order.charges,
+      totalValue: all ? 0 : input!.order.totalValue,
+    });
+    return textOf(await purchaseOrdersPdfFile([{ ...input!, order }]));
+  };
 
-const textOf = async (name: string) => {
-  const file = await po(name);
-  const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
-  const { text } = await extractText(pdf, { mergePages: true });
-  return text.replace(/\s+/g, " ");
-};
+  const some = await print([2, 5]);
+  expect(some.match(/Price to be confirmed/g)).toHaveLength(2);
+  expect(some).toContain(
+    "The total excludes lines 2, 5, whose prices are to be confirmed. Prices are before tax.",
+  );
+  expect(some).not.toMatch(/\$0\.00/);
 
-it(
-  "prints the customer's PO only when the supplier delivers to the customer",
-  async () => {
-    const direct = await textOf("02-board-direct-to-customer-usd");
-    expect(direct).toContain("Their PO: ZZ-PO-4471");
-    expect(direct).toContain("Prices are before tax.");
-    const ours = await textOf("08-sundry-16-lines");
-    expect(ours).not.toContain("Their PO");
-    // Units in words, never the code.
-    expect(ours).toMatch(/\d pcs /);
-    expect(ours).not.toMatch(/\bEAC?\b/);
-  },
-  SLOW,
-);
-
-it(
-  "never prints a line nobody priced at $0.00, and says the total leaves it out",
-  async () => {
-    const [input] = poFixtures().find((f) => f.name === "08-sundry-16-lines")!.inputs;
-    const print = async (unpriced: ReadonlyArray<number>) => {
-      const lines = input!.order.lines.map((l) =>
-        unpriced.includes(l.lineNo) ? new PurchaseOrderLine({ ...l, price: 0, value: 0 }) : l,
-      );
-      const all = lines.every((l) => l.price === 0);
-      const order = new PurchaseOrder({
-        ...input!.order,
-        lines,
-        charges: all ? [] : input!.order.charges,
-        totalValue: all ? 0 : input!.order.totalValue,
-      });
-      const file = await purchaseOrdersPdfFile([{ ...input!, order }]);
-      const pdf = await getDocumentProxy(new Uint8Array(await file!.blob.arrayBuffer()));
-      const { text } = await extractText(pdf, { mergePages: true });
-      return text.replace(/\s+/g, " ");
-    };
-
-    const some = await print([2, 5]);
-    expect(some.match(/Price to be confirmed/g)).toHaveLength(2);
-    expect(some).toContain(
-      "The total excludes lines 2, 5, whose prices are to be confirmed. Prices are before tax.",
-    );
-    expect(some).not.toMatch(/\$0\.00/);
-
-    // With nothing priced there is no total to give.
-    const none = await print(input!.order.lines.map((l) => l.lineNo));
-    expect(none).toContain("Total (CAD) To be confirmed");
-    expect(none).not.toMatch(/\$0\.00/);
-  },
-  SLOW,
-);
+  // With nothing priced there is no total to give.
+  const none = await print(input!.order.lines.map((l) => l.lineNo));
+  expect(none).toContain("Total (CAD) To be confirmed");
+  expect(none).not.toMatch(/\$0\.00/);
+});
 
 it("prints a unit price as it was entered, so it comes to the line's value", () => {
   expect(formatUnitPrice(61.255)).toBe("$61.255");
@@ -173,34 +128,22 @@ it("prints a unit price as it was entered, so it comes to the line's value", () 
 });
 
 describe("the price increase letter's page rule", () => {
-  it(
-    "shrinks a letter a little too long for one page onto one, readably",
-    async () => {
-      const file = await letters("medium-cad");
-      expect(file?.pageCount).toBe(1);
-      expect(file?.fits[0]?.scale).toBeLessThanOrEqual(1);
-      expect(file?.fits[0]?.scale).toBeGreaterThanOrEqual(LETTER_MIN_SCALE);
-    },
-    SLOW,
-  );
+  it("shrinks a letter a little too long for one page onto one, readably", async () => {
+    const file = await letters("medium-cad");
+    expect(file?.pageCount).toBe(1);
+    expect(file?.fits[0]?.scale).toBeLessThanOrEqual(1);
+    expect(file?.fits[0]?.scale).toBeGreaterThanOrEqual(LETTER_MIN_SCALE);
+  });
 
-  it(
-    "runs a long letter over well-filled pages",
-    async () => {
-      const long = await letters("long-usd");
-      expect(long?.pageCount).toBeGreaterThan(1);
-      expect(wellFilled(long?.fits[0]?.fills ?? [])).toBe(true);
-    },
-    SLOW,
-  );
+  it("runs a long letter over well-filled pages", async () => {
+    const long = await letters("long-usd");
+    expect(long?.pageCount).toBeGreaterThan(1);
+    expect(wellFilled(long?.fits[0]?.fills ?? [])).toBe(true);
+  });
 
-  it(
-    "starts each letter of a run on a new page",
-    async () => {
-      const run = await letters("run-of-five");
-      expect(run?.fits).toHaveLength(5);
-      expect(run?.pageCount).toBe(run?.fits.reduce((n, f) => n + f.fills.length, 0));
-    },
-    SLOW,
-  );
+  it("starts each letter of a run on a new page", async () => {
+    const run = await letters("run-of-five");
+    expect(run?.fits).toHaveLength(5);
+    expect(run?.pageCount).toBe(run?.fits.reduce((n, f) => n + f.fills.length, 0));
+  });
 });

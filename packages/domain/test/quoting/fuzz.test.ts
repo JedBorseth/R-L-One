@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { BoardSpec, IsoDate, PriceBook, QuoteTypeId } from "../../src/index.ts";
-import {
-  defaultPartitionRates,
-  makeQuotingContext,
-  QUOTE_ENGINES,
-  runQuote,
-} from "../../src/quoting/index.ts";
+import type { BoardSpec, QuoteTypeId } from "../../src/index.ts";
+import { defaultPartitionRates, QUOTE_ENGINES, runQuote } from "../../src/quoting/index.ts";
 import type { CalcColumn } from "../../src/quoting/types.ts";
+import { contextWith, priceBook, priceGrade, qty } from "./support.ts";
 
 /**
  * Randomized quoting test (rl-erp CONTRACT-10 round 24). Every quote type gets random sizes,
@@ -27,89 +23,32 @@ const SEED = 20261212;
 
 // A made-up book (invented round prices): three MSF tiers, SW and DW grades, white and 33#
 // medium adders, a small-order set-up.
-const BOOK: PriceBook = {
-  code: "ZZFUZZ",
-  name: "ZZ Fuzz Board",
-  supplierCode: null,
-  currency: "CAD",
-  effectiveDate: "2026-11-01" as IsoDate,
-  active: true,
-  updatedAt: new Date(0),
-  updatedBy: null,
-  body: {
+const DOUBLE = { wall: "DW", flutes: ["BC"], mediums: 2 } as const;
+const BOOK = priceBook(
+  {
     tiers: [
       { key: "t1", label: "0-10 MSF", minMsf: 0 },
       { key: "t2", label: "10-50 MSF", minMsf: 10 },
       { key: "t3", label: "50+ MSF", minMsf: 50 },
     ],
     grades: [
-      {
-        id: "g32",
-        key: "ECT32",
-        label: "ZZ 32",
-        wall: "SW",
-        flutes: ["B", "C", "E"],
-        liner: "kraft",
-        top: "35",
-        mediums: 1,
-        prices: [100, 90, 80],
-      },
-      {
-        id: "g44",
-        key: "ECT44",
-        label: "ZZ 44",
-        wall: "SW",
-        flutes: ["C"],
-        liner: "kraft",
-        top: "42",
-        mediums: 1,
-        prices: [120, 110, 100],
-      },
-      {
-        id: "g200",
-        key: "B200",
-        label: "ZZ 200#",
-        wall: "SW",
-        flutes: ["C"],
-        liner: "kraft",
-        top: "42",
-        mediums: 1,
-        prices: [115, 105, 95],
-      },
-      {
-        id: "g48",
-        key: "ECT48",
-        label: "ZZ 48 DW",
-        wall: "DW",
-        flutes: ["BC"],
-        liner: "kraft",
-        top: "42",
-        mediums: 2,
-        prices: [180, 170, 160],
-      },
-      {
-        id: "g61",
-        key: "ECT61",
-        label: "ZZ 61 DW",
-        wall: "DW",
-        flutes: ["BC"],
-        liner: "kraft",
-        top: "56",
-        mediums: 2,
-        prices: [220, 210, 200],
-      },
+      priceGrade([100, 90, 80], { flutes: ["B", "C", "E"], top: "35" }),
+      priceGrade([120, 110, 100], { key: "ECT44", label: "ZZ 44", top: "42" }),
+      priceGrade([115, 105, 95], { key: "B200", label: "ZZ 200#", top: "42" }),
+      priceGrade([180, 170, 160], { key: "ECT48", label: "ZZ 48 DW", top: "42", ...DOUBLE }),
+      priceGrade([220, 210, 200], { key: "ECT61", label: "ZZ 61 DW", top: "56", ...DOUBLE }),
     ],
     adders: [
       { id: "wh", label: "ZZ white", on: "white", perMSF: 12 },
       { id: "m33", label: "ZZ 33# medium", on: "medium33", perMSF: 5, per: "medium" },
     ],
-    surcharges: [],
     sizeAdders: [{ label: "Under 16 wide", dim: "width", under: 16, SW: 5, DW: 7 }],
     setup: [{ label: "Small order", amount: 40, tiers: ["t1"] }],
   },
-};
+  { code: "ZZFUZZ", name: "ZZ Fuzz Board" },
+);
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [BOOK] } as never, "2026-12-14");
+const ctx = contextWith({ books: [BOOK] }, "2026-12-14");
 
 // rl-erp's generator: the same LCG, picks and ranges.
 const rng = (seed: number) => {

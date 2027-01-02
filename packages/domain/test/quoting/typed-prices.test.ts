@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   type CalcColumn,
   type CautionBreak,
-  emptyResult,
   priceBreaks,
   priceCautions,
   priceMarksAt,
@@ -12,28 +11,16 @@ import {
   withTypedPrice,
   withWorkedPrices,
 } from "../../src/quoting/index.ts";
+import { calcColumn, resultOf } from "./support.ts";
 
-const col = (qty: number, pricePerPc: number, key = `q${qty}`): CalcColumn => ({
-  key,
-  label: key,
-  qty,
-  sqft: null,
-  msf: null,
-  costPerPc: pricePerPc / 2,
-  pricePerPc,
-  total: pricePerPc * qty,
-  marginPct: 50,
-  gpPct: 50,
-  labourHrs: 1,
-  values: {},
-  orderSheets: [],
-});
+const col = (qty: number, pricePerPc: number, key = `q${qty}`) =>
+  calcColumn({ key, qty, pricePerPc });
 const cautions = (columns: ReadonlyArray<CalcColumn>, overrides: Record<string, number>) =>
-  priceCautions(priceBreaks({ ...emptyResult(), columns }, overrides), overrides);
+  priceCautions(priceBreaks(resultOf(...columns), overrides), overrides);
 
 describe("typed prices", () => {
   it("says which prices are lower than the version the customer has, and by how much", () => {
-    const breaks = priceBreaks({ ...emptyResult(), columns: [col(500, 2), col(1000, 1.8)] }, {});
+    const breaks = priceBreaks(resultOf(col(500, 2), col(1000, 1.8)), {});
     const earlier = {
       reference: "ZZ1001",
       prices: [

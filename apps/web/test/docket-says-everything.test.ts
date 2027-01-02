@@ -1,13 +1,10 @@
-import { createRequire } from "node:module";
 import { JobSheet, JobSheetOperation } from "@rl-one/domain";
 import { docketTypes } from "@rl-one/domain/literals";
-import { getDocumentProxy } from "unpdf";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { registerExtraBold } from "@/components/pdf/kit/extrabold";
+import { describe, expect, it } from "vitest";
 import { jobSheetsPdfFile } from "@/components/production/pdf/production-pdf-files";
 import { specFacts } from "@/components/production/spec-facts";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
 import * as fx from "../scripts/pdf/production-fixtures.ts";
+import { pageTexts, setUpPdfTests } from "./support/pdf.ts";
 
 /**
  * A docket layout that leaves out something the item says is done to the product sends the job
@@ -15,12 +12,7 @@ import * as fx from "../scripts/pdf/production-fixtures.ts";
  * and were on no job sheet. Every layout, with everything set, has to say all of it.
  */
 
-vi.setConfig({ testTimeout: 30_000 });
-
-beforeAll(() => {
-  registerNodePdfFonts();
-  registerExtraBold((file) => createRequire(import.meta.url).resolve(file));
-});
+setUpPdfTests({ extraBold: true });
 
 const withEverything = (sheet: JobSheet) => {
   const last = sheet.operations.at(-1) ?? fx.plainRsc.operations[0]!;
@@ -62,19 +54,6 @@ const SAYS = [
   "Done by a supplier",
 ];
 
-const pagesOf = async (blob: Blob) => {
-  const pdf = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
-  return Promise.all(
-    Array.from({ length: pdf.numPages }, async (_, i) => {
-      const { items } = await (await pdf.getPage(i + 1)).getTextContent();
-      return items
-        .flatMap((x) => ("str" in x ? [x.str] : []))
-        .join(" ")
-        .replace(/\s+/g, " ");
-    }),
-  );
-};
-
 const SHEETS = {
   box: fx.plainRsc,
   laminated: fx.laminatedBox,
@@ -87,8 +66,8 @@ describe("a job sheet with everything on it", () => {
   for (const docket of docketTypes) {
     it(`says it all on the ${docket} docket`, async () => {
       const sheet = withEverything(SHEETS[docket]);
-      const { blob } = await jobSheetsPdfFile([{ sheet, docket, flags: [] }]);
-      const pages = await pagesOf(blob);
+      const file = await jobSheetsPdfFile([{ sheet, docket, flags: [] }]);
+      const pages = await pageTexts(file);
       for (const words of SAYS) expect(pages[0], words).toContain(words);
       // Another machine's name is not what the supplier does.
       expect(pages[0]).not.toContain("ZZ Gluer");

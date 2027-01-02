@@ -1,7 +1,6 @@
 import type {
   CrewAssignment,
   IsoDate,
-  Machine,
   ReferenceCode,
   ScheduledOperation,
   UpcomingJob,
@@ -27,17 +26,7 @@ import {
   trackFromPlan,
   withTempRows,
 } from "../src/components/planning/morning";
-
-const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
-  ({
-    code,
-    description: `${code} machine`,
-    operationCode: null,
-    planningResourceCode: null,
-    planningSeq: 0,
-    active: true,
-    ...patch,
-  }) as unknown as Machine;
+import { machine } from "./support/planning.ts";
 
 const op = (
   woNo: number,
@@ -106,6 +95,12 @@ const line = (machine: string, patch: Partial<SheetLine> = {}): SheetLine => ({
   ...patch,
 });
 
+const person = (id: string, operator: string, ...lines: ReadonlyArray<SheetLine>): SheetPerson => ({
+  id,
+  operator,
+  lines,
+});
+
 /** Each employee and their machines, as the sheet lists them. */
 const who = (sheet: DailySheet) =>
   sheet.people.map((p) => [p.operator, p.lines.map((l) => l.machine)]);
@@ -124,10 +119,7 @@ describe("the daily tasks sheet", () => {
     machines,
     orders,
     operators: [
-      operator("OP1"),
-      operator("OP2"),
-      operator("OP3"),
-      operator("OP4"),
+      ...["OP1", "OP2", "OP3", "OP4"].map((code) => operator(code)),
       operator("OP5", false),
     ],
     track: [],
@@ -167,11 +159,11 @@ describe("the daily tasks sheet", () => {
   it("starts from the last sheet kept: whoever was taken off stays off", () => {
     const previous: DailySheet = {
       people: [
-        { id: "a", operator: "ZZ OP3", lines: [line("zza2"), line("Yard")] },
-        { id: "b", operator: "zz op4", lines: [line("")] },
-        { id: "c", operator: "", lines: [line("ZZB")] },
-        { id: "d", operator: "ZZ Helper", lines: [line("ZZB")] },
-        { id: "e", operator: "Temp 1", temp: true, lines: [line("ZZD")] },
+        person("a", "ZZ OP3", line("zza2"), line("Yard")),
+        person("b", "zz op4", line("")),
+        person("c", "", line("ZZB")),
+        person("d", "ZZ Helper", line("ZZB")),
+        { ...person("e", "Temp 1", line("ZZD")), temp: true },
       ],
       temp: [{ id: "t", machine: "Gluing", people: "2", note: "ZZ rush" }],
       track: [{ id: "k", text: "Old news" }],
@@ -231,22 +223,18 @@ describe("the daily tasks sheet", () => {
   });
 
   it("swaps machines and their orders between two lines, across employees", () => {
-    const people: ReadonlyArray<SheetPerson> = [
-      { id: "p", operator: "A", lines: [line("ZZA", { id: "a" }), line("ZZD", { id: "x" })] },
-      { id: "q", operator: "B", lines: [line("ZZB", { id: "b", order: "Typed", note: "n" })] },
+    const people = [
+      person("p", "A", line("ZZA", { id: "a" }), line("ZZD", { id: "x" })),
+      person("q", "B", line("ZZB", { id: "b", order: "Typed", note: "n" })),
     ];
     expect(swapMachines(people, "a", "b")).toEqual([
-      {
-        id: "p",
-        operator: "A",
-        lines: [line("ZZB", { id: "a", order: "Typed" }), line("ZZD", { id: "x" })],
-      },
-      { id: "q", operator: "B", lines: [line("ZZA", { id: "b", note: "n" })] },
+      person("p", "A", line("ZZB", { id: "a", order: "Typed" }), line("ZZD", { id: "x" })),
+      person("q", "B", line("ZZA", { id: "b", note: "n" })),
     ]);
     // Jobs put on a line go with its machine.
-    const withJob: ReadonlyArray<SheetPerson> = [
-      { id: "p", operator: "A", lines: [line("ZZA", { id: "a", jobs: [job(42)] })] },
-      { id: "q", operator: "B", lines: [line("ZZB", { id: "b" })] },
+    const withJob = [
+      person("p", "A", line("ZZA", { id: "a", jobs: [job(42)] })),
+      person("q", "B", line("ZZB", { id: "b" })),
     ];
     expect(swapMachines(withJob, "a", "b").map((p) => p.lines[0])).toEqual([
       line("ZZB", { id: "a" }),
@@ -274,9 +262,9 @@ describe("the daily tasks sheet", () => {
   });
 
   it("adds temps as rows of their own, Temp 1, Temp 2, …", () => {
-    const people: ReadonlyArray<SheetPerson> = [
-      { id: "a", operator: "ZZ Ann", lines: [line("ZZA")] },
-      { id: "b", operator: "Temp 2", temp: true, lines: [line("ZZB")] },
+    const people = [
+      person("a", "ZZ Ann", line("ZZA")),
+      { ...person("b", "Temp 2", line("ZZB")), temp: true },
     ];
     expect(nextTempName([])).toBe("Temp 1");
     expect(nextTempName(people)).toBe("Temp 3");
@@ -308,9 +296,7 @@ describe("the daily tasks sheet", () => {
   });
 
   it("puts jobs due soon on a line, once, and lists those not on the day yet", () => {
-    const people: ReadonlyArray<SheetPerson> = [
-      { id: "p", operator: "A", lines: [line("ZZA", { id: "a" }), line("ZZD", { id: "d" })] },
-    ];
+    const people = [person("p", "A", line("ZZA", { id: "a" }), line("ZZD", { id: "d" }))];
     const once = addJob(addJob(people, "a", job(42, "x")), "a", job(42, "y"));
     expect(once[0]!.lines[0]!.jobs).toEqual([job(42, "x")]);
     expect(once[0]!.lines[1]!.jobs).toBeUndefined();

@@ -1,35 +1,19 @@
-import { businessDate, type Role } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
-import { addDays } from "../src/lib/format.ts";
 import { trimBrief } from "../src/server/mcp/tools/overview.ts";
-import { callRpc, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
+import { as, callRpc, day, newCustomer, one, today, toolJson } from "./support/mcp.ts";
 
 // The overview tools over the real handlers. What belongs in each section of the brief is
 // tested in apps/server/test/brief.test.ts; here, that Claude gets it without saying the day.
 
-const today = businessDate();
-const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
-
-const newCustomer = async () => {
-  const code = zz();
-  await pool.query("INSERT INTO customers (code, name) VALUES ($1, 'ZZ Brief Customer')", [code]);
-  return code;
-};
-
 /** One task in each of the signed-in person's lists, and one that is in none. */
 const tasks = async (customerCode: string) => {
-  const { rows: types } = await pool.query<{ code: string }>(
+  const { code: taskTypeCode } = await one<{ code: string }>(
     "SELECT code FROM reference_codes WHERE kind = 'crm_task_type' AND active LIMIT 1",
   );
   const add = (dueOn: string, fields: object = {}) =>
-    callRpc(["sales"], "createCrmTask", {
-      customerCode,
-      taskTypeCode: types[0]!.code,
-      dueOn,
-      ...fields,
-    });
-  const overdue = await add(addDays(today, -4000), { notes: "ZZ call back" });
-  const later = await add(addDays(today, 1));
+    callRpc(["sales"], "createCrmTask", { customerCode, taskTypeCode, dueOn, ...fields });
+  const overdue = await add(day(-4000), { notes: "ZZ call back" });
+  const later = await add(day(1));
   const done = await add(today);
   await callRpc(["sales"], "completeCrmTask", { id: done.id, completionNote: "ZZ spoke" });
   return { overdue, later, done };

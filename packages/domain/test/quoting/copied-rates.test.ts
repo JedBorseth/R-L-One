@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteTypeId } from "../../src/Quote.ts";
-import {
-  atTodaysRates,
-  makeQuotingContext,
-  quoteEngine,
-  quoteEngines,
-  runQuote,
-} from "../../src/quoting/index.ts";
+import { atTodaysRates, quoteEngine, runQuote } from "../../src/quoting/index.ts";
+import { contextWith, QUOTE_TYPES } from "./support.ts";
 
 /** Quoting a job again at today's rates (docs/quoting.md, "Rates copied onto a quote"). */
 
 // Made-up rates: everything Setup copies onto a quote, before and after it changed.
-const setup = (rates: Record<string, unknown>) =>
-  makeQuotingContext({ settings: {}, rates, books: [] }, "2026-12-01");
+const setup = (rates: Record<string, unknown>) => contextWith({ rates });
 const chips = (ton: number) => [{ label: "ZZ roll", weight: 100, ton }];
 const before = setup({
   partition: { chip: { label: "ZZ chip", prices: [100, 90, 80, 70, 60] } },
@@ -42,38 +36,36 @@ const roll = { material: "ZZ roll", costPerTon: 1000, weightPerMSF: 100 };
 const kitLine = (d: AnyInputs) => ({ lines: [{ ...d.lines[0], task: "Pack", rate: 20 }] });
 
 describe("quoting a job again at today's rates", () => {
-  it("prices every type as a new quote for the same job would be", () => {
-    // What each type copies; the others read Setup every time they are priced.
-    const patches: Partial<Record<QuoteTypeId, (d: AnyInputs) => object>> = {
-      sheeter: (d) => ({
-        ...roll,
-        laminate: true,
-        setupFigures: { ...d.setupFigures, costPerTon: 1000, weightPerMSF: 100 },
-      }),
+  const prices = (type: QuoteTypeId, inputs: unknown) =>
+    runQuote(type, inputs, today).result.columns.map((c) => c.pricePerPc);
+
+  it.each(QUOTE_TYPES)("prices %s as a new quote for the same job would be", (type) => {
+    // What a roll copies besides; the others read Setup every time they are priced.
+    const was =
+      type === "sheeter"
+        ? saved(type, (d) => ({
+            ...roll,
+            laminate: true,
+            setupFigures: { ...d.setupFigures, costPerTon: 1000, weightPerMSF: 100 },
+          }))
+        : saved(type);
+    const fresh = {
+      ...quoteEngine(type).defaults(today),
+      marginPct: was.marginPct,
+      ...(type === "sheeter" ? { ...roll, costPerTon: 1200, laminate: true } : {}),
     };
-    for (const e of quoteEngines()) {
-      const was = saved(e.id, patches[e.id]);
-      const fresh = { ...(e.defaults(today) as AnyInputs), marginPct: was.marginPct };
-      if (e.id === "sheeter") Object.assign(fresh, roll, { costPerTon: 1200, laminate: true });
-      const prices = (inputs: unknown) =>
-        runQuote(e.id, inputs, today).result.columns.map((c) => c.pricePerPc);
-      expect(prices(again(e.id, was)), e.id).toEqual(prices(fresh));
-    }
+    expect(prices(type, again(type, was))).toEqual(prices(type, fresh));
   });
 
-  it("moves the prices of the types that copy them", () => {
-    const first = (type: QuoteTypeId, inputs: unknown) =>
-      runQuote(type, inputs, today).result.columns[0]!.pricePerPc;
-    const jobs: ReadonlyArray<[QuoteTypeId, AnyInputs]> = [
-      ["partition", saved("partition")],
-      ["sheeter", saved("sheeter", () => roll)],
-      ["lamination", saved("lamination")],
-      ["custom_lamination", saved("custom_lamination")],
-      ["kitting", saved("kitting", kitLine)],
-    ];
-    for (const [type, was] of jobs) {
-      expect(first(type, again(type, was)), type).toBeGreaterThan(first(type, was));
-    }
+  it.each([
+    ["partition", undefined],
+    ["sheeter", () => roll],
+    ["lamination", undefined],
+    ["custom_lamination", undefined],
+    ["kitting", kitLine],
+  ] as const)("moves the prices of the types that copy them: %s", (type, patch) => {
+    const was = saved(type, patch);
+    expect(prices(type, again(type, was))[0]).toBeGreaterThan(prices(type, was)[0]!);
   });
 
   it("keeps a figure somebody typed for the job", () => {

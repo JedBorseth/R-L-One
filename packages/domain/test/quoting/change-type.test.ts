@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { type BoardSpec, QuoteMoveType, QuotingMachine } from "../../src/Quote.ts";
-import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
+import { QuoteMoveType, QuotingMachine } from "../../src/Quote.ts";
 import { customStylesOf, moveCustomQuote, suggestedMove } from "../../src/quoting/change-type.ts";
-import { DEFAULT_SETTINGS, priceBreaks } from "../../src/quoting/common.ts";
+import { priceBreaks } from "../../src/quoting/common.ts";
 import { runQuote } from "../../src/quoting/index.ts";
 import { isSheetTooSmall } from "../../src/quoting/over-layout.ts";
 import type { BoxesInputs } from "../../src/quoting/types/boxes.ts";
@@ -13,39 +12,17 @@ import {
   newCustomOp,
 } from "../../src/quoting/types/custom.ts";
 import type { CalcResult, QuotingContext } from "../../src/quoting/types.ts";
+import { boardAnswer, boardSpec, contextOn, pricerOf, qty } from "./support.ts";
 
 // Made-up records (ZZ) on the placeholder rates: every board is $100/MSF.
 
-const resolve = (spec: BoardSpec): BoardResolution => ({
-  ok: true,
-  bookCode: "ZZBOOK",
-  supplier: "ZZ Board",
-  currency: "CAD",
-  tier: { key: "t1", label: "Any", minMsf: 0 },
-  basePerMSF: 100,
-  adders: [],
-  surchargePct: 0,
-  perMSF: 100,
-  perMSFCAD: 100,
-  setupCharge: 0,
-  label: `ZZ ${spec.grade}`,
-  warnings: [],
-  nextTier: null,
-});
-const board: BoardPricer = {
-  books: [],
-  resolve,
-  compare: (spec) => [resolve(spec)],
-  label: (spec) => `ZZ ${spec.wall} ${spec.grade}`,
-  grades: () => [],
-  flutes: () => [],
-  upgrades: () => [],
-};
+const board = pricerOf(
+  (spec) =>
+    boardAnswer(100, { tier: { key: "t1", label: "Any", minMsf: 0 }, label: `ZZ ${spec.grade}` }),
+  (spec) => `ZZ ${spec.wall} ${spec.grade}`,
+);
 const ctx: QuotingContext = {
-  settings: DEFAULT_SETTINGS,
-  savedRates: (key) =>
-    key === "boxes" ? { machines: [{ key: "aopack", machineCode: "ZZAO" }] } : undefined,
-  board,
+  ...contextOn(board, { boxes: { machines: [{ key: "aopack", machineCode: "ZZAO" }] } }),
   machines: [
     new QuotingMachine({
       code: "ZZBAND",
@@ -58,24 +35,16 @@ const ctx: QuotingContext = {
       fixedRate: 0,
     }),
   ],
-  today: "2026-12-30",
 };
 
-const C_SW: BoardSpec = {
-  wall: "SW",
-  flute: "C",
-  grade: "ECT32",
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
-};
+const C_SW = boardSpec();
 
 const custom = (over: Record<string, unknown> = {}): CustomInputs =>
   customEngine.normalize(
     {
       style: "Tray",
       dims: { L: 16, W: 12, D: 3 },
-      columns: { mode: "qty", values: [500, 1000] },
+      columns: qty(500, 1000),
       board: [{ desc: "Tray", board: C_SW }],
       ...over,
     },
@@ -93,14 +62,15 @@ const moved = (I: CustomInputs, to: QuoteMoveType) => {
 describe("where a Custom quote belongs", () => {
   it("reads its style, and a die for one that is die cut", () => {
     const of = (over: Record<string, unknown>, title = "") => suggestedMove(custom(over), title);
-    expect(of({ style: "Tray" })).toBe("tray");
-    expect(["RSC", "HSC", "FOL"].map((style) => of({ style }))).toEqual([
-      "slotted",
-      "slotted",
-      "slotted",
-    ]);
-    expect(of({ style: "Pad" })).toBe("pad");
-    expect(of({ style: "Die-cut" })).toBe("diecut");
+    const styles = ["Tray", "RSC", "HSC", "FOL", "Pad", "Die-cut"];
+    expect(Object.fromEntries(styles.map((style) => [style, of({ style })]))).toEqual({
+      Tray: "tray",
+      RSC: "slotted",
+      HSC: "slotted",
+      FOL: "slotted",
+      Pad: "pad",
+      "Die-cut": "diecut",
+    });
     expect(of({ style: "Tray", dieRef: "ZZ-D1" })).toBe("diecut");
     expect(of({ style: "Tray", tooling: [{ desc: "Cutting die", cost: 1 }] })).toBe("diecut");
     expect(of({ style: "Tray", ops: [onCentre("wc_rotary")] })).toBe("diecut");

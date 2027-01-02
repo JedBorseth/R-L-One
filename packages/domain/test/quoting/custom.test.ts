@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { type BoardSpec, QuotingMachine } from "../../src/Quote.ts";
-import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { runQuote } from "../../src/quoting/index.ts";
 import { isSheetTooSmall } from "../../src/quoting/over-layout.ts";
 import { stockSheetOnLine } from "../../src/quoting/stock-sheets.ts";
@@ -25,50 +23,31 @@ import {
   readyMadeSteps,
   withBlankNow,
 } from "../../src/quoting/types/custom.ts";
-import type { CalcColumn, QuotingContext } from "../../src/quoting/types.ts";
+import type { QuotingContext } from "../../src/quoting/types.ts";
+import { boardAnswer, boardSpec, contextOn, near, pricerOf, qty, quoting } from "./support.ts";
 
 // Made-up books and rates (ZZ). Every expectation below is worked by hand in its comment.
 
 /** A fake price book: $100/MSF under 1 MSF, $90/MSF from 1 MSF; grade "ZZNONE" is not sold. */
 const fakePricer = (setupCharge = 0) => {
   const calls: Array<{ spec: BoardSpec; msf: number }> = [];
-  const resolve = (spec: BoardSpec, msf: number): BoardResolution => {
-    calls.push({ spec, msf });
-    const ok = spec.grade !== "ZZNONE";
-    const per = msf >= 1 ? 90 : 100;
-    return {
-      ok,
-      bookCode: ok ? "ZZBOOK" : null,
-      supplier: "ZZ Board",
-      currency: "CAD",
-      tier: ok
-        ? {
-            key: msf >= 1 ? "t2" : "t1",
-            label: msf >= 1 ? "1+ MSF" : "<1 MSF",
-            minMsf: msf >= 1 ? 1 : 0,
-          }
-        : null,
-      basePerMSF: ok ? per : 0,
-      adders: [],
-      surchargePct: 0,
-      perMSF: ok ? per : 0,
-      perMSFCAD: ok ? per : 0,
-      setupCharge: ok ? setupCharge : 0,
-      label: `ZZ ${spec.grade}`,
-      warnings: [],
-      ...(ok ? {} : { reason: "ZZ book does not sell it" }),
-      nextTier: null,
-    };
-  };
-  const pricer: BoardPricer = {
-    books: [],
-    resolve,
-    compare: (spec, msf) => [resolve(spec, msf)],
-    label: (spec) => `ZZ ${spec.grade}`,
-    grades: () => [],
-    flutes: () => [],
-    upgrades: () => [],
-  };
+  const pricer = pricerOf(
+    (spec, msf) => {
+      calls.push({ spec, msf });
+      const label = `ZZ ${spec.grade}`;
+      if (spec.grade === "ZZNONE")
+        return boardAnswer(0, {
+          ok: false,
+          bookCode: null,
+          label,
+          reason: "ZZ book does not sell it",
+        });
+      return msf >= 1
+        ? boardAnswer(90, { tier: { key: "t2", label: "1+ MSF", minMsf: 1 }, setupCharge, label })
+        : boardAnswer(100, { tier: { key: "t1", label: "<1 MSF", minMsf: 0 }, setupCharge, label });
+    },
+    (spec) => `ZZ ${spec.grade}`,
+  );
   return { pricer, calls };
 };
 
@@ -104,7 +83,8 @@ const ZZ_RATES = {
   ],
 };
 
-const makeCtx = (
+/** Custom quotes of 100, on the rates above but for `opts`. */
+const shop = (
   opts: {
     overheadPct?: number;
     rates?: Record<string, unknown>;
@@ -113,26 +93,37 @@ const makeCtx = (
     setupCharge?: number;
   } = {},
 ) => {
-  const fake = fakePricer(opts.setupCharge ?? 0);
+  const { pricer, calls } = fakePricer(opts.setupCharge);
+  const rates = { custom: { ...ZZ_RATES, ...opts.rates }, boxes: opts.boxes };
   const ctx: QuotingContext = {
-    settings: { ...DEFAULT_SETTINGS, overheadPct: opts.overheadPct ?? 0 },
-    savedRates: (key) =>
-      key === "custom" ? { ...ZZ_RATES, ...opts.rates } : key === "boxes" ? opts.boxes : undefined,
-    board: fake.pricer,
+    ...contextOn(pricer, rates, { overheadPct: opts.overheadPct ?? 0 }),
     machines: opts.machines ?? [],
-    today: "2026-12-12",
   };
-  return { ctx, calls: fake.calls };
+  /** As the screen holds it: not read back as a saved quote is. */
+  const inputs = (over: Partial<CustomInputs> = {}): CustomInputs => ({
+    ...customEngine.defaults(ctx),
+    board: [],
+    columns: qty(100),
+    ...over,
+  });
+  const { calc, column, spec, describe } = quoting(customEngine, ctx);
+  return {
+    ctx,
+    calls,
+    inputs,
+    calc,
+    column,
+    spec,
+    describe,
+    price: (over?: Partial<CustomInputs>) => calc(inputs(over)),
+    first: (over?: Partial<CustomInputs>) => column(inputs(over)),
+  };
 };
+const zz = shop();
+const { ctx } = zz;
+const noWaste = shop({ rates: { defaultWastePct: 0 } });
 
-const BOARD: BoardSpec = {
-  wall: "SW",
-  flute: "C",
-  grade: "ECT32",
-  liner: "kraft",
-  upgrades: {},
-  supplier: "auto",
-};
+const BOARD = boardSpec();
 
 const line = (over: Partial<CustomBoardLine> = {}): CustomBoardLine => ({
   ...newCustomBoardLine("ZZ part"),
@@ -149,110 +140,71 @@ const op = (over: Partial<CustomOp> = {}): CustomOp => ({
   ...over,
 });
 
-const inputs = (ctx: QuotingContext, over: Partial<CustomInputs> = {}): CustomInputs => ({
-  ...customEngine.defaults(ctx),
-  board: [],
-  ...over,
-});
-
-const col = (ctx: QuotingContext, I: CustomInputs, qty: number): CalcColumn => {
-  const c = customEngine.calc(I, ctx).columns.find((x) => x.qty === qty);
-  if (!c) throw new Error(`no column ${qty}`);
-  return c;
-};
-
 describe("custom engine: board", () => {
   it("typed $/sheet: sheets = ⌈qty × pcs ÷ outs × (1 + waste)⌉", () => {
-    const { ctx } = makeCtx();
     // 100 × 1 ÷ 2 × 1.10 = 55 sheets × $2 = $110; price 110 ÷ 0.8 = 137.50 → $1.375 each
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 2, costPerSheet: 2 })],
+    expect(zz.first({ board: [line({ outs: 2, costPerSheet: 2 })] })).toMatchObject({
+      pricePerPc: 1.375,
+      total: 137.5,
+      marginPct: 20,
+      costPerPc: 1.1,
+      values: { sheets: 55, boardCost: 110, totalCost: 110, "board.0.source": "override" },
     });
-    const c = col(ctx, I, 100);
-    expect(c.values.sheets).toBe(55);
-    expect(c.values.boardCost).toBe(110);
-    expect(c.values.totalCost).toBe(110);
-    expect(c.pricePerPc).toBe(1.375);
-    expect(c.total).toBe(137.5);
-    expect(c.marginPct).toBe(20);
-    expect(c.costPerPc).toBe(1.1);
-    expect(c.values["board.0.source"]).toBe("override");
   });
 
   it("pieces per unit multiplies sheets", () => {
-    const { ctx } = makeCtx();
     // 100 × 2 ÷ 4 × 1.1 = 55
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 4, piecesPerUnit: 2, costPerSheet: 1 })],
-    });
-    expect(col(ctx, I, 100).values.sheets).toBe(55);
+    const c = zz.first({ board: [line({ outs: 4, piecesPerUnit: 2, costPerSheet: 1 })] });
+    expect(c.values.sheets).toBe(55);
   });
 
   it("prices a board from the books by area, the line's MSF picking the tier", () => {
-    const { ctx, calls } = makeCtx({ rates: { defaultWastePct: 0 } });
+    const { calls, price } = shop({ rates: { defaultWastePct: 0 } });
     // 48 × 96 = 32 sq ft; 100 ÷ 4 = 25 sheets = 0.8 MSF → $100/MSF → $3.20/sheet → $80
     // 200 ÷ 4 = 50 sheets = 1.6 MSF → $90/MSF → $2.88/sheet → $144
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100, 200] },
+    const r = price({
+      columns: qty(100, 200),
       board: [line({ sheetW: 96, sheetL: 48, outs: 4, board: BOARD })],
     });
-    const r = customEngine.calc(I, ctx);
-    expect(r.columns[0]?.values.boardCost).toBe(80);
-    expect(r.columns[0]?.values["board.0.costPerSheet"]).toBe(3.2);
-    expect(r.columns[0]?.values["board.0.source"]).toBe("book");
-    expect(r.columns[1]?.values.boardCost).toBe(144);
-    expect(r.columns[1]?.values["board.0.perMSF"]).toBe(90);
+    expect(r.columns.map((c) => c.values)).toMatchObject([
+      { boardCost: 80, "board.0.costPerSheet": 3.2, "board.0.source": "book" },
+      { boardCost: 144, "board.0.perMSF": 90 },
+    ]);
     // the sheet size goes to the books, width the shorter side
-    expect(calls[0]?.spec.sheetW).toBe(48);
-    expect(calls[0]?.spec.sheetL).toBe(96);
-    expect(calls[0]?.msf).toBeCloseTo(0.8, 9);
+    expect(calls[0]).toMatchObject({ spec: { sheetW: 48, sheetL: 96 }, ...near({ msf: 0.8 }) });
     expect(r.warnings).toEqual([]);
   });
 
   it("adds a book's per-order set-up charge once per line", () => {
-    const { ctx } = makeCtx({ rates: { defaultWastePct: 0 }, setupCharge: 50 });
+    const { first } = shop({ rates: { defaultWastePct: 0 }, setupCharge: 50 });
     // $80 board + $50 set-up
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ sheetW: 48, sheetL: 96, outs: 4, board: BOARD })],
-    });
-    expect(col(ctx, I, 100).values.boardCost).toBe(130);
+    const c = first({ board: [line({ sheetW: 48, sheetL: 96, outs: 4, board: BOARD })] });
+    expect(c.values.boardCost).toBe(130);
   });
 
   it("a typed $/MSF replaces the books; a typed $/sheet beats both", () => {
-    const { ctx } = makeCtx({ rates: { defaultWastePct: 0 } });
     // $200/MSF × 32 sq ft = $6.40/sheet × 25 = $160
     const base = line({ sheetW: 48, sheetL: 96, outs: 4, board: BOARD, msfOverride: 200 });
-    let I = inputs(ctx, { columns: { mode: "qty", values: [100] }, board: [base] });
-    expect(col(ctx, I, 100).values.boardCost).toBe(160);
-    expect(col(ctx, I, 100).values["board.0.source"]).toBe("manual");
-    I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [{ ...base, costPerSheet: 1 }],
+    expect(noWaste.first({ board: [base] }).values).toMatchObject({
+      boardCost: 160,
+      "board.0.source": "manual",
     });
-    expect(col(ctx, I, 100).values.boardCost).toBe(25);
+    expect(noWaste.first({ board: [{ ...base, costPerSheet: 1 }] }).values.boardCost).toBe(25);
   });
 
   it("warns when the books cannot price a board and costs it at 0", () => {
-    const { ctx } = makeCtx();
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [
-        line({ desc: "Tray", sheetW: 48, sheetL: 96, board: { ...BOARD, grade: "ZZNONE" } }),
-        line({ desc: "Insert" }),
-      ],
-    });
-    const r = customEngine.calc(I, ctx);
-    expect(r.columns[0]?.values.boardCost).toBe(0);
+    const board = [
+      line({ desc: "Tray", sheetW: 48, sheetL: 96, board: { ...BOARD, grade: "ZZNONE" } }),
+      line({ desc: "Insert" }),
+    ];
+    const r = zz.price({ board });
     // The break cannot be quoted: the server refuses to send, win or convert it.
-    expect(r.columns[0]?.unpriced).toBe("Tray: ZZ book does not sell it");
-    const typed = customEngine.calc(
-      { ...I, board: I.board.map((l) => ({ ...l, msfOverride: 200, sheetW: 48, sheetL: 96 })) },
-      ctx,
-    );
-    expect(typed.columns[0]?.unpriced).toBeUndefined();
+    expect(r.columns[0]).toMatchObject({
+      values: { boardCost: 0 },
+      unpriced: "Tray: ZZ book does not sell it",
+    });
+    const typed = board.map((l) => ({ ...l, msfOverride: 200, sheetW: 48, sheetL: 96 }));
+    expect(zz.first({ board: typed }).unpriced).toBeUndefined();
     expect(
       r.warnings.some((w) => w.startsWith("Tray: no board price (ZZ book does not sell it)")),
     ).toBe(true);
@@ -261,213 +213,164 @@ describe("custom engine: board", () => {
 });
 
 describe("custom engine: operations, overhead, extras", () => {
+  const board = [line({ outs: 2, costPerSheet: 2 })];
   it("set-up + sheets ÷ run per hour at the work centre's rate", () => {
-    const { ctx } = makeCtx();
     // 55 sheets: 30/60 + 55/100 = 1.05 h × $60 = $63; board $110
     // price (110 + 63) ÷ 0.8 = 216.25 → $2.163 each → $216.30
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 2, costPerSheet: 2 })],
-      ops: [op()],
+    expect(zz.first({ board, ops: [op()] })).toMatchObject({
+      labourHrs: 1.05,
+      pricePerPc: 2.163,
+      total: 216.3,
+      // real margin on the rounded price: (216.30 − 173) ÷ 216.30
+      marginPct: 20.02,
+      // standard crew of 2 → 2.1 person-hours
+      values: { "ops.0.hrs": 1.05, labourCost: 63, crewHrs: 2.1 },
     });
-    const c = col(ctx, I, 100);
-    expect(c.values["ops.0.hrs"]).toBe(1.05);
-    expect(c.values.labourCost).toBe(63);
-    expect(c.labourHrs).toBe(1.05);
-    // standard crew of 2 → 2.1 person-hours
-    expect(c.values.crewHrs).toBe(2.1);
-    expect(c.pricePerPc).toBe(2.163);
-    expect(c.total).toBe(216.3);
-    // real margin on the rounded price: (216.30 − 173) ÷ 216.30
-    expect(c.marginPct).toBe(20.02);
   });
 
   it("a crew override scales the rate by crew ÷ standard crew", () => {
-    const { ctx } = makeCtx();
     // 3 on a 2-person machine: $60 × 1.5 = $90/h × 1.05 h = $94.50; 3.15 person-hours
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 2, costPerSheet: 2 })],
-      ops: [op({ crew: 3 })],
+    expect(zz.first({ board, ops: [op({ crew: 3 })] }).values).toMatchObject({
+      "ops.0.rate": 90,
+      labourCost: 94.5,
+      crewHrs: 3.15,
     });
-    const c = col(ctx, I, 100);
-    expect(c.values["ops.0.rate"]).toBe(90);
-    expect(c.values.labourCost).toBe(94.5);
-    expect(c.values.crewHrs).toBe(3.15);
   });
 
   it("counts finished units, all sheets, or one board line", () => {
-    const { ctx } = makeCtx();
     // line 0: 100 ÷ 2 × 1.1 = 55 sheets; line 1: 100 ÷ 1 × 1.1 = 110 sheets
-    const board = [line({ outs: 2, costPerSheet: 1 }), line({ outs: 1, costPerSheet: 1 })];
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board,
+    const c = zz.first({
+      board: [line({ outs: 2, costPerSheet: 1 }), line({ outs: 1, costPerSheet: 1 })],
       ops: [
         op({ setupMin: 0, runPerHr: 100, basis: "units" }), // 100/100 = 1 h
         op({ setupMin: 0, runPerHr: 100 }), // 165/100 = 1.65 h
         op({ setupMin: 0, runPerHr: 100, boardIdx: 1 }), // 110/100 = 1.1 h
       ],
     });
-    const c = col(ctx, I, 100);
-    expect(c.values["ops.0.hrs"]).toBe(1);
-    expect(c.values["ops.1.hrs"]).toBe(1.65);
-    expect(c.values["ops.2.hrs"]).toBe(1.1);
+    expect(c.values).toMatchObject({ "ops.0.hrs": 1, "ops.1.hrs": 1.65, "ops.2.hrs": 1.1 });
   });
 
   it("overhead % on labour: the quote's, else the settings'", () => {
-    const { ctx } = makeCtx({ overheadPct: 10 });
-    const base = {
-      columns: { mode: "qty" as const, values: [100] },
-      board: [line({ outs: 2, costPerSheet: 2 })],
-      ops: [op()],
-    };
+    const { first, price } = shop({ overheadPct: 10 });
     // $63 labour × 10% = $6.30
-    expect(col(ctx, inputs(ctx, base), 100).values.overheadCost).toBe(6.3);
+    expect(first({ board, ops: [op()] }).values.overheadCost).toBe(6.3);
     // quote override 20% = $12.60; total cost 110 + 63 + 12.60
-    const c = col(ctx, inputs(ctx, { ...base, overheadPct: 20 }), 100);
-    expect(c.values.overheadCost).toBe(12.6);
-    expect(c.values.totalCost).toBe(185.6);
     // labour share (63 + 12.60) ÷ 185.60 = 40.73% → labour-heavy warning
-    expect(c.values.labourSharePct).toBe(40.73);
-    const r = customEngine.calc(inputs(ctx, { ...base, overheadPct: 20 }), ctx);
+    const r = price({ board, ops: [op()], overheadPct: 20 });
+    expect(r.columns[0]?.values).toMatchObject({
+      overheadCost: 12.6,
+      totalCost: 185.6,
+      labourSharePct: 40.73,
+    });
     expect(r.warnings.some((w) => w.startsWith("Labour-heavy job"))).toBe(true);
   });
 
   it("marked-up extras take the margin; others pass through at cost", () => {
-    const { ctx } = makeCtx();
     // marked up: 0.50 × 100 = $50 → 50 ÷ 0.8 = 62.50; passed through: $40 per job
     // price 102.50 → $1.025 each; cost $90; margin (102.50 − 90) ÷ 102.50 = 12.2%
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
+    const c = zz.first({
       extras: [
         { desc: "Label", cost: 0.5, per: "unit", markup: true },
         { desc: "Outside service", cost: 40, per: "job", markup: false },
       ],
     });
-    const c = col(ctx, I, 100);
-    expect(c.values.extrasCost).toBe(90);
-    expect(c.total).toBe(102.5);
-    expect(c.pricePerPc).toBe(1.025);
-    expect(c.marginPct).toBe(12.2);
+    expect(c).toMatchObject({
+      total: 102.5,
+      pricePerPc: 1.025,
+      marginPct: 12.2,
+      values: { extrasCost: 90 },
+    });
   });
 });
 
 describe("custom engine: tooling, freight, price", () => {
-  const base = (ctx: QuotingContext) =>
-    inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 1, costPerSheet: 1, piecesPerUnit: 1 })],
-      wastePct: 0,
-    });
+  // 100 sheets at $1: board $100 → price 125
+  const base = { board: [line({ outs: 1, costPerSheet: 1, piecesPerUnit: 1 })], wastePct: 0 };
 
   it("separate tooling is a one-time charge outside cost and price", () => {
-    const { ctx } = makeCtx();
-    const I = {
-      ...base(ctx),
-      tooling: [{ desc: "Cutting die", cost: 300, billing: "separate" as const }],
-    };
-    const r = customEngine.calc(I, ctx);
-    // board $100 → price 125
-    expect(r.columns[0]?.total).toBe(125);
-    expect(r.columns[0]?.values.toolingCost).toBe(0);
-    expect(r.columns[0]?.values.separate).toBe(300);
+    const r = zz.price({
+      ...base,
+      tooling: [{ desc: "Cutting die", cost: 300, billing: "separate" }],
+    });
+    expect(r.columns[0]).toMatchObject({ total: 125, values: { toolingCost: 0, separate: 300 } });
     expect(r.oneTime).toEqual([
       { key: "tooling0", label: "Cutting die", amount: 300, kind: "die" },
     ]);
   });
 
   it("amortized tooling goes into the price at cost; absorbed tooling only into cost", () => {
-    const { ctx } = makeCtx();
+    const plates = (billing: "amortize" | "absorb") =>
+      zz.first({ ...base, tooling: [{ desc: "Plates", cost: 100, billing }] });
     // amortize $100: cost 200, price 125 + 100 = 225
-    let c = col(
-      ctx,
-      { ...base(ctx), tooling: [{ desc: "Plates", cost: 100, billing: "amortize" }] },
-      100,
-    );
-    expect(c.values.totalCost).toBe(200);
-    expect(c.total).toBe(225);
+    expect(plates("amortize")).toMatchObject({ total: 225, values: { totalCost: 200 } });
     // absorb $100: cost 200, price 125, margin (125 − 200) ÷ 125 = −60%
-    c = col(
-      ctx,
-      { ...base(ctx), tooling: [{ desc: "Plates", cost: 100, billing: "absorb" }] },
-      100,
-    );
-    expect(c.values.totalCost).toBe(200);
-    expect(c.total).toBe(125);
-    expect(c.marginPct).toBe(-60);
+    expect(plates("absorb")).toMatchObject({
+      total: 125,
+      marginPct: -60,
+      values: { totalCost: 200 },
+    });
   });
 
   it("freight: included at cost, or billed separately per delivery", () => {
-    const { ctx } = makeCtx();
-    let r = customEngine.calc({ ...base(ctx), freight: { cost: 50, billing: "include" } }, ctx);
-    expect(r.columns[0]?.total).toBe(175);
-    expect(r.columns[0]?.values.freightCost).toBe(50);
-    expect(r.oneTime).toEqual([]);
-    r = customEngine.calc({ ...base(ctx), freight: { cost: 50, billing: "separate" } }, ctx);
-    expect(r.columns[0]?.total).toBe(125);
-    expect(r.oneTime[0]).toMatchObject({ key: "freight", amount: 50, kind: "freight" });
+    const included = zz.price({ ...base, freight: { cost: 50, billing: "include" } });
+    expect(included.columns[0]).toMatchObject({ total: 175, values: { freightCost: 50 } });
+    expect(included.oneTime).toEqual([]);
+    const separate = zz.price({ ...base, freight: { cost: 50, billing: "separate" } });
+    expect(separate.columns[0]?.total).toBe(125);
+    expect(separate.oneTime[0]).toMatchObject({ key: "freight", amount: 50, kind: "freight" });
   });
 
   it("the minimum order charge lifts a small total", () => {
-    const { ctx } = makeCtx({ rates: { minOrderCharge: 150 } });
-    const at = (inputs: Partial<CustomInputs>) =>
-      runQuote("custom", { ...base(ctx), columns: { mode: "qty", values: [100] }, ...inputs }, ctx)
-        .result;
-    // price 125 < 150 → $150, $1.50 each
-    const c = at({}).columns[0]!;
-    expect(c.total).toBe(150);
-    expect(c.pricePerPc).toBe(1.5);
-    expect(c.values.minApplied).toBe(1);
-    // (150 − 100) ÷ 150
-    expect(c.marginPct).toBe(33.33);
-    expect(at({}).warnings.some((w) => w.startsWith("Minimum order"))).toBe(true);
+    const { ctx, inputs } = shop({ rates: { minOrderCharge: 150 } });
+    const at = (...priceExtras: ReadonlyArray<object>) =>
+      runQuote("custom", { ...inputs(base), priceExtras }, ctx).result;
+    // price 125 < 150 → $150, $1.50 each; margin (150 − 100) ÷ 150
+    const lifted = at();
+    expect(lifted.columns[0]).toMatchObject({
+      total: 150,
+      pricePerPc: 1.5,
+      marginPct: 33.33,
+      values: { minApplied: 1 },
+    });
+    expect(lifted.warnings.some((w) => w.startsWith("Minimum order"))).toBe(true);
     // A part at $0.40 and 20% margin is $0.50: 125 + 50 is over the minimum, which adds nothing.
     const part = { kind: "bought_in", label: "ZZ part", cost: 0.4, per: "piece", markup: true };
-    const sold = at({ priceExtras: [part as never] });
+    const sold = at(part);
     expect(sold.columns[0]?.total).toBeCloseTo(175, 6);
     expect(sold.columns[0]?.values.minApplied).toBeUndefined();
     expect(sold.warnings.some((w) => w.startsWith("Minimum order"))).toBe(false);
     // $0.08 is $0.10 each: 125 + 10 is still under it, so $150 in all, not $160.
-    const small = at({ priceExtras: [{ ...part, cost: 0.08 } as never] }).columns[0]!;
-    expect(small.total).toBe(150);
-    expect(small.values.pxPrice).toBe(1.5);
+    const small = at({ ...part, cost: 0.08 }).columns[0];
+    expect(small).toMatchObject({ total: 150, values: { pxPrice: 1.5 } });
   });
 
   it("caps the margin at 95%", () => {
-    const { ctx } = makeCtx();
     // 100 ÷ 0.05 = 2000
-    const c = col(ctx, { ...base(ctx), marginPct: 99 }, 100);
-    expect(c.total).toBe(2000);
+    expect(zz.first({ ...base, marginPct: 99 }).total).toBe(2000);
   });
 
   it("never takes a margin below 0 (a negative margin would price under cost)", () => {
-    const { ctx } = makeCtx();
-    const at0 = col(ctx, { ...base(ctx), marginPct: 0 }, 100);
-    const negative = col(ctx, { ...base(ctx), marginPct: -50 }, 100);
+    const at0 = zz.first({ ...base, marginPct: 0 });
+    const negative = zz.first({ ...base, marginPct: -50 });
     expect(negative.total).toBe(at0.total);
     expect(negative.total).toBeGreaterThanOrEqual(Number(negative.values.totalCost));
   });
 
   it("prices every quantity in the order typed, skipping blanks", () => {
-    const { ctx } = makeCtx();
-    const r = customEngine.calc(
-      { ...base(ctx), columns: { mode: "qty", values: [500, 0, 100] } },
-      ctx,
-    );
-    expect(r.columns.map((c) => c.qty)).toEqual([500, 100]);
-    expect(r.columns[0]?.label).toBe("500");
+    const { columns } = zz.price({ ...base, columns: qty(500, 0, 100) });
+    expect(columns.map((c) => c.qty)).toEqual([500, 100]);
+    expect(columns[0]?.label).toBe("500");
   });
 });
 
 describe("custom engine: inputs, rates, describe, item", () => {
   it("defaults come from the rate table", () => {
-    const { ctx } = makeCtx();
-    const d = customEngine.defaults(ctx);
-    expect(d.marginPct).toBe(20);
-    expect(d.wastePct).toBe(10);
-    expect(d.overheadPct).toBeNull();
-    expect(d.board).toHaveLength(1);
+    expect(customEngine.defaults(ctx)).toMatchObject({
+      marginPct: 20,
+      wastePct: 10,
+      overheadPct: null,
+      board: [{}],
+    });
     // saved rows merge over the placeholder work centres; new ones are appended
     const R = customRates(ctx);
     expect(R.workcenters.some((w) => w.key === "wc_cnc")).toBe(true);
@@ -475,7 +378,6 @@ describe("custom engine: inputs, rates, describe, item", () => {
   });
 
   it("normalize is tolerant", () => {
-    const { ctx } = makeCtx();
     expect(customEngine.normalize(null, ctx)).toEqual(customEngine.defaults(ctx));
     const I = customEngine.normalize(
       {
@@ -489,26 +391,21 @@ describe("custom engine: inputs, rates, describe, item", () => {
       },
       ctx,
     );
-    expect(I.columns.values).toEqual([250, 1000]);
-    expect(I.board[0]).toMatchObject({
-      sheetW: 48,
-      sheetL: 96,
-      outs: 1,
-      piecesPerUnit: 1,
-      costPerSheet: null,
-      board: null,
+    const sheet = { sheetW: 48, sheetL: 96, outs: 1, piecesPerUnit: 1 };
+    expect(I).toMatchObject({
+      columns: { values: [250, 1000] },
+      board: [{ ...sheet, costPerSheet: null, board: null }],
+      ops: [{ boardIdx: 0, crew: null, basis: "sheets" }],
+      extras: [{ cost: 0.05, per: "unit", markup: false }],
+      tooling: [{ billing: "separate" }],
+      freight: { cost: 20, billing: "include" },
+      // blank margin falls back to the rate table's at calc time
+      marginPct: null,
     });
-    expect(I.ops[0]).toMatchObject({ boardIdx: 0, crew: null, basis: "sheets" });
-    expect(I.extras[0]).toMatchObject({ cost: 0.05, per: "unit", markup: false });
-    expect(I.tooling[0]?.billing).toBe("separate");
-    expect(I.freight).toEqual({ cost: 20, billing: "include" });
-    // blank margin falls back to the rate table's at calc time
-    expect(I.marginPct).toBeNull();
-    expect(customEngine.calc(I, ctx).columns).toHaveLength(2);
+    expect(zz.calc(I).columns).toHaveLength(2);
   });
 
   it("newCustomOp takes the work centre's defaults", () => {
-    const { ctx } = makeCtx();
     expect(newCustomOp(customRates(ctx), "zz_cut")).toEqual({
       workcenterId: "zz_cut",
       desc: "ZZ cutter",
@@ -532,45 +429,42 @@ describe("custom engine: inputs, rates, describe, item", () => {
   });
 
   it("counts a box's blank on a stock sheet the same way round as a slotted quote", () => {
-    const { ctx } = makeCtx();
     const sheetOf = (
       style: string,
       dims: CustomInputs["dims"],
-      sheetW: number,
-      sheetL: number,
+      sheet: { sheetW: number; sheetL: number },
       more = {},
     ) => {
-      const sized = inputs(ctx, { style, dims, board: [line({ board: BOARD })], ...more });
+      const sized = zz.inputs({ style, dims, board: [line({ board: BOARD })], ...more });
       const I = { ...sized, blank: sized.blank ?? customBlankNow(sized) };
-      return stockSheetOnLine(I.board[0]!, { sheetW, sheetL }, I.blank, customBlankTurns(I)).outs;
+      return stockSheetOnLine(I.board[0]!, sheet, I.blank, customBlankTurns(I)).outs;
     };
+    const slotted = (dims: object, sheet: object) =>
+      quoting(slottedEngine, ctx, { board: BOARD }).read({
+        ...dims,
+        orderSheets: [{ auto: false, stock: true, ...sheet, up: 1 }],
+      }).orderSheets[0]!.up;
     const box = { L: 18, W: 12, D: 10 };
-    const slotted = (dims: object, sheetW: number, sheetL: number) => {
-      const on = { auto: false, stock: true, sheetW, sheetL, up: 1 };
-      const raw = { ...slottedEngine.defaults(ctx), ...dims, board: BOARD, orderSheets: [on] };
-      return slottedEngine.normalize(raw, ctx).orderSheets[0]!.up;
-    };
-    expect(sheetOf("RSC", box, 70, 90)).toBe(3);
-    expect(slotted(box, 70, 90)).toBe(3);
+    const on = { sheetW: 70, sheetL: 90 };
+    expect([sheetOf("RSC", box, on), slotted(box, on)]).toEqual([3, 3]);
     const bigger = { L: 20, W: 15, D: 12 };
-    expect(sheetOf("RSC", bigger, 80, 120)).toBe(2);
-    expect(slotted(bigger, 80, 120)).toBe(2);
+    const large = { sheetW: 80, sheetL: 120 };
+    expect([sheetOf("RSC", bigger, large), slotted(bigger, large)]).toEqual([2, 2]);
     // The blank of these is 22.375 × 61.75 too, however it is cut; with a die it may turn.
     const blank = { w: 22.375, l: 61.75 };
     for (const style of ["RSC", "HSC", "FOL", "Tray"]) {
-      expect(sheetOf(style, box, 70, 90, { blank })).toBe(3);
-      expect(sheetOf(style, box, 70, 90, { blank, dieRef: "ZZ1" })).toBe(4);
+      expect(sheetOf(style, box, on, { blank })).toBe(3);
+      expect(sheetOf(style, box, on, { blank, dieRef: "ZZ1" })).toBe(4);
     }
     for (const style of ["Die-cut", "Pad", "Partition", "Display", "Custom"]) {
-      expect(sheetOf(style, box, 70, 90, { blank })).toBe(4);
+      expect(sheetOf(style, box, on, { blank })).toBe(4);
     }
   });
 
   it("warns when its blank doesn't fit on its sheet, and says nothing of one that does", () => {
-    const { ctx } = makeCtx();
     const said = (style: string, sheetW: number, sheetL: number, blank: CustomInputs["blank"]) =>
-      customEngine
-        .calc(inputs(ctx, { style, blank, board: [line({ sheetW, sheetL, board: BOARD })] }), ctx)
+      zz
+        .price({ style, blank, board: [line({ sheetW, sheetL, board: BOARD })] })
         .warnings.filter(isSheetTooSmall);
     const blank = { w: 20, l: 50 };
     expect(said("RSC", 20, 50, blank)).toEqual([]);
@@ -587,20 +481,19 @@ describe("custom engine: inputs, rates, describe, item", () => {
   });
 
   it("says when the blank it holds is for an earlier size, and takes the new one", () => {
-    const { ctx } = makeCtx();
     const held = { w: 18.375, l: 45.75 };
     const quote = (
-      over: Record<string, unknown>,
-      sheet = { sheetW: 18.375, sheetL: 45.75, outs: 1 },
+      over: Partial<CustomInputs>,
+      sheet: Partial<CustomBoardLine> = { sheetW: 18.375, sheetL: 45.75, outs: 1 },
     ) =>
-      inputs(ctx, {
+      zz.inputs({
         style: "RSC",
         dims: { L: 12, W: 10, D: 8 },
         blank: held,
         board: [line({ ...sheet, board: BOARD })],
         ...over,
       });
-    const said = (I: CustomInputs) => customEngine.calc(I, ctx).warnings.filter(isOldBlank);
+    const said = (I: CustomInputs) => zz.calc(I).warnings.filter(isOldBlank);
     const small = { dims: { L: 6, W: 5, D: 4 } };
 
     expect(said(quote({}))).toEqual([]);
@@ -613,7 +506,7 @@ describe("custom engine: inputs, rates, describe, item", () => {
     }
     expect(said(quote({ ...small, blank: null }))).toEqual([]);
 
-    const taken = (sheet?: { sheetW: number; sheetL: number; outs: number; stock?: true }) => {
+    const taken = (sheet?: Partial<CustomBoardLine>) => {
       const now = withBlankNow(quote(small, sheet));
       expect(customOldBlank(now)).toBeNull();
       expect(now.blank).toEqual({ w: 9.375, l: 23.75 });
@@ -621,27 +514,17 @@ describe("custom engine: inputs, rates, describe, item", () => {
       return { sheetW, sheetL, outs, stock };
     };
     // A sheet made to the old blank is made to the new one; a bigger one is kept and cut again.
-    expect(taken()).toEqual({ sheetW: 9.375, sheetL: 23.75, outs: 1, stock: undefined });
-    expect(taken({ sheetW: 48, sheetL: 96, outs: 5, stock: true })).toEqual({
-      sheetW: 48,
-      sheetL: 96,
-      outs: 20,
-      stock: true,
-    });
-    expect(taken({ sheetW: 20, sheetL: 20, outs: 1, stock: true })).toEqual({
-      sheetW: 9.375,
-      sheetL: 23.75,
-      outs: 1,
-      stock: undefined,
-    });
+    const made = { sheetW: 9.375, sheetL: 23.75, outs: 1, stock: undefined };
+    expect(taken()).toEqual(made);
+    const big = { sheetW: 48, sheetL: 96, stock: true } as const;
+    expect(taken({ ...big, outs: 5 })).toEqual({ ...big, outs: 20 });
+    expect(taken({ sheetW: 20, sheetL: 20, outs: 1, stock: true })).toEqual(made);
   });
 
   it("describes the quote and turns a column into an item", () => {
-    const { ctx } = makeCtx();
-    const I = inputs(ctx, {
+    const I = zz.inputs({
       style: "Display",
       dims: { L: 24, W: 12, D: 60 },
-      columns: { mode: "qty", values: [100] },
       board: [line({ desc: "Base", sheetW: 48, sheetL: 96, outs: 2, board: BOARD })],
       ops: [
         op({ desc: "CNC cut" }),
@@ -656,18 +539,16 @@ describe("custom engine: inputs, rates, describe, item", () => {
       ],
       tooling: [{ desc: "Print plates", cost: 80, billing: "separate" }],
     });
-    const d = customEngine.describe(I, ctx);
-    expect(d.title).toBe("Display 24 × 12 × 60 ID");
+    const d = zz.describe(I);
+    expect(d).toMatchObject({ title: "Display 24 × 12 × 60 ID", boardLabel: "ZZ ECT32" });
     expect(d.dims).toEqual({ length: 24, width: 12, depth: 60 });
     expect(d.lines).toEqual([
       "Display · 24 × 12 × 60 in (inside)",
       "Material: Base: ZZ ECT32",
       "Printed",
     ]);
-    expect(d.boardLabel).toBe("ZZ ECT32");
 
-    const r = customEngine.calc(I, ctx);
-    const spec = customEngine.toSpec(I, r.columns[0] as CalcColumn, ctx);
+    const spec = zz.spec(I);
     expect(spec.route).toEqual([
       {
         machineKey: "zz_cut",
@@ -698,12 +579,11 @@ describe("custom engine: inputs, rates, describe, item", () => {
       sheetsNet: 50,
       sheets: 55,
       oversPct: 10,
+      ...near({ msf: 1.76 }),
     });
-    expect(spec.sheets[0]?.msf).toBeCloseTo(1.76, 9);
     expect(spec.board).toEqual(BOARD);
-    expect(spec.numberUp).toBe(2);
     // No blank typed: half of the 48 × 96 sheet each.
-    expect([spec.blankWidthIn, spec.blankLengthIn]).toEqual([48, 48]);
+    expect(spec).toMatchObject({ numberUp: 2, blankWidthIn: 48, blankLengthIn: 48 });
     expect(spec.layout).toEqual({ across: 1, along: 2, turned: false });
     expect(spec.kit).toBeUndefined();
     expect(spec.jobNotes[0]).toBe("Style: Display · inside 24 × 12 × 60 in");
@@ -711,19 +591,20 @@ describe("custom engine: inputs, rates, describe, item", () => {
       "Board 1: Base — ZZ ECT32 48×96 · 2 out · 1 pc/unit · 55 sheets incl. waste",
     );
     expect(spec.jobNotes).toContain("Tooling: Print plates");
-    expect(r.oneTime[0]?.kind).toBe("plates");
+    expect(zz.calc(I).oneTime[0]?.kind).toBe("plates");
   });
 
   it("makes a kit of one line cut several to a unit, so the job counts every piece", () => {
-    const { ctx } = makeCtx();
-    const kit = (over: Partial<CustomBoardLine>) => {
-      const I = inputs(ctx, {
-        columns: { mode: "qty", values: [100] },
-        board: [line({ desc: "Strips", sheetW: 40, sheetL: 48, outs: 4, ...over })],
-        ops: [op({ desc: "Slit" }), op({ workcenterId: "zz_hand", desc: "Pack", basis: "units" })],
-      });
-      return customEngine.toSpec(I, col(ctx, I, 100), ctx).kit;
-    };
+    const kit = (over: Partial<CustomBoardLine>) =>
+      zz.spec(
+        zz.inputs({
+          board: [line({ desc: "Strips", sheetW: 40, sheetL: 48, outs: 4, ...over })],
+          ops: [
+            op({ desc: "Slit" }),
+            op({ workcenterId: "zz_hand", desc: "Pack", basis: "units" }),
+          ],
+        }),
+      ).kit;
     const two = kit({ piecesPerUnit: 2 });
     expect(two?.pieces).toHaveLength(1);
     expect(two?.pieces[0]).toMatchObject({
@@ -740,7 +621,6 @@ describe("custom engine: inputs, rates, describe, item", () => {
   });
 
   it("runs through runQuote", () => {
-    const { ctx } = makeCtx();
     const run = runQuote("custom", { board: [{ costPerSheet: 1 }], wastePct: 0 }, ctx);
     // default quantities 250 / 500 / 1000 / 2500 at $1/sheet ÷ 0.8 = $1.25
     expect(run.result.columns.map((c) => c.pricePerPc)).toEqual([1.25, 1.25, 1.25, 1.25]);
@@ -748,7 +628,6 @@ describe("custom engine: inputs, rates, describe, item", () => {
   });
 
   it("deduplicates repeated quantities and clamps negative waste", () => {
-    const { ctx } = makeCtx();
     const run = runQuote(
       "custom",
       {
@@ -783,7 +662,7 @@ describe("every machine on a custom quote", () => {
       { key: "rotary", machineCode: "ZZROT" },
     ],
   };
-  const { ctx } = makeCtx({
+  const floor = shop({
     boxes,
     machines: [
       machine("ZZAO", { operators: 2 }),
@@ -794,23 +673,15 @@ describe("every machine on a custom quote", () => {
       machine("ZZWRAP", { operators: 2, labourRate: 40, variableRate: 10, fixedRate: 5 }),
     ],
   });
-  const centre = (key: string) => customRatesInUse(ctx).workcenters.find((w) => w.key === key);
+  const inUse = customRatesInUse(floor.ctx).workcenters;
   const costed = (over: Partial<CustomOp>) => {
-    const I = inputs(ctx, {
-      columns: { mode: "qty", values: [100] },
-      board: [line({ outs: 2, costPerSheet: 2 })],
-      ops: [op(over)],
-    });
-    const column = col(ctx, I, 100);
-    return {
-      values: column.values,
-      warnings: customEngine.calc(I, ctx).warnings,
-      step: customEngine.toSpec(I, column, ctx).route[0],
-    };
+    const I = floor.inputs({ board: [line({ outs: 2, costPerSheet: 2 })], ops: [op(over)] });
+    const { columns, warnings } = floor.calc(I);
+    return { values: columns[0]!.values, warnings, step: floor.spec(I).route[0] };
   };
 
   it("adds the Boxes rates' machines and Setup's others, each once, to a saved table too", () => {
-    const keys = customRatesInUse(ctx).workcenters.map((w) => w.key);
+    const keys = inUse.map((w) => w.key);
     expect(keys).toEqual(
       expect.arrayContaining([
         "box:aopack",
@@ -830,13 +701,13 @@ describe("every machine on a custom quote", () => {
       "wc_rotary",
       "wc_slitter",
     ]);
-    expect(centre("wc_rotary")?.machineCode).toBe("ZZROT");
+    expect(inUse.find((w) => w.key === "wc_rotary")?.machineCode).toBe("ZZROT");
     expect(keys.filter((k) => k.startsWith("machine:"))).toEqual([
       "machine:ZZBAND",
       "machine:ZZWRAP",
     ]);
     // The rates screen still edits, and saves, the custom table's own rows alone.
-    expect(customRates(ctx).workcenters.some((w) => w.key.includes(":"))).toBe(false);
+    expect(customRates(floor.ctx).workcenters.some((w) => w.key.includes(":"))).toBe(false);
   });
 
   it("costs a step at the machine's own rate and sends it to that machine", () => {
@@ -868,29 +739,12 @@ describe("every machine on a custom quote", () => {
 describe("outside work centres", () => {
   it("warns both ways when the work centre and its outside process don't match", () => {
     const warned = (centre: object) => {
-      const rates = {
-        workcenters: [
-          {
-            key: "zz_out",
-            name: "ZZ coater",
-            kind: "outside",
-            active: true,
-            ratePerHr: 50,
-            ...centre,
-          },
-        ],
-      };
-      const out: QuotingContext = {
-        settings: DEFAULT_SETTINGS,
-        savedRates: (key) => (key === "custom" ? rates : undefined),
-        board: fakePricer().pricer,
-        today: "2026-12-12",
-      };
+      const coater = { key: "zz_out", name: "ZZ coater", kind: "outside", active: true };
+      const workcenters = [{ ...coater, ratePerHr: 50, ...centre }];
+      const out = contextOn(fakePricer().pricer, { custom: { workcenters } });
+      const ops = [newCustomOp(customRates(out), "zz_out")];
       return customEngine
-        .calc(
-          { ...customEngine.defaults(out), ops: [newCustomOp(customRates(out), "zz_out")] },
-          out,
-        )
+        .calc({ ...customEngine.defaults(out), ops }, out)
         .warnings.filter(
           (w) => w.includes("ZZ coater is outside") || w.includes("outside process"),
         );
@@ -904,12 +758,7 @@ describe("outside work centres", () => {
 });
 
 describe("ready-made steps", () => {
-  const all = customRates({
-    settings: DEFAULT_SETTINGS,
-    savedRates: () => undefined,
-    board: fakePricer().pricer,
-    today: "2026-12-12",
-  });
+  const all = customRates(contextOn(fakePricer().pricer));
   const off = (...keys: ReadonlyArray<string>) => ({
     ...all,
     workcenters: [

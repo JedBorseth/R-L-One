@@ -7,6 +7,7 @@ import { keepCaughtUp } from "../src/lib/catch-up.ts";
 import { noteLiveTrouble } from "../src/lib/live-queries.ts";
 import { floorMachineQuery, runningTimersAtom } from "../src/rpc/floor.ts";
 import { stocktakeAtom } from "../src/rpc/stocktakes.ts";
+import { stubBrowser, stubRpc, succeeds } from "./support/rpc.ts";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -68,37 +69,25 @@ const notFound = {
 
 /** The browser and the server behind `/rpc`, driven by the test. */
 const stubWorld = () => {
-  const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
-  const window = Object.assign(new EventTarget(), { location: new URL("http://localhost/") });
-  vi.stubGlobal("document", document);
-  vi.stubGlobal("window", window);
-  vi.stubGlobal("location", window.location);
   const world = {
+    ...stubBrowser(),
     /** When each call reached for the server. */
     calls: [] as Array<number>,
     server: "up" as "up" | "down" | "says not found",
     stocktakeStatus: "counting",
-    show: (visible: boolean) => {
-      document.visibilityState = visible ? "visible" : "hidden";
-      document.dispatchEvent(new Event("visibilitychange"));
-    },
-    window,
   };
-  vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
-    const lines = (await new Response(init.body).text()).trim().split("\n");
-    for (const _ of lines) world.calls.push(Date.now());
+  const reached = (messages: ReadonlyArray<unknown>) => {
+    for (const _ of messages) world.calls.push(Date.now());
     if (world.server === "down") throw new TypeError("Failed to fetch");
-    const exits = lines.map((line) => {
-      const { id, tag } = JSON.parse(line) as { readonly id: string; readonly tag: string };
-      const value =
-        tag === "getStocktake"
-          ? { ...(answers.getStocktake as object), status: world.stocktakeStatus }
-          : answers[tag];
-      const exit = world.server === "says not found" ? notFound : { _tag: "Success", value };
-      return `${JSON.stringify({ _tag: "Exit", requestId: id, exit })}\n`;
-    });
-    return new Response(exits.join(""), { headers: { "content-type": "application/ndjson" } });
-  });
+  };
+  stubRpc(({ tag }) => {
+    if (world.server === "says not found") return notFound;
+    return succeeds(
+      tag === "getStocktake"
+        ? { ...(answers.getStocktake as object), status: world.stocktakeStatus }
+        : answers[tag],
+    );
+  }, reached);
   return world;
 };
 
@@ -112,8 +101,13 @@ const open = async (screen: "floor" | "timers" | "stocktake") => {
     options?: Parameters<typeof keepCaughtUp<A, E>>[2],
   ) => {
     const stop = keepCaughtUp(registry, atom, options);
-    const result = (): AsyncResult.AsyncResult<unknown, unknown> => registry.get(atom);
-    return { result, stop };
+    return {
+      result: (): AsyncResult.AsyncResult<unknown, unknown> => registry.get(atom),
+      close: () => {
+        stop();
+        registry.dispose();
+      },
+    };
   };
   const opened =
     screen === "floor"
@@ -121,43 +115,46 @@ const open = async (screen: "floor" | "timers" | "stocktake") => {
       : screen === "timers"
         ? start(runningTimersAtom)
         : start(stocktakeAtom(1), { while: isCounting });
-  await vi.advanceTimersByTimeAsync(SECOND);
-  return {
-    result: opened.result,
-    close: () => {
-      opened.stop();
-      registry.dispose();
-    },
-  };
+  await pass(SECOND)();
+  return opened;
 };
+
+const pass = (ms: number) => () => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // Mid-morning at the plant, with no midnight in the hours that pass.
+  vi.setSystemTime(new Date("2026-12-24T18:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 const screens = ["floor", "timers", "stocktake"] as const;
 
 describe.each(screens)("the %s screen left open", (name) => {
   let world: ReturnType<typeof stubWorld>;
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-24T18:00:00Z")); // mid-morning at the plant
     world = stubWorld();
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
+
+  const fire = (type: string) => () => void world.window.dispatchEvent(new Event(type));
+  const succeeded = (screen: Awaited<ReturnType<typeof open>>) =>
+    AsyncResult.isSuccess(screen.result());
 
   /** The calls made while `run` runs. */
   const callsDuring = async (run: () => unknown) => {
     const before = world.calls.length;
     await run();
-    await vi.advanceTimersByTimeAsync(SECOND);
+    await pass(SECOND)();
     return world.calls.length - before;
   };
-  const pass = (ms: number) => () => vi.advanceTimersByTimeAsync(ms);
 
   it("asks nothing in an idle hour", async () => {
     const screen = await open(name);
-    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    expect(succeeded(screen)).toBe(true);
     expect(world.calls).toHaveLength(1);
     expect(await callsDuring(pass(HOUR))).toBe(0);
     screen.close();
@@ -173,7 +170,7 @@ describe.each(screens)("the %s screen left open", (name) => {
     expect(await callsDuring(pass(HOUR - SECOND))).toBe(240);
     world.server = "up";
     expect(await callsDuring(pass(15 * SECOND))).toBe(1);
-    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    expect(succeeded(screen)).toBe(true);
     expect(await callsDuring(pass(HOUR))).toBe(0);
     screen.close();
   });
@@ -184,7 +181,7 @@ describe.each(screens)("the %s screen left open", (name) => {
     expect(AsyncResult.isFailure(screen.result())).toBe(true);
     world.server = "up";
     expect(await callsDuring(pass(15 * SECOND))).toBe(1);
-    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    expect(succeeded(screen)).toBe(true);
     screen.close();
   });
 
@@ -210,8 +207,8 @@ describe.each(screens)("the %s screen left open", (name) => {
     world.show(false);
     // Overnight, past midnight, with a coming and going connection.
     expect(await callsDuring(pass(20 * HOUR))).toBe(0);
-    expect(await callsDuring(() => void world.window.dispatchEvent(new Event("offline")))).toBe(0);
-    expect(await callsDuring(() => void world.window.dispatchEvent(new Event("online")))).toBe(0);
+    expect(await callsDuring(fire("offline"))).toBe(0);
+    expect(await callsDuring(fire("online"))).toBe(0);
     expect(await callsDuring(() => world.show(true))).toBe(1);
     expect(await callsDuring(pass(HOUR))).toBe(0);
     screen.close();
@@ -231,13 +228,13 @@ describe.each(screens)("the %s screen left open", (name) => {
   it("asks as soon as the browser is back online", async () => {
     const screen = await open(name);
     world.server = "down";
-    const asked = await callsDuring(() => void world.window.dispatchEvent(new Event("offline")));
+    const asked = await callsDuring(fire("offline"));
     // Only the floor says it can't reach the server beside what it has.
     expect(asked).toBe(name === "floor" ? 1 : 0);
     expect(AsyncResult.isFailure(screen.result())).toBe(name === "floor");
     world.server = "up";
-    expect(await callsDuring(() => void world.window.dispatchEvent(new Event("online")))).toBe(1);
-    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    expect(await callsDuring(fire("online"))).toBe(1);
+    expect(succeeded(screen)).toBe(true);
     expect(await callsDuring(pass(HOUR))).toBe(0);
     screen.close();
   });
@@ -254,7 +251,7 @@ describe.each(screens)("the %s screen left open", (name) => {
     expect(await callsDuring(pass(MINUTE - SECOND))).toBe(tells ? 4 : 0);
     world.server = "up";
     await callsDuring(pass(15 * SECOND));
-    expect(AsyncResult.isSuccess(screen.result())).toBe(true);
+    expect(succeeded(screen)).toBe(true);
     world.show(false);
     expect(await callsDuring(noteLiveTrouble)).toBe(0);
     screen.close();
@@ -265,7 +262,7 @@ describe.each(screens)("the %s screen left open", (name) => {
     async (type) => {
       // A barcode scanner's listener got there first and lets nothing past it (`lib/scans.ts`).
       world.window.addEventListener(type, (event) => event.stopPropagation(), { capture: true });
-      const touch = () => void world.window.dispatchEvent(new Event(type));
+      const touch = fire(type);
       const screen = await open(name);
       expect(await callsDuring(touch)).toBe(0);
       for (let i = 0; i < 12; i++) {
@@ -288,22 +285,13 @@ describe.each(screens)("the %s screen left open", (name) => {
       world.show(true);
       world.window.dispatchEvent(new Event("online"));
       noteLiveTrouble();
-      await vi.advanceTimersByTimeAsync(24 * HOUR);
+      await pass(24 * HOUR)();
     };
     expect(await callsDuring(after)).toBe(0);
   });
 });
 
 describe("a stocktake", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-24T18:00:00Z")); // no midnight in the hours that pass
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
   it("is left alone once posted", async () => {
     const world = stubWorld();
     world.stocktakeStatus = "posted";
@@ -311,7 +299,7 @@ describe("a stocktake", () => {
     expect(world.calls).toHaveLength(1);
     world.show(true);
     world.window.dispatchEvent(new Event("online"));
-    await vi.advanceTimersByTimeAsync(24 * HOUR);
+    await pass(24 * HOUR)();
     expect(world.calls).toHaveLength(1);
     screen.close();
   });
@@ -321,7 +309,7 @@ describe("a stocktake", () => {
     world.server = "says not found";
     const screen = await open("stocktake");
     expect(AsyncResult.isFailure(screen.result())).toBe(true);
-    await vi.advanceTimersByTimeAsync(HOUR);
+    await pass(HOUR)();
     expect(world.calls).toHaveLength(1);
     screen.close();
   });

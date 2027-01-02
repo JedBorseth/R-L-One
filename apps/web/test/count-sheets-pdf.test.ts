@@ -1,15 +1,9 @@
 import { StocktakeDetail, StocktakeLine, StocktakePallet } from "@rl-one/domain";
-import { extractText, getDocumentProxy } from "unpdf";
-import { beforeAll, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { countSheetsPdfFile } from "@/components/pdf/report/report-pdf-file";
-import { registerNodePdfFonts } from "../scripts/pdf/node-fonts.ts";
+import { setUpPdfTests, textOf } from "./support/pdf.ts";
 
-// PDF renders outlast vitest's 5 s on a slow CI runner.
-vi.setConfig({ testTimeout: 30_000 });
-
-beforeAll(() => {
-  registerNodePdfFonts();
-});
+setUpPdfTests();
 
 it("prints a blank for every pallet, and no costs", async () => {
   const line = (id: number, partNo: string, bookQty: number, size: number | null = null) =>
@@ -71,8 +65,7 @@ it("prints a blank for every pallet, and no costs", async () => {
     lines,
   });
   const file = await countSheetsPdfFile({ stocktake, pallets, lines, showing: [] });
-  const pdf = await getDocumentProxy(new Uint8Array(await file.blob.arrayBuffer()));
-  const { text } = await extractText(pdf, { mergePages: true });
+  const text = await textOf(file);
   for (const { palletId } of pallets) expect(text).toMatch(new RegExp(`P${palletId}\\b[^P]*_{10}`));
   // Its pallets run over a page, so each says what it is of.
   expect(text.split("ZZ-MANY")).toHaveLength(31);

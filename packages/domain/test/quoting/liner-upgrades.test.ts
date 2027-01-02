@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BoardSpec, IsoDate, PriceBook, PriceBookBody } from "../../src/index.ts";
+import type { BoardSpec, PriceBookBody } from "../../src/index.ts";
 import { combinationText } from "../../src/index.ts";
 import {
   boardMakeText,
@@ -9,60 +9,27 @@ import {
   DEFAULT_SETTINGS,
   fitLinerUpgrades,
   makeBoardPricer,
-  makeQuotingContext,
   quoteEngines,
   withLinerChoice,
 } from "../../src/quoting/index.ts";
+import { boardSpec, contextWith, priceBook, priceGrade } from "./support.ts";
 
 /** Upgrades a supplier prices per liner. A made-up book, with invented round prices. */
 
 const body: PriceBookBody = {
   tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
   grades: [
-    {
-      id: "s32",
-      key: "ECT32",
-      label: "ZZ 32",
-      wall: "SW",
-      flutes: ["B", "C"],
-      liner: "kraft",
-      combo: "35K-23M-35K",
-      mediums: 1,
-      prices: [100],
-    },
-    {
-      id: "s29",
-      key: "ECT29",
-      label: "ZZ 29",
-      wall: "SW",
-      flutes: ["C"],
-      liner: "kraft",
-      combo: "35K-23M-26K",
-      mediums: 1,
-      prices: [90],
-    },
-    {
-      id: "s44",
-      key: "ECT44",
-      label: "ZZ 44",
-      wall: "SW",
-      flutes: ["C"],
-      liner: "kraft",
-      combo: "42K-23M-42K",
-      mediums: 1,
-      prices: [130],
-    },
-    {
-      id: "d48",
+    priceGrade([100], { flutes: ["B", "C"], combo: "35K-23M-35K" }),
+    priceGrade([90], { key: "ECT29", label: "ZZ 29", combo: "35K-23M-26K" }),
+    priceGrade([130], { key: "ECT44", label: "ZZ 44", combo: "42K-23M-42K" }),
+    priceGrade([180], {
       key: "ECT48",
       label: "ZZ 48 DW",
       wall: "DW",
       flutes: ["BC"],
-      liner: "kraft",
       combo: "35K-23M-26K-23M-35K",
       mediums: 2,
-      prices: [180],
-    },
+    }),
   ],
   adders: [
     { id: "white", label: "ZZ white #35", on: "white", perMSF: 10 },
@@ -92,29 +59,11 @@ const body: PriceBookBody = {
   sizeAdders: [],
   setup: [],
 };
-const book = {
-  code: "ZZM",
-  name: "ZZ Mill",
-  supplierCode: null,
-  currency: "CAD",
-  effectiveDate: "2026-12-01" as IsoDate,
-  body,
-  active: true,
-  updatedAt: new Date(0),
-  updatedBy: null,
-} as PriceBook;
+const book = priceBook(body, { code: "ZZM", name: "ZZ Mill" });
 
 const pricer = makeBoardPricer([book], DEFAULT_SETTINGS, "2026-12-15");
-const board = (x: Partial<BoardSpec> = {}): BoardSpec => ({
-  wall: "SW",
-  flute: "C",
-  grade: "ECT32",
-  liner: "kraft",
-  upgrades: {},
-  extras: ["k42"],
-  supplier: "ZZM",
-  ...x,
-});
+const board = (x: Partial<BoardSpec> = {}): BoardSpec =>
+  boardSpec({ extras: ["k42"], supplier: "ZZM", ...x });
 const both = { linerUpgrades: { k42: ["outside", "inside"] } } as const;
 const resolve = (x: Partial<BoardSpec> = {}) => pricer.resolve(board(x), 20);
 const madeOf = (x: Partial<BoardSpec>) => {
@@ -233,7 +182,7 @@ describe("an upgrade priced per liner", () => {
     const chosen = withLinerChoice(board(), "k42", "outside+inside");
     expect(chosen).toEqual(board(both));
     expect(withLinerChoice(chosen, "k42", "")).toEqual(board());
-    const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [book] }, "2026-12-15");
+    const ctx = contextWith({ books: [book] }, "2026-12-15");
     for (const engine of quoteEngines()) {
       let boards = 0;
       const swap = (v: unknown, to: BoardSpec): unknown => {
@@ -261,17 +210,13 @@ describe("an upgrade priced per liner", () => {
   });
 
   it("starts from the grade's own combination where the book lists none", () => {
+    const unsaid = {
+      ...body,
+      grades: body.grades.map(({ combo: _combo, ...g }) => g),
+      adders: body.adders.map(({ from: _from, pos: _pos, ...a }) => a),
+    };
     const plain = makeBoardPricer(
-      [
-        {
-          ...book,
-          body: {
-            ...body,
-            grades: body.grades.map(({ combo: _combo, ...g }) => g),
-            adders: body.adders.map(({ from: _from, pos: _pos, ...a }) => a),
-          },
-        } as PriceBook,
-      ],
+      [priceBook(unsaid, { code: "ZZM", name: "ZZ Mill" })],
       DEFAULT_SETTINGS,
     );
     const { make } = plain.resolve(board(both), 20);

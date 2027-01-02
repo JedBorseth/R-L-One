@@ -1,20 +1,21 @@
-import { businessDate, type Role } from "@rl-one/domain";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addDays } from "../src/lib/format.ts";
-import { callRpc, callTool, handlerAs, pool, staff, toolJson, zz } from "./support/mcp.ts";
-
-const today = businessDate();
-const day = (offset: number) => addDays(today, offset);
-const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
-
-interface Row {
-  readonly [key: string]: unknown;
-}
-
-const one = async (query: string, params: ReadonlyArray<unknown>) => {
-  const { rows } = await pool.query<Row>(query, [...params]);
-  return rows[0]!;
-};
+import {
+  as,
+  callRpc,
+  day,
+  insert,
+  listed,
+  newCustomer,
+  newItem,
+  newMachine,
+  newSupplier,
+  nextNo,
+  one,
+  pool,
+  refused,
+  today,
+  toolJson,
+} from "./support/mcp.ts";
 
 const referenceCode = async (kind: string, code: string, attributes: object = {}) => {
   await pool.query(
@@ -25,41 +26,12 @@ const referenceCode = async (kind: string, code: string, attributes: object = {}
   return code;
 };
 
-const customer = async () => {
-  const code = zz();
-  await pool.query(
-    "INSERT INTO customers (code, name, tax_code) VALUES ($1, 'ZZ MCP Orders', $2)",
-    [code, await referenceCode("tax_code", "ZZMCPTAX", { ratePct: 5 })],
-  );
-  return code;
-};
-
-/** A machine under a free made-up code (they are at most 6 characters). */
-const machine = async () => {
-  for (;;) {
-    const row = await one(
-      `INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
-       VALUES ($1, 'ZZ machine', 2, 1000, 30, 80) ON CONFLICT (code) DO NOTHING RETURNING code`,
-      [`ZZ${zz().slice(3, 7)}`],
-    );
-    if (row) return row.code as string;
-  }
-};
+const taxed = async () =>
+  newCustomer({ tax_code: await referenceCode("tax_code", "ZZMCPTAX", { ratePct: 5 }) });
 
 /** An approved item of `customerCode`: 500 at 2.00 each, 1000 at 1.50, made on one machine. */
 const item = async (customerCode: string) => {
-  const { id: specId, specNo } = await one(
-    `INSERT INTO specs (item_no, customer_code)
-     VALUES ('ZZS' || (1000 + nextval(pg_get_serial_sequence('specs', 'id'))), $1)
-     RETURNING id, item_no AS "specNo"`,
-    [customerCode],
-  );
-  const { id: versionId } = await one(
-    `INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
-                                width_16ths, depth_16ths, blank_width_16ths, blank_length_16ths)
-     VALUES ($1, 1, 'approved', 'ZZ MCP box', 192, 160, 128, 293, 736) RETURNING id`,
-    [specId],
-  );
+  const { specNo, versionId } = await newItem(customerCode);
   await pool.query(
     `INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
                                   markup_pct, price_each)
@@ -69,9 +41,9 @@ const item = async (customerCode: string) => {
   await pool.query(
     `INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed,
                                  operators) VALUES ($1, 20, $2, 30, 1000, 2)`,
-    [versionId, await machine()],
+    [versionId, await newMachine()],
   );
-  return specNo as string;
+  return specNo;
 };
 
 interface Placed {
@@ -91,13 +63,27 @@ const order = async (specNo: string, dueOn: string, more: object = {}): Promise<
   return { orderNo: made.orderNo, lineId: line.id, woNo: line.worksOrderNo };
 };
 
+/** An order of a new customer's new item, due in ten days. */
+const newOrder = async (more: object = {}) => order(await item(await taxed()), day(10), more);
+
+const quantityOf = async (table: "sales_order_lines" | "purchase_order_lines", id: number) =>
+  (
+    await one<{ quantity: number }>(
+      `SELECT quantity::float8 AS quantity FROM ${table} WHERE id = $1`,
+      [id],
+    )
+  ).quantity;
+const partOf = async (lineId: number) =>
+  (await one<{ part_id: number }>("SELECT part_id FROM sales_order_lines WHERE id = $1", [lineId]))
+    .part_id;
+
 const jobOf = (woNo: number) =>
-  one(
+  one<{ id: number; quantity: number }>(
     `SELECT quantity::float8 AS quantity, due_on::text AS "dueOn" FROM works_orders WHERE wo_no = $1`,
     [woNo],
   );
 
-const ids = (page: { rows: ReadonlyArray<{ id: number }> }) => page.rows.map((r) => r.id);
+const sales = as("sales");
 
 describe("the MCP order reads", () => {
   let code: string;
@@ -107,7 +93,7 @@ describe("the MCP order reads", () => {
   let dueLater: Placed;
   let shipped: Placed;
   beforeAll(async () => {
-    code = await customer();
+    code = await taxed();
     specNo = await item(code);
     late = await order(specNo, day(-3));
     dueToday = await order(specNo, today);
@@ -120,9 +106,10 @@ describe("the MCP order reads", () => {
   });
 
   it("lists overdue lines: past their date with something left to ship, and no others", async () => {
-    const page = await toolJson(as("sales"), "listOverdueOrderLines", { customerCode: code });
-    expect(ids(page)).toEqual([late.lineId]);
+    const page = await toolJson(sales, "listOverdueOrderLines", { customerCode: code });
+    expect(page.rows).toHaveLength(1);
     expect(page.rows[0]).toMatchObject({
+      id: late.lineId,
       orderNo: late.orderNo,
       nextDueOn: day(-3),
       outstandingQty: 1000,
@@ -130,16 +117,12 @@ describe("the MCP order reads", () => {
     });
     expect(page.next).toBeNull();
     // What makes it "overdue" can't be argued with.
-    const widened = await toolJson(as("sales"), "listOverdueOrderLines", {
-      customerCode: code,
-      dueTo: day(30),
-      outstandingOnly: false,
-    });
-    expect(ids(widened)).toEqual([late.lineId]);
+    const widened = { customerCode: code, dueTo: day(30), outstandingOnly: false };
+    expect(await listed(sales, "listOverdueOrderLines", widened)).toEqual([late.lineId]);
   });
 
   it("judges a line with call-offs by its next instalment, not its own date", async () => {
-    const other = await customer();
+    const other = await taxed();
     const otherSpec = await item(other);
     const onSchedule = await order(otherSpec, day(-2));
     const behind = await order(otherSpec, day(20));
@@ -147,12 +130,11 @@ describe("the MCP order reads", () => {
       callRpc(["sales"], "setCallOffs", { lineId, callOffs: [{ dueOn, quantity: 1000 }] });
     await schedule(onSchedule.lineId, day(6));
     await schedule(behind.lineId, day(-1));
-    const page = await toolJson(as("sales"), "listOverdueOrderLines", { customerCode: other });
-    expect(ids(page)).toEqual([behind.lineId]);
+    const overdue = () => listed(sales, "listOverdueOrderLines", { customerCode: other });
+    expect(await overdue()).toEqual([behind.lineId]);
     // Moving the instalment, not the line, is what makes it on time again.
-    await toolJson(as("sales"), "amendOrderLine", { lineId: behind.lineId, dueOn: day(30) });
-    const still = await toolJson(as("sales"), "listOverdueOrderLines", { customerCode: other });
-    expect(ids(still)).toEqual([behind.lineId]);
+    await toolJson(sales, "amendOrderLine", { lineId: behind.lineId, dueOn: day(30) });
+    expect(await overdue()).toEqual([behind.lineId]);
   });
 
   it("lists lines due in a period, and an item's whole history", async () => {
@@ -162,23 +144,22 @@ describe("the MCP order reads", () => {
       dueTo: day(9),
       outstandingOnly: true,
     });
-    expect(ids(due)).toEqual([dueToday.lineId, dueLater.lineId]);
     // Selling prices are hidden from production.
-    expect(due.rows[0]).toMatchObject({ price: null, lineValue: null });
+    expect(due.rows).toEqual([
+      expect.objectContaining({ id: dueToday.lineId, price: null, lineValue: null }),
+      expect.objectContaining({ id: dueLater.lineId }),
+    ]);
 
-    const history = await toolJson(as("sales"), "listOrderLines", { specNo });
-    expect(ids(history)).toEqual(
-      [shipped, late, dueToday, dueLater].map((placed) => placed.lineId),
-    );
+    const history = await listed(sales, "listOrderLines", { specNo });
+    expect(history).toEqual([shipped, late, dueToday, dueLater].map((placed) => placed.lineId));
 
     // A page at a time.
-    const first = await toolJson(as("sales"), "listOrderLines", { specNo, limit: 3 });
-    const rest = await toolJson(as("sales"), "listOrderLines", {
-      specNo,
-      limit: 3,
-      after: first.next,
-    });
-    expect([...ids(first), ...ids(rest)]).toEqual(ids(history));
+    const first = await toolJson(sales, "listOrderLines", { specNo, limit: 3 });
+    const rest = { specNo, limit: 3, after: first.next };
+    expect([
+      ...first.rows.map((r: { id: number }) => r.id),
+      ...(await listed(sales, "listOrderLines", rest)),
+    ]).toEqual(history);
   });
 
   it("returns 80 order lines without going over the size limit", async () => {
@@ -188,18 +169,13 @@ describe("the MCP order reads", () => {
   });
 
   it("finds the orders to acknowledge", async () => {
-    const waiting = async () =>
-      (
-        await toolJson(as("sales"), "searchSalesOrders", {
-          customerCode: code,
-          awaitingAcknowledgement: true,
-        })
-      ).rows.map((r: { orderNo: number }) => r.orderNo);
+    const asked = { customerCode: code, awaitingAcknowledgement: true };
+    const waiting = () => listed(sales, "searchSalesOrders", asked, "orderNo");
     await callRpc(["sales"], "markOrderAcknowledgementSent", { orderNo: dueLater.orderNo });
     expect(await waiting()).toContain(late.orderNo);
     expect(await waiting()).not.toContain(dueLater.orderNo);
     // Changing what it says puts it back.
-    await toolJson(as("sales"), "updateSalesOrder", {
+    await toolJson(sales, "updateSalesOrder", {
       orderNo: dueLater.orderNo,
       specialInstructions: "ZZ ring the bell",
     });
@@ -207,23 +183,19 @@ describe("the MCP order reads", () => {
   });
 
   it("reports outstanding orders with free stock and where the job is", async () => {
-    const other = await customer();
+    const other = await taxed();
     const placed = await order(await item(other), day(4));
-    const { partId } = await one(
-      'SELECT part_id AS "partId" FROM sales_order_lines WHERE id = $1',
-      [placed.lineId],
-    );
     await pool.query(
       `INSERT INTO pallets (part_id, quantity, location_code)
        SELECT $1, 250, code FROM reference_codes WHERE kind = 'location' ORDER BY code LIMIT 1`,
-      [partId],
+      [await partOf(placed.lineId)],
     );
     const mine = { customerFrom: other, customerTo: other };
     const plain = await toolJson(as("production"), "outstandingOrdersReport", mine);
     expect(plain).toEqual([
       expect.objectContaining({
         lineId: placed.lineId,
-        customerName: "ZZ MCP Orders",
+        customerName: "ZZ MCP Customer",
         freeStock: 250,
         worksOrderStatus: "open",
         outstandingValue: null,
@@ -242,16 +214,15 @@ describe("the MCP invoice reads", () => {
         lines: [{ description: "ZZ plates", quantity: 2, price: 150 }],
       })
     ).invoiceNo as number;
-  const numbers = (rows: ReadonlyArray<{ invoiceNo: number }>) => rows.map((r) => r.invoiceNo);
 
   it("finds invoices by status and date, and gets one", async () => {
-    const code = await customer();
+    const code = await taxed();
     const older = await raise(code, day(-40));
     const pending = await raise(code, today);
     await callRpc(["accounts"], "issueInvoices", { invoiceNos: [older] });
     const accounts = as("accounts");
-    const find = async (args: object) =>
-      numbers(await toolJson(accounts, "listInvoices", { customerCode: code, ...args }));
+    const find = (args: object) =>
+      listed(accounts, "listInvoices", { customerCode: code, ...args }, "invoiceNo");
     expect(await find({})).toEqual([pending, older]);
     expect(await find({ status: "pending" })).toEqual([pending]);
     expect(await find({ status: "issued" })).toEqual([older]);
@@ -271,9 +242,9 @@ describe("the MCP invoice reads", () => {
 
 describe("the MCP order changes", () => {
   it("preview, then change, a line's quantity and date, with its job", async () => {
-    const placed = await order(await item(await customer()), day(10));
+    const placed = await newOrder();
     const change = { lineId: placed.lineId, quantity: 500, dueOn: day(17) };
-    await toolJson(as("sales"), "previewOrderLineAmendment", change);
+    await toolJson(sales, "previewOrderLineAmendment", change);
     expect(await jobOf(placed.woNo)).toEqual({ quantity: 1000, dueOn: day(10) });
     const planned = () =>
       one(
@@ -282,39 +253,32 @@ describe("the MCP order changes", () => {
       );
     const before = await planned();
 
-    await toolJson(as("sales"), "amendOrderLine", { ...change, note: "ZZ fewer" });
+    await toolJson(sales, "amendOrderLine", { ...change, note: "ZZ fewer" });
     expect(await planned()).toEqual(before);
 
     // Again changes nothing more.
-    const again = await toolJson(as("sales"), "amendOrderLine", { ...change, note: "ZZ fewer" });
+    const again = await toolJson(sales, "amendOrderLine", { ...change, note: "ZZ fewer" });
     expect(again.amendments).toHaveLength(1);
   });
 
   it("ask the person about a quantity far past any before, and take their yes", async () => {
-    const placed = await order(await item(await customer()), day(10));
+    const placed = await newOrder();
     const change = { lineId: placed.lineId, quantity: 40_000 };
-    const lineQty = async () =>
-      (
-        await one("SELECT quantity::float8 AS quantity FROM sales_order_lines WHERE id = $1", [
-          placed.lineId,
-        ])
-      ).quantity;
+    const lineQty = () => quantityOf("sales_order_lines", placed.lineId);
 
-    const asked = await callTool(as("sales"), "amendOrderLine", change);
-    expect(asked.isError).toBe(true);
-    expect(asked.text).toContain("40,000 is 40 times the most ever ordered");
+    const why = "40,000 is 40 times the most ever ordered";
+    const asked = await refused(sales, "amendOrderLine", change, why);
     expect(await lineQty()).toBe(1000);
     // A yes to something else is no yes to this.
-    const other = { ...change, saidYesTo: ["Is that right?"] };
-    expect((await callTool(as("sales"), "amendOrderLine", other)).isError).toBe(true);
+    await refused(sales, "amendOrderLine", { ...change, saidYesTo: ["Is that right?"] }, why);
 
-    const question = JSON.parse(/saidYesTo: (\[".*?"\])/.exec(asked.text)![1]!) as string[];
-    await toolJson(as("sales"), "amendOrderLine", { ...change, saidYesTo: question });
+    const question = JSON.parse(/saidYesTo: (\[".*?"\])/.exec(asked)![1]!) as string[];
+    await toolJson(sales, "amendOrderLine", { ...change, saidYesTo: question });
     expect(await lineQty()).toBe(40_000);
   });
 
   it("leave a started job alone only when told to", async () => {
-    const placed = await order(await item(await customer()), day(10));
+    const placed = await newOrder();
     const { id } = await one("SELECT id FROM job_operations WHERE wo_no = $1", [placed.woNo]);
     await callRpc(["production"], "bookProduction", {
       operationId: id,
@@ -322,69 +286,53 @@ describe("the MCP order changes", () => {
       operatorCode: await referenceCode("operator", "ZZMCPOP"),
     });
     const change = { lineId: placed.lineId, quantity: 1200 };
-    const refused = await callTool(as("sales"), "amendOrderLine", change);
-    expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("has started");
-    const amended = await toolJson(as("sales"), "amendOrderLine", {
-      ...change,
-      adjustJobQuantity: false,
-    });
+    await refused(sales, "amendOrderLine", change, "has started");
+    const alone = { ...change, adjustJobQuantity: false };
+    const amended = await toolJson(sales, "amendOrderLine", alone);
     expect(amended.lines[0].quantity).toBe(1200);
     expect((await jobOf(placed.woNo)).quantity).toBe(1000);
   });
 
   it("leave board on order alone unless it is listed", async () => {
-    const placed = await order(await item(await customer()), day(10));
-    const supplierCode = zz();
-    await pool.query("INSERT INTO suppliers (code, name) VALUES ($1, 'ZZ MCP Supplier')", [
-      supplierCode,
-    ]);
-    const { partId } = await one(
-      'SELECT part_id AS "partId" FROM sales_order_lines WHERE id = $1',
-      [placed.lineId],
+    const placed = await newOrder();
+    const poNo = await nextNo("purchase");
+    await insert(
+      "purchase_orders",
+      {
+        po_no: poNo,
+        type: "board",
+        category: "raw_material",
+        supplier_code: await newSupplier(),
+      },
+      "po_no",
     );
-    const { poNo } = await one(
-      `INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-       VALUES (next_number('purchase'), 'board', 'raw_material', $1) RETURNING po_no AS "poNo"`,
-      [supplierCode],
-    );
-    const { id: poLineId } = await one(
-      `INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
-                                         works_order_no)
-       VALUES ($1, 1, $2, 'ZZ board', 1000, $3) RETURNING id`,
-      [poNo, partId, placed.woNo],
-    );
-    const ordered = async () =>
-      (
-        await one("SELECT quantity::float8 AS quantity FROM purchase_order_lines WHERE id = $1", [
-          poLineId,
-        ])
-      ).quantity;
-
-    await toolJson(as("sales"), "amendOrderLine", { lineId: placed.lineId, quantity: 1500 });
-    expect(await ordered()).toBe(1000);
+    const poLineId = await insert("purchase_order_lines", {
+      po_no: poNo,
+      line_no: 1,
+      part_id: await partOf(placed.lineId),
+      description: "ZZ board",
+      quantity: 1000,
+      works_order_no: placed.woNo,
+    });
+    await toolJson(sales, "amendOrderLine", { lineId: placed.lineId, quantity: 1500 });
+    expect(await quantityOf("purchase_order_lines", poLineId)).toBe(1000);
   });
 
   it("change an order's PO on its open lines, and its delivery instructions", async () => {
-    const placed = await order(await item(await customer()), day(10), { customerPo: "ZZ-OLD" });
+    const placed = await newOrder({ customerPo: "ZZ-OLD" });
     await callRpc(["sales"], "updateOrderLine", { lineId: placed.lineId, customerPo: "ZZ-OWN" });
-    const updated = await toolJson(as("sales"), "updateSalesOrder", {
-      orderNo: placed.orderNo,
+    const change = { orderNo: placed.orderNo, customerPo: "ZZ-NEW" };
+    expect(await toolJson(sales, "updateSalesOrder", change)).toMatchObject({
       customerPo: "ZZ-NEW",
+      specialInstructions: "",
+      // Even the line that had its own.
+      lines: [{ customerPo: "ZZ-NEW" }],
     });
-    expect(updated).toMatchObject({ customerPo: "ZZ-NEW", specialInstructions: "" });
-    // Even the line that had its own.
-    expect(updated.lines[0].customerPo).toBe("ZZ-NEW");
-    const forbidden = await callTool(as("production"), "updateSalesOrder", {
-      orderNo: placed.orderNo,
-      customerPo: "ZZ-NO",
-    });
-    expect(forbidden.text).toContain('"orders.edit"');
+    await refused(as("production"), "updateSalesOrder", change, '"orders.edit"');
   });
 
   it("replace a line's whole call-off schedule", async () => {
-    const placed = await order(await item(await customer()), day(10));
-    const sales = as("sales");
+    const placed = await newOrder();
     expect(await toolJson(sales, "listCallOffs", { orderNo: placed.orderNo })).toEqual([]);
     const set = (callOffs: ReadonlyArray<object>) =>
       toolJson(sales, "setCallOffs", { lineId: placed.lineId, callOffs });
@@ -405,29 +353,20 @@ describe("the MCP order changes", () => {
       expect.objectContaining({ dueOn: day(30), quantity: 600, reference: "ZZ-R3" }),
     ]);
     // The line can't be cut below it.
-    const cut = await callTool(sales, "amendOrderLine", { lineId: placed.lineId, quantity: 900 });
-    expect(cut.text).toContain("call-off schedule");
-    const forbidden = await callTool(as("production"), "setCallOffs", {
-      lineId: placed.lineId,
-      callOffs: [],
-    });
-    expect(forbidden.text).toContain('"orders.edit"');
+    const cut = { lineId: placed.lineId, quantity: 900 };
+    await refused(sales, "amendOrderLine", cut, "call-off schedule");
+    const none = { lineId: placed.lineId, callOffs: [] };
+    await refused(as("production"), "setCallOffs", none, '"orders.edit"');
     expect((await set([])).callOffs).toEqual([]);
   });
 
   it("add a note to an order", async () => {
-    const placed = await order(await item(await customer()), day(10));
-    await toolJson(as("production"), "addOrderNote", {
-      orderNo: placed.orderNo,
-      note: "ZZ ships on the early truck",
-    });
-    expect(await toolJson(as("sales"), "listOrderNotes", { orderNo: placed.orderNo })).toEqual([
+    const placed = await newOrder();
+    const note = { orderNo: placed.orderNo, note: "ZZ ships on the early truck" };
+    await toolJson(as("production"), "addOrderNote", note);
+    expect(await toolJson(sales, "listOrderNotes", { orderNo: placed.orderNo })).toEqual([
       expect.objectContaining({ note: "ZZ ships on the early truck", createdBy: "ZZ MCP" }),
     ]);
-    const forbidden = await callTool(as("sales"), "addOrderNote", {
-      orderNo: placed.orderNo,
-      note: "ZZ no",
-    });
-    expect(forbidden.text).toContain('"despatch.edit"');
+    await refused(sales, "addOrderNote", note, '"despatch.edit"');
   });
 });

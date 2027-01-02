@@ -6,24 +6,18 @@ import {
   chargedTooling,
   closureOfJoin,
   costingInputsOf,
-  makeQuotingContext,
   palletTypeOfSize,
   perPalletOfResult,
   quoteEngine,
-  runQuote,
   TYPED_PALLET_TYPES,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty, quotesOn } from "./support.ts";
 
 /** What a won quote's item takes from it (docs/quoting.md, "Won: the item"). Made-up data. */
 
 // No books or rates: none of these depends on a price.
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-01");
-const run = (type: QuoteTypeId, patch: Record<string, unknown> = {}) =>
-  runQuote(type, { ...quoteEngine(type).defaults(ctx), ...patch }, ctx);
-const draftOf = (type: QuoteTypeId, patch: Record<string, unknown> = {}) => {
-  const r = run(type, patch);
-  return quoteEngine(type).toSpec(r.inputs, r.result.columns[0]!, ctx);
-};
+const ctx = contextWith();
+const { run, draft } = quotesOn(ctx);
 
 describe("palletTypeOfSize", () => {
   const types = [
@@ -46,34 +40,22 @@ describe("palletTypeOfSize", () => {
 });
 
 describe("closureOfJoin", () => {
-  it("reads the closures an item can hold, and nothing else", () => {
-    const read = (text: string) => [text, closureOfJoin(text)];
-    expect(
-      [
-        "Glued",
-        "Unglued",
-        "Stitched",
-        "Glued and stitched",
-        "Hot melt",
-        "Taped",
-        "",
-        "ZZ clip",
-      ].map(read),
-    ).toEqual([
-      ["Glued", "glue"],
-      ["Unglued", "none"],
-      ["Stitched", "stitch"],
-      ["Glued and stitched", "stitch_and_glue"],
-      ["Hot melt", "hot_glue"],
-      ["Taped", "tape"],
-      ["", null],
-      ["ZZ clip", null],
-    ]);
+  it.each([
+    ["Glued", "glue"],
+    ["Unglued", "none"],
+    ["Stitched", "stitch"],
+    ["Glued and stitched", "stitch_and_glue"],
+    ["Hot melt", "hot_glue"],
+    ["Taped", "tape"],
+    ["", null],
+    ["ZZ clip", null],
+  ])("reads the closures an item can hold, and nothing else: %j is %j", (text, closure) => {
+    expect(closureOfJoin(text)).toBe(closure);
   });
 });
 
 describe("chargedTooling", () => {
-  const charged = (type: QuoteTypeId, patch: Record<string, unknown>) => {
+  const charged = (type: QuoteTypeId, patch: object) => {
     const r = run(type, patch);
     return chargedTooling(type, r.inputs, r.result.oneTime);
   };
@@ -99,7 +81,7 @@ describe("chargedTooling", () => {
 describe("pieces per pallet", () => {
   it("goes on the item of every type that lays out no pallet, and changes no price", () => {
     for (const type of TYPED_PALLET_TYPES as ReadonlySet<QuoteTypeId>) {
-      expect(draftOf(type, { piecesPerPallet: 640 }).palletQty, type).toBe(640);
+      expect(draft(type, { piecesPerPallet: 640 }).palletQty, type).toBe(640);
       expect(
         run(type, { piecesPerPallet: 640 }).result.columns.map((c) => c.pricePerPc),
         type,
@@ -124,7 +106,7 @@ describe("pallets on the types that lay none out", () => {
     for (const type of TYPED_PALLET_TYPES as ReadonlySet<QuoteTypeId>) {
       const { result } = run(type, {
         piecesPerPallet: 300,
-        columns: { mode: "qty", values: [600, 601] },
+        columns: qty(600, 601),
       });
       expect(perPalletOfResult(JSON.parse(JSON.stringify(result))), type).toBe(300);
       expect(
@@ -145,7 +127,7 @@ describe("what a quote says about the box", () => {
     for (const type of ["partition", "sheeter"] as const) {
       const r = run(type, { jobPrint: { inks } });
       expect(r.description, type).toMatchObject({ colours: 2, inks });
-      expect(draftOf(type, { jobPrint: { inks } }), type).toMatchObject({
+      expect(draft(type, { jobPrint: { inks } }), type).toMatchObject({
         printed: true,
         colours: 2,
         inks,
@@ -162,20 +144,20 @@ describe("what a quote says about the box", () => {
     const layers = d.layers.map((l, i) =>
       i === 0 ? { ...l, machine: "jumboprint", print: { ...(l.print as object), ...print } } : l,
     );
-    const pieces = draftOf("custom_lamination", { layers }).kit!.pieces;
+    const pieces = draft("custom_lamination", { layers }).kit!.pieces;
     expect(pieces[0]!.print).toMatchObject({ colours: 2, inks });
     expect(pieces.slice(1).map((p) => p.print)).toEqual(pieces.slice(1).map(() => undefined));
   });
 
   it("extras on a Custom or Kitted quote go to the job, as on the other types", () => {
     expect(
-      draftOf("custom", { extras: [{ desc: "ZZ tape", cost: 1, per: "unit" }] }).outsideWork,
+      draft("custom", { extras: [{ desc: "ZZ tape", cost: 1, per: "unit" }] }).outsideWork,
     ).toEqual([{ kind: "extra", label: "ZZ tape" }]);
     expect(
-      draftOf("kitting", { costs: [{ id: "x1", desc: "ZZ bag", amount: 1, per: "kit" }] })
+      draft("kitting", { costs: [{ id: "x1", desc: "ZZ bag", amount: 1, per: "kit" }] })
         .outsideWork,
     ).toEqual([{ kind: "extra", label: "ZZ bag" }]);
-    expect(draftOf("custom").outsideWork).toBeUndefined();
+    expect(draft("custom").outsideWork).toBeUndefined();
   });
 
   it("a custom quote's print and existing die are on the customer's copy and the item", () => {
@@ -189,7 +171,7 @@ describe("what a quote says about the box", () => {
       dieRef: " ZZDIE1 ",
     };
     expect(run("custom", patch).description).toMatchObject({ colours: 2 });
-    expect(draftOf("custom", patch)).toMatchObject({
+    expect(draft("custom", patch)).toMatchObject({
       printed: true,
       colours: 2,
       dieCut: true,
@@ -197,20 +179,18 @@ describe("what a quote says about the box", () => {
     });
     // One saved before either could be typed reads the same as ever.
     expect(run("custom").description.colours).toBe(0);
-    expect(draftOf("custom")).toMatchObject({ printed: false, colours: 0 });
+    expect(draft("custom")).toMatchObject({ printed: false, colours: 0 });
   });
 
   it("hand holes go on the item, cut right out", () => {
-    expect(draftOf("slotted").handHoles).toBeUndefined();
+    expect(draft("slotted").handHoles).toBeUndefined();
     const { extras } = run("slotted").inputs as unknown as { extras: object };
-    expect(draftOf("slotted", { extras: { ...extras, handholes: true } }).handHoles).toBe(
-      "full_cut",
-    );
+    expect(draft("slotted", { extras: { ...extras, handholes: true } }).handHoles).toBe("full_cut");
     for (const type of ["lamination", "custom"] as const) {
-      expect(draftOf(type).handHoles, type).toBeUndefined();
-      expect(draftOf(type, { handHoles: true }).handHoles, type).toBe("full_cut");
+      expect(draft(type).handHoles, type).toBeUndefined();
+      expect(draft(type, { handHoles: true }).handHoles, type).toBe("full_cut");
     }
-    expect(draftOf("specialty", { extras: { handholes: true } }).handHoles).toBe("full_cut");
+    expect(draft("specialty", { extras: { handholes: true } }).handHoles).toBe("full_cut");
   });
 
   it("hand holes in a laminated box are cut in both pieces, at the Boxes rates", () => {
@@ -220,8 +200,7 @@ describe("what a quote says about the box", () => {
       inner: object;
     };
     const on = { outer: { ...d.outer, ...pieces }, inner: { ...d.inner, ...pieces } };
-    const cost = (patch: Record<string, unknown>) =>
-      run("lamination", patch).result.columns[0]!.costPerPc;
+    const cost = (patch: object) => run("lamination", patch).result.columns[0]!.costPerPc;
     const { handholes } = boxesRates(undefined).extras;
     expect(cost({ ...on, handHoles: true }) - cost(on)).toBeGreaterThan(2 * handholes!.perPc);
   });

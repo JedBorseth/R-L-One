@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteTypeId } from "../../src/Quote.ts";
-import { makeQuotingContext, missingQuoteSize, quoteEngine } from "../../src/quoting/index.ts";
+import { missingQuoteSize, quoteEngine } from "../../src/quoting/index.ts";
+import { contextWith } from "./support.ts";
 
 /** The sizes a quote cannot go out without (docs/quoting.md, "Sizes a quote needs"). */
 
-const ctx = makeQuotingContext({ settings: {}, rates: {}, books: [] }, "2026-12-01");
+const ctx = contextWith();
 const missing = (type: QuoteTypeId, patch: Record<string, unknown>) =>
   missingQuoteSize(type, { ...quoteEngine(type).defaults(ctx), ...patch });
 

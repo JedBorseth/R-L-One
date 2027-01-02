@@ -11,13 +11,15 @@ describe("layer pattern", () => {
     // Knocked down it is 22 × 44 ÷ 2. Room is 40 + 2 + 2 = 44 across and 48 + 4 = 52 along:
     // ⌊44 ÷ 22⌋ × ⌊52 ÷ 22⌋ = 2 × 2. The load is 44 × 44: 2 in past each side of the 40.
     const p = layerPattern({ w: 22, l: 44 / 2 }, { overhang: 2 });
-    expect(p.perLayer).toBe(4);
-    expect(p.text).toBe("2 × 2");
-    expect(p.grid).toBe(true);
-    expect(p.oversize).toBe(false);
-    expect(p.load).toEqual({ w: 44, l: 44 });
-    expect(p.overhang).toEqual({ w: 2, l: 0 });
-    expect(p.footprint).toEqual({ w: 44, l: 48 });
+    expect(p).toMatchObject({
+      perLayer: 4,
+      text: "2 × 2",
+      grid: true,
+      oversize: false,
+      load: { w: 44, l: 44 },
+      overhang: { w: 2, l: 0 },
+      footprint: { w: 44, l: 48 },
+    });
     // Centred: 2 in over the left edge, 2 in in from each end.
     expect(p.rects.map((r) => [r.x, r.y])).toEqual([
       [-2, 2],
@@ -29,30 +31,32 @@ describe("layer pattern", () => {
 
   it("with no overhang the same piece fits only 2 (1 across × 2 along)", () => {
     const p = layerPattern({ w: 22, l: 22 }, { overhang: 0 });
-    expect(p.perLayer).toBe(2);
-    expect(p.text).toBe("1 × 2");
-    expect(p.overhang).toEqual({ w: 0, l: 0 });
-    expect(p.footprint).toEqual({ w: 40, l: 48 });
+    expect(p).toMatchObject({
+      perLayer: 2,
+      text: "1 × 2",
+      overhang: { w: 0, l: 0 },
+      footprint: { w: 40, l: 48 },
+    });
   });
 
   it("a piece that only fits turned", () => {
     // 46 across is more than 44; turned, 20 across fits twice and 46 along fits in 52.
     const p = layerPattern({ w: 46, l: 20 }, { overhang: 2 });
-    expect(p.perLayer).toBe(2);
-    expect(p.text).toBe("2 × 1 turned");
+    expect(p).toMatchObject({ perLayer: 2, text: "2 × 1 turned" });
     expect(p.rects.every((r) => r.turned && r.w === 20 && r.l === 46)).toBe(true);
-    expect(p.load).toEqual({ w: 40, l: 46 });
-    expect(p.overhang).toEqual({ w: 0, l: 0 });
+    expect(p).toMatchObject({ load: { w: 40, l: 46 }, overhang: { w: 0, l: 0 } });
   });
 
   it("a mixed pattern beats both plain grids", () => {
     // 20 × 25, no overhang. Grids: ⌊40 ÷ 20⌋ × ⌊48 ÷ 25⌋ = 2, ⌊40 ÷ 25⌋ × ⌊48 ÷ 20⌋ = 2.
     // Two straight (40 × 25), then one turned (25 × 20) in the 23 in left: 3, 40 × 45.
     const p = layerPattern({ w: 20, l: 25 }, { overhang: 0 });
-    expect(p.perLayer).toBe(3);
-    expect(p.text).toBe("2 × 1 + 1 turned");
-    expect(p.grid).toBe(false);
-    expect(p.load).toEqual({ w: 40, l: 45 });
+    expect(p).toMatchObject({
+      perLayer: 3,
+      text: "2 × 1 + 1 turned",
+      grid: false,
+      load: { w: 40, l: 45 },
+    });
     expect(p.rects).toEqual([
       { x: 0, y: 1.5, w: 20, l: 25, turned: false },
       { x: 20, y: 1.5, w: 20, l: 25, turned: false },
@@ -63,13 +67,15 @@ describe("layer pattern", () => {
   it("an oversize sheet still ships, one a layer, the way round that hangs over least", () => {
     // 50 × 60: straight hangs 5 and 6 over; turned (60 across) 10. Neither fits 44 × 52.
     const p = layerPattern({ w: 50, l: 60 }, { overhang: 2 });
-    expect(p.perLayer).toBe(1);
-    expect(p.oversize).toBe(true);
-    expect(p.text).toBe("1");
-    expect(p.load).toEqual({ w: 50, l: 60 });
-    expect(p.overhang).toEqual({ w: 5, l: 6 });
-    expect(p.footprint).toEqual({ w: 50, l: 60 });
-    expect(p.rects).toEqual([{ x: -5, y: -6, w: 50, l: 60, turned: false }]);
+    expect(p).toMatchObject({
+      perLayer: 1,
+      oversize: true,
+      text: "1",
+      load: { w: 50, l: 60 },
+      overhang: { w: 5, l: 6 },
+      footprint: { w: 50, l: 60 },
+      rects: [{ x: -5, y: -6, w: 50, l: 60, turned: false }],
+    });
   });
 
   it("another pallet size, and nothing to lay out", () => {

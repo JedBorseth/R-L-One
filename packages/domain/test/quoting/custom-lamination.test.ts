@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { BoardSpec } from "../../src/Quote.ts";
-import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { BOUGHT_TO_SIZE } from "../../src/quoting/route-notes.ts";
 import {
   CUSTOM_LAMINATION_MAX_LAYERS,
-  type CustomLaminationInputs,
   customLaminationEngine,
   newCustomLaminationLayer,
 } from "../../src/quoting/types/custom-lamination.ts";
-import type { QuotingContext } from "../../src/quoting/types.ts";
+import {
+  boardAnswer,
+  contextOn,
+  machineRow,
+  NO_BENEFITS,
+  near,
+  pricerOf,
+  quoting,
+} from "./support.ts";
 
 /**
  * Custom laminated quotes with made-up rates and a made-up board book (ZZ): flat layers cut to
@@ -17,39 +21,15 @@ import type { QuotingContext } from "../../src/quoting/types.ts";
  */
 
 // A flat made-up book: $500/MSF, no set-up charge.
-const pricer: BoardPricer = (() => {
-  const resolve = (spec: BoardSpec): BoardResolution => ({
-    ok: true,
-    bookCode: "ZZBOOK",
-    supplier: "ZZ Board",
-    currency: "CAD",
+const zzBoard = pricerOf((spec) =>
+  boardAnswer(500, {
     tier: { key: "t1", label: "Any", minMsf: 0 },
-    basePerMSF: 500,
-    adders: [],
-    surchargePct: 0,
-    perMSF: 500,
-    perMSFCAD: 500,
-    setupCharge: 0,
     label: `ZZ ${spec.grade}`,
-    warnings: [],
-    nextTier: null,
-  });
-  return {
-    books: [],
-    resolve,
-    compare: (spec) => [resolve(spec)],
-    label: (spec) => `${spec.flute} flute ${spec.grade}`,
-    grades: () => [],
-    flutes: () => [],
-    upgrades: () => [],
-  };
-})();
+  }),
+);
 
 const BOX_RATES = {
-  machines: [
-    { key: "aopack", wages: 100, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.5, pcsPerHr: 500 },
-    { key: "jumbo", wages: 120, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.5, pcsPerHr: 600 },
-  ],
+  machines: [machineRow("aopack", 100, 0.5, 500), machineRow("jumbo", 120, 0.5, 600)],
   smallSqft: 1000,
   wasteNormal: 1.05,
 };
@@ -65,65 +45,52 @@ const LAM_RATES = {
   machineCode: "ZZLAM",
 };
 
-const ctx: QuotingContext = {
-  settings: {
-    ...DEFAULT_SETTINGS,
-    benefits: { cpp: 0, ei: 0, wcb: 0, holidays: 0, stat: 0, misc: 0 },
-    oversPct: 3,
-  },
-  savedRates: (key) => (key === "boxes" ? BOX_RATES : key === "lamination" ? LAM_RATES : undefined),
-  board: pricer,
-  today: "2026-12-12",
-};
+const ctx = contextOn(
+  zzBoard,
+  { boxes: BOX_RATES, lamination: LAM_RATES },
+  { benefits: NO_BENEFITS, oversPct: 3 },
+);
 
 const E = customLaminationEngine;
-const quote = (patch: Record<string, unknown> = {}): CustomLaminationInputs =>
-  E.normalize({ ...E.defaults(ctx), ...patch }, ctx);
-const col = (inputs: CustomLaminationInputs, qty: number) => {
-  const c = E.calc(inputs, ctx).columns.find((x) => x.qty === qty);
-  if (!c) throw new Error(`no column ${qty}`);
-  return c;
-};
+// The first break, 1,000.
+const { read: quote, calc, column: col, describe: described, spec } = quoting(E, ctx);
+const layer = newCustomLaminationLayer;
 
 describe("custom laminated", () => {
   it("shares the Laminated rate table", () => {
     expect(E.ratesKey).toBe("lamination");
     const d = E.defaults(ctx);
-    expect(d.lam.crew).toBe(2);
-    expect(d.marginPct).toBe(20);
+    expect(d).toMatchObject({ lam: { crew: 2 }, marginPct: 20 });
     expect(d.columns).toEqual({ mode: "qty", values: [1000, 5000] });
   });
 
   it("keeps two to eight layers and prints only the outside one", () => {
     expect(quote({ layers: [] }).layers).toHaveLength(2);
-    const many = Array.from({ length: 12 }, () => newCustomLaminationLayer());
+    const many = Array.from({ length: 12 }, () => layer());
     expect(quote({ layers: many }).layers).toHaveLength(CUSTOM_LAMINATION_MAX_LAYERS);
     const printed = quote({
-      layers: [
-        { ...newCustomLaminationLayer(), machine: "jumboprint" },
-        { ...newCustomLaminationLayer(), machine: "jumboprint" },
-      ],
+      layers: [layer(), layer()].map((l) => ({ ...l, machine: "jumboprint" })),
     });
     expect(printed.layers.map((l) => l.machine)).toEqual(["jumboprint", "jumbo"]);
     expect(E.normalize(null, ctx)).toEqual(E.defaults(ctx));
   });
 
   it("cuts one layer from a stock sheet and orders the others to size", () => {
-    const [a, b] = [newCustomLaminationLayer(), newCustomLaminationLayer()];
+    const [a, b] = [layer(), layer()];
     const plain = quote({ blankW: 40, blankL: 48, layers: [a, b] });
     const I = quote({
       blankW: 40,
       blankL: 48,
       layers: [a, { ...b, stockSheet: { w: 48, l: 96 } }],
     });
-    const c = col(I, 1000);
+    const c = col(I);
     // 40 × 48 on 48 × 96, not turned: 2 up. 1,020 made is 510 sheets, 526 with 3% overs.
     expect(c.orderSheets[0]).toMatchObject({ sheetW: 40, sheetL: 48, up: 1 });
     expect(c.orderSheets[1]).toMatchObject({ sheetW: 48, sheetL: 96, up: 2, sheets: 526 });
     // Half the sheet a layer, 16 sq ft; the glue still covers the blank only.
     expect(c.values.layer1).toBeCloseTo(((500 * 16) / 1000) * 1.05 * 1.02, 9);
-    expect(c.values.glue).toBeCloseTo(col(plain, 1000).values.glue as number, 12);
-    const pieces = E.toSpec(I, c, ctx).kit?.pieces;
+    expect(c.values.glue).toBeCloseTo(col(plain).values.glue as number, 12);
+    const pieces = spec(I).kit?.pieces;
     expect(pieces?.[0]?.stockSheet).toBeUndefined();
     expect(pieces?.[1]).toMatchObject({
       numberUp: 2,
@@ -133,7 +100,7 @@ describe("custom laminated", () => {
     });
     // Too small a sheet says so.
     const small = quote({ layers: [a, { ...b, stockSheet: { w: 30, l: 60 } }] });
-    expect(E.calc(small, ctx).warnings.join(" ")).toContain("Layer 2: The blank (40 × 48) doesn't");
+    expect(calc(small).warnings.join(" ")).toContain("Layer 2: The blank (40 × 48) doesn't");
   });
 
   it("prices every layer on the blank and laminates each join", () => {
@@ -142,20 +109,20 @@ describe("custom laminated", () => {
     const sqft = (40 * 48) / 144;
     const made = 1020;
     const f = made / 1000;
-    const c = col(I, 1000);
-    expect(c.values.made).toBe(made);
-    const layer = ((500 * sqft) / 1000) * 1.05 * f;
-    for (const k of ["layer0", "layer1", "layer2"]) expect(c.values[k]).toBeCloseTo(layer, 9);
+    const c = col(I);
+    const board = ((500 * sqft) / 1000) * 1.05 * f;
     // Two passes: set-up 2 × 1 h × $40 ÷ 1,000; running 2 × $40 ÷ 100 × 1.02; two glue lines.
-    expect(c.values.lamSetup).toBeCloseTo(0.08, 12);
-    expect(c.values.lamRun).toBeCloseTo(0.816, 12);
     const glue = 2 * (sqft / 1000) * 10 * f;
-    expect(c.values.glue).toBeCloseTo(glue, 12);
-    const cost = 3 * layer + 0.08 + 0.816 + glue;
-    expect(c.costPerPc).toBeCloseTo(cost, 9);
-    expect(c.pricePerPc).toBeCloseTo(cost / 0.8, 9);
+    const cost = 3 * board + 0.08 + 0.816 + glue;
     // Labour: 2 passes × (1 h + 1,020 ÷ 100) × 2 people; layers bought to size take none.
-    expect(c.labourHrs).toBeCloseTo(2 * 11.2 * 2, 9);
+    expect(c).toMatchObject({
+      ...near({ costPerPc: cost, pricePerPc: cost / 0.8, labourHrs: 2 * 11.2 * 2 }),
+      values: {
+        made,
+        ...near({ layer0: board, layer1: board, layer2: board }),
+        ...near({ lamSetup: 0.08, lamRun: 0.816, glue }, 12),
+      },
+    });
     expect(c.orderSheets.map((s) => [s.key, s.sheetW, s.sheetL, s.sheets])).toEqual([
       ["layer0-blank", 40, 48, 1051],
       ["layer1-blank", 40, 48, 1051],
@@ -165,15 +132,13 @@ describe("custom laminated", () => {
     const four = quote({
       blankW: 40,
       blankL: 48,
-      layers: [...I.layers, newCustomLaminationLayer()],
+      layers: [...I.layers, layer()],
     });
-    const c4 = col(four, 1000);
-    expect(c4.values.lamSetup).toBeCloseTo(0.12, 12);
-    expect(c4.values.glue).toBeCloseTo(1.5 * glue, 12);
+    expect(col(four).values).toMatchObject(near({ lamSetup: 0.12, glue: 1.5 * glue }, 12));
   });
 
   it("asks for the blank when it is missing", () => {
-    expect(E.calc(quote({ blankW: 0 }), ctx).warnings).toContain(
+    expect(calc(quote({ blankW: 0 })).warnings).toContain(
       "Enter the blank width and length to price the layers.",
     );
   });
@@ -182,13 +147,9 @@ describe("custom laminated", () => {
     const I = quote({
       blankW: 40,
       blankL: 48,
-      layers: [
-        { ...newCustomLaminationLayer(), machine: "jumbo" },
-        newCustomLaminationLayer(),
-        newCustomLaminationLayer(),
-      ],
+      layers: [{ ...layer(), machine: "jumbo" }, layer(), layer()],
     });
-    const d = E.describe(I, ctx);
+    const d = described(I);
     expect(d.title).toBe("Laminated 3-layer sheet 40 × 48");
     expect(d.lines).toEqual([
       "Laminated sheet · 40 × 48 in · 3 layers",
@@ -197,15 +158,17 @@ describe("custom laminated", () => {
       "Layer 3: C flute ECT32",
       "Laminated together",
     ]);
-    const s = E.toSpec(I, col(I, 1000), ctx);
-    expect([s.style, s.blankWidthIn, s.blankLengthIn, s.joint]).toEqual([
-      "Laminated",
-      40,
-      48,
-      "none",
-    ]);
-    // The item is as big as its blank.
-    expect([s.lengthIn, s.widthIn, s.depthIn]).toEqual([48, 40, 0]);
+    const s = spec(I);
+    expect(s).toMatchObject({
+      style: "Laminated",
+      blankWidthIn: 40,
+      blankLengthIn: 48,
+      joint: "none",
+      // The item is as big as its blank.
+      lengthIn: 48,
+      widthIn: 40,
+      depthIn: 0,
+    });
     // Two layers bought the same way are one item, two to a sheet, with no step on purpose.
     expect(
       s.kit?.pieces.map((p) => [p.key, p.label, p.perUnit, p.blankWidthIn, p.route.length]),

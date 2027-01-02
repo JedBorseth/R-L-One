@@ -41,6 +41,15 @@ const line = (over: Partial<DespatchableLine>): DespatchableLine =>
     ...over,
   }) as DespatchableLine;
 
+/** The ready list's rows, nothing of them ticked. */
+const rowsOf = (
+  lines: ReadonlyArray<DespatchableLine>,
+  priced?: ReadonlyArray<Partial<SalesOrderLine>>,
+) => buildReadyRows(lines, priced as ReadonlyArray<SalesOrderLine> | undefined, TODAY, () => false);
+
+/** What an order line of 100 is sold at. */
+const sold = { quantity: 100, priceUnitCode: "EAC", despatchedQty: 0 };
+
 describe("what an order could ship now", () => {
   it("is nothing without stock", () => {
     expect(readyToShip(501, [], TODAY)).toBeNull();
@@ -84,7 +93,7 @@ describe("what an order could ship now", () => {
     for (const freeStock of [0, 40, 900]) {
       const direct = line({ dropShipPoNo: 9, freeStock });
       expect(readyToShip(501, [direct], TODAY)).toMatchObject({ quantity: 100, direct: true });
-      expect(buildReadyRows([direct], undefined, TODAY, () => false)[0]).toMatchObject({
+      expect(rowsOf([direct])[0]).toMatchObject({
         dropShip: true,
         shipQty: 100,
       });
@@ -111,25 +120,13 @@ describe("what an order could ship now", () => {
 
 describe("what a ready line is worth", () => {
   it("is in the order's currency, with its Canadian dollars at the order's rate", () => {
-    const priced = (over: Partial<SalesOrderLine>) =>
-      ({
-        quantity: 100,
-        lineValue: 1200,
-        priceUnitCode: "EAC",
-        despatchedQty: 0,
-        ...over,
-      }) as SalesOrderLine;
-    const rows = buildReadyRows(
+    const ready = { allocatedStock: 100, readyQty: 100 };
+    const rows = rowsOf(
+      [line(ready), line({ ...ready, salesOrderLineId: 2 })],
       [
-        line({ allocatedStock: 100, readyQty: 100 }),
-        line({ salesOrderLineId: 2, allocatedStock: 100, readyQty: 100 }),
+        { ...sold, id: 1, lineValue: 1200, currencyCode: "CAD", exchangeRate: null },
+        { ...sold, id: 2, lineValue: 1200, currencyCode: "USD", exchangeRate: 1.25 },
       ],
-      [
-        priced({ id: 1, currencyCode: "CAD", exchangeRate: null }),
-        priced({ id: 2, currencyCode: "USD", exchangeRate: 1.25 }),
-      ],
-      TODAY,
-      () => false,
     );
     expect(rows.map((r) => [r.currencyCode, r.valueReady, r.valueReadyCad])).toEqual([
       ["CAD", 1200, 1200],
@@ -140,22 +137,15 @@ describe("what a ready line is worth", () => {
   it("is of what is ready, not of stock promised to another order", () => {
     const wants = (id: number, readyQty: number) =>
       line({ salesOrderLineId: id, outstanding: 85, freeStock: 93, readyQty });
-    const rows = buildReadyRows(
+    const rows = rowsOf(
       [wants(1, 85), wants(2, 8)],
-      [1, 2].map(
-        (id) =>
-          ({
-            id,
-            quantity: 100,
-            lineValue: 200,
-            priceUnitCode: "EAC",
-            despatchedQty: 0,
-            currencyCode: "CAD",
-            exchangeRate: null,
-          }) as SalesOrderLine,
-      ),
-      TODAY,
-      () => false,
+      [1, 2].map((id) => ({
+        ...sold,
+        id,
+        lineValue: 200,
+        currencyCode: "CAD",
+        exchangeRate: null,
+      })),
     );
     // Either could go in full if it went first; together there are 93.
     expect(rows.map((r) => r.shipQty)).toEqual([85, 85]);
@@ -167,16 +157,11 @@ describe("what a ready line is worth", () => {
 });
 
 describe("a BOL of lines that share stock", () => {
-  const rows = buildReadyRows(
-    [
-      line({ lineNo: 1, freeStock: 70 }),
-      line({ lineNo: 2, salesOrderLineId: 2, freeStock: 70, allocatedStock: 20 }),
-      line({ lineNo: 3, salesOrderLineId: 3, partId: 2, partNo: "ZZ2", freeStock: 5 }),
-    ],
-    undefined,
-    TODAY,
-    () => false,
-  );
+  const rows = rowsOf([
+    line({ lineNo: 1, freeStock: 70 }),
+    line({ lineNo: 2, salesOrderLineId: 2, freeStock: 70, allocatedStock: 20 }),
+    line({ lineNo: 3, salesOrderLineId: 3, partId: 2, partNo: "ZZ2", freeStock: 5 }),
+  ]);
 
   it("starts each line with what the ones above it leave", () => {
     expect(shipTogether(rows)).toEqual([70, 20, 5]);

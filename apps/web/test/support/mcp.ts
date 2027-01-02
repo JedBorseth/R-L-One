@@ -1,6 +1,12 @@
 import * as NodePath from "node:path";
 import { PgClient } from "@effect/sql-pg";
-import { NeedsConfirming, RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
+import {
+  businessDate,
+  NeedsConfirming,
+  RlOneRpcs,
+  type Role,
+  staffUserWithRoles,
+} from "@rl-one/domain";
 import {
   attachmentRoutes,
   guardedSerialization,
@@ -20,6 +26,7 @@ import * as Scope from "effect/Scope";
 import pg from "pg";
 import { afterAll, beforeAll, expect } from "vitest";
 import { devDatabaseUrl } from "../../../../infra/dev-database.ts";
+import { addDays } from "../../src/lib/format.ts";
 import { WRITE_SCOPE } from "../../src/server/auth-options.ts";
 import { type BackendFetch, callBackend } from "../../src/server/mcp/backend.ts";
 import { type McpAuthentication, makeMcpHandler } from "../../src/server/mcp/server.ts";
@@ -155,6 +162,25 @@ export const callTool = async (
   return { isError: result?.isError === true, text: content[0]!.text };
 };
 
+/** The connector as used by a made-up member of staff holding `roles`. */
+export const as = (...roles: ReadonlyArray<Role>) => handlerAs(() => staff(roles));
+
+/** Calls a tool that must refuse, saying `why`. */
+export const refused = async (
+  handler: (r: Request) => Promise<Response>,
+  name: string,
+  args: object,
+  why: string | RegExp,
+) => {
+  const { isError, text } = await callTool(handler, name, args);
+  expect({ name, isError, text }).toEqual({
+    name,
+    isError: true,
+    text: typeof why === "string" ? expect.stringContaining(why) : expect.stringMatching(why),
+  });
+  return text;
+};
+
 /** A tool's result read as JSON, failing the test with its text if it was an error. */
 export const toolJson = async (
   handler: (r: Request) => Promise<Response>,
@@ -188,4 +214,93 @@ export const callRpc = async (
   if (asked instanceof NeedsConfirming) exit = await call([asked.question]);
   if (Exit.isFailure(exit)) throw new Error(`${name} failed: ${JSON.stringify(exit.cause)}`);
   return exit.value;
+};
+
+/** `key` of each row a list tool gives, a page's or the whole list's. */
+export const listed = async <T = number>(
+  handler: (r: Request) => Promise<Response>,
+  name: string,
+  args: object = {},
+  key = "id",
+): Promise<ReadonlyArray<T>> => {
+  const answer = await toolJson(handler, name, args);
+  const rows: ReadonlyArray<Record<string, T>> = Array.isArray(answer) ? answer : answer.rows;
+  return rows.map((row) => row[key]!);
+};
+
+/** The plant's day, and the one `offset` days from it. */
+export const today = businessDate();
+export const day = (offset: number) => addDays(today, offset);
+
+/** The first row a statement gives. */
+export const one = async <T extends pg.QueryResultRow = { id: number }>(
+  sql: string,
+  values: ReadonlyArray<unknown> = [],
+): Promise<T> => (await pool.query<T>(sql, [...values])).rows[0]!;
+
+/** Adds a row, its columns as the keys of `row`, and gives its `key`. */
+export const insert = async <T = number>(table: string, row: object, key = "id"): Promise<T> => {
+  const columns = Object.keys(row);
+  const places = columns.map((_, i) => `$${i + 1}`).join();
+  const made = await one<Record<string, T>>(
+    `INSERT INTO ${table} (${columns.join()}) VALUES (${places}) RETURNING ${key}`,
+    Object.values(row),
+  );
+  return made[key]!;
+};
+
+export const newCustomer = (columns: object = {}) =>
+  insert<string>("customers", { code: zz(), name: "ZZ MCP Customer", ...columns }, "code");
+export const newSupplier = (columns: object = {}) =>
+  insert<string>("suppliers", { code: zz(), name: "ZZ MCP Supplier", ...columns }, "code");
+
+/** The next document number of a series, as the backend draws it. */
+export const nextNo = async (series: "sales_order" | "job" | "purchase") =>
+  (await one<{ no: number }>("SELECT next_number($1) AS no", [series])).no;
+
+/** A customer's approved item, a 12 × 10 × 8 box, and the finished part made to it. */
+export const newItem = async (customerCode: string, version: object = {}) => {
+  const specNo = `ZZS${zz().slice(3)}`;
+  const specId = await insert("specs", { item_no: specNo, customer_code: customerCode });
+  const versionId = await insert("spec_versions", {
+    spec_id: specId,
+    version_no: 1,
+    status: "approved",
+    description: "ZZ MCP box",
+    length_16ths: 192,
+    width_16ths: 160,
+    depth_16ths: 128,
+    blank_width_16ths: 293,
+    blank_length_16ths: 736,
+    ...version,
+  });
+  const partId = await insert("parts", {
+    part_no: zz(),
+    kind: "finished",
+    description: "ZZ MCP box",
+    spec_version_id: versionId,
+    customer_code: customerCode,
+  });
+  return { specNo, versionId, partId };
+};
+
+/** A grade of board no other test has. */
+export const newGrade = async () => {
+  const grade = `ZZG${zz().slice(3)}`;
+  const materialId = await insert("materials", { grade, description: "ZZ MCP board" });
+  return { grade, materialId };
+};
+
+/**
+ * A machine with two crew, 1,000 an hour and 30 minutes' set-up. Its code is at most six
+ * characters, so "ZZ" and four random ones sometimes land on one already there: draw again.
+ */
+export const newMachine = async (): Promise<string> => {
+  const code = `ZZ${zz().slice(4, 8)}`;
+  const added = await pool.query(
+    `INSERT INTO machines (code, description, operators, run_speed, setup_minutes)
+     VALUES ($1, 'ZZ MCP machine', 2, 1000, 30) ON CONFLICT (code) DO NOTHING`,
+    [code],
+  );
+  return added.rowCount === 0 ? newMachine() : code;
 };

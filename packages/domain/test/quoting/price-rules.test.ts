@@ -5,17 +5,16 @@ import {
   type BoxesInputs,
   boxesRates,
   type LaminationInputs,
-  makeQuotingContext,
   otherUnitPrice,
   priceBreaks,
   quoteEngine,
   runQuote,
 } from "../../src/quoting/index.ts";
+import { contextWith, qty, quotesOn } from "./support.ts";
 
 // Placeholder rates and made-up ZZ figures: each test is one rule about how a price is worked out.
-const setup = { settings: {}, rates: {}, books: [] };
-const ctx = makeQuotingContext(setup, "2026-12-01");
-const qty = (...values: ReadonlyArray<number>) => ({ mode: "qty" as const, values });
+const ctx = contextWith();
+const { run } = quotesOn(ctx);
 
 describe("a supplier's price by quantity", () => {
   const part = (over: object) => ({
@@ -31,12 +30,12 @@ describe("a supplier's price by quantity", () => {
     ...over,
   });
   const added = (over: object, ...values: ReadonlyArray<number>) => {
-    const inputs = { ...quoteEngine("pad").defaults(ctx), columns: qty(...values) };
-    const plain = runQuote("pad", inputs, ctx).result;
-    const run = runQuote("pad", { ...inputs, priceExtras: [part(over)] }, ctx).result;
+    const columns = qty(...values);
+    const plain = run("pad", { columns }).result;
+    const extra = run("pad", { columns, priceExtras: [part(over)] }).result;
     return {
-      each: run.columns.map((c, i) => c.costPerPc - plain.columns[i]!.costPerPc),
-      warnings: run.warnings.filter((w) => w.startsWith("ZZ part")),
+      each: extra.columns.map((c, i) => c.costPerPc - plain.columns[i]!.costPerPc),
+      warnings: extra.warnings.filter((w) => w.startsWith("ZZ part")),
     };
   };
 
@@ -75,13 +74,9 @@ it("opens die cut work with a depth as a tray or mailer at its three sizes, else
 });
 
 it("gives one second price for a partition: the screen's is the copy's", () => {
-  const inputs = {
-    ...quoteEngine("partition").defaults(ctx),
-    bothWays: true,
-    columns: qty(333, 500, 1000, 2500, 5000, 7777),
-  };
+  const inputs = { bothWays: true, columns: qty(333, 500, 1000, 2500, 5000, 7777) };
   for (const H of [8, 9.3, 11.1, 13.125]) {
-    const { result } = runQuote("partition", { ...inputs, H }, ctx);
+    const { result } = run("partition", { ...inputs, H });
     priceBreaks(result, {}).forEach((b, i) => {
       expect(otherUnitPrice(result.otherPrice!, b.quantity, b.unitPrice)).toBe(
         result.columns[i]!.values.otherWay,
@@ -124,9 +119,8 @@ describe("a die cut sheet and the machine", () => {
       fixedRate: 0,
       ...limits,
     });
-    const on = makeQuotingContext({ ...setup, rates, machines: [machine] }, "2026-12-01");
-    const d = quoteEngine("diecut").defaults(on) as object;
-    return runQuote("diecut", { ...d, dcMachine: "rotary" }, on).result;
+    const on = contextWith({ rates, machines: [machine] });
+    return quotesOn(on).run("diecut", { dcMachine: "rotary" }).result;
   };
   const misfits = (limits: object) => at(limits).warnings.filter((w) => w.includes("may not fit"));
 
@@ -148,13 +142,11 @@ describe("a material line can be worked out from what is beside it", () => {
 
   it("names a pad's waste and its custom sheet's set-up", () => {
     const pad = quoteEngine("pad").defaults(ctx) as BoxesInputs;
-    const inputs = {
-      ...pad,
+    const { columns, rows } = run("pad", {
       msfOverride: 100,
-      padSheet: { ...pad.padSheet, mode: "custom" as const },
+      padSheet: { ...pad.padSheet, mode: "custom" },
       columns: qty(20000),
-    };
-    const { columns, rows } = runQuote("pad", inputs, ctx).result;
+    }).result;
     const v = columns[0]!.values;
     const board = (value(v, "sqft") / 20000 / 1000) * 100;
     expect(value(v, "materialCustom") * 20000).toBeCloseTo(boxesRates(ctx).padCustomSetup, 6);
@@ -167,13 +159,11 @@ describe("a material line can be worked out from what is beside it", () => {
 
   it("names it for each piece of a laminated box", () => {
     const base = quoteEngine("lamination").defaults(ctx) as LaminationInputs;
-    const inputs = {
-      ...base,
+    const { columns, rows } = run("lamination", {
       outer: { ...base.outer, msfOverride: 100 },
       inner: { ...base.inner, msfOverride: 100 },
       columns: qty(20000),
-    };
-    const { columns, rows } = runQuote("lamination", inputs, ctx).result;
+    }).result;
     const v = columns[0]!.values;
     expect(value(v, "outerBoardWaste")).toBeCloseTo((value(v, "outerBoard") * 0.05) / 1.05, 8);
     expect(rows.map((r) => r.label)).toEqual(
