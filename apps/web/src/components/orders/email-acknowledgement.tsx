@@ -8,12 +8,13 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MailIcon } from "lucide-react";
 import { useState } from "react";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
 import { documentEmailKeys, emailAcknowledgementsMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
@@ -21,6 +22,10 @@ import { acknowledgementBatchQuery } from "@/rpc/orders";
 import { acknowledgementsEmailText, acknowledgementText } from "./acknowledgement-wording";
 import { acknowledgementsTitle } from "./pdf/make-acknowledgement-pdf";
 import { useAcknowledgementPdf } from "./pdf/use-acknowledgement-pdf";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
 
 /**
  * Email acknowledgements to their customers, from an order's own page or a print run: one email

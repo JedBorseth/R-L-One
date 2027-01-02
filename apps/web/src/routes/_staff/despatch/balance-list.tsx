@@ -20,7 +20,7 @@ import { DateFilter, FilterBar } from "@/components/filters";
 import { ItemFlags } from "@/components/item-flags";
 import { OrderLink } from "@/components/links";
 import { OneLine } from "@/components/one-line";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { PrintNotice, PrintShell } from "@/components/print/print-page";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -28,10 +28,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { wholeListAtom } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { day, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { despatchAddressesAtom, despatchKey } from "@/rpc/despatch";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 /**
  * Balance list (OrderlineBOX PCKt031): a customer's open order lines due by a date, for one

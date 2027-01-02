@@ -19,14 +19,19 @@ import {
   sampleRequestedColumns,
   sampleStatusColumn,
 } from "@/components/specs/sample-columns";
-import { NewSampleDialog } from "@/components/specs/sample-dialogs";
+
 import { sampleMakingLabel } from "@/components/specs/sample-job";
 import { formatDimensions } from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { specSamplesList } from "@/rpc/specs";
+
+const NewSampleDialog = openedLater(() =>
+  import("@/components/specs/sample-dialogs").then((m) => m.NewSampleDialog),
+);
 
 const samplesSearch = searchParams({
   status: literal(specSampleStatuses),

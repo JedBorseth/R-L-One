@@ -4,7 +4,7 @@ import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/f
 import { TableFrame } from "@/components/data-table/frozen";
 import { useGrowingRows } from "@/components/data-table/growing";
 import { ariaSort, SortHeading, sortRows, useSorting } from "@/components/data-table/sort-heading";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { Button } from "@/components/ui/button";
 import {
   TableBody,
@@ -16,9 +16,14 @@ import {
 } from "@/components/ui/table";
 import { type CsvValue, cents, downloadCsv, toCsv } from "@/lib/csv";
 import { firstRows } from "@/lib/first-rows";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { noteText, type ReportNote } from "./report-notes";
 import type { ReportPrint } from "./report-print";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 /**
  * Pieces every report screen shares (the OrderlineBOX reports people still use): a table

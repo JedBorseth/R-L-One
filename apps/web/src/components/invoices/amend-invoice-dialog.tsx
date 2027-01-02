@@ -53,15 +53,6 @@ import {
 import { DepositRow } from "./deposit-row";
 import { billedGoods, documentTotals, known } from "./document-totals";
 
-/**
- * An issued invoice or credit note that accounting has not posted yet can be amended in place
- * (PCKs025): customer PO, notes, date, and each line's quantity, price, per, tax code, cost and
- * PO. Each change is kept with the reason. A credit note's line keeps the unit and tax code it was
- * invoiced in, and its price unless it is a price credit. A posted invoice is corrected by a
- * credit note.
- */
-export const canAmendInvoice = (invoice: InvoiceDetail) => invoice.status === "issued";
-
 /** What of a credit note's line follows the invoice line it credits, so isn't amended. */
 const lockedOn = (line: InvoiceDetail["lines"][number]) => {
   const credits = line.creditedLineId !== null;

@@ -23,7 +23,7 @@ import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { moneyIn } from "@/components/money-in";
 import { OneLine } from "@/components/one-line";
 import { PagedView } from "@/components/paged-view";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { PeriodFilter } from "@/components/period-filter";
 import { type ReportColumn, ReportTable, whyColumn } from "@/components/report/report";
 import { printTable } from "@/components/report/report-print";
@@ -41,12 +41,17 @@ import {
 } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
 import { type InfiniteList, pagedQuery } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 import { type BolsSearch, type BolsViewProps, CustomerFilter, positive } from "./bols-search";
 import { PrintBolsButton } from "./despatch-notes-print";
 import { OnTimeShare } from "./on-time-share";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 const shippedLineKeys = { reactivityKeys: [despatchKey] };
 

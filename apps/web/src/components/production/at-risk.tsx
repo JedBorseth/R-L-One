@@ -13,7 +13,8 @@ import { condensedTable } from "@/components/data-table/condensed";
 import { useSortedRows } from "@/components/data-table/sort-heading";
 import { JobLink, OrderLink, PurchaseOrderLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { type DatedLine, NewDateDialog } from "@/components/orders/new-date";
+import type { DatedLine } from "@/components/orders/new-date";
+
 import { MovedLines } from "@/components/production/moved-lines";
 import { RushTag } from "@/components/rush";
 import { Button } from "@/components/ui/button";
@@ -28,9 +29,14 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { jobsAtRiskQuery } from "@/rpc/production";
+
+const NewDateDialog = openedLater(() =>
+  import("@/components/orders/new-date-dialog").then((m) => m.NewDateDialog),
+);
 
 /** The customer takes the room the other columns leave: the panel is half a laptop's screen. */
 const customerWidth = "max-w-40 min-w-16";

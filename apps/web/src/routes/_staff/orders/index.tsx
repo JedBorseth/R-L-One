@@ -742,11 +742,10 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
           <ExportCsvButton
             table={table}
-            columns={() =>
-              import("@/components/exports/list-columns").then((m) =>
-                m.withRepNames(m.salesOrderCsvColumns, repNames),
-              )
-            }
+            columns={async () => {
+              const m = await import("@/components/exports/list-columns");
+              return m.withRepNames(m.salesOrderCsvColumns, repNames);
+            }}
             filename="sales-orders"
             fetchAll={list.fetchAll}
           />

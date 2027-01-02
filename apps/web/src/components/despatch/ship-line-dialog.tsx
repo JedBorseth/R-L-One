@@ -15,12 +15,14 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate, formatNumber, todayIso } from "@/lib/format";
 import { currentPlace, rememberPlanningScroll } from "@/lib/planning-back";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { customerDespatchableLinesAtom, draftDespatchAtom } from "@/rpc/despatch";
 import { ConfirmDraftBody } from "./confirm-draft-dialog";
 import { CreateDespatchBody } from "./create-despatch-dialog";
-import { DespatchSheet } from "./despatch-sheet";
 import { buildReadyRows, draftLabel, type ReadyRow, withStockLeft } from "./model";
+
+const DespatchSheet = openedLater(() => import("./despatch-sheet").then((m) => m.DespatchSheet));
 
 /**
  * Ship from a planning view (Trello card 83): the trips day page and the delivery schedule's

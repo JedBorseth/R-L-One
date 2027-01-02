@@ -17,17 +17,14 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
-import {
-  type IncreaseAction,
-  IncreaseActionDialog,
-} from "@/components/quotes/increases/apply-dialog";
+import type { IncreaseAction } from "@/components/quotes/increases/apply-dialog";
 import {
   type CustomerIncreaseDraft,
   CustomerIncreaseEditor,
   draftOf,
 } from "@/components/quotes/increases/customer-increase-editor";
 import { ImpactPanel } from "@/components/quotes/increases/impact-panel";
-import { SupplierIncreaseDialog } from "@/components/quotes/increases/increase-dialogs";
+
 import { IncreaseLinesPanel } from "@/components/quotes/increases/increase-lines";
 import {
   applyLabel,
@@ -46,6 +43,7 @@ import { useReportEditing } from "@/lib/editing";
 import { describeCause, describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { queryIf } from "@/rpc/allowed";
 import { priceBookImpactAtom } from "@/rpc/price-books";
@@ -56,6 +54,13 @@ import {
   savePriceIncreaseMutation,
   seenDraft,
 } from "@/rpc/price-increases";
+
+const IncreaseActionDialog = openedLater(() =>
+  import("@/components/quotes/increases/apply-dialog").then((m) => m.IncreaseActionDialog),
+);
+const SupplierIncreaseDialog = openedLater(() =>
+  import("@/components/quotes/increases/increase-dialogs").then((m) => m.SupplierIncreaseDialog),
+);
 
 export const Route = createFileRoute("/_staff/price-increases/$id")({
   component: PriceIncreasePage,

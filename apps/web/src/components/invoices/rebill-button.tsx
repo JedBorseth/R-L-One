@@ -7,9 +7,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { openedLater } from "@/lib/preloadable";
 import { invoicesKey, setCreditReplacementMutation } from "@/rpc/invoices";
-import { ManualInvoiceDialog } from "./manual-invoice-dialog";
 import { rebilledLines } from "./rebill";
+
+const ManualInvoiceDialog = openedLater(() =>
+  import("./manual-invoice-dialog").then((m) => m.ManualInvoiceDialog),
+);
 
 /**
  * "Bill another customer" on a credit note: a manual invoice of the same lines for the customer

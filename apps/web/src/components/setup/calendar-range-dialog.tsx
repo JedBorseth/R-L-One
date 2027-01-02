@@ -21,7 +21,8 @@ import {
   clearCalendarDaysMutation,
   setCalendarDaysMutation,
 } from "@/rpc/setup";
-import { dayClassOptions, isClosedClass } from "./calendar-day-dialog";
+import { isClosedClass } from "./calendar-day-dialog";
+import { dayClassOptions } from "./day-class";
 
 const PLANT = "__plant";
 const WEEKDAYS = [

@@ -17,7 +17,7 @@ import {
 import { SpecEditButton } from "@/components/specs/spec-edit-button";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { useCanEditDesign } from "@/components/specs/spec-in-place";
-import { QtyBreaksDialog, SpecRouteDialog } from "@/components/specs/spec-panel-editors";
+
 import {
   isSpecEditable,
   SpecReadinessPanel,
@@ -35,8 +35,16 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
+import { openedLater } from "@/lib/preloadable";
 import { orderItemsQuery } from "@/rpc/order-entry";
 import { specQuery, specSummaryQuery } from "@/rpc/specs";
+
+const SpecRouteDialog = openedLater(() =>
+  import("@/components/specs/spec-panel-editors").then((m) => m.SpecRouteDialog),
+);
+const QtyBreaksDialog = openedLater(() =>
+  import("@/components/specs/spec-panel-editors").then((m) => m.QtyBreaksDialog),
+);
 
 /** An item of the order being typed that can't be ordered until this version is approved. */
 export interface WaitingItem {

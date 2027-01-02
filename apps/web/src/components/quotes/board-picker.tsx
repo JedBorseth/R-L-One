@@ -40,12 +40,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatDate, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
-import { AddBoardDialog } from "./add-board-dialog";
 import { CutLine } from "./editor/result-panels";
 import { gradeChangeText, type WallChange, withFlute } from "./flute-change";
 import { HexBoard, HexButton, type HexOffer } from "./hex-board";
 import { PriceBookLink } from "./price-book-link";
+
+const AddBoardDialog = openedLater(() =>
+  import("./add-board-dialog").then((m) => m.AddBoardDialog),
+);
 
 /**
  * Picks a board: flute (and so the wall), grade, liner, upgrades and supplier, with the live

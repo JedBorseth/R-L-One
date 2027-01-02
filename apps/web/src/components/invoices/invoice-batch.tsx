@@ -33,6 +33,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   accountingCalendarAtom,
   calendarKey,
@@ -51,13 +52,15 @@ import { EmailInvoiceBatch, isEmailable } from "./email-invoice";
 import { FreightOthersPayNote } from "./freight-others-pay-note";
 import { isHeld } from "./invoice-checks";
 import { BatchDeliveryWarning } from "./invoice-delivery-warning";
+import { canMarkSent } from "./invoice-meta";
 import { formatBatchValue } from "./invoice-table";
 import { BatchTaxWarning } from "./invoice-tax-warning";
 import { TermsMissing } from "./invoice-terms-note";
-import { canMarkSent, MarkSentDialog } from "./mark-sent";
 import { NotDeliveredNote } from "./not-delivered-note";
 import { LeftOutForSignedBol, waitsForSignedBol } from "./signed-bol";
 import { numbersOnCodes } from "./tax-codes";
+
+const MarkSentDialog = openedLater(() => import("./mark-sent").then((m) => m.MarkSentDialog));
 
 type BatchError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }

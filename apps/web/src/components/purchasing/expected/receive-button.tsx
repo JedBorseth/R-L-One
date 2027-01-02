@@ -2,10 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useState } from "react";
-import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+
 import { Button } from "@/components/ui/button";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
+
+const ReceiveGoodsDialog = openedLater(() =>
+  import("@/components/purchasing/receive-goods-dialog").then((m) => m.ReceiveGoodsDialog),
+);
 
 /**
  * Receive: books goods in against the line's purchase order, in the same dialog as the

@@ -251,8 +251,8 @@ function JobPage({
             <div className="flex justify-end">
               <ExportRowsButton
                 rows={shown}
-                columns={() =>
-                  import("@/components/exports/list-columns").then((m) => m.jobCsvColumns)
+                columns={async () =>
+                  (await import("@/components/exports/list-columns")).jobCsvColumns
                 }
                 filename="jobs"
                 fetchAll={list.fetchAll}

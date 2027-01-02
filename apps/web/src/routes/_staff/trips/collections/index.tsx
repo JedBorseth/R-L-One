@@ -12,18 +12,23 @@ import { QueryView } from "@/components/query-view";
 import { statusText } from "@/components/status-badge";
 import {
   areaText,
-  CollectionTripDialog,
   CollectionTripStatus,
   type CollectionTripTarget,
 } from "@/components/trips/collection-trip";
+
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { day, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { collectionTripListAtom } from "@/rpc/collection-trips";
 import { driversAtom, trucksAtom } from "@/rpc/transport";
+
+const CollectionTripDialog = openedLater(() =>
+  import("@/components/trips/collection-trip-dialog").then((m) => m.CollectionTripDialog),
+);
 
 const STATUSES = ["outstanding", "all", "planned", "dispatched", "done"] as const;
 const listSearch = searchParams({

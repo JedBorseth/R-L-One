@@ -13,8 +13,9 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { PeriodFilter } from "@/components/period-filter";
 import { QueryView } from "@/components/query-view";
-import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
-import { CalendarRangeDialog } from "@/components/setup/calendar-range-dialog";
+import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
+
+import { dayClassLabel } from "@/components/setup/day-class";
 import { closedDaysWords, plantClosedDays } from "@/components/setup/plant-year";
 import {
   BoardLeadSection,
@@ -24,6 +25,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { day, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import {
@@ -33,6 +35,10 @@ import {
   deleteCalendarDayMutation,
 } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
+
+const CalendarRangeDialog = openedLater(() =>
+  import("@/components/setup/calendar-range-dialog").then((m) => m.CalendarRangeDialog),
+);
 
 const calendarSearch = searchParams({
   machine: string,

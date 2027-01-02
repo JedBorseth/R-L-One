@@ -6,7 +6,7 @@ import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { QueryView } from "@/components/query-view";
 import { type ReportColumn, ReportTable } from "@/components/report/report";
 import { printTable, type ReportPrint } from "@/components/report/report-print";
@@ -20,9 +20,14 @@ import {
 } from "@/components/watching/follow-filters";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
+import { openedLater } from "@/lib/preloadable";
 import { day, followSearch, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { deliveryScheduleByDayAtom } from "@/rpc/trips";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 const byDaySearch = searchParams({ from: day, ...followSearch });
 

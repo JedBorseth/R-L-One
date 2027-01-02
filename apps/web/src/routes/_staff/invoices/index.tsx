@@ -30,12 +30,12 @@ import { DateInput } from "@/components/date-input";
 import { useMayEmail } from "@/components/email/email-access";
 import { SetupGaps } from "@/components/finance/setup-gaps";
 import { BilledNotShippedPanel } from "@/components/invoices/billed-not-shipped";
-import { CreditOnAccountDialog } from "@/components/invoices/credit-on-account-dialog";
+
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
-import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
+
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
-import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog";
+
 import { OrderLink, PartLink } from "@/components/links";
 import { PeriodFilter } from "@/components/period-filter";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,7 @@ import {
   IN_CAD_NOTE,
   monthKey,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { day, onlyParams } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { queryIf } from "@/rpc/allowed";
@@ -66,6 +67,16 @@ import {
 } from "@/rpc/invoices";
 import { orderInvoicesQuery } from "@/rpc/orders";
 import { partDetailAtom } from "@/rpc/stock";
+
+const CreditOnAccountDialog = openedLater(() =>
+  import("@/components/invoices/credit-on-account-dialog").then((m) => m.CreditOnAccountDialog),
+);
+const InvoiceSheet = openedLater(() =>
+  import("@/components/invoices/invoice-sheet").then((m) => m.InvoiceSheet),
+);
+const ManualInvoiceDialog = openedLater(() =>
+  import("@/components/invoices/manual-invoice-dialog").then((m) => m.ManualInvoiceDialog),
+);
 
 /**
  * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
@@ -808,8 +819,8 @@ function RegisterTable({
           {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
           <ExportCsvButton
             table={shared}
-            columns={() =>
-              import("@/components/exports/list-columns").then((m) => m.invoiceCsvColumns)
+            columns={async () =>
+              (await import("@/components/exports/list-columns")).invoiceCsvColumns
             }
             filename="invoices"
           />

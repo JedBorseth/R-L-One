@@ -42,7 +42,7 @@ import {
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";

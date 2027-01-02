@@ -42,17 +42,18 @@ import { ShipButton, ShippedMark } from "@/components/despatch/ship-line-dialog"
 import { CustomerLink, DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import {
-  PickupDialog,
   PickupRow,
   type PickupTarget,
   pickupPlaces,
   type TripRow,
   tripRows,
 } from "@/components/trips/collection-stop";
+import { leaveProblems } from "@/components/trips/leave-problems";
 import { MoveRestButton } from "@/components/trips/move-rest-button";
 import { MoveStopMenu } from "@/components/trips/move-stop-menu";
+
 import { timeOnTrip } from "@/components/trips/recorded-time";
-import { leaveProblems, TripLeaveCheck } from "@/components/trips/trip-leave-check";
+
 import { stopBols, unweighedText, weightText } from "@/components/trips/trip-rows";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatPlace, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import {
   deleteTripMutation,
@@ -70,6 +72,13 @@ import {
   setTripStopsMutation,
   tripsKey,
 } from "@/rpc/trips";
+
+const PickupDialog = openedLater(() =>
+  import("@/components/trips/pickup-dialog").then((m) => m.PickupDialog),
+);
+const TripLeaveCheck = openedLater(() =>
+  import("@/components/trips/trip-leave-check").then((m) => m.TripLeaveCheck),
+);
 
 /** The town a stop is in, for a one-line summary. */
 export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";

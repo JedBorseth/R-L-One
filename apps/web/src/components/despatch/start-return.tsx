@@ -3,15 +3,20 @@ import type { CustomerReturn } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageOpenIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { RecordReturnDialog } from "@/components/despatch/customer-returns";
+
 import { DialogHead } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { BolPicker } from "@/components/orders/number-pickers";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
+
+const RecordReturnDialog = openedLater(() =>
+  import("@/components/despatch/customer-return-dialogs").then((m) => m.RecordReturnDialog),
+);
 
 /**
  * "Record return" away from a BOL's own page: picks the BOL the goods went out on, by its number,

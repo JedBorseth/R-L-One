@@ -21,9 +21,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { addDays, date, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { useToday } from "@/lib/today";
 import { deliveryUnit } from "@/lib/units";
-import { DetailsDialog, EtaDialog, EtaHistoryDialog } from "./dialogs";
 import {
   arrange,
   etaText,
@@ -37,6 +37,10 @@ import {
   unloadText,
   whatText,
 } from "./model";
+
+const EtaHistoryDialog = openedLater(() => import("./dialogs").then((m) => m.EtaHistoryDialog));
+const EtaDialog = openedLater(() => import("./dialogs").then((m) => m.EtaDialog));
+const DetailsDialog = openedLater(() => import("./dialogs").then((m) => m.DetailsDialog));
 
 /**
  * Expected deliveries as a table: one row per PO line still to come, under a heading per day

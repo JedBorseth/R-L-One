@@ -20,10 +20,14 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import { whoCan } from "@/lib/who-can";
-import { AddBoardDialog } from "./add-board-dialog";
 import { useQuotingContext } from "./use-quoting";
+
+const AddBoardDialog = openedLater(() =>
+  import("./add-board-dialog").then((m) => m.AddBoardDialog),
+);
 
 /** Picking an item's board and style from its quote: converting it, and rebuilding an item. */
 

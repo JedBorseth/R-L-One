@@ -568,11 +568,10 @@ function CustomerTable() {
           <DataTableToolbar table={table} searchPlaceholder="Search code, name, street, city…">
             <ExportCsvButton
               table={table}
-              columns={() =>
-                import("@/components/exports/list-columns").then((m) =>
-                  m.withRepNames(m.customerCsvColumns, repNames),
-                )
-              }
+              columns={async () => {
+                const m = await import("@/components/exports/list-columns");
+                return m.withRepNames(m.customerCsvColumns, repNames);
+              }}
               filename="customers"
               fetchAll={list.fetchAll}
             />

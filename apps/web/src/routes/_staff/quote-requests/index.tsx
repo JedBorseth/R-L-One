@@ -13,13 +13,18 @@ import {
 } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PagedView } from "@/components/paged-view";
-import { QuoteRequestDialog } from "@/components/quote-requests/request-dialog";
+
 import { QuoteRequestTable } from "@/components/quote-requests/request-list";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { quoteRequestsList } from "@/rpc/quote-requests";
+
+const QuoteRequestDialog = openedLater(() =>
+  import("@/components/quote-requests/request-dialog").then((m) => m.QuoteRequestDialog),
+);
 
 const requestsSearch = searchParams({
   /** Requests still to be priced unless it says otherwise. */

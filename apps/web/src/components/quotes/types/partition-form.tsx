@@ -55,7 +55,8 @@ import {
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
 import { RollPriceLinks } from "../price-book-link.tsx";
-import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
+import { StockSheetsCard } from "../stock-sheets-card.tsx";
 import { hasNoAmount, type ToolingState, ToolingStateFields } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
 import { DieNumberInput } from "./die-number-input.tsx";

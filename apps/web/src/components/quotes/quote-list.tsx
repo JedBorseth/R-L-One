@@ -40,10 +40,10 @@ import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { useRememberRecordList } from "@/lib/record-list";
 import { cn } from "@/lib/utils";
 import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
-import { ChangeQuoteTypeDialog } from "./change-type-dialog";
 import {
   ApprovalBadge,
   approvalBesideStatus,
@@ -65,10 +65,14 @@ import {
   PrintPickContext,
 } from "./list-cells";
 import { LowMarginFlag, minBreak, PriceCount, priceCells, useMinMarginPct } from "./list-prices";
-import { LostQuotesDialog } from "./lost-dialog";
 import { QuoteStatusCell, QuoteStatusHost } from "./quote-status-dialogs";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
+
+const ChangeQuoteTypeDialog = openedLater(() =>
+  import("./change-type-dialog").then((m) => m.ChangeQuoteTypeDialog),
+);
+const LostQuotesDialog = openedLater(() => import("./lost-dialog").then((m) => m.LostQuotesDialog));
 
 const tabLabel: Record<QuoteTab, string> = {
   all: "All",
@@ -649,11 +653,10 @@ export function QuoteList({
           >
             <ExportCsvButton
               table={table}
-              columns={(quotes) =>
-                import("@/components/exports/list-columns").then((m) =>
-                  m.withRepNames(m.quoteCsvColumns(quotes), repNames),
-                )
-              }
+              columns={async (quotes) => {
+                const m = await import("@/components/exports/list-columns");
+                return m.withRepNames(m.quoteCsvColumns(quotes), repNames);
+              }}
               filename="quotes"
               fetchAll={list.fetchAll}
             />

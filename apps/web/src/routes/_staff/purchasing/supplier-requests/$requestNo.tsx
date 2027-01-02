@@ -35,7 +35,7 @@ import { RecordFiles } from "@/components/app/record-files";
 import { Choice } from "@/components/choice";
 import { DataTable } from "@/components/data-table";
 import { DialogButtons, DialogHead } from "@/components/dialog-parts";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { signOff } from "@/components/email/sign-off";
@@ -64,7 +64,7 @@ import {
   requestQuantity,
   requestText,
 } from "@/components/purchasing/request-item";
-import { RequestOrderDialog } from "@/components/purchasing/request-order-dialog";
+
 import { SupplierDetails } from "@/components/purchasing/supplier-details";
 import { SupplierList } from "@/components/purchasing/supplier-list";
 import {
@@ -73,7 +73,7 @@ import {
   itemsToSend,
   RequestItemsEditor,
 } from "@/components/purchasing/supplier-request-items";
-import { UsePricesDialog } from "@/components/purchasing/use-prices-dialog";
+
 import { Refusal } from "@/components/refusal";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,7 @@ import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate, formatNumber, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cadTwin, currencySign } from "@/lib/price-twin";
 import { recordNo } from "@/lib/record-no";
 import { endOn } from "@/lib/sentence";
@@ -104,6 +105,16 @@ import {
   supplierRequestsKey,
   updateSupplierRequestAtom,
 } from "@/rpc/purchasing";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
+const RequestOrderDialog = openedLater(() =>
+  import("@/components/purchasing/request-order-dialog").then((m) => m.RequestOrderDialog),
+);
+const UsePricesDialog = openedLater(() =>
+  import("@/components/purchasing/use-prices-dialog").then((m) => m.UsePricesDialog),
+);
 
 /**
  * One supplier quote request (OrderlineBOX `PCKp023`): the request as the supplier gets it,

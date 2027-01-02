@@ -11,7 +11,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { MailIcon, PrinterIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { drawingLabel } from "@/components/app/drawing-badge";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { type EmailStep, EmailSteps, emailsByAccount } from "@/components/email/email-steps";
 import { PickedBar, PickedNotice } from "@/components/email/picked";
@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { endOn } from "@/lib/sentence";
 import { attachmentsQuery } from "@/rpc/attachments";
 import { documentEmailKeys, emailPurchaseOrdersMutation } from "@/rpc/document-emails";
@@ -30,6 +31,10 @@ import { purchaseOrdersToPrintAtom } from "@/rpc/purchasing";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "./pdf/use-po-pdf";
 import { orderPoRef, posEmailText } from "./po-wording";
 import { filesToSend, MissingDrawings } from "./tooling-po";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
 
 /**
  * Email POs to their suppliers, from a PO's page or a print run: one email for each supplier,

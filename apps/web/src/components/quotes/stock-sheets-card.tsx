@@ -14,9 +14,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useMemo } from "react";
-import { DialogButtons, DialogHead } from "@/components/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMoney } from "@/lib/format";
 import { stockSheetsAtom } from "@/rpc/stock-sheets";
@@ -61,7 +59,7 @@ function FitLine({ fit, what }: { readonly fit: StockSheetFit; readonly what: st
   );
 }
 
-interface StockSheetListProps {
+export interface StockSheetListProps {
   readonly board: BoardSpec;
   /** What is cut from the sheet; none (a custom line with no blank) offers every sheet. */
   readonly pieces: ReadonlyArray<StockSheetPiece>;
@@ -77,7 +75,7 @@ interface StockSheetListProps {
  * trim and the board used, with Use on the sheets the pieces fit. Shared by the Stock sheets
  * card and the popup "Stock sheet" opens on the quote.
  */
-function StockSheetList({
+export function StockSheetList({
   board,
   pieces,
   rotate,
@@ -182,46 +180,5 @@ export function StockSheetsCard(props: StockSheetListProps) {
         <StockSheetList {...props} limit={MAX_ROWS} />
       </QuoteSection>
     </section>
-  );
-}
-
-/**
- * The popup picking "Stock sheet" opens on a quote (Trello: "Stock sheet pick requirement"):
- * the same list as the Stock sheets card, every sheet, so the sheet is chosen there and then.
- * Use writes it into the quote and closes; closing without one keeps the typed stock size.
- */
-export function StockSheetDialog({
-  open,
-  onOpenChange,
-  onUse,
-  closeLabel = "Type a size instead",
-  ...props
-}: StockSheetListProps & {
-  readonly open: boolean;
-  /** What closing without a sheet does. */
-  readonly closeLabel?: string;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHead title="Choose a stock sheet">
-          Full sheets on hand of {stockBoardText(stockBoardQuery(props.board))}
-          {props.pieces.length > 0
-            ? ", least trim first, with the share of each sheet the job uses."
-            : ", most on hand first."}
-        </DialogHead>
-        <div className="-mx-1 max-h-[60vh] overflow-y-auto px-1">
-          <StockSheetList
-            {...props}
-            onUse={(sheet) => {
-              onUse(sheet);
-              onOpenChange(false);
-            }}
-          />
-        </div>
-        <DialogButtons quiet onCancel={() => onOpenChange(false)} cancel={closeLabel} />
-      </DialogContent>
-    </Dialog>
   );
 }

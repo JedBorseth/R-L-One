@@ -3,12 +3,10 @@ import { type MovedPallet, type PalletMove, PalletsMoved, type StockPallet } fro
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { ForkliftIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSavingDialog } from "@/components/confirm";
 import { failureOf } from "@/components/customers/customer-meta";
-import type { Column } from "@/components/data-table";
 import { DialogHead, submits } from "@/components/dialog-parts";
 import { FieldBox } from "@/components/field-box";
 import { touchDialog } from "@/components/floor/touch";
@@ -30,6 +28,7 @@ import {
 import { stocktakeKey } from "@/rpc/stocktakes";
 import { FormAlert } from "./form-alert";
 import { nextMove, noMoves, type PalletRun } from "./move-queue";
+import { palletNumber } from "./pallet-columns";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** The pallet a row's Move button opens the dialog with. */
@@ -39,13 +38,6 @@ export interface MovePalletTarget {
   readonly quantity: number;
   readonly locationCode: string;
 }
-
-/** The pallet number typed or scanned off a load tag ("274", "#274", "P274"); null when it is not one yet. */
-export const palletNumber = (text: string): number | null => {
-  const match = /^P?\s*#?\s*(\d{1,9})$/i.exec(text.trim());
-  const id = match ? Number(match[1]) : 0;
-  return id > 0 ? id : null;
-};
 
 /** Pallet numbers in words: "#12", "#12 and #14", "#12, #14 and 3 more". */
 const palletsNamed = (ids: ReadonlyArray<number>) => {
@@ -562,23 +554,3 @@ function WhereTo({
     </FieldBox>
   );
 }
-
-/** Move, on an open pallet's row; board is kept by the sheet, with no location. */
-export const palletMoveColumn = (
-  onMove: (pallet: MovePalletTarget) => void,
-): Column<StockPallet> => ({
-  header: "",
-  keep: true,
-  cell: (p) =>
-    p.partKind !== "board" && p.quantity > 0 && p.closedAt === null ? (
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={`Move pallet ${p.id}`}
-        onClick={() => onMove(p)}
-      >
-        <ForkliftIcon />
-        Move
-      </Button>
-    ) : null,
-});

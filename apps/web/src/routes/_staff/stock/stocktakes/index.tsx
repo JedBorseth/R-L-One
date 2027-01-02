@@ -11,13 +11,18 @@ import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge, statusText } from "@/components/status-badge";
-import { NewStocktakeDialog } from "@/components/stock/new-stocktake-dialog";
+
 import { scopeLabels } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime, money, qty } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams } from "@/lib/search-params";
 import { stocktakesAtom } from "@/rpc/stocktakes";
+
+const NewStocktakeDialog = openedLater(() =>
+  import("@/components/stock/new-stocktake-dialog").then((m) => m.NewStocktakeDialog),
+);
 
 const stocktakesSearch = searchParams({ status: literal(stocktakeStatuses) });
 

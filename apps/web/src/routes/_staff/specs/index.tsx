@@ -394,8 +394,8 @@ function SpecCatalogue() {
           >
             <ExportCsvButton
               table={table}
-              columns={() =>
-                import("@/components/exports/list-columns").then((m) => m.specCsvColumns)
+              columns={async () =>
+                (await import("@/components/exports/list-columns")).specCsvColumns
               }
               filename="items"
               fetchAll={list.fetchAll}

@@ -9,10 +9,7 @@ import { useState } from "react";
 import { CustomerFilter } from "@/components/account-filter";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
-import {
-  NewStockJobDialog,
-  type StockJobStart,
-} from "@/components/production/new-stock-job-dialog";
+import type { StockJobStart } from "@/components/production/new-stock-job-dialog";
 import { QueryView } from "@/components/query-view";
 import {
   accountCode,
@@ -29,9 +26,14 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
+
+const NewStockJobDialog = openedLater(() =>
+  import("@/components/production/new-stock-job-dialog").then((m) => m.NewStockJobDialog),
+);
 
 const reportSearch = searchParams({
   show: literal(finishedCoverShows),

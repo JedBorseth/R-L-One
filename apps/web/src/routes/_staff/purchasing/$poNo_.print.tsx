@@ -9,11 +9,16 @@ import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/pr
 import { EmailPosButton } from "@/components/purchasing/email-po";
 import { UnpricedLines } from "@/components/purchasing/no-price-notice";
 import { makePurchaseOrdersPdf, usePoPdfInputs } from "@/components/purchasing/pdf/use-po-pdf";
-import { MarkSentDialog } from "@/components/purchasing/po-actions";
+
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
+
+const MarkSentDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
+);
 
 /**
  * A purchase order as the supplier gets it: a PDF made in the browser

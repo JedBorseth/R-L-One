@@ -17,10 +17,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
-import {
-  NewCustomerIncreaseDialog,
-  SupplierIncreaseDialog,
-} from "@/components/quotes/increases/increase-dialogs";
+
 import {
   IncreaseStatusBadge,
   kindLabel,
@@ -31,7 +28,15 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { priceIncreasesAtom } from "@/rpc/price-increases";
+
+const SupplierIncreaseDialog = openedLater(() =>
+  import("@/components/quotes/increases/increase-dialogs").then((m) => m.SupplierIncreaseDialog),
+);
+const NewCustomerIncreaseDialog = openedLater(() =>
+  import("@/components/quotes/increases/increase-dialogs").then((m) => m.NewCustomerIncreaseDialog),
+);
 
 export const Route = createFileRoute("/_staff/price-increases/")({
   validateSearch: tableSearch,
@@ -218,8 +223,8 @@ function PriceIncreasesTable({
       <DataTableToolbar table={table} searchPlaceholder="Search increases…">
         <ExportCsvButton
           table={table}
-          columns={() =>
-            import("@/components/exports/list-columns").then((m) => m.priceIncreaseCsvColumns)
+          columns={async () =>
+            (await import("@/components/exports/list-columns")).priceIncreaseCsvColumns
           }
           filename="price-increases"
         />

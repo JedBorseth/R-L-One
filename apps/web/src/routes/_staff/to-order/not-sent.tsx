@@ -12,15 +12,20 @@ import { PickAllBox, PickBox, usePicked } from "@/components/email/picked";
 import { FilterBar, SearchFilter } from "@/components/filters";
 import { PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
-import { MarkSentDialog } from "@/components/purchasing/po-actions";
+
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeCause } from "@/lib/errors";
 import { date, formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { purchaseOrdersNotSentAtom } from "@/rpc/queues";
+
+const MarkSentDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.MarkSentDialog),
+);
 
 /**
  * POs not sent (Trello card 117): one list of every open PO raised and not yet printed or

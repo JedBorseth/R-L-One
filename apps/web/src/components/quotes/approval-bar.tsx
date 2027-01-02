@@ -26,6 +26,7 @@ import { useAccess } from "@/lib/access";
 import { useQuoteCurrency } from "@/lib/customer-currency";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatCadIn, formatInteger, formatMoney } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 import {
   decideQuoteAtom,
@@ -48,9 +49,10 @@ import {
 } from "./price-answers";
 import { marginText, QuotePriceCautions } from "./price-cautions";
 import { savedWarnings } from "./quote-copy";
-import { SubmitDialog } from "./submit-dialog";
 import { TakeBackDialog } from "./take-back-dialog";
 import { useQuotingContext } from "./use-quoting";
+
+const SubmitDialog = openedLater(() => import("./submit-dialog").then((m) => m.SubmitDialog));
 
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /

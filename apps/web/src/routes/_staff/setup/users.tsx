@@ -30,7 +30,7 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   accessAuditAtom,
   expectedStaffAtom,
@@ -49,6 +50,10 @@ import {
   staffKey,
   staffMembersAtom,
 } from "@/rpc/access";
+
+const StaffPreferencesDialog = openedLater(() =>
+  import("@/components/setup/staff-preferences-dialog").then((m) => m.StaffPreferencesDialog),
+);
 
 export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPage });
 

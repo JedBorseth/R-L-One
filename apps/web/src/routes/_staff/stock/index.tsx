@@ -39,8 +39,7 @@ import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { OneLine } from "@/components/one-line";
 import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
-import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
-import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+
 import { BelowMinimumList, isBelowMinimum } from "@/components/stock/below-minimum";
 import {
   buildPartRows,
@@ -51,12 +50,11 @@ import {
   levelTones,
   type StockRow,
 } from "@/components/stock/model";
-import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
+import type { PartFormMode } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
-import { PartSheet } from "@/components/stock/part-sheet";
+
 import { isRoll, RollTons } from "@/components/stock/roll-figures";
-import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
-import { WarehouseUseDialog } from "@/components/stock/warehouse-use-dialog";
+
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -70,6 +68,7 @@ import {
   formatNumber,
   formatPercent,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { literal, onlyParams, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -80,6 +79,25 @@ import {
   stockPartsAtom,
   stockValuationAtom,
 } from "@/rpc/stock";
+
+const AdjustStockDialog = openedLater(() =>
+  import("@/components/stock/adjust-stock-dialog").then((m) => m.AdjustStockDialog),
+);
+const AllocatePalletDialog = openedLater(() =>
+  import("@/components/stock/allocate-pallet-dialog").then((m) => m.AllocatePalletDialog),
+);
+const PartFormDialog = openedLater(() =>
+  import("@/components/stock/part-form-dialog").then((m) => m.PartFormDialog),
+);
+const PartSheet = openedLater(() =>
+  import("@/components/stock/part-sheet").then((m) => m.PartSheet),
+);
+const TransferStockDialog = openedLater(() =>
+  import("@/components/stock/transfer-stock-dialog").then((m) => m.TransferStockDialog),
+);
+const WarehouseUseDialog = openedLater(() =>
+  import("@/components/stock/warehouse-use-dialog").then((m) => m.WarehouseUseDialog),
+);
 
 /**
  * The tabs: every kind of stock, each kind in the stock team's order, then the parts used in
@@ -547,8 +565,8 @@ function StockScreen({ adjusting, setAdjusting, partForm, setPartForm }: HeaderD
                   <DataTableToolbar table={table} searchPlaceholder="Search parts…">
                     <ExportCsvButton
                       table={table}
-                      columns={() =>
-                        import("@/components/exports/list-columns").then((m) => m.stockCsvColumns)
+                      columns={async () =>
+                        (await import("@/components/exports/list-columns")).stockCsvColumns
                       }
                       filename={tab === "all" ? "stock" : `stock-${tab}`}
                     />

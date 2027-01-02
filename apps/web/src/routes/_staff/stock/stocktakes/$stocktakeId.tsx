@@ -20,13 +20,13 @@ import { useCatchUp } from "@/components/floor/live";
 import { PartLink } from "@/components/links";
 import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
 import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { unsavedCounts, useCountQueue } from "@/components/stock/count-queue";
-import { ImportCountsDialog } from "@/components/stock/import-counts-dialog";
+
 import { boardSize, PartNo } from "@/components/stock/part-no";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import {
@@ -52,6 +52,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { dateTime, label, money, price, qty, todayIso } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { countWord } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
@@ -63,6 +64,13 @@ import {
   stocktakeKey,
   stocktakePalletsAtom,
 } from "@/rpc/stocktakes";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
+const ImportCountsDialog = openedLater(() =>
+  import("@/components/stock/import-counts-dialog").then((m) => m.ImportCountsDialog),
+);
 
 export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId")({
   component: StocktakePage,

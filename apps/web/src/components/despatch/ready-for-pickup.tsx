@@ -6,7 +6,7 @@ import { ClipboardCopyIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DialogHead } from "@/components/dialog-parts";
-import { DocumentEmailDialog } from "@/components/email/document-email-dialog";
+
 import { useMayEmail } from "@/components/email/email-access";
 import { EmailLog, useDocumentEmails } from "@/components/email/email-log";
 import { Labelled } from "@/components/field-box";
@@ -16,10 +16,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { despatchKey, setReadyForPickupAtom } from "@/rpc/despatch";
 import { documentEmailKeys, emailPickupReadyMutation } from "@/rpc/document-emails";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { pickupMessage } from "./bol-copy";
+
+const DocumentEmailDialog = openedLater(() =>
+  import("@/components/email/document-email-dialog").then((m) => m.DocumentEmailDialog),
+);
 
 /**
  * A customer pickup packed and waiting (docs/transport.md, "Ready for pickup"). Marking it tells

@@ -17,28 +17,31 @@ import { fillColumn, OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { MatchInvoiceStep } from "@/components/purchasing/match-invoice";
-import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
+
 import { useCanCancelReceipt } from "@/components/purchasing/po-meta";
-import {
-  owesCredit,
-  ReturnCreditAction,
-  ReturnCreditDialog,
-} from "@/components/purchasing/supplier-credit";
-import {
-  ReturnToSupplierDialog,
-  SupplierReturnList,
-} from "@/components/purchasing/supplier-returns";
+import { ReturnCreditDialog } from "@/components/purchasing/return-credit-dialog";
+import { owesCredit, ReturnCreditAction } from "@/components/purchasing/supplier-credit";
+
+import { SupplierReturnList } from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { SheetPartLink } from "@/components/stock/sheet-part-link";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { recordNo } from "@/lib/record-no";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { parseBoardPartNo, purchaseLineText } from "@/lib/units";
 import { queryIf } from "@/rpc/allowed";
 import { goodsReceiptAtom, goodsReceiptTagsAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
+
+const CancelReceiptDialog = openedLater(() =>
+  import("@/components/purchasing/po-actions").then((m) => m.CancelReceiptDialog),
+);
+const ReturnToSupplierDialog = openedLater(() =>
+  import("@/components/purchasing/supplier-return-dialogs").then((m) => m.ReturnToSupplierDialog),
+);
 
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({
   validateSearch: searchParams(recordTab),

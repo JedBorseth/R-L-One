@@ -22,7 +22,7 @@ import {
   warehouseCodesAtom,
 } from "@/rpc/stock";
 import { categoryLabels } from "./model";
-import { palletNumber } from "./move-pallet-dialog";
+import { palletNumber } from "./pallet-columns";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 

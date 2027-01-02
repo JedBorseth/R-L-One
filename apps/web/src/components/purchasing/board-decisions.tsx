@@ -55,11 +55,7 @@ import {
   isBadPrice,
   manyTimesText,
 } from "@/components/purchasing/order-checks";
-import {
-  ProcessDecisionDialog,
-  useAsksFirst,
-  useProcessDecision,
-} from "@/components/purchasing/process-decision";
+
 import {
   ChosenStockSheet,
   type StockBoardJob,
@@ -68,6 +64,7 @@ import {
   StockShortfall,
 } from "@/components/purchasing/stock-board-picker";
 import { supplierNote } from "@/components/purchasing/supplier-note";
+import { useAsksFirst, useProcessDecision } from "@/components/purchasing/use-process-decision";
 import { Refusal } from "@/components/refusal";
 import { lacksPieces } from "@/components/specs/item-gaps-note";
 import { PartitionWorking } from "@/components/specs/spec-partition";
@@ -95,6 +92,7 @@ import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { date, dateTime, formatMoneyIn, formatNumber, moneyUnit, qty } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { describePartNo, sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -107,6 +105,10 @@ import {
   returnBoardDecisionAtom,
   sendForBoardDecisionAtom,
 } from "@/rpc/board-decisions";
+
+const ProcessDecisionDialog = openedLater(() =>
+  import("@/components/purchasing/process-decision").then((m) => m.ProcessDecisionDialog),
+);
 
 /**
  * Board sourcing decisions (domain BoardDecision.ts): the office sends a job that needs board,

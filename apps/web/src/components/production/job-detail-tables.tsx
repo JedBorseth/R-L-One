@@ -17,10 +17,17 @@ import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { correctedText } from "./booked-by";
-import { AmendReceiptDialog, ReverseReceiptDialog } from "./reverse-receipt-dialog";
+
+const ReverseReceiptDialog = openedLater(() =>
+  import("./reverse-receipt-dialog").then((m) => m.ReverseReceiptDialog),
+);
+const AmendReceiptDialog = openedLater(() =>
+  import("./reverse-receipt-dialog").then((m) => m.AmendReceiptDialog),
+);
 
 /** When it happened, "12/11/26 2:05 p.m.". */
 export const formatDateTime = (d: Date) => dateTime(d);

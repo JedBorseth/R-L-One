@@ -36,7 +36,7 @@ import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { DateInput } from "@/components/date-input";
 import { AreaHistoryButton } from "@/components/history/history-sheet";
-import { PrintPdfDialog } from "@/components/pdf/report/viewer";
+
 import { mondayOf } from "@/components/planning/model";
 import {
   addJob,
@@ -80,6 +80,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, dateTime, formatDate, formatInteger } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { useProposedDueDate } from "@/lib/proposed-due-date";
 import { day, searchParams } from "@/lib/search-params";
 import { useToday, useTodayOnce } from "@/lib/today";
@@ -96,6 +97,10 @@ import {
   usualMachinesQuery,
   weekCrewQuery,
 } from "@/rpc/production";
+
+const PrintPdfDialog = openedLater(() =>
+  import("@/components/pdf/report/viewer").then((m) => m.PrintPdfDialog),
+);
 
 /**
  * Daily tasks: the sheet of who does what on a day, as the planner hands it out. It starts

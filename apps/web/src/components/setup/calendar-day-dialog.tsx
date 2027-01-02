@@ -12,22 +12,9 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
 import { date, todayIso } from "@/lib/format";
 import { allMachinesAtom, calendarKey, setCalendarDayMutation } from "@/rpc/setup";
+import { dayClassOptions } from "./day-class";
 
 const PLANT = "__plant";
-
-/** The classes a day can be set to, as the calendar names them. */
-export const dayClassOptions: ReadonlyArray<{ value: CalendarDayClass; label: string }> = [
-  { value: "closed", label: "Closed" },
-  { value: "holiday", label: "Holiday" },
-  { value: "short", label: "Short day" },
-  { value: "normal", label: "Normal working day" },
-  { value: "catch_up", label: "Catch-up or overtime" },
-];
-
-export const dayClassLabel = (dayClass: CalendarDayClass) =>
-  dayClass === "normal"
-    ? "Normal"
-    : (dayClassOptions.find((o) => o.value === dayClass)?.label ?? dayClass);
 
 /** A closed day or a holiday has no hours. */
 export const isClosedClass = (dayClass: string) => dayClass === "closed" || dayClass === "holiday";

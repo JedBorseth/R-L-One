@@ -55,17 +55,20 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { ReadyToShipStep, useReadyToShip } from "@/components/despatch/ready-to-ship";
 import { JobFloorProblems } from "@/components/floor-problems/job-problems";
 import { ItemFlags } from "@/components/item-flags";
-import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
+
+import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutdatedVersionNotices } from "@/components/orders/item-version-notices";
 import { lateFinishText } from "@/components/orders/line-jobs";
-import { DateMoveNote, NewDateDialog } from "@/components/orders/new-date";
+import { DateMoveNote } from "@/components/orders/new-date";
+
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 
 import { noSpeedWork } from "@/components/planning/model";
 import { AskForBoard, JobBoardBadge } from "@/components/production/board-status";
 import { cadReadyBy, useSetCadReady } from "@/components/production/cad-ready";
 import { ARRIVES_CUT_TEXT, arrivesCut } from "@/components/production/docket-facts";
+
 import { JobBoardPanel } from "@/components/production/job-board-panel";
 import { JobCustomerSheetsPanel } from "@/components/production/job-customer-sheets";
 import {
@@ -77,7 +80,7 @@ import {
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
 import { JobGapsNote } from "@/components/production/job-gaps-note";
-import { HoldJobDialog, JobHoldNotice } from "@/components/production/job-hold";
+import { JobHoldNotice } from "@/components/production/job-hold";
 import { JobInksPanel } from "@/components/production/job-inks";
 import { JobRollPanel } from "@/components/production/job-roll";
 import {
@@ -113,8 +116,8 @@ import {
   JobBoardDecisions,
   SendForBoardDecisionButton,
 } from "@/components/purchasing/board-decisions";
-import { whoIssuesBoard } from "@/components/purchasing/process-decision";
 import { SetAsideBoardNotice } from "@/components/purchasing/set-aside-board";
+import { whoIssuesBoard } from "@/components/purchasing/use-process-decision";
 import { RushBadge } from "@/components/rush";
 import { MissingSteps } from "@/components/specs/missing-steps";
 import { closureLabel, jointLabel } from "@/components/specs/spec-detail";
@@ -154,6 +157,16 @@ import {
 } from "@/rpc/production";
 import { jobRollsAtom } from "@/rpc/roll-stock";
 import { tripsKey } from "@/rpc/trips";
+
+const AssembleKitsDialog = openedLater(() =>
+  import("@/components/kits/assemble-kits-dialog").then((m) => m.AssembleKitsDialog),
+);
+const NewDateDialog = openedLater(() =>
+  import("@/components/orders/new-date-dialog").then((m) => m.NewDateDialog),
+);
+const HoldJobDialog = openedLater(() =>
+  import("@/components/production/hold-job-dialog").then((m) => m.HoldJobDialog),
+);
 
 const RaiseOutworkDialog = openedLater(() =>
   import("@/components/outwork/raise-outwork-dialog").then((m) => m.RaiseOutworkDialog),

@@ -5,12 +5,17 @@ import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { FluteDialog } from "@/components/setup/flute-dialog";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatNumber, inches, qty, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { flutesAtom } from "@/rpc/setup";
+
+const FluteDialog = openedLater(() =>
+  import("@/components/setup/flute-dialog").then((m) => m.FluteDialog),
+);
 
 export const Route = createFileRoute("/_staff/setup/flutes")({ component: FlutesPage });
 

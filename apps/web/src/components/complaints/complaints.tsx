@@ -3,7 +3,7 @@ import { COMPLAINT_LINK_LABELS, type Complaint, type ComplaintLink } from "@rl-o
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useState } from "react";
-import { ComplaintDialog } from "@/components/complaints/complaint-dialog";
+
 import { type Column, DataTable } from "@/components/data-table";
 import {
   ComplaintLink as ComplaintNoLink,
@@ -22,8 +22,13 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date } from "@/lib/format";
 import { firstPageAtom } from "@/lib/paged-list";
+import { openedLater } from "@/lib/preloadable";
 import { queryIf } from "@/rpc/allowed";
 import { type ComplaintFilter, complaintsList } from "@/rpc/complaints";
+
+const ComplaintDialog = openedLater(() =>
+  import("@/components/complaints/complaint-dialog").then((m) => m.ComplaintDialog),
+);
 
 /** The linked record's number, linked to its page. */
 export function LinkedNo({ link }: { readonly link: ComplaintLink }) {

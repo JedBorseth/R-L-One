@@ -7,18 +7,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import {
-  FreightSettingsForm,
-  POST_CODE_COLOURS,
-  PostCodeDialog,
-} from "@/components/freight/freight-setup";
-import { FreightZoneDialog, type ZoneTarget } from "@/components/freight/zone-dialog";
+import { FreightSettingsForm, POST_CODE_COLOURS } from "@/components/freight/freight-setup";
+import { PostCodeDialog } from "@/components/freight/post-code-dialog";
+import type { ZoneTarget } from "@/components/freight/zone-dialog";
 import { OneLine } from "@/components/one-line";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { money, text } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import {
   deleteDeliveryPostCodeMutation,
   deleteFreightZoneMutation,
@@ -27,6 +25,10 @@ import {
   freightRateCardAtom,
   freightSettingsAtom,
 } from "@/rpc/freight";
+
+const FreightZoneDialog = openedLater(() =>
+  import("@/components/freight/zone-dialog").then((m) => m.FreightZoneDialog),
+);
 
 export const Route = createFileRoute("/_staff/setup/freight")({
   component: FreightSetupPage,

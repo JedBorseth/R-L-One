@@ -64,7 +64,7 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { useOverLayout } from "../over-layout.tsx";
-import { StockSheetDialog } from "../stock-sheets-card.tsx";
+import { StockSheetDialog } from "../stock-sheet-dialog.tsx";
 import { hasNoAmount, ToolingStateFields, withToolingState } from "../to-confirm.tsx";
 import { ratesFor } from "./boxes/shared.tsx";
 import { DieNumberInput } from "./die-number-input.tsx";

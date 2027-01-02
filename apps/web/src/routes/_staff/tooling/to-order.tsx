@@ -42,12 +42,13 @@ import {
 } from "@/components/links";
 import { OneLine } from "@/components/one-line";
 import { PriceInput } from "@/components/price-input";
-import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
+
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { ToOrderTabs } from "@/components/purchasing/to-order-tabs";
 import { QueryView } from "@/components/query-view";
 import { Refusal } from "@/components/refusal";
-import { RepairedDialog, type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
+import { type RepairTarget, toolName } from "@/components/tooling/tooling-repair";
+import { RepairedDialog } from "@/components/tooling/tooling-repair-dialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -58,6 +59,7 @@ import { useAccess } from "@/lib/access";
 import { useSupplierCurrency } from "@/lib/cad-rates";
 import { describeExit } from "@/lib/errors";
 import { date, formatDate, formatMoney } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { cadTwin } from "@/lib/price-twin";
 import { literal, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
@@ -76,6 +78,10 @@ import {
   toolingNeedsAtom,
   toolingRepairsAtom,
 } from "@/rpc/tooling";
+
+const NewPurchaseOrderDialog = openedLater(() =>
+  import("@/components/purchasing/new-po-dialog").then((m) => m.NewPurchaseOrderDialog),
+);
 
 const STATES = ["to_order", "ordered", "dismissed"] as const;
 /** The tabs: the proposals' states, then dies and plates needing repair (Trello card 105). */

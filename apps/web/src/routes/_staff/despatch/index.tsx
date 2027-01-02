@@ -34,8 +34,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
-import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
-import { DespatchSheet } from "@/components/despatch/despatch-sheet";
+
 import {
   buildReadyRows,
   draftLabel,
@@ -77,6 +76,7 @@ import {
   formatMoneyIn,
   formatNumber,
 } from "@/lib/format";
+import { openedLater } from "@/lib/preloadable";
 import { followSearch, number, searchParams, string } from "@/lib/search-params";
 import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,13 @@ import {
   tripDespatchableLinesAtom,
 } from "@/rpc/despatch";
 import { orderDespatchableLinesAtom } from "@/rpc/orders";
+
+const CreateDespatchDialog = openedLater(() =>
+  import("@/components/despatch/create-despatch-dialog").then((m) => m.CreateDespatchDialog),
+);
+const DespatchSheet = openedLater(() =>
+  import("@/components/despatch/despatch-sheet").then((m) => m.DespatchSheet),
+);
 
 const despatchSearch = searchParams({
   /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
