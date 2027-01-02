@@ -45,15 +45,12 @@ import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.t
 /** Days of dated calendar rows read past the last planned day; further out, the week alone. */
 const LOOK_AHEAD = 240;
 
-/** The most orders a customer-wide link lists. */
 const MAX_ORDERS = 200;
 
-/** Where link `sl` stands. */
 const LINK_STATE = `
   CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
        WHEN sl.expires_on < current_date THEN 'expired' ELSE 'active' END`;
 
-/** A link with its state and the names of who created and revoked it (`sl`). */
 const linkSelect = `
   SELECT sl.id, sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
          coalesce(so.customer_po, '') AS "customerPo",
@@ -124,10 +121,7 @@ const readOrders = rowsOf({
   lines: Schema.Array(LineRow),
 });
 
-/**
- * Order line `l` (item `p` at version `v`, job `wo`) is goods we buy, not make: a bought-in
- * item, a product with no item of its own and no job, or one whose whole quantity a PO buys.
- */
+/** Goods we buy, not make: bought in, with no item and no job, or a PO buys the whole quantity. */
 const BOUGHT_IN = `(coalesce(v.bought_in, false)
   OR (p.spec_version_id IS NULL AND wo.wo_no IS NULL)
   OR EXISTS (SELECT 1 FROM purchase_order_lines bl JOIN purchase_orders bo ON bo.po_no = bl.po_no
@@ -138,15 +132,11 @@ const BOUGHT_IN = `(coalesce(v.bought_in, false)
 const TAKEN = "sd.outcome <> 'refused'";
 
 /**
- * Uploaded proof `sp` may be opened by the customer: staff said so, and it is not our driver's
- * own receipt, which has the photo and the driver's note.
+ * Staff said so, and it is not our driver's own receipt, which has the photo and the driver's note.
  */
 const SHOWN_SCAN = `sp.customer_may_see AND NOT (${IS_DRIVERS_RECEIPT("sp")})`;
 
-/**
- * The order-status page's query: each order's lines that are not cancelled, with what the
- * progress and ETA rules need. It selects nothing priced, no notes and no staff names.
- */
+/** Selects nothing priced, no notes and no staff names. */
 const linesJson = jsonRows(
   `SELECT l.line_no AS "lineNo",
           coalesce(nullif(l.description, ''), nullif(p.description, ''), '') AS description,
@@ -287,7 +277,6 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         return yield* insert({ customerCode, orderNo: orderNo ?? null, expiresOn, allowRequests });
       });
 
-      /** Revokes an active link and creates its successor (same scope and expiry) together. */
       const replace = Effect.fn("StatusLinkRepo.replace")(function* (id: number) {
         // The old link is locked, so two people replacing it at once make one new link.
         const old = yield* sql`
@@ -330,11 +319,10 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         `.pipe(Effect.orDie);
       });
 
-      /** What `token` opens, and the orders `so` it shows. */
       const grantOf = Effect.fn("StatusLinkRepo.grantOf")(function* (token: string) {
         const grant = yield* openLink(sql, token);
-        // Every order is also filtered by the link's customer, so a link can only ever read
-        // its own customer's orders.
+        // Always filtered by the link's customer, so a link only ever reads its own customer's
+        // orders.
         const where =
           grant.orderNo !== null
             ? sql`so.customer_code = ${grant.customerCode} AND so.order_no = ${grant.orderNo}`
@@ -342,14 +330,12 @@ export class StatusLinkRepo extends Context.Service<StatusLinkRepo>()(
         return { grant, where };
       });
 
-      /** The customer's copy of a signed delivery on one of the link's orders. */
       const proof = Effect.fn("StatusLinkRepo.proof")(function* (
         token: string,
         despatchNo: number,
       ) {
         const { where } = yield* grantOf(token);
-        // Our driver's delivery comes first: the customer's copy of it, never the receipt kept
-        // for staff. A scan is only read when staff let the customer see it.
+        // Our driver's delivery first: the customer's copy, never the receipt kept for staff.
         const [file] = yield* sql`
           SELECT f."contentType", f."storageKey", f.content
           FROM (

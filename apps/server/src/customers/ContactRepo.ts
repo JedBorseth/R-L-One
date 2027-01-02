@@ -19,7 +19,6 @@ import { columnsOf, firstId, pageOf, selecting } from "./sqlHelpers.ts";
 
 const readContacts = rowsAs(Contact);
 
-/** Customer contacts, keyed by surrogate id so a rename is an edit. */
 export class ContactRepo extends Context.Service<ContactRepo>()("rl-one/ContactRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

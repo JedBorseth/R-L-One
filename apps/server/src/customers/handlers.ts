@@ -31,11 +31,7 @@ import {
   redactLoggedActivity,
 } from "./redact.ts";
 
-/**
- * An account's credit status, prepaid orders, credit limit and terms are accounting's to set
- * (`credit.edit`); sales keep the rest of the account (docs/departures.md, "Fixed roles, not
- * security groups").
- */
+/** Accounting's to set (`credit.edit`); sales keep the rest of the account. */
 const CREDIT_FIELDS = ["creditStatus", "prepayOrders", "creditLimit", "paymentTerms"] as const;
 
 const mayKeepCredit = needs("credit.edit");
@@ -50,7 +46,6 @@ const nameParts = (name: string) => {
   return { surname: words.at(-1)!, forename: words.slice(0, -1).join(" ") };
 };
 
-/** Customer, contact, delivery address and CRM task persistence. Requires `References`. */
 const CustomerReposLive = Layer.mergeAll(
   ContactRepo.layer,
   DeliveryAddressRepo.layer,
@@ -72,9 +67,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const sql = yield* SqlClient.SqlClient;
 
     /**
-     * Completes a task and, with `specStatus`, sets its spec live or dead in the same
-     * transaction (OrderlineBOX's completion actions E and B), or, with `quoteStatus`, marks
-     * its quote lost. Either changes more than the task, so it also needs `estimating.edit`.
+     * `specStatus` or `quoteStatus` changes more than the task, so it also needs `estimating.edit`.
      */
     const completeTask = Effect.fn("CustomerHandlers.completeCrmTask")(function* (
       input: CompleteCrmTaskInput,
@@ -118,8 +111,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     });
 
     /**
-     * Opens the account and, with `shipTo`, its default delivery address and, with `buyer`, its
-     * first contact, in one transaction: either all of them exist afterwards or none does.
+     * With `shipTo` its default delivery address, and with `buyer` its first contact: all or none.
      */
     const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* ({
       shipTo,

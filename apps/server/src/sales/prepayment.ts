@@ -1,15 +1,13 @@
 /**
- * Orders paid for before they ship (docs/sales.md, "Prepayment"): the one definition behind the
- * order page's banner, the order book's filter, the queue, the shipping list and the check that
- * refuses the BOL. `order_prepays` (whether the customer pays first) and `order_payment_asked`
- * (how much) are database functions, since an invoice's terms go by the first as well.
+ * Orders paid for before they ship (docs/sales.md, "Prepayment"). `order_prepays` and
+ * `order_payment_asked` are database functions, since an invoice's terms go by the first as well.
  */
 
 const LIVE = (o: string) => `op.order_no = ${o}.order_no AND op.removed_at IS NULL`;
 
 /**
- * Whether open order `o` waits for its customer's payment, so nothing on it ships: nothing is
- * paid, or less than was asked, and nobody let it ship anyway. Cash is rounded to the nickel.
+ * Nothing is paid, or less than was asked, and nobody let it ship anyway. Cash is rounded to the
+ * nickel.
  */
 export const PREPAYMENT_DUE = (o: string) => `(
   ${o}.status = 'open' AND order_prepays(${o}.order_no, ${o}.customer_code)

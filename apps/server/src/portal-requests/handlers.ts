@@ -26,7 +26,6 @@ export const PortalRequestHandlers = PortalRequestRpcs.toLayer(
   }),
 ).pipe(Layer.provide(PortalRequestRepo.layer));
 
-/** The customer's own contact details are blanked for staff without `contacts.view`. */
 const masked = (r: CustomerRequest) =>
   // A class instance, not a spread copy: the RPC answer only encodes a `CustomerRequest`.
   new CustomerRequest({
@@ -37,7 +36,6 @@ const masked = (r: CustomerRequest) =>
   });
 const visible = withContacts(masked);
 
-/** Staff see and decide the requests (behind `Authentication`). */
 export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* PortalRequestRepo;

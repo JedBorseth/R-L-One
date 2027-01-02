@@ -30,7 +30,6 @@ import { ACK_CHANGED } from "./ackChanged.ts";
 import { LINE_FROM } from "./lineRest.ts";
 import { ORDER_QUOTES } from "./orderQuotes.ts";
 
-/** The address of row `alias` as a `PrintedAddress` (null when the join found no row). */
 const addressJson = (alias: string, key: string, name: string) => `
   CASE WHEN ${alias}.${key} IS NOT NULL THEN json_build_object(
     'name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
@@ -82,7 +81,6 @@ const SAID_OF_LINE = [
   "dueOn",
   "customerPo",
 ] as const;
-/** The part of an acknowledgement a later one is compared with. */
 const snapshotOf = (
   ack: Omit<AckSnapshot, "shipTo" | "charges"> &
     Pick<OrderAcknowledgement, "deliveryAddress" | "invoiceAddress" | "charges">,
@@ -99,11 +97,7 @@ const snapshotOf = (
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-/**
- * The order acknowledgement (rl-erp round 22; docs/departures.md): what the
- * customer ordered at what price, when it ships, against which PO and quote, and the one-time
- * charges billed on the first invoice. Marking it sent records when and by whom.
- */
+/** The order acknowledgement (docs/departures.md). */
 export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
   "rl-one/sales/AcknowledgementRepo",
   {
@@ -177,8 +171,7 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
           ORDER BY l.line_no
         `.pipe(readLines);
 
-        // Documents on the lines' specs marked to remind staff on the acknowledgement
-        // (PCKt001g), once each with the lines they are for.
+        // Marked to remind staff on the acknowledgement (PCKt001g), once each with their lines.
         const documentsQuery = sql`
           SELECT array_agg(DISTINCT l.line_no ORDER BY l.line_no) AS "lineNos",
                  d.reference, coalesce(d.url, '') AS url, coalesce(d.notes, '') AS notes
@@ -262,7 +255,7 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
         return yield* get(orderNo);
       }, atomic(sql));
 
-      /** A batch run over a range of orders (`PCKp033`), lowest number first. */
+      /** A batch run over a range of orders (`PCKp033`). */
       const list = Effect.fn("AcknowledgementRepo.list")(function* ({
         orderNos,
         fromOrderNo,
@@ -299,13 +292,12 @@ export class AcknowledgementRepo extends Context.Service<AcknowledgementRepo>()(
             `More than ${MAX_ACKNOWLEDGEMENT_BATCH} orders are in this range: narrow it down`,
           );
         }
-        // A few orders at a time: each read is already several queries side by side.
+        // A few at a time: each read is already several queries side by side.
         return yield* Effect.forEach(rows, (row) => get(row.id).pipe(Effect.orDie), {
           concurrency: 4,
         });
       });
 
-      /** Marks each order's acknowledgement sent, in one transaction. */
       const markAllSent = Effect.fn("AcknowledgementRepo.markAllSent")(function* (
         orderNos: ReadonlyArray<number>,
       ) {

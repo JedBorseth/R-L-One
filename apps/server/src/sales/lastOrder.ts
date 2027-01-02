@@ -11,9 +11,8 @@ const Increases = Schema.Array(IncreaseSince);
 export const readIncreases = rowAs(Schema.Struct({ increases: Increases }));
 
 /**
- * A customer's price increases in effect by `upTo` (default today), oldest first, as a JSON column:
- * every approved customer increase, record-only ones included, at that customer's %. Undo puts an
- * increase back to draft, so an undone one never counts.
+ * Record-only increases included, at that customer's %. Undo puts one back to draft, so it never
+ * counts.
  */
 export const increasesOf = (
   sql: SqlClient.SqlClient,
@@ -53,11 +52,8 @@ const readLastLines = rowsOf({
 });
 
 /**
- * The spec's customer's last order of it, any version, dated on or before `asOf` (default
- * today), with the customer's increases since (docs/sales.md, "The last order and the
- * increases since"). Cancelled lines do not count; orders the spec's customer did not place
- * (before the spec was moved to them) neither. Null when they have never ordered it. For a
- * stock item, which any customer orders, `customerCode` names whose last order.
+ * The last order of any version by the spec's customer, or for a stock item by `customerCode`.
+ * Orders others placed (before the spec was moved to them) do not count.
  */
 export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
   sql: SqlClient.SqlClient,

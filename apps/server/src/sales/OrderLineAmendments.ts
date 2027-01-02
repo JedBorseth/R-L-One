@@ -80,7 +80,6 @@ const LineRow = Schema.Struct({
   unitPer: Schema.Number,
   orderDate: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
-  /** The trip the line is planned on (`trip_order_lines`), with its day and status. */
   tripNo: Schema.NullOr(Schema.Int),
   tripDate: Schema.NullOr(Schema.String),
   tripStatus: Schema.NullOr(Schema.String),
@@ -93,26 +92,21 @@ const readNumbers = rowsOf({ value: Schema.NullOr(Schema.Number) });
 type Sent = Payloads<typeof SalesOrderRpcs>;
 type Amendment = Omit<Sent["amendOrderLine"], "lineId">;
 
-/** How an amendment is applied. */
 type Options = { readonly [K in keyof Amendment]?: Amendment[K] | undefined } & {
   /** The plain line edit: the job follows only when it can, instead of refusing the change. */
   readonly lenient?: boolean;
 };
 
-/**
- * How many of an item an order takes, before and after a change: what re-prices its lines for the
- * item (docs/departures.md, "A price break is set by the item's whole quantity on the order").
- */
+/** What re-prices an order's lines for one item: a break is set by the whole quantity on it. */
 interface ItemOnOrder {
   readonly orderNo: number;
   readonly partId: number;
   readonly from: number;
   readonly to: number;
-  /** The lines the change is made to or adds, which are priced by themselves. */
+  /** The lines the change is made to or adds: priced by themselves. */
   readonly except?: ReadonlyArray<number>;
 }
 
-/** Where a price on file came from, in words, for how many of the item the order takes. */
 export const repriceNote = ({ row, source }: PriceOnFile, orderQuantity: number) => {
   const from = row.fromQuantity.toLocaleString("en-CA");
   if (source === "break") {
@@ -136,12 +130,8 @@ const plannedTripOf = (line: LineRow): OrderLineTrip | null => {
 };
 
 /**
- * Amending an order line's quantity, due date or price (go-live questionnaire S2): staff
- * choose whether the job's quantity and due date follow and whether the price is kept,
- * re-priced at the new quantity or typed in; the cost price always follows the quantity.
- * Each amendment is recorded with the values before and after. A kit line's component jobs and
- * the stock held for it go with its job (`KitJobs.follow`). The customer's price list is never
- * changed (questionnaire Q3).
+ * Amending a line (docs/sales.md): staff choose whether the job follows and what the price does;
+ * the cost always follows the quantity. The customer's price list is never changed.
  */
 export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
   "rl-one/sales/OrderLineAmendments",
@@ -195,22 +185,17 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           ...line,
           quantity,
           orderQuantity,
-          // Priced again, it is at today's prices: what is left ships from today on
-          // (docs/departures.md, "Price increases apply by ship date").
+          // At today's prices: what is left ships from today on.
           asOf: [line.orderDate, businessDate()].sort()[1]!,
           currency: currencyOf(line),
         }) satisfies PriceQuery;
 
-      /** Cost per each at a quantity; the line's own when the spec has no costed break. */
       const costAt = Effect.fnUntraced(function* (line: LineRow, quantity: number) {
         if (quantity === line.quantity || line.specVersionId === null) return line.costPrice;
         return (yield* prices.cost(line.specVersionId, quantity)) ?? line.costPrice;
       });
 
-      /**
-       * The price at a new quantity, as order entry prices it (`OrderPricing.price`), or why
-       * nothing prices it.
-       */
+      /** Or why nothing prices it. */
       const repriceAt = Effect.fn("OrderLineAmendments.repriceAt")(function* (
         line: LineRow,
         quantity: number,
@@ -253,8 +238,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           if (line.unitPer === 0) continue;
           const pricing = yield* prices.price(priceQuery(line, line.quantity, to));
           if (pricing === null || samePrice(pricing.price, line.price)) continue;
-          // Only what the change moves: a line a price increase or an earlier "keep" left at
-          // another price stays there until somebody re-prices it.
+          // Only what the change moves: a line left at another price before stays there.
           const before = yield* prices.price(priceQuery(line, line.quantity, from));
           if (before !== null && samePrice(before.price, pricing.price)) continue;
           found.push({ line, pricing });
@@ -263,8 +247,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
       });
 
       /**
-       * The order's other open lines whose price on file differs at how many of the item the order
-       * takes after a change (`OtherLinePrice`), with that price.
+       * The order's other open lines whose price on file differs after a change, with that price.
        */
       const otherLines = (change: ItemOnOrder) =>
         findOthers(change).pipe(
@@ -283,13 +266,11 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           ),
         );
 
-      /** Locks every line of the order, in the order everything that takes several locks them. */
       const lockOrderLines = (orderNo: number) =>
         sql`
           SELECT id FROM sales_order_lines WHERE order_no = ${orderNo} ORDER BY id FOR UPDATE
         `.pipe(Effect.orDie, Effect.asVoid);
 
-      /** Puts a line on a price, its minimum order value accepted, and says so in its history. */
       const takePrice = Effect.fn("OrderLineAmendments.takePrice")(function* (
         line: PricedLine,
         pricing: LinePricing,
@@ -315,9 +296,8 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
       });
 
       /**
-       * Re-prices them, inside the caller's transaction and after the change. One left below its
-       * minimum order value is taken as accepted: staff were shown the price. Lock the order's
-       * lines first (`lockOrderLines`).
+       * One left below its minimum order value is accepted: staff were shown the price. Lock the
+       * order's lines first (`lockOrderLines`).
        */
       const repriceOthers = Effect.fn("OrderLineAmendments.repriceOthers")(function* (
         change: ItemOnOrder,
@@ -444,7 +424,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         });
       });
 
-      /** Touches the order, and completes it once none of its lines is open. */
       const closeFinishedOrder = (orderNo: number) =>
         sql`
           UPDATE sales_orders so
@@ -456,7 +435,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           WHERE so.order_no = ${orderNo}
         `.pipe(Effect.orDie, Effect.asVoid);
 
-      /** Refuses a quantity below what a line's call-off schedule calls off. */
       const requireScheduled = Effect.fn("OrderLineAmendments.requireScheduled")(function* (
         lineId: number,
         quantity: number,
@@ -472,7 +450,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         }
       });
 
-      /** Amends the line inside the caller's transaction. */
       const apply = Effect.fn("OrderLineAmendments.apply")(function* (
         lineId: number,
         options: Options,
@@ -496,7 +473,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         /** Where the new price came from; null when that stays as it is. */
         let pricing: LinePricing | null = null;
         let cut: { readonly made: PriceCut; readonly reason: string } | null = null;
-        // A new price settles one still waiting for approval.
         if (priceOption !== "keep") yield* cuts.withdraw(line.id);
         if (priceOption === "set") {
           if (options.price === undefined) return yield* invalid("enter the new price");
@@ -504,8 +480,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
           // The price it already has keeps where it came from: it need not be on file any more.
           if (line.priceSource === "manual" || !samePrice(price, line.price)) {
             pricing = yield* prices.given(query, price);
-            // Below what the item is quoted or approved at, and below what the line is at: raising
-            // a line back towards its price on file asks nothing.
+            // Raising a line back towards its price on file asks nothing.
             if (price < line.price) {
               const onFile = (yield* prices.price(query))?.price ?? line.price;
               const made = yield* cuts.judge({ ...query, pricing, onFile });
@@ -533,8 +508,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         const quantityChanged = quantity !== line.quantity;
         const dueChanged = dueOn !== line.dueOn;
         const repriced = price !== line.price;
-        // The new line meets the minimum order value of its break, or someone accepts that it
-        // does not, as when it was entered (go-live questionnaire Q6).
+        // Below the minimum order value only if someone accepts it, as when it was entered.
         const minimum =
           quantityChanged || repriced
             ? minimumColumns(yield* prices.checkMinimum({ ...query, price, accept }))
@@ -542,8 +516,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         const costPrice = yield* costAt(line, quantity);
 
         const closes = quantity <= line.despatchedQty;
-        // The works order follows when asked and when it can. One being closed has nothing to
-        // follow: what it made is what it made.
+        // One being closed has nothing to follow: what it made is what it made.
         const job = yield* jobs.progressOfLine(line.id);
         const closesJob = job !== undefined && closes && options.closeJob === true;
         let jobQuantity: { from: number; to: number } | null = null;
@@ -607,8 +580,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
             customerTold: options.customerTold,
           });
         }
-        // PO lines bought for the line change with it as the caller confirmed; left unsaid, a
-        // back-to-back line follows the quantity it was bought for where it can.
         if (options.purchaseLines !== undefined) {
           const linked = yield* linkedPurchaseLines(sql, {
             lineId: line.id,
@@ -659,10 +630,9 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
             yield* noteJobChange(sql, job.woNo, `${said.join(". ")}.${sheetVoided ? REPRINT : ""}`);
           }
         }
-        // A line planned onto a trip keeps its place when its due date moves: the planned day
-        // is the planner's. Asked to, it comes off a trip still being planned, as OrderlineBOX's
-        // "ORDER PLANNED - AMEND AND DELETE FROM TRIP?" does; a trip that has left keeps its
-        // lines. The trip is touched first, which holds it as planned while the line leaves.
+        // A planned line keeps its place on its trip: the planned day is the planner's. Asked to,
+        // it comes off a trip not yet gone. The trip is touched first, which holds it as planned
+        // meanwhile.
         let offTrip: number | null = null;
         if (dueChanged && options.removeFromTrip && line.tripNo !== null) {
           const [trip] = yield* sql`
@@ -675,8 +645,7 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
               DELETE FROM trip_order_lines
               WHERE sales_order_line_id = ${line.id} AND trip_no = ${trip.id}
             `.pipe(Effect.orDie);
-            // Its day on the delivery board was the trip's: it goes back to Unscheduled, not to
-            // that day's "No trip yet".
+            // Back to Unscheduled, not to the trip's day under "No trip yet".
             yield* sql`
               DELETE FROM delivery_board_places
               WHERE sales_order_line_id = ${line.id} AND lane = 'day'
@@ -726,14 +695,10 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
             except: [line.id],
           });
         }
-        // Down to the despatched quantity closes the line, and the order with its last line.
         yield* closeFinishedOrder(line.orderNo);
       });
 
-      /**
-       * Closes a part shipped line with the rest never to ship, and its job with it
-       * (`closeLineJob`), in its own transaction; returns the line's order number.
-       */
+      /** In its own transaction, and closes its job with it (`closeLineJob`). */
       const closeShort = Effect.fn("OrderLineAmendments.closeShort")(function* ({
         lineId,
         boardPo,
@@ -766,7 +731,6 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
         return line.orderNo;
       }, atomic(sql));
 
-      /** Amends the line in its own transaction; returns the line's order number. */
       const amend = Effect.fn("OrderLineAmendments.amend")(function* ({
         lineId,
         ...options
@@ -778,9 +742,8 @@ export class OrderLineAmendments extends Context.Service<OrderLineAmendments>()(
       }, atomic(sql));
 
       /**
-       * A new item's price for the line awaits approval (`OrderLinePriceChange`), so only someone
-       * with `prices.edit` may change its price meanwhile. A price cut that waits is not one: another
-       * price takes its place.
+       * Only someone with `prices.edit` may change its price meanwhile. A waiting price cut is not
+       * one.
        */
       const priceAwaitsApproval = (lineId: number) =>
         sql`

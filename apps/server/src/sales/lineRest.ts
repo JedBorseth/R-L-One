@@ -1,7 +1,6 @@
 /*
- * What is still to bring the rest of a part shipped order line (docs/departures.md, "Closing a
- * line short, and a missing PO, while shipping"). One rule for the shipping dialogs, which say it,
- * and the customer's status page, which promises no day for a rest nothing is behind.
+ * One rule for the shipping dialogs, which say it, and the status page, which promises no day for a
+ * rest nothing is behind.
  */
 
 /** The job still open that makes order line `l`, or one split off it; null when none is. */
@@ -21,7 +20,6 @@ export const REST_PO = (l: string) => `(
   WHERE rl.sales_order_line_id = ${l}.id AND rp.type = 'back_to_back'
     AND rl.status IN ('open', 'part_received'))`;
 
-/** Order lines `l`, each with its order `so`, part `p` and item `s` at version `v`. */
 export const LINE_FROM = `
   sales_order_lines l
   JOIN sales_orders so ON so.order_no = l.order_no

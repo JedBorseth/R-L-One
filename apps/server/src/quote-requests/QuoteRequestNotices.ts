@@ -23,7 +23,6 @@ export const QUOTE_REQUEST_STATUS = `(CASE
     THEN 'quoting'
   ELSE 'quoted' END)`;
 
-/** What a notice needs to know of a request. */
 const readRequests = rowsOf({
   requestNo: Schema.Int,
   title: Schema.String,
@@ -51,11 +50,7 @@ const recordOf = (request: Pick<QuoteRequest, "requestNo" | "company">) => ({
 const wanted = (request: Pick<QuoteRequest, "title" | "dueOn">) =>
   `${request.title}${request.dueOn === null ? "" : `, due ${dateText(request.dueOn)}`}`;
 
-/**
- * Quote requests on the bell (docs/notifications.md, "Quote requests"): whoever is given one, or
- * everyone who quotes while nobody has it, hears of it; whoever logged it hears that it was
- * quoted or closed; and each working morning, whoever is to price it hears that it is due.
- */
+/** Quote requests on the bell (docs/notifications.md, "Quote requests"). */
 export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
   "rl-one/quote-requests/QuoteRequestNotices",
   {
@@ -63,7 +58,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
       const sql = yield* SqlClient.SqlClient;
       const notifications = yield* NotificationRepo;
 
-      /** Those of the staff `where` picks who can open a request. */
       const openers = (where: Statement.Fragment) =>
         staffWhere(sql, where).pipe(
           Effect.map((staff) => staff.filter((person) => canOpen("quoteRequest", person))),
@@ -85,7 +79,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
       /** The assignee's active account, if they have one that opens requests. */
       const holding = (email: string) => openers(sql`lower(u.email) = ${email}`);
 
-      /** Tells `people` of a request, from the signed-in user, who is not told. */
       const tell = Effect.fnUntraced(function* (
         people: ReadonlyArray<StaffRow>,
         kind: NewNotification["kind"],
@@ -107,7 +100,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
         );
       });
 
-      /** Takes back the notices of a request that nobody has read. */
       const takeBack = (requestNo: number) =>
         sql`
           DELETE FROM notifications
@@ -115,10 +107,7 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
             AND read_at IS NULL
         `.pipe(Effect.orDie);
 
-      /**
-       * Tells whoever has the request now, or the Quoting staff when nobody does, unless that is
-       * the signed-in user. Takes back what others have not read yet. Joins the transaction.
-       */
+      /** Joins the transaction. Takes back what others have not read yet. */
       const waiting = Effect.fn("QuoteRequestNotices.waiting")(function* (request: QuoteRequest) {
         yield* takeBack(request.requestNo);
         const { assignedTo } = request;
@@ -127,7 +116,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
           : tell(yield* holding(assignedTo), "assigned", request, wanted(request));
       });
 
-      /** Tells whoever logged the request what became of it, unless they did it themselves. */
       const tellAsker = Effect.fnUntraced(function* (requestNo: number, what: string) {
         const user = yield* CurrentUser;
         const [request] = yield* sql`
@@ -140,7 +128,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
         yield* tell(yield* openers(sql`u.id = ${createdBy}`), "request", request, what);
       });
 
-      /** Tells whoever logged the request that a colleague closed it. */
       const closed = Effect.fn("QuoteRequestNotices.closed")(function* (request: QuoteRequest) {
         const user = yield* CurrentUser;
         yield* takeBack(request.requestNo);
@@ -158,7 +145,6 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
             AND n.kind IN ('request', 'due') AND n.user_id IS DISTINCT FROM r.created_by
         `.pipe(Effect.asVoid, Effect.orDie);
 
-      /** Tells whoever logged the request that a colleague sent quote `reference` for it. */
       const quoted = Effect.fn("QuoteRequestNotices.quoted")(function* (
         requestNo: number,
         reference: string,
@@ -168,11 +154,7 @@ export class QuoteRequestNotices extends Context.Service<QuoteRequestNotices>()(
         yield* tellAsker(requestNo, `Quoted: ${user.name || user.email} sent quote ${reference}`);
       });
 
-      /**
-       * Reminds whoever is to price each request due by `today` (the business day, by default)
-       * that has no reminder yet: its estimator, or the Quoting staff. Each due date is reminded
-       * once; moving a request to another day reminds again.
-       */
+      /** Each due date is reminded once; moving a request to another day reminds again. */
       const remindDue = Effect.fn("QuoteRequestNotices.remindDue")(
         function* (today: string | undefined) {
           const { day } = yield* sql`

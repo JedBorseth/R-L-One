@@ -24,10 +24,7 @@ import { columnsOf, firstId, LOCATION, pageOf, selecting } from "./sqlHelpers.ts
 const readAddresses = rowsAs(DeliveryAddress);
 const readNumber = rowAs(Schema.Struct({ number: Schema.Int }));
 
-/**
- * Numbered delivery addresses of a customer. Number 0 is reserved for the account's own
- * address and never created here; new addresses take the next free number from 1.
- */
+/** Number 0 is reserved for the account's own address and never created here. */
 export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
   "rl-one/DeliveryAddressRepo",
   {
@@ -64,7 +61,6 @@ export class DeliveryAddressRepo extends Context.Service<DeliveryAddressRepo>()(
             )
           : Effect.void;
 
-      /** Only one default address per customer. */
       const clearOtherDefaults = (customerCode: string, id: number) =>
         sql`
           UPDATE delivery_addresses SET is_default = false

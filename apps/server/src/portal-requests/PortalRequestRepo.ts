@@ -26,11 +26,8 @@ import { given, oneOr } from "../shared/sqlParts.ts";
 import { openLink } from "../status-links/openLink.ts";
 import { RequestNotices } from "./RequestNotices.ts";
 
-/** The most items the customer's page offers to repeat. */
 const MAX_ITEMS = 200;
-/** The most requests the customer's page lists. */
 const MAX_LISTED = 100;
-/** The most requests a staff list returns. */
 const MAX_STAFF_LIST = 500;
 
 const readItems = rowsAs(PortalItem);
@@ -40,10 +37,7 @@ const readIds = rowsOf({ id: Schema.Int });
 const readCount = rowAs(Schema.Struct({ n: Schema.Int }));
 const readLocked = rowsOf({ status: Schema.String });
 
-/**
- * The customer's items they can ask to repeat (`s` specs of the customer): not archived, with
- * an approved or live version, and ordered before. No prices.
- */
+/** Not archived, with an approved or live version, and ordered before. No prices. */
 const itemsFrom = `
   FROM specs s
   CROSS JOIN LATERAL (
@@ -82,7 +76,6 @@ const viewSelect = `
   )}
   FROM portal_requests r`;
 
-/** A request as staff see it (`r`). */
 const requestSelect = `
   SELECT ${selecting(
     CustomerRequest.fields,
@@ -104,10 +97,8 @@ const requestSelect = `
   LEFT JOIN specs s ON s.id = r.spec_id
   LEFT JOIN auth_user du ON du.id = r.decided_by`;
 
-/** Text as stored: trimmed. Lengths are already capped by the contract and the table. */
 const clean = (text: string | undefined) => (text ?? "").trim();
 
-/** What a decision stores on the request. */
 interface Outcome {
   readonly quoteNo?: number;
   readonly orderNo?: number;
@@ -115,9 +106,8 @@ interface Outcome {
 }
 
 /**
- * Customer quote and order requests (OrderlineBOX PCKt022/PCKt023). Customers reach them only
- * through a live customer-wide status link that allows requests, and only ever for that link's
- * customer: every read and write is filtered by the customer the token resolves to.
+ * Customers reach these only through a live customer-wide status link that allows requests: every
+ * read and write is filtered by the customer the token resolves to.
  */
 export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
   "rl-one/portal-requests/PortalRequestRepo",
@@ -126,7 +116,6 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
       const sql = yield* SqlClient.SqlClient;
       const notices = yield* RequestNotices;
 
-      /** The link behind `token`; one neutral failure for anything that isn't a live one. */
       const grant = Effect.fn("PortalRequestRepo.grant")(function* (token: string) {
         const link = yield* openLink(sql, token);
         if (!link.allowRequests || link.orderNo !== null) return yield* new StatusLinkInvalid();
@@ -169,7 +158,6 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
           Effect.map(({ n }) => n),
         );
 
-      /** Refuses another request while too many wait for staff. */
       const checkRoom = Effect.fn("PortalRequestRepo.checkRoom")(function* (customerCode: string) {
         if ((yield* countNew(customerCode)) >= MAX_OPEN_PORTAL_REQUESTS) {
           return yield* invalid(
@@ -274,10 +262,7 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         ),
       );
 
-      /**
-       * Locks a new request for a decision (inside the caller's transaction), or fails: not
-       * found, or already decided.
-       */
+      /** Inside the caller's transaction. */
       const lockNew = Effect.fn("PortalRequestRepo.lockNew")(function* (id: number) {
         const { status } = yield* sql`
           SELECT status FROM portal_requests WHERE id = ${id} FOR UPDATE
@@ -288,7 +273,6 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         return yield* get(id);
       });
 
-      /** Records the decision on a request `lockNew` returned. */
       const decide = Effect.fn("PortalRequestRepo.decide")(function* (
         id: number,
         status: "accepted" | "declined",
@@ -316,7 +300,6 @@ export class PortalRequestRepo extends Context.Service<PortalRequestRepo>()(
         get,
         lockNew,
         decide,
-        /** Requests waiting for staff, for the dashboard. */
         countNew: () => countNew(),
       };
     }),

@@ -99,24 +99,19 @@ import { asPieceUnit, typedLinePrice } from "./priceUnits.ts";
 
 type Sent = Payloads<typeof SalesOrderRpcs>;
 
-/** Who member of staff `id` is: their name, else their email. */
 const STAFF_NAME = (id: string) =>
   `(SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = ${id})`;
 
-/** The name of customer price increase `id`. */
 const INCREASE_NAME = (id: string) =>
   `(SELECT pi.name FROM price_increases pi WHERE pi.id = ${id})`;
 
-/** Line `l`'s own job. */
 const JOB_NO = "(SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)";
 
-/** Any of line `l` has shipped, or is on a BOL. */
 const SHIPPED = `(l.despatched_qty > 0 OR EXISTS (
   SELECT 1 FROM despatch_lines dl
   JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
   WHERE dl.sales_order_line_id = l.id AND d.status <> 'cancelled'))`;
 
-/** Spec version `versionId` has a sample its customer approved. */
 const SAMPLE_APPROVED = (versionId: string) => `EXISTS (
   SELECT 1 FROM spec_versions sv
   JOIN spec_samples sa ON sa.spec_id = sv.spec_id AND sa.version_no = sv.version_no
@@ -128,10 +123,7 @@ const TYPED_PRICE = (l: string) => `(${l}.status = 'open' AND ${l}.price_source 
 /** When a line `l` is next due: an open line's next unshipped call-off, else its due date. */
 const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due_on END)`;
 
-/**
- * The trip an open line `l` with something left to ship is planned on (docs/transport.md,
- * "Planned order lines"); a line despatched in full has dropped off it.
- */
+/** The trip an open line `l` is planned on; one despatched in full has dropped off it. */
 const PLANNED_TRIP = `(
   SELECT json_build_object('tripNo', tr.trip_no, 'tripDate', tr.trip_date::text,
                            'status', tr.status)
@@ -146,7 +138,6 @@ const OWN_SHIP_TO = `
                               'name', coalesce(nullif(sa.short_name, ''), sa.name, ''))
      FROM (SELECT 1) one LEFT JOIN delivery_addresses sa ON sa.id = l.delivery_address_id) END`;
 
-/** The country line `l` of order `so` ships to: its ship-to's, else the account's. */
 const SHIP_TO_COUNTRY = `
   coalesce((SELECT ${ADDRESS_COUNTRY("sa")} FROM delivery_addresses sa WHERE sa.id = ${LINE_SHIP_TO("l")}),
            (SELECT ${ADDRESS_COUNTRY("sc")} FROM customers sc WHERE sc.code = so.customer_code))`;
@@ -190,9 +181,7 @@ const LINE_COLUMNS = `
   l.created_at AS "createdAt", item_flag_ids(s.id) AS "flagIds"`;
 
 /**
- * A line `l` (of spec `s`) that a converted quote placed: its order was raised by converting a
- * quote for the spec, or the quote was converted without an order and this is the spec's first
- * order line.
+ * A line `l` (of spec `s`) a converted quote placed, or the spec's first when it raised no order.
  */
 const CONVERTED_QUOTE = `EXISTS (
   SELECT 1 FROM quotes q
@@ -224,10 +213,7 @@ const decodeJson = Schema.decodeUnknownEffect(
   ),
 );
 
-/**
- * The price per pallet of item version `v` on order `so`, as `palletChargeIn` works it out: the
- * standard US$ one, else the item's in the order's currency at its rate.
- */
+/** The SQL of `palletChargeIn`: the price per pallet of version `v` on order `so`. */
 const PALLET_PRICE_IN = (v: string, so: string) => `
   CASE WHEN ${so}.currency_code = 'USD' AND ${v}.pallet_price > 0
             AND (SELECT jsonb_typeof(qs.value -> 'usdPalletPrice') = 'number'
@@ -237,7 +223,6 @@ const PALLET_PRICE_IN = (v: string, so: string) => `
        WHEN ${so}.currency_code <> 'CAD' AND ${so}.exchange_rate > 0
        THEN round(${v}.pallet_price / ${so}.exchange_rate, 2) ELSE ${v}.pallet_price END`;
 
-/** An order's new item prices awaiting approval, for `sales_orders h`, oldest first. */
 const PRICE_CHANGES = jsonRows(
   `SELECT pc.id, pc.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "fromPartNo", tp.part_no AS "toPartNo",
@@ -258,10 +243,7 @@ const PRICE_CHANGES = jsonRows(
   "x.id",
 );
 
-/**
- * The last price cut decided on each of an order's lines, for `sales_orders h`: one refused, or
- * one whose price the line is still at.
- */
+/** The last price cut decided on each line: one refused, or the price it is still at. */
 const PRICE_CUTS = jsonRows(
   `SELECT DISTINCT ON (l.id) pc.id, l.id AS "lineId", l.line_no AS "lineNo",
           pc.from_part_no AS "partNo", l.price_unit_code AS "priceUnitCode",
@@ -278,7 +260,6 @@ const PRICE_CUTS = jsonRows(
   'x."lineNo"',
 );
 
-/** An order's line amendments, for `sales_orders h`, newest first. */
 const AMENDMENTS = jsonRows(
   `SELECT a.id, a.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
           a.amended_at AS "amendedAt",
@@ -308,7 +289,7 @@ const AMENDMENTS = jsonRows(
    WHERE l.order_no = h.order_no`,
   `x."amendedAt" DESC, x.id DESC`,
 );
-/** An order's invoices not issued yet, for `sales_orders h`, by its lines or their header. */
+/** Invoices not issued yet, by the order's lines or their header. */
 const PENDING_INVOICES = `
   coalesce((SELECT json_agg(i.invoice_no ORDER BY i.invoice_no) FROM invoices i
             WHERE i.status = 'pending' AND i.type <> 'credit_note'
@@ -318,7 +299,6 @@ const PENDING_INVOICES = `
                            JOIN invoice_lines il ON il.sales_order_line_id = sl.id
                            WHERE sl.order_no = h.order_no)), '[]'::json)`;
 
-/** An order's lines as `changeCustomer` checks and re-prices them. */
 const readMovingLines = rowsOf({
   ...pricedFields,
   lineNo: Schema.Int,
@@ -336,7 +316,6 @@ const readRedatedLines = rowsOf({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   woNo: Schema.NullOr(Schema.Int),
 });
-/** A line as putting it on another item reads it. */
 const readSwappedLine = rowAs(
   Schema.Struct({
     ...pricedFields,
@@ -417,7 +396,6 @@ const readPriceChangeLocks = rowsOf({
   palletPrice: Schema.NullOr(Schema.Number),
 });
 
-/** What a line took from its new item, for the order's line changes. */
 const newPriceTaken = (unitPrice: boolean, palletPrice: boolean) =>
   unitPrice && palletPrice
     ? "the new item's price and price per pallet"
@@ -454,7 +432,6 @@ const readParts = rowsOf({
   customerCode: Schema.NullOr(Schema.String),
   specVersionId: Schema.NullOr(Schema.Int),
   description: Schema.String,
-  /** Owned by the house account: a stock item any customer may order. */
   house: Schema.Boolean,
 });
 
@@ -477,7 +454,6 @@ const MAX_LINES = 99;
 const orderState = (orderNo: number, message: string) =>
   invalidState("SalesOrder", orderNo, message);
 
-/** Refuses an order that is complete or cancelled, and says `so` what that stops. */
 export const requireOpenOrder = (order: OrderHeader, so: string) =>
   order.status === "open"
     ? Effect.void
@@ -508,42 +484,34 @@ const orderSortKeys: Record<
   ],
 };
 
-/** An item as its refusals name it: with its version when one was asked for. */
 const itemKey = ({
   specNo,
   versionNo,
 }: Pick<Sent["previewOrderLineItemChange"], "specNo" | "versionNo">) =>
   versionNo === undefined ? String(specNo) : itemNumber(specNo, versionNo);
 
-/** A price order entry already worked out for a line (`OrderEntry`). */
 export interface ChosenPrice {
   readonly pricing: LinePricing;
   /** The price on file it was typed over; null when nothing prices the line. */
   readonly onFile?: PriceOnFile | null | undefined;
   /** What the minimum order value is checked at, when the line is then rolled back to it. */
   readonly finalPrice?: number | undefined;
-  /**
-   * The line's price per pallet, in the order's currency, null for no pallet charge; omitted
-   * takes the item's.
-   */
+  /** In the order's currency; null for no pallet charge; omitted takes the item's. */
   readonly palletPrice?: number | null | undefined;
   /** How many of the item the whole order takes, when its other lines are not all placed yet. */
   readonly orderQuantity?: number | undefined;
 }
 
-/** What a new line is, beyond what was asked for it. */
 interface NewLine extends Pick<ChosenPrice, "finalPrice" | "palletPrice"> {
   readonly orderNo: number;
   readonly spec: SpecVersion;
   readonly orderType: SalesOrderType;
   readonly description: string;
-  /** What it was priced from, in the order's currency. */
   readonly query: PriceQuery & {
     readonly specVersionId: number;
     readonly partId: number;
     readonly currency: SaleCurrency;
   };
-  /** The price asked for. */
   readonly asked: LinePricing;
   /** The price on file a typed one is held against; omitted looks it up, null asks nothing. */
   readonly onFile?: PriceOnFile | null | undefined;
@@ -552,20 +520,9 @@ interface NewLine extends Pick<ChosenPrice, "finalPrice" | "palletPrice"> {
 }
 
 /**
- * Sales orders and their lines and charges. Converting a quote (`createFromSpec`) and adding
- * a repeat line (`addLine`) price the line, create the part and customer price on the first
- * order, and raise the works order, all in one transaction.
- *
- * Selling prices (go-live questionnaire Q1-Q3, Q6, Q7, 2026-12-14):
- * - A line takes the spec's quantity break for its exact quantity, else the customer's price
- *   bands (`OrderPricing.price`). Both as they stood on the order date (`price_on`): a customer
- *   price increase raises both, and orders dated before its effective date keep the old
- *   price. Nothing recosts a spec: its prices are the won quote's plus increases.
- * - A price keyed on a line (at entry or later) never changes the price bands or breaks.
- * - A line below the minimum order value of the break it falls in is refused
- *   (`BelowMinimumOrderValue`) unless entered with `acceptBelowMinimum`, which is recorded.
- * - `rollBackPrices` puts lines back to their price before the increase they carry, as an
- *   exception, recorded on the line.
+ * Sales orders, their lines and charges (docs/sales.md). Prices are the won quote's as they stood
+ * on the order date (`price_on`), plus increases: nothing recosts a spec, and a price typed on a
+ * line never changes the price bands or breaks.
  */
 export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
   "rl-one/sales/SalesOrderRepo",
@@ -592,7 +549,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
                ch.recurring, ch.invoiced
         FROM sales_order_charges ch`;
 
-      /** The order with its lines and charges, in one statement. */
       const get = Effect.fn("SalesOrderRepo.get")(function* (orderNo: number) {
         const [row] = yield* sql`
           SELECT h.order_no AS "orderNo", h.customer_code AS "customerCode",
@@ -651,16 +607,13 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         }).pipe(Effect.orDie);
       });
 
-      /** An order that is there, as it stands after a save. */
       const saved = (orderNo: number) => Effect.orDie(get(orderNo));
 
-      /** Commits a change of an order, or of a line, and answers how it stands then. */
       const thenOrder = <E, R>(change: Effect.Effect<number, E, R>) =>
         change.pipe(atomic(sql), Effect.flatMap(saved));
       const thenLine = <E, R>(change: Effect.Effect<number, E, R>) =>
         change.pipe(atomic(sql), Effect.flatMap(line));
 
-      /** The conditions both `list` and `page` take, on the `so` of `orderSummaries`. */
       const orderFilters = (input: Sent["listSalesOrders"] | Sent["pageSalesOrders"]) =>
         given(
           input.customerCode !== undefined && sql`so.customer_code = ${input.customerCode}`,
@@ -670,11 +623,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           input.awaitingAcknowledgement && sql`so.status = 'open' AND so.acknowledgement <> 'sent'`,
         );
 
-      /**
-       * A page of orders with their line totals. The page is cut first, so the lines are
-       * read (one index scan) only for the orders returned. `so` holds the order with its
-       * customer's name and acknowledgement state, so filters and sort keys can use them.
-       */
+      /** The page is cut first, so lines are read (one index scan) only for the orders returned. */
       const orderSummaries = (
         where: ReadonlyArray<Statement.Fragment>,
         orderBy: Statement.Fragment,
@@ -809,9 +758,9 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * Prospects never order; an account on stop only with a credit override (PCKs017) that
-       * lets this order through: `orderNo` for one already let through, else a new order
-       * claims one and `insertOrder` records its number.
+       * Prospects never order; an account on stop only with a credit override (PCKs017): the one
+       * `orderNo` was let through with, else one a new order claims and `insertOrder` records its
+       * number on.
        */
       const customerCanOrder = Effect.fn("SalesOrderRepo.customerCanOrder")(function* (
         code: string,
@@ -842,7 +791,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return customer;
       });
 
-      /** Lock an order header for a write. */
       const lockOrder = (orderNo: number) =>
         sql`
           SELECT order_no AS "orderNo", customer_code AS "customerCode", status,
@@ -852,7 +800,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
         `.pipe(readHeaders, oneOr(notFound("SalesOrder", orderNo)));
 
-      /** Refuses a delivery address or contact that is not the customer's; none is fine. */
       const requireTheirs = Effect.fn("SalesOrderRepo.requireTheirs")(function* (
         entity: "DeliveryAddress" | "Contact",
         id: number | null | undefined,
@@ -879,7 +826,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           Effect.andThen(requireTheirs("Contact", head.contactId, customerCode)),
         );
 
-      /** The version of an item a line is to take, locked; none when there is no such item. */
       const lockVersion = (which: Statement.Fragment) =>
         sql`
           SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -900,7 +846,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               AND v.version_no = coalesce(${item.versionNo ?? null}::int, s.latest_version)`,
         ).pipe(oneOr(notFound("Spec", itemKey(item))));
 
-      /** Only an approved or live spec that is not archived can be ordered (questionnaire Q5). */
       const requireOrderable = (spec: SpecVersion) => {
         if (!spec.archived && (spec.status === "approved" || spec.status === "live")) {
           return Effect.void;
@@ -915,7 +860,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         );
       };
 
-      /** An approved version goes live with its first order. */
       const putLive = (spec: SpecVersion) =>
         spec.status === "approved"
           ? sql`
@@ -924,7 +868,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             `.pipe(Effect.orDie)
           : Effect.void;
 
-      /** How many of a part an order's lines take, `except` one, cancelled lines left out. */
       const onOrder = (orderNo: number, partId: number, except = 0) =>
         sql`
           SELECT coalesce(sum(quantity), 0)::float8 AS value FROM sales_order_lines
@@ -935,7 +878,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           Effect.map(({ value }) => value),
         );
 
-      /** Inserts a line on a locked open order and raises its job. */
       const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (
         input: Sent["createOrderFromSpec"] | Sent["addOrderLine"],
         { orderNo, spec, orderType, description, query, shipTo, palletPrice }: NewLine,
@@ -976,8 +918,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             disposable_pallets: input.disposablePallets ?? false,
             v_on_flats: input.vOnFlats ?? false,
             rush: input.rush ?? false,
-            // The one given, else the item's price per pallet (or the standard US$ one) as it
-            // is now, in the order's currency: later changes leave it be.
+            // As it is now, in the order's currency: later changes leave it be.
             pallet_price:
               palletPrice !== undefined
                 ? palletPrice
@@ -990,7 +931,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         if (orderType === "sales_and_works" || orderType === "works_only") {
           const woNo = yield* sequences.next("job");
           yield* jobs.create({ woNo, salesOrderLineId: lineId, partId, quantity, dueOn });
-          // A kit's components: held from stock or raised as jobs of their own.
           yield* kits.raise({
             kitWoNo: woNo,
             specVersionId: spec.specVersionId,
@@ -1003,7 +943,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return lineId;
       });
 
-      /** The price typed for a line, else the one on file. */
       const askedPrice = Effect.fn("SalesOrderRepo.askedPrice")(function* (
         query: PriceQuery,
         typed: number | undefined,
@@ -1013,10 +952,8 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * Puts a line on a locked open order, in the caller's transaction, and answers the price it
-       * is saved at: the one asked for, unless it is below the one on file by more than its taker
-       * may decide. Then the line starts at the price on file and an approver is asked
-       * (`OrderPriceCuts`).
+       * A price lower than its taker may decide: the line starts at the one on file and an approver
+       * is asked (`OrderPriceCuts`). Answers the price it is saved at.
        */
       const sellLine = Effect.fn("SalesOrderRepo.sellLine")(function* (
         input: Sent["createOrderFromSpec"] | Sent["addOrderLine"],
@@ -1060,9 +997,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * A new order, in the customer's currency (`currencyCode`) at today's selling rate, or
-       * at `sellingRate` for a foreign one: both fixed for the life of the order
-       * (docs/sales.md, "Orders in US dollars").
+       * Its currency and rate (today's, unless `sellingRate`) are fixed for the life of the order.
        */
       const insertOrder = Effect.fn("SalesOrderRepo.insertOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
@@ -1093,7 +1028,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return orderNo;
       });
 
-      /** Starts an order for a customer who may order, without lines; returns its number. */
       const openOrder = Effect.fn("SalesOrderRepo.openOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
       ) {
@@ -1102,10 +1036,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return yield* insertOrder(input, customer.currencyCode);
       });
 
-      /**
-       * The finished part for a spec version, created with its first order. It belongs to the
-       * spec's customer, so a stock item's part stays the house account's.
-       */
+      /** It belongs to the spec's customer: a stock item's part stays the house account's. */
       const finishedPart = Effect.fn("SalesOrderRepo.finishedPart")(function* (spec: SpecVersion) {
         const [part] = yield* sql`
           SELECT id FROM parts WHERE spec_version_id = ${spec.specVersionId}
@@ -1125,9 +1056,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * Starts the customer's price list for a part at its first order's price: the ordering
-       * customer's, a stock item's too, so each customer has their own. Until staff set it, it
-       * prices repeats only when the item has no break (`OrderPricing.price`).
+       * The ordering customer's own list, a stock item's too. It prices only items with no break.
        */
       const startPriceList = Effect.fn("SalesOrderRepo.startPriceList")(function* (
         spec: SpecVersion,
@@ -1140,18 +1069,15 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             AND delivery_address_id IS NULL
         `.pipe(readIds);
         if (lists.length > 0) return;
-        // Priced from the break before an approved increase takes effect: the list starts at
-        // today's break price and carries that increase's change, so repeats dated before its
-        // effective date still get the old price and undo still works. In another currency it
-        // starts at the converted price as it stands on the order date, without that change.
+        // Before an approved increase takes effect the list starts at the break's price and carries
+        // the increase's change, so undo still works. In another currency: converted, without it.
         const fromBreak = priced.source === "break" ? priced.row : null;
         const pending =
           fromBreak !== null && fromBreak.current !== fromBreak.price && !isForeign(currency);
         const listPrice = pending
           ? fromBreak.current
           : yield* prices.piecePrice(priced, priceUnitCode, quantity);
-        // A $0 price (a free sample, a price nobody filled in) never starts the list: every
-        // later order at any quantity would be proposed at $0.
+        // A $0 price (a sample, or one nobody filled in) would price every later order at $0.
         if (listPrice <= 0) return;
         const [list] = yield* sql`
           INSERT INTO customer_prices ${sql.insert({
@@ -1190,11 +1116,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         `.pipe(Effect.orDie);
       });
 
-      /**
-       * `createFromSpec` without its own transaction or the order read back: puts a line for a
-       * spec on an open order (or a new one) and raises its job. Without `chosen`, the line is
-       * priced here. `lineAddressId` is the line's own ship-to.
-       */
+      /** In the caller's transaction. Without `chosen`, the line is priced here. */
       const placeLine = Effect.fn("SalesOrderRepo.placeLine")(function* (
         input: Sent["createOrderFromSpec"],
         chosen?: ChosenPrice,
@@ -1206,8 +1128,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         const specKey = itemKey(input);
         const spec = yield* lockItem(input);
         yield* requireOrderable(spec);
-        // Who orders it: the spec's customer, or for a stock item (a house account spec) the
-        // order's customer or the one named.
+        // For a stock item (a house account spec), the order's customer or the one named.
         const existing = input.orderNo === undefined ? null : yield* lockOrder(input.orderNo);
         const orderedBy = spec.house
           ? (existing?.customerCode ?? input.customerCode)
@@ -1273,7 +1194,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           orderQuantity:
             chosen?.orderQuantity ??
             input.quantity + (existing === null ? 0 : yield* onOrder(orderNo, partId)),
-          // The spec's break and the customer's bands as they stood on the order date.
           asOf: order.orderDate,
           deliveryAddressId: (shipTo ?? order).deliveryAddressId,
           priceUnitCode: typed.priceUnitCode,
@@ -1296,10 +1216,8 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * `sellingRate`: the rate of a new order in US dollars when it is not today's (a quote's
-       * own US$ selling divisor). `palletPrice`: what the quote said a pallet costs, in the
-       * order's currency; omitted takes the item's. `agreed`: the price is a quote's, so it is
-       * taken as it is, whatever the item's own prices say.
+       * `palletPrice` omitted takes the item's. `agreed`: a quote's price, whatever the item's own
+       * say.
        */
       const createFromSpec = Effect.fn("SalesOrderRepo.createFromSpec")(function* (
         input: Sent["createOrderFromSpec"],
@@ -1371,9 +1289,8 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         Effect.flatMap(placeRepeat(input), (lineId) => created(input.orderNo, lineId));
 
       /**
-       * The order's new PO on its invoices not issued yet, and on its shipped lines, wherever
-       * they have none or the order's old one (`from`). An invoice of several orders keeps a PO in
-       * its header only while its goods share it, as when it was raised.
+       * Where they have none or the order's old one (`from`). An invoice of several orders keeps a
+       * PO in its header only while its goods share it, as when it was raised.
        */
       const invoicePo = Effect.fn("SalesOrderRepo.invoicePo")(function* (
         orderNo: number,
@@ -1415,16 +1332,12 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         `;
       });
 
-      /**
-       * Locks an order's lines, then the order: the order a line's own changes take them in, so
-       * nothing amends, cancels or swaps a line meanwhile.
-       */
+      /** Lines before order: the order a line's own changes lock them in. */
       const lockWithLines = Effect.fn("SalesOrderRepo.lockWithLines")(function* (orderNo: number) {
         yield* amendments.lockOrderLines(orderNo);
         return yield* lockOrder(orderNo);
       });
 
-      /** The first invoice billing any of an order. */
       const billedOn = (orderNo: number) =>
         sql<{ invoiceNo: number }>`
           SELECT i.invoice_no AS "invoiceNo" FROM invoices i
@@ -1438,7 +1351,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           Effect.orDie,
         );
 
-      /** Takes back the prices still awaiting approval on `lines`, a list or select of line ids. */
       const withdrawAsked = Effect.fn("SalesOrderRepo.withdrawAsked")(function* (
         lines: Statement.Fragment,
       ) {
@@ -1450,15 +1362,12 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * Puts an open line on the price on file for the customer, date and address given, its
-       * minimum accepted. A line nothing on file prices keeps its price: as a `typed` one, or as
-       * it is (`leave`). Nobody sees the price before a `typed` line takes it, so there only one
-       * quoted for the quantity counts.
+       * A line nothing on file prices keeps its price: as a `typed` one, or as it is (`leave`).
+       * Nobody sees the price a `typed` line takes, so only one quoted for the quantity counts.
        */
       const repriceLine = Effect.fn("SalesOrderRepo.repriceLine")(function* (
         line: PricedLine & { readonly woNo: number | null },
         to: {
-          /** What the whole order takes of the item: its lines share a break. */
           readonly orderQuantity: number;
           readonly customerCode: string;
           readonly asOf: string;
@@ -1477,11 +1386,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         });
       });
 
-      /**
-       * The open lines of an order whose date moves to `orderDate` take the prices on file then.
-       * A price typed, rolled back or waiting for approval was agreed for the order and stays, and
-       * so does a lot price.
-       */
+      /** A price typed, rolled back, waiting or for a lot was agreed for the order, and stays. */
       const repriceFor = Effect.fn("SalesOrderRepo.repriceFor")(function* (
         order: OrderHeader,
         orderDate: string,
@@ -1523,7 +1428,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         input: Sent["updateSalesOrder"],
       ) {
         const { orderNo } = input;
-        // A new date may re-price the lines, which are locked before their order.
         const order = yield* input.orderDate === undefined
           ? lockOrder(orderNo)
           : lockWithLines(orderNo);
@@ -1598,10 +1502,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       const lineState = (id: number, message: string) =>
         invalidState("SalesOrderLine", id, message);
 
-      /**
-       * The line's instructions to the floor print on its jobs' sheets: before they change, voids
-       * the copies printed without them, and tells Production.
-       */
+      /** Voids the job sheets printed without them, and tells Production. */
       const flagsToJobs = Effect.fn("SalesOrderRepo.flagsToJobs")(function* (
         lineId: number,
         to: Sent["updateOrderLine"],
@@ -1683,8 +1584,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
           yield* flagsToJobs(lineId, input);
           yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${lineId}`;
         }
-        // Quantity, due date and price are amendments: recorded, with the cost price
-        // following the quantity and the job following when nobody has started it.
         if (quantity !== undefined || dueOn !== undefined || price !== undefined) {
           yield* amendments
             .apply(lineId, {
@@ -1706,7 +1605,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return lineId;
       }, thenLine);
 
-      /** `cancelLine` in the caller's transaction. */
       const cancelLineIn = Effect.fn("SalesOrderRepo.cancelLineIn")(
         function* (
           lineId: number,
@@ -1735,7 +1633,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               `A supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
-          // An item bought in whole is cancelled on its PO with the line, when asked to.
           const linked = yield* linkedPurchaseLines(sql, {
             lineId,
             woNo: current.woNo,
@@ -1747,7 +1644,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             { sql, ledger, jobs, kits },
             { lineId, reason: "Order line cancelled", boardPo, madeStock },
           );
-          // The order closes once no line is open.
           yield* sql`
           UPDATE sales_orders so
           SET status = CASE WHEN EXISTS (SELECT 1 FROM sales_order_lines l
@@ -1783,7 +1679,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return lineId;
       }, thenLine);
 
-      /** Cancels every open line as `cancelLine` does, all or none. */
       const cancelOrder = Effect.fn("SalesOrderRepo.cancelOrder")(function* ({
         orderNo,
         ...choices
@@ -1799,7 +1694,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         WHERE order_no = ${orderNo} AND status = 'open' ORDER BY line_no
       `;
         for (const { id, lineNo } of open) {
-          // A refusal says which line stopped it: nothing is cancelled then.
           yield* cancelLineIn(id, choices).pipe(
             Effect.mapError((error) =>
               error._tag === "InvalidState"
@@ -1813,7 +1707,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return orderNo;
       }, thenOrder);
 
-      /** Moves an order nothing has shipped or been invoiced on to another customer. */
       const changeCustomer = Effect.fn("SalesOrderRepo.changeCustomer")(function* (
         input: Sent["changeOrderCustomer"],
       ) {
@@ -1898,7 +1791,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             updated_at = now()
         WHERE order_no = ${orderNo}
       `;
-        // The lines' own ship-tos are the old customer's addresses: they follow the order now.
+        // Their own ship-tos are the old customer's addresses.
         yield* sql`
         UPDATE sales_order_lines SET own_ship_to = false, delivery_address_id = NULL
         WHERE order_no = ${orderNo} AND own_ship_to
@@ -1908,11 +1801,9 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
         WHERE order_no = ${orderNo} AND revoked_at IS NULL
       `;
-        // A price asked for the old customer is not the new one's.
         yield* withdrawAsked(sql`SELECT id FROM sales_order_lines WHERE order_no = ${orderNo}`);
         for (const line of lines) {
-          // A typed price was agreed for this order. One on file was the old customer's: the
-          // line takes the new customer's, or keeps it as a typed price when they have none.
+          // One on file was the old customer's: theirs now, or a typed price when they have none.
           if (line.status !== "open" || line.priceSource === "manual") continue;
           yield* repriceLine(line, {
             orderQuantity: lines
@@ -1929,7 +1820,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return orderNo;
       }, thenOrder);
 
-      /** The customer's other orders with the same PO, newest first. */
       const withPo = Effect.fn("SalesOrderRepo.withPo")(function* (
         input: Sent["listOrdersWithPo"],
       ) {
@@ -1988,7 +1878,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return yield* saved(removed.orderNo);
       }, atomic(sql));
 
-      /** Sets or, with null, clears the order's price-dispute hold. */
       const setPriceHold = Effect.fn("SalesOrderRepo.setPriceHold")(function* (
         orderNo: number,
         reason: string | null,
@@ -2007,11 +1896,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return orderNo;
       }, thenOrder);
 
-      /**
-       * Puts the line on another item, in the caller's transaction: `changeItem` commits it,
-       * `previewItemChange` rolls it back. `priceMode` says what to do when the new item's price
-       * differs from the line's: keep the line's, apply the new one, or ask for it.
-       */
+      /** `changeItem` commits it, `previewItemChange` rolls it back. */
       const changeItemIn = Effect.fn("SalesOrderRepo.changeItemIn")(function* (
         input: Sent["previewOrderLineItemChange"],
         priceMode: "keep" | "apply" | "request",
@@ -2094,8 +1979,8 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
 
         const partId = yield* finishedPart(spec);
         yield* putLive(spec);
-        // The line keeps its price unless asked otherwise: it is what the customer agreed. Its
-        // cost follows the item. The new item's price is what order entry would give it.
+        // The customer agreed the line's price, so it stays unless asked; its cost follows the
+        // item.
         const costPrice = (yield* prices.cost(spec.specVersionId, old.quantity)) ?? 0;
         const orderQuantity = old.quantity + (yield* onOrder(current.orderNo, partId, lineId));
         const currency = currencyOf(old);
@@ -2116,7 +2001,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             : offered
               ? repriceNote(offered, orderQuantity)
               : `${to} has no price on file.`;
-        /** The new item's price, when it is another than the line's. */
         const repriced =
           offered !== null && Math.abs(offered.price - old.price) >= 0.00005 ? offered : null;
         const newPrice = repriced?.price ?? old.price;
@@ -2124,7 +2008,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         const { price: newPalletPrice } = yield* palletChargeIn(sql, spec.palletPrice, currency);
         const palletPriceDiffers = newPalletPrice !== old.palletPrice;
         const priceDiffers = repriced !== null || palletPriceDiffers;
-        // A price asked for the item the line was on no longer applies.
         yield* withdrawAsked(sql`${lineId}`);
         let taken: ItemChangePrice = "kept";
         let newPrices = {};
@@ -2149,8 +2032,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               from_part_no: was,
               to_part_id: partId,
               old_price: old.price,
-              // Only the price per pallet differs: approving leaves the unit price, and where
-              // it came from, as they are.
+              // Approving one that differs only per pallet leaves the unit price and its source.
               new_price: newPrice,
               price_source: offered?.source ?? "break",
               price_increase_id: offered?.increaseId ?? null,
@@ -2159,8 +2041,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             })}
           `.pipe(Effect.orDie);
         }
-        // A description that was the old item's own follows the item; one typed stays, and a
-        // blank one already prints the item's.
+        // A description that was the old item's own follows the item; one typed stays.
         const describedAsItem = old.description !== "" && old.description === old.partDescription;
         yield* sql`
           UPDATE sales_order_lines
@@ -2194,8 +2075,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
             FROM spec_versions ov, spec_versions nv
             WHERE ov.id = ${current.specVersionId ?? 0} AND nv.id = ${spec.specVersionId}
           `.pipe(Effect.orDie);
-          // Finished stock of the old item held for the job is not what the job now makes. Freed
-          // while the job is still the old item's: it is found by the job's item.
+          // Before the job moves: made stock is found by the job's item.
           yield* settleMadeStock(sql, ledger, {
             woNo: job.woNo,
             disposition: "stock",
@@ -2254,7 +2134,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         return { would, taken };
       });
 
-      /** With `mayChangePrice` (`prices.edit`), `useNewPrice` applies the price; else asks. */
       const changeItem = Effect.fn("SalesOrderRepo.changeItem")(function* (
         input: Sent["changeOrderLineItem"],
         mayChangePrice: boolean,
@@ -2270,12 +2149,9 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
       });
 
       /**
-       * `changeItem` done and rolled back: what it would refuse, what staff would need to check,
-       * and the prices and costs either side, exactly as the change would work them out.
-       *
        * It really writes, and only the transaction here undoes that: the call counts as a lookup
-       * (`READS_ON_WRITE_PERMISSION`), so `Authentication` opens none around it. Keep `atomic`
-       * and the `DryRun` failure that rolls it back, or a preview saves.
+       * (`READS_ON_WRITE_PERMISSION`), so `Authentication` opens none. Keep `atomic` and the
+       * `DryRun` failure, or a preview saves.
        */
       const previewItemChange = Effect.fn("SalesOrderRepo.previewItemChange")(function* (
         input: Sent["previewOrderLineItemChange"],
@@ -2340,9 +2216,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
               yield* references.check("chargeType", "charge_type", charge.chargeType);
             }
           }
-          // Charges bill with the order's despatches, and only a line that is still open and
-          // not make-only gets despatched and invoiced. Without one a new or changed charge
-          // would never be billed: it goes on a manual invoice instead.
+          // Charges bill with the order's despatches: with no line left to ship, one never would.
           const billable = yield* sql`
           SELECT EXISTS (SELECT 1 FROM sales_order_lines
                          WHERE order_no = ${orderNo} AND status = 'open'
@@ -2383,10 +2257,7 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         ),
       );
 
-      /**
-       * Open lines on an older version of their item than its latest approved or live one, and
-       * why any of them must stay (`OutdatedOrderLine`). `changeItem` has the last word.
-       */
+      /** `changeItem` has the last word on which may move. */
       const listOutdated = Effect.fn("SalesOrderRepo.listOutdated")(function* (
         input: Sent["listOutdatedOrderLines"],
       ) {
@@ -2449,10 +2320,6 @@ export class SalesOrderRepo extends Context.Service<SalesOrderRepo>()(
         });
       });
 
-      /**
-       * Approves or rejects a new item's price awaiting approval: approved, the line takes it
-       * (recorded as an amendment); rejected, it keeps its own.
-       */
       const decidePriceChange = Effect.fn("SalesOrderRepo.decidePriceChange")(function* (
         input: Sent["decideOrderLinePriceChange"],
       ) {

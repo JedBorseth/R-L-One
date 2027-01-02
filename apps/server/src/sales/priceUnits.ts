@@ -15,8 +15,8 @@ import { invalid } from "../shared/refusals.ts";
 import { rowsAs, rowsOf } from "../shared/rows.ts";
 
 /**
- * Price units on a line (docs/sales.md, "How a line is priced"): lines are kept per a number of
- * pieces, and a price typed per area, weight or pallet is converted on its way in.
+ * Lines are kept per a number of pieces; a price per area, weight or pallet is converted on its way
+ * in.
  */
 
 const readUnits = rowsOf({
@@ -43,7 +43,6 @@ const findUnit = (sql: SqlClient.SqlClient, code: string) =>
     ),
   );
 
-/** `code` when it counts pieces, else what `otherwise` says. */
 const pieceUnitOr = (
   sql: SqlClient.SqlClient,
   code: string,
@@ -54,20 +53,15 @@ const pieceUnitOr = (
     : findUnit(sql, code).pipe(Effect.map((unit) => (isPieceUnit(unit) ? code : otherwise(unit))));
 
 /**
- * The unit to bill a charge in. Its quantity is in its own unit, so one that measures is billed
- * each and comes to the same money: 3 pallets at $45, 2 tonnes at $100. One set up as a lot stays one.
+ * Its quantity is in its own unit, so one that measures is billed each and comes to the same money.
  */
 export const chargeUnit = (sql: SqlClient.SqlClient, code: string) =>
   pieceUnitOr(sql, code, (unit) => (unit.perValue === 0 ? "LOT" : "EAC"));
 
-/**
- * The unit to price an item in when asked for it per `code`. One that measures prices it per
- * 1,000 pieces, as a price typed per that unit becomes (`typedLinePrice`).
- */
+/** One that measures prices it per 1,000 pieces, as `typedLinePrice` does. */
 export const asPieceUnit = (sql: SqlClient.SqlClient, code: string) =>
   pieceUnitOr(sql, code, () => "THO");
 
-/** Refuses a unit that does not count pieces, for an item's price unit. */
 export const requirePieceUnit = Effect.fn("priceUnits.requirePieceUnit")(function* (
   sql: SqlClient.SqlClient,
   code: string,
@@ -78,11 +72,7 @@ export const requirePieceUnit = Effect.fn("priceUnits.requirePieceUnit")(functio
   );
 });
 
-/**
- * What one of a part comes to: a finished item from its version's blanks, board weight and
- * pallet quantity, a stock sheet from its size. A laminated item's weight is not known here:
- * its inner board is another material.
- */
+/** A laminated item's weight is not known here: its inner board is another material. */
 export const partMeasures = (sql: SqlClient.SqlClient, partId: number | null) =>
   partId === null
     ? Effect.succeed(NO_MEASURES)
@@ -97,9 +87,8 @@ export const partMeasures = (sql: SqlClient.SqlClient, partId: number | null) =>
       );
 
 /**
- * A typed price and its unit as the line keeps them (`linePriceFrom`). Refuses a unit whose
- * conversion is not on file, rather than bill it as pieces. `where` names the line in the
- * message ("Line 2"), `partNo` the item (null for a line without one).
+ * Refuses a unit whose conversion is not on file, rather than bill it as pieces. `where` names the
+ * line in the message.
  */
 export const typedLinePrice = Effect.fn("priceUnits.typedLinePrice")(function* (
   sql: SqlClient.SqlClient,

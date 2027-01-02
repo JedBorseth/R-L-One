@@ -22,10 +22,7 @@ import { firstId, pageOf } from "./sqlHelpers.ts";
 const readActivities = rowsAs(CustomerActivity);
 const readOwners = rowsOf({ customerCode: Schema.String });
 
-/**
- * The contact log of an account: one row per call, visit, email or meeting
- * (docs/departures.md, "Contact log").
- */
+/** The contact log of an account (docs/departures.md, "Contact log"). */
 export class ActivityRepo extends Context.Service<ActivityRepo>()("rl-one/ActivityRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

@@ -6,11 +6,9 @@ import { invalid } from "../shared/refusals.ts";
 import { rowsOf } from "../shared/rows.ts";
 
 /**
- * Selling in another currency (docs/sales.md, "Orders in US dollars"; gap 6.3). RL One's
- * prices, breaks and costs are in Canadian dollars. A customer on US dollars is ordered and
- * invoiced in US dollars: each order keeps its currency and the rate it was priced at, the
- * US$ selling divisor (quoting settings `usdSell`, set by hand on Setup) of the day it was
- * entered. Never the Bank of Canada rate (`fxUSDCAD`), which costs US$ board.
+ * Selling in another currency (docs/sales.md, "Orders in US dollars"). An order keeps the US$
+ * selling divisor (`usdSell`) of the day it was entered: never the Bank of Canada rate
+ * (`fxUSDCAD`), which costs US$ board.
  */
 
 export const HOME_CURRENCY = "CAD";
@@ -23,13 +21,11 @@ export interface SaleCurrency {
 
 export const HOME: SaleCurrency = { code: HOME_CURRENCY, rate: null };
 
-/** What an order, or a line read with its order, is priced in. */
 export const currencyOf = (order: {
   readonly currencyCode: string;
   readonly exchangeRate: number | null;
 }): SaleCurrency => ({ code: order.currencyCode, rate: order.exchangeRate });
 
-/** True when prices in Canadian dollars must be converted to price in `currency`. */
 export const isForeign = (
   currency: SaleCurrency | undefined,
 ): currency is SaleCurrency & { readonly rate: number } =>
@@ -47,11 +43,7 @@ const settingsNow = (sql: SqlClient.SqlClient) =>
 export const usdSellingNow = (sql: SqlClient.SqlClient) =>
   Effect.map(settingsNow(sql), ({ usdSell, usdPalletPrice }) => ({ usdSell, usdPalletPrice }));
 
-/**
- * The currency a new order (or a manual invoice with no order) for an account in
- * `currencyCode` is priced in, at today's rate. Only Canadian and US dollars are sold in: a
- * quote's only foreign price is in US dollars, and Setup has no selling rate for any other.
- */
+/** Only Canadian and US dollars are sold in: Setup has no selling rate for any other. */
 export const saleCurrencyFor = Effect.fn("saleCurrencyFor")(function* (
   sql: SqlClient.SqlClient,
   currencyCode: string,
@@ -71,10 +63,7 @@ export const saleCurrencyFor = Effect.fn("saleCurrencyFor")(function* (
   return { code: currencyCode, rate } satisfies SaleCurrency;
 });
 
-/**
- * What a manual invoice with no order is in: the account's currency, at today's selling rate
- * for US dollars. Any other currency takes its prices as they are, unconverted, as before.
- */
+/** For a manual invoice with no order. Any other currency takes its prices as they are. */
 export const accountCurrency = (sql: SqlClient.SqlClient, currencyCode: string) =>
   saleCurrencyFor(sql, currencyCode).pipe(
     Effect.catchTag("ValidationFailed", () =>
@@ -82,11 +71,7 @@ export const accountCurrency = (sql: SqlClient.SqlClient, currencyCode: string) 
     ),
   );
 
-/**
- * A Canadian dollar price per piece in the sale's currency: ÷ the rate, rounded as the
- * customer's copy of a quote rounds its US$ prices (3 decimals), so an
- * order from a quote is priced at the US$ figure the quote showed.
- */
+/** Rounded as the customer's copy of a quote rounds its US$ prices (3 decimals). */
 export const piecePriceIn = (cadPerPiece: number, currency: SaleCurrency | undefined) =>
   isForeign(currency) ? roundUnitPrice(cadPerPiece / currency.rate) : cadPerPiece;
 
@@ -95,9 +80,8 @@ export const amountIn = (cadAmount: number, currency: SaleCurrency | undefined) 
   isForeign(currency) ? Math.round((cadAmount / currency.rate) * 100) / 100 : cadAmount;
 
 /**
- * The price per pallet a line in `currency` starts from: the standard US$ one when the line is
- * in US dollars and Setup has one, else the item's Canadian price (`cadPrice`) converted. An
- * item with no pallet charge (null), or free pallets (0), keeps that.
+ * The standard US$ one if Setup has one, else `cadPrice` converted. None (null) or free (0) stays
+ * so.
  */
 export const palletChargeIn = Effect.fn("palletChargeIn")(function* (
   sql: SqlClient.SqlClient,
@@ -114,7 +98,6 @@ export const palletChargeIn = Effect.fn("palletChargeIn")(function* (
 
 const readOrderCurrency = rowsOf({ code: Schema.String, rate: Schema.NullOr(Schema.Number) });
 
-/** The currency and rate an order was entered in. */
 export const orderCurrency = (sql: SqlClient.SqlClient, orderNo: number) =>
   sql`
     SELECT currency_code AS code, exchange_rate::float8 AS rate

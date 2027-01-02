@@ -26,7 +26,6 @@ const HeadRow = Complaint.mapFields(({ links, ...rest }) => rest);
 const readHeads = rowsAs(HeadRow);
 const readLinks = rowsOf({ ...ComplaintLink.fields, complaintId: Schema.Int });
 
-/** What a complaint is about, as checks and saves need it. */
 const AboutRow = Schema.Struct({
   customerCode: Schema.String,
   orderNo: Schema.NullOr(Schema.Int),
@@ -58,10 +57,7 @@ const LINKS: Record<
   despatch: { entity: "Despatch", name: "BOL", column: "despatch_no" },
 };
 
-/**
- * Complaints and what is linked to them (domain Complaint.ts). A complaint only points at the
- * return, redo order or job and credit note: it changes none of them.
- */
+/** A complaint only points at what is linked to it: it changes none of them. */
 export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
   "rl-one/complaints/ComplaintRepo",
   {
@@ -82,7 +78,6 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
         JOIN reference_codes rc ON rc.kind = 'complaint_reason' AND rc.code = k.reason_code
       `;
 
-      /** Each complaint with its links, and the credit notes of its linked returns. */
       const withLinks = Effect.fnUntraced(function* (heads: ReadonlyArray<typeof HeadRow.Type>) {
         if (heads.length === 0) return [];
         const ids = sql.in(heads.map((h) => h.complaintNo));
@@ -175,7 +170,6 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
         return found;
       });
 
-      /** The record `kind` and `no` name, belonging to `customerCode`. */
       const target = Effect.fn("ComplaintRepo.target")(function* (
         kind: keyof typeof LINKS,
         no: number,
@@ -213,7 +207,6 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
         return row;
       });
 
-      /** Refuses an order or BOL that is not the customer's, or a BOL that didn't ship the order. */
       const checkAbout = Effect.fn("ComplaintRepo.checkAbout")(function* (about: About) {
         const { customerCode, orderNo, despatchNo } = about;
         if (orderNo !== null) yield* target("order", orderNo, customerCode);
@@ -234,7 +227,7 @@ export class ComplaintRepo extends Context.Service<ComplaintRepo>()(
           ? Effect.fail(invalid("The complaint date can't be in the future"))
           : Effect.void;
 
-      /** Links a record to a complaint `about` something. Linking it again changes nothing. */
+      /** Linking it again changes nothing. */
       const addLink = Effect.fn("ComplaintRepo.addLink")(function* (
         { complaintNo, kind, no }: LinkComplaintInput,
         about: About,

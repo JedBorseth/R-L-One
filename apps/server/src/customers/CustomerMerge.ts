@@ -15,9 +15,8 @@ import { atomic, rowAs, rowsAs, rowsOf } from "../shared/rows.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 
 /**
- * Tables whose rows go to the surviving account as they are, by the column naming the customer.
- * `customer-merge.test.ts` ("deals with every table that names a customer") fails when a table that names
- * one is in neither this list nor `HANDLED`.
+ * Rows that go to the surviving account as they are. `customer-merge.test.ts` fails when a table
+ * that names a customer is in neither this list nor `HANDLED`.
  */
 export const MOVED_TABLES = [
   "attachments",
@@ -46,10 +45,7 @@ export const MOVED_TABLES = [
   "stocktakes",
 ] as const;
 
-/**
- * Tables that name a customer and are dealt with on their own below. `spec_events` stays: it is
- * the log of which account an item was on. `customers` is `merged_into_code` itself.
- */
+/** Dealt with on their own below. `spec_events` stays: it logs which account an item was on. */
 export const HANDLED = [
   "board_supplier_rules",
   "customer_prices",
@@ -70,7 +66,6 @@ const AccountRow = Schema.Struct({
   mergedInto: Schema.NullOr(Schema.String),
   taxCode: Schema.NullOr(Schema.String),
   itemPrefix: Schema.NullOr(Schema.String),
-  /** Its own address as one comparable text; "" for none. */
   address: Schema.String,
 });
 type AccountRow = typeof AccountRow.Type;
@@ -79,7 +74,6 @@ const readCounts = rowsAs(CustomerMergePreview.fields.moves.value);
 const readKept = rowAs(Schema.Struct({ count: Schema.Int }));
 const readIds = rowsOf({ id: Schema.Int });
 
-/** Why `from` can't be merged into `into`; empty when it can. */
 const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> =>
   [
     from.mergedInto && `${from.code} was already merged into ${from.mergedInto}`,
@@ -98,9 +92,8 @@ const refusals = (from: AccountRow, into: AccountRow): ReadonlyArray<string> =>
   ].filter((why): why is string => Boolean(why));
 
 /**
- * Merges a duplicate customer into the account that stays (docs/departures.md, "Duplicate
- * customers are merged"): every record moves in one transaction, and the duplicate stays on
- * file, inactive, saying where its records went. The survivor's own details stand.
+ * Merges a duplicate customer into the account that stays (docs/departures.md, "Duplicate customers
+ * are merged"). The duplicate stays on file, saying where its records went.
  */
 export class CustomerMerge extends Context.Service<CustomerMerge>()(
   "rl-one/customers/CustomerMerge",
@@ -111,7 +104,6 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
 
       const refuse = (key: string, message: string) => invalidState("Customer", key, message);
 
-      /** Both accounts, held until the transaction ends with `lock`. */
       const load = Effect.fn("CustomerMerge.load")(function* (
         { code, intoCode }: MergeCustomersInput,
         lock: boolean,
@@ -138,8 +130,8 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
       });
 
       /**
-       * The duplicate's prices that stay behind: for a part the survivor already prices itself.
-       * A price for one delivery address moves with its address, so it never clashes.
+       * The survivor already prices the part. A price for one delivery address moves with its
+       * address, so it never clashes.
        */
       const clashing = (from: string, into: string) => sql`
         cp.customer_code = ${from} AND cp.delivery_address_id IS NULL
@@ -183,9 +175,8 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
       });
 
       /**
-       * The duplicate's delivery addresses under the survivor's next numbers, none of them its
-       * default, and its own address as one more when the survivor's is different. An order, BOL
-       * or invoice with no delivery address went to the account's own, so it keeps going there.
+       * Under the survivor's next numbers, with the duplicate's own address as one more when it
+       * differs: an order, BOL or invoice with no delivery address keeps going there.
        */
       const moveAddresses = Effect.fn("CustomerMerge.moveAddresses")(function* (
         from: AccountRow,
@@ -195,8 +186,7 @@ export class CustomerMerge extends Context.Service<CustomerMerge>()(
           SELECT id FROM delivery_addresses
           WHERE customer_code = ${from.code} AND is_default AND active LIMIT 1
         `.pipe(readIds);
-        // Goods shipped there are still taxed as they were: an address taxed by its province
-        // still is, under either account.
+        // Goods shipped there are still taxed as they were.
         const keepsTax = from.taxCode !== null && from.taxCode !== into.taxCode;
         const last = sql`(SELECT coalesce(max(number), 0) FROM delivery_addresses
                           WHERE customer_code = ${into.code})`;

@@ -78,7 +78,6 @@ const readSpecs = rowsOf({
   partId: Schema.NullOr(Schema.Int),
   hasPriceList: Schema.Boolean,
   asOf: Schema.String,
-  /** The currency of `customerCode`'s account. */
   accountCurrency: Schema.String,
   /** The item's price per pallet, in Canadian dollars. */
   palletPriceCad: Schema.NullOr(Schema.Number),
@@ -86,11 +85,9 @@ const readSpecs = rowsOf({
 });
 const readJobs = rowsOf({ lineId: Schema.Int, woNo: Schema.Int });
 
-/** Line `line` of the order as entered, from 1, and why it stopped the order. */
 const refuse = (line: number, reason: OrderLineRefused["reason"], message: string) =>
   new OrderLineRefused({ line, reason, message });
 
-/** What a step of the order refused, in words. */
 const inWords = (
   error: NotFound | UnknownReference | InvalidState | ValidationFailed | BelowMinimumOrderValue,
 ) =>
@@ -127,11 +124,7 @@ const asOption = (pricing: LinePricing): LinePriceOption =>
     toCome: pricing.toCome,
   });
 
-/**
- * Entering an order as a whole (docs/sales.md, "Order entry"): what the customer can order,
- * what a line would cost before it is saved, and the save itself, where the order, every line
- * with its job, the call-off schedules and the charges go in together or not at all.
- */
+/** The order, its lines and jobs, call-offs and charges are saved together or not at all. */
 export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/OrderEntry", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -146,11 +139,7 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
     const boughtIn = yield* BoughtInPurchasing;
     const references = yield* References;
 
-    /**
-     * What an entered line is priced in: its saved order's currency and rate, else what a
-     * new order for the account would take today. An account in a currency RL One does not
-     * sell in is refused when ordered.
-     */
+    /** The saved order's, else what a new order for the account would take today. */
     const entryCurrency = (orderNo: number | undefined, accountCurrency: string) =>
       orderNo === undefined
         ? saleCurrencyFor(sql, accountCurrency).pipe(
@@ -175,8 +164,8 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
                  OR EXISTS (SELECT 1 FROM customer_prices cp
                             WHERE cp.part_id = p.id AND cp.customer_part_no ILIKE ${like}))`,
       );
-      // The newest version that can be ordered, so a version being reworked does not stop
-      // the approved one before it.
+      // The newest that can be ordered: one being reworked does not stop the approved one before
+      // it.
       const { items } = yield* sql`
           WITH item AS (
             SELECT v.id AS version_id, s.id AS spec_id, s.item_no AS "specNo",
@@ -237,8 +226,8 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
                         "x.quantity",
                       )} AS breaks,
                       ${jsonRows(
-                        // A won quote's one-time charges, until an order has been raised.
-                        // Never a stock item's: its quote was the house account's.
+                        // Until an order has been raised. Never a stock item's: its quote was the
+                        // house account's.
                         `SELECT ch.id, ch.description, NULL AS "chargeType", ch.price::float8 AS value, ch.amounts
                          FROM spec_charges ch
                          WHERE ch.spec_version_id = i.version_id AND ch.unit_code = 'LOT'
@@ -288,11 +277,7 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
       );
     });
 
-    /**
-     * The spec version a line names, with whose prices apply, its part and the date it is
-     * priced on. Prices are the spec's customer's, or for a stock item (a house account
-     * item) those of `orderedBy`, the customer ordering it.
-     */
+    /** Priced as the spec's customer, or as `orderedBy` for a stock item (a house account item). */
     const specOf = Effect.fn("OrderEntry.specOf")(function* (
       specNo: string,
       versionNo: number | undefined,
@@ -326,7 +311,6 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
         `.pipe(readSpecs, oneOr(notFound("Spec", key)));
     });
 
-    /** How many of an item a saved order's lines take already, by its spec version. */
     const onOrder = (orderNo: number) =>
       sql<{ specVersionId: number; partId: number; quantity: number }>`
           SELECT p.spec_version_id AS "specVersionId", p.id AS "partId",
@@ -421,8 +405,8 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
     });
 
     /**
-     * The price a line is saved at. The price staff saw is kept whatever has changed since;
-     * when it is one on file the line takes that source and the increase it carries.
+     * The price staff saw is kept whatever has changed since; one on file brings its source and
+     * increase.
      */
     const choosePrice = Effect.fn("OrderEntry.choosePrice")(function* (
       line: NewOrderLineInput,
@@ -466,9 +450,8 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
     });
 
     /**
-     * How many of its item the order will take, for each of `lines`: with the other lines
-     * entered with it and those already on the order. One whose item is not found counts by
-     * itself: placing it says so.
+     * With the other lines and those already on the order. An item not found counts by itself:
+     * placing it says so.
      */
     const orderQuantities = Effect.fn("OrderEntry.orderQuantities")(function* (
       orderNo: number,
@@ -492,7 +475,6 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
       });
     });
 
-    /** Place every line, its schedule and the charges on an open order, in order. */
     const place = Effect.fn("OrderEntry.place")(function* (
       order: OrderHeader,
       lines: ReadonlyArray<NewOrderLineInput>,
@@ -536,11 +518,8 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
     });
 
     /**
-     * What the lines ask to be bought with the order, inside its transaction: each job's
-     * board required date, the jobs' board PO (OrderlineBOX's Create Order board section, one
-     * PO per supplier as Board to order raises them) and bought-in lines' supplier POs
-     * (PCKt001ebp), and the jobs sent for a board decision. The caller checks
-     * `purchasing.edit` for what is bought.
+     * Board POs are one per supplier, as Board to order raises them. The caller checks
+     * `purchasing.edit`.
      */
     const purchase = Effect.fn("OrderEntry.purchase")(function* (
       lines: ReadonlyArray<NewOrderLineInput>,
@@ -564,7 +543,6 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
           `.pipe(Effect.orDie);
       }
 
-      // Jobs sent to whoever decides where their board comes from, instead of ordered now.
       for (const { at, lineId, woNo: lineJob, ...line } of placed) {
         if (!line.sendForBoardDecision) continue;
         if (line.orderBoard) {
@@ -582,7 +560,6 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
             ORDER BY wo_no
           `.pipe(readJobs);
         for (const { woNo } of made) {
-          // On stock board: nothing to decide.
           if ((yield* board.forDecision(woNo)) === null) continue;
           yield* decisions
             .send({ woNo })
@@ -596,8 +573,7 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
       if (boardJobs.length > 0) {
         const proposals = yield* board.forJobs(boardJobs.map((j) => j.woNo));
         const confirmed: Array<ConfirmedBoardLine> = [];
-        // Each of the job's components short of board (a spec's second component has its own
-        // sheet); none when bought in, on stock board, a kit, or its board already covered.
+        // None when bought in, on stock board, a kit, or already covered.
         const toOrder = boardJobs.flatMap(({ at, woNo }) =>
           proposals.filter((p) => p.worksOrderNo === woNo).map((p) => ({ ...p, at, woNo })),
         );
@@ -669,7 +645,6 @@ export class OrderEntry extends Context.Service<OrderEntry>()("rl-one/sales/Orde
       }
     });
 
-    /** The PO numbers too, when a line's board or goods are bought with the order. */
     const buying = (lines: ReadonlyArray<NewOrderLineInput>) =>
       lines.some((line) => line.orderBoard || line.buy !== undefined)
         ? (["purchase"] as const)

@@ -25,10 +25,7 @@ import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
 const readTasks = rowsAs(CrmTask);
 const readSpecs = rowsOf({ id: Schema.Int, customerCode: Schema.String });
 
-/**
- * CRM follow-up tasks on an account or one of its specs. Completed tasks are read-only. A
- * task given to someone other than the person saving it notifies them (`TaskNotices`).
- */
+/** CRM follow-up tasks. One given to somebody else notifies them (`TaskNotices`). */
 export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -56,7 +53,6 @@ export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskR
       sql`${select} WHERE t.id = ${id}`.pipe(readTasks, oneOr(notFound("CrmTask", id)));
     const saved = (id: number) => Effect.orDie(get(id));
 
-    /** An open task, locked until the transaction ends; a completed one is read-only. */
     const lockOpen = Effect.fn("CrmTaskRepo.lockOpen")(function* (id: number) {
       yield* sql`SELECT id FROM crm_tasks WHERE id = ${id} FOR UPDATE`.pipe(Effect.orDie);
       const task = yield* get(id);
@@ -155,7 +151,6 @@ export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskR
       });
     }, atomic(sql));
 
-    /** Deletes an open task that is not a quote's follow-up; its notifications go with it. */
     const remove = Effect.fn("CrmTaskRepo.remove")(function* (id: number) {
       const task = yield* lockOpen(id);
       if (task.quoteNo !== null) {
@@ -169,9 +164,8 @@ export class CrmTaskRepo extends Context.Service<CrmTaskRepo>()("rl-one/CrmTaskR
     }, atomic(sql));
 
     /**
-     * Gives the account's rep its open quote follow-ups, and the other open tasks on it that
-     * whoever is `oldRepCode` holds. Joins the caller's transaction, once the account has its
-     * new rep. Refused when nobody who can sign in is that rep.
+     * Its open quote follow-ups, and what `oldRepCode` holds. Joins the caller's transaction, once
+     * the account has its new rep.
      */
     const moveToRep = Effect.fn("CrmTaskRepo.moveToRep")(function* (
       customerCode: string,

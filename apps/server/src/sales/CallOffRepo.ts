@@ -11,16 +11,12 @@ import { invalid, invalidState, notFound } from "../shared/refusals.ts";
 import { atomic, rowsOf } from "../shared/rows.ts";
 import { touchOrder } from "./lineSaves.ts";
 
-/**
- * What has been despatched against call-off `co`: its despatch lines on despatch notes that
- * are not cancelled. A cancelled despatch gives its quantity back to the instalment.
- */
+/** What `co`'s BOLs have despatched: a cancelled one gives its quantity back to the instalment. */
 export const CALL_OFF_DESPATCHED = `
   (SELECT coalesce(sum(dl.quantity), 0) FROM despatch_lines dl
    JOIN despatch_notes dn ON dn.despatch_no = dl.despatch_no
    WHERE dl.call_off_id = co.id AND dn.status <> 'cancelled')`;
 
-/** The instalments of order line `l`, as `CallOff` rows. */
 const CALL_OFF_SELECT = `
   SELECT co.id, co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
          co.reference, d.qty::float8 AS "despatchedQty",
@@ -31,7 +27,6 @@ const CALL_OFF_SELECT = `
   CROSS JOIN LATERAL (SELECT ${CALL_OFF_DESPATCHED} AS qty) d
   WHERE co.sales_order_line_id = l.id`;
 
-/** An order line `l` with its call-off schedule and balances. */
 const SCHEDULE_SELECT = `
   SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
          coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -66,11 +61,7 @@ const readExisting = rowsOf(Struct.omit(CallOff.fields, ["outstandingQty", "stat
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 const cents = (value: number) => Math.round(value * 100);
 
-/**
- * Call-off schedules (go-live questionnaire S6, 2026-12-14): the planned instalments of an
- * order line. The line's works order makes the whole quantity; each instalment is a delivery
- * date and quantity that the despatch due list shows on its date and a despatch delivers.
- */
+/** The planned instalments of an order line. Its works order makes the whole quantity. */
 export class CallOffRepo extends Context.Service<CallOffRepo>()("rl-one/sales/CallOffRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

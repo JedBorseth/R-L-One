@@ -23,10 +23,7 @@ import {
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactLastOrder } from "./lastOrder.ts";
 
-/**
- * A `Row` as a user may see it: each permission they lack puts its fields in place of the row's,
- * in the order given.
- */
+/** Each permission `user` lacks puts its fields in place of the row's, in the order given. */
 const without =
   <A extends object>(
     Row: new (fields: A) => A,
@@ -41,7 +38,6 @@ const without =
     return seen === row ? row : new Row(seen);
   };
 
-/** A price hold without what is in dispute for staff without `prices.view`. */
 export const redactHold = (user: StaffUser, hold: PriceHold | null): PriceHold | null =>
   hold === null || user.can("prices.view") ? hold : { ...hold, reason: "" };
 
@@ -106,7 +102,6 @@ export const redactAmendmentPreview = without(OrderLineAmendmentPreview, {
   "costs.view": { costPrice: null, newCostPrice: null },
 });
 
-/** What a customer can order, without break prices and quoted charges. */
 export const redactOrderItem = without(OrderItem, {
   "prices.view": ({ breaks }) => ({
     breaks: breaks.map((b) => new OrderItemBreak({ ...b, price: null, minOrderValue: null })),
@@ -146,10 +141,7 @@ export const redactLinePreview = without(OrderLinePreview, {
   }),
 });
 
-/**
- * An order as `user` may see it: line and charge money as above, and without `contacts.view`
- * no phone numbers or emails in its instructions and no cash-account flag (a payment term).
- */
+/** Without `contacts.view`, no phone numbers or emails in its instructions and no payment terms. */
 export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
   new SalesOrder({
     ...order,
@@ -185,7 +177,6 @@ export const redactLineCreated = (
   new SalesOrderLineCreated({ order: redactOrder(user, order), line: redactOrderLine(user, line) });
 
 type AckChanges = OrderAcknowledgement["changes"];
-/** That something changed, without from what to what. */
 const unsaid = (changes: AckChanges, hide: (change: AckChanges[number]) => boolean) =>
   changes.map((c) => (hide(c) ? { ...c, from: null, to: null } : c));
 

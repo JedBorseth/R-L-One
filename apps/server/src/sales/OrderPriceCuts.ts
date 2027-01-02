@@ -16,18 +16,15 @@ import { invalid } from "../shared/refusals.ts";
 import { isForeign, type SaleCurrency } from "./currency.ts";
 import { type LinePricing, OrderPricing } from "./OrderPricing.ts";
 
-/** A line's typed price beside the one on file. */
 interface TypedPrice {
   readonly specVersionId: number | null;
   readonly quantity: number;
   readonly priceUnitCode: string;
   readonly currency: SaleCurrency;
   readonly pricing: LinePricing;
-  /** The quoted break or the customer's price for the quantity; null when nothing prices it. */
   readonly onFile: number | null;
 }
 
-/** A price typed below the one on file. */
 export interface PriceCut {
   readonly from: number;
   readonly price: number;
@@ -35,11 +32,7 @@ export interface PriceCut {
   readonly needsApproval: string | null;
 }
 
-/**
- * Order line prices typed below the quoted or approved price (docs/sales.md, "A price below the
- * quoted one"): they take a reason, the people who approve quotes are told, and one under the
- * minimum margin waits for one of them, as a quote at that price would.
- */
+/** Prices typed below the one on file (docs/sales.md, "A price below the quoted one"). */
 export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
   "rl-one/sales/OrderPriceCuts",
   {
@@ -48,7 +41,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
       const prices = yield* OrderPricing;
       const notifications = yield* NotificationRepo;
 
-      /** Why a price this low goes to an approver, or null when it may be taken. */
       const approvalReason = Effect.fn("OrderPriceCuts.approvalReason")(function* (
         typed: TypedPrice,
         rules: ApprovalRules,
@@ -72,7 +64,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
           : null;
       });
 
-      /** The cut a typed price makes, for the signed-in user; null when it is none. */
       const judge = Effect.fn("OrderPriceCuts.judge")(function* (typed: TypedPrice) {
         const { pricing, onFile } = typed;
         // A price on file, a lower quantity's or the customer's list, was agreed.
@@ -85,7 +76,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         } satisfies PriceCut;
       });
 
-      /** The reason given for a cut; refused without one. */
       const reasonFor = (reason: string | undefined) => {
         const given = reason?.trim();
         return given
@@ -97,7 +87,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
             );
       };
 
-      /** Tells those of `people` who may open order `orderNo`, from the signed-in user. */
       const tell = Effect.fn("OrderPriceCuts.tell")(function* (
         orderNo: number,
         people: ReadonlyArray<StaffRow>,
@@ -135,10 +124,7 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         `.pipe(Effect.orDie);
       });
 
-      /**
-       * Keeps a line's cut with its reason, in the caller's transaction, and tells the people who
-       * approve quotes. One that needs approval waits, in place of any other the line had waiting.
-       */
+      /** In the caller's transaction. One that needs approval replaces any the line had waiting. */
       const record = Effect.fn("OrderPriceCuts.record")(function* (
         lineId: number,
         cut: PriceCut,
@@ -189,7 +175,6 @@ export class OrderPriceCuts extends Context.Service<OrderPriceCuts>()(
         );
       });
 
-      /** Tells whoever asked for a cut what became of it. */
       const answered = Effect.fn("OrderPriceCuts.answered")(function* (
         line: { readonly orderNo: number; readonly lineNo: number },
         askedBy: string | null,

@@ -53,10 +53,7 @@ export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provide(JobFactory.layer),
 );
 
-/**
- * A below-minimum refusal without its values for staff without `prices.view`: they learn
- * the line is too small without the minimum or the line's worth.
- */
+/** Staff without `prices.view` learn the line is too small, not the minimum or its worth. */
 const hideMinimum = <E>(user: StaffUser, error: E): E => {
   if (user.can("prices.view")) return error;
   if (error instanceof OrderLineRefused && error.reason === "BelowMinimumOrderValue") {
@@ -76,7 +73,6 @@ const hideMinimum = <E>(user: StaffUser, error: E): E => {
     : error;
 };
 
-/** `shownBy`, with a refusal's values blanked too. */
 const visible =
   <A>(redact: (user: StaffUser, a: A) => A) =>
   <E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -92,7 +88,6 @@ const each =
   (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
     rows.map((row) => redact(user, row));
 
-/** `each` over the rows of one page of a paged list. */
 const eachRow =
   <A>(redact: (user: StaffUser, a: A) => A) =>
   <P extends { readonly rows: ReadonlyArray<A> }>(user: StaffUser, page: P): P => ({
@@ -116,8 +111,7 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         Effect.map(([line]) => line?.orderNo ?? null),
       );
     /**
-     * Whoever enters orders prices their lines, on amending as at entry (docs/departures.md,
-     * "One rule for pricing an order line"); a line whose new item's price awaits approval takes
+     * Whoever enters orders prices their lines. While a new item's price awaits approval, only
      * someone who could approve it.
      */
     const mayPrice = Effect.fn("SalesOrderHandlers.mayPrice")(function* (lineId: number) {
@@ -216,7 +210,6 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
   }),
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));
 
-/** Requires what `SalesOrderLive` and `CallOffRepo` do. */
 export const OrderEntryLive = OrderEntry.layer.pipe(
   Layer.provide(
     Layer.mergeAll(BoardDecisions.layer, BoughtInPurchasing.layer).pipe(
@@ -228,10 +221,7 @@ export const OrderEntryLive = OrderEntry.layer.pipe(
   ),
 );
 
-/**
- * Rolling a price increase back, or setting a price per pallet, while entering a line needs
- * `prices.edit`, as later does; buying board or a bought-in line with the order needs `purchasing.edit`.
- */
+/** The same permissions doing these later takes. */
 const mayEnter = Effect.fn("OrderEntry.mayEnter")(function* (
   lines: ReadonlyArray<NewOrderLineInput>,
 ) {

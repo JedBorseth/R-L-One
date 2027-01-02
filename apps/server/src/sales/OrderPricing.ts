@@ -34,15 +34,9 @@ const pricedRow = {
   addressId: Schema.NullOr(Schema.Int),
   addressNumber: Schema.NullOr(Schema.Int),
   addressName: Schema.NullOr(Schema.String),
-  /**
-   * The currency the prices are in: a break's is always CAD, a band's its price list's. A
-   * Canadian dollar row priced for a sale in another currency comes back converted, in it.
-   */
+  /** A break's is always CAD, a band's its price list's. */
   currencyCode: Schema.String,
-  /**
-   * A band of the list the item's first order started, which nobody has set since: what was
-   * paid once, not a price agreed for every quantity.
-   */
+  /** The list the item's first order started: what was paid once, not agreed for every quantity. */
   startedByOrder: Schema.Boolean,
 };
 const readPriced = rowsOf(pricedRow);
@@ -57,7 +51,6 @@ const readNumbers = rowsOf({ value: Schema.NullOr(Schema.Number) });
 const numberOf = <E, R>(query: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   Effect.map(readNumbers(query), ([row]) => row?.value ?? null);
 
-/** How a line is priced: the price, where it came from and the increase it carries. */
 export interface LinePricing {
   readonly price: number;
   readonly source: PriceSource;
@@ -72,7 +65,6 @@ export interface LinePricing {
 /** A typed price to 3 decimals, as staff enter them. */
 export const samePrice = (a: number, b: number) => roundLinePrice(a) === roundLinePrice(b);
 
-/** A price that is on file: a break of the spec or a band of a price list. */
 export interface PriceOnFile extends LinePricing {
   readonly source: "break" | "band";
   readonly row: PricedRow;
@@ -87,34 +79,23 @@ export const manualPrice = (price: number): LinePricing => ({
   row: null,
 });
 
-/** Which of an item's breaks to look for, against a quantity. */
 type BreakMatch = "exact" | "atOrBelow" | "above";
 type BandMatch = "at" | "above" | "started";
 
 const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
 /**
- * Breaks and bands hold a price per piece, whatever the spec's price unit (`setQtyBreaks`
- * works it out as cost per 1,000 / 1,000 x markup); an order or invoice line holds its price
- * per its price unit. `per` is the unit's `perValue`: 1 each, 100 per hundred, 1,000 per
- * thousand, and 0 for a lot, whose price is the whole quantity's: a sum of money, so to the
- * cent. Any other is to 3 decimals.
+ * Breaks and bands are per piece, a line's price per its unit. `per` is 1, 100, 1,000, or 0 for a
+ * lot: the whole quantity's price, so to the cent.
  */
 export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
   per === 0 ? roundTo(perPiece * quantity, 2) : roundTo(perPiece * per, 3);
 
-/**
- * A line's price per its unit back to a price per piece, for a price list: to 8 decimals, as
- * the list keeps it, so that `toUnitPrice` gives a repeat order the same price again.
- */
+/** To 8 decimals, as a price list keeps it, so `toUnitPrice` gives a repeat the same price. */
 export const toPiecePrice = (price: number, per: number, quantity: number) =>
   roundTo(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per, 8);
 
-/**
- * A row in the sale's currency: as it is when already in it (or for a Canadian dollar sale,
- * which takes every row as it is, as before orders had a currency), each price ÷ the rate
- * when in Canadian dollars, else null (a price list in a third currency prices nothing).
- */
+/** Null for a price list in a third currency. A Canadian dollar sale takes every row as it is. */
 const inCurrency = (row: PricedRow, currency: SaleCurrency | undefined): PricedRow | null => {
   if (!isForeign(currency) || row.currencyCode === currency.code) return row;
   if (row.currencyCode !== "CAD") return null;
@@ -152,7 +133,6 @@ const pricedFrom = (
   };
 };
 
-/** What break or band `b` was at on `d.on_date` (`PricedRow`), by its `price_on` key. */
 const PRICED_COLUMNS = (target: "spec_break" | "customer_band", key: string, sub: string) => `
   p.price::float8 AS price, p.increase_id AS "increaseId",
   (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
@@ -161,7 +141,6 @@ const PRICED_COLUMNS = (target: "spec_break" | "customer_band", key: string, sub
 const PRICED_ON = (target: "spec_break" | "customer_band", key: string, sub: string) =>
   `CROSS JOIN LATERAL price_on('${target}', ${key}, ${sub}, b.price_each, d.on_date) p`;
 
-/** Whose price, for how many, and as of when. */
 export interface PriceQuery {
   /** Null for a part without a spec: only the customer's bands price it. */
   readonly specVersionId: number | null;
@@ -169,47 +148,33 @@ export interface PriceQuery {
   /** Null before the spec version's first order, when it has no part or price list. */
   readonly partId: number | null;
   readonly quantity: number;
-  /**
-   * How many of the part the order takes on all its lines, this one included: lines for one item
-   * share its break (docs/departures.md, "A price break is set by the item's whole quantity on
-   * the order"). Left out, the line's own quantity.
-   */
+  /** Lines for one item share its break. Left out, the line's own quantity. */
   readonly orderQuantity?: number;
   /** The order's or invoice's date; null for today. */
   readonly asOf: string | null;
   readonly deliveryAddressId: number | null;
-  /** The line's price unit: the price comes back per this unit. */
   readonly priceUnitCode: string;
-  /**
-   * The currency to price in and its rate: the order's, else the customer's at today's
-   * rate. Omitted (or CAD) prices as before currencies: every break and band as it is.
-   */
+  /** Omitted (or CAD) takes every break and band as it is. */
   readonly currency?: SaleCurrency;
-  /**
-   * Only a price quoted for the quantity: null rather than the nearest break's when nothing
-   * prices it. For a screen that can't say beside the price that it is another quantity's.
-   */
+  /** For a screen that can't say beside the price that it is another quantity's. */
   readonly quotedOnly?: boolean;
 }
 
 /**
- * The price of a part for a customer, worked out one way everywhere: order entry, its
- * preview, line amendments and manual invoices (docs/sales.md, "How a line is priced"). Also
- * the minimum order value and cost of a quantity.
+ * The price of a part for a customer, worked out one way everywhere (docs/sales.md, "How a line is
+ * priced").
  */
 export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/OrderPricing", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    /** How many one price covers (`unit_per`); an unknown unit counts as each. */
     const perValue = (priceUnitCode: string) =>
       sql`SELECT unit_per(${priceUnitCode})::float8 AS value`.pipe(
         numberOf,
         Effect.map((per) => per ?? 1),
       );
 
-    // Each of these prices the line at the break or band of `at` pieces: its own quantity, or all
-    // the order takes. A lot price is still the line's own quantity's.
+    // At the break or band of `at` pieces. A lot price is still the line's own quantity's.
     const breakPrice = Effect.fn("OrderPricing.breakPrice")(function* (
       query: PriceQuery,
       per: number,
@@ -234,14 +199,13 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     });
 
     /**
-     * The band `at` falls in, or the first one past it (`above`), of the lists staff have set;
-     * `started` looks in the one the item's first order started instead.
+     * `above` is the first band past `at`; `started` looks in the list the item's first order
+     * started.
      */
     const band = (query: PriceQuery, at: number, which: BandMatch) => {
       const above = which === "above";
-      // The customer's list in the sale's currency first. In another currency, else a
-      // Canadian dollar one (converted); a Canadian dollar sale (or one at no rate, from
-      // before orders had a currency) falls back to any list, as it always did.
+      // The list in the sale's currency first, else a Canadian dollar one, converted. A Canadian
+      // dollar sale falls back to any list.
       const foreign = isForeign(query.currency) ? query.currency.code : null;
       const own = query.currency?.code ?? null;
       return sql`
@@ -279,9 +243,8 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     });
 
     /**
-     * A foreign-currency account's own list in that currency, priced; null for a Canadian
-     * dollar sale or when it has none. It comes before any break: its prices were agreed in
-     * that currency, so a Canadian break converted today never undercuts them.
+     * It comes before any break: those prices were agreed in that currency, so a Canadian break
+     * converted today never undercuts them.
      */
     const ownListPrice = Effect.fn("OrderPricing.ownListPrice")(function* (
       query: PriceQuery,
@@ -307,11 +270,9 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       );
 
     /**
-     * When no break is quoted for `at` pieces and no list staff set covers them: the break
-     * below, else the first break or band past them, whichever starts nearer (of two the same,
-     * the break). An item with no break takes its first order's price, whatever the quantity:
-     * with one, that would put what one order paid on every other quantity. With `quotedOnly`
-     * only that last one.
+     * The break below, else the nearest break or band above. An item with no break takes its first
+     * order's price: with one, that would put what one order paid on every other quantity. With
+     * `quotedOnly` only that last one.
      */
     const nearest = Effect.fn("OrderPricing.nearest")(function* (
       query: PriceQuery,
@@ -332,15 +293,10 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     });
 
     /**
-     * The price: the spec's break quoted for exactly the quantity, else the customer's band,
-     * from the delivery address's list if one applies, else the default list (go-live
-     * questionnaire Q2 and S6). When neither prices the quantity, the `nearest` price on file,
-     * whose `row.fromQuantity` may be above it (docs/departures.md, "A quantity between or below
-     * the breaks takes the nearest price"). Null only when the item has no price at all; a $0
-     * break or band counts as none, so a price nobody filled in is never proposed.
-     *
-     * The quantity is `orderQuantity`. The line's own prices it when it is cheaper: sharing the
-     * order never costs a line its own break.
+     * The break quoted for exactly the quantity, else the customer's band (the delivery address's
+     * list first), else the `nearest`. Null only when the item has no price; $0 counts as none. The
+     * line's own quantity prices it when cheaper: sharing the order never costs a line its own
+     * break.
      */
     const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
       const per = yield* perValue(query.priceUnitCode);
@@ -360,9 +316,8 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
     });
 
     /**
-     * `price` as `proposed`, and every price on file that covers the quantity: the customer's
-     * band, and the highest break at or below it, for `orderQuantity` first and then the line's
-     * own. Below the first break, that one is offered too, and so is the first order's price.
+     * `price` as `proposed`, and every price on file that covers the quantity; below the first
+     * break, that one and the first order's price too.
      */
     const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
       const per = yield* perValue(query.priceUnitCode);
@@ -397,11 +352,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       };
     });
 
-    /**
-     * A price given for a line: exactly that price, marked with the break or band on file it is
-     * the same as (`options`), else as typed by hand. A converted quote's price is its item's
-     * break, so it is not taken for one somebody made up.
-     */
+    /** Marked with the break or band it is the same as, else as typed by hand. */
     const given = Effect.fn("OrderPricing.given")(function* (query: PriceQuery, price: number) {
       const { proposed, options: onFile } = yield* options(query);
       const same = [proposed, ...onFile].find((o) => o !== null && samePrice(o.price, price));
@@ -410,15 +361,11 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       return { price, source, increaseId, beforePrice, toCome, row: null } satisfies LinePricing;
     });
 
-    /** Sorts breaks by the one a quantity falls in: the highest at or below it, else the smallest. */
     const closestTo = (quantity: number) =>
       sql`(quantity <= ${quantity}) DESC,
           CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END`;
 
-    /**
-     * The minimum order value of the break a quantity falls in (go-live questionnaire Q6), in the sale's currency (a break's own is
-     * in Canadian dollars). Null when that break has none.
-     */
+    /** The break a quantity falls in, its minimum in the sale's currency. Null when it has none. */
     const minimum = (specVersionId: number, quantity: number, currency: SaleCurrency) =>
       sql`
           SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
@@ -436,10 +383,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
         ),
       );
 
-    /**
-     * The line's value, to the cent (`priced_value`); with `orderQuantity`, what that many comes
-     * to at the line's price (a lot price is the line's quantity's).
-     */
+    /** With `orderQuantity`, what that many comes to; a lot price is the line's quantity's. */
     const value = (
       quantity: number,
       price: number,
@@ -455,9 +399,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       );
 
     /**
-     * Refuses a line worth less than the minimum order value, unless `accept`; then returns
-     * the minimum and who accepted it, to keep on the line. Null when the line meets it, and
-     * for a part without a spec.
+     * Returns the minimum and who accepted it, to keep on the line; null when the line meets it.
      */
     const checkMinimum = Effect.fn("OrderPricing.checkMinimum")(function* (line: {
       readonly specVersionId: number | null;
@@ -485,16 +427,12 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
       return { minOrderValue: found.minOrderValue, acceptedBy: yield* actorId };
     });
 
-    /** `checkMinimum` for a line someone has accepted already. */
     const acceptedMinimum = (line: Omit<Parameters<typeof checkMinimum>[0], "accept">) =>
       checkMinimum({ ...line, accept: true }).pipe(
         Effect.catchTag("BelowMinimumOrderValue", Effect.die),
       );
 
-    /**
-     * Cost per each at a quantity, in Canadian dollars: the spec's costed break at or below
-     * it, else the smallest above it. Null when the spec has no costed break.
-     */
+    /** In Canadian dollars. Null when the spec has no costed break. */
     const cost = (specVersionId: number, quantity: number) =>
       sql`
           SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
@@ -502,10 +440,7 @@ export class OrderPricing extends Context.Service<OrderPricing>()("rl-one/sales/
           ORDER BY ${closestTo(quantity)} LIMIT 1
         `.pipe(numberOf);
 
-    /**
-     * A line's price per its unit as the price per piece a price list holds. A price on file
-     * keeps its own figure, so converting back loses nothing.
-     */
+    /** A price on file keeps its own figure, so converting back loses nothing. */
     const piecePrice = Effect.fn("OrderPricing.piecePrice")(function* (
       pricing: LinePricing,
       priceUnitCode: string,

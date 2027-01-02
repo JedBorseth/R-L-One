@@ -22,7 +22,6 @@ const withoutCosts = (c: Complaint): Complaint => ({
 const one = <E, R>(complaint: Effect.Effect<Complaint, E, R>) =>
   complaint.pipe(withCosts(withoutCosts), withContacts(maskComplaint));
 
-/** Complaints (domain Complaint.ts). */
 export const ComplaintHandlers = ComplaintRpcs.toLayer(
   Effect.gen(function* () {
     const complaints = yield* ComplaintRepo;

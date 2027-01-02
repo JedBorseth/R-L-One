@@ -16,7 +16,6 @@ const maskRequest = (r: QuoteRequest): QuoteRequest => ({
   closeNote: withoutContacts(r.closeNote),
 });
 
-/** Quote requests (domain QuoteRequest.ts). */
 export const QuoteRequestHandlers = QuoteRequestRpcs.toLayer(
   Effect.gen(function* () {
     const requests = yield* QuoteRequestRepo;

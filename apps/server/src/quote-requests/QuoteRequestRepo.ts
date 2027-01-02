@@ -27,7 +27,6 @@ const readRequests = rowsAs(QuoteRequest);
 const readIds = rowsOf({ id: Schema.Int });
 const readOwners = rowsOf({ customerCode: Schema.String });
 
-/** What a new request starts from. */
 const BLANK = {
   customerCode: null,
   company: "",
@@ -42,11 +41,7 @@ const BLANK = {
   assignedTo: null,
 };
 
-/**
- * Quote requests (domain QuoteRequest.ts): what somebody asked us to price, who has it and by
- * when. Quotes point at the request they answer (`QuoteRepo.create`), and its status follows
- * from them.
- */
+/** Quotes point at the request they answer, and its status follows from them. */
 export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
   "rl-one/quote-requests/QuoteRequestRepo",
   {
@@ -113,10 +108,7 @@ export class QuoteRequestRepo extends Context.Service<QuoteRequestRepo>()(
         ),
       );
 
-      /**
-       * The columns of a request `before` once `input` is applied. Refuses one that asks for
-       * nothing, or is from nobody, an unknown customer, or another customer's contact.
-       */
+      /** Refuses one that asks for nothing, is from nobody, or names another customer's contact. */
       const columnsFrom = Effect.fn("QuoteRequestRepo.columnsFrom")(function* (
         input: Partial<CreateQuoteRequestInput> | UpdateQuoteRequestInput,
         before: QuoteRequest | typeof BLANK,
@@ -241,10 +233,7 @@ const readForQuote = rowsOf({
   closed: Schema.Boolean,
 });
 
-/**
- * The request a new quote answers, locked so it can't be closed meanwhile, with the internal
- * notes the quote starts with: what was asked for, and who asked when they are not on file.
- */
+/** Locked so it can't be closed meanwhile, with the internal notes the quote starts with. */
 export const requestForQuote = Effect.fn("requestForQuote")(function* (requestNo: number) {
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql`

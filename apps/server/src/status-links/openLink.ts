@@ -6,7 +6,6 @@ import { rowsOf } from "../shared/rows.ts";
 import { oneOr } from "../shared/sqlParts.ts";
 import { hashToken, isTokenShaped } from "./token.ts";
 
-/** The link still opens its page: neither revoked nor past its last day. */
 export const LINK_OPENS =
   "revoked_at IS NULL AND (expires_on IS NULL OR expires_on >= current_date)";
 

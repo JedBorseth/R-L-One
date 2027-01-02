@@ -28,7 +28,6 @@ const readIds = rowsOf({ id: Schema.Int });
 
 type Fields = Omit<UpdateDesignRequestInput, "requestNo">;
 
-/** What the bell calls each thing that can change on a request. */
 const FIELD_WORDS: { readonly [K in keyof Required<Fields>]: string } = {
   title: "what to draw",
   details: "details",
@@ -53,7 +52,6 @@ const wanted = (request: DesignRequest) =>
     request.rush ? ". Rush." : ""
   }`;
 
-/** Design requests (domain DesignRequest.ts): what we ask the outside designer to draw. */
 export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
   "rl-one/design-requests/DesignRequestRepo",
   {
@@ -108,14 +106,12 @@ export class DesignRequestRepo extends Context.Service<DesignRequestRepo>()(
         ),
       );
 
-      /** The request as it stands, locked until the transaction ends. */
       const lock = (requestNo: number) =>
         sql`SELECT id FROM design_requests WHERE id = ${requestNo} FOR UPDATE`.pipe(
           Effect.orDie,
           Effect.andThen(get(requestNo)),
         );
 
-      /** The columns `input` sets. Refuses an unknown customer or item, and a blank title. */
       const columns = Effect.fnUntraced(function* (input: Fields) {
         const trimmed = Object.entries(input).map(([field, value]) => [
           field,

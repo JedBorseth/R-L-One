@@ -17,7 +17,6 @@ import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 
 const unknownAsInvalid = (error: UnknownReference) => Effect.fail(invalid(error.message));
 
-/** The request's details, for the quote's internal notes. */
 const quoteNotes = (r: CustomerRequest): string =>
   [
     `Customer quote request ${r.id} from ${r.contactName}`,
@@ -36,10 +35,8 @@ const quoteNotes = (r: CustomerRequest): string =>
     .join("\n");
 
 /**
- * Staff decide customer requests: accepting raises the quote or the order through the normal
- * services (so on-stop accounts, prospects, unapproved items and minimum order values are
- * refused as for any other), declining records the reply. Each runs in one transaction with
- * the request locked, so two people can't both accept it.
+ * Accepting goes through the normal services, so it is refused as any other quote or order is. The
+ * request is locked, so two people can't both accept it.
  */
 export class RequestDecisions extends Context.Service<RequestDecisions>()(
   "rl-one/portal-requests/RequestDecisions",

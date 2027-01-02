@@ -51,24 +51,19 @@ const readCustomers = (rows: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
 const readSummaries = rowsAs(CustomerSummary);
 const readListSummary = rowAs(CustomerListSummary);
 
-/** The last time anyone was in touch with the account, from its contact log. */
 const LAST_CONTACT_ON = `(SELECT max(a.occurred_on) FROM customer_activities a
                            WHERE a.customer_code = customers.code)`;
-/** When the account's earliest open CRM task is due. */
 const NEXT_FOLLOW_UP_ON = `(SELECT min(t.due_on) FROM crm_tasks t
                              WHERE t.customer_code = customers.code AND t.completed_at IS NULL)`;
 /** What stands for a day in the sort keys of an account without one, which is listed last. */
 const NO_DAY = "9999-12-31";
 
-/** What is wrong with a customer's tax code where it is billed (`CustomerSummary.taxProblem`). */
 const TAX_PROBLEM = `(CASE WHEN customers.account_type <> 'prospect' THEN
   (tax_code_problem(customers.tax_code, customers.region, customers.country)).problem END)`;
 
-/** The name of the member of staff in `column` of `customers`. */
 const staffName = (column: string) =>
   `(SELECT u.name FROM auth_user u WHERE u.id = customers.${column})`;
 
-/** When `check` came in and who recorded it; null until it has. */
 const checkJson = (check: OnboardingCheck) => `
   CASE WHEN ${check}_on IS NOT NULL THEN json_build_object(
     'receivedOn', ${check}_on::text, 'recordedBy', ${staffName(`${check}_by`)}) END`;
@@ -138,7 +133,6 @@ const readProspects = rowsOf({
 const isTaken = (error: unknown): error is SqlError =>
   isSqlError(error) && error.reason._tag === "UniqueViolation";
 
-/** Refuses a code another account has. */
 const unlessTaken =
   (code: CustomerCode) =>
   <A, E, R>(save: Effect.Effect<A, SqlError | E, R>) =>
@@ -146,10 +140,6 @@ const unlessTaken =
 
 type AccountFields = Omit<UpdateCustomerInput, "code" | "name" | "moveFollowUps">;
 
-/**
- * Customer and prospect accounts. Written against the generic `SqlClient`, so the same
- * code runs on the Cloudflare worker (Hyperdrive) and in Node tests.
- */
 export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/CustomerRepo", {
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -221,7 +211,6 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
       if (rows.length === 0) return yield* new CustomerNotFound({ code });
     });
 
-    /** Every code a create or update names must be an active reference code. */
     const checkCodes = Effect.fn("CustomerRepo.checkCodes")(function* (fields: AccountFields) {
       yield* references.checkAll([
         ["repCode", "rep", fields.repCode],
@@ -238,13 +227,12 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
       ]);
     });
 
-    /** Account fields (and `name`, `accountType`) as columns. */
     const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
       columnsOf(input, ["code", "shipTo", "buyer", "moveFollowUps", "opened"]);
 
     /**
-     * An account put on pro forma with no number of orders given keeps the one it has, or takes
-     * the company's. Null is given only on purpose: every order.
+     * Left out, the account keeps the number it has or takes the company's. Null is given only on
+     * purpose: every order.
      */
     const prepayDefault = Effect.fnUntraced(function* (
       input: Pick<AccountFields, "creditStatus" | "prepayOrders">,
@@ -411,7 +399,6 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
       return customer;
     }, atomic(sql));
 
-    /** Change the code; foreign keys cascade it to every record that uses it. */
     const rename = Effect.fn("CustomerRepo.rename")(function* ({
       code,
       newCode,
@@ -425,10 +412,7 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
       return yield* Effect.orDie(get(newCode));
     }, atomic(sql));
 
-    /**
-     * Prospect to customer, optionally under a new code. Refuses while a check is missing
-     * unless the input overrides it, and records who converted it and whether they did.
-     */
+    /** Refuses while a check is missing unless the input overrides it. */
     const convertProspect = Effect.fn("CustomerRepo.convertProspect")(function* (
       input: ConvertProspectInput,
     ) {
@@ -473,7 +457,6 @@ export class CustomerRepo extends Context.Service<CustomerRepo>()("rl-one/Custom
       return yield* Effect.orDie(get(newCode));
     }, atomic(sql));
 
-    /** Record (or clear) when the new customer form or credit application came in. */
     const recordCheck = Effect.fn("CustomerRepo.recordCheck")(
       function* (input: RecordOnboardingCheckInput) {
         const recordedBy = input.receivedOn && (yield* actorId);

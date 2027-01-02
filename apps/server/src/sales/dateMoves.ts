@@ -14,13 +14,8 @@ import { notFound } from "../shared/refusals.ts";
 import { CALL_OFF_DESPATCHED } from "./CallOffRepo.ts";
 import { hasSchedule } from "./deliveries.ts";
 
-/**
- * Moved dates (docs/sales.md, "Moved dates"): the day first promised stays on the order line or
- * call-off (`promised_on`) when we move it, and each move is kept with why and whether the
- * customer was told (`order_date_changes`).
- */
+/** Moved dates (docs/sales.md, "Moved dates"): the day first promised stays in `promised_on`. */
 
-/** Why a date moved, as whoever moved it said. */
 interface MoveReason {
   readonly reason?: OrderDateReason | undefined;
   readonly note?: string | undefined;
@@ -28,9 +23,8 @@ interface MoveReason {
 }
 
 /**
- * What `promised_on` becomes when a line or call-off moves to `dueOn`, for the `UPDATE` that
- * moves it: nothing when the new date is the promise (for its reason, or because it is no later
- * than the day first promised), else that day.
+ * For the `UPDATE` that moves it: nothing when the new date is itself the promise, else the day
+ * first promised.
  */
 export const promisedAfter = (
   sql: SqlClient.SqlClient,
@@ -48,7 +42,6 @@ export const moveNote = ({ reason, note }: MoveReason) =>
     .filter((text) => text !== "")
     .join(" · ");
 
-/** Keeps one move of a line's date, or of one of its call-offs. */
 export const recordMove = Effect.fn("recordMove")(function* (
   sql: SqlClient.SqlClient,
   move: MoveReason & {
@@ -71,7 +64,7 @@ export const recordMove = Effect.fn("recordMove")(function* (
   `.pipe(Effect.orDie);
 });
 
-/** The customer has been told of the date move `changeId` left; saying so again changes nothing. */
+/** Saying so again changes nothing. */
 export const recordCustomerTold = Effect.fn("recordCustomerTold")(function* (
   sql: SqlClient.SqlClient,
   changeId: number,
@@ -87,10 +80,6 @@ export const recordCustomerTold = Effect.fn("recordCustomerTold")(function* (
   if (rows.length === 0) return yield* notFound("OrderDateChange", changeId);
 });
 
-/**
- * Keeps what happens next about a line due later than promised, and whose job it is (`owner`, a
- * staff email), or takes it off when it says nothing.
- */
 export const setLateStep = Effect.fn("setLateStep")(function* (
   sql: SqlClient.SqlClient,
   { salesOrderLineId, ...step }: Payloads<typeof SalesOrderRpcs>["setLateOrderStep"],
@@ -119,7 +108,6 @@ export const setLateStep = Effect.fn("setLateStep")(function* (
 const plantDate = (column: string) =>
   `(${column} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date::text`;
 
-/** Move `dc` of line `l`, or of its call-off `co`, as an `OrderDateMove`. */
 const MOVE_JSON = (l: string) => `
   json_build_object(
     'changeId', dc.id,
@@ -137,10 +125,7 @@ const LATER_THAN_PROMISED = (l: string) => `
   CASE WHEN dc.call_off_id IS NULL THEN ${l}.due_on > ${l}.promised_on
        ELSE co.due_on > co.promised_on AND co.quantity > ${CALL_OFF_DESPATCHED} END`;
 
-/**
- * The latest move that leaves order line `l`, or a call-off of it still to ship, due later than
- * first promised, as JSON (domain `OrderDateMove`); null for none, or a line no longer open.
- */
+/** The latest move that leaves `l`, or a call-off still to ship, due later than first promised. */
 export const DATE_MOVE_JSON = (l: string) => `(
   SELECT ${MOVE_JSON(l)}
   FROM order_date_changes dc
@@ -150,9 +135,8 @@ export const DATE_MOVE_JSON = (l: string) => `(
   ORDER BY dc.id DESC LIMIT 1)`;
 
 /**
- * Every open order line `l` (order `so`), and each of its call-offs still to ship, due later than
- * promised: a row each, for the latest move that left it so, with whom to tell and what happens
- * next (domain `BriefMovedLine`). Made here or not: goods bought in and stock are late too.
+ * A row for each open line, and each call-off still to ship, due later than promised: its latest
+ * move. Made here or not: goods bought in and stock are late too.
  */
 export const MOVED_LINES = `
   SELECT m.*, (m."dateMove" ->> 'dueOn')::date - (m."dateMove" ->> 'promisedOn')::date
@@ -188,9 +172,6 @@ export const MOVED_LINES = `
                         AND later.id > dc.id)
   ) m`;
 
-/**
- * Order line `l` when its one due date can be given a new one: open, with no call-off schedule
- * (each of those has a date of its own). Null otherwise, and for a job with no line.
- */
+/** With call-offs each has a date of its own: null then, and for a job with no line. */
 export const MOVABLE_LINE = (l: string) =>
   `(CASE WHEN ${l}.status = 'open' AND NOT ${hasSchedule(l)} THEN ${l}.id END)`;
